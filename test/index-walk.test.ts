@@ -6,6 +6,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
 import { walkDocument } from "./document-walk-kit.ts";
+import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { columnSums, indexActions, indexCall, tablesLook } from "./column-sums-kit.ts";
 import { gid } from "./asset-workpiece-kit.ts";
 
@@ -22,14 +23,14 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(r.steps, 1800, "12 × 150");
     eq(J(stats.changedAfterRefusal.slice(0, 3)), "[]", "拒了之后样子和之前一样");
     eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
-    assert((r.done.testIdx ?? 0) > 300, `行号动作做得够：${J(r.done)}`);
+    assert((r.done.testIdx ?? 0) > 270, `行号动作做得够（上岸表第 99 件之后随机的先后变了，约 299）：${J(r.done)}`);
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
     assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -54,34 +55,23 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     d.cancelGesture();
     assert(/a step is open/.test(String(e)), `有手势开着时不许放：${String(e)}`);
   });
-  it("内置列删不掉（2026-11-28）：新建的那一步里也一样；别的列照删；整张表拿得掉", () => {
+  it("上岸表第 99 件（原来的「内置列删不掉」）：mesh 的真相列删掉、整张表拿掉 = 落定时被几何类型的规矩拒，什么都没变；自己加的列照删", () => {
     const d = maker([columnSums()]), G = gid(1);
+    d.runGesture([...emptyMeshCalls(G, { name: "x" }), { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } }]);
     const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "testCols.removeColumn", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
-    let e: unknown = null;
-    try { d.runGesture([   // 新建的那一步里也删不掉
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
-      { name: "testCols.addTable", args: { guid: G, kind: "point", rows: 3 } },
-      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "position" } },
-      { name: "testCols.removeColumn", args: { guid: G, kind: "point", column: "position" } },
-    ]); } catch (x) { e = x; }
-    assert(/built-in column of type definitions/.test(String(e)), String(e));
-    d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
-      { name: "testCols.addTable", args: { guid: G, kind: "point", rows: 3 } },
-      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "position" } },
-      { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } },
-    ]);
     const before = tablesLook(d);
-    assert(/built-in column/.test(rm("position")), "后来的一步里：拒");
+    assert(/geometry-type .*mesh: no point\.position/.test(rm("position")), rm("position"));
     eq(tablesLook(d), before, "拒了什么都没变");
-    eq(rm("mine"), "null", "自定义的列删得掉");
-    d.runGesture([{ name: "testCols.removeTable", args: { guid: G, kind: "point" } }]);
-    assert(!d.reader.table(G, "point"), "整张表拿得掉");
+    let e: unknown = null;
+    try { d.runGesture([{ name: "testCols.removeTable", args: { guid: G, kind: "face" } }]); } catch (x) { e = x; }
+    assert(/geometry-type .*mesh: no face\.corner/.test(String(e)), String(e));
+    eq(tablesLook(d), before, "整张表也拿不掉");
+    eq(rm("mine"), "null", "自己加的列删得掉");
   });
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -106,7 +96,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) ? Array.from(t.has(c.name)!) : null])] : null; }));
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 3 } },
       { name: "testCols.addColumn", args: { guid: G, kind: "pt", column: "tag" } },

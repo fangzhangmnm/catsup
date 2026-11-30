@@ -124,3 +124,58 @@ user 11-29：「我再反思一下，就是一个数据类型要不要带单位�
 1. attribute-unit 没谈细的几处（第六节末），开工时再定。
 6. 「工件落定的门里不查几何规矩」那句要不要作废（user：「也许可以sunset」）。
 7. 换类型的明着的转换（user：「以后可以讨论」）。
+
+## 九、做出来的样子（上岸表第 99 件，2026-11-29，Claude Fable 5.2 回写）
+
+第四节的提案施工时变了的地方，以这一节和代码为准（接口头文件 `api/` 重打过）。
+
+```ts
+// src/document-model/geometry-type/index.ts
+export const GEOMETRY_TYPE_KEY = "geometry_type";
+export const DEFINITION_ASSET_TYPE = "definitions";
+export const GEOMETRY_TYPE_RULE_NAME = "geometry-type";
+
+/** 一列真相：照 attribute-unit 定的列的种类写；带量纲的列要求的是一类量。 */
+export interface TruthColumn {
+  readonly domain: string; readonly column: string;
+  readonly type: ColumnType; readonly width: number;
+  readonly of?: string; readonly quantity?: Quantity;
+}
+export interface GeometryTypeEntry {
+  readonly name: string;
+  readonly truthColumns: readonly TruthColumn[];
+  /** 交回第一处毛病（一句话），都成立 = null。change = null 整份查。 */
+  check?(reader: AssetReader, guid: Guid, change: AssetChange | null): string | null;
+}
+export class GeometryTypes {
+  register(entry: GeometryTypeEntry): this;                 // 名字重了、样子不对 = 抛
+  get(name: string): GeometryTypeEntry | undefined;
+  names(): string[];
+  of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;   // 不是定义 = undefined
+}
+export function standardGeometryTypes(): GeometryTypes;      // mesh、brep、empty
+export function geometryTypeName(reader: AssetReader, guid: Guid): string | null;   // 写着的名字，原样
+export function geometryTypeRule(types: GeometryTypes): Rule;
+export function geometryTypeRegistration(types: GeometryTypes): { readonly name: string; rules(): readonly Rule[] };
+export const MESH_GEOMETRY_TYPE, BREP_GEOMETRY_TYPE, EMPTY_GEOMETRY_TYPE: GeometryTypeEntry;
+```
+
+和提案不一样的地方：
+
+- `TruthColumn` 照第 97 件的列的种类写（`type` 是 `ColumnType`，`indexOf` 改叫 `of`，加 `quantity`）。
+- 一种类型的规矩交回一句话（第一处毛病），不是 `RuleProblem` 的清单；规矩的名字只有一个 `geometry-type`。
+- 登记册是一个类；多了 `names()`、`geometryTypeName`（派生数据按名字挑自己的做法时问它，不用拿到登记册）。标准的那一本由 `standardGeometryTypes()` 交，装在 `src/document-model/document/standard.ts`。
+
+第七节那三处「可能要报的口」核出来的结果：
+
+1. `geometry_type` 不能直接改写：没有开口。判法是「这一步写过这一格、这样东西又不是这一步整样新放进来的」。写回同一个名字容器不记成写过，所以不拒。
+2. 只查碰过的行：读的面上现成的行号反查 `referrers` 够用，除了一种情况——已有的一张面的「第一个角」被改写到别的圈上、原来那一圈还活着，没有旧值找不到原来那一圈。现在这一步只要可能改写了已有的面的第一个角就整份查这一份网格。要不要给规矩的口加旧值，没定（报给 user 了）。圈的那一条为什么只看碰过的行就够，写在 `mesh.ts` 头上。
+3. unknown-type 的只读：现成的口够（规矩看这一步的差里这样东西的表动没动）。整样东西是这一步新放进来的可以带着表进来（Claude Fable 5.2 定的，报给 user 了）。
+
+跟着变的：
+
+- 「真相六列都在」是每一步落定时都查的，所以空的 mesh 定义不能单独落定；建定义的那一步要同时建六列。没有加新命令（`asset.add` 加六条 `asset.addAttribute`，或者同一步里跟一条会加几何的 mesh 命令）。
+- 「内置列」拿掉之后，真相列在一条命令当中删得掉，落定时没有 = 拒；整张表也拿不掉了（以前不拦）。
+- 自由建模的底座只对几何类型是 mesh 的定义开工。
+- 第八节第 6 条（「工件落定的门里不查几何规矩」）：这一件做完，mesh 的三条规矩在落定前查，那句话不再成立。
+

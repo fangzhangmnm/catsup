@@ -148,10 +148,6 @@ export interface AssetWorkpieceOptions {
     readonly types: readonly string[];
     /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
     readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
-    /** 按类型：内置列（"<domain>.<列名>"；user 2026-11-28 定名，Claude Fable 5.2）——这种类型的东西读不读得懂靠的那几列。
-     *  这一层只管一件事：删不掉（removeColumn = 拒；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
-     *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对 = 构造时抛。 */
-    readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
     readonly commands: CommandTable<AssetWriter>;
     readonly rules?: readonly Rule[];
     readonly quotaBytes?: number;
@@ -174,8 +170,6 @@ export declare class AssetWorkpiece {
     };
     /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
     readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
-    /** 按类型，内置列名（"<domain>.<列名>"；构造时给的那一份）。 */
-    readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
     constructor(opts: AssetWorkpieceOptions);
     /** 门：交回原因 = 不让，null = 让。只拦算改过的（写，和改过的那一条历史的撤销重做）。
      *  它只是问话：不算改过的写也会问到它（先问门、不让才看算不算改过），所以它不许有别的动作。 */

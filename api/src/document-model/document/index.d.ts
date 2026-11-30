@@ -20,8 +20,6 @@ export interface Registration {
     derived?(src: DerivedSource): {
         readonly [name: string]: unknown;
     };
-    /** 按类型，这张注册单的内置列（见 AssetWorkpiece 的 builtinColumns；2026-11-28 Claude Fable 5.2），原样转给工件。两张注册单登了同一种类型 = 抛。 */
-    readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource {

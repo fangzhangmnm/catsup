@@ -18,16 +18,13 @@ import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from ".
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
-import { MESH_COLUMNS } from "../../../lib/mesh/index.ts";
+import { MESH_GEOMETRY_TYPE, geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { POINT_POSITION_UNIT, unitEntry } from "../../utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
-/** 真相六列，按表分（上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。
- *  有哪几列只在 lib/mesh 的 MESH_COLUMNS 说一次，这里照它分组，不另抄一份。 */
-export const STRUCTURE: Readonly<Record<BaseDomain, readonly string[]>> = Object.freeze(Object.fromEntries(
-  (["point", "corner", "face", "edge"] as const).map((d) => [d, Object.freeze(MESH_COLUMNS.filter((c) => c.startsWith(`${d}.`)).map((c) => c.slice(d.length + 1)))]),
-) as Record<BaseDomain, readonly string[]>);
-const ownCol = (d: BaseDomain, name: string): boolean => STRUCTURE[d].includes(name);
+/** 这一列是不是真相六列里的（底座自己写，中层的规则不管、不继承、不许点名写）。有哪几列只在元婴的几何类型里说（上岸表第 99 件）：照 mesh 的登记问，这里不抄单子。 */
+const TRUTH_COLUMNS: ReadonlySet<string> = new Set(MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`));
+const ownCol = (d: BaseDomain, name: string): boolean => TRUTH_COLUMNS.has(`${d}.${name}`);
 
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
 export const ATOMS: readonly { readonly name: string; readonly method: string; readonly done: boolean }[] = Object.freeze([
@@ -165,7 +162,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     if (!count) return [];
     const { pass } = W(who), t = must(d), values: Record<string, number[]> = {}, clear: [string, number[]][] = [];
     for (const c of t.columns()) {
-      if (STRUCTURE[d].includes(c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0); continue; }
+      if (ownCol(d, c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0); continue; }
       const given = cells?.[c.name], w = c.width ?? 1;
       if (!given) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty, and no value came for the new rows`); continue; }
       if (given.length !== count) throw new Error(`atoms.${who}: ${given.length} values of ${d}.${c.name} for ${count} new rows`);
@@ -394,7 +391,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       return rows.map((r): Cell => (!Number.isInteger(r) || r < 0 || r >= t.end || (h && h[r] === 0) ? null : Array.from({ length: w }, (_, k) => data[r * w + k])));
     },
     writeCells(d, column, rows, cells) {
-      if (STRUCTURE[d].includes(column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
+      if (ownCol(d, column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
       if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
       const t = must(d), spec = t.columns().find((c) => c.name === column);
       if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
@@ -419,7 +416,7 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
 }
 
 /** 只读的读，交回读不懂的原因（显示用）：六列缺了 = 原因那一句。底座开的时候不整份查：圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）；
- *  边表自己的三条（./edge-rows.ts）读的人用不到，这里和显示都不查。 */
+ *  边表自己的三条读的人用不到，这里和显示都不查；它们归元婴里的几何类型，落定前查（上岸表第 99 件）。 */
 export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
   const o = openTableBase(r, g, null);
   return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;
@@ -427,6 +424,9 @@ export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
 
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
+  // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown-type = 不开
+  const type = geometryTypeName(w, g);
+  if (w.has(g) && type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
   const o = openTableBase(w, g, { w, pass });
   if (o.kind === "unreadable") return o;
@@ -438,7 +438,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     for (const x of rows) if (!tb || !Number.isInteger(x) || x < 0 || x >= tb.end || !tb.alive(x)) throw new Error(`atoms.${who}: ${d} ${x} is not alive`);
   };
   const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
-    if (STRUCTURE[domain].includes(column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
+    if (ownCol(domain, column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     checkRows("writeValues", domain, rows);
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);

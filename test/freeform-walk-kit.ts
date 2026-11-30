@@ -27,10 +27,9 @@ export function meshCall(d: Document, rnd: () => number): Call {
     for (let c = c0, k = 0; k < 64; k++) { out.push(cp[c]); c = nx[c]; if (c === c0) break; }
     return out;
   };
-  // 第三十三刀：有几何的东西偶尔标成网格体（显示那一道只画 geometry_type 是 mesh 的；公共乱走的显示对照要真有东西可比）
+  // 上岸表第 99 件：不再中途把东西标成网格体（几何类型不能直接改写）；mesh 的定义出生时就是 mesh（test/document-walk-kit.ts 开场的 3、4 和 testkit.newMesh）
   // 第三十三刀：偶尔把有几何的东西摆进 gid(1) / gid(2)（显示对照要走到「一份几何好几个放置」「放置变了几何没变」）
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), part: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
-  if (withGeo.includes(g) && rnd() < 0.35) return { name: "asset.setPropertyValues", args: { guid: g, at: [], ids: ["geometry_type"], values: [rnd() < 0.9 ? "mesh" : "definitions"] } };
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",

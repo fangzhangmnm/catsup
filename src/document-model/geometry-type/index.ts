@@ -1,0 +1,156 @@
+// src/document-model/geometry-type/index.ts —— 几何类型（geometry type）：元婴里知道「有哪几种几何类型、每一种的真相列、表和表之间怎么连」的那一层（上岸表第 99 件）。
+// created 2026-11-29 by Claude Fable 5.2。设计稿 ai-docs/20261129-geometry-type-layer-proposal.md；讨论 ai-docs/talks/20261129-geometry-type-layer-in-yuanying.md。
+// 位置（user 11-29）：元婴里，文档的口的下面，和部件和展开（src/document-model/expansion）并排。
+// 它知道：有哪几种几何类型；每一种的真相列是哪几列、每列是哪一种（列的种类、宽、行号指着谁、哪一类量）；每一种「表和表之间怎么连」的规矩。
+// 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
+// 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
+// unknown-type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
+//   它的 attribute（表、列、表的说明）不能写；不检查，不改；名字、property、被部件摆出来照常。整样东西是这一步新放进来的（新加、抄来的）可以带着表进来。
+// 维护的不变量（规矩 geometry-type；落定前只查这一步碰过的，不成立 = 拒这一步；打开文件时整份查，不成立 = 读不懂，不自愈）：
+//   1. 定义的 property geometry_type 不能直接改写（规矩的口不给旧值，所以判法是「这一步写过这一格、而这样东西不是这一步整样新放进来的」= 拒；写回同一个名字容器不记成写过，不拒）。
+//   2. 登记过的类型：真相列都在、每列的种类对（所以删不掉）。
+//   3. 这种类型自己的规矩（GeometryTypeEntry.check）。
+// 只 import src/document-model/asset-workpiece、src/document-model/undo 的类型，src/document-model/attribute-unit，度量衡小库的类型。不 import 文档的口：交出去的登记单照它的形状写。
+import type { AssetChange, AssetChanges, AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
+import type { ColumnType } from "../undo/index.ts";
+import { quantityOf } from "../attribute-unit/index.ts";
+import type { Quantity } from "../../utilities/units/index.ts";
+import { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+
+/** 定义的 property：这个定义是哪一种几何类型。 */
+export const GEOMETRY_TYPE_KEY = "geometry_type";
+/** 带几何类型的那种东西（asset 的类型）。 */
+export const DEFINITION_ASSET_TYPE = "definitions";
+export const GEOMETRY_TYPE_RULE_NAME = "geometry-type";
+
+/** 一列真相：哪张表（domain）、哪一列、列的种类、宽；行号列指着哪种图元（of）；带量纲的列要求是哪一类量（quantity；要求的是一类量，不是一句死的单位）。 */
+export interface TruthColumn {
+  readonly domain: string; readonly column: string;
+  readonly type: ColumnType; readonly width: number;
+  readonly of?: string; readonly quantity?: Quantity;
+}
+/** 一种几何类型的登记：名字、真相列、规矩。 */
+export interface GeometryTypeEntry {
+  readonly name: string;
+  readonly truthColumns: readonly TruthColumn[];
+  /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
+   *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
+  check?(reader: AssetReader, guid: Guid, change: AssetChange | null): string | null;
+}
+export type { MeshDomain } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+/** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
+export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", truthColumns: Object.freeze([]) });
+/** empty：算一种。没有真相列。 */
+export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", truthColumns: Object.freeze([]) });
+
+/** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
+export function geometryTypeName(reader: AssetReader, guid: Guid): string | null {
+  const v = reader.find(guid, [GEOMETRY_TYPE_KEY]);
+  return typeof v === "string" ? v : null;
+}
+
+/** 登记册。 */
+export class GeometryTypes {
+  readonly #byName = new Map<string, GeometryTypeEntry>();
+  /** 登记一种。名字重了、样子不对 = 抛。 */
+  register(entry: GeometryTypeEntry): this {
+    if (!entry || typeof entry.name !== "string" || !entry.name || !Array.isArray(entry.truthColumns)) throw new Error("GeometryTypes.register: an entry is { name: non-empty string, truthColumns, check? }");
+    if (entry.name === "unknown") throw new Error("GeometryTypes.register: the name \"unknown\" is taken (it is what of() says for unknown-type)");
+    if (this.#byName.has(entry.name)) throw new Error(`GeometryTypes.register: ${entry.name} is already registered`);
+    const seen = new Set<string>();
+    for (const c of entry.truthColumns) {
+      const full = `${c.domain}.${c.column}`;
+      if (seen.has(full)) throw new Error(`GeometryTypes.register: ${entry.name} lists ${full} twice`);
+      seen.add(full);
+      if ((c.type === "index") !== (c.of !== undefined)) throw new Error(`GeometryTypes.register: ${entry.name} ${full}: of goes with type index, and only with it`);
+      if (c.quantity !== undefined && c.type !== "floatWithUnit" && c.type !== "intWithUnit") throw new Error(`GeometryTypes.register: ${entry.name} ${full}: quantity goes with floatWithUnit / intWithUnit only`);
+    }
+    this.#byName.set(entry.name, entry);
+    return this;
+  }
+  /** 照名字拿；没登记 = undefined。 */
+  get(name: string): GeometryTypeEntry | undefined { return this.#byName.get(name); }
+  /** 登记过的名字，照登记的先后。 */
+  names(): string[] { return [...this.#byName.keys()]; }
+  /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
+  of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined {
+    if (reader.find(guid, ["_type"]) !== DEFINITION_ASSET_TYPE) return undefined;
+    const name = geometryTypeName(reader, guid);
+    return (name !== null && this.#byName.get(name)) || "unknown";
+  }
+}
+/** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
+export function standardGeometryTypes(): GeometryTypes {
+  return new GeometryTypes().register(MESH_GEOMETRY_TYPE).register(BREP_GEOMETRY_TYPE).register(EMPTY_GEOMETRY_TYPE);
+}
+
+/** 真相列都在、种类都对；不是 = 第一处的说法。 */
+function truthColumnsProblem(r: AssetReader, g: Guid, entry: GeometryTypeEntry): string | null {
+  for (const want of entry.truthColumns) {
+    const full = `${want.domain}.${want.column}`;
+    const spec = r.table(g, want.domain)?.columns().find((c) => c.name === want.column);
+    if (!spec) return `no ${full}`;
+    if (spec.type !== want.type) return `${full} is ${spec.type}, not ${want.type}`;
+    if ((spec.width ?? 1) !== want.width) return `${full} is ${spec.width ?? 1} wide, not ${want.width}`;
+    if (want.of !== undefined && spec.of !== want.of) return `${full} is a row-number column of ${String(spec.of)}, not of ${want.of}`;
+    if (want.quantity !== undefined && quantityOf(spec) !== want.quantity) return `${full}: unit ${JSON.stringify(spec.unit)} is not a registered ${want.quantity} unit`;
+  }
+  return null;
+}
+/** 这一步的差里，这样东西是不是整样新放进来的（新加、抄来的、拿掉又加上）。 */
+const wholeNew = (a: AssetChange): boolean => a.json.some((t) => t.at.length === 0 && t.children === null);
+/** 这一步写没写过 geometry_type 这一格（整样新放进来的不算在这里）。 */
+function typeWritten(a: AssetChange): boolean {
+  for (const t of a.json) {
+    if (t.at.length > 0) { if (t.at[0] === GEOMETRY_TYPE_KEY) return true; continue; }
+    if (t.children !== null && t.children.by === null && t.children.ids.includes(GEOMETRY_TYPE_KEY)) return true;
+  }
+  return false;
+}
+const attributesTouched = (a: AssetChange): boolean => a.tables.size > 0 || a.tablesAdded.length > 0 || a.tablesRemoved.length > 0 || a.notes;
+
+function checkOne(types: GeometryTypes, r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+  const type = types.of(r, g);
+  if (type === undefined) return null;                     // 不是定义：不归这一层
+  const fresh = a === null || wholeNew(a);
+  if (a !== null && !fresh && typeWritten(a)) return `${GEOMETRY_TYPE_KEY} cannot be rewritten directly`;
+  if (type === "unknown") {
+    // unknown-type：不检查。已经在的，attribute 不能写。
+    if (a !== null && !fresh && attributesTouched(a)) return `unknown-type (${GEOMETRY_TYPE_KEY} is ${JSON.stringify(r.find(g, [GEOMETRY_TYPE_KEY]) ?? null)}, not a registered geometry type): its attributes cannot be written`;
+    return null;
+  }
+  if (!fresh && !attributesTouched(a!)) return null;         // 表没动过：真相列和规矩都不用看
+  const cols = truthColumnsProblem(r, g, type);
+  if (cols) return `${type.name}: ${cols}`;
+  if (!type.check) return null;
+  let d: string | null;
+  try { d = type.check(r, g, fresh ? null : a); } catch (e) { d = `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`; }
+  return d ? `${type.name}: ${d}` : null;
+}
+
+/** 这一本登记册的规矩。changes = null 从头查全部；不是 = 只查这一步碰过的东西。一样东西点名第一处。 */
+export function geometryTypeRule(types: GeometryTypes): Rule {
+  if (!(types instanceof GeometryTypes)) throw new Error("geometryTypeRule: give it the GeometryTypes");
+  return Object.freeze({
+    name: GEOMETRY_TYPE_RULE_NAME,
+    check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
+      const out: RuleProblem[] = [];
+      if (ch === null) {
+        for (const g of [...r.guids()].sort()) { const d = checkOne(types, r, g, null); if (d) out.push({ rule: GEOMETRY_TYPE_RULE_NAME, guid: g, detail: d }); }
+        return out;
+      }
+      for (const [g, a] of ch.assets) {
+        if (!r.has(g)) continue;
+        const d = checkOne(types, r, g, a);
+        if (d) out.push({ rule: GEOMETRY_TYPE_RULE_NAME, guid: g, detail: d });
+      }
+      return out;
+    },
+  });
+}
+/** 交给文档的口的登记单：只交规矩。 */
+export function geometryTypeRegistration(types: GeometryTypes): { readonly name: string; rules(): readonly Rule[] } {
+  const rule = geometryTypeRule(types);
+  return Object.freeze({ name: "geometry-type", rules: () => [rule] });
+}

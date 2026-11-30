@@ -366,7 +366,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     let n = 0;
     const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS, unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "document.test" });
     d.runGesture([...SETUP,
-      { name: "asset.add", args: { guid: B, type: "definitions", properties: { name: "box" } } },
+      { name: "asset.add", args: { guid: B, type: "definitions", properties: { name: "box", geometry_type: "empty" } } },   // 上岸表第 99 件：empty 可以挂自己的表（没写类型 = unknown-type，表写不了）
       ...["point", "edge", "face"].flatMap((dom): Call[] => [
         { name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "genericFloat" } } },
         { name: "asset.addElements", args: { guid: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },

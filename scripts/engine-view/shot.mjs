@@ -90,7 +90,6 @@ try {
   const shot = async (name, info) => { await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   const start = await page.evaluate(([g]) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "asset.setPropertyValues", args: { guid: g, at: [], ids: ["geometry_type"], values: ["mesh"] } }]);
     v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     v.draw(); return v.snapshot();
   }, [ROOT]);

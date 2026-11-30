@@ -24,6 +24,7 @@
 //   移走的：对齐吸附里每次问现算的 adjacencyOf、facesOfSeg，拾取里现走的 sideOf。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
+import { geometryTypeName } from "../../document-model/geometry-type/index.ts";   // 这个定义写着哪一种几何类型，问元婴里的几何类型（上岸表第 99 件）
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
@@ -128,8 +129,8 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
   }
   /** 读不出来（不是登记了的种类、三角形的缓存说读不懂）= null：显示读不懂的，这里也不出（同一份三角形说的）。 */
   protected compute(asset: Guid, read: DerivedDataRead): SnapTarget | null {
-    const type = this.#r.find(asset, ["geometry_type"]);
-    const kind = typeof type === "string" && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
+    const type = geometryTypeName(this.#r, asset);
+    const kind = type !== null && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
     if (!kind) return null;
     const tm = read(kind.tris, asset);
     return typeof tm === "string" ? null : kind.from(this.#r, asset, tm);

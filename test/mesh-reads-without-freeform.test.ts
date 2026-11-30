@@ -66,10 +66,13 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
     const b = src.geometry(BOX);
     eq(b !== a && b !== null, true, "重算了一份");
-    d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: ["other"] } }] as never, { label: "not a shape" });
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [BOX], placements: [BOX] }), "种类换了：几何和位置表都报");
-    eq(src.geometry(BOX), null); eq(src.placements(BOX).count, 0, "不是形状的不摆");
-    eq(displayGeometriesOf(d).isShape(BOX), false);
+    // 上岸表第 99 件：几何类型不能直接改写（原来这里把它改成别的名字、看显示跟不跟；现在这一步落不了定）
+    let refused = "";
+    try { d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: ["other"] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
+    eq(/geometry-type .*geometry_type cannot be rewritten directly/.test(refused), true, refused);
+    cur.take();   // 被拒的一步退回去时账上可以多报，不比
+    eq(src.geometry(BOX) !== null, true, "被拒之后照样是形状");
+    eq(displayGeometriesOf(d).isShape(BOX), true);
     cur.close();
   });
   it("吸得到：吸附对象有它的八个点、十二条线段、六张面；吸附的世界里有它", () => {

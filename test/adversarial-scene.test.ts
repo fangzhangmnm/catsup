@@ -33,12 +33,13 @@ const OPENING: readonly (readonly Call[])[] = [
     def(1, { parts: [part(1, 2)] }),
     def(4, { name: "empty4" }),
     def(5, { name: "shape5", geometry_type: "mesh" }),
-    def(6, { name: "table6" }),
+    def(6, { name: "table6", geometry_type: "empty" }),
     def(3, { parts: [part(3, 5), part(5, 5, { transform: { position: [3, 0, 0] } }), part(8, 4), part(9, 6)] }),
     def(2, { parts: [part(2, 3), part(4, 4), part(7, 8)] }),
     def(7, { parts: [part(6, 5, { transform: { position: [0, 5, 0] } })] }),
+    // 上岸表第 99 件：mesh 的定义落定时真相六列都在，所以几何和定义同一步建
+    { name: "mesh.addPrimitive", args: { guid: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ],
-  [{ name: "mesh.addPrimitive", args: { guid: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }],
   [
     prop(2, 4, "display", { hidden: true }),
     prop(3, 8, "edit", { locked: true }),

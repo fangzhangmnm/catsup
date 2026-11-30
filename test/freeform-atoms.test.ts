@@ -13,7 +13,7 @@ import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import { MESH_COLUMNS, meshTablesOf, readMesh, type MeshTables } from "../lib/mesh/index.ts";
-import { edgeRowsProblem } from "../src/freeform/kernel/edge-rows.ts";
+import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
 import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
@@ -291,8 +291,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
     const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
-    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }] as never);
-    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }, { name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };
   }
   it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", async () => {
@@ -322,7 +321,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   });
 });
 
-// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说；边表自己的三条归编辑引擎（src/freeform/kernel/edge-rows.ts 的 edgeRowsProblem）。对不上 = 认不出，不替人改。
+// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说；边表自己的三条归元婴里的几何类型（src/document-model/geometry-type，上岸表第 99 件；落定前查，公共乱走每一步从头查一遍对账）。对不上 = 认不出，不替人改。
 describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
   // 手拼的一份：两个三角形共边 1–2。点 0..3；边 0:0-1 1:1-2 2:2-0 3:1-3 4:3-2；面 0 = 角 0,1,2（点 0,1,2），面 1 = 角 3,4,5（点 2,1,3）
   type Col = { width: number; type: string; of?: string; unit?: string; data: number[]; has?: number[] };
@@ -357,15 +356,6 @@ describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
     eq(why((t) => { t.point.cols.position.unit = "1"; }), 'point.position unit "1" is not a registered length unit', "登记过、不是长度");
     eq(why((t) => { t.point.cols.position.unit = "furlong"; }), 'point.position unit "furlong" is not a registered length unit', "没登记过");
   });
-  it("边表自己的三条不在 readMesh 里（读网格用不到），归编辑引擎的 edgeRowsProblem：没有两头、一头不是活着的点、两头同一个点、一对点两行边", () => {
-    const edges = (change: (t: ReturnType<typeof base>) => void): string => { const t = base(); change(t); return String(edgeRowsProblem(tables(t))); };
-    eq(edges(() => {}), "null", "对的一份");
-    eq(edges((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(0, 3); t.edge.cols.point.has = [1, 1, 1, 1, 1, 0]; t.edge.cols.point.data[10] = 0; t.edge.cols.point.data[11] = 0; }), "edge 5 has no endpoints");
-    eq(edges((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(0, 7); }), "edge 5 has an endpoint that is not a live point");
-    eq(edges((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(3, 3); }), "edge 5 goes from point 3 to itself");
-    eq(edges((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(2, 1); }), "points 1 and 2 have two edge rows (1 and 5)");
-    eq(why((t) => { t.edge.rows = 6; t.edge.cols.point.data.push(2, 1); }), "mesh", "一对点两行边、没挂在面上的那一行：readMesh 不管");
-  });
 });
 
 // 第 65 刀（created 2026-11-27 by Claude Opus 5.5，catsup小弟二号）：拆边、拆点的几个点名情形（施工单 ③）。命令返回时拿 lib/mesh 的 readMesh 对一遍（上岸表第 95 件：corner.edge 是真相，原来名单上那一行没有了）。
@@ -386,7 +376,7 @@ describe("第 65 刀：拆边、拆点", () => {
   function doc(): Document {
     let n = 0;
     const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-atoms" });
-    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }] as never);
+    d.runGesture(emptyMeshCalls(g, { name: "shape" }));
     return d;
   }
   const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };

@@ -34,6 +34,7 @@ import { explainCheck } from "./naive-explanations.ts";
 import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../src/document-model/expansion/index.ts";
 import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
+import { NEW_MESH_REGISTRATION, emptyMeshCalls } from "./mesh-def-kit.ts";   // 上岸表第 99 件：定义出生时就写好几何类型；mesh 的定义建的那一步带着真相六列
 
 export interface WalkAction { readonly name: string; run(d: Document, rnd: () => number): void }
 export interface WalkOptions {
@@ -212,7 +213,13 @@ function baseCommand(rnd: () => number, d?: Document): Call {
   const list = (): Json[] => { const n = Math.floor(rnd() * 3); const out: Json[] = []; for (let i = 0; i < n; i++) out.push(item()); return out; };
   const v = (): Json => pick<Json>([1, 2, "a", null, [1, 2], { k: 1 }]);
   switch (Math.floor(rnd() * 28)) {
-    case 0: case 1: case 24: case 25: return { name: "asset.add", args: { guid: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { parts: list(), name: "n" } : { name: "m" } } };
+    case 0: case 1: case 24: case 25: {
+      // 上岸表第 99 件：新的定义出生时带几何类型——三成是 mesh（测试命令一步建好六列）；别的多半 empty，少数不写、乱写（= unknown-type，它的表写不了）
+      const kind = rnd();
+      if (kind < 0.3) return { name: "testkit.newMesh", args: { guid: G() } };
+      const gt: Record<string, Json> = kind < 0.85 ? { geometry_type: "empty" } : kind < 0.93 ? {} : { geometry_type: "nonsense" };
+      return { name: "asset.add", args: { guid: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { ...gt, parts: list(), name: "n" } : { ...gt, name: "m" } } };
+    }
     case 26: case 27: return { name: "part.add", args: { owner: G(), part: { guid: Pd(), asset: G() } } };
     case 2: return { name: "asset.copy", args: { from: G(), to: G() } };
     case 3: { const g = G(); return { name: "asset.delete", args: { guids: rnd() < 0.15 ? [g, g] : [g] } }; }                       // 重号
@@ -382,7 +389,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
   const done: Record<string, number> = {};
   let steps = 0, threw = 0;
   for (const seed of opts.seeds) {
-    const rnd = rng(seed), d = opts.make([WALK_KIT_REGISTRATION]);
+    const rnd = rng(seed), d = opts.make([WALK_KIT_REGISTRATION, NEW_MESH_REGISTRATION as Registration]);
     let marks: number[] = [];
     let spoiled: string | null = null;   // 掺坏数那一下查出来的毛病（动作自己的抛会被下面的 try 当成「抛了」吞掉，所以另记）
     const command = (r: () => number): Call => (opts.calls && r() < 0.5 ? opts.calls(d, r) : baseCommand(r, d));
@@ -410,7 +417,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     const startLook = look(d);
     if (opts.opening) { for (const cs of opts.opening) d.runGesture(cs); } else
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
-    d.runGesture([1, 2, 3, 4].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: k < 3 ? { parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } : { name: `leaf${k}` } } })));
+    //   上岸表第 99 件：1、2 是 empty（可以挂自己的表）；3、4 是 mesh（真相六列在、一行都没有）。之后不再有中途改类型的动作（几何类型不能直接改写）。
+    d.runGesture([...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" })]);
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },

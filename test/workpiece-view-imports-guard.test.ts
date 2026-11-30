@@ -29,7 +29,7 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
+const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/document-model/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/controller", "src/interface/tools", "src/app/boot.ts", "src/app/ui-sync.ts", "src/app/pointer-route.ts", "src/app/tool-strip.ts", "src/app/afterthought-panel.ts", "src/look", "src/interface/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -490,6 +490,7 @@ function meshNames(f: string, src: string): string[] {
   src.split("\n").forEach((l, i) => { const w = MESH_NAMES.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
   return out;
 }
+const GT = "src/document-model/geometry-type";   // 元婴里的几何类型（上岸表第 99 件）：知道每种几何类型的真相列、表和表之间怎么连
 describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
   it("lib/mesh 往外只许 import type src/document-model/asset-workpiece/index.ts，和度量衡小库 src/utilities/units/index.ts（单位的常数；上岸表第 62 件，user 11-28）", () => {
     const fs_ = [...files(MESH)];
@@ -502,7 +503,8 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
     eq(bad.join("\n"), "", "下面三层不认网格");
   });
   it("src、lib 里除了 lib/mesh 不出现 corner.next、face.corner（注释也算；测试不算）", () => {
-    const bad = ["src", "lib"].flatMap((d) => [...files(d)].filter((f) => !f.startsWith(MESH + "/")).flatMap((f) => meshNames(f, fs.readFileSync(f, "utf8"))));
+    // 上岸表第 99 件（2026-11-29 Claude Fable 5.2）：真相六列是什么归元婴里的几何类型（src/document-model/geometry-type），它也说得出这几列的名字
+    const bad = ["src", "lib"].flatMap((d) => [...files(d)].filter((f) => !f.startsWith(MESH + "/") && !f.startsWith(GT + "/")).flatMap((f) => meshNames(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "要这几列的名字从 lib/mesh 的 MESH_COLUMNS 拿");
     eq(meshNames("x.ts", ["a(\"corner.next\")", "// face.corner 是第一个角", "corner.point; face.corner_end; mycorner.nextx"].join("\n")).join("；"), ["x.ts:1: 出现了「corner.next」", "x.ts:2: 出现了「face.corner」"].join("；"), "对照：代码、注释点得出来；corner.point、带尾巴的放得过");
   });
@@ -557,7 +559,7 @@ function ffBad(f: string, src: string): string[] {
   if (f.startsWith("src/")) {   // 第 ④ 步后一半（手柄定「甲」、挪 / 转 / 缩搬进模块）之后没有例外了
     // 上岸表第 63 件（2026-11-28 Claude Fable 5.2）：派生数据的做法（src/derived-data/）读真相要问网格小库，放过；按点边面角直接读表照旧不许（经网格小库的 meshTablesOf 读）
     if (!f.startsWith(DD + "/")) for (const { to } of importsOf(f, src)) if (to === "lib/mesh" || to.startsWith("lib/mesh/")) out.push(`${f} → ${to}：认识网格的读法归模块（${FF}）和派生数据的做法（${DD}）`);
-    for (const m of src.matchAll(/\.table\(\s*[^,()]+,\s*["'](point|edge|face|corner)["']/g)) out.push(`${f}：按 ${m[1]} 读表（认识网格的读法归模块）`);
+    if (!f.startsWith("src/document-model/geometry-type/")) for (const m of src.matchAll(/\.table\(\s*[^,()]+,\s*["'](point|edge|face|corner)["']/g)) out.push(`${f}：按 ${m[1]} 读表（认识网格的读法归模块）`);
   }
   return out;
 }
@@ -589,7 +591,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
 // 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了（次数表 PairCounts 跟着搬到 src/derived-data/pair-counts.ts）。
 //   反过来 src/document-model/ 现在也 import src/derived-data/（标准登记单建部件图、依赖图；user 11-29 知道这是互相 import）。
-const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/geometry-type", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }

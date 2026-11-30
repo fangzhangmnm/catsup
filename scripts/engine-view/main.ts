@@ -12,6 +12,8 @@
 //   不再每次 snapWorldOf / 自己走一遍。作废只靠账，结果和现算的一样（常驻检查在 test/document-walk-kit.ts + test/snap-check.ts）。
 // 给探针的口：globalThis.__engineView = { run(commands), draw(), info(), top(guid), mark(marks), edgeOf, pick(x, y, opts?), screenOf(p), pointAt(guid, row),
 //   click(x, y, mode), enter(path), exit(), undo(), scene(), faceToward(guid, dir), snapshot(), snap(x, y, sys, anchor?) }。打包 / 截图 = scripts/engine-view/shot.mjs。
+import { MESH_GEOMETRY_TYPE } from "../../src/document-model/geometry-type/index.ts";
+import { POINT_POSITION_UNIT } from "../../src/utilities/units/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../src/document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/systems/select/index.ts";
@@ -37,9 +39,15 @@ export const SCENE = "00000000-0000-4000-8000-0000000000e5";
 let n = 0;
 const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" });
 // 根 = 一个组，摆一份形状（BOX，网格体）。形状一开始是空的：几何由探针跑的命令长出来。
+// 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：根和 BOX 出生时都是 mesh（探针后面给根自己也加一个方块；几何类型不能中途改写），
+//   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。
+const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
+  { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: "mesh" } } },
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "asset.addAttribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of, optional: true } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
+];
 doc.runGesture([
-  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
-  { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } } },
+  ...emptyMesh(BOX, { name: "box" }),
+  ...emptyMesh(ROOT, { name: "root", parts: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] }),
   { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;

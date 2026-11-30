@@ -361,7 +361,7 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
       assert(m.kind !== "unreadable", `${name} 之后认得出：${m.kind === "unreadable" ? m.detail : ""}`);
       return got;
     };
-    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box" } });
+    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
     const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
     eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
     const loop = step("mesh.cutLoop", { edge: box.edges[0] });

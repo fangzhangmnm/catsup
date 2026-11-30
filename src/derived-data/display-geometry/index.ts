@@ -11,6 +11,7 @@
 //   下游里有照「它是不是形状」办事的（显示入口：不是形状的不摆），这种变动它没问过也得知道。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
+import { GEOMETRY_TYPE_KEY, geometryTypeName } from "../../document-model/geometry-type/index.ts";   // 这个定义写着哪一种几何类型，问元婴里的几何类型（上岸表第 99 件）
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
@@ -53,7 +54,7 @@ function jsonTouched(a: AssetTouched): { readonly root: boolean; readonly keys: 
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
-const TYPE_KEY = "geometry_type";
+const TYPE_KEY = GEOMETRY_TYPE_KEY;
 
 /** 一份 document 上交给显示的三角形和线 = 一样派生数据（名单上叫 DisplayGeometry）。一样东西一份。
  *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
@@ -87,8 +88,8 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
   geometry(g: Guid): DisplayGeometry | null { const v = this.get(g); return v !== null && typeof v === "object" ? v : null; }
 
   #kind(g: Guid): DisplayGeometryKind | undefined {
-    const type = this.#r.find(g, [TYPE_KEY]);
-    return typeof type === "string" && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
+    const type = geometryTypeName(this.#r, g);
+    return type !== null && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
   }
   protected compute(asset: Guid, read: DerivedDataRead): DisplayGeometry | string | null {
     const kind = this.#kind(asset);

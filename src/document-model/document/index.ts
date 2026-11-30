@@ -39,8 +39,6 @@ export interface Registration {
    *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；别的也在这里登，和命令在同一张注册单里。
    *  上岸表第 78 件（edited 2026-11-29 by Claude Fable 5.2；user 11-29 同意拿掉）：「每样东西照戳留一份」的口 src.addPerAsset 没了——肉身的派生数据继承 src/derived-data/base.ts，自己订阅变动、自己登名单。 */
   derived?(src: DerivedSource): { readonly [name: string]: unknown };
-  /** 按类型，这张注册单的内置列（见 AssetWorkpiece 的 builtinColumns；2026-11-28 Claude Fable 5.2），原样转给工件。两张注册单登了同一种类型 = 抛。 */
-  readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
@@ -178,7 +176,6 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, derived? }`);
     for (const k of ["commands", "rules", "derived"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
-    if (r.builtinColumns !== undefined && !isPlain(r.builtinColumns)) throw new Error(`${who}: registration ${r.name}: builtinColumns is a plain object of type → list of "<domain>.<column>"`);
     names.add(r.name);
   }
   const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), fileOpts: null as unknown as FileOptions, built: {}, named: new Map(), ready: false };
@@ -201,12 +198,6 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   if (opts.devChecks !== undefined) fo.devChecks = opts.devChecks;
   if (opts.unstamped !== undefined) fo.unstamped = opts.unstamped;
   if (opts.blobs !== undefined) fo.blobs = opts.blobs;
-  const builtinColumns: Record<string, readonly string[]> = {}, bcBy = new Map<string, string>();
-  for (const r of a.regs) for (const t of Object.keys(r.builtinColumns ?? {})) {
-    if (bcBy.has(t)) throw new Error(`${who}: registrations ${bcBy.get(t)} and ${r.name} both give builtinColumns for type ${t}`);
-    bcBy.set(t, r.name); builtinColumns[t] = r.builtinColumns![t];
-  }
-  if (bcBy.size) fo.builtinColumns = builtinColumns;
   (a as { fileOpts: FileOptions }).fileOpts = fo;
   return a;
 }

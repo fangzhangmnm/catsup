@@ -9,6 +9,7 @@
 #   编辑引擎和读的系统放进同一个框、之间没有箭头；名单（src/document-model/derived，只引 src/document-model/undo 的类型）和三角形的缓存拿出来成「算出来的数据：中间服务」一层，在元婴上面；共用的小库也放这一层、标明不是服务。
 # edited 2026-11-28 晚 by Claude Opus 5.5（验收上岸表第 9–15 件）：照 main 的 5527a3a1（v0.19.115，新程序上开发版）重画；红框改成标「下午那张图之后变的」；
 #   数全部重数过，数法统一 = .ts、不含测试（以前那版的数法没留下，所以有几格的数和以前差一点不代表改过，比如画画）。
+# edited 2026-11-29 by Claude Fable 5.2（上岸表第 99 件）：元婴里「几何类型（geometry type）」那一格从「还没有 · 在谈」改成有了；工件那一格的「内置列删不掉」拿掉。
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
@@ -224,7 +225,7 @@ YUAN_TOP = [
          body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。"]),
     dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
          body=["一样东西 = JSON + 表 + 字节；落定前过规矩。"],
-         more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销；内置列删不掉。",
+         more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 拿掉了（真相列在不在归几何类型）。",
               "行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。",
               "落定的门里不查几何规矩（开发时查，要管也归编辑引擎）。"]),
     dict(status="green", title="容器和撤销", span=1.25, where="src/document-model/undo 8 个 3,871 行（11-27 是 3,471）",
@@ -410,8 +411,9 @@ text(RX + 110, y + 10, "从真相算出来，不进文件、不进撤销记录�
 y += 26
 ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
-GEOTYPE = dict(status="none", title="几何类型（geometry type）", tag="还没有 · 在谈",
-               body=["注册制；现在 mesh、brep（空壳）、empty。管这种类型的真相列和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。",
+GEOTYPE = dict(status="green", title="几何类型（geometry type）", where="src/document-model/geometry-type 2 个",
+               body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。",
+                     "规矩 geometry-type：落定前只查这一步碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
                      "和部件和展开并排：谁也不 import 谁。"])
 yuan_rows = [
     [pick(YUAN, "文档的口")],

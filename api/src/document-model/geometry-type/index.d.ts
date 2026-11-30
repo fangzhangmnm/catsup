@@ -1,0 +1,54 @@
+import type { AssetChange, AssetReader, Guid, Rule } from "../asset-workpiece/index.ts";
+import type { ColumnType } from "../undo/index.ts";
+import type { Quantity } from "../../utilities/units/index.ts";
+/** 定义的 property：这个定义是哪一种几何类型。 */
+export declare const GEOMETRY_TYPE_KEY = "geometry_type";
+/** 带几何类型的那种东西（asset 的类型）。 */
+export declare const DEFINITION_ASSET_TYPE = "definitions";
+export declare const GEOMETRY_TYPE_RULE_NAME = "geometry-type";
+/** 一列真相：哪张表（domain）、哪一列、列的种类、宽；行号列指着哪种图元（of）；带量纲的列要求是哪一类量（quantity；要求的是一类量，不是一句死的单位）。 */
+export interface TruthColumn {
+    readonly domain: string;
+    readonly column: string;
+    readonly type: ColumnType;
+    readonly width: number;
+    readonly of?: string;
+    readonly quantity?: Quantity;
+}
+/** 一种几何类型的登记：名字、真相列、规矩。 */
+export interface GeometryTypeEntry {
+    readonly name: string;
+    readonly truthColumns: readonly TruthColumn[];
+    /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
+     *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
+    check?(reader: AssetReader, guid: Guid, change: AssetChange | null): string | null;
+}
+export type { MeshDomain } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+/** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
+export declare const BREP_GEOMETRY_TYPE: GeometryTypeEntry;
+/** empty：算一种。没有真相列。 */
+export declare const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry;
+/** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
+export declare function geometryTypeName(reader: AssetReader, guid: Guid): string | null;
+/** 登记册。 */
+export declare class GeometryTypes {
+    #private;
+    /** 登记一种。名字重了、样子不对 = 抛。 */
+    register(entry: GeometryTypeEntry): this;
+    /** 照名字拿；没登记 = undefined。 */
+    get(name: string): GeometryTypeEntry | undefined;
+    /** 登记过的名字，照登记的先后。 */
+    names(): string[];
+    /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
+    of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
+}
+/** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
+export declare function standardGeometryTypes(): GeometryTypes;
+/** 这一本登记册的规矩。changes = null 从头查全部；不是 = 只查这一步碰过的东西。一样东西点名第一处。 */
+export declare function geometryTypeRule(types: GeometryTypes): Rule;
+/** 交给文档的口的登记单：只交规矩。 */
+export declare function geometryTypeRegistration(types: GeometryTypes): {
+    readonly name: string;
+    rules(): readonly Rule[];
+};

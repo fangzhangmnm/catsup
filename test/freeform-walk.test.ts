@@ -4,7 +4,6 @@
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
-import { edgeRowsProblem } from "../src/freeform/kernel/edge-rows.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
@@ -38,10 +37,10 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
     if (!d.reader.table(g, "point")) continue;
     const m = readMesh(meshTablesOf(d.reader, g));
     if (m.kind === "unreadable") unreadable.push(`${g}: ${m.detail}`);
-    const er = edgeRowsProblem(meshTablesOf(d.reader, g));   // 上岸表第 95 件：边表自己的三条归编辑引擎，两步之间要成立；产品里没人查，乱走在这里对账
-    if (er !== null) unreadable.push(`${g}: ${er}`);
     faces = Math.max(faces, d.reader.table(g, "face")?.end ?? 0);
   }
+  // 上岸表第 99 件：网格的规矩（真相六列、圈、角的边、边）归元婴里的几何类型，落定前只查碰过的行；这里每一步之后从头整份查一遍对账——整份查出了毛病 = 只查碰过的行漏了
+  for (const p of d.checkRules()) unreadable.push(`${p.guid}: ${p.rule}: ${p.detail}`);
 } });
 
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
@@ -189,8 +188,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
-    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])]; }));
@@ -241,8 +239,7 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box" } } as never }]);
-    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];

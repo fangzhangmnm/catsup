@@ -241,10 +241,6 @@ export interface AssetWorkpieceOptions {
   readonly types: readonly string[];
   /** 按类型：不算改过的地方。没给 = 每一处都算改过。类型没登记、样子不对 = 构造时抛。 */
   readonly unstamped?: Readonly<Record<string, UnstampedSpec>>;
-  /** 按类型：内置列（"<domain>.<列名>"；user 2026-11-28 定名，Claude Fable 5.2）——这种类型的东西读不读得懂靠的那几列。
-   *  这一层只管一件事：删不掉（removeColumn = 拒；类型也就改不了，改类型只有删了再加一条路）。整张表拿掉不拦。
-   *  不保证「一定有」：缺了由读它的那一层说读不懂。类型没登记、样子不对 = 构造时抛。 */
-  readonly builtinColumns?: Readonly<Record<string, readonly string[]>>;
   readonly commands: CommandTable<AssetWriter>;
   readonly rules?: readonly Rule[];
   readonly quotaBytes?: number;
@@ -258,8 +254,6 @@ interface Inner {
   readonly types: ReadonlySet<string>;
   /** 类型 → 不算改过的地方（查的那一份）。 */
   readonly unstamped: ReadonlyMap<string, Unstamped>;
-  /** 类型 → 内置列（"<domain>.<列名>"）。 */
-  readonly builtinColumns: ReadonlyMap<string, ReadonlySet<string>>;
   /** 用过的 domain（只增不减）。 */
   readonly domains: Set<string>;
 }
@@ -310,21 +304,6 @@ function makeUnstamped(raw: unknown, types: ReadonlySet<string>): { pub: Readonl
   return { pub: Object.freeze(pub), map };
 }
 
-/** 构造时查内置列的样子。 */
-function makeBuiltinColumns(raw: unknown, types: ReadonlySet<string>): Map<string, ReadonlySet<string>> {
-  const map = new Map<string, ReadonlySet<string>>();
-  if (raw === undefined) return map;
-  const bad: (m: string) => never = (m) => { throw new Error(`AssetWorkpiece: builtinColumns: ${m}`); };
-  if (!isPlainObject(raw)) bad("a plain object of type → list of \"<domain>.<column>\"");
-  for (const t of Object.keys(raw as object)) {
-    if (!types.has(t)) bad(`type ${JSON.stringify(t)} is not registered`);
-    const cs = (raw as Record<string, unknown>)[t];
-    if (!Array.isArray(cs) || !cs.length || cs.some((x) => typeof x !== "string" || !(x.indexOf(".") > 0 && x.indexOf(".") < x.length - 1 && !x.slice(0, x.indexOf(".")).includes("/")))) bad(`${t}: a non-empty list of "<domain>.<column>" strings`);
-    if (new Set(cs as string[]).size !== cs.length) bad(`${t}: a column is listed twice`);
-    map.set(t, new Set(cs as string[]));
-  }
-  return map;
-}
 /** 这样东西的类型的清单；这样东西不在、类型没清单 = undefined（= 每一处都算改过）。 */
 function unstampedOf(inner: Inner, guid: unknown): Unstamped | undefined {
   if (typeof guid !== "string") return undefined;
@@ -580,8 +559,6 @@ export class AssetWorkpiece {
   };
   /** 按类型：不算改过的地方（构造时给的那一份，冻住的）。 */
   readonly unstamped: Readonly<Record<string, UnstampedSpec>>;
-  /** 按类型，内置列名（"<domain>.<列名>"；构造时给的那一份）。 */
-  readonly builtinColumns: Readonly<Record<string, readonly string[]>>;
   readonly #wp: Workpiece;
   readonly #in: Inner;
   readonly #rules: readonly Rule[];
@@ -604,11 +581,9 @@ export class AssetWorkpiece {
     }
     const us = makeUnstamped(opts.unstamped, types);
     this.unstamped = us.pub;
-    const builtin = makeBuiltinColumns(opts.builtinColumns, types);
-    this.builtinColumns = Object.freeze(Object.fromEntries([...builtin].map(([t, cs]) => [t, Object.freeze([...cs])])));
     const wp = new Workpiece(opts.quotaBytes !== undefined ? { quotaBytes: opts.quotaBytes } : {});
     const inner: Inner = {
-      wp, types, unstamped: us.map, builtinColumns: builtin, domains: new Set(),
+      wp, types, unstamped: us.map, domains: new Set(),
       assets: new JsonStore(wp, STORES.assets, opts.devChecks === true ? { devChecks: true } : {}),
       // 行号列指着同一样东西里的那张表：表名 = GUID + "/" + 那种图元；这句命名规则交给容器，谁指着谁由它自己记
       tables: new Arrays(wp, STORES.tables, { devChecks: opts.devChecks === true, indexTarget: (table, of) => table.slice(0, table.indexOf("/") + 1) + of }),
@@ -636,7 +611,6 @@ export class AssetWorkpiece {
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
     wp.writeHook = (store, where, what) => {
-      if (store === STORES.tables) this.#builtinColumnGate(where as ArraysWriteSite, what);
       const g = this.#gate;
       if (!g) return;
       const why = g(what);
@@ -759,13 +733,7 @@ export class AssetWorkpiece {
   /** @internal 整个放掉（每样东西的）：document 在历史作废、全部扔掉时叫。有一步开着 = 什么都不做。
    *  行号反查不是 DerivedData、不上名单，也没有可比的照片（内容对不对由容器自己的开发检查比），所以只有这一个动作（user 11-29：收成只剩「扔掉」）。 */
   _releaseAllRowReferrers(): void { if (!this.#wp.open) this.#in.tables._revDropWhere(() => true); }
-  // 内置列删不掉（user 2026-11-28）。整张表拿掉走 removeTable，不经过这里。
-  //   上岸表第 95 件：原来同一处的「不在编辑态不能改拓扑」的闸退役了（user 11-29：「不在编辑态不能改拓扑这个闸到时候可以sunset」）。
-  #builtinColumnGate(w: ArraysWriteSite, what: string): void {
-    if (what.split(" ")[2] !== "removeColumn") return;   // 容器给的 what：「arrays <库>.<表> removeColumn <列>」
-    const t = parseTableName(w.table), type = t ? (this.#in.assets.get(t.guid) as AssetDoc | undefined)?._type : undefined;
-    if (t && type !== undefined && this.#in.builtinColumns.get(type)?.has(`${t.domain}.${w.column}`)) throw new RefusedError(what, `${t.domain}.${w.column} is a built-in column of type ${type}: it cannot be removed (remove the whole table instead)`);
-  }
+  // 上岸表第 99 件（2026-11-29 Claude Fable 5.2）：原来这里的「内置列删不掉」（builtinColumns）整个口拿掉了（user 11-29：「都拿掉」）。
   /** 大刀第十六刀第 2 节、第二十三刀第 2 节：开一本「哪些东西的哪里被写过」的账。want 说要哪几栏（至少一样）：
    *  json = JSON（保留的键上的不列）；tables = 表和表的说明；blob = 字节。没要的那几个容器不开账、不花钱。
    *  四个容器各开各的账，take 时按东西并起来；表名照 <GUID>/<domain> 翻成东西和 domain（只在这个文件里拼）。 */
