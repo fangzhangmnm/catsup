@@ -11,7 +11,7 @@ import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Tool, ToolCtx, ToolGesture, PointerSample } from "./tool.ts";
-import { deviceOf, multiSelectNow } from "../../controller/stance.ts";
+import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
 
 export const SELECT_TOOL: Tool = {
@@ -35,6 +35,14 @@ export const SELECT_TOOL: Tool = {
     return { label: "选", frame: () => calls };   // 点一下 = 一步；按下之后拖不改（框选不在这一刀）
   },
 };
+
+/** 会选的工具按下的那一刻先问（立场表 selectsFirst，键鼠「先选、再快捷键、再拖」）：该交给「选」= 交回「选」的这一下（标 selecting，底座不按手柄那一套解释点一下）；
+ *  「选」起不了 = null；不归「选」= undefined（工具照自己的做）。notGrabbable = 按下处没有这把工具抓得到的东西。 */
+export function selectFirstGesture(ctx: ToolCtx, at: PointerSample, notGrabbable: boolean): ToolGesture | null | undefined {
+  if (ctx.grip || !selectsFirst(deviceOf(at.device), notGrabbable, at.mods)) return undefined;
+  const g = SELECT_TOOL.begin(ctx, at);
+  return g ? { ...g, selecting: true } : null;
+}
 
 /** 这一层摆在世界里的矩阵的逆（3 × 4 行优先）：把视线换到这份几何自己的空间。奇异 = null。 */
 function invert(m: Float64Array): number[] | null {

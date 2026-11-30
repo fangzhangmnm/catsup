@@ -16,6 +16,7 @@ import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
+import { selectFirstGesture } from "../../interface/tools/select.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
@@ -42,6 +43,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
+  if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：空白 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let t: Target, adopt: readonly Call[] = [];
   if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };

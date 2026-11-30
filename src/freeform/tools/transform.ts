@@ -4,6 +4,7 @@
 //   · 锁：底座给的 AxisConstraint，移动 / 旋转 / 缩放各自的读法（controller/axis-apply.ts moveLock / rotateLock / scaleLock，原样）；
 //   · Shift（XOR 吸附的底）：移动 = 抓住的点落到光标下的点 > 线 > 面（src/systems/snap/freeform，被挪的不算）；旋转 = 15° 一档；缩放 = 0.1 一档；
 //   · 打数：移动 = 长度（沿锁着的轴；没锁 = 沿拖出来的方向）、旋转 = 角度、缩放 = 倍数（controller/units.ts parseQuantity，原样）；
+//   · 键鼠（2026-11-29，立场表 selectsFirst）：按在空白 / 别的部件上，或者按着 Shift / Ctrl 按下 = 交给「选」（框选、Shift 加选）；下面的三分法只剩笔、手指，和键鼠按在这一层的图元上。
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
 //   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
 //   · 缩放：起点离中心太近时在起点后面 40 px 立一个虚中心，同老的（旋转不用，绕变换中心量角）。沿边滑、拖框不在这一刀。
@@ -19,6 +20,7 @@ import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一�
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../interface/tools/area-select.ts";
+import { selectFirstGesture } from "../../interface/tools/select.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -72,6 +74,7 @@ function makeTool(kind: Kind): Tool {
       const own = hit !== null && hit.asset === layer && ctx.scene !== null && hit.path.length === ctx.scene.activePath.length && hit.path.every((x, i) => x === ctx.scene!.activePath[i]);
       const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
       const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
+      if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：空白 / Shift / Ctrl = 交给「选」（立场表 selectsFirst）
       let rows: number[], adopt: readonly Call[] = [];
       if (own && !inSel) {   // 按在选区外的东西上 = 动它，落定的那一步里选区换成它
         rows = pointsOf(ctx, layer, { point: hit.domain === "point" ? [hit.row] : [], edge: hit.domain === "edge" ? [hit.row] : [], face: hit.domain === "face" ? [hit.row] : [] });

@@ -315,7 +315,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
   const lift = (at: PointerSample): void => {
     if (!g) return;
-    if (g.tap && !g.tap.moved && !g.waiting) { tapped(at); return; }   // 有手柄的工具点了一下
+    if (g.tap && !g.tap.moved && !g.waiting) { if (!g.gesture.selecting) { tapped(at); return; } lastTap = null; setHandle("show", false); }   // 有手柄的工具点了一下；交给「选」的那一下 = 收起手柄、照「选」落定
     g.last = at;
     const gs = g.gesture;
     let more = false;

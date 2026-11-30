@@ -14,6 +14,7 @@ import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
+import { selectFirstGesture } from "../../interface/tools/select.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
@@ -42,6 +43,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
   const hit = keyboard ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+  if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：按在面以外 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let faces: number[], adopt: readonly Call[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];

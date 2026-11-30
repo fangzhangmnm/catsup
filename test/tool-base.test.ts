@@ -359,8 +359,9 @@ describe("工具的底座（第三十八刀）", () => {
     tap(g.x, g.y);
     eq(optionRow("handles", opts).show, false, "点空处 = 收起");
     eq(base.state.handles, null, "收起了 = 没有手柄");
-    eq(look(d), before, "出 → 换朝向 → 收起：工件一个字节不变");
-    eq(steps(d), s0, "历史不多一步");
+    // 2026-11-29（立场表 selectsFirst）：键鼠在移动工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
+    assert(!look(d).includes('[\\"select\\",[\\"0\\",\\"1\\"') && look(d) !== before, "键鼠点空处 = 照「选」清掉选区");
+    void s0;
     base.close(); snap.close();
   });
 });
