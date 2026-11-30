@@ -291,7 +291,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
     const d = createDocument({ sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "freeform-atoms" });
-    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }] as never);
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };
   }
@@ -386,7 +386,7 @@ describe("第 65 刀：拆边、拆点", () => {
   function doc(): Document {
     let n = 0;
     const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "freeform-atoms" });
-    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", definition_type: "mesh" } } }] as never);
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }] as never);
     return d;
   }
   const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };

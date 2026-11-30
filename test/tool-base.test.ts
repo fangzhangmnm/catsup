@@ -30,7 +30,7 @@ function makeDoc(): Document {
   let n = 0;
   const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "tool-base" });
   d.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [PART], selected: [], active: null } } } },
   ] as never);
@@ -370,7 +370,7 @@ describe("工具的底座（第三十八刀）", () => {
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
   const prim = (g: string): Call[] => [
-    { name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "other", definition_type: "mesh" } } },
+    { name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "other", geometry_type: "mesh" } } },
     { name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never;
   it("没有壳：命令问过的那样东西，反查建了就留着；有壳：落定之后不是当前这一层的被放掉，撤销重做之后也一样；放了再改照样对", () => {

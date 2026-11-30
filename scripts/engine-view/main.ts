@@ -38,7 +38,7 @@ let n = 0;
 const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" });
 // 根 = 一个组，摆一份形状（BOX，网格体）。形状一开始是空的：几何由探针跑的命令长出来。
 doc.runGesture([
-  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
+  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", parts: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } } },
   { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
 ] as never);

@@ -7,7 +7,7 @@
 // 样子在这里定（和画的引擎的接口 src/minccino/contract/scene-source.ts 的 PoolGeometry 形状相同，结构上对得上）：这个目录不 import 任何一家系统，也不 import 画的引擎。
 // 这个文件不 import 做法（不认识任何一种几何的表）；「多边形网格怎么变成它」= ./from-mesh.ts。哪几种几何、各用哪份做法 = ../of-document.ts。
 // 值的三种：一份几何；一句话（读不懂的原因）；null（这样东西不是登记了的种类 = 不是形状）。
-// 报给下游的（基类的「哪几份动过」）：留着的那一份脏了；还有——不管留没留着——这样东西整个加了 / 没了、种类那一格（definition_type）被写过：
+// 报给下游的（基类的「哪几份动过」）：留着的那一份脏了；还有——不管留没留着——这样东西整个加了 / 没了、种类那一格（geometry_type）被写过：
 //   下游里有照「它是不是形状」办事的（显示入口：不是形状的不摆），这种变动它没问过也得知道。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
@@ -53,7 +53,7 @@ function jsonTouched(a: AssetTouched): { readonly root: boolean; readonly keys: 
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
-const TYPE_KEY = "definition_type";
+const TYPE_KEY = "geometry_type";
 
 /** 一份 document 上交给显示的三角形和线 = 一样派生数据（名单上叫 DisplayGeometry）。一样东西一份。
  *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */

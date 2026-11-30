@@ -11,6 +11,6 @@ interface State {
         readonly face: Int32Array;
     } | null;
 }
-/** 多边形网格（definition_type = "mesh"）交给三角形缓存的那一份做法。 */
+/** 多边形网格（geometry_type = "mesh"）交给三角形缓存的那一份做法。 */
 export declare const MESH_TRI_MESH: TriMeshKind<State>;
 export {};

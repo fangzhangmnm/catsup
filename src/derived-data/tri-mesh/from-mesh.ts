@@ -155,5 +155,5 @@ function touched(a: AssetTouched): TriMeshDirt {
   return d;
 }
 
-/** 多边形网格（definition_type = "mesh"）交给三角形缓存的那一份做法。 */
+/** 多边形网格（geometry_type = "mesh"）交给三角形缓存的那一份做法。 */
 export const MESH_TRI_MESH: TriMeshKind<State> = Object.freeze({ build, touched, patch });

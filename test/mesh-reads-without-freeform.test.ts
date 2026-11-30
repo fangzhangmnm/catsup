@@ -38,7 +38,7 @@ function scene(): Document {
   let n = 0;
   const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "mesh-reads-without-freeform.test" });
   d.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", definition_type: "mesh" } } },
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
     ...boxCalls(BOX),
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: [{ guid: pid(1), asset: { ref: BOX } }] } } },
   ] as never, { label: "scene" });
@@ -66,7 +66,7 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
     const b = src.geometry(BOX);
     eq(b !== a && b !== null, true, "重算了一份");
-    d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["definition_type"], values: ["other"] } }] as never, { label: "not a shape" });
+    d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: ["other"] } }] as never, { label: "not a shape" });
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [BOX], placements: [BOX] }), "种类换了：几何和位置表都报");
     eq(src.geometry(BOX), null); eq(src.placements(BOX).count, 0, "不是形状的不摆");
     eq(displayGeometriesOf(d).isShape(BOX), false);

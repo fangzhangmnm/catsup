@@ -2,7 +2,7 @@
 // created 2026-11-29 by Claude Fable 5.2（上岸表第 96 件）。原来这三样由自由建模的注册单在文档建好时开（src/freeform/index.ts 的 derived 钩子），
 //   所以没有编辑引擎的文档画不出、吸不到、点不中。user 11-29：「不都是derived data吗，注册单是什么」「所有的derived data都放在derived data的文件夹里面」——
 //   它们是派生数据，不经任何注册单：照摆放表（./placements 的 placementsOf）的样子，第一次有人问这份文档要才开，同一份文档只有一份，登在派生数据的名单上，跟文档同寿命。
-// 这里是唯一写着「有哪几种几何、每一种各用哪份做法」的地方（按 definition_type）。现在只有一种：mesh（多边形网格）。加一种几何 = 这里加一行 + 三个目录里各一份做法。
+// 这里是唯一写着「有哪几种几何、每一种各用哪份做法」的地方（按 geometry_type）。现在只有一种：mesh（多边形网格）。加一种几何 = 这里加一行 + 三个目录里各一份做法。
 // src = 文档（读的面、订阅变动、名单）。名单上的名字：DerivedTriMesh:mesh、SnapTarget、DisplayGeometry。
 import type { AssetReader, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "./base.ts";

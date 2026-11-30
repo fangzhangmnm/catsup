@@ -32,7 +32,7 @@ const OPENING: readonly (readonly Call[])[] = [
   [
     def(1, { parts: [part(1, 2)] }),
     def(4, { name: "empty4" }),
-    def(5, { name: "shape5", definition_type: "mesh" }),
+    def(5, { name: "shape5", geometry_type: "mesh" }),
     def(6, { name: "table6" }),
     def(3, { parts: [part(3, 5), part(5, 5, { transform: { position: [3, 0, 0] } }), part(8, 4), part(9, 6)] }),
     def(2, { parts: [part(2, 3), part(4, 4), part(7, 8)] }),

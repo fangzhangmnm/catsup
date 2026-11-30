@@ -22,7 +22,7 @@ const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, 
 function scene(): Document {
   let n = 0;
   const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "placements.test" });
-  d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", definition_type: "mesh" }), def(BOX2, { name: "box2", definition_type: "mesh" }),
+  d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", geometry_type: "mesh" }), def(BOX2, { name: "box2", geometry_type: "mesh" }),
     def(GROUP, { parts: [part(3, BOX)] }), def(ROOT, { parts: [part(1, BOX), part(2, GROUP)] }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },

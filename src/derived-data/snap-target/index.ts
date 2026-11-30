@@ -128,7 +128,7 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
   }
   /** 读不出来（不是登记了的种类、三角形的缓存说读不懂）= null：显示读不懂的，这里也不出（同一份三角形说的）。 */
   protected compute(asset: Guid, read: DerivedDataRead): SnapTarget | null {
-    const type = this.#r.find(asset, ["definition_type"]);
+    const type = this.#r.find(asset, ["geometry_type"]);
     const kind = typeof type === "string" && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
     if (!kind) return null;
     const tm = read(kind.tris, asset);
@@ -138,7 +138,7 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
 }
 
 /** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 definition_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
+ *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
 export function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets {
   return new Targets(src, kinds);
 }
