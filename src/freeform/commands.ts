@@ -37,6 +37,7 @@ import { dissolveDegenerate } from "./ops/dissolve-degenerate.ts";
 import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
 import { selectMoreLess } from "./ops/select-more.ts";
+import { selectLinked } from "./ops/select-linked.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 
@@ -264,6 +265,26 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     put(target, [...wanted], select);
     if (!edges.length && !faces.length) mesh.comment({ code: "noLoopHere", edge: e });
     else if (!changed) mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  // 2026-11-29（Claude Opus 5.5）：L / Shift+L = 选连着的一块 / 拿掉（Blender Select Linked Pick；走法在 src/freeform/ops/select-linked.ts）。只写选中那一列。
+  def("mesh.selectLinked", "Selects everything linked to the clicked point, edge or face, the way Blender's Select Linked Pick does (L; no delimit): the points reachable along edges, given back as the clicked kind (points, edges or faces). deselect = take them out of the selection instead (Shift+L).", {
+    guid: GUID,
+    point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
+    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
+    face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
+    deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take the linked part out of the selection instead of adding it (default false)." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
+    if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
+    const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d);
+    const r = selectLinked(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row });
+    const off = a.deselect === true, now = new Set(selectedElements(w, a.guid as Guid, r.domain));
+    const diff = r.rows.filter((x) => now.has(x) === off);
+    if (diff.length) glue.columns.write(r.domain, "select", "bool", diff, diff.map(() => (off ? null : 1)));
+    else mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
 

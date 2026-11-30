@@ -36,6 +36,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.dissolve", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
     "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.collapseEdges", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
+    "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -71,6 +72,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
       return { name, args: { guid: g, [which]: row(which), ...(which !== "edge" ? { ray: wild ? v3(1) : [...v3(4), ...v3(1)] } : {}), ...(rnd() < 0.3 ? { ring: true } : {}), ...(rnd() < 0.4 ? { mode: wild ? "teapot" : "toggle" } : {}) } };
     }
     case "mesh.selectMore": case "mesh.selectLess": return { name, args: { guid: g, ...(rnd() < 0.3 ? { faceStep: false } : {}) } };
+    case "mesh.selectLinked": { const which = pick(["point", "edge", "face"]); return { name, args: { guid: g, [which]: row(which), ...(rnd() < 0.3 ? { deselect: wild ? "yes" : true } : {}) } }; }
     case "mesh.movePoints": {
       const pts = uniq(rows("point", 6)), xyz = pts.flatMap(() => v3(4));
       return { name, args: { guid: g, points: pts, meters: wild ? xyz.slice(1) : xyz } };

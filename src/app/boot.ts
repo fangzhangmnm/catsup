@@ -49,6 +49,7 @@ import { optionRow, withOption } from "../controller/tool-config.ts";
 import { toolStripPart } from "./tool-strip.ts";
 import { selectionShape } from "../controller/tool-config.ts";
 import { afterthoughtPart } from "./afterthought-panel.ts";
+import { openKeyActions } from "./key-actions.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -173,7 +174,8 @@ let hintPoke = (): void => {};
 attachGestures(canvas, target, { fingerDraws: () => false, onUndo: undo, onRedo: redo });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
-const keyCtx = (): KeyContext => ({ mode: wb.get(MODE, SCENE), tool: base.state.tool as ToolId, gesture: base.state.gesture !== null, anySelection: false, actableSelection: false, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null });
+const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
+const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.get(MODE, SCENE), tool: base.state.tool as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -190,7 +192,6 @@ window.addEventListener("keydown", (e) => {
   // 2026-11-29（Claude Opus 5.5）：全选 / 全不选 / 反选（Ctrl+A、Alt+A、Ctrl+I；自由建模里 A）= 一步，范围 = 这一层（src/systems/select wholeLayerCalls）。
   if (action === "select.all" || action === "select.none" || action === "select.invert") { e.preventDefault(); selectWhole(action === "select.all" ? "all" : action === "select.none" ? "none" : "invert"); return; }
   if (action === "soft.toggle" || action === "soft.smaller" || action === "soft.bigger") { e.preventDefault(); softKey(action); return; }
-  if (action === "tool.key:k:knife" && REGISTERED.has("knife") && !base.state.gesture) { e.preventDefault(); wb.set(TOOL, "knife" as never, SCENE); return; }
   const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
   if (modal && REGISTERED.has(modal[1]) && lastPtr && !base.state.gesture) {
     e.preventDefault();
@@ -198,6 +199,9 @@ window.addEventListener("keydown", (e) => {
     if (wb.get(TOOL, SCENE) !== modal[1]) wb.set(TOOL, modal[1] as never, SCENE);
     return;
   }
+  // 2026-11-29（Claude Opus 5.5）：键表别的动作（换工具、删除和 X 的小菜单、造面、选连着的、1 / 2 / 3、藏和显示、缩放到全部 / 选区、Esc 退一层……）= src/app/key-actions.ts；
+  //   新程序还没做的在那里说一句。它不要的照旧交给底座（锁轴、打数、回车、Esc 取消）。
+  if (r && r !== "swallow" && keyActions.run(r)) { e.preventDefault(); return; }
   base.key({ kind: "down", key: e.key, mods: mods(e) });
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
@@ -348,6 +352,9 @@ for (const id of ["btnMenu", "btnSave", "modeSelect", "viewGizmo"]) document.get
 for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
 
 const undoPart = undoButtonsPart();
+const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, cam: liveCam, camAct, vp,
+  pointer: () => lastPtr, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
+  refresh: () => { if (base.state.gesture && lastPtr) base.pointer(toolInput("move", lastPtr)); } });
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
