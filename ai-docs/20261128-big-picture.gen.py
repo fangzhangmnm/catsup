@@ -9,6 +9,7 @@
 #   编辑引擎和读的系统放进同一个框、之间没有箭头；名单（src/document-model/derived，只引 src/document-model/undo 的类型）和三角形的缓存拿出来成「算出来的数据：中间服务」一层，在元婴上面；共用的小库也放这一层、标明不是服务。
 # edited 2026-11-28 晚 by Claude Opus 5.5（验收上岸表第 9–15 件）：照 main 的 5527a3a1（v0.19.115，新程序上开发版）重画；红框改成标「下午那张图之后变的」；
 #   数全部重数过，数法统一 = .ts、不含测试（以前那版的数法没留下，所以有几格的数和以前差一点不代表改过，比如画画）。
+# edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
 #   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
@@ -416,7 +417,7 @@ yuan_rows = [
     [pick(YUAN, "文档的口")],
     [pick(YUAN, "部件和展开"), GEOTYPE],
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
-     dict(status="none", title="列的单位（attribute-unit）", tag="还没有 · 在谈", body=["列的种类：bool、enum、index、带量纲的数、自由的数。带量纲的数必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
+     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
     [pick(YUAN, "工件")],
     [pick(YUAN, "容器和撤销")],
@@ -501,7 +502,7 @@ y += 14
 LIBS = [
     G("green", "数学", "src/utilities/exact-math", "向量、精确的几何判断、带种子的随机数。"),
     G("green", "几何算法", "src/utilities/geometry", "一圈点的法向、切三角（吃普通数组）。"),
-    G("green", "度量衡", "src/utilities/units", "文件里点的位置是什么单位，只在这里说一次。"),
+    G("green", "度量衡", "src/utilities/units", "单位的登记册：一句单位是哪一类量、一个国际单位是多少格。"),
     G("green", "二进制的排法", "src/utilities/binary-layout", "zip、safetensors、校验。文件库用。"),
     G("green", "网格小库", "lib/mesh", "网格认得出 / 认不出；真相六列的单子现在在这里。"),
     G("green", "编辑器场景", "lib/editor-scene", "编辑器场景这种东西的读法。"),

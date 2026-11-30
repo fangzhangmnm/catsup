@@ -202,7 +202,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
@@ -219,7 +219,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "f64" }, values: new Array(n).fill(1) } as never }]);
+    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "genericFloat" }, values: new Array(n).fill(1) } as never }]);
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）

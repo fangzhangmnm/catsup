@@ -29,7 +29,7 @@ export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null =>
 
 type A = Record<string, U.Json>;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : d);
-interface ColArg { name: string; type: "f64" | "i32" | "u8" | "bool"; width?: number; optional?: boolean; fill?: number }
+interface ColArg { name: string; type: "genericFloat" | "genericInt" | "bool"; width?: number; optional?: boolean; fill?: number }
 const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
   const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.optional ? { optional: true } : {}) };
   const data = new Array<number>(rows * w).fill(c.optional ? 0 : (c.fill ?? 0));
@@ -114,11 +114,11 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   const k = fresh(opts), L = k.aw.load;
   L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
   L.table(gid(1), "pt", 4, [
-    { spec: { name: "p", type: "f64", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
-    { spec: { name: "sel", type: "f64" }, data: [1, 0, 1, 0] },
-    { spec: { name: "o", type: "f64", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
+    { spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
+    { spec: { name: "sel", type: "genericFloat" }, data: [1, 0, 1, 0] },
+    { spec: { name: "o", type: "genericFloat", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
   ]);
-  L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "i32" }, data: [10, 20] }]);
+  L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "genericInt" }, data: [10, 20] }]);
   L.asset(gid(2), { _type: "pic", _etag: "e0", _timestamp: "t0", name: "img" });
   L.blob(gid(2), new Tagged(7));
   L.asset(gid(3), { _type: "plain", _etag: null, _timestamp: null, name: "mat", tint: 3 });

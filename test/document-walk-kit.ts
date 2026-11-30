@@ -186,7 +186,7 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "u8", optional: true } } });
+  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", optional: true } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
   if (on.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: on, values: on.map(() => 1) } });
@@ -267,6 +267,8 @@ export function deepLook(d: Document, withHistory = true): string {
 }
 
 const SAMPLE = "walkSample";
+/** 枚举列 u 的名字表：256 个（数 0..255 都有名字；256、-1 没有 = 被拒）。 */
+const U_NAMES: string[] = Array.from({ length: 256 }, (_, i) => `v${i}`);
 /** 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26）：往一条正式命令的参数里掺一个坏数（NaN、±Infinity、越界的、该是整数却不是的），
  *  数的数组（Float64Array / Int32Array）和普通的数的清单两种都掺；命令 = 表的写值 / 加行 / 加列、字节的整份写 / 按范围写，行号也掺。
  *  必须被拒；拒了之后东西、表的每一格、字节、戳、手势、能不能撤销重做逐样和之前一样。不对 = 交给 report（底座当这一下的错抛）。
@@ -281,9 +283,9 @@ function badNumbers(report: (why: string) => void): WalkAction {
       if (!free.length) return;
       const g = pick(free);
       d.runGesture([
-        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "f64", width: 2 } } },
-        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "i32" } } },
-        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "u8" } } },
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "genericFloat", width: 2 } } },
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "genericInt" } } },
+        { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "enum", names: U_NAMES } } },
         { name: "asset.addElements", args: { guid: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
         { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: [1, 2, 3, 4] } },
       ]);
@@ -318,9 +320,9 @@ function badNumbers(report: (why: string) => void): WalkAction {
         break;
       }
       case 5: case 6: {
-        const type = pick(["f64", "i32", "u8"] as const), n = t.end, xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
+        const type = pick(["f64", "i32", "u8"] as const), n = t.end, spec: Record<string, Json> = { f64: { type: "genericFloat" }, i32: { type: "genericInt" }, u8: { type: "enum", names: U_NAMES } }[type], xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
         if (!n) { call = { name: "asset.setBlob", args: { guid: g, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
-        call = { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, type }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
+        call = { name: "asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, ...spec }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
         break;
       }
       default: {

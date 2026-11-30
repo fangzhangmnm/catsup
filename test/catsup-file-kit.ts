@@ -15,7 +15,22 @@ export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 export const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
 export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor =>
   ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
-export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}): Uint8Array => writeSafetensors(new Map(Object.entries(ts)), meta);
+/** 文件头里一列的声明（契约 15，上岸表第 97 件）：只写一个字符串 = 行号列、指着那种图元；写全 = 原样。 */
+export type Declare = Record<string, string | { type: string; of?: string; unit?: string; names?: string[] }>;
+/** 造一份几何的字节。文件头的 attributes（每一列的声明）照数组自己造：F64 = genericFloat、I32 = genericInt、BOOL = bool；declare 里点到的列照 declare（U8 的列要自己写成 enum）。
+ *  meta 里自己带了 attributes = 原样用它，不造（造坏的文件头用）。 */
+export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}, declare: Declare = {}): Uint8Array => {
+  if (Object.prototype.hasOwnProperty.call(meta, "attributes")) return writeSafetensors(new Map(Object.entries(ts)), meta);
+  const out: Record<string, unknown> = {};
+  for (const [name, t] of Object.entries(ts)) {
+    if (name.split(".").length !== 2) continue;
+    const d = declare[name];
+    out[name] = typeof d === "string" ? { type: "index", of: d } : d ?? { type: t.dtype === "F64" ? "genericFloat" : t.dtype === "I32" ? "genericInt" : t.dtype === "BOOL" ? "bool" : "enum" };
+  }
+  for (const [name, d] of Object.entries(declare)) if (!(name in out)) out[name] = typeof d === "string" ? { type: "index", of: d } : d;   // 点到不在的列：照写（造坏的用）
+  const keys = Object.keys(out).sort();
+  return writeSafetensors(new Map(Object.entries(ts)), keys.length ? { ...meta, attributes: JSON.stringify(Object.fromEntries(keys.map((k) => [k, out[k]]))) } : meta);
+};
 
 /** 不算改过的地方（大刀第八刀第 3 节）：definitions 的 sel.on、pt.sel、k.s 三列（第三十五刀起照写进文件）。 */
 export const FILE_UNSTAMPED = Object.freeze({ definitions: { columns: ["sel.on", "pt.sel", "k.s"] } });
@@ -26,13 +41,13 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":14,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":15,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }
 const D = (n: number) => `workpiece/definitions/${gid(n)}/`;
 
-// 行号列（大刀第二十四刀，edited 2026-11-25 by Claude Opus 5.5）：文件头里保留的键 index_of = 「<种类>.<列名>」→ 指着的种类（照键排好）。
+// 行号列（大刀第二十四刀）：契约 15 起（上岸表第 97 件）每一列的声明都在文件头保留的键 attributes 里，行号列 = { type: "index", of }；这里经 st 的第三个参数写。
 // 第二十六刀（契约 10）：行号列一律可以空着，都带 .has（edited 2026-11-26 by Claude Opus 5.5）。
 /** 一个盒子：八个点、六张面（四个号一张，行号列指着 pt）、一列二维宽 1 的权重；说明里还有一条不是备注的。 */
 export function boxPack(): Map<string, Uint8Array> {
@@ -44,7 +59,7 @@ export function boxPack(): Map<string, Uint8Array> {
     [D(1) + "geometry.safetensors"]: st({
       "pt.p": T("F64", [8, 3], p), "pt.w": T("F64", [8, 1], [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5]),
       "fc.v": T("I32", [6, 4], f), "fc.v.has": T("BOOL", [6], [1, 1, 1, 1, 1, 1]),
-    }, { index_of: '{"fc.v":"pt"}', about: "a unit box" }),
+    }, { about: "a unit box" }, { "fc.v": "pt" }),
   });
 }
 
@@ -59,7 +74,7 @@ export function holePack(): Map<string, Uint8Array> {
       "rg.start": T("I32", [2], [0, 4]), "rg.start.has": T("BOOL", [2], [1, 1]),
       "fc.hole": T("I32", [1], [1]), "fc.hole.has": T("BOOL", [1], [1]),
       "fc.smooth": T("BOOL", [1], [0]),
-    }, { index_of: '{"fc.hole":"rg","lp.v":"pt","rg.start":"lp"}' }),
+    }, {}, { "fc.hole": "rg", "lp.v": "pt", "rg.start": "lp" }),
   });
 }
 

@@ -16,21 +16,23 @@ type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (n
 const NONE = "∅";
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
 const W = (s: U.ColumnSpec) => s.width ?? 1;
-const TYPES = ["f64", "i32", "u8", "bool", "index"] as const;
+const TYPES = ["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt"] as const;   // 列的种类七种（上岸表第 97 件）
+const isFloat = (t: U.ColumnSpec["type"]) => t === "floatWithUnit" || t === "genericFloat";
+const ENUM_NAMES = ["a", "b", "c", "d"];
 
 function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
   switch (t) {
-    case "f64": return Math.round((rnd() * 20 - 10) * 4) / 4 || 0;
-    case "i32": return Math.floor(rnd() * 7) - 3;
-    case "u8": return Math.floor(rnd() * 4);
+    case "floatWithUnit": case "genericFloat": return Math.round((rnd() * 20 - 10) * 4) / 4 || 0;
+    case "intWithUnit": case "genericInt": return Math.floor(rnd() * 7) - 3;
+    case "enum": return Math.floor(rnd() * 4);
     case "bool": return rnd() < 0.5 ? 0 : 1;
     case "index": return Math.floor(rnd() * 7);
   }
 }
-const BAD: Record<U.ColumnSpec["type"], number[]> = { f64: [Number.NaN, Infinity], i32: [1.5, 2 ** 31], u8: [256, -1], bool: [2, 0.5], index: [-1, 1.5] };
+const BAD: Record<U.ColumnSpec["type"], number[]> = { floatWithUnit: [Number.NaN, Infinity], genericFloat: [Number.NaN, Infinity], intWithUnit: [1.5, 2 ** 31], genericInt: [1.5, 2 ** 31], enum: [4, -1], bool: [2, 0.5], index: [-1, 1.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
+  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
 }
 const endOf = (t: STab) => t.end;
 
@@ -217,20 +219,20 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (!st.cols.length || !alive.length) return expectThrow(() => t.set(pass, "nope", [0], [0]), "set on a missing column");
   const c = pick(st.cols, rnd), w = W(c.spec);
   // 成批直接改（大刀第四刀第 1 节）：声明几行、直接写进整列；有时声明了不改，有时写回原值
-  if (q < 0.54 && c.spec.type === "f64") {
+  if (q < 0.54 && isFloat(c.spec.type)) {
     const ok = alive.filter((x) => c.has.get(x) === 1);
     if (!ok.length || rnd() < 0.1) return expectThrow(() => t.touch(pass, c.spec.name, alive.length ? [alive.find((x) => c.has.get(x) !== 1) ?? endOf(st) + 3] : [0]), "touch a dead / none row");
     const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(ok, rnd));
     const v = t.touch(pass, c.spec.name, rs);
     for (const x of v.rows) {
       if (rnd() < 0.3) continue;
-      const nv = rnd() < 0.2 ? c.vals.get(x)!.slice() : Array.from({ length: w }, () => randVal("f64", rnd));
+      const nv = rnd() < 0.2 ? c.vals.get(x)!.slice() : Array.from({ length: w }, () => randVal("genericFloat", rnd));
       for (let j = 0; j < w; j++) v.data[x * w + j] = nv[j];
       c.vals.set(x, nv);
     }
     return "ok";
   }
-  if (q < 0.54 && c.spec.type !== "f64") return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
+  if (q < 0.54 && !isFloat(c.spec.type)) return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
   if (q < 0.6 && c.spec.optional) {
     const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
     // 第二十六刀：setHas 只许 false；从「没有」变成「有」只有 set 写值这一条路（这里照影子写回原来的数：没有的是 0、有的不动）

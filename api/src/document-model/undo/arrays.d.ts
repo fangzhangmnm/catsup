@@ -1,10 +1,22 @@
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
+/** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
+ *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
+ *    bool = 一个字节，0 或 1；enum = 一个字节，数是 names 里的第几个；index = 32 位整数，别的表的行号（of）；
+ *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
+ *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
+ *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
+ *  声明建了就不改：换单位、换种类没有直接改写的路。 */
+export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt";
 /** optional 的列：「没有」的格里的数永远是 0、没有意思；从「没有」变成「有」只有 set 写值这一条路。 */
 export interface ColumnSpec {
     readonly name: string;
-    readonly type: "f64" | "i32" | "u8" | "bool" | "index";
+    readonly type: ColumnType;
     /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
     readonly of?: string;
+    /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
+    readonly unit?: string;
+    /** 只在 type 是 "enum" 时有，而且必须有：几号是什么名字（第 i 个 = 数 i 的名字）。1..256 个、非空、不重复。格里的数必须小于它的长度。 */
+    readonly names?: readonly string[];
     readonly width?: number;
     readonly optional?: boolean;
 }

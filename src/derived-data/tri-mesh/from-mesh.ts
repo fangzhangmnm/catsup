@@ -17,15 +17,16 @@
 //   找用到这些点的面：自己数一份「点 → 面」（第一次补的时候数，随角数；整份重算就没有了）。不问元婴的反查——问了它就给这样东西建一份留着，这里只是偶尔补一次，用不着。
 //   代价（指导意见）：一趟比位置（随点数，只是比数）+ 动过的点挨着的面。整份重算 = 认一遍圈（随角数）+ 每张面切一次。
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { MESH_COLUMNS, meshTablesOf, readMesh, type FaceRings, type MeshTables } from "../../../lib/mesh/index.ts";
+import { MESH_COLUMNS, meshTablesOf, pointPositionPerMeter, readMesh, type FaceRings, type MeshTables } from "../../../lib/mesh/index.ts";
 import { ringTriangles } from "../../utilities/geometry/index.ts";
-import { POINT_POSITION_PER_METER, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";
 import type { DerivedTriMesh, TriMeshDirt, TriMeshKind } from "./index.ts";
 
 /** 算的时候顺手留下的、只有补的时候用的东西。 */
 interface State {
   /** 算的时候 point.position 那一列原样的数（只用来比哪几个点动过）。 */
   readonly raw: Float64Array;
+  /** 算的时候点的位置那一列一米是多少格（照那一列写的单位查的；补的时候不一样了 = 整份重算）。 */
+  readonly perMeter: number;
   /** 点 → 用到它的面（第一次补的时候数）。 */
   faces: { readonly start: Int32Array; readonly face: Int32Array } | null;
 }
@@ -49,8 +50,8 @@ function ringsOrWhy(geo: MeshTables): FaceRings | string {
     return rm.kind === "unreadable" ? rm.detail : rm.rings;
   }
   if (domains.includes("point")) {   // 没有圈可读：点的单位照 readMesh 同一条规矩查（它要六列都在，这里可以只有点）
-    const note = geo.note as { readonly [k: string]: unknown } | null | undefined;
-    if (!note || typeof note !== "object" || note[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) return `point.position unit is not ${POINT_POSITION_UNIT}`;
+    const why = pointPositionPerMeter(geo);
+    if (typeof why === "string") return why;
   }
   return { start: new Int32Array(geo.rows("face") + 1), corners: new Int32Array(0) };
 }
@@ -61,16 +62,18 @@ function build(r: AssetReader, g: Guid): { readonly mesh: DerivedTriMesh; readon
   const rings = ringsOrWhy(geo);
   if (typeof rings === "string") return rings;
   if (!geo.domains().includes("point")) return "there are no points";
+  const perMeter = pointPositionPerMeter(geo);
+  if (typeof perMeter === "string") return perMeter;
   const nP = geo.rows("point"), nC = geo.rows("corner"), nF = geo.rows("face"), nE = geo.rows("edge");
   if (nC > MAX_CELLS / 9 || nE + nC > MAX_CELLS / 6 || nP > MAX_CELLS / 3) return "too large";
-  // 点：原样的数留一份（补的时候比）；换成米只在这里一处（÷ 度量衡小库的常数）。死着的行 = 0
+  // 点：原样的数留一份（补的时候比）；换成米只在这里一处（÷ 这一列写的单位在度量衡小库登记的「一米是多少格」）。死着的行 = 0
   const q = geo.column("point", "position"), raw = new Float64Array(3 * nP), position = new Float64Array(3 * nP);
   for (let p = 0; p < nP; p++) {
     const o = 3 * p;
     raw[o] = q[o]; raw[o + 1] = q[o + 1]; raw[o + 2] = q[o + 2];
     if (!geo.alive("point", p)) continue;
     if (!(Number.isFinite(q[o]) && Number.isFinite(q[o + 1]) && Number.isFinite(q[o + 2]))) return `point ${p} has a coordinate that is not a finite number`;
-    position[o] = q[o] / POINT_POSITION_PER_METER; position[o + 1] = q[o + 1] / POINT_POSITION_PER_METER; position[o + 2] = q[o + 2] / POINT_POSITION_PER_METER;
+    position[o] = q[o] / perMeter; position[o + 1] = q[o + 1] / perMeter; position[o + 2] = q[o + 2] / perMeter;
   }
   // 每张面的一圈（网格小库认过的：每个角活着、点活着、连成正好一圈）
   const ringStart = rings.start, ringCorner = rings.corners, triStart = new Int32Array(nF + 1);
@@ -82,7 +85,7 @@ function build(r: AssetReader, g: Guid): { readonly mesh: DerivedTriMesh; readon
   const mesh: DerivedTriMesh = { pointRows: nP, faceRows: nF, position, ringStart, ringCorner, ringPoint, normal, triStart, triCount, tri };
   const cut = cutter(mesh);
   for (let f = 0; f < nF; f++) cut(f);
-  return { mesh, state: { raw, faces: null } };
+  return { mesh, state: { raw, perMeter, faces: null } };
 }
 
 /** 交回「把面 f 重切一遍、写进 mesh」的函数（整份算和只补几张面用同一个）：圈上的点的位置（米）从 mesh 里读进草稿，交给几何算法小库。 */
@@ -117,12 +120,14 @@ function patch(r: AssetReader, g: Guid, mesh: DerivedTriMesh, state: State): boo
   const raw = state.raw;
   const geo = meshTablesOf(r, g);
   if (geo.rows("point") !== mesh.pointRows || geo.rows("face") !== mesh.faceRows) return false;
+  const perMeter = state.perMeter;
+  if (pointPositionPerMeter(geo) !== perMeter) return false;
   const q = geo.column("point", "position"), moved: number[] = [];
   for (let p = 0, o = 0; p < mesh.pointRows; p++, o += 3) {
     if (q[o] === raw[o] && q[o + 1] === raw[o + 1] && q[o + 2] === raw[o + 2]) continue;
     if (!geo.alive("point", p) || !(Number.isFinite(q[o]) && Number.isFinite(q[o + 1]) && Number.isFinite(q[o + 2]))) return false;
     raw[o] = q[o]; raw[o + 1] = q[o + 1]; raw[o + 2] = q[o + 2];
-    mesh.position[o] = q[o] / POINT_POSITION_PER_METER; mesh.position[o + 1] = q[o + 1] / POINT_POSITION_PER_METER; mesh.position[o + 2] = q[o + 2] / POINT_POSITION_PER_METER;
+    mesh.position[o] = q[o] / perMeter; mesh.position[o + 1] = q[o + 1] / perMeter; mesh.position[o + 2] = q[o + 2] / perMeter;
     moved.push(p);
   }
   if (!moved.length) return true;

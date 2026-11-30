@@ -43,13 +43,13 @@ const OPENING: readonly (readonly Call[])[] = [
     prop(2, 4, "display", { hidden: true }),
     prop(3, 8, "edit", { locked: true }),
     prop(3, 9, "display", { layer: { ref: gid(4) } }),
-    { name: "asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "i32" } } },
+    { name: "asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
     { name: "asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     { name: "asset.setBlob", args: { guid: gid(6), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { active_path: [pid(1), pid(2), pid(3)], selected: [], active: null } } } },
-    { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "u8", optional: true } } },
+    { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "bool", optional: true } } },
     { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 2], values: [1, 1] } },
   ],
 ];

@@ -9,7 +9,7 @@
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
@@ -51,6 +51,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
 
   // 中心（世界）和「本地一米是世界多少米」（沿第一张面里的一个方向量；老的一样）
   const P = ctx.reader.table(layer, "point")!.column("position");
+  const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
   const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
   let c0: Pt3 = { x: 0, y: 0, z: 0 }, n = 0;
   for (const f of faces) for (const p of view.ringPoints(f)) { c0 = add3(c0, applyM(M, local(p))); n++; }

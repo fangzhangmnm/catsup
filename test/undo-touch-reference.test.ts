@@ -111,11 +111,11 @@ function walk(seed: number, steps: number, st: Stats): void {
   const o = model.t.cols.o;
   for (let r = 0; r < T0; r++) { o.h.push(rnd() < 0.7 ? 1 : 0); o.d.push(o.h[r] ? quarter(rnd) : 0); }
   a.loadTable("t", T0, [
-    { spec: { name: "p", type: "f64", width: 3 }, data: model.t.cols.p.d },
-    { spec: { name: "o", type: "f64", optional: true }, data: o.d, has: o.h },
-    { spec: { name: "q", type: "i32", width: 2 }, data: model.t.cols.q.d },
+    { spec: { name: "p", type: "genericFloat", width: 3 }, data: model.t.cols.p.d },
+    { spec: { name: "o", type: "genericFloat", optional: true }, data: o.d, has: o.h },
+    { spec: { name: "q", type: "genericInt", width: 2 }, data: model.t.cols.q.d },
   ]);
-  a.loadTable("u", U0, [{ spec: { name: "p", type: "f64" }, data: model.u.cols.p.d }]);
+  a.loadTable("u", U0, [{ spec: { name: "p", type: "genericFloat" }, data: model.u.cols.p.d }]);
   let cur = clone(model);
   const hist: MS[] = [clone(cur)];
   let cursor = 0;

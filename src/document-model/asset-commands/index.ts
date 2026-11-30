@@ -133,9 +133,11 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
       guid: GUID, domain: DOMAIN,
       spec: { shape: { kind: "record", fields: {
         name: { shape: { kind: "string" } },
-        type: { shape: { kind: "string" }, doc: "f64, i32, u8, bool or index." },
+        type: { shape: { kind: "string" }, doc: "bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt." },
         width: { shape: { kind: "number" }, optional: true, doc: "Numbers per element (default 1)." },
         of: { shape: { kind: "string" }, optional: true, doc: "For type index: the kind of element the numbers point at." },
+        unit: { shape: { kind: "string" }, optional: true, doc: "For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says \"1\")." },
+        names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "For type enum: the name of each value (value i is names[i])." },
         optional: { shape: { kind: "boolean" }, optional: true, doc: "Cells may be empty." },
       } }, doc: "The attribute." },
       values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); may be left out only when there are none or it is optional." },
@@ -166,7 +168,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
     params: { guid: GUID, domain: DOMAIN, name: ATTR, rows: ROWS },
     run(w, p, a) { tableOf(w, "asset.deleteAttributeValues", a).setHas(p, a.name as string, nums(a.rows), false); } });
 
-  reg.define({ name: "asset.setGeometryNote", tier: "low", doc: "Sets one note on an asset's tables (key to text), such as the unit of an attribute.",
+  reg.define({ name: "asset.setGeometryNote", tier: "low", doc: "Sets one note on an asset's tables (key to text).",
     params: { guid: GUID, key: { shape: { kind: "string" } }, value: { shape: { kind: "string" } } },
     run(w, p, a) { w.setTableNote(p, a.guid as Guid, a.key as string, a.value as string); } });
 

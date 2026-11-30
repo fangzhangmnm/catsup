@@ -28,11 +28,13 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `spec`（必有）：record { name, type, width?, of?, optional? } — The attribute.
+  - `spec`（必有）：record { name, type, width?, of?, unit?, names?, optional? } — The attribute.
     - `name`（必有）：string
-    - `type`（必有）：string — f64, i32, u8, bool or index.
+    - `type`（必有）：string — bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt.
     - `width`（可省）：number — Numbers per element (default 1).
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
+    - `unit`（可省）：string — For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says "1").
+    - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
     - `optional`（可省）：boolean — Cells may be empty.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); may be left out only when there are none or it is optional.
 
@@ -179,7 +181,7 @@ Writes bytes into an asset's bytes from offset on; they must be the kind written
 
 ### asset.setGeometryNote
 
-Sets one note on an asset's tables (key to text), such as the unit of an attribute.
+Sets one note on an asset's tables (key to text).
 
 - 组：asset
 - 参数：

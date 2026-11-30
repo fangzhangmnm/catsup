@@ -21,6 +21,7 @@
 //   成批直接改的视图：从声明到失效，每一次 take 都报它那一列；失效之后的第一次 take 再报一次。没有账开着 = 一点不多花。
 // 行号列（大刀第二十四刀第 1 节）：type "index" + of（这一列的数是哪一种东西的行号；容器不解释 of，原样带着交出来）。存成 32 位整数，
 //   一格 = 0..2147483647 的整数；没有拿 −1 当「没有」的约定。容器不查行号指着谁。
+//   上岸表第 97 件（attribute-unit，edited 2026-11-29 by Claude Fable 5.2）：列的 type 从存法（f64 / i32 / u8 / bool / index）换成列的种类（ColumnType 七种），存法由种类定（STORE）；见 ColumnSpec。
 //   第二十六刀：行号列必须是 optional 的（空着 = 不指着谁，记在「有没有」里）。edited 2026-11-26 by Claude Opus 5.5
 //   不回收：这一步里被删过的行号（不管是不是这一步里才加的），到这一步落定或者取消之前 addRows 不发出去，不够就往后长；
 //   回到记号把那一下删撤回了 = 那一行又活了，不算空号；回到记号撤回的加行交回来的号不算「删过」，可以再发（指着它的写都在记号之后，一起撤了）。
@@ -44,12 +45,24 @@
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 import { show } from "./show.ts";
 
+/** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
+ *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
+ *    bool = 一个字节，0 或 1；enum = 一个字节，数是 names 里的第几个；index = 32 位整数，别的表的行号（of）；
+ *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
+ *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
+ *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
+ *  声明建了就不改：换单位、换种类没有直接改写的路。 */
+export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt";
 /** optional 的列：「没有」的格里的数永远是 0、没有意思；从「没有」变成「有」只有 set 写值这一条路。 */
 export interface ColumnSpec {
   readonly name: string;
-  readonly type: "f64" | "i32" | "u8" | "bool" | "index";
+  readonly type: ColumnType;
   /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
   readonly of?: string;
+  /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
+  readonly unit?: string;
+  /** 只在 type 是 "enum" 时有，而且必须有：几号是什么名字（第 i 个 = 数 i 的名字）。1..256 个、非空、不重复。格里的数必须小于它的长度。 */
+  readonly names?: readonly string[];
   readonly width?: number;       // 一行几个数，默认 1
   readonly optional?: boolean;   // 带「有没有」
 }
@@ -98,10 +111,12 @@ type Typed = Float64Array | Int32Array | Uint8Array;
 const TYPES = {
   f64: { make: (n: number): Typed => new Float64Array(n), maxWidth: 64, problem: (x: number) => (Number.isFinite(x) ? null : `${x} is not a finite number`) },
   i32: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -2147483648 && x <= 2147483647 ? null : `${x} is out of i32 range`) },
-  u8: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 65536, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 255 ? null : `${x} is out of u8 range`) },
+  u8: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 255 ? null : `${x} is out of u8 range`) },
   bool: { make: (n: number): Typed => new Uint8Array(n), maxWidth: 1, problem: (x: number) => (x === 0 || x === 1 ? null : `${x} is not 0 or 1 (bool)`) },
   index: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= 0 && x <= 2147483647 ? null : `${x} is not a row number (0..2147483647)`) },
 } as const;
+/** 列的种类 → 一格怎么存（TYPES 的键）。种类定了，存法就定了。 */
+const STORE = { bool: "bool", enum: "u8", index: "index", floatWithUnit: "f64", genericFloat: "f64", intWithUnit: "i32", genericInt: "i32" } as const satisfies Record<ColumnType, keyof typeof TYPES>;
 /** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
 const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
@@ -112,8 +127,8 @@ interface Rev { readonly head: Int32Array; readonly at: Int32Array; readonly nex
 
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
-  const t = TYPES[s.type as keyof typeof TYPES];
-  if (!t || !Object.prototype.hasOwnProperty.call(TYPES, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)}`);
+  if (typeof s.type !== "string" || !Object.prototype.hasOwnProperty.call(STORE, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, floatWithUnit, intWithUnit, genericFloat, genericInt)`);
+  const t = TYPES[STORE[s.type]];
   const w = s.width ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
   if (s.type === "index") {
@@ -121,19 +136,35 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     if (s.optional !== true) throw new Error(`${where}: index column ${s.name} must be optional (an empty cell points at nothing; there is no row-number default)`);
   }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
+  const withUnit = s.type === "floatWithUnit" || s.type === "intWithUnit";
+  if (withUnit) { if (typeof s.unit !== "string" || !s.unit) throw new Error(`${where}: a ${s.type} column needs unit (a non-empty string; a dimensionless number says so with its unit), got ${show(s.unit)}`); }
+  else if (s.unit !== undefined) throw new Error(`${where}: unit is only for floatWithUnit / intWithUnit columns (this one is ${s.type})`);
+  let names: readonly string[] | undefined;
+  if (s.type === "enum") {
+    const ns: unknown = s.names;
+    if (!Array.isArray(ns) || ns.length < 1 || ns.length > 256 || ns.some((x) => typeof x !== "string" || !x) || new Set(ns).size !== ns.length) throw new Error(`${where}: an enum column needs names (1..256 non-empty strings, no two the same), got ${show(ns as never)}`);
+    names = Object.freeze((ns as string[]).slice());
+  }
+  else if (s.names !== undefined) throw new Error(`${where}: names is only for enum columns (this one is ${s.type})`);
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(s.optional ? { optional: true } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
   if (vals.length !== n) throw new Error(`${where}: ${vals.length} values, expected ${n}`);
   // 写紧一刀：数组的种类本来就保证合的整段不查（Int32Array 进 i32、Uint8Array 进 u8）；Float64Array 进 f64 内联查有限
   //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样；只对 Float64Array，普通清单里可能夹着别的，照旧一个一个问）。抛的那句话一样。
-  if ((spec.type === "i32" && vals instanceof Int32Array) || (spec.type === "u8" && vals instanceof Uint8Array)) return;
-  if (spec.type === "f64" && vals instanceof Float64Array) {
+  const st = STORE[spec.type];
+  if (st === "i32" && vals instanceof Int32Array) return;
+  if (st === "f64" && vals instanceof Float64Array) {
     for (let i = 0; i < n; i++) { const x = vals[i]; if (x - x !== 0) throw new Error(`${where}: [${i}] ${x} is not a finite number`); }
     return;
   }
-  const p = TYPES[spec.type].problem;
+  if (spec.type === "enum") {   // 数必须是名字表里有的（0..names.length-1）
+    const m = spec.names!.length;
+    for (let i = 0; i < n; i++) { const x = vals[i]; if (!Number.isInteger(x) || x < 0 || x >= m) throw new Error(`${where}: [${i}] ${x} is not one of its ${m} enum values (0..${m - 1})`); }
+    return;
+  }
+  const p = TYPES[st].problem;
   for (let i = 0; i < n; i++) { const why = p(vals[i]); if (why) throw new Error(`${where}: [${i}] ${why}`); }
 }
 function checkBits(vals: ArrayLike<number>, n: number, where: string): void {
@@ -168,7 +199,7 @@ class CellBook {
   has: Uint8Array | null;
   constructor(col: Col, kind: number, id: number) {
     this.col = col; this.kind = kind; this.id = id;
-    this.vals = TYPES[col.spec.type].make(8 * col.w);
+    this.vals = TYPES[STORE[col.spec.type]].make(8 * col.w);
     this.has = col.has ? new Uint8Array(8) : null;
   }
   /** 这一格在这本账里还没记过 = 记下它现在的值。 */
@@ -178,7 +209,7 @@ class CellBook {
     st[r] = this.id;
     if (this.n === this.rows.length) {
       const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
-      const v = TYPES[c.spec.type].make(m * c.w); v.set(this.vals); this.vals = v;
+      const v = TYPES[STORE[c.spec.type]].make(m * c.w); v.set(this.vals); this.vals = v;
       if (this.has) { const h = new Uint8Array(m); h.set(this.has); this.has = h; }
     }
     const i = this.n++, w = c.w;
@@ -203,7 +234,7 @@ class CellBook {
     while (m < need) m *= 2;
     if (m !== this.rows.length) {
       const rr = new Int32Array(m); rr.set(this.rows); this.rows = rr;
-      const v = TYPES[c.spec.type].make(m * w); v.set(this.vals); this.vals = v;
+      const v = TYPES[STORE[c.spec.type]].make(m * w); v.set(this.vals); this.vals = v;
       if (this.has) { const h = new Uint8Array(m); h.set(this.has); this.has = h; }
     }
     const out = this.rows, vals = this.vals, has = this.has, data = c.data, ch = c.has;
@@ -746,7 +777,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
     for (const b of this._step.cells.values()) {
       const col = b.col;
-      if (col.spec.type !== "f64" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;
+      if (STORE[col.spec.type] !== "f64" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;
       for (let i = 0; i < b.n; i++) {
         const r = b.rows[i];
         if (!col.tab.alive(r) || (col.has && !col.has[r])) continue;
@@ -788,7 +819,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       if (p.alive) p.alive.rows.forEach((r, i) => { const cur = p.tab._alive[r] ?? 0, to = p.alive!.bits[i]; if (cur === 1 && to !== 1) leaving.push(r); else if (cur !== 1 && to === 1) arriving.add(r); });
       const seen = new Set<Col>(p.tab._cols.values());
       if (leaving.length) for (const col of p.tab._cols.values()) {
-        const w = col.w, vals = TYPES[col.spec.type].make(leaving.length * w), has = col.has ? new Uint8Array(leaving.length) : null;
+        const w = col.w, vals = TYPES[STORE[col.spec.type]].make(leaving.length * w), has = col.has ? new Uint8Array(leaving.length) : null;
         leaving.forEach((r, i) => { for (let j = 0; j < w; j++) vals[i * w + j] = col.data[r * w + j]; if (has) has[i] = col.has![r]; });
         this._zeroRows(col, leaving);
         bp.cells.push({ col, rows: Int32Array.from(leaving), vals, has });
@@ -800,7 +831,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
         const col = c.col, w = col.w;
         let n = c.rows.length;
         if (arriving.size) for (const r of c.rows) if (arriving.has(r)) n--;
-        const rows = n === c.rows.length ? c.rows : new Int32Array(n), cur = TYPES[col.spec.type].make(n * w), curHas = c.has ? new Uint8Array(n) : null;
+        const rows = n === c.rows.length ? c.rows : new Int32Array(n), cur = TYPES[STORE[col.spec.type]].make(n * w), curHas = c.has ? new Uint8Array(n) : null;
         let m = 0;
         c.rows.forEach((r, i) => {
           col.tab._fit(r + 1, col);
@@ -900,6 +931,7 @@ function withMoved(a: Arrays, ch: ArraysChanges | null, moved: ReadonlyMap<Tab, 
   const tables = new Map<string, TableChanges>(ch ? ch.tables : []), none = new Int32Array(0);
   for (const [tab, pairs] of moved) {
     if (a._tables.get(tab.name) !== tab) continue;
+    if (ch && ch.tablesAdded.includes(tab.name)) continue;   // 这一步里才加的表整张都是新的，只在 tablesAdded 里，不在 tables 里补一行（2026-11-29 Claude Fable 5.2：随机走种子 54 走到；加表、删行、落定填洞同一步时多报一行空的）
     const p = tables.get(tab.name);
     tables.set(tab.name, Object.freeze({ ...(p ?? { rows: none, added: none, removed: none, columns: [], columnsAdded: [], columnsRemoved: [] }), moved: Int32Array.from(pairs) }));
   }
@@ -992,7 +1024,7 @@ function buildRec(a: Arrays, base: Base): Rec | null {
       const bk = base.cells.get(col), w = col.w;
       // 攒在定长的数组里（够装下账上的行 + 搬走的行；第二十五刀第 3 段），最后交刚好这么长的一份
       const cap = (bk ? bk.n : 0) + (atStart ? leaving.size : 0);
-      const rows = new Int32Array(cap), vals = TYPES[col.spec.type].make(cap * w), hs = col.has ? new Uint8Array(cap) : null;
+      const rows = new Int32Array(cap), vals = TYPES[STORE[col.spec.type]].make(cap * w), hs = col.has ? new Uint8Array(cap) : null;
       let m = 0;
       const take = (r: number, src: ArrayLike<number>, off: number, h: number) => { rows[m] = r; for (let j = 0; j < w; j++) vals[m * w + j] = src[off + j]; if (hs) hs[m] = h; m++; };
       if (bk) for (let i = 0; i < bk.n; i++) {
@@ -1087,7 +1119,7 @@ class Tab implements ArrayTable {
   /** 死行数：这一步里删掉的行。 */
   get dead(): number { return this._dead; }
   /** 一行占多少字节：活不活一格 + 每一列（宽 × 每格字节，可以空着的列多一格「有没有」）。不看容量。 */
-  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * ELEM_BYTES[c.spec.type] + (c.has ? 1 : 0); return n; }
+  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * ELEM_BYTES[STORE[c.spec.type]] + (c.has ? 1 : 0); return n; }
   alive(row: number): boolean { return this._alive[row] === 1 && row < this._end; }
   columns(): readonly ColumnSpec[] { return [...this._cols.values()].map((c) => c.spec); }
   column(name: string): ReadonlyNumbers { const c = this._col(name); return c.data.subarray(0, this._end * c.w); }
@@ -1171,7 +1203,7 @@ class Tab implements ArrayTable {
   touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView {
     this._live("touch");
     const col = this._col(column);
-    if (col.spec.type !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only f64 columns (this one is ${col.spec.type})`);
+    if (STORE[col.spec.type] !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only float columns (this one is ${col.spec.type})`);
     const rs = this._rowsOk(rows, `touch ${column}`, false);
     // 去重，照给的先后。严格递增 = 不可能有重复，原样用（_rowsOk 交回的本来就是新的一份；第二十五刀第 1 段）
     let out = rs, up = true;
@@ -1237,7 +1269,7 @@ class Tab implements ArrayTable {
 
   /** @internal 造一列：data 的长度 = end × width；optional 的 has 没给 = hasDefault。 */
   _makeCol(spec: ColumnSpec, data: ArrayLike<number>, has: ArrayLike<number> | null, hasDefault: boolean): Col {
-    const w = spec.width ?? 1, arr = TYPES[spec.type].make(this._cap * w);
+    const w = spec.width ?? 1, arr = TYPES[STORE[spec.type]].make(this._cap * w);
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     let h: Uint8Array | null = null;
     if (spec.optional) { h = new Uint8Array(this._cap); if (has) for (let i = 0; i < has.length; i++) h[i] = has[i]; else if (hasDefault) h.fill(1, 0, this._end); }
@@ -1294,8 +1326,8 @@ class Tab implements ArrayTable {
   private _fitCol(c: Col): void {
     if (c.data.length >= this._cap * c.w) return;
     c.rev = null;   // 反查的数组和列等长：列长大了就扔掉，下次问到重建
-    const d = TYPES[c.spec.type].make(this._cap * c.w); d.set(c.data);
-    if (this._a._devChecks) c.data.fill(c.spec.type === "f64" ? NaN : c.spec.type === "i32" ? 2147483647 : c.spec.type === "index" ? -1 : 255);   // 换下来的旧数组填毒值
+    const d = TYPES[STORE[c.spec.type]].make(this._cap * c.w); d.set(c.data);
+    if (this._a._devChecks) c.data.fill(STORE[c.spec.type] === "f64" ? NaN : STORE[c.spec.type] === "i32" ? 2147483647 : STORE[c.spec.type] === "index" ? -1 : 255);   // 换下来的旧数组填毒值
     c.data = d;
     if (c.has) { const h = new Uint8Array(this._cap); h.set(c.has); if (this._a._devChecks) c.has.fill(255); c.has = h; }
   }

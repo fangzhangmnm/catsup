@@ -596,7 +596,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     edgeSnap = new Map();
     // 材质槽（Blender material ≥ 0：新长的面都用这一个）
     const mat = has(a, "material") ? intIn(C, "material", a.material, -1, 32767) : -1;
-    if (mat >= 0 && r.faces.length) glue.columns.write("face", "material_slot", "i32", r.faces, r.faces.map(() => mat));
+    if (mat >= 0 && r.faces.length) glue.columns.write("face", "material_slot", "genericInt", r.faces, r.faces.map(() => mat));
     // 选区照 Blender（editmesh_bevel.cc：先全不选、再选 faces.out）：重建的面照着原面抄了「选中」，清掉；新长的面选上
     const out = new Set(r.faces), rebuilt = glue.book.born("face").filter((f) => !out.has(f));
     if (rebuilt.length) glue.columns.write("face", "select", "bool", rebuilt, rebuilt.map(() => null));

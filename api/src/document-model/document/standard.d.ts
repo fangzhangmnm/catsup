@@ -1,7 +1,7 @@
 import type { Registration } from "./index.ts";
 export declare const STANDARD_REGISTRATIONS: readonly Registration[];
 /** 新的线自带的「不算改过的地方」（大刀第三十五刀）：选区和现在在哪一层算看法——不换戳、锁着也能写、进撤销、进文件、抄的时候照带。
- *  definitions：点、边、面三张表各一列 select（u8，宽 1，不可以空着；0 = 没选、1 = 选了；第一次选的时候才加）。
+ *  definitions：点、边、面三张表各一列 select（bool，宽 1，可以空着；空着 = 没选、1 = 选了；第一次选的时候才加）。
  *  editor_scenes：整个 view_layer（active_path / selected / active）。root 不在里面：换根算改过。
  *  谁开 document 谁把它交给 unstamped（不交 = 这些写都算改过、锁着时被拒）。 */
 export declare const STANDARD_UNSTAMPED: Readonly<{

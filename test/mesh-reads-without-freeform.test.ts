@@ -11,7 +11,8 @@ import { displayGeometriesOf, snapTargetsOf } from "../src/derived-data/of-docum
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { pickAt } from "../src/systems/pick/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { POINT_POSITION_PER_METER, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../src/utilities/units/index.ts";
+import { POINT_POSITION_UNIT, unitEntry } from "../src/utilities/units/index.ts";
+const POINT_POSITION_PER_METER = unitEntry(POINT_POSITION_UNIT)!.perSI;   // 一米是多少格：照这句单位查登记册
 import { gid, pid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), BOX = gid(5), VP = { w: 800, h: 600 };
@@ -24,12 +25,11 @@ function boxCalls(g: string): Call[] {
   for (const f of FACES) for (let j = 0; j < 4; j++) { const a = f[j], b = f[(j + 1) % 4], k = key(a, b); if (!edgeOf.has(k)) { edgeOf.set(k, edges.length / 2); edges.push(a, b); } }
   const cPoint: number[] = [], cNext: number[] = [], cEdge: number[] = [], fCorner: number[] = [];
   FACES.forEach((f, fi) => { fCorner.push(4 * fi); for (let j = 0; j < 4; j++) { cPoint.push(f[j]); cNext.push(4 * fi + ((j + 1) % 4)); cEdge.push(edgeOf.get(key(f[j], f[(j + 1) % 4]))!); } });
-  const col = (domain: string, name: string, type: string, width: number, of?: string): Call => ({ name: "asset.addAttribute", args: { guid: g, domain, spec: { name, type, width, ...(of ? { of, optional: true } : {}) } } as never });
+  const col = (domain: string, name: string, type: string, width: number, of?: string): Call => ({ name: "asset.addAttribute", args: { guid: g, domain, spec: { name, type, width, ...(of ? { of, optional: true } : {}), ...(type === "floatWithUnit" ? { unit: POINT_POSITION_UNIT } : {}) } } as never });
   const rows = (domain: string, count: number, values: Record<string, number[]>): Call => ({ name: "asset.addElements", args: { guid: g, domain, count, values } as never });
   return [
-    col("point", "position", "f64", 3), col("edge", "point", "index", 2, "point"),
+    col("point", "position", "floatWithUnit", 3), col("edge", "point", "index", 2, "point"),
     col("corner", "point", "index", 1, "point"), col("corner", "next", "index", 1, "corner"), col("corner", "edge", "index", 1, "edge"), col("face", "corner", "index", 1, "corner"),
-    { name: "asset.setGeometryNote", args: { guid: g, key: POINT_POSITION_UNIT_KEY, value: POINT_POSITION_UNIT } as never },
     rows("point", 8, { position: pos }), rows("edge", edges.length / 2, { point: edges }),
     rows("corner", 24, { point: cPoint, next: cNext, edge: cEdge }), rows("face", 6, { corner: fCorner }),
   ];
@@ -87,5 +87,40 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     assert(hit !== null, "点中了东西");
     eq(hit!.asset, BOX); eq(hit!.domain, "face"); eq(hit!.row, 1);
     snap.close();
+  });
+});
+
+// 上岸表第 97 件 attribute-unit（created 2026-11-29 by Claude Fable 5.2）：列的单位那句话必须是度量衡小库登记过的；规矩跟着标准的登记单装上，落定前查。
+describe("上岸表第 97 件：attribute-unit 的规矩（标准的登记单自带）", () => {
+  const add = (d: Document, spec: Record<string, unknown>): string => {
+    try { d.runGesture([{ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
+    catch (e) { return String(e instanceof Error ? e.message : e); }
+  };
+  const col = (d: Document, name: string) => JSON.stringify(d.reader.table(BOX, "point")!.columns().find((c) => c.name === name));
+  it("带量纲的列：单位登记过 = 加得上、声明原样读得到；没登记过 = 这一步被拒，列没加上", () => {
+    const d = scene();
+    eq(add(d, { name: "radius", type: "floatWithUnit", unit: "1e-6 m" }), "ok");
+    eq(col(d, "radius"), '{"name":"radius","type":"floatWithUnit","unit":"1e-6 m"}');
+    eq(add(d, { name: "weight", type: "floatWithUnit", unit: "1" }), "ok", "无量纲是明写的一句单位");
+    eq(add(d, { name: "count", type: "intWithUnit", unit: "1" }), "ok");
+    const why = add(d, { name: "far", type: "floatWithUnit", unit: "furlong" });
+    assert(/attribute-unit.*point\.far: unit "furlong" is not a registered unit/.test(why), why);
+    eq(col(d, "far"), undefined, "没加上");
+  });
+  it("带量纲的不写单位、不带单位的种类写了单位、枚举不带名字表 = 容器当场拒；枚举的数不在名字表里 = 拒", () => {
+    const d = scene();
+    assert(/needs unit/.test(add(d, { name: "a", type: "floatWithUnit" })));
+    assert(/unit is only for/.test(add(d, { name: "a", type: "genericFloat", unit: "1" })));
+    assert(/needs names/.test(add(d, { name: "a", type: "enum" })));
+    eq(add(d, { name: "kind", type: "enum", names: ["soft", "hard"] }), "ok");
+    eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"]}');
+    let why = "ok";
+    try { d.runGesture([{ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "kind", rows: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
+    assert(/2 is not one of its 2 enum values/.test(why), why);
+  });
+  it("点的位置的单位在这一列的声明里；表的说明里没有单位的键", () => {
+    const d = scene();
+    eq(col(d, "position"), `{"name":"position","type":"floatWithUnit","unit":"${POINT_POSITION_UNIT}","width":3}`);
+    eq(d.reader.tableNotes(BOX), undefined);
   });
 });

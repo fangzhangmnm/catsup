@@ -368,7 +368,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     d.runGesture([...SETUP,
       { name: "asset.add", args: { guid: B, type: "definitions", properties: { name: "box" } } },
       ...["point", "edge", "face"].flatMap((dom): Call[] => [
-        { name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "f64" } } },
+        { name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "genericFloat" } } },
         { name: "asset.addElements", args: { guid: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },
       ]),
       { name: "asset.add", args: { guid: S, type: "editor_scenes", properties: { root: { ref: A1 }, view_layer: { active_path: [], selected: [], active: null } } } },
@@ -376,7 +376,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     return d;
   }
   const stamps = (d: Document) => J([B, S].map((g) => { const x = d.reader.find(g, []) as AssetDoc; return [x._etag, x._timestamp]; }));
-  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "u8", optional: true } } });
+  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "bool", optional: true } } });
   /** 选着的行：select 这一格有值并且是 1（空着 = 没选；第四十刀地基 A：「没选」只有空着这一种写法）。 */
   const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, h = t.has("select"), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if ((!h || h[i] !== 0) && c[i] === 1) out.push(i); return J(out); };
   const writeSel = (dom: string, rows: number[]): Call => ({ name: "asset.setAttributeValues", args: { guid: B, domain: dom, name: "select", rows, values: rows.map(() => 1) } });
@@ -413,7 +413,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
       ["改 w", { name: "asset.setAttributeValues", args: { guid: B, domain: "face", name: "w", rows: [0], values: [9] } }],
       ["加行", { name: "asset.addElements", args: { guid: B, domain: "face", count: 1, values: { w: [4] } } }],
       ["删行", { name: "asset.deleteElements", args: { guid: B, domain: "face", rows: [1] } }],
-      ["加别的列", { name: "asset.addAttribute", args: { guid: B, domain: "face", spec: { name: "x", type: "u8" }, values: [0, 0, 0] } }],
+      ["加别的列", { name: "asset.addAttribute", args: { guid: B, domain: "face", spec: { name: "x", type: "genericInt" }, values: [0, 0, 0] } }],
       ["换根", { name: "asset.setPropertyValues", args: { guid: S, at: ["root"], ids: ["ref"], values: [A2] } }],
       ["改名字", set(B, "name", "b2")],
     ];
@@ -431,6 +431,6 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     const e = door.open();
     for (const dom of ["point", "edge", "face"]) eq(selRows(e.reader, dom), "[0,2]", `${dom}.select 回来了`);
     eq(J(e.reader.find(S, [])), J(d.reader.find(S, [])), "编辑器场景回来了（连戳）");
-    eq(e.reader.table(B, "face")!.columns().find((c) => c.name === "select")?.type, "u8", "还是 u8");
+    eq(e.reader.table(B, "face")!.columns().find((c) => c.name === "select")?.type, "bool", "还是 bool");
   });
 });

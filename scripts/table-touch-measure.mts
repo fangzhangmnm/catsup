@@ -17,7 +17,7 @@ const fmt = (xs: Stat) => {
 
 function run(withCursor: boolean): void {
   const wp = new U.Workpiece(), arr = new U.Arrays(wp, "arr");
-  arr.loadTable("pos", N, [{ spec: { name: "p", type: "f64", width: W }, data: new Float64Array(N * W) }]);
+  arr.loadTable("pos", N, [{ spec: { name: "p", type: "genericFloat", width: W }, data: new Float64Array(N * W) }]);
   const t = arr.table("pos")!, rows = new Int32Array(N);
   for (let i = 0; i < N; i++) rows[i] = i;
   const open = (arr as unknown as { openCursor?: () => { take(): unknown; close(): void } }).openCursor;

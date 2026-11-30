@@ -19,7 +19,7 @@ import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
 import { MESH_COLUMNS } from "../../../lib/mesh/index.ts";
-import { POINT_POSITION_PER_METER as MICRO, POINT_POSITION_UNIT, POINT_POSITION_UNIT_KEY } from "../../utilities/units/index.ts";   // 单位只在度量衡小库说一次（上岸表第 62 件）
+import { POINT_POSITION_UNIT, unitEntry } from "../../utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
 const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 /** 真相六列，按表分（上岸表第 95 件加了 corner.edge）：底座自己写，中层的规则不管、不继承、不许点名写。
@@ -61,7 +61,7 @@ export interface MeshGlue {
     read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
     /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
      *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-    write(domain: BaseDomain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
+    write(domain: BaseDomain, column: string, type: "bool" | "genericInt" | "genericFloat", rows: readonly number[], values: readonly (number | null)[]): void;
   };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
@@ -73,6 +73,15 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const tab = (d: BaseDomain): ArrayTable | undefined => {
     if (!tabs.has(d)) { const t = (write ? write.w : r).table(g, d) as ArrayTable | undefined; tabs.set(d, t); }
     return tabs.get(d);
+  };
+  /** 一米是多少格：照点的位置那一列自己写的单位查登记册（上岸表第 97 件）；点表还没有 = 新建时会写的那个单位。不是登记过的长度 = 抛。 */
+  let perMeter: number | null = null;
+  const MICRO = (): number => {
+    if (perMeter !== null) return perMeter;
+    const spec = tab("point")?.columns().find((c) => c.name === "position");
+    const u = unitEntry(spec ? spec.unit : POINT_POSITION_UNIT);
+    if (!u || u.quantity !== "length") throw new Error(`atoms: ${g}: point.position unit ${JSON.stringify(spec?.unit)} is not a registered length unit`);
+    return (perMeter = u.perSI);
   };
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
   // 角表在、corner.edge 这一列不在 = 读不懂（真相缺一列；没有角表 = 只有点和边，照样读得懂）。别的不在这里查。
@@ -120,19 +129,18 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   /** 角从它的边上摘下来。 */
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
-  /** 往缺的表里写之前当场建它（统筹 11-27：缺的表 = 那一种零行，不是读不懂）。点表是新建的、单位注记不对 = 顺手写上。 */
+  /** 往缺的表里写之前当场建它（统筹 11-27：缺的表 = 那一种零行，不是读不懂）。新建的点表，点的位置那一列的单位写 POINT_POSITION_UNIT（写在这一列的声明里）。 */
   const ensureTables = (who: string): void => {
     const missing = GEOMETRY.filter((d) => !tab(d));
     if (!missing.length) return;
     const { w, pass } = W(who);
     const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
     for (const d of missing) {
-      if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "f64", width: 3 }, data: new Float64Array(0) }]);
+      if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "floatWithUnit", unit: POINT_POSITION_UNIT, width: 3 }, data: new Float64Array(0) }]);
       else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("next", "corner"), ix("edge", "edge")]);
       else if (d === "face") w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
       else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2)]);
     }
-    if (missing.includes("point") && w.tableNotes(g)?.[POINT_POSITION_UNIT_KEY] !== POINT_POSITION_UNIT) w.setTableNote(pass, g, POINT_POSITION_UNIT_KEY, POINT_POSITION_UNIT);
     tabs.clear();
   };
   const col = (d: BaseDomain, name: string, x: number, who: string): number => { if (!live(d, x)) throw new Error(`atoms.${who}: ${x} is not a live ${d}`); return must(d).column(name)[x]; };
@@ -148,7 +156,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const micro = (who: string, meters: ArrayLike<number>, n: number): number[] => {
     if (meters.length !== 3 * n) throw new Error(`atoms.${who}: ${meters.length} numbers for ${n} points`);
     const out = new Array<number>(3 * n);
-    for (let i = 0; i < 3 * n; i++) { const v = meters[i] * MICRO; if (!Number.isFinite(v)) throw new Error(`atoms.${who}: ${meters[i]} is not a finite length`); out[i] = v; }
+    for (let i = 0; i < 3 * n; i++) { const v = meters[i] * MICRO(); if (!Number.isFinite(v)) throw new Error(`atoms.${who}: ${meters[i]} is not a finite length`); out[i] = v; }
     return out;
   };
   const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => ({ name: c.name, width: c.width ?? 1, optional: !!c.optional })) : []; };
@@ -175,13 +183,13 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   const base: MeshBase = {
     pointAlive: (p) => live("point", p), edgeAlive: (e) => live("edge", e), faceAlive: (f) => live("face", f), cornerAlive: (c) => live("corner", c),
     allPoints() { const t = tab("point"), out: number[] = []; if (t) for (let x = 0; x < t.end; x++) if (t.alive(x)) out.push(x); return out; },
-    pointAt(p) { if (!live("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`); const pos = must("point").column("position"); return [pos[3 * p] / MICRO, pos[3 * p + 1] / MICRO, pos[3 * p + 2] / MICRO]; },
+    pointAt(p) { if (!live("point", p)) throw new Error(`atoms.pointAt: ${p} is not a live point`); const pos = must("point").column("position"); return [pos[3 * p] / MICRO(), pos[3 * p + 1] / MICRO(), pos[3 * p + 2] / MICRO()]; },
     pointsAt(rows, out) {
       for (let i = 0; i < rows.length; i++) if (!live("point", rows[i])) throw new Error(`atoms.pointsAt: ${rows[i]} is not a live point`);
       if (out.length < 3 * rows.length) throw new Error(`atoms.pointsAt: out has ${out.length} numbers for ${rows.length} points`);
       if (!rows.length) return;
       const pos = must("point").column("position");
-      for (let i = 0; i < rows.length; i++) { const p = rows[i]; out[3 * i] = pos[3 * p] / MICRO; out[3 * i + 1] = pos[3 * p + 1] / MICRO; out[3 * i + 2] = pos[3 * p + 2] / MICRO; }
+      for (let i = 0; i < rows.length; i++) { const p = rows[i]; out[3 * i] = pos[3 * p] / MICRO(); out[3 * i + 1] = pos[3 * p + 1] / MICRO(); out[3 * i + 2] = pos[3 * p + 2] / MICRO(); }
     },
     edgePoints, cornerPoint, cornerNext,
     cornerFace(c) {   // 顺着圈走，走到某张面的第一个角（面表里有一格指着它）

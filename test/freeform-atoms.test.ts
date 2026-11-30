@@ -235,7 +235,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
-  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "f64", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
@@ -325,9 +325,9 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
 // 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说；边表自己的三条归编辑引擎（src/freeform/kernel/edge-rows.ts 的 edgeRowsProblem）。对不上 = 认不出，不替人改。
 describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
   // 手拼的一份：两个三角形共边 1–2。点 0..3；边 0:0-1 1:1-2 2:2-0 3:1-3 4:3-2；面 0 = 角 0,1,2（点 0,1,2），面 1 = 角 3,4,5（点 2,1,3）
-  type Col = { width: number; type: string; of?: string; data: number[]; has?: number[] };
+  type Col = { width: number; type: string; of?: string; unit?: string; data: number[]; has?: number[] };
   const base = (): Record<string, { rows: number; cols: Record<string, Col> }> => ({
-    point: { rows: 4, cols: { position: { width: 3, type: "f64", data: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0] } } },
+    point: { rows: 4, cols: { position: { width: 3, type: "floatWithUnit", unit: "1e-6 m", data: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0] } } },
     edge: { rows: 5, cols: { point: { width: 2, type: "index", of: "point", data: [0, 1, 1, 2, 2, 0, 1, 3, 3, 2] } } },
     corner: { rows: 6, cols: {
       point: { width: 1, type: "index", of: "point", data: [0, 1, 2, 2, 1, 3] },
@@ -337,11 +337,10 @@ describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
     face: { rows: 2, cols: { corner: { width: 1, type: "index", of: "corner", data: [0, 3] } } },
   });
   const tables = (t: ReturnType<typeof base>): MeshTables => ({
-    note: { "unit.point.position": "1e-6 m" },
     domains: () => Object.keys(t),
     rows: (k) => t[k]?.rows ?? 0,
     alive: (k, r) => r >= 0 && r < (t[k]?.rows ?? 0),
-    columns: (k) => Object.entries(t[k]?.cols ?? {}).map(([name, c]) => ({ name, width: c.width, type: c.type, ...(c.of ? { of: c.of } : {}) })),
+    columns: (k) => Object.entries(t[k]?.cols ?? {}).map(([name, c]) => ({ name, width: c.width, type: c.type, ...(c.of ? { of: c.of } : {}), ...(c.unit ? { unit: c.unit } : {}) })),
     column: (k, n) => t[k].cols[n].data,
     has: (k, n) => t[k]?.cols[n]?.has ?? null,
   });
@@ -352,7 +351,11 @@ describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
     eq(why((t) => { t.corner.cols.edge.has = [1, 1, 0, 1, 1, 1]; t.corner.cols.edge.data[2] = 0; }), "corner 2 has no edge", "圈上的角这一格空着");
     eq(why((t) => { t.corner.cols.edge.data[4] = 9; }), "corner 4: its edge 9 does not exist", "指着不在的边");
     eq(why((t) => { t.corner.cols.edge.data[0] = 1; }), "corner 0: its edge 1 goes between points 1 and 2, not 0 and 1", "指着的边两头不是这个角的点和下一个角的点");
-    eq(why((t) => { t.corner.cols.edge.type = "i32"; delete t.corner.cols.edge.of; }), "corner.edge is not a row-number column of edge", "不是行号列");
+    eq(why((t) => { t.corner.cols.edge.type = "genericInt"; delete t.corner.cols.edge.of; }), "corner.edge is not a row-number column of edge", "不是行号列");
+    // 上岸表第 97 件：点的位置必须是带单位的浮点数，单位是度量衡小库登记过的长度（哪一句长度都行，照它读）
+    eq(why((t) => { t.point.cols.position.type = "genericFloat"; delete t.point.cols.position.unit; }), "point.position is genericFloat, not floatWithUnit", "不带单位的浮点数");
+    eq(why((t) => { t.point.cols.position.unit = "1"; }), 'point.position unit "1" is not a registered length unit', "登记过、不是长度");
+    eq(why((t) => { t.point.cols.position.unit = "furlong"; }), 'point.position unit "furlong" is not a registered length unit', "没登记过");
   });
   it("边表自己的三条不在 readMesh 里（读网格用不到），归编辑引擎的 edgeRowsProblem：没有两头、一头不是活着的点、两头同一个点、一对点两行边", () => {
     const edges = (change: (t: ReturnType<typeof base>) => void): string => { const t = base(); change(t); return String(edgeRowsProblem(tables(t))); };

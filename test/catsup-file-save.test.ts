@@ -77,7 +77,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":14,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":15,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -86,7 +86,7 @@ describe("第五刀第 4 条：存档点", () => {
 describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清单里的 = 不脏，可是钉的时候照样写（另记的一笔）", () => {
   it("清单里的列", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }, { name: "id", type: "i32" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "genericFloat" }, { name: "id", type: "genericInt" }] });
     f.confirm(f.freeze()); eq(f.dirty, false);
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
     eq(f.differences().length, 0, "不进 differences");
@@ -100,7 +100,7 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
   });
   it("钉了、回话之前又动了 = 那一笔留着", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "f64" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "genericFloat" }] });
     f.confirm(f.freeze());
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] });
     const s = f.freeze();
@@ -113,7 +113,7 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
 describe("第八刀第 6 节第 10 条：契约号 7 里不许带表 / 带内容的类型带了 = CannotWriteError，什么都没钉", () => {
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
-    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "f64" }] }), /does not carry tables but it has domains pt/],
+    ["材质加了表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "genericFloat" }] }), /does not carry tables but it has domains pt/],
     ["材质只有一条说明", (f) => doCmd(f, "asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /does not carry tables but it has table notes/],
     ["材质放了 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /does not carry content but it has a blob/],
   ];
@@ -166,7 +166,7 @@ describe("第五刀第 8 条：压实改号", () => {
       "pt.p": T("F64", [5], [10, 11, 12, 13, 14]),
       "ed.v": T("I32", [3, 2], [0, 4, 2, 4, 4, 4]), "ed.v.has": T("BOOL", [3], [1, 1, 1]),   // 第二十六刀：行号列带 .has
       "ed.o": T("I32", [3], [2, 0, 0]), "ed.o.has": T("BOOL", [3], [1, 0, 1]),
-    }, { index_of: '{"ed.o":"pt","ed.v":"pt"}' }),   // 第二十四刀：行号列写在文件头保留的键里
+    }, {}, { "ed.o": "pt", "ed.v": "pt" }),   // 行号列的声明在文件头保留的键 attributes 里（契约 15）
   });
   it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
@@ -210,7 +210,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           "ed.lab": T("F64", [NE], range(NE, 200)), "ed.v": T("I32", [NE, 2], Array.from({ length: NE * 2 }, () => int(NP))), "ed.v.has": T("BOOL", [NE], new Array(NE).fill(1)),
           "ed.o": T("I32", [NE], oHas.map((h) => (h ? int(NP) : 0))), "ed.o.has": T("BOOL", [NE], oHas),   // 空着的格写 0（文件的规矩）
           "fc.lab": T("F64", [NF], range(NF, 300)), "fc.e": T("I32", [NF, 3], Array.from({ length: NF * 3 }, () => int(NE))), "fc.e.has": T("BOOL", [NF], new Array(NF).fill(1)),
-        }, { index_of: '{"ed.o":"pt","ed.v":"pt","fc.e":"ed"}' }),
+        }, {}, { "ed.o": "pt", "ed.v": "pt", "fc.e": "ed" }),
       }));
       const r = f.workpiece.reader;
       /** 指着 kind 那一行的格子：[种类, 列, 行, 第几个]。 */
@@ -289,7 +289,7 @@ describe("第五刀第 12 条：create → 加东西 → 钉 → zip → 打开"
     const f = create(opts(), { conventions: { unit: "m" }, writtenBy: "test" });
     eq(f.dirty, false);
     doCmd(f, "add", { guid: gid(1), type: "definitions", props: { name: "box", list: [1, "二", { deep: true }] } });
-    doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "f64", width: 3, fill: 1.5 }, { name: "k", type: "u8", optional: true }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "genericFloat", width: 3, fill: 1.5 }, { name: "k", type: "genericInt", optional: true }] });
     doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: "tex" } });
     doCmd(f, "setBlob", { guid: gid(2), tag: 9 });
     eq(f.dirty, true);

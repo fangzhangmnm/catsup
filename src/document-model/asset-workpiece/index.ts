@@ -110,7 +110,7 @@ export interface AssetWriter extends AssetReader {
   writeBlobRange(pass: WritePass, guid: Guid, offset: number, bytes: Uint8Array): void;
   /** 改长度（变长补 0，变短截掉）。现在的字节得是按范围改的那一种；不是 = 抛，什么都没动。 */
   setBlobLength(pass: WritePass, guid: Guid, length: number): void;
-  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 index_of = 抛（留给行号列的声明）。 */
+  /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 attributes = 抛（留给每一列的声明）。 */
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
   /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
   copy(pass: WritePass, from: Guid, to: Guid): void;
@@ -155,8 +155,8 @@ export class RuleRefusedError extends Error {
   }
 }
 
-/** 说明的键不许叫这个（第二十四刀，统筹 11-26 审第 3 段）：它是行号列这种列类型的声明的名字，工件自己留着；写的面当场拒，文件库写出去时那一道是第二层。 */
-const INDEX_OF_NOTE = "index_of";
+/** 说明的键不许叫这个：它是文件头里「每一列的声明」那个键的名字（上岸表第 97 件，契约 15；原来是只管行号列的 index_of），工件自己留着；写的面当场拒，文件库写出去时那一道是第二层。 */
+const ATTRIBUTES_NOTE = "attributes";
 /** 自带的那条规矩的名字（第二十四刀第 2 节）。递进来的规矩不许叫这个。 */
 const INDEX_RULE_NAME = "index";
 /** 一张表里这一列有没有活着的、有值的格。 */
@@ -514,7 +514,7 @@ class Writer extends Reader implements AssetWriter {
     const what = `setTableNote ${String(guid)}`;
     this.#need(guid, what);
     if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
-    if (key === INDEX_OF_NOTE) throw new Error(`${what}: the note key ${show(INDEX_OF_NOTE)} is kept for the row-number column type, not a note`);
+    if (key === ATTRIBUTES_NOTE) throw new Error(`${what}: the note key ${show(ATTRIBUTES_NOTE)} is kept for the declarations of the columns, not a note`);
     if (value !== undefined && typeof value !== "string") throw new Error(`${what}: a note value is a string or undefined, got ${JSON.stringify(value)}`);
     const notes = this.#in.notes, cur = notes.get(guid) as Readonly<Record<string, string>> | undefined;
     const there = cur !== undefined && Object.prototype.hasOwnProperty.call(cur, key);

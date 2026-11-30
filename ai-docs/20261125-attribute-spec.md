@@ -3,6 +3,7 @@
 > created 2026-11-25 by Claude Fable 5.2（Catsup统筹）。as-of 分支 foundation-1、第二十刀之后。**状态：user 11-25 夜说开（1.617）；第二十四刀做了第八节的 1–4（行号成了列的类型、规矩搬进工件、存盘照类型、死号不回收），代码里类型叫 `"index"`、带 `of`。第八节的 5、6（kind 改叫 domain、网格的记法）第二十七刀做了：三列 `corner.face`、`corner.next`、`face.corner`，认不认得出只在 `lib/mesh` 说。第二十六刀另加：行号列必须可以空着，表里没有默认数。**
 > user 1.597（语音，「图源」= 图元）：「就是说有一种单独的数据类型，它不是 int，而是引用，对吧？」「最关键的问题是这一列它引用的是哪一列哪一种图源，它实际上又是和 property 绑在这里的。我们现在把它给设计好」「我们这个 attribute 这个的数据规范，我觉得是可以写在元婴这一层里面的。因为如果只是说裸数组的话，它下面一层我们已经实现过了，就 attribute 这一层应该是带有行号、带有指针的这种啊东西，就是说我们会有几种图源，每个图源有很多种列，然后会有统一的管理。这里面我们确实是要有正确性或者免疫系统的，然后只要有免疫系统，它就在元婴的范围内，对吧？」
 > 标【你定的】的是 user 定的；标【统筹】的是统筹定的默认或者提议。它是契约页（`20261124-yuanying-api-contract.md`）里几何那一块的展开。
+> **2026-11-29 edited by Claude Fable 5.2（上岸表第 97 件 attribute-unit）**：列的类型换成了列的种类七种（`bool`、`enum`、`index`、`floatWithUnit`、`intWithUnit`、`genericFloat`、`genericInt`），下面表里的 `f64`、`i32`、`u8` 是这之前的名字；文件头的 `index_of` 并进了 `attributes`。现在的样子看 `20261129-geometry-type-layer-proposal.md` 第六节开头和 `src/document-model/attribute-unit/index.ts`。
 
 ## 一句话
 

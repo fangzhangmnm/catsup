@@ -7,8 +7,8 @@ export declare function formatObject(entries: readonly (readonly [string, Json])
 export declare function writeMain(doc: AssetDoc): Uint8Array;
 /** 字节 → 交给 load.asset 的那份。读不懂 = 交回原因（不抛）。 */
 export declare function readMain(bytes: Uint8Array, type: string): AssetDoc | string;
-/** 文件头里保留的键（第二十四刀第 2 节）：哪几列是行号列、指着哪种图元。 */
-export declare const INDEX_OF_KEY = "index_of";
+/** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。原来只管行号列的 index_of 并进来了。 */
+export declare const ATTRIBUTES_KEY = "attributes";
 export interface ReadGeometry {
     /** 文件头里的说明，原样（空的 = null）。 */
     readonly notes: Readonly<Record<string, string>> | null;

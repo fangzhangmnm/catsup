@@ -77,7 +77,17 @@ export function geometryTypeRegistration(types: GeometryTypes): Registration;
 - 网格小库里的真相六列单子 `MESH_COLUMNS`（改成读这一层的）。
 - 读 `definition_type` 的几处（`src/derived-data/of-document.ts` 等）改成问这一层。
 
-## 六、列的单位：另立一层 attribute-unit【方向定了，设计没谈】
+## 六、列的单位：另立一层 attribute-unit【做了：上岸表第 97 件，2026-11-29】
+
+> 2026-11-29 回写（Claude Fable 5.2；user：「catsup 97 … 做」）。这一节末「没谈细的」几处开工时这样定了（Claude Fable 5.2 定的，开工时在对话里列给 user 了；user 改口以 user 为准）：
+> - 一列是哪一种：写在这一列自己的声明里（`ColumnSpec.type`），和行号列的 `of` 同一处；带量纲的带 `unit`，枚举带 `names`。原来的存法名字（`f64` / `i32` / `u8`）不再出现，一格多大由种类定。
+> - 文件里：文件头保留的键 `attributes`，列 → 它的声明；`index_of` 并进去；每一列都要有。契约号 15。
+> - 登记册：`src/utilities/units` 的 `UNITS`，三栏 = 单位那句话 / 哪一类量 / 一个国际单位是多少格；现在两条：`1e-6 m`（长度）、`1`（无量纲）。
+> - 读点的位置：照这一列写的单位查登记册（`lib/mesh` 的 `pointPositionPerMeter`），要求是登记过的长度；`unit.point.position` 这条表的说明退役。
+> - 枚举：代码里原来一列都没有；这次立了种类和「数必须在名字表里」。
+> - 这一层在 `src/document-model/attribute-unit/`：规矩 `attribute-unit`（单位必须登记过）、`quantityOf`（这一列是哪一类量，给几何类型要求「必须是长度」用）。
+> - 没做：换单位的明着的动作、枚举加名字、`string`。
+> 第四节提案里 `TruthColumn.dataType`（`"f64" | "i32" | "u8" | "bool"` 加 `indexOf`）是这之前写的，第 99 件开工时照列的种类改。下面是当时的讨论，留着原样。
 
 user 11-29：「我再反思一下，就是一个数据类型要不要带单位，我觉得要，那么我改口，归元婴，而且不是geometry type，而是加一个attribute-unit的规则，在geometry type下面，也许是和引用 命令这些平行」
 

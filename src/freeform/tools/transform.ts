@@ -15,7 +15,7 @@
 //     锁的先后照老的：X / Y / Z 键的锁 > 这一下按着的把手（那根轴 / 那个面）> 不锁；中心把手 = 这把工具的默认做法（移动 = 随手拖、旋转 = 绕视线、缩放 = 等比）。
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
 import type { Call } from "../../document-model/undo/index.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { areaSelectGesture } from "../../interface/tools/area-select.ts";
@@ -81,6 +81,7 @@ function makeTool(kind: Kind): Tool {
       else { ctx.hint("先选要动的点、边、面"); return null; }
       if (!rows.length) return null;
       const P = ctx.reader.table(layer, "point")!.column("position");
+      const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
       const baseW = rows.map((r) => apply(M, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO }));
       let c0 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
       const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);

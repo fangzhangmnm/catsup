@@ -104,9 +104,9 @@ const nums = (v: unknown): number[] => (Array.isArray(v) ? v.map((x) => Number(x
 /** 新表的三列：p（f64 宽 2）、o（optional f64）、i（i32）。 */
 function initCols(rows: number) {
   return [
-    { spec: { name: "p", type: "f64" as const, width: 2 }, data: new Array<number>(rows * 2).fill(1) },
-    { spec: { name: "o", type: "f64" as const, optional: true as const }, data: new Array<number>(rows).fill(2), has: new Array<number>(rows).fill(1) },
-    { spec: { name: "i", type: "i32" as const }, data: new Array<number>(rows).fill(3) },
+    { spec: { name: "p", type: "genericFloat" as const, width: 2 }, data: new Array<number>(rows * 2).fill(1) },
+    { spec: { name: "o", type: "genericFloat" as const, optional: true as const }, data: new Array<number>(rows).fill(2), has: new Array<number>(rows).fill(1) },
+    { spec: { name: "i", type: "genericInt" as const }, data: new Array<number>(rows).fill(3) },
   ];
 }
 /** 第二十六刀（表里没有默认数）：加 n 行时不可空的列一律递值；测试的底座递 0（和改前新行的样子一样），可空的列空着。 */
@@ -156,7 +156,7 @@ function lowCommands(freshNow: () => void) {
         for (const r of v.rows) for (let k = 0; k < v.width; k++) v.data[r * v.width + k] = Number(a.value) + k;   // 再写
       } },
     { name: "testCols.addColumn", tier: "low", doc: "Test only: adds a column.", params: { guid: G_, kind: J_, column: J_ },
-      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "f64" }, new Array<number>(t.end).fill(5)); } },
+      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "genericFloat" }, new Array<number>(t.end).fill(5)); } },
     { name: "testCols.removeColumn", tier: "low", doc: "Test only: removes a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { tab(w, a as A).removeColumn(p, a.column as string); } },
     { name: "testCols.putBytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { guid: G_, length: J_ },
@@ -218,7 +218,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
     const live: number[] = [];
     for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
     const row = () => (live.length ? pick(live) : 0), cols = t.columns().map((c) => c.name);
-    const f64 = t.columns().filter((c) => c.type === "f64").map((c) => c.name);
+    const f64 = t.columns().filter((c) => c.type === "genericFloat" || c.type === "floatWithUnit").map((c) => c.name);
     switch (Math.floor(rnd() * 10)) {
       case 0: return { name: "testCols.removeTable", args: { guid: tg, kind } };
       // 第三十刀：能换成正式的 asset.* 命令的都换了；testCols.* 只留一条命令造不出来的（一下造三列带行的表、删还有行的表、经视图写、同一步删加再指）
@@ -231,7 +231,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
         const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
         return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "testCols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
-      case 7: return { name: "asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "f64" }, values: new Array<number>(t.end).fill(5) } };
+      case 7: return { name: "asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "genericFloat" }, values: new Array<number>(t.end).fill(5) } };
       case 8: return { name: "asset.deleteAttribute", args: { guid: tg, domain: kind, name: pick(["q", "o"]) } };
       default: {
         if (rnd() >= 0.3) return { name: "asset.copy", args: { from: tg, to: to() } };

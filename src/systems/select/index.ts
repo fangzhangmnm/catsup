@@ -39,7 +39,7 @@ const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boo
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
   const t = reader.table(asset, domain)!;
   if (t.columns().some((c) => c.name === "select")) return;
-  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "u8", optional: true } } });
+  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "bool", optional: true } } });
 }
 /** 这一行选着没有：有 select 列、这一格有值、是 1。 */
 function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {

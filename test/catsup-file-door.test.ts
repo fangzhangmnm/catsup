@@ -1,6 +1,7 @@
 // test/catsup-file-door.test.ts —— 文件库的进门：手写的包来回逐字节一样、坏包的一张表、丢（大刀第五刀第 8 节第 1、10、11 条）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。只经公开的面（src/document-model/catsup-file/index.ts）。
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
+import { ATTRIBUTE_UNIT_RULE } from "../src/document-model/attribute-unit/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { OpenRefusedError, applySnapshot, inspect, memoryFiles, type FileOptions, type Problem } from "../src/document-model/catsup-file/index.ts";
 import type { AssetDoc, Rule } from "../src/document-model/asset-workpiece/index.ts";
@@ -41,9 +42,9 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     eq(Object.keys(d).join(","), "_type,_etag,_timestamp,name,size");
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
     eq(r.domains(g).slice().sort().join(","), "fc,pt");
-    eq(cols(f, g, "pt"), "p:f64x3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:f64x1=1,1,1,1,0.5,0.5,0.5,0.5");
-    eq(cols(f, g, "fc"), "v:index>ptx4?=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7|1,1,1,1,1,1", "文件头的 index_of 点到的列 = 行号列（第二十四刀）");
-    eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box"}', "说明原样；index_of 不进说明");
+    eq(cols(f, g, "pt"), "p:genericFloatx3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:genericFloatx1=1,1,1,1,0.5,0.5,0.5,0.5");
+    eq(cols(f, g, "fc"), "v:index>ptx4?=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7|1,1,1,1,1,1", "文件头的 attributes 里声明是 index 的列 = 行号列");
+    eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box"}', "说明原样；attributes 不进说明");
     eq(JSON.stringify(f.conventions), '{"unit":"m","up":"+z"}'); eq(f.writtenBy, "hand");
   });
   it("带洞的面：一维的列、optional 的列带「有没有」、三列行号（一列 optional）", async () => {
@@ -88,11 +89,11 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     ["manifest 不是 JSON", edit((m) => m.set("manifest.json", enc("{"))), "blocking", "manifest.json", /not UTF-8 JSON/],
     ["manifest 不是对象", edit((m) => m.set("manifest.json", enc("[7]"))), "blocking", "manifest.json", /not a JSON object/],
     ["没有 contract 这个数", edit((m) => m.set("manifest.json", enc('{"contract":"8","written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /no contract number/],
-    ["contract 比 14 新", edit((m) => m.set("manifest.json", enc('{"contract":15,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /newer than 14/],
-    ["contract 比 14 老（上岸表第 95 件之前的 13：没有 corner.edge 这一列）", edit((m) => m.set("manifest.json", enc('{"contract":13,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /older than 14/],
-    ["缺 written_by", edit((m) => m.set("manifest.json", enc('{"contract":14,"conventions":{}}'))), "blocking", "manifest.json", /written_by/],
-    ["conventions 不是对象", edit((m) => m.set("manifest.json", enc('{"contract":14,"written_by":"x","conventions":[]}'))), "blocking", "manifest.json", /conventions/],
-    ["manifest 多一个键", edit((m) => m.set("manifest.json", enc('{"contract":14,"written_by":"x","conventions":{},"extra":1}'))), "blocking", "manifest.json", /unknown keys: extra/],
+    ["contract 比 15 新", edit((m) => m.set("manifest.json", enc('{"contract":16,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /newer than 15/],
+    ["contract 比 15 老（上岸表第 97 件之前的 14：列没有声明自己是哪一种）", edit((m) => m.set("manifest.json", enc('{"contract":14,"written_by":"x","conventions":{}}'))), "blocking", "manifest.json", /older than 15/],
+    ["缺 written_by", edit((m) => m.set("manifest.json", enc('{"contract":15,"conventions":{}}'))), "blocking", "manifest.json", /written_by/],
+    ["conventions 不是对象", edit((m) => m.set("manifest.json", enc('{"contract":15,"written_by":"x","conventions":[]}'))), "blocking", "manifest.json", /conventions/],
+    ["manifest 多一个键", edit((m) => m.set("manifest.json", enc('{"contract":15,"written_by":"x","conventions":{},"extra":1}'))), "blocking", "manifest.json", /unknown keys: extra/],
     ["一个 GUID 两个文件夹", edit((m) => m.set(`workpiece/layers/${G}/layer.json`, enc("{}"))), "blocking", "workpiece/", /more than one folder/],
     ["规矩报的 guid 是 null", good(), "blocking", "workpiece/", /^whole-file: the whole file is wrong$/, opts({ rules: [nullRule] })],
     ["路径不在两种形状里", edit((m) => m.set("readme.txt", enc("hi"))), "droppable", "readme.txt", /not manifest\.json or workpiece/],
@@ -115,16 +116,18 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
     [".has 对不上", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [2], [1, 2]), "pt.a.has": T("BOOL", [3], [1, 1, 1]) }))), "droppable", DEF, /^geometry: /],
     ["宽度超过上限", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1, 65], new Array(65).fill(0)) }))), "droppable", DEF, /^geometry: /],
     ["optional 的「没有」那一格不是 0", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [2], [0, 7]), "pt.a.has": T("BOOL", [2], [1, 0]) }))), "droppable", DEF, /^geometry: column pt\.a row 1: marked none but holds 7/],
-    ["文件头的 index_of 不是 JSON", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: "{" }))), "droppable", DEF, /^geometry: the header key index_of is not JSON/],
-    ["index_of 的值不是字符串", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":1}' }))), "droppable", DEF, /^geometry: .*not a domain name/],
-    ["index_of 点到的列不在", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.b":"pt"}' }))), "droppable", DEF, /^geometry: .*names column pt\.b/],
-    ["行号列不是 I32", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1], [0]) }, { index_of: '{"pt.a":"pt"}' }))), "droppable", DEF, /^geometry: .*not I32/],
-    ["index_of 说的那种这份几何里没有", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { index_of: '{"pt.a":"zz"}' }))), "droppable", DEF, /^geometry: .*"zz" is not a domain in this geometry/],
+    ["文件头的 attributes 不是 JSON", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { attributes: "{" }))), "droppable", DEF, /^geometry: the header key attributes is not JSON/],
+    ["一列的声明不是字典", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { attributes: '{"pt.a":1}' }))), "droppable", DEF, /^geometry: .*"pt\.a" is not a dictionary/],
+    ["有一列没有声明（契约 14 的写法）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, { attributes: "{}" }))), "droppable", DEF, /^geometry: column pt\.a has no declaration/],
+    ["带量纲的列写的单位没登记过（attribute-unit 的规矩）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": { type: "floatWithUnit", unit: "furlong" } }))), "droppable", DEF, /^attribute-unit: pt\.a: unit "furlong" is not a registered unit$/, opts({ rules: [ATTRIBUTE_UNIT_RULE] })],
+    ["声明点到的列不在", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.b": "pt" }))), "droppable", DEF, /^geometry: .*names column pt\.b/],
+    ["行号列不是 I32", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": "pt" }))), "droppable", DEF, /^geometry: .*not I32/],
+    ["of 说的那种这份几何里没有", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.a": "zz" }))), "droppable", DEF, /^geometry: .*"zz" is not a domain in this geometry/],
     ["不能带几何的类型有几何", edit((m) => { m.set(`workpiece/materials/${gid(2)}/material.json`, enc("{}")); m.set(`workpiece/materials/${gid(2)}/geometry.safetensors`, st({ "pt.a": T("F64", [1], [1]) })); }), "droppable", `workpiece/materials/${gid(2)}/geometry.safetensors`, /does not carry geometry/],
     ["不能带内容的类型有内容文件", edit((m) => { m.set(`workpiece/materials/${gid(2)}/material.json`, enc("{}")); m.set(`workpiece/materials/${gid(2)}/image.png`, PNG); }), "droppable", `workpiece/materials/${gid(2)}/image.png`, /does not carry content/],
     ["两个内容文件（第二个起）", edit((m) => { const t = `workpiece/textures/${gid(2)}/`; m.set(t + "texture.json", enc("{}")); m.set(t + "image.ora", enc("o")); m.set(t + "image.png", PNG); }), "droppable", `workpiece/textures/${gid(2)}/image.png`, /a second content file/],
     ["不认识的文件", edit((m) => m.set(`${DEF}notes.txt`, enc("x"))), "droppable", `${DEF}notes.txt`, /not a file this type has/],
-    ["规矩报的有 guid（号指着越界的行）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]), "fc.v.has": T("BOOL", [1], [1]) }, { index_of: '{"fc.v":"pt"}' }))), "droppable", DEF, /^index: fc\.v row 0: 5 is not a live row of pt$/],
+    ["规矩报的有 guid（号指着越界的行）", edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]), "fc.v.has": T("BOOL", [1], [1]) }, {}, { "fc.v": "pt" }))), "droppable", DEF, /^index: fc\.v row 0: 5 is not a live row of pt$/],
   ];
   for (const [name, files, where, at, re, o] of cases) {
     it(name, async () => {
@@ -136,12 +139,12 @@ describe("第五刀第 10 条：进门的一张表（第 5 节每一条造一个
       await rejects(() => d.open(where === "droppable" ? [] : undefined), /refused to open/, "没解决 = 打不开");
     });
   }
-  it("第二十四刀：说明里还像以前那样写着 index_of = 只是说明；那一列读成普通整数列，指着越界的号也开得了", async () => {
+  it("说明里和某一列同名、长得像声明的只是说明；那一列照 attributes 里写的读成普通整数列，指着越界的号也开得了", async () => {
     const files = edit((m) => m.set(`${DEF}geometry.safetensors`, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, { "fc.v": '{"index_of":"pt"}' })));
     const d = await inspect(memoryFiles(files), opts());
     eq(d.blocking.length + d.droppable.length, 0, JSON.stringify(d));
     const f = d.open(), t = f.workpiece.reader.table(gid(1), "fc")!;
-    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"i32"}]');
+    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"genericInt"}]');
     eq(f.workpiece.reader.tableNotes(gid(1))!["fc.v"], '{"index_of":"pt"}');
   });
   it("好的包没有问题；读盘本身失败 = inspect rejected", async () => {

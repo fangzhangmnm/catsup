@@ -19,7 +19,7 @@ export interface MeshGlue {
         read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
         /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
          *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-        write(domain: BaseDomain, column: string, type: "bool" | "i32" | "u8" | "f64", rows: readonly number[], values: readonly (number | null)[]): void;
+        write(domain: BaseDomain, column: string, type: "bool" | "genericInt" | "genericFloat", rows: readonly number[], values: readonly (number | null)[]): void;
     };
     /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
     readonly book: {

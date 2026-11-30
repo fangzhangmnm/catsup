@@ -82,7 +82,7 @@ export interface AssetWriter extends AssetReader {
     writeBlobRange(pass: WritePass, guid: Guid, offset: number, bytes: Uint8Array): void;
     /** 改长度（变长补 0，变短截掉）。现在的字节得是按范围改的那一种；不是 = 抛，什么都没动。 */
     setBlobLength(pass: WritePass, guid: Guid, length: number): void;
-    /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 index_of = 抛（留给行号列的声明）。 */
+    /** 写一条说明；value 给 undefined = 拿掉这一条（拿掉最后一条 = 这样东西没有说明了）。键叫 attributes = 抛（留给每一列的声明）。 */
     setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void;
     /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
     copy(pass: WritePass, from: Guid, to: Guid): void;

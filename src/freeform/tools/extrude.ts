@@ -10,7 +10,7 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, invM, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
@@ -53,6 +53,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const rows = pointsOf(ctx, layer, { point: t.points, edge: t.edges, face: t.faces });
   if (!rows.length) return null;
   const P = ctx.reader.table(layer, "point")!.column("position");
+  const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
   const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
   const baseW = rows.map((r) => applyM(M, local(r)));
   let c0: Pt3 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);

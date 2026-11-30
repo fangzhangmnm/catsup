@@ -8,7 +8,7 @@ import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
 import type { AxisName, XformGizmo } from "../../view/transform-gizmo.ts";
 import type { Orient } from "../../interface/tools/handles.ts";
 import type { ToolCtx } from "../../interface/tools/tool.ts";
-import { POINT_POSITION_PER_METER as MICRO } from "../../utilities/units/index.ts";
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 
 const WORLD = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } as const;
@@ -21,6 +21,7 @@ export function freeformGizmo(ctx: ToolCtx, orient: Orient): XformGizmo | null {
   const rows = pointsOf(ctx, G.layer, sel);
   if (!rows.length) return null;
   const P = ctx.reader.table(G.layer, "point")!.column("position");
+  const MICRO = pointPositionPerMeterOf(ctx.reader, G.layer);
   let c = { x: 0, y: 0, z: 0 };
   for (const r of rows) c = add3(c, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO });
   return { origin: applyM(G.M, scale3(c, 1 / rows.length)), axes: axesOf(ctx, G.layer, G.M, rows, orient) };
