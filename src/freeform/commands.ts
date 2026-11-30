@@ -25,7 +25,8 @@ import { deleteElements, deleteLoose } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
-import { extrudeDirections, extrudeRegion } from "./ops/extrude.ts";
+import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
+import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import { loopCut } from "./ops/loop-cut.ts";
@@ -314,28 +315,68 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   def("mesh.extrudeRegion", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     offset: { shape: VEC3, optional: true, doc: "How far the extruded part moves, meters (default [0, 0, 0] = leave it in place)." },
-    along: { shape: NUM, optional: true, doc: "Instead of offset: each new point moves this far along its own normal direction (faces: the normals of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters." },
+    along: { shape: NUM, optional: true, doc: "Instead of offset: each new point moves this far along its own normal direction (faces: as Blender's Extrude Along Normals, the angle-weighted normal of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters." },
+    even: { shape: { kind: "boolean" }, optional: true, doc: "With along and faces: Offset Even of Blender's Shrink/Fatten, scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
+    normalFlip: { shape: { kind: "boolean" }, optional: true, doc: "Flip the normals of the new side faces (Blender's Flip Normals; default false)." },
+    dissolveOrtho: { shape: { kind: "boolean" }, optional: true, doc: "Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false)." },
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：从老内核换到新的底层动作（src/freeform/ops/extrude.ts，照 Blender）
+    // 2026-11-29（Claude Opus 5.5）：加 even / normalFlip / dissolveOrtho；新侧边的接缝、棱照 Blender 的 bm_extrude_region_edge_flag 从新点上两边都有面的边带过来。
     if (has(a, "offset") && has(a, "along")) fail(C, "give offset or along, not both");
     const o = has(a, "offset") ? vec(C, "offset", a.offset) : { x: 0, y: 0, z: 0 }, along = has(a, "along") ? finite(C, "along", a.along) : null;
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    const even = a.even === true;
     atomic(C, () => {
       const dirs = along !== null ? extrudeDirections(mesh, input) : null;
-      const r = extrudeRegion(mesh, input);
+      const r = extrudeRegion(mesh, input, { normalFlip: a.normalFlip === true, dissolveOrtho: a.dissolveOrtho === true });
       const at = new Float64Array(3 * r.copies.length);
-      mesh.pointsAt(r.copies, at);
-      r.sources.forEach((s, i) => {
-        const d = dirs ? dirs.get(s) ?? [0, 0, 1] : null;
-        at[3 * i] += d ? d[0] * along! : o.x; at[3 * i + 1] += d ? d[1] * along! : o.y; at[3 * i + 2] += d ? d[2] * along! : o.z;
+      const live = r.copies.map((c) => mesh.pointAlive(c));   // 流形挤出塌掉的点只会是原来的点，新点都还在；照样只挪活着的
+      const rows = r.copies.filter((_, i) => live[i]), src = r.sources.filter((_, i) => live[i]);
+      mesh.pointsAt(rows, at);
+      src.forEach((s, i) => {
+        const d = dirs ? dirs.get(s) ?? { dir: [0, 0, 1], shell: 1 } : null, k = d ? along! * (even ? d.shell : 1) : 0;
+        at[3 * i] += d ? d.dir[0] * k : o.x; at[3 * i + 1] += d ? d.dir[1] * k : o.y; at[3 * i + 2] += d ? d.dir[2] * k : o.z;
       });
-      if (r.copies.length) mesh.movePoints(r.copies, at);
+      if (rows.length) mesh.movePoints(rows, at.subarray(0, 3 * rows.length));
+      // 新侧边：from 里活着的边有接缝 = 带接缝，有棱 = 带棱（Blender：SEAM 有一个就开，SMOOTH 不是都有就关）
+      for (const col of ["uv_seam", "sharp_edge"] as const) {
+        const on = r.sideEdges.filter((s) => s.from.some((e) => mesh.edgeAlive(e) && glue.columns.read("edge", col, [e])[0] === 1)).map((s) => s.edge);
+        if (on.length) glue.columns.write("edge", col, "bool", on, on.map(() => 1));
+      }
       // 选区照 Blender（editmesh_extrude.cc：先全不选、再选复制出来的）：复制出来的照着原来的抄了「选中」；原来的、边界上长出来的四边形（照着例子面也抄了）清掉
       const off = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = rows.filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, "select", "bool", live, live.map(() => null)); };
       off("face", [...input.faces, ...r.sides]); off("edge", input.edges); off("point", r.sources);
       if (input.faces.length) for (const f of input.faces) if (mesh.faceAlive(f)) off("edge", mesh.ringCorners(f).map((c) => mesh.cornerEdge(c)));
+    });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+  });
+
+  // 2026-11-29（Claude Opus 5.5，user「解决一下自由建模的E和I没做彻底的问题，和blender对拍」）：Blender 的 Extrude Individual Faces
+  //   = extrude_discrete_faces + 收缩 / 膨胀（每个新点沿它那张面的法向走；一张面的等厚倍数是 1，所以没有 even）。
+  def("mesh.extrudeFaces", "Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.", {
+    guid: GUID, faces: ROWS("the faces to extrude"),
+    along: { shape: NUM, optional: true, doc: "How far each face moves along its own normal, meters (default 0 = leave it in place)." },
+  }, (w, p, a, C) => {
+    const along = has(a, "along") ? finite(C, "along", a.along) : 0;
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
+    atomic(C, () => {
+      const no = new Map(fs.map((f) => { const n = faceNormal(mesh, f); return [f, n] as const; }));
+      const r = extrudeFaces(mesh, fs);
+      if (along !== 0) {
+        const at = new Float64Array(3 * r.copies.length);
+        mesh.pointsAt(r.copies, at);
+        r.ofFace.forEach((f, i) => { const n = no.get(f)!; at[3 * i] += n[0] * along; at[3 * i + 1] += n[1] * along; at[3 * i + 2] += n[2] * along; });
+        mesh.movePoints(r.copies, at);
+      }
+      // 选区照 Blender（edbm_extrude_discrete_faces：先全不选、再选复制出来的面）：侧面照着原面抄了「选中」，清掉；原来那一圈点、边也清掉
+      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, "select", "bool", live, live.map(() => null)); };
+      clear("face", r.sides); clear("point", r.sources);
+      if (r.faces.length) glue.columns.write("face", "select", "bool", [...r.faces], r.faces.map(() => 1));   // BM_face_select_set(faces.out)
+      const isCopy = new Set(r.copies);
+      clear("edge", r.sources.flatMap((s) => mesh.edgesOfPoint(s)).filter((e) => { const [x, y] = mesh.edgePoints(e); return !isCopy.has(x) && !isCopy.has(y); }));
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
@@ -522,6 +563,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     relative: { shape: { kind: "boolean" }, optional: true, doc: "Offset relative: scale by the lengths of nearby edges (default false)." },
     boundary: { shape: { kind: "boolean" }, optional: true, doc: "Region only: inset open borders too (default true)." },
     edgeRail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
+    outset: { shape: { kind: "boolean" }, optional: true, doc: "Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false)." },
+    selectOuter: { shape: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
     const d = finite(C, "distance", a.distance);
@@ -531,10 +574,19 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
     atomic(C, () => {
-      if (a.individual === true) insetIndividual(mesh, fs, o); else insetRegion(mesh, fs, { ...o, boundary: a.boundary !== false, edgeRail: a.edgeRail === true });
-      // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」，没开「选外圈」）：新长的外圈面照着原面建、把「选中」也抄过来了，这里清掉——选中的还是原来那几张面
-      const born = glue.book.born("face");
-      if (born.length) glue.columns.write("face", "select", "bool", born, born.map(() => null));
+      // 2026-11-29（Claude Opus 5.5）：往外插、选外圈照 Blender 补上。往外插 = 选区以外、没藏起来的面全交进去当「标了的」（整份过网格：从全部点找全部面），破口不插
+      const outset = a.individual !== true && a.outset === true;
+      const tagged = outset ? (() => {
+        const given = new Set(fs), out = new Set<number>();
+        for (const q of mesh.allPoints()) for (const f of mesh.facesOfPoint(q)) if (!given.has(f) && glue.columns.read("face", "hide_poly", [f])[0] !== 1) out.add(f);
+        return [...out].sort((x, y) => x - y);
+      })() : fs;
+      const rims = a.individual === true ? insetIndividual(mesh, fs, o) : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edgeRail === true, depthFaces: fs });
+      // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
+      const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
+      if (all.length) glue.columns.write("face", "select", "bool", all, all.map(() => null));
+      const pick = (a.selectOuter === true ? rims : fs).filter((f) => mesh.faceAlive(f));
+      if (pick.length) glue.columns.write("face", "select", "bool", pick, pick.map(() => 1));
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });

@@ -369,6 +369,16 @@ Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissol
   - `dissolveBoundaries`（可省）：boolean — Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries.
   - `delimit`（可省）：json — What stops faces from joining: a list of "normal" (faces wound opposite ways), "material", "seam", "sharp". Default ["normal"], as in Blender.
 
+### mesh.extrudeFaces
+
+Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to extrude in the asset's own tables.
+  - `along`（可省）：number — How far each face moves along its own normal, meters (default 0 = leave it in place).
+
 ### mesh.extrudeRegion
 
 Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.
@@ -380,7 +390,10 @@ Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the gi
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `offset`（可省）：tuple [number, number, number] — How far the extruded part moves, meters (default [0, 0, 0] = leave it in place).
-  - `along`（可省）：number — Instead of offset: each new point moves this far along its own normal direction (faces: the normals of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters.
+  - `along`（可省）：number — Instead of offset: each new point moves this far along its own normal direction (faces: as Blender's Extrude Along Normals, the angle-weighted normal of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters.
+  - `even`（可省）：boolean — With along and faces: Offset Even of Blender's Shrink/Fatten, scale each point by its shell factor so the thickness stays even (default false, as in Blender).
+  - `normalFlip`（可省）：boolean — Flip the normals of the new side faces (Blender's Flip Normals; default false).
+  - `dissolveOrtho`（可省）：boolean — Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false).
 
 ### mesh.fillFaces
 
@@ -417,6 +430,8 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
   - `relative`（可省）：boolean — Offset relative: scale by the lengths of nearby edges (default false).
   - `boundary`（可省）：boolean — Region only: inset open borders too (default true).
   - `edgeRail`（可省）：boolean — Region only: slide along the edge two adjacent faces share (default false).
+  - `outset`（可省）：boolean — Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false).
+  - `selectOuter`（可省）：boolean — Select the new ring of faces instead of the given faces (Blender's Select Outer; default false).
 
 ### mesh.knife
 

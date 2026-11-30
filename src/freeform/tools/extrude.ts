@@ -7,6 +7,9 @@
 //     （面 = 随手拖、边 / 点 = 每个新点沿它自己的法向走，命令的 along）。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
 //   · Shift（XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
+//   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrudeRegion along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
+//     各自的面（mesh.extrudeFaces）/ 流形（mesh.extrudeRegion dissolveOrtho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
+//     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
@@ -20,7 +23,7 @@ import { selectFirstGesture } from "../../interface/tools/select.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
-import type { OptionDef } from "../../controller/tool-config.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -74,6 +77,11 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const alongScale = nW ? 1 / (len3(lin(Minv, nW)) || 1) : len3(lin(M, { x: 0, y: 0, z: 1 })) || 1;   // 世界长度 / 本地长度（沿这个方向量）
 
   const what = t.faces.length ? `${t.faces.length} 张面` : t.edges.length ? `${t.edges.length} 条边` : `${t.points.length} 个点`;
+  const opt = ctx.config.options, askMode = String(opt.extrudeMode ?? "region");
+  const mode = t.faces.length || askMode === "region" || askMode === "manifold" ? askMode : "region";   // 沿各自法向 / 各自的面 只对面
+  const modeNote = mode !== askMode ? "（没选面，照挤出做）" : "";
+  const perNormal = mode === "normals" || mode === "individual";
+  let even = opt.extrudeEven === true, flipN = false;
   /** 沿 nW 拖了多少（世界）：nW 在屏幕上够长 = 拖动在它上面的分量；正对着 / 没有 = 屏幕往上 = 正。 */
   const amountAlong = (s: PointerSample): number => {
     const a = s.pf.project?.(pivot, s.vp), ds = { x: s.x - at.x, y: s.y - at.y };
@@ -89,6 +97,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
     const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
     if (kk.axis) c.guides([{ a: add3(grab, scale3(kk.axis, -1000)), b: add3(grab, scale3(kk.axis, 1000)), axis: axisNameOf(kk.axis, c.world().frame) }]);
+    if (perNormal) return { along: typed ?? (snapT && nW ? dot3(d, nW) : amountAlong(s)) };
     if (typed !== null) {
       if (ax) return { off: scale3(ax, typed) };
       return t.faces.length ? { off: scale3(nW ?? { x: 0, y: 0, z: 1 }, typed) } : { along: typed };
@@ -104,11 +113,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const callsFor = (m: Motion): readonly Call[] => {
     const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
     const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
-    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how } }];
+    if (mode === "individual") return [...adopt, { name: "mesh.extrudeFaces", args: { guid: layer, faces: t.faces, ...("along" in how ? how : {}) } }];
+    const extra = { ...(flipN ? { normalFlip: true } : {}), ...(mode === "manifold" ? { dissolveOrtho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
+    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how, ...extra } }];
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
-    const how = c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`挤出 ${what} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.snaps({ ...s, mods: { ...s.mods, shift: false } }) ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
+    const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
+    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；${c.snaps({ ...s, mods: { ...s.mods, shift: false } }) ? "吸附开着，Shift = 关" : "按住 Shift = 吸附（点 > 边 > 面）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
     last = s;
@@ -129,12 +140,17 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     afterthought(): Afterthought | null {
       if (!done || amountOf(done) <= 1e-9) return null;
       const d = done, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
-      if ("along" in d) return { title: "挤出", fields: [{ key: "along", def: len("沿法向", d.along) }], values: { along: d.along }, changed: (v) => { const x = Number(v.along); return Number.isFinite(x) ? callsFor({ along: x }) : null; } };
+      const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
+      const title = mode === "individual" ? "挤出各自的面" : mode === "normals" ? "沿各自法向挤出" : mode === "manifold" ? "流形挤出" : "挤出";
+      const flags = mode === "individual" ? [] : [{ key: "normalFlip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool("等厚", even) }] : [])];
+      const setFlags = (v: Readonly<Record<string, OptionValue>>): void => { if (mode !== "individual") flipN = v.normalFlip === true; if (mode === "normals") even = v.even === true; };
+      const flagValues = mode === "individual" ? {} : { normalFlip: flipN, ...(mode === "normals" ? { even } : {}) };
+      if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...flags], values: { along: d.along, ...flagValues }, changed: (v) => { const x = Number(v.along); setFlags(v); return Number.isFinite(x) ? callsFor({ along: x }) : null; } };
       return {
-        title: "挤出",
-        fields: [{ key: "x", def: len("X", d.off.x) }, { key: "y", def: len("Y", d.off.y) }, { key: "z", def: len("Z", d.off.z) }],
-        values: { x: d.off.x, y: d.off.y, z: d.off.z },
-        changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return [o.x, o.y, o.z].every(Number.isFinite) ? callsFor({ off: o }) : null; },
+        title,
+        fields: [{ key: "x", def: len("X", d.off.x) }, { key: "y", def: len("Y", d.off.y) }, { key: "z", def: len("Z", d.off.z) }, ...flags],
+        values: { x: d.off.x, y: d.off.y, z: d.off.z, ...flagValues },
+        changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) ? callsFor({ off: o }) : null; },
       };
     },
   };

@@ -230,6 +230,8 @@ export const TOOL_OPTIONS = {
     relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL },
     boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
     edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
+    outset: { kind: "bool", label: "往外插", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },   // Blender 的 Outset（2026-11-29 补）
+    selectOuter: { kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL },   // Blender 的 Select Outer：插完选新长的那一圈
     bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL },
     bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL },
     bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL },
@@ -271,6 +273,14 @@ export const TOOL_OPTIONS = {
   pp: {
     ...PICK,
     mode: { kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
+    // 自由建模的挤出（2026-11-29 Claude Opus 5.5，user「E和I没做彻底……和blender对拍」）：Blender 的 E 和 Alt+E 菜单里挤面的四样；默认 = E。只有选了面时后三样才不一样。
+    extrudeMode: { kind: "enum", label: "挤法", values: [
+      { id: "region", label: "挤出", hint: "选的当一整块挤出去，沿平均法向拖（Blender E）" },
+      { id: "normals", label: "沿各自法向", hint: "一整块挤出去，每个点沿自己的法向走（Blender Extrude Faces Along Normals）" },
+      { id: "individual", label: "各自的面", hint: "每张面单独挤出去（Blender Extrude Individual Faces）" },
+      { id: "manifold", label: "流形", hint: "和挤出方向垂直的侧面并进旁边的面（Blender Extrude Manifold）" },
+    ], def: "region", scope: "session", modes: ["freeform"] },
+    extrudeEven: { kind: "bool", label: "等厚", def: false, scope: "session", modes: ["freeform"], shownWhen: { key: "extrudeMode", in: ["normals"] } },   // Blender 收缩 / 膨胀的 Offset Even（默认关、Alt 切）
   },
   /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
   erase: {

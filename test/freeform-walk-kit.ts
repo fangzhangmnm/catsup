@@ -37,6 +37,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.collapseEdges", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
     "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
+    "mesh.extrudeFaces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -80,8 +81,12 @@ export function meshCall(d: Document, rnd: () => number): Call {
     case "mesh.extrudeRegion": {
       const which = pick(["faces", "faces", "edges", "points"]);
       const move: Record<string, number | number[]> = rnd() < 0.25 ? { along: rnd() - 0.3 } : rnd() < 0.1 ? {} : { offset: v3(1) };   // 2026-11-28：沿各自的法向 / 原地 / 平移（上岸表第 12 件）
-      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move } };
+      // 2026-11-29：翻法向、流形、等厚从挪法那个随机数里派生（不多抽随机数）
+      const u = "along" in move ? (move.along as number) + 0.3 : "offset" in move ? Math.abs((move.offset as number[])[0]) % 1 : 0.5;
+      const extra = { ...(u < 0.2 ? { normalFlip: true } : {}), ...(u > 0.7 ? { dissolveOrtho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}) };
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move, ...extra } };
     }
+    case "mesh.extrudeFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), ...(rnd() < 0.8 ? { along: wild ? Number.NaN : rnd() - 0.3 } : {}) } };
     case "mesh.knife": {   // 2026-11-28（上岸表第 13 件）：老的 mesh.cutFace 换成刀网；随机数抽法和原来一样
       const f = row("face"), pts = ring(f), net = (x: number, y: number) => ({ guid: g, verts: [{ point: x }, { point: y }], edges: [{ a: 0, b: 1, face: f }] });
       if (pts.length < 4 || wild) return { name, args: net(pts[0] ?? 0, pts[1] ?? 1) };
@@ -109,7 +114,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     }
     case "mesh.collapseEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 3)) } };
     case "mesh.mergeByDistance": return { name, args: { guid: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...(rnd() < 0.4 ? { unselected: true } : {}) } };   // 2026-11-28：并到没给的点上
-    case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}) } };   // 2026-11-28：区域 / 各自都走
+    case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}), ...(rnd() < 0.15 ? { outset: true } : {}), ...(rnd() < 0.2 ? { selectOuter: true } : {}) } };   // 2026-11-28：区域 / 各自都走；2026-11-29 往外插、选外圈
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
     case "mesh.bevelPoints": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { guid: g, points: ps, width: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
     case "mesh.bevelEdges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { guid: g, edges: es, width: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }

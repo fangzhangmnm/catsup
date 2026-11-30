@@ -84,7 +84,7 @@ describe("挤出（bmo_extrude_face_region）", () => {
   it("方向：面 = 法向；孤立的点 = +Z", () => {
     const m = empty(), A = m.mesh, { faces } = cube(A), q = A.addPoints([9, 9, 9]);
     const d = extrudeDirections(A, { faces: [faces[1]], edges: [], points: [] });
-    eq([...d.values()].map((v) => v.join()).join(";"), "0,0,1;0,0,1;0,0,1;0,0,1", "顶面朝上");
-    eq([...extrudeDirections(A, { faces: [], edges: [], points: q }).values()][0].join(), "0,0,1", "孤立的点");
+    eq([...d.values()].map((v) => v.dir.join()).join(";"), "0,0,1;0,0,1;0,0,1;0,0,1", "顶面朝上");
+    eq([...extrudeDirections(A, { faces: [], edges: [], points: q }).values()][0].dir.join(), "0,0,1", "孤立的点");
   });
 });

@@ -77,6 +77,8 @@ export interface ToolBase {
   /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
   closeAfterthought(): void;
   key(e: KeyInput): void;
+  /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
+  gestureKey(e: KeyInput): boolean;
   readonly state: ToolState;
   cursor(): ToolCursor;
   close(): void;
@@ -419,6 +421,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!g.gesture.typed) return;
       if (e.key === "Backspace") { const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
       if (TYPED.test(e.key)) { set({ typing: (st.typing ?? "") + e.key }); rerun(); }
+    },
+    gestureKey(e) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (e.kind !== "down" || !g || st.typing !== null || !g.gesture.key) return false;
+      if (!g.gesture.key(ctxOf(), e.key.toLowerCase(), e.mods)) return false;
+      rerun();
+      return true;
     },
     cursor() {
       const c = { changed: null as Set<ToolField> | null };

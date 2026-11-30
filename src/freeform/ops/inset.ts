@@ -102,13 +102,17 @@ export function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetO
 // 复杂度（user 11-28「留意时间和空间复杂度」）：Blender 有几处整份过网格——开头清全部面的标记、扫全部边找要插的边（BM_EDGES_OF_MESH 两遍）、
 //   抬高时扫全部点（BM_VERTS_OF_MESH 两遍）、按全网格的点数开两个数组（varr_co、vert_lengths）、退一步的平均边长又扫一遍全部边。
 //   这里全部从给的面出发：找边 = 走这些面的一圈角 + 隔着每条边的角；别的都只碰这些边的两头、这些面的点。时间、空间 = O(选区的角数 + 它们一圈邻居的度数)，和网格多大无关。
-// 没搬：use_outset（往外插 = 选区以外的面全都算「标了」，天生要整份过网格）；use_interpolate（同各自那一种，等连续的角列）。
+// 往外插（use_outset，2026-11-29 补上，Claude Opus 5.5）：Blender 把选区以外的面（藏起来的除外）全都标上、破口不插——这里由命令那一层把那些面交进来当 faces，
+//   选区本身交进 depthFaces：Blender 抬高那一步走的是输入的「faces」（选区），不是标了的面（bmo_inset.cc 1346「tag face verts」）。往外插天生要整份过网格（Blender 也一样）。
+// 没搬：use_interpolate（同各自那一种，等连续的角列）。
 
 export interface InsetRegionOptions extends InsetOptions {
   /** 选区挨着网格的破口时，破口那条边也往里插。Blender 的 use_boundary，默认开。 */
   readonly boundary?: boolean;
   /** 沿边滑：两张不同的面在这个点上相邻时，沿它们共用的那条边走。Blender 的 use_edge_rail，默认关。 */
   readonly edgeRail?: boolean;
+  /** 抬高时挪哪些面的点（Blender 抬高那一步走的输入的「faces」）。不给 = 就是 faces；往外插时 = 选区，faces = 选区以外的面。 */
+  readonly depthFaces?: readonly number[];
 }
 
 /** shell_v3v3_normalized_to_dist（math_geom_inline.cc 130）。 */
@@ -129,7 +133,7 @@ interface SplitEdgeInfo { no: V3; length: number; eOld: number; eNew: number; l:
 export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions): number[] {
   const thickness = o.thickness, depth = o.depth ?? 0, useEven = o.even ?? true, useRelative = o.relative ?? false;
   const useBoundary = o.boundary ?? true, useEdgeRail = o.edgeRail ?? false, useEvenBoundary = useEven;
-  const tagged = new Set(faces);
+  const tagged = new Set(faces), depthFaces = o.depthFaces ?? faces;
   const faceNo = new Map<number, readonly number[]>();   // 面的法向：Blender 的 f->no 是做之前算好的；新面抄样板面的（BM_face_create 带 example）
   const noOf = (f: number): readonly number[] => { let n = faceNo.get(f); if (!n) { n = faceNormal(A, f); faceNo.set(f, n); } return n; };
   const co = (p: number): readonly number[] => A.pointAt(p);
@@ -218,7 +222,7 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
   const regionVerts: number[] = [];
   if (depth !== 0) {
     const seen = new Set<number>();
-    for (const f of faces) for (const p of A.ringPoints(f)) if (!seen.has(p)) { seen.add(p); regionVerts.push(p); }
+    for (const f of depthFaces) for (const p of A.ringPoints(f)) if (!seen.has(p)) { seen.add(p); regionVerts.push(p); }
     for (const es of edgeInfo) for (const p of A.edgePoints(es.eNew)) {
       const n = vNo.get(p) ?? [0, 0, 0], fn = noOf(A.cornerFace(es.l));
       n[0] += fn[0]; n[1] += fn[1]; n[2] += fn[2]; vNo.set(p, n);
@@ -262,7 +266,7 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
     const lengthWithFallback = (v: number): number => {
       const x = avgLength(v);
       if (x !== -1) return x;
-      fallback ??= regionLengths(A, edgeInfo, faces, inRegion, avgLength);
+      fallback ??= regionLengths(A, edgeInfo, depthFaces, inRegion, avgLength);
       return fallback.get(v) ?? 0;
     };
     const shellFactor = (v: number): number => {   // BM_vert_calc_shell_factor：角度用挪过之后的位置，法向用做之前的

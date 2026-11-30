@@ -179,6 +179,8 @@ const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  // 2026-11-29：手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
+  if (base.state.gesture && !e.repeat && base.gestureKey({ kind: "down", key: e.key, mods: mods(e) })) { e.preventDefault(); return; }
   const ke: KeyEvt = { key: e.key, code: e.code, ...mods(e) };
   const r = resolveKey(keyCtx(), ke);
   if (r && r !== "swallow" && (r.action === "undo" || r.action === "redo")) { e.preventDefault(); (r.action === "undo" ? undo : redo)(); return; }

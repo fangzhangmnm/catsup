@@ -7,6 +7,8 @@
 //   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
 //   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
+// 2026-11-29（Claude Opus 5.5，照 Blender 的 editmesh_inset.cc 补）：拖着时按 I = 各自 / 区域、B = 破口也插、O = 往外插，只管这一下（Blender 改的是这一次操作的值，不是工具设置）；
+//   按住 Shift = 微调（按下那一刻的值起，之后的变化乘 0.1；松开跳回不微调的值，Blender 也这样）。工具条和小窗多「往外插」「选外圈」。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -22,10 +24,13 @@ import { startBevel } from "./bevel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 const REF_PX = 40;
-type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean };
+type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
 const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
   individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
+  outset: o.outset === true, selectOuter: o.selectOuter === true,
 });
+/** 拖着时按键换的开关（只管这一下）。 */
+const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
 
 export const INSET_TOOL: Tool = {
   id: "offset",
@@ -76,16 +81,22 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return -(hypot(s.x - o.x, s.y - o.y) - hypot(d0.x, d0.y)) * wpp;
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
+  const flip: Partial<Record<"individual" | "boundary" | "outset", true>> = {};   // 拖着时按键翻过来的开关
+  let shiftOn = false, shiftAt = 0;   // 微调：按下 Shift 那一刻的值
   let done: { thick: number; depth: number; flags: Flags } | null = null;
   const callsFor = (th: number, dp: number, fl: Flags): readonly Call[] => [...adopt, { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th / scale, ...(dp !== 0 ? { depth: dp / scale } : {}), ...fl } }];
-  const say = (c: ToolCtx, fl: Flags): void => c.hint(`插入 ${faces.length} 张面（${fl.individual ? "各自" : "区域"}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}；往中心拖 = 插得深，按住 Ctrl = 抬高`);
+  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}；往中心拖 = 插得深，Ctrl = 抬高，Shift = 微调，I 各自 / B 破口 / O 往外插`);
+  const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
   const solve = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
-    if (s.mods.ctrl && !ctrlMode) { ctrlMode = true; tBase = thick; dBase = depth; anchorD = s; }
-    else if (!s.mods.ctrl && ctrlMode) { ctrlMode = false; tBase = thick; anchorT = s; }
-    if (ctrlMode) depth = dBase - inward(anchorD, s);   // 往外拖 = 往法向那边抬
-    else thick = typed ?? Math.max(0, tBase + inward(anchorT, s));
-    const fl = flagsOf(c.config.options);
+    if (s.mods.ctrl && !ctrlMode) { ctrlMode = true; tBase = thick; dBase = depth; anchorD = s; if (shiftOn) shiftAt = depth; }
+    else if (!s.mods.ctrl && ctrlMode) { ctrlMode = false; tBase = thick; anchorT = s; if (shiftOn) shiftAt = thick; }
+    if (s.mods.shift && !shiftOn) { shiftOn = true; shiftAt = ctrlMode ? depth : thick; }
+    else if (!s.mods.shift && shiftOn) shiftOn = false;
+    const fine = (v: number): number => (shiftOn ? (v - shiftAt) * 0.1 + shiftAt : v);   // Blender「Fake shift-transform」
+    if (ctrlMode) depth = fine(dBase - inward(anchorD, s));   // 往外拖 = 往法向那边抬
+    else thick = typed ?? Math.max(0, fine(tBase + inward(anchorT, s)));
+    const fl = flagsNow(c);
     say(c, fl);
     done = { thick, depth, flags: fl };
     return thick > 0 || depth !== 0 ? callsFor(thick, depth, fl) : null;
@@ -99,6 +110,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       typed = Math.max(0, v); tBase = typed; anchorT = last;
       return solve(c, last);
     },
+    key(_c, k) {
+      const t = TOGGLES[k];
+      if (!t) return false;
+      if (flip[t]) delete flip[t]; else flip[t] = true;
+      return true;
+    },
     settled() { return `插入了 ${faces.length} 张面`; },
     afterthought() {
       if (!done) return null;
@@ -110,6 +127,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
           { key: "thickness", def: len("宽", d.thick, 0) }, { key: "depth", def: len("抬高", d.depth, -10000) },
           { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
           { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
+          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) },
         ],
         values: { thickness: d.thick, depth: d.depth, ...d.flags } as Record<string, OptionValue>,
         changed(v) {
