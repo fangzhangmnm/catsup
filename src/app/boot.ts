@@ -24,7 +24,8 @@ import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../derived-data/selection-marks/index.ts";
-import { selectionView } from "../systems/select/index.ts";
+import { DRAWN, SELECTABLE, placementsOf } from "../derived-data/placements/index.ts";
+import { selectionView, wholeLayerCalls } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
@@ -186,6 +187,8 @@ window.addEventListener("keydown", (e) => {
   // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的）：扩选 / 缩选 = 一步命令（mesh.selectMore / selectLess，照 Blender）；软选择 O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。
   //   软选择的值住工作台的工具选项（移动 / 旋转 / 缩放共用的那一行），经配置表的纯函数改；手势里改半径下一帧起作用（这里补一帧），开关从下一下手势起作用。
   if (action === "select.more" || action === "select.less") { e.preventDefault(); selectStep(action === "select.more"); return; }
+  // 2026-11-29（Claude Opus 5.5）：全选 / 全不选 / 反选（Ctrl+A、Alt+A、Ctrl+I；自由建模里 A）= 一步，范围 = 这一层（src/systems/select wholeLayerCalls）。
+  if (action === "select.all" || action === "select.none" || action === "select.invert") { e.preventDefault(); selectWhole(action === "select.all" ? "all" : action === "select.none" ? "none" : "invert"); return; }
   if (action === "soft.toggle" || action === "soft.smaller" || action === "soft.bigger") { e.preventDefault(); softKey(action); return; }
   if (action === "tool.key:k:knife" && REGISTERED.has("knife") && !base.state.gesture) { e.preventDefault(); wb.set(TOOL, "knife" as never, SCENE); return; }
   const modal = action ? /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(action) : null;
@@ -211,6 +214,19 @@ function selectStep(more: boolean): void {
   catch (err) { pageNote = "扩选 / 缩选：这一层不是自由建模的网格"; console.warn("selectMore/Less refused:", err); hintPoke(); return; }   // 命令认不出这一层的几何 = 抛（不按表名猜：模块的边）
   pageNote = doc.lastComments().some((c) => c.code === "selectionUnchanged") ? (more ? "扩选：没有能再扩的" : "缩选：没有能再缩的") : more ? "扩选了一圈" : "缩选了一圈";
   undoPart.poke(); hintPoke();
+}
+const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
+function selectWhole(op: "all" | "none" | "invert"): void {
+  if (base.state.gesture) return;
+  let calls;
+  // 选不选得中照摆放表：画着并且能选（藏着的不在拾取的世界里，点不中，这里也不选）。按一下才过一遍整个场景。
+  const pl = placementsOf(doc, root), sp = pl.scene(), ok = new Set<string>();
+  sp.rows.forEach((id, k) => { if ((sp.mask[k] & (DRAWN | SELECTABLE)) === (DRAWN | SELECTABLE)) ok.add(pl.table.path(id).join("/")); });
+  try { calls = wholeLayerCalls(doc.reader, SCENE, op, (path) => ok.has(path.join("/"))); }
+  catch (err) { pageNote = `${WHOLE_LABEL[op]}：现在这一层走不通`; console.warn("wholeLayerCalls refused:", err); hintPoke(); return; }
+  if (!calls.length) { pageNote = `${WHOLE_LABEL[op]}：选区没有变`; hintPoke(); return; }
+  doc.runGesture(calls, { label: WHOLE_LABEL[op] });
+  pageNote = WHOLE_LABEL[op]; undoPart.poke(); hintPoke();
 }
 function softKey(action: string): void {
   const all = wb.get(TOOL_OPTIONS_KEY, SCENE), row = optionRow("move", all), R = Number(row.proportionalSize);

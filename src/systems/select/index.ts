@@ -13,6 +13,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../../lib/editor-scene/index.ts";
+import { partsOf } from "../../document-model/expansion/index.ts";
 import type { PickHit } from "../pick/index.ts";
 
 export type SelectMode = "replace" | "toggle";
@@ -119,6 +120,37 @@ export function exitCalls(reader: AssetReader, scene: Guid): readonly Call[] {
   if (!sc) throw new Error(`exitCalls: ${scene} is not an editor scene this program can read`);
   if (sc.activePath.length === 0) return [];
   return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [sc.activePath.slice(0, -1)] } }];
+}
+
+/** 全选 / 全不选 / 反选 → 要跑的命令（2026-11-29 Claude Opus 5.5；键表 select.all / select.none / select.invert：Ctrl+A、Alt+A、Ctrl+I，自由建模里 A）。
+ *  范围 = 这一层：这一层自己的点 / 边 / 面三张表里活着的行，加上这一层的直接部件（view_layer.selected）；别的层的选区一律不碰。
+ *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。
+ *  全不选、反选清掉选着的不看 canSelect（清不受锁的拦）。 */
+export function wholeLayerCalls(reader: AssetReader, scene: Guid, op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+  const C = "wholeLayerCalls";
+  if (op !== "all" && op !== "none" && op !== "invert") throw new Error(`${C}: op is "all", "none" or "invert"`);
+  const { sc, layer } = need(reader, scene, C), lp = sc.activePath, out: Call[] = [];
+  const rowsOk = op !== "none" && canSelect(lp);
+  for (const d of DOMAINS) {
+    const t = reader.table(layer, d);
+    if (!t) continue;
+    const have = selectedElements(reader, layer, d), had = new Set(have);
+    if (op !== "all" && have.length) out.push(setSelect(layer, d, have, false));
+    if (!rowsOk) continue;
+    const on: number[] = [];
+    for (let r = 0; r < t.end; r++) if (t.alive(r) && !had.has(r)) on.push(r);   // 全选 = 补上没选的；反选 = 上面清掉了选着的，这里选上原来没选的
+    if (on.length) { ensureColumn(reader, layer, d, out); out.push(setSelect(layer, d, on, true)); }
+  }
+  // 这一层的直接部件
+  const kept = sc.selected.filter((p) => !directPart(p, lp)), was = sc.selected.filter((p) => directPart(p, lp));
+  const ps = op === "none" ? [] : partsOf(reader, layer);
+  const mine = ps === "unreadable" ? [] : ps.map((p) => [...lp, p.guid]).filter((p) => canSelect(p));
+  const parts = op === "all" ? mine : mine.filter((p) => !was.some((w) => same(w, p)));
+  const selected = [...kept, ...parts];
+  const active = parts.length ? parts[parts.length - 1] : (sc.active && directPart(sc.active, lp) ? null : sc.active);
+  const changed = selected.length !== sc.selected.length || selected.some((p, i) => !same(p, sc.selected[i])) || (active === null ? sc.active !== null : sc.active === null || !same(active, sc.active));
+  if (changed) out.push(viewCall(scene, selected, active));
+  return out;
 }
 
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
