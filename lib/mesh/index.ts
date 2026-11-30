@@ -1,28 +1,27 @@
 // lib/mesh/index.ts —— 大刀第二十七刀甲：认得出的网格，一处说（施工单 ai-docs/20261121-big-knife-workorder.md「第二十七刀」甲第 1、2 节）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十七刀）。
-// 「这几张表认不认得出是一份网格、每张面的角照先后是哪几个」只在这里说；显示和以后的拾取、内核都问它。
+// 「每张面的角照先后是哪几个」只在这里说；三角形的缓存问它。
 // 只引 src/document-model/asset-workpiece 的类型；src/document-model/asset-workpiece、src/document-model/undo、src/document-model/catsup-file 不许引这里（守卫在 test/workpiece-view-imports-guard.test.ts）。肉身，不是元婴：这里错了，文档还是对的。
 // 一份自由建模的几何里，行和行之间的关系全部是行号列：corner.point → point、corner.next → corner、corner.edge → edge、face.corner → corner（这张面的第一个角）、
-// edge.point → point（宽 2）。没有「一段到哪为止」的列。不抛：坏数据交回 unreadable；顺着 next 走的步数有上限 = 角的行数，一趟随点、角、面的个数走。
-// 第 62 刀加一（edited 2026-11-27 by Claude Opus 5.5）：角属于哪张面不再是一列（算得出来的不进文件，BMesh 的 BMLoop.f）——从 face.corner 起顺着 next 走圈，
-// 每个活着的角正好在一张活着的面的圈上；走不到的、被两张面走到的 = 认不出。交回的环和改之前一样。
-// 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2；user：「角的边算起来确实很累，那么跟着存吧，当真相，不小气」）：真相多一列 corner.edge
-// （这个角起头的那条边，BMesh 的 BMLoop.e）。它对不对在这里查：圈上每个角都有、指着活着的边、那条边的两头正是这个角的点和下一个角的点。
-//   对不上 = 认不出，不替人改。边表自己的三条（每条活着的边有两头、两头是两个不同的活着的点；一对点最多一行边）不在这里：
-//   读网格用不到它们，靠它们的只有自由建模的编辑引擎，归它（src/freeform/kernel/edge-rows.ts；user 11-29：「归管自由建模的的编辑引擎，它应该是这个几何的专家」）。
+// edge.point → point（宽 2）。角属于哪张面不是一列：从 face.corner 起顺着 next 走圈（BMesh 的 BMLoop.f）。
+// 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：这里不再查。真相六列在不在、样子对不对、点的单位、圈、角的边、边，
+//   都由元婴里的几何类型（src/document-model/geometry-type）在落定前和打开文件时查过；这里信它，只把圈读出来。
+//   真相六列的单子（原来的 MESH_COLUMNS）也不在这里：要这几列的名字问几何类型的登记（MESH_GEOMETRY_TYPE.truthColumns）。
+//   只留一样：照 next 走一圈的步数不超过角的行数，超了抛（规矩现在只在落定前查，手势当中的样子没查过；这一条只防死循环，不是检查。
+//   规矩改成每条指令之后查时拿掉——上岸表第 109 件）。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { unitEntry } from "../../src/utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface MeshNumbers { readonly length: number; readonly [i: number]: number }
-/** 读表用的那几样（显示原来自己的 DisplayTables，多了列的类型）。domain = 图元的种类（point、corner、face、edge）。 */
+/** 读表用的那几样。domain = 图元的种类（point、corner、face、edge）。 */
 export interface MeshTables {
   domains(): readonly string[];
   /** 这种表有几行（含死的）。 */
   rows(domain: string): number;
   alive(domain: string, row: number): boolean;
-  /** type = 列的种类（元婴的 ColumnType）；of = 行号列指着哪种图元，不是行号列 = 没有；unit = 带量纲的列写的单位那句话，别的列 = 没有。 */
-  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly type: string; readonly of?: string; readonly unit?: string }[];
+  /** unit = 带量纲的列写的单位那句话，别的列 = 没有。 */
+  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): MeshNumbers;
   /** 可以没有值的列的「有没有」；不是这种列 = null（当全都有）。 */
@@ -35,99 +34,34 @@ export interface FaceRings {
   /** 角的行号。一张面的第一个 = face.corner 指着的那个，后面照 corner.next 走。 */
   readonly corners: Int32Array;
 }
-export type MeshRead =
-  | { readonly kind: "mesh"; readonly rings: FaceRings }
-  | { readonly kind: "unreadable"; readonly detail: string };
-
-/** 一份网格必须有的六列（"<domain>.<列名>"；真相），冻住。读这几列的地方从这里拿名字，不自己写。 */
-export const MESH_COLUMNS: readonly string[] = Object.freeze(["point.position", "corner.point", "corner.next", "corner.edge", "face.corner", "edge.point"]);
-
-/** 六列的样子：domain、列名、类型、宽、行号指着谁（不是行号列 = null）。顺序同 MESH_COLUMNS。 */
-const SHAPE = [
-  ["point", "position", "floatWithUnit", 3, null], ["corner", "point", "index", 1, "point"],
-  ["corner", "next", "index", 1, "corner"], ["corner", "edge", "index", 1, "edge"], ["face", "corner", "index", 1, "corner"], ["edge", "point", "index", 2, "point"],
-] as const;
-
-const bad = (detail: string): MeshRead => ({ kind: "unreadable", detail });
-
-/** 点的位置那一列：一米是多少格（列里的数 ÷ 它 = 米）。照这一列自己写的单位查度量衡小库的登记册（上岸表第 97 件；user 11-29：要求的是一类量，读的一方照文件写的单位读）。
- *  没有这一列、不是带单位的浮点数、单位不是登记过的长度 = 原因（一句话）。读点的位置要换成米的地方都问它，不自己写常数。 */
-export function pointPositionPerMeter(t: MeshTables): number | string {
-  const info = t.domains().includes("point") ? t.columns("point").find((x) => x.name === "position") : undefined;
-  if (!info) return "no point.position";
-  if (info.type !== "floatWithUnit") return `point.position is ${info.type}, not floatWithUnit`;
-  const u = unitEntry(info.unit);
-  if (!u || u.quantity !== "length") return `point.position unit ${JSON.stringify(info.unit)} is not a registered length unit`;
+/** 点的位置那一列：一米是多少格（列里的数 ÷ 它 = 米）。照这一列自己写的单位查度量衡小库的登记册（上岸表第 97 件）。
+ *  这一列在、单位是登记过的长度，由几何类型和 attribute-unit 保证；查不到 = 抛（只会是程序的毛病）。读点的位置要换成米的地方都问它，不自己写常数。 */
+export function pointPositionPerMeter(t: MeshTables): number {
+  const unit = t.columns("point").find((x) => x.name === "position")?.unit;
+  const u = unitEntry(unit);
+  if (!u) throw new Error(`point.position unit ${JSON.stringify(unit)} is not registered`);
   return u.perSI;
 }
-/** 同上，直接从 asset 那一层问；读不出 = 抛（给已经认过这份网格的编辑工具用）。 */
-export function pointPositionPerMeterOf(r: AssetReader, g: Guid): number {
-  const v = pointPositionPerMeter(meshTablesOf(r, g));
-  if (typeof v === "string") throw new Error(`${g}: ${v}`);
-  return v;
-}
+/** 同上，直接从 asset 那一层问。 */
+export function pointPositionPerMeterOf(r: AssetReader, g: Guid): number { return pointPositionPerMeter(meshTablesOf(r, g)); }
 
-/** 不抛。认不出（整份）= 六列缺了或样子不对、点的位置的单位不是登记过的长度、圈上的角三格有空着的或指着不在的、面的第一个角不是活着的角、
- *  一张面的角连不成正好一圈、一个角被两张面走到、一个活着的角哪张面都走不到、角起头的边没有两头或者两头不是这个角的点和下一个角的点。不到三个角、面积是零、两个角同一个点、没人用的点 = 照样交回（不算认不出）。 */
-export function readMesh(t: MeshTables): MeshRead {
-  try { return read(t); } catch (e) {
-    return bad(`internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`);
-  }
-}
-
-function read(t: MeshTables): MeshRead {
-  const domains = t.domains();
-  for (const [k, c, type, w, of] of SHAPE) {
-    const info = domains.includes(k) ? t.columns(k).find((x) => x.name === c) : undefined;
-    if (!info) return bad(`no ${k}.${c}`);
-    if (info.width !== w) return bad(`${k}.${c} is ${info.width} wide, not ${w}`);
-    if (of !== null && info.of !== of) return bad(`${k}.${c} is not a row-number column of ${of}`);
-    if (info.type !== type) return bad(`${k}.${c} is ${info.type}, not ${type}`);
-  }
-  const unitWhy = pointPositionPerMeter(t);
-  if (typeof unitWhy === "string") return bad(unitWhy);
-
-  const nP = t.rows("point"), nC = t.rows("corner"), nF = t.rows("face"), nE = t.rows("edge");
-  const cp = t.column("corner", "point"), cn = t.column("corner", "next"), ce = t.column("corner", "edge"), fc = t.column("face", "corner"), ep = t.column("edge", "point");
-  const cph = t.has("corner", "point"), cnh = t.has("corner", "next"), ceh = t.has("corner", "edge"), fch = t.has("face", "corner"), eph = t.has("edge", "point");
-  const inRange = (n: number, r: number): boolean => Number.isInteger(r) && r >= 0 && r < n;
-
-
-  // ---- 每张活着的面：从第一个角起照 next 走，回到起点 = 一圈；圈上每个角两格都有、点活着、next 活着；一个角只许一张面走到
-  const start = new Int32Array(nF + 1), onFace = new Int32Array(nC).fill(-1), ring: number[] = [];
+/** 每张面的角，照圈的先后。几何必须是几何类型 mesh 落定过的样子（见文件头）。没有第一个角的面 = 没有角的面（空的一段）。 */
+export function readMesh(t: MeshTables): FaceRings {
+  const nC = t.rows("corner"), nF = t.rows("face");
+  const cn = t.column("corner", "next"), fc = t.column("face", "corner"), fch = t.has("face", "corner");
+  const start = new Int32Array(nF + 1), ring: number[] = [];
   for (let f = 0; f < nF; f++) {
     start[f] = ring.length;
-    if (!t.alive("face", f) || (fch && fch[f] === 0)) continue;   // 没有第一个角 = 没有角的面（照样交回）
+    if (!t.alive("face", f) || (fch && fch[f] === 0)) continue;
     const c0 = fc[f];
-    if (!inRange(nC, c0)) return bad(`face ${f}: its first corner ${c0} does not exist`);
-    if (!t.alive("corner", c0)) return bad(`face ${f} uses dead corner ${c0}`);
-    for (let cur = c0; ; ) {
-      if (onFace[cur] === f) return bad(`face ${f}: its corners do not make one ring`);
-      if (onFace[cur] >= 0) return bad(`corner ${cur} is on face ${onFace[cur]} and on face ${f}`);
-      if (cph && cph[cur] === 0) return bad(`corner ${cur} has no point`);
-      if (cnh && cnh[cur] === 0) return bad(`corner ${cur} has no next`);
-      const p = cp[cur], n = cn[cur];
-      if (!inRange(nP, p)) return bad(`corner ${cur} points at point ${p}, which does not exist`);
-      if (!t.alive("point", p)) return bad(`face ${f} uses dead point ${p}`);
-      if (!inRange(nC, n)) return bad(`corner ${cur}: its next ${n} does not exist`);
-      if (!t.alive("corner", n)) return bad(`face ${f} uses dead corner ${n}`);
-      // 角起头的边：有、活着、两头正是这个角的点和下一个角的点（下一个角的点在它自己那一轮查；这里只读它的号）
-      if (ceh && ceh[cur] === 0) return bad(`corner ${cur} has no edge`);
-      const e = ce[cur];
-      if (!inRange(nE, e)) return bad(`corner ${cur}: its edge ${e} does not exist`);
-      if (!t.alive("edge", e)) return bad(`face ${f} uses dead edge ${e}`);
-      if (eph && eph[e] === 0) return bad(`edge ${e} has no endpoints`);
-      const q = cp[n], a = ep[2 * e], b = ep[2 * e + 1];
-      if (!((a === p && b === q) || (a === q && b === p))) return bad(`corner ${cur}: its edge ${e} goes between points ${a} and ${b}, not ${p} and ${q}`);
-      onFace[cur] = f; ring.push(cur); cur = n;
+    for (let cur = c0, steps = 0; ; ) {
+      if (++steps > nC) throw new Error(`face ${f}: following next from corner ${c0} does not come back`);
+      ring.push(cur); cur = cn[cur];
       if (cur === c0) break;
     }
   }
   start[nF] = ring.length;
-  // ---- 每个活着的角都得在一张面的圈上
-  for (let c = 0; c < nC; c++) if (t.alive("corner", c) && onFace[c] < 0) return bad(`corner ${c} is on no face`);
-  const corners = Int32Array.from(ring);
-  return { kind: "mesh", rings: { start, corners } };
+  return { start, corners: Int32Array.from(ring) };
 }
 
 /** 从 asset 那一层读的面和一个 GUID 拼出 MeshTables（原来显示里的 tablesOf 搬过来）。拼出来的东西只在这一次现算里用（表在这期间不许变），用完就扔。 */
@@ -138,7 +72,7 @@ export function meshTablesOf(r: AssetReader, g: Guid): MeshTables {
     domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, type: c.type, ...(c.type === "index" ? { of: c.of } : {}), ...(c.unit !== undefined ? { unit: c.unit } : {}) })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`meshTablesOf: ${g} has no ${k} table`); return t.column(n); },
     has: (k, n) => tab(k)?.has(n) ?? null,
   };

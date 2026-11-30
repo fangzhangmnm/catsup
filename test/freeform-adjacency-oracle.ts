@@ -4,7 +4,7 @@
 // 网格在表里只有六列（lib/mesh）：点的位置、角的点 / 面 / 下一个、面的第一个角、边的两个点。「这个点挨着哪些角」「这条边挨着哪些面」表里没有，这里算。
 // 规矩：
 //   · 读一次表，交回一个只读的结果；不改表、不留（跨命令留着 = 为了快加数据，要 user 批；一条命令一份）。
-//   · 认不出的几何（lib/mesh readMesh 说 unreadable）交回 unreadable，不抛。认不认得出在开的时候就问（读环），环顺手留着。
+//   · 读圈（lib/mesh readMesh）走不回起点 = 交回 unreadable，不抛（上岸表第 100 件起 readMesh 不查，只防死循环）。环顺手留着。
 //   · 交回去的东西永远是开的时候的样子，不跟着表变：开的时候把要留的拷一份（角的点、边的两个点、边的「有没有」、边活着没有；环是 readMesh 新算的）。
 //   · 懒（统筹 11-26 审地基 B）：开的时候只读环、拷那四样；「点 → 角 / 面」「点对 → 面」这一组、「点对 → 边」「点 → 边」这一组，
 //     各自头一回有人问的时候才建，都从开的时候拷的那份建——什么时候问、中间表改没改过，答的都是开的时候的样子。
@@ -50,9 +50,9 @@ const push = (m: Map<number, number[]>, k: number, v: number): void => { const a
 export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; readonly adj: Adjacency } | { readonly kind: "unreadable"; readonly detail: string } {
   const t = meshTablesOf(r, g);
   if (!t.domains().includes("point") && !t.domains().includes("face")) return { kind: "ok", adj: emptyAdjacency() };
-  const m = readMesh(t);
-  if (m.kind === "unreadable") return m;
-  const { start, corners } = m.rings, nF = start.length - 1;
+  let rings: FaceRings;
+  try { rings = readMesh(t); } catch (e) { return { kind: "unreadable", detail: e instanceof Error ? e.message : String(e) }; }   // 只防死循环（上岸表第 100 件）
+  const { start, corners } = rings, nF = start.length - 1;
   // 留着的拷一份：表的 column() / has() 只保到下一次加行（src/document-model/undo arrays 的有效期），原子在同一条命令里会加行、删行
   const cp = t.domains().includes("corner") ? Int32Array.from(t.column("corner", "point")) : new Int32Array(0);
   const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : new Int32Array(0);
@@ -91,7 +91,7 @@ export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; rea
   };
   const ringOf = (f: number): number[] => (f >= 0 && f < nF ? Array.from(corners.subarray(start[f], start[f + 1])) : []);
   const adj: Adjacency = {
-    rings: m.rings, cornerPoint: cp,
+    rings, cornerPoint: cp,
     ring: ringOf,
     ringPoints: (f) => ringOf(f).map((c) => cp[c]),
     cornersOfPoint: (p) => C().byPoint.get(p) ?? EMPTY,

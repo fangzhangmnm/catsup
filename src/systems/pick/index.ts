@@ -3,7 +3,7 @@
 // 重新做，照老规矩的意思、用新的东西（user：「拾取本身重新做可以参考老代码，但是用新的东西」「老的结构不要有任何 adapt」）：
 //   读的是新的线自己的东西，不读、不适配老的合成视图和老内核的编号。
 //   物体 = walk（src/document-model/expansion）；一份几何的三角形和线 = displayGeometry（切三角形只许这一份：点得中的 = 画出来的）；
-//   点 = 那一份 point.position 活着的行；点、边挨着哪几张面 = 每张面的角照先后（lib/mesh 的 readMesh，认网格只在那一处）+ 角指着的点。
+//   点 = 那一份 point.position 活着的行；点、边挨着哪几张面 = 每张面的角照先后（lib/mesh 的 readMesh 读圈；对不对由几何类型保证）+ 角指着的点。
 // 规矩（施工单第三节那张表；意思照老的 src/editor/pick.ts、solver.ts 的 occludedBy，代码没抄）：
 //   ① 量距离只经指针的度量（pf.distTo / distToSeg），不看屏幕坐标。
 //   ② 点 > 边 > 面。点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。

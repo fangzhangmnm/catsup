@@ -3,7 +3,6 @@
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
-import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
@@ -34,9 +33,6 @@ let faces = 0;
 const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Document) => {
   if (d.gestureOpen) return;
   for (const g of d.reader.guids()) {
-    if (!d.reader.table(g, "point")) continue;
-    const m = readMesh(meshTablesOf(d.reader, g));
-    if (m.kind === "unreadable") unreadable.push(`${g}: ${m.detail}`);
     faces = Math.max(faces, d.reader.table(g, "face")?.end ?? 0);
   }
   // 上岸表第 99 件：网格的规矩（真相六列、圈、角的边、边）归元婴里的几何类型，落定前只查碰过的行；这里每一步之后从头整份查一遍对账——整份查出了毛病 = 只查碰过的行漏了

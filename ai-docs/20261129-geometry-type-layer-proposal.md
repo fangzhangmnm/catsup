@@ -69,6 +69,8 @@ export function geometryTypeRegistration(types: GeometryTypes): Registration;
 
 ## 五、拿掉的【定了：「都拿掉」】
 
+> 后四条是上岸表第 100 件，2026-11-29 做了（Claude Opus 5.5）；`readMesh` 里留着一个防死循环，等第 109 件（规矩在落定时查还是每条指令之后查）。做了什么看上岸表那一行。
+
 - 工件和文档注册单上的「内置列」`builtinColumns`（一个口，整个拿掉）。
 - `src/freeform/kernel/edge-rows.ts`。
 - 自由建模底座里抄的真相六列的单子 `STRUCTURE`、自由建模注册单上的 `builtinColumns`。

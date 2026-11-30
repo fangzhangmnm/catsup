@@ -36,13 +36,13 @@ function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapTa
   for (let p = 0; p < nP; p++) if (geo.alive("point", p)) idx[p] = np++;
   const position = new Float64Array(3 * np), prow = new Int32Array(np);
   for (let p = 0; p < nP; p++) { const i = idx[p]; if (i < 0) continue; prow[i] = p; position[3 * i] = P[3 * p]; position[3 * i + 1] = P[3 * p + 1]; position[3 * i + 2] = P[3 * p + 2]; }
-  // 线段：活着的、没藏的、两头不是同一个点的边（同显示那一层画出来的线）
+  // 线段：活着的、没藏的边（同显示那一层画出来的线；两头是两个不同的点由几何类型保证，上岸表第 100 件）
   const ep = nE ? geo.column("edge", "point") : new Int32Array(0);
   let ns = 0;
-  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !he(e) && ep[2 * e] !== ep[2 * e + 1]) ns++;
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !he(e)) ns++;
   const ends = new Int32Array(2 * ns), srow = new Int32Array(ns);
   for (let e = 0, s = 0; e < nE; e++) {
-    if (!geo.alive("edge", e) || he(e) || ep[2 * e] === ep[2 * e + 1]) continue;
+    if (!geo.alive("edge", e) || he(e)) continue;
     ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
   }
   // 面：画出来的（切出了三角形、没藏的）；藏不藏是这里自己读的列，三角形的缓存不认识

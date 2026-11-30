@@ -339,27 +339,23 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
 
 /** 一样东西跟行号无关的样子：属性、每张面沿环的点的位置、每条边两头的位置、每个点的位置、列（按名字排）。 */
 function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts").AssetReader, g: string): string {
-  const t = meshTablesOf(rd, g), m = readMesh(t);
-  if (m.kind === "unreadable") return `unreadable: ${m.detail}`;
+  const t = meshTablesOf(rd, g), rings = readMesh(t);
   const pos = t.column("point", "position"), cp = t.column("corner", "point"), ep = t.column("edge", "point");
   const P = (p: number) => `${pos[3 * p]} ${pos[3 * p + 1]} ${pos[3 * p + 2]}`, out: string[] = [JSON.stringify(rd.find(g, []))];
   for (const d of rd.domains(g).slice().sort()) out.push(`${d}: ${rd.table(g, d)!.columns().map((c) => `${c.name}:${c.type}x${c.width ?? 1}`).sort().join(" ")}`);
-  for (let f = 0; f < t.rows("face"); f++) if (t.alive("face", f)) out.push(`face ${Array.from(m.rings.corners.subarray(m.rings.start[f], m.rings.start[f + 1]), (c) => P(cp[c])).join(" | ")}`);
+  for (let f = 0; f < t.rows("face"); f++) if (t.alive("face", f)) out.push(`face ${Array.from(rings.corners.subarray(rings.start[f], rings.start[f + 1]), (c) => P(cp[c])).join(" | ")}`);
   for (let e = 0; e < t.rows("edge"); e++) if (t.alive("edge", e)) out.push(`edge ${P(ep[2 * e])} | ${P(ep[2 * e + 1])}`);
   for (let p = 0; p < t.rows("point"); p++) if (t.alive("point", p)) out.push(`point ${P(p)}`);
   return out.join("\n");
 }
 
 describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开前后一样）", () => {
-  it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定、lib/mesh 认得出；存了再开逐样一样", async () => {
+  it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定；存了再开逐样一样", async () => {
     const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg); registerFreeformCommands(reg);
     const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
     const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
     const step = (name: string, args: Record<string, unknown>) => {
-      const got = doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };
-      const m = readMesh(meshTablesOf(r, G));
-      assert(m.kind !== "unreadable", `${name} 之后认得出：${m.kind === "unreadable" ? m.detail : ""}`);
-      return got;
+      return doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
     };
     doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
     const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
@@ -375,8 +371,6 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     const s = f.freeze({ full: true }), files = await s.files(); f.confirm(s);
     const back = await openClean(new Map(files));
     eq(geometryLook(back.workpiece.reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
-    const m2 = readMesh(meshTablesOf(back.workpiece.reader, G));
-    assert(m2.kind !== "unreadable", "再开的也认得出");
   });
 });
 

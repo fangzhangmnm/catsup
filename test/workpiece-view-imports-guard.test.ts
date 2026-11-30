@@ -505,7 +505,7 @@ describe("大刀第二十七刀甲：认网格只在 lib/mesh", () => {
   it("src、lib 里除了 lib/mesh 不出现 corner.next、face.corner（注释也算；测试不算）", () => {
     // 上岸表第 99 件（2026-11-29 Claude Fable 5.2）：真相六列是什么归元婴里的几何类型（src/document-model/geometry-type），它也说得出这几列的名字
     const bad = ["src", "lib"].flatMap((d) => [...files(d)].filter((f) => !f.startsWith(MESH + "/") && !f.startsWith(GT + "/")).flatMap((f) => meshNames(f, fs.readFileSync(f, "utf8"))));
-    eq(bad.join("\n"), "", "要这几列的名字从 lib/mesh 的 MESH_COLUMNS 拿");
+    eq(bad.join("\n"), "", "要这几列的名字问几何类型的登记（MESH_GEOMETRY_TYPE.truthColumns）");
     eq(meshNames("x.ts", ["a(\"corner.next\")", "// face.corner 是第一个角", "corner.point; face.corner_end; mycorner.nextx"].join("\n")).join("；"), ["x.ts:1: 出现了「corner.next」", "x.ts:2: 出现了「face.corner」"].join("；"), "对照：代码、注释点得出来；corner.point、带尾巴的放得过");
   });
   it("lib、src、scripts、tools 里没有 corner_end", () => {

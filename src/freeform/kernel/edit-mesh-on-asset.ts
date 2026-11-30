@@ -8,7 +8,8 @@
 //   · 反过来查（点上的边、边上的角、点上的角、角属于哪张面）问元婴的反查（AssetReader.referrers；2026-11-28 九列变一列，edited by Claude Opus 5.5）。
 //   · 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：corner.edge（这个角起头的那条边）是真相的第六列，进文件、进撤销记录；这里每个动作顺手写好。
 //     读只有一条路：直接读表里的列，反查一律问元婴（原来「不在编辑态的只读 = 现算一份挂在这一次读上」那条路没有了；元婴不再有编辑态）。
-//     开的时候不整份查，只看六列在不在；整份认不认得出由 lib/mesh 的 readMesh 说（三角形的缓存每次重算时问它，文件打开之后头一次画就问到）。不拦落定；开发时由乱走对账。
+//     开的时候不查：只对几何类型是 mesh 的定义开，真相六列、单位、圈、角的边、边由几何类型在落定前和打开文件时查过（上岸表第 100 件，edited 2026-11-29 by Claude Opus 5.5）。
+//     缺的表照旧当场建：建 mesh 定义的那一步可以只跟一条加几何的命令（上岸表第 99 件），表在那条命令里才有。
 //   · 每一下先查前提，不满足就抛，抛之前一格不写；命令里先抛的之前做过的写，跟着整条命令的这一步一起撤（document 的一步）。
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
@@ -19,10 +20,11 @@ import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
 import { MESH_GEOMETRY_TYPE, geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { POINT_POSITION_UNIT, unitEntry } from "../../utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格（上岸表第 97 件）
+import { POINT_POSITION_UNIT, unitEntry } from "../../utilities/units/index.ts";
 
-const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 /** 这一列是不是真相六列里的（底座自己写，中层的规则不管、不继承、不许点名写）。有哪几列只在元婴的几何类型里说（上岸表第 99 件）：照 mesh 的登记问，这里不抄单子。 */
+const GEOMETRY = ["point", "corner", "face", "edge"] as const;
 const TRUTH_COLUMNS: ReadonlySet<string> = new Set(MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`));
 const ownCol = (d: BaseDomain, name: string): boolean => TRUTH_COLUMNS.has(`${d}.${name}`);
 
@@ -64,26 +66,17 @@ export interface MeshGlue {
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
 }
 
-/** 开写在表上的底座。write 不给 = 只读（写的口调了抛）。几何认不出 = unreadable。 */
-function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly kind: "ok"; readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } | { readonly kind: "unreadable"; readonly detail: string } {
+/** 开写在表上的底座（几何类型是 mesh 的定义）。write 不给 = 只读（写的口调了抛）。 */
+function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter; readonly pass: WritePass } | null): { readonly base: MeshBase; readonly tab: (d: BaseDomain) => ArrayTable | undefined } {
   const tabs = new Map<BaseDomain, ArrayTable | undefined>();
   const tab = (d: BaseDomain): ArrayTable | undefined => {
     if (!tabs.has(d)) { const t = (write ? write.w : r).table(g, d) as ArrayTable | undefined; tabs.set(d, t); }
     return tabs.get(d);
   };
-  /** 一米是多少格：照点的位置那一列自己写的单位查登记册（上岸表第 97 件）；点表还没有 = 新建时会写的那个单位。不是登记过的长度 = 抛。 */
+  /** 一米是多少格：照点的位置那一列自己写的单位查登记册（上岸表第 97 件；是登记过的长度由几何类型保证）；点表还没有 = 新建时会写的那个单位。 */
   let perMeter: number | null = null;
-  const MICRO = (): number => {
-    if (perMeter !== null) return perMeter;
-    const spec = tab("point")?.columns().find((c) => c.name === "position");
-    const u = unitEntry(spec ? spec.unit : POINT_POSITION_UNIT);
-    if (!u || u.quantity !== "length") throw new Error(`atoms: ${g}: point.position unit ${JSON.stringify(spec?.unit)} is not a registered length unit`);
-    return (perMeter = u.perSI);
-  };
+  const MICRO = (): number => (perMeter ??= tab("point") ? pointPositionPerMeterOf(r, g) : unitEntry(POINT_POSITION_UNIT)!.perSI);
   const must = (d: BaseDomain): ArrayTable => { const t = tab(d); if (!t) throw new Error(`atoms: ${g} has no ${d} table`); return t; };
-  // 角表在、corner.edge 这一列不在 = 读不懂（真相缺一列；没有角表 = 只有点和边，照样读得懂）。别的不在这里查。
-  const C0 = tab("corner");
-  if (C0 && !C0.columns().some((c) => c.name === "edge")) return { kind: "unreadable", detail: "no corner.edge" };
   const W = (who: string) => { if (!write) throw new Error(`atoms.${who}: this mesh is read-only`); return write; };
   const live = (d: BaseDomain, x: number): boolean => { const t = tab(d); return !!t && Number.isInteger(x) && x >= 0 && x < t.end && t.alive(x); };
 
@@ -406,30 +399,22 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (clear.length) t.setHas(pass, column, clear, false);
     },
   };
-  return { kind: "ok", base, tab };
+  return { base, tab };
 }
 
-/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；六列缺了 = null（整份认不认得出不在这里查）。 */
+/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；几何类型不是 mesh = null。 */
 export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
-  const o = openTableBase(r, g, null);
-  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : null;
-}
-
-/** 只读的读，交回读不懂的原因（显示用）：六列缺了 = 原因那一句。底座开的时候不整份查：圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）；
- *  边表自己的三条读的人用不到，这里和显示都不查；它们归元婴里的几何类型，落定前查（上岸表第 99 件）。 */
-export function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string {
-  const o = openTableBase(r, g, null);
-  return o.kind === "ok" ? editMeshOver(o.base, "meshView").mesh : o.detail;
+  if (geometryTypeName(r, g) !== MESH_GEOMETRY_TYPE.name) return null;
+  return editMeshOver(openTableBase(r, g, null).base, "meshView").mesh;
 }
 
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
   // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown-type = 不开
   const type = geometryTypeName(w, g);
-  if (w.has(g) && type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
+  if (type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
   const o = openTableBase(w, g, { w, pass });
-  if (o.kind === "unreadable") return o;
   const { mesh, comments } = editMeshOver(o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
   // 胶水的读、写：容器看不到每一行（读不经过它；写只写和现在不一样的格），所以活不活在这里查一遍（只读每行一个字节，不建集合、不查重复）。

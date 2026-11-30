@@ -12,11 +12,12 @@ import { memoryFiles } from "../src/document-model/catsup-file/index.ts";
 import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { MESH_COLUMNS, meshTablesOf, readMesh, type MeshTables } from "../lib/mesh/index.ts";
+import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
+import { MESH_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
-import { openEditMesh, ATOMS, meshViewOrWhy, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
+import { openEditMesh, ATOMS, meshViewOf, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
@@ -49,8 +50,7 @@ function indexProblems(r: AssetReader, g: Guid): string[] {
 
 /** ① 原子的账 = 现算的邻接。 */
 function overlayProblems(r: AssetReader, g: Guid, A: EditMesh): string[] {
-  const out: string[] = [], m = readMesh(meshTablesOf(r, g));
-  if (r.table(g, "point") && m.kind === "unreadable") return [`lib/mesh: ${m.detail}`];
+  const out: string[] = [];
   const f0 = adjacencyOf(r, g);
   if (f0.kind !== "ok") return [`adjacency: ${f0.detail}`];
   const F = f0.adj, same = (what: string, a: readonly number[], b: readonly number[]) => { if (J(a) !== J(b)) out.push(`${what}: atoms ${J(a)} vs fresh ${J(b)}`); };
@@ -267,19 +267,18 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   /** 有向体积 = 每张面扇形切成三角形，Σ p0·(pi × pi+1) / 6；面的环逆时针朝外 = 正的。只看体积，翻一张面可能还是正的，所以另数有向边：
    *  每条恰好一次、反向也恰好一次 = 封闭且朝向一致；再加体积为正 = 每张面朝外。 */
   function signedVolume(d: Document, g: Guid): { v: number; ext: number[]; odd: string[] } {
-    const m = readMesh(meshTablesOf(d.reader, g));
-    if (m.kind !== "mesh") throw new Error(m.detail);
+    const rings = readMesh(meshTablesOf(d.reader, g));
     const r = d.reader, pos = r.table(g, "point")!.column("position"), cp = r.table(g, "corner")!.column("point");
     const P = (c: number): number[] => { const p = cp[c]; return [pos[3 * p], pos[3 * p + 1], pos[3 * p + 2]]; };
     let v = 0;
     const dir = new Map<string, number>();   // 有向边 a→b 出现几次：封闭、朝向一致 = 每条恰好一次、反过来的也恰好一次
-    for (let f = 0; f + 1 < m.rings.start.length; f++) {
-      const a = m.rings.start[f], b = m.rings.start[f + 1];
-      for (let i = a; i < b; i++) { const k = `${cp[m.rings.corners[i]]}>${cp[m.rings.corners[i + 1 < b ? i + 1 : a]]}`; dir.set(k, (dir.get(k) ?? 0) + 1); }
+    for (let f = 0; f + 1 < rings.start.length; f++) {
+      const a = rings.start[f], b = rings.start[f + 1];
+      for (let i = a; i < b; i++) { const k = `${cp[rings.corners[i]]}>${cp[rings.corners[i + 1 < b ? i + 1 : a]]}`; dir.set(k, (dir.get(k) ?? 0) + 1); }
       if (b - a < 3) continue;
-      const p0 = P(m.rings.corners[a]);
+      const p0 = P(rings.corners[a]);
       for (let i = a + 1; i + 1 < b; i++) {
-        const p1 = P(m.rings.corners[i]), p2 = P(m.rings.corners[i + 1]);
+        const p1 = P(rings.corners[i]), p2 = P(rings.corners[i + 1]);
         v += p0[0] * (p1[1] * p2[2] - p1[2] * p2[1]) + p0[1] * (p1[2] * p2[0] - p1[0] * p2[2]) + p0[2] * (p1[0] * p2[1] - p1[1] * p2[0]);
       }
     }
@@ -307,10 +306,10 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const files = new Map(await d.file.freeze({ full: true }).files());
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing");
-    const e = door.open(), m = readMesh(meshTablesOf(e.reader, g));
+    const e = door.open();
     const truth = ["point", "edge", "corner", "face"].flatMap((k) => e.reader.table(g, k)!.columns().map((c) => `${k}.${c.name}`)).sort();
-    eq([m.kind, J(truth)].join(" "), `mesh ${J([...MESH_COLUMNS].sort())}`, "reopened: lib/mesh reads it; the tables carry exactly the six truth columns (corner.edge came from the file)");
-    const look = (x: Document): string => { const v = meshViewOrWhy(x.reader, g); if (typeof v === "string") return v; return J([liveRows(x.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(x.reader, g, "corner").map((c) => v.cornerEdge(c)), liveRows(x.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
+    eq(J(truth), J(MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`).sort()), "reopened: the tables carry exactly the six truth columns (corner.edge came from the file)");
+    const look = (x: Document): string => { const v = meshViewOf(x.reader, g); if (!v) return "not a mesh"; return J([liveRows(x.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(x.reader, g, "corner").map((c) => v.cornerEdge(c)), liveRows(x.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
     eq(look(e), look(d), "reopened reads the same as before saving (rings, each corner's edge, what hangs on each point)");
     // 行号反查的放法：被问到就建、建了就留着；说放就放，放了再问答案不变
     eq(J(e.thingsWithRowReferrers()), J([g]), "the reads above built the reverse lookup of this thing");
@@ -321,44 +320,9 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   });
 });
 
-// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：corner.edge 是真相的第六列；它对不对由 lib/mesh 的 readMesh 说；边表自己的三条归元婴里的几何类型（src/document-model/geometry-type，上岸表第 99 件；落定前查，公共乱走每一步从头查一遍对账）。对不上 = 认不出，不替人改。
-describe("上岸表第 95 件：lib/mesh 查角起头的边", () => {
-  // 手拼的一份：两个三角形共边 1–2。点 0..3；边 0:0-1 1:1-2 2:2-0 3:1-3 4:3-2；面 0 = 角 0,1,2（点 0,1,2），面 1 = 角 3,4,5（点 2,1,3）
-  type Col = { width: number; type: string; of?: string; unit?: string; data: number[]; has?: number[] };
-  const base = (): Record<string, { rows: number; cols: Record<string, Col> }> => ({
-    point: { rows: 4, cols: { position: { width: 3, type: "floatWithUnit", unit: "1e-6 m", data: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0] } } },
-    edge: { rows: 5, cols: { point: { width: 2, type: "index", of: "point", data: [0, 1, 1, 2, 2, 0, 1, 3, 3, 2] } } },
-    corner: { rows: 6, cols: {
-      point: { width: 1, type: "index", of: "point", data: [0, 1, 2, 2, 1, 3] },
-      next: { width: 1, type: "index", of: "corner", data: [1, 2, 0, 4, 5, 3] },
-      edge: { width: 1, type: "index", of: "edge", data: [0, 1, 2, 1, 3, 4] },
-    } },
-    face: { rows: 2, cols: { corner: { width: 1, type: "index", of: "corner", data: [0, 3] } } },
-  });
-  const tables = (t: ReturnType<typeof base>): MeshTables => ({
-    domains: () => Object.keys(t),
-    rows: (k) => t[k]?.rows ?? 0,
-    alive: (k, r) => r >= 0 && r < (t[k]?.rows ?? 0),
-    columns: (k) => Object.entries(t[k]?.cols ?? {}).map(([name, c]) => ({ name, width: c.width, type: c.type, ...(c.of ? { of: c.of } : {}), ...(c.unit ? { unit: c.unit } : {}) })),
-    column: (k, n) => t[k].cols[n].data,
-    has: (k, n) => t[k]?.cols[n]?.has ?? null,
-  });
-  const why = (change: (t: ReturnType<typeof base>) => void): string => { const t = base(); change(t); const m = readMesh(tables(t)); return m.kind === "mesh" ? "mesh" : m.detail; };
-  it("对的认得出；没有这一列、空着、指着不在的边、指着两头对不上的边 = 认不出，原因点名", () => {
-    eq(why(() => {}), "mesh", "对的一份");
-    eq(why((t) => { delete t.corner.cols.edge; }), "no corner.edge", "没有这一列（上岸表第 95 件之前写的网格就是这样）");
-    eq(why((t) => { t.corner.cols.edge.has = [1, 1, 0, 1, 1, 1]; t.corner.cols.edge.data[2] = 0; }), "corner 2 has no edge", "圈上的角这一格空着");
-    eq(why((t) => { t.corner.cols.edge.data[4] = 9; }), "corner 4: its edge 9 does not exist", "指着不在的边");
-    eq(why((t) => { t.corner.cols.edge.data[0] = 1; }), "corner 0: its edge 1 goes between points 1 and 2, not 0 and 1", "指着的边两头不是这个角的点和下一个角的点");
-    eq(why((t) => { t.corner.cols.edge.type = "genericInt"; delete t.corner.cols.edge.of; }), "corner.edge is not a row-number column of edge", "不是行号列");
-    // 上岸表第 97 件：点的位置必须是带单位的浮点数，单位是度量衡小库登记过的长度（哪一句长度都行，照它读）
-    eq(why((t) => { t.point.cols.position.type = "genericFloat"; delete t.point.cols.position.unit; }), "point.position is genericFloat, not floatWithUnit", "不带单位的浮点数");
-    eq(why((t) => { t.point.cols.position.unit = "1"; }), 'point.position unit "1" is not a registered length unit', "登记过、不是长度");
-    eq(why((t) => { t.point.cols.position.unit = "furlong"; }), 'point.position unit "furlong" is not a registered length unit', "没登记过");
-  });
-});
+// 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5）：原来这里有一组「lib/mesh 查角起头的边」——readMesh 不再查（几何类型在落定前和打开文件时查过，公共乱走每一步从头查一遍对账），那一组删了。
 
-// 第 65 刀（created 2026-11-27 by Claude Opus 5.5，catsup小弟二号）：拆边、拆点的几个点名情形（施工单 ③）。命令返回时拿 lib/mesh 的 readMesh 对一遍（上岸表第 95 件：corner.edge 是真相，原来名单上那一行没有了）。
+// 第 65 刀（created 2026-11-27 by Claude Opus 5.5，catsup小弟二号）：拆边、拆点的几个点名情形（施工单 ③）。命令返回时对一遍规矩（上岸表第 100 件起问文档的 checkRules，不再问 lib/mesh）。
 describe("第 65 刀：拆边、拆点", () => {
   type Script = (A: EditMesh) => unknown;
   let script: Script = () => null, out: unknown = null;
@@ -380,8 +344,8 @@ describe("第 65 刀：拆边、拆点", () => {
     return d;
   }
   const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };
-  // 上岸表第 95 件：corner.edge 是真相，对不对由 lib/mesh 的 readMesh 说（原来是名单上 derivedEditTime 那一行拿「表里的」比「从头建的」）
-  const meshOk = (d: Document): string => { const m = readMesh(meshTablesOf(d.reader, g)); return m.kind === "mesh" ? "mesh" : m.detail; };
+  // 上岸表第 100 件：对不对问几何类型的规矩（整份从头查）
+  const meshOk = (d: Document): string => { const ps = d.checkRules(); return ps.length ? ps.map((p) => p.detail).join("; ") : "mesh"; };
   const onEdge = (A: EditMesh, e: number, cs: readonly number[]): number => cs.filter((c) => A.cornerEdge(c) === e).length;
 
   it("拆边：两张面共一条边 → 两行边各挂一个角；只有一个角的边 → 抛、一格不写；接着拆两头的点 → 两张面分开，命令返回时对账不红", () => {
@@ -403,7 +367,7 @@ describe("第 65 刀：拆边、拆点", () => {
     eq(J(r.split.map((x) => x.length)), "[2,2]", "两头各拆成两个点");
     const shared = r.rings[0].filter((p) => r.rings[1].includes(p));
     eq(J([shared, r.pairs]), "[[],[1,2,2]]", "两张面不再共点；1–4 只剩一行边；1、4 各剩两条边");
-    eq(meshOk(d), "mesh", "命令返回时 lib/mesh 认得出（每个角起头的边两头对得上、一对点只有一行边）");
+    eq(meshOk(d), "mesh", "命令返回时规矩从头查不红（每个角起头的边两头对得上、一对点只有一行边）");
   });
 
   it("拆点：蝴蝶结的那个点 → 两个点各带一把；只有一把扇子的点 → 什么都不变", () => {
@@ -415,6 +379,6 @@ describe("第 65 刀：拆边、拆点", () => {
     const r = run(d, (A) => { const [s] = A.separatePoints([0]); return { s, faces: s.map((p) => A.facesOfPoint(p).length), at: s.map((p) => A.pointAt(p)), edges: s.map((p) => A.edgesOfPoint(p).length) }; }) as { s: number[]; faces: number[]; at: number[][]; edges: number[] };
     eq(J([r.s.length, r.faces, r.edges]), "[2,[1,1],[2,2]]", "两个点，各一张面、两条边");
     eq(J(r.at[0]) === J(r.at[1]), true, "新点位置照原来的点抄");
-    eq(meshOk(d), "mesh", "命令返回时 lib/mesh 认得出");
+    eq(meshOk(d), "mesh", "命令返回时规矩从头查不红");
   });
 });

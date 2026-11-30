@@ -1,22 +1,24 @@
 // src/derived-data/display-geometry/from-mesh.ts —— 多边形网格（自由建模的那一种表）怎么变成交给显示的三角形和线（样子的定义 = ./index.ts）。
 // created 2026-11-21 by Claude Opus 5.5（Catsup小弟，第六刀；原来是 src/workpiece-view/display-geometry.ts，大刀第四十七刀搬进 src/freeform/display-geometry.ts）。之前每一刀改了什么在 git 历史里。
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2；user 11-28：「显示用的几何不应该归自由建模引擎管」）：搬出编辑引擎，和样子本身住同一个目录。算法没改。
-//   不再开编辑引擎的底座：「这个角起头的是哪条边」是真相的一列（corner.edge，上岸表第 95 件），直接读；它对不对由三角形的缓存那一头的 readMesh 查过。
+//   不再开编辑引擎的底座：「这个角起头的是哪条边」是真相的一列（corner.edge，上岸表第 95 件），直接读。
+// 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：真相那一侧不再查——角起头的边、边的两头是两个不同的点，由几何类型在落定前和打开文件时查过。
 //   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property smooth_default、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
 // 这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。点在哪、每张面的一圈、面法向、三角形读三角形的缓存（和吸附对象同一份；绕向由切面的函数保证）。
 // 每条边被哪几个圈上位置走过（同一张面走两次算两次，藏着的面也算）：这一趟里沿每张面的圈数出来的局部变量（两趟，CSR），算完就丢。
 //   user 11-29（上岸表第 96 件开工时问过三个问题）：留着当局部变量，不问元婴的反查、不进三角形的缓存——它只是 corner.edge 这一列照边重新分一下组，
 //   活不过这一次计算；问反查 = 每份画着的几何都常驻一份，比沿圈数一遍贵（「我倾向局部变量，省内存」）。
-// 什么算读不懂（交回原因，不抛）：三角形的缓存说读不懂；smooth_default 的样子不对；角起头的边那一格不指着边表里的一行；太大。
+// 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；smooth_default 的样子不对；太大。
 import type { AssetDoc, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { MESH_COLUMNS, markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
+import { markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
+import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../utilities/exact-math/index.ts";
 import type { DisplayGeometry, DisplayGeometryFrom } from "./index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
-  ...MESH_COLUMNS,
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`),
   "edge.sharp_edge", "edge.smooth", "edge.soft", "edge.hide_edge", "edge.uv_seam", "face.hide_poly", "face.material_slot",
 ]);
 
@@ -47,7 +49,7 @@ const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typ
 /** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
 function meshDisplayGeometry(reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string): DisplayGeometry | string {
   try { return compute(meshTablesOf(reader, asset), (reader.find(asset, []) as AssetDoc | undefined)?.smooth_default, tris); } catch (e) {
-    // 照规矩走不到这里（下面每一样先查过）；真走到了也不往外抛，交回读不懂、说是什么
+    // 程序的毛病才走到这里；不往外抛，交回读不懂、说是什么
     return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
 }
@@ -57,7 +59,7 @@ export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshT
 
 const bad = (detail: string): string => detail;
 function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | string): DisplayGeometry | string {
-  // ---- 认不认得出：三角形的缓存说了（六列在不在、圈、一个点都没有、太大、坐标不是有限的数）；smooth_default
+  // ---- 三角形的缓存交回原因 = 照样交回；smooth_default
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
@@ -68,18 +70,14 @@ function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | s
     mode = s.mode; deg = s.angle;
   }
   const cosMin = cos((deg * Math.PI) / 180) - 1e-12;
-  // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-data/tri-mesh；个数太大、坐标不是有限的数在那里查过）
+  // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-data/tri-mesh）
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
   const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
   // 每个环上位置在哪张面、起头的那条边（真相的一列 corner.edge，直接读）：这一趟的草稿
   const posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
   for (let f = 0; f < nF; f++) for (let k = st.start[f]; k < st.start[f + 1]; k++) posFace[k] = f;
-  const ce = nR ? geo.column("corner", "edge") : new Int32Array(0), ceHas = nR ? geo.has("corner", "edge") : null;
-  for (let k = 0; k < nR; k++) {
-    const c = rc[k], e = ceHas && ceHas[c] === 0 ? -1 : ce[c];
-    if (!(e >= 0 && e < nE)) return bad(`corner ${c} has no edge row`);   // 三角形的缓存那一头的 readMesh 查过，照规矩到不了这里；到了也不画错
-    ringEdge[k] = e;
-  }
+  const ce = geo.column("corner", "edge");
+  for (let k = 0; k < nR; k++) ringEdge[k] = ce[rc[k]];
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
   // ---- 藏着的面不出三角形（法向照样参加平滑）；藏不藏是显示自己读的列，缓存不认识
   const hideE = new Uint8Array(nE), hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
@@ -88,13 +86,13 @@ function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | s
   let triCount = 0;
   for (let f = 0; f < nF; f++) if (tm.triCount[f] > 0 && !hf(f)) { drawn[f] = 1; triCount += tm.triCount[f]; }
   if (9 * triCount > MAX_CELLS) return bad("too large");
-  const ep = nE ? geo.column("edge", "point") : new Int32Array(0), nAll = nE;
+  const ep = geo.column("edge", "point");
   const endA = (e: number): number => ep[2 * e], endB = (e: number): number => ep[2 * e + 1];
   // 每条边挨着的面 = 「边 → 走这条边的环上位置」（同一张面走两次算两次），照环上位置升序 = 照面的行号升序；这一趟数两趟（CSR）
-  const ES = new Int32Array(nAll + 1);
+  const ES = new Int32Array(nE + 1);
   for (let k = 0; k < nR; k++) ES[ringEdge[k] + 1]++;
-  for (let e = 0; e < nAll; e++) ES[e + 1] += ES[e];
-  const EC = new Int32Array(ES[nAll]), fill = ES.slice(0, nAll);
+  for (let e = 0; e < nE; e++) ES[e + 1] += ES[e];
+  const EC = new Int32Array(ES[nE]), fill = ES.slice(0, nE);
   for (let k = 0; k < nR; k++) EC[fill[ringEdge[k]]++] = k;
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
@@ -199,11 +197,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | s
 
   // ---- 线：每条活的、没藏的边一段（按行号）
   const lineOf: number[] = [];
-  for (let e = 0; e < nAll; e++) {
-    if (e < nE && (!geo.alive("edge", e) || hideE[e])) continue;
-    if (endA(e) === endB(e)) continue;   // 两端是同一个点：没有长度，不出
-    lineOf.push(e);
-  }
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideE[e]) lineOf.push(e);
   const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
   const inward = (f: number, e: number, out: Float32Array, at: number): void => {
     const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
