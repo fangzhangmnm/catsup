@@ -93,6 +93,7 @@
   "probe-axis-hardsurface.mjs": {"state":"green"},
   "probe-axis-live-pick.mjs": {"state":"green"},
   "probe-hier-display.mjs": {"state":"green"},
+  "probe-minccino-points.mjs": {"state":"green"},
   "probe-move-to.mjs": {"state":"green"},
   "probe-empty-object.mjs": {"state":"green"},
   "probe-new-child.mjs": {"state":"green"},

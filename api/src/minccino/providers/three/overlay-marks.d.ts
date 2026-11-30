@@ -1,5 +1,7 @@
 import type { OverlayMarker, OverlayPoints, OverlayTris } from "../../overlay/index.ts";
 import { type AuxLayers, type AuxPass } from "./overlay-lines.ts";
+/** 点的材质（辅助几何的点、内容的点（上岸表第 102 件，render3 的 syncPoints）共用这一份；color = null = 每点自己带颜色）。 */
+export declare function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">): any;
 export declare class OverlayMarksDrawer {
     private readonly scene;
     private readonly layers;

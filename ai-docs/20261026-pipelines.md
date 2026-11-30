@@ -168,6 +168,8 @@ flowchart LR
 
 - **v0.18.7（I12，Opus 5.5 2026-10-30）软边的外轮廓**：粗线那条路（线宽 > 1 / Tron）收集边时软边、折线也进线批（`pool-mesh.ts buildEdgeRec(…, contour)`），旗 = 面数 + `CONTOUR_ONLY`（10）；着色器（`profile-line-shader.ts`，CPU 镜像 `profile-edges.ts lineKind`）里旗 ≥ 10 = 只有夹在两张面之间、又正好转成外轮廓才画，否则零宽。画池里粗线的材质（普通 / 淡出 / X 光隐线 / Tron 两种）都用这份着色器，隐线的加粗量 = 0。**代价**：粗线批多出每条软边一条实例（每条 76 字节；光滑的导入模型软边多 = 线批跟着涨，随整个模型涨）。**v0.18.8** 1 像素那条路也进：材质 = `contour-line-material.ts`（片元 three basic 原样、顶点自己写），线批每顶点多 另一头 / 两面方向 / 旗 10 个数（随整个模型涨）。**v0.18.10** 深度：面 polygonOffset factor 1 → 2（`DEPTH.faceSlope`）；1 像素线顶点里沿视线往镜头挪（贴着的面往镜头翘的坡度 × 1 像素，保底 2 像素、封顶距离 2%；`onBeforeRender` 填当前目标的像素高）；像素描边那遍判「前后错开」时让开两侧各一格坡度 × 3 的台阶（每像素多 1 次深度读）。都是每顶点 / 每像素常数，不随模型涨。
 
+- **上岸表第 102 件（2026-11-29，Claude Opus 5.5）：引擎会画网格的点**——几何多一样可选的 `points`（位置 + 点表的行号，上传时转单精度、数组放掉）；标记多一种 `domain: "point"`（槽 `point` / `pointSelected`；不给 rows = 全部的点，给 rows = 那几行，经行号对照换成第几格）；点长什么样每帧问 `FrameInput.pointLook`（画风那一层 `src/look/points.ts`，引擎里不写数），拿到之后和叠加层的点同一个材质函数、同一套量尺（小图里按小图像素）；每个摆放每种槽一个 Points 挂在摆放的节点下（位置的换算 = 摆放的矩阵）；画风表写了排在后处理之后的，进第 8 层、描边 / 辉光之后画。碰多少：标记变了的那个摆放重建一个索引（随标的点数）；不随整个模型涨。显示还没接（第 104 件）。
+
 ## ⑧ 修复指令（`Editor.repair(kind, scope)`）
 
 > **v0.18.40（2026-11-06，Claude Opus 5.5）**：修复窗第一次有网格体的指令（`mesh.mergeReversed`）。网格体这边不走 `repairScope` / 修复面板：指令走注册表 `runAction`（mesh 族），修复机器在网格体上只在有得修时露（`machine-window.ts` `when`）。

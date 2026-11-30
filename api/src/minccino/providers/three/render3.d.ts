@@ -273,6 +273,13 @@ export declare class Renderer3 implements RenderProvider {
     private lineSlotMaterial;
     private static readonly MARK_SLOTS;
     private applyMarks;
+    private static readonly POINT_SLOTS;
+    /** 这一帧有点画在哪几层（后处理之后 / 原分辨率那遍有人才画）。 */
+    private ptPasses;
+    /** 点的材质：画法一样的共用一份（大小每帧按量尺设）。 */
+    private ptMats;
+    private syncPoints;
+    private dropPtOwn;
     private dropMarked;
     private markMats;
     /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */

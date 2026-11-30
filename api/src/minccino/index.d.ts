@@ -7,7 +7,7 @@ export { GRID_FINEST_PX, ladderLevelAt, ladderWindow } from "./grid-ladder.ts";
 export type { Measurement, CostTable, DegradeStep, ProviderCaps } from "./contract/cost.ts";
 export type { PassDecl, FramePlan } from "./graph/frame-graph.ts";
 export { planFrame } from "./graph/frame-graph.ts";
-export type { RenderProvider, MarkAccent, FrameInput, Mark, FaceSlot, LineSlot, LineStyle, XRFacade, XRHand, XRRigPose, XRRay } from "./contract/render-provider.ts";
+export type { RenderProvider, MarkAccent, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook, LineStyle, XRFacade, XRHand, XRRigPose, XRRay } from "./contract/render-provider.ts";
 export type { OverlayItem, OverlayLines, OverlayPoints, OverlayMarker, OverlayTris, OverlayCtx, DepthMode, MarkerGeom, AuxStage, AuxResolution } from "./overlay/index.ts";
 export { hexToLinear } from "./overlay/index.ts";
 export { PALETTE } from "./palette.ts";

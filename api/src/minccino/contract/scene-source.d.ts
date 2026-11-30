@@ -54,6 +54,13 @@ export interface PoolGeometry {
         /** 每段线来自这份几何的哪条边（边那张表的行号）；count 个。 */
         readonly edge: Int32Array;
     };
+    /** 点（上岸表第 102 件）：一个点一格。属性按名字带；有 position（3，米，这份几何自己的坐标，双精度）。不给 = 这份几何没有点可画。 */
+    readonly points?: {
+        readonly count: number;
+        readonly attributes: Readonly<Record<string, AttrArray>>;
+        /** 每个点是这份几何的哪一个点（点那张表的行号）；count 个。点的标记（Mark 的 rows）指的就是这个行号。 */
+        readonly point: Int32Array;
+    };
 }
 export interface PoolPlacements {
     readonly count: number;
@@ -84,7 +91,7 @@ export declare function arrayDigest(a: {
     readonly byteOffset: number;
     readonly byteLength: number;
 }): HeldJson;
-/** 一份几何的摘要：两批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。 */
+/** 一份几何的摘要：每批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。没有点 = 不写 points 这一格。 */
 export declare function geometryDigest(g: PoolGeometry | null): HeldJson;
 /** 一份位置表的摘要：个数 + 矩阵的摘要。 */
 export declare function placementsDigest(p: PoolPlacements): HeldJson;

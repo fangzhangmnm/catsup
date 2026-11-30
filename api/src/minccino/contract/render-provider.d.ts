@@ -5,7 +5,7 @@ import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
 import type { PresetId, ScreenId } from "../preset/index.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
-import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
+import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts";
 /**
  * 一帧的输入（消费方 → 后端；6c）：相机 + 视口 + XR 近平面 + 地面网格 + 叠加层（含选中高亮）。
  * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
@@ -14,14 +14,22 @@ import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
 export type FaceSlot = "faceSelected" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）；edgeHidden = 被挡住的那段再画一遍（深度模式 hidden，叠着画；X 光开 = 编辑器提交、关 = 不提交，刀 d / T73）。 */
 export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeHot" | "edgeWarn";
-/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
- *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。 */
+/** 点的槽（上岸表第 102 件）：point = 普通的点；pointSelected = 选中的点。两种都只是「画成哪一种样子」，样子归画风（FrameInput.pointLook）。 */
+export type PointSlot = "point" | "pointSelected";
+/** 一种点的画法（画风给的；引擎只认这些 GL 量）：屏幕大小（CSS px）、圆或方、往相机拉多少（null = 不拉）、被挡住时画不画（visible = 被挡住不画；through = 照画）、
+ *  透明度、叠放次序、排在后处理之后（stage 1）、原分辨率（resolution native），颜色（sRGB）。和辅助几何的点同一套量（OverlayPoints）。 */
+export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> & {
+    readonly color: number;
+};
+/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边 / 哪几个点（面那张表 / 边那张表 / 点那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
+ *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
+ *  点（第 102 件）：没有点的标记 = 这个摆放不画点；point 不给 rows = 这个摆放上全部的点，pointSelected 给 rows = 那几个点画成选中的样子（叠在普通的点上面）。 */
 export interface Mark {
     readonly pool: PoolId;
     readonly id: number;
-    readonly domain: "face" | "edge";
+    readonly domain: "face" | "edge" | "point";
     readonly rows?: ArrayLike<number>;
-    readonly material: FaceSlot | LineSlot;
+    readonly material: FaceSlot | LineSlot | PointSlot;
 }
 export interface FrameInput {
     readonly camera: CameraSource;
@@ -43,6 +51,9 @@ export interface FrameInput {
     }[];
     /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
     readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
+    /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.status = 这一帧的状态色：选中的点和选中的边同一个颜色来源）。
+     *  不给 = 不画点（引擎里没有点的缺省样子）。 */
+    readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
 }
 /** XR 会话面（vr.ts 消费；three 对象一律 any，不出本文件）。 */
 export type XRHand = "left" | "right";

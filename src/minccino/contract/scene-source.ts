@@ -6,6 +6,7 @@
 // edited 2026-11-27 by Claude Opus 5.5（Catsup小弟，大刀第五十四刀）：ids 的先后改成「稳定」（一行活着时相对别的行不变），不再从小到大。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加引擎手里那一份的问法（HeldSource）和摘要的小函数——
 //   这个文件从此除了类型还有三个纯函数（零依赖、不 import 任何东西）：引擎和显示两头拍摘要用同一个（照 pixel-diff.ts 的先例）。
+// edited 2026-11-29 by Claude Opus 5.5（上岸表第 102 件）：几何加一样可选的「点」（points：位置 + 每个点是点表的哪一行），摘要跟着加（没有点 = 摘要和以前一样）。
 
 export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
 
@@ -47,6 +48,10 @@ export interface PoolGeometry {
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
     /** 每段线来自这份几何的哪条边（边那张表的行号）；count 个。 */
     readonly edge: Int32Array };
+  /** 点（上岸表第 102 件）：一个点一格。属性按名字带；有 position（3，米，这份几何自己的坐标，双精度）。不给 = 这份几何没有点可画。 */
+  readonly points?: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
+    /** 每个点是这份几何的哪一个点（点那张表的行号）；count 个。点的标记（Mark 的 rows）指的就是这个行号。 */
+    readonly point: Int32Array };
 }
 export interface PoolPlacements {
   readonly count: number;
@@ -77,12 +82,13 @@ export function arrayDigest(a: { readonly length: number; readonly buffer: Array
   for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
   return [a.length, (h >>> 0).toString(16).padStart(8, "0")];
 }
-/** 一份几何的摘要：两批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。 */
+/** 一份几何的摘要：每批各自的个数、每个属性（按名字排）的格数 / 归一化 / 摘要、行号对照的摘要、分段原样。拿不到 = null。没有点 = 不写 points 这一格。 */
 export function geometryDigest(g: PoolGeometry | null): HeldJson {
   if (!g) return null;
   const attrs = (a: Readonly<Record<string, AttrArray>>): HeldJson => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, arrayDigest(a[k].array)]);
   return { tris: [g.tris.count, attrs(g.tris.attributes), arrayDigest(g.tris.face)], groups: g.groups.map((x) => [x.slot, x.start, x.count]),
-    lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)] };
+    lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)],
+    ...(g.points ? { points: [g.points.count, attrs(g.points.attributes), arrayDigest(g.points.point)] } : {}) };
 }
 /** 一份位置表的摘要：个数 + 矩阵的摘要。 */
 export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices), arrayDigest(p.ids)]; }
