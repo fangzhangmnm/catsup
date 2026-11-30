@@ -2,9 +2,9 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 第六十一刀甲（edited 2026-11-27 by Claude Opus 5.5；设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第四节）：
 //   只剩底座（base.ts 的 MeshBase）：点的位置（米）、角的点 / 面 / 下一个、面的第一个角、边的两头、活不活。
-//   第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：反过来查 = 整份扫一遍（这一份只给公共乱走对拍用，不讲快；写在表上的那一份走表里的三圈）。
+//   第 62 刀第 5 步（退场，edited 2026-11-27 by Claude Opus 5.5）：反过来查 = 整份扫一遍（这一份只给公共乱走对拍用，不讲快；写在表上的那一份问元婴的行号反查——上岸表第 113 件改，2026-11-30）。
 //   规则和来历归中层（edit-mesh-core.ts），两份底座共用；这里没有别的列（columnsOf 交回空的），所以列的值在这一份上什么都不算。
-// 和写在表上的那一个讲同一套话：行号只增、新行接在末尾；建面先分面、再分这几张面的角、再补缺的边；换圈时新角照先后分行。
+// 和写在表上的那一个讲同一套话：一条命令之内新行接在末尾、删过的号不再发；建面先分面、再分这几张面的角（边由叫的人交进来，底座不补）；换圈时新角照先后分行。
 // 用处：公共乱走里同一个算法文件在它上面再跑一遍，几何逐个和文档上的比（test/freeform-walk.test.ts）。算法不在这里抄第二份。
 import type { MeshBase, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
@@ -66,7 +66,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
   const ringOf = (f: number): number[] => { const f0 = first[f]!, out = [f0]; for (let c = cor[f0]![2]; c !== f0; c = cor[c]![2]) out.push(c); return out; };
   cor.forEach((c, i) => { if (!c) return; const n = cor[c[2]]![0]; cEdge[i] = edges.findIndex((e) => !!e && ((e[0] === c[0] && e[1] === n) || (e[0] === n && e[1] === c[0]))); });
   const edgeCornersOf = (e: number): number[] => { const out: number[] = []; for (let c = 0; c < cor.length; c++) if (cor[c] && cEdge[c] === e) out.push(c); return out; };
-  /** 交进来的边（第 65 刀，加二）：要活着、两头正是 a、b；不对 = 抛（内存版不存三圈，只查）。 */
+  /** 交进来的边（第 65 刀，加二）：要活着、两头正是 a、b；不对 = 抛（内存版不存反查，只查）。 */
   const checkEdge = (who: string, e: number, a: number, b: number): void => {
     if (!alive("edge", e)) throw new Error(`inMemory.${who}: edge ${e} is not alive`);
     const [u, v] = edges[e]!;
