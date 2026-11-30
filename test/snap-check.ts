@@ -19,7 +19,8 @@ import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import type { SnapCache } from "../src/systems/snap/cache.ts";
-import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../src/systems/snap/align/index.ts";
+import { faceUnderCursor, resolvePlane, NO_HAND } from "../src/systems/snap/align/index.ts";
+import { SNAP_FEEL, SNAP_PX } from "../src/controller/feel.ts";
 import { freeformSnap } from "../src/systems/snap/freeform.ts";
 
 /** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
@@ -31,7 +32,7 @@ function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readon
   const world = cache.world(root, path), ix = cache.index(world, cam, VP);
   const q = (x: number, y: number, withIx: boolean) => {
     const I = withIx ? ix : null;
-    if (sys === "align") { const s = resolvePlane(world, cam, VP, x, y, SNAP_PX, { facePlane: faceUnderCursor(world, cam, VP, x, y, I), hand: NO_HAND, index: I }); return { all: s, p: s.snap.kind ? s.snap.p : null, kind: s.snap.kind }; }
+    if (sys === "align") { const s = resolvePlane(world, cam, VP, x, y, SNAP_PX, SNAP_FEEL, { facePlane: faceUnderCursor(world, cam, VP, x, y, I), hand: NO_HAND, index: I }); return { all: s, p: s.snap.kind ? s.snap.p : null, kind: s.snap.kind }; }
     const s = freeformSnap(world, cam, VP, x, y, SNAP_PX, { has: () => false }, I);
     return { all: s, p: s?.p ?? null, kind: s?.kind ?? null };
   };

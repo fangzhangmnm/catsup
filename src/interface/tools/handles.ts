@@ -5,7 +5,7 @@
 //   · 按在哪个把手上：屏距最近；中心 / 箭头 / 方块 / 平面块先比，都不在圈里才看环（handle-pick.ts）。
 //   · 开没开、朝向：住工作台 tool_options 的 handles 组（几把工具共用）；读写都归底座。
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, xformGizmoGeom } from "../../view/transform-gizmo.ts";
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";

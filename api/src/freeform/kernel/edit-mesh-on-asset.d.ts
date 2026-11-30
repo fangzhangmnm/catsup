@@ -24,11 +24,8 @@ export interface MeshGlue {
         readonly comments: readonly MeshComment[];
     };
 }
-/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；六列缺了 = null（整份认不认得出不在这里查）。 */
+/** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；几何类型不是 mesh = null。 */
 export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
-/** 只读的读，交回读不懂的原因（显示用）：六列缺了 = 原因那一句。底座开的时候不整份查：圈和角起头的边认不认得出，显示从三角形的缓存那里知道（它问 readMesh）；
- *  边表自己的三条读的人用不到，这里和显示都不查；它们归元婴里的几何类型，落定前查（上岸表第 99 件）。 */
-export declare function meshViewOrWhy(r: AssetReader, g: Guid): MeshView | string;
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
 export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): {
     readonly kind: "ok";

@@ -37,3 +37,7 @@ export declare function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1;
 export type Xform = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
 export declare const applyPt: (m: Xform, p: Pt3) => Pt3;
 export declare const applyDir: (m: Xform, d: Pt3) => Pt3;
+/** 射线∩平面（n·p=d）；近平行 → null。 */
+export declare function rayPlane(origin: Pt3, dir: Pt3, n: Pt3, d: number): Pt3 | null;
+/** 过 anchor 沿 axisDir 的直线上，最接近射线 (r0,rd) 的点（两线公垂）；近平行 → null。 */
+export declare function closestOnAxis(anchor: Pt3, axisDir: Pt3, r0: Pt3, rd: Pt3): Pt3 | null;

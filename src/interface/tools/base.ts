@@ -31,7 +31,7 @@ import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { pickAt, pickArea } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";

@@ -97,23 +97,24 @@
 <text x="66.0" y="1205.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">模私有。</text>
 <rect x="705.2307692307692" y="590" width="519.3846153846154" height="653" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="717.2" y="614.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附、拾取、选</text>
-<rect x="717.2" y="630.0" width="495.4" height="162.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<rect x="717.2" y="630.0" width="495.4" height="181.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
 <text x="731.2" y="650.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
 <text x="731.2" y="683.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附和对齐</text>
 <text x="731.2" y="701.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap</text>
 <text x="731.2" y="728.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自由建模的吸附接上了；硬表面的对齐引擎没接。开不开吸附照这一下的设备、</text>
 <text x="731.2" y="747.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">吸附锁钮、Shift 查立场表。</text>
-<text x="731.2" y="766.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">读吸附的世界和屏幕索引；画不画、能不能选不自己判。</text>
-<rect x="717.2" y="808.0" width="495.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="731.2" y="828.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="731.2" y="861.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
-<text x="731.2" y="879.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
-<text x="731.2" y="906.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">指针点中的是什么。和吸附共用吸附的世界、屏幕索引。</text>
-<rect x="717.2" y="948.0" width="495.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="731.2" y="968.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="731.2" y="1001.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
-<text x="731.2" y="1019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
-<text x="731.2" y="1046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选区怎么改。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。</text>
+<text x="731.2" y="766.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">读吸附的世界和屏幕索引；画不画、能不能选不自己判。不 import 用户态，手</text>
+<text x="731.2" y="785.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">感由调用方递进来。</text>
+<rect x="717.2" y="827.0" width="495.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="731.2" y="847.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="731.2" y="880.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
+<text x="731.2" y="898.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
+<text x="731.2" y="925.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">指针点中的是什么。和吸附共用吸附的世界、屏幕索引。</text>
+<rect x="717.2" y="967.0" width="495.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="731.2" y="987.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="731.2" y="1020.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
+<text x="731.2" y="1038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
+<text x="731.2" y="1065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选区怎么改。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。</text>
 <rect x="1240.6153846153845" y="590" width="519.3846153846154" height="653" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1252.6" y="614.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
 <rect x="1252.6" y="630.0" width="495.4" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

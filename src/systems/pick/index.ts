@@ -24,7 +24,7 @@
 //   投影靠不住的（离眼睛比近平面还近、在背后）索引放进常驻表，候选那一点自己靠不住 = 全扫。没给索引 = 全扫。两边交回的一样。
 // 代价（指导意见）：给了索引 = 附近格子里的候选数 × 它那一格的三角形；没给 = 随全场的三角形数涨。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { PointerFrame, Ray, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";

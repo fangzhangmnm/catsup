@@ -6,7 +6,7 @@
 //   · 不判遮挡（老的也不判）；距离按屏幕（pf.project），帧没有 project（VR）= 点和线都不出，只剩面（老的也是：投不上就跳过）。
 // 和硬表面那一套（align/）是两个系统（user 定），只共用「吸附对象」（shape.ts）。现算、不留。
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";

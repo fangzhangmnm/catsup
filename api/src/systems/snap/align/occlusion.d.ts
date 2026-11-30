@@ -1,5 +1,5 @@
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame } from "../../../view/pointer-frame.ts";
+import type { PointerFrame } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import type { AlignHand } from "./solve.ts";
 /** 自己挨着的面：哪一份摆放、哪几张面（面的下标）。 */

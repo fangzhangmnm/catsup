@@ -13,9 +13,9 @@
 
 import { type Pt3, type Xform, add3, applyDir, applyPt, cross3, dot3, normalize3, pointInRing, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 
-import type { PointerFrame, Ray, ScreenPt, Viewport } from "./pointer-frame.ts";
+import type { PointerFrame, Ray, ScreenPt, Viewport } from "../systems/pointer-frame/index.ts";
 import { atan2, cos, hypot, sin, tan } from "../utilities/exact-math/index.ts";
-export type { Viewport } from "./pointer-frame.ts";
+export type { Viewport } from "../systems/pointer-frame/index.ts";
 export type Projection = "ortho" | "persp";
 
 const WORLD_UP: Pt3 = { x: 0, y: 0, z: 1 };
@@ -236,13 +236,6 @@ export class OrbitCamera implements PointerFrame {
   }
 }
 
-/** 射线∩平面（n·p=d）；近平行 → null。 */
-export function rayPlane(origin: Pt3, dir: Pt3, n: Pt3, d: number): Pt3 | null {
-  const denom = dot3(n, dir);
-  if (Math.abs(denom) < 1e-9) return null;
-  const t = (d - dot3(n, origin)) / denom;
-  return add3(origin, scale3(dir, t));
-}
 
 // 大刀第四十刀（统筹 11-26 定）：worldPerPx 从老的 src/editor/plane-gizmo.ts 原样拷来（拉出拖多远 = 多大），老文件一个字不动，老程序清掉时删老的那一份。edited 2026-11-26 by Claude Opus 5.5（Catsup小弟）
 /**
@@ -259,12 +252,3 @@ export function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | nul
   return d > 1e-9 ? 1 / d : null;
 }
 
-/** 过 anchor 沿 axisDir 的直线上，最接近射线 (r0,rd) 的点（两线公垂）；近平行 → null。 */
-export function closestOnAxis(anchor: Pt3, axisDir: Pt3, r0: Pt3, rd: Pt3): Pt3 | null {
-  const b = dot3(axisDir, rd);
-  const denom = 1 - b * b;
-  if (Math.abs(denom) < 1e-9) return null;
-  const w = sub3(r0, anchor);
-  const t = (dot3(w, axisDir) - b * dot3(w, rd)) / denom;
-  return add3(anchor, scale3(axisDir, t));
-}

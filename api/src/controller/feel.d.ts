@@ -1,4 +1,4 @@
-import type { EpsSet } from "../view/pointer-frame.ts";
+import type { EpsSet } from "../systems/pointer-frame/index.ts";
 /** 桌面帧的度量单位 = fovY 的 1/800 ≡ 800 px 高视口里的 px；所有桌面 ε 按它标定，实际按 vp.h / 800 等比缩放；VR 帧的单位 = 度。 */
 export declare const REF_VP_H = 800;
 /** 求解器候选 ε：点 / 边 / 线（无限直线 & 轴线）/ 合成（角点）。line 5 → 3.5 =「点松线紧」试验（user 2026-09-07「可以试试」；B6）。 */
@@ -18,6 +18,22 @@ export declare const PLANE_NEAR_PX = 24;
 export declare const RAY_PARALLEL_DEG = 10;
 /** 桌面帧的点按 / 拖动门槛（frameEps 里的 tap / drag；drag 按 vp.h / 800 缩放，tap 不缩）。 */
 export declare const FRAME_TAP = 4, FRAME_DRAG = 16;
+/** 硬表面对齐吸附的手感（上面这几样打成一包，形状 = src/systems/snap/align/solve.ts 的 SnapFeel）：调用吸附的一方递给吸附，吸附不 import 这张表（上岸表第 101 件，2026-11-29 Claude Opus 5.5）。 */
+export declare const SNAP_FEEL: {
+    readonly eps: {
+        readonly point: 10;
+        readonly edge: 7;
+        readonly line: 3.5;
+        readonly combo: 12;
+    };
+    readonly snapPx: 8;
+    readonly hitPx: 6;
+    readonly planeNearPx: 24;
+    readonly tapPx: 4;
+    readonly dragPx: 16;
+    readonly refVpH: 800;
+    readonly rayParallelDeg: 10;
+};
 export declare const EPS_VR_DEG: EpsSet;
 /** 一种指针的点按规矩。距离一律本帧度量（桌面 fovY 的 1/800 ≈ 800 px 高视口里的 px）。 */
 export interface TapRule {

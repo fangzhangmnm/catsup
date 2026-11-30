@@ -1,5 +1,5 @@
 import { type Pt, type PlaneParams, type Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { EpsSet, PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
+import type { EpsSet, PointerFrame, Viewport } from "../../pointer-frame/index.ts";
 import type { ElementRef } from "../../../derived-data/snap-target/index.ts";
 /** 绘图平面；face 有值 = 这张平面来自一张膜（首点面锁 / 含点膜），裸落其内报「面上」（SU On Face，2026-09-06 user：「还没有落笔的时候也应该显示面上的吸附」）。 */
 export interface DrawPlane {
@@ -76,14 +76,42 @@ export declare const RANK: {
     readonly grid: 20;
     readonly plane: 10;
 };
-import { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG, REF_VP_H } from "../../../controller/feel.ts";
-export { EPS, SNAP_PX, HIT_PX, MESH_VERT_HIT_PX, PLANE_NEAR_PX, RAY_PARALLEL_DEG, REF_VP_H };
-export declare const epsScale: (vp: Viewport) => number;
 /**
- * 本帧的容差集（A17）：帧自带 eps → 用它（VR：度常量，独立）；否则桌面 = EPS × (tolPx/8)，单位 = fovY 的 1/800（tolPx = SNAP·vp.h/800，
- * 即等比 epsScale——数值与旧「scale = tolPx/8」路径逐字相同）。planeNear/hit/tap/drag 同理。
+ * 硬表面对齐的手感：桌面帧的容差表。上岸表第 101 件（2026-11-29 Claude Opus 5.5）：吸附不认识手感表，由调用吸附的一方递进来
+ * （数值住 src/controller/feel.ts 的 SNAP_FEEL，一个不改）。VR 帧自带 eps（PointerFrame.eps），桌面的这几样它不用。
+ *
+ * ε 语义（user 2026-09-06「吸附的语义还是屏幕大小…height+aspect 这个老 gl convention」）：
+ * 所有 ε 按 **refVpH（800）px 高的视口**标定，实际使用按 `vp.h / refVpH` 等比缩放——等价于「fovY 的角度分数」
+ * （透视：ε_px = θ/fovY·vp.h；正交拿 halfH 当"角度"换算，同一个式子）。屏幕越大圈越大，high-DPI 无关，宽屏/竖屏只看高度。
  */
-export declare function frameEps(pf: PointerFrame, vp: Viewport, tolPx: number): EpsSet;
+export interface SnapFeel {
+    /** 求解器候选 ε：点 / 边 / 线（无限直线 & 轴线）/ 合成（角点）。 */
+    readonly eps: {
+        readonly point: number;
+        readonly edge: number;
+        readonly line: number;
+        readonly combo: number;
+    };
+    /** 取点基准容差（tolPx 按它折成倍数）。 */
+    readonly snapPx: number;
+    /** 实体拾取容差。 */
+    readonly hitPx: number;
+    /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
+    readonly planeNearPx: number;
+    /** 点按 / 拖动门槛（tap 不缩放，drag 按 vp.h / refVpH 缩放）。 */
+    readonly tapPx: number;
+    readonly dragPx: number;
+    /** 桌面 ε 标定用的视口高度（px）。 */
+    readonly refVpH: number;
+    /** 1-D 轨迹与指针射线夹角小于这么多度 = 公垂点病态（射线每动 1° 点飞 1/sin），该轨迹不参赛。单位：度。
+     *  2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」：朝北看时 Y 轴线与 Z 轴线在视线里重合、并列取 Y、点飞到 18 m 外。 */
+    readonly rayParallelDeg: number;
+}
+/**
+ * 本帧的容差集（A17）：帧自带 eps → 用它（VR：度常量，独立）；否则桌面 = feel.eps × (tolPx / feel.snapPx)，单位 = fovY 的 1/800
+ * （tolPx = snapPx·vp.h/800 即等比 epsScale——数值与旧「scale = tolPx/8」路径逐字相同）。planeNear/hit/tap/drag 同理。
+ */
+export declare function frameEps(pf: PointerFrame, vp: Viewport, tolPx: number, feel: SnapFeel): EpsSet;
 export interface Solution {
     p: Pt3;
     dim: number;
@@ -104,8 +132,10 @@ export declare function intersect1D(A: {
 export declare function solvePoint(view: View, s: {
     x: number;
     y: number;
-}, C: readonly Constraint[], opts?: {
-    comboEps?: number;
+}, C: readonly Constraint[], opts: {
+    comboEps: number;
+    /** 1-D 轨迹与指针射线夹角小于这么多度不参赛（SnapFeel.rayParallelDeg）。 */
+    rayParallelDeg: number;
     hidden?: (p: Pt3) => boolean;
     /** 1-D 轨迹遮挡裁剪：返回 [tMin,tMax] 内的被挡区间（见 occludedSpansOnLine）；不给=不裁 */
     spans1D?: (a: Pt3, dir: Pt3, tMin: number, tMax: number) => [number, number][];

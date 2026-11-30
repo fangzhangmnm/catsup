@@ -6,8 +6,8 @@
 // 老文件头上的话（user 2026-10-25「或者其实scale改名就是move rotate scale全家？我们没必要学sketchup的麻烦的地方」「以后有move rotate了也这样」= 和缩放柄一样透视画、埋在几何里也点得中）：
 // 尺寸按屏幕像素定（不随缩放变）；坐标一律世界系。画在 src/view/handle-aux.ts（辅助几何 → 画风表 translateAux）。
 import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "./pointer-frame.ts";
-import { closestOnAxis, rayPlane } from "./camera.ts";
+import type { PointerFrame, Viewport } from "../systems/pointer-frame/index.ts";
+import { closestOnAxis, rayPlane } from "../utilities/exact-math/vec3.ts";
 import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX } from "../controller/feel.ts";   // 像素数值住手感表
 import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
 

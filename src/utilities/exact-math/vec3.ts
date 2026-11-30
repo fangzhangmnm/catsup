@@ -133,3 +133,22 @@ export const applyDir = (m: Xform, d: Pt3): Pt3 => ({
   y: m[4] * d.x + m[5] * d.y + m[6] * d.z,
   z: m[8] * d.x + m[9] * d.y + m[10] * d.z,
 });
+
+// rayPlane / closestOnAxis：上岸表第 101 件从 src/view/camera.ts 原样搬来（纯数学，吸附和相机都用；吸附不 import 相机目录）。moved 2026-11-29 by Claude Opus 5.5
+/** 射线∩平面（n·p=d）；近平行 → null。 */
+export function rayPlane(origin: Pt3, dir: Pt3, n: Pt3, d: number): Pt3 | null {
+  const denom = dot3(n, dir);
+  if (Math.abs(denom) < 1e-9) return null;
+  const t = (d - dot3(n, origin)) / denom;
+  return add3(origin, scale3(dir, t));
+}
+
+/** 过 anchor 沿 axisDir 的直线上，最接近射线 (r0,rd) 的点（两线公垂）；近平行 → null。 */
+export function closestOnAxis(anchor: Pt3, axisDir: Pt3, r0: Pt3, rd: Pt3): Pt3 | null {
+  const b = dot3(axisDir, rd);
+  const denom = 1 - b * b;
+  if (Math.abs(denom) < 1e-9) return null;
+  const w = sub3(r0, anchor);
+  const t = (dot3(w, axisDir) - b * dot3(w, rd)) / denom;
+  return add3(anchor, scale3(axisDir, t));
+}

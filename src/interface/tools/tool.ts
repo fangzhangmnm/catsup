@@ -21,7 +21,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import type { AreaHit, PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";

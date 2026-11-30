@@ -1,5 +1,5 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { type AxisName, type XformGizmo, type XformHandle } from "../../view/transform-gizmo.ts";
 import type { HandleDraw } from "../../view/handle-aux.ts";
 import type { ToolCtx } from "./tool.ts";

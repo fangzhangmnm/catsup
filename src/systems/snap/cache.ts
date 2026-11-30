@@ -11,7 +11,7 @@
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { snapTargetsOf } from "../../derived-data/of-document.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import { SnapWorlds, type SnapWorld } from "../../derived-data/snap-world/index.ts";

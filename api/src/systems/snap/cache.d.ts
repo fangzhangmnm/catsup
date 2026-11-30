@@ -1,7 +1,7 @@
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
-import type { PointerFrame, Viewport } from "../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { type SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 export interface SnapCache {

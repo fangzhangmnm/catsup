@@ -1,5 +1,5 @@
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../../derived-data/screen-index/index.ts";

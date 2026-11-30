@@ -1,7 +1,7 @@
 import type { ScreenIndex } from "../../../derived-data/screen-index/index.ts";
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Ray, Viewport } from "../../../view/pointer-frame.ts";
-import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget } from "./solve.ts";
+import type { PointerFrame, Ray, Viewport } from "../../pointer-frame/index.ts";
+import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget, type SnapFeel } from "./solve.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 export declare function mkAxisPlane(n: Pt3, through: Pt3): DrawPlane;
 export declare const axisPlanesThrough: (p: Pt3) => DrawPlane[];
@@ -33,7 +33,9 @@ export declare function cameraPlane(pf: PointerFrame, through: Pt3): DrawPlane;
  * 平面求解（字典序见文件头）。p1 无 = 首点查询（facePlane=调用方 raycast 的面锁候选）；
  * p1 有 = 第二点查询（含点平面拉动）。fixed=面锁成立（裸落膜内）。
  */
-export declare function resolvePlane(world: SnapWorld, pf: PointerFrame, vp: Viewport, sx: number, sy: number, tolPx: number, opts: {
+export declare function resolvePlane(world: SnapWorld, pf: PointerFrame, vp: Viewport, sx: number, sy: number, tolPx: number, 
+/** 手感（桌面帧的容差表）：调用方递进来（上岸表第 101 件）。 */
+feel: SnapFeel, opts: {
     p1?: Pt3 | null;
     facePlane?: DrawPlane | null;
     alignSources?: readonly Pt3[] | null;
@@ -50,7 +52,7 @@ export declare function resolvePlane(world: SnapWorld, pf: PointerFrame, vp: Vie
     snap: Snap3;
 };
 /** 薄壳（历史 API；语义=resolvePlane 第二点查询）。 */
-export declare function resolveRectPlane(world: SnapWorld, pf: PointerFrame, vp: Viewport, p1: Pt3, sx: number, sy: number, tolPx: number, alignSources: readonly Pt3[] | undefined, hand: AlignHand, basePlane?: DrawPlane | null, toolTargets?: readonly ToolTarget[] | null): {
+export declare function resolveRectPlane(world: SnapWorld, pf: PointerFrame, vp: Viewport, p1: Pt3, sx: number, sy: number, tolPx: number, feel: SnapFeel, alignSources: readonly Pt3[] | undefined, hand: AlignHand, basePlane?: DrawPlane | null, toolTargets?: readonly ToolTarget[] | null): {
     plane: DrawPlane;
     snap: Snap3;
 };

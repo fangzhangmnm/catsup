@@ -10,7 +10,7 @@
 //   · 新加的一条（施工单）：一个点不被它自己挨着的面挡；一条边上的点不被这条边挨着的面挡（哪几张 = 吸附对象里的「自己的面」两张表，同拾取 src/systems/pick；上岸表第 81 件）。
 // 只看光标附近的三角形（屏幕上的包围框离光标在 r 之内）：这一次问里现挑一遍，不留（不是屏幕索引）；没有 project 的帧（VR）= 全部。
 import { type Pt3, add3, cross3, dot3, scale3, sub3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame } from "../../../view/pointer-frame.ts";
+import type { PointerFrame } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import type { AlignHand } from "./solve.ts";
 import { NO_HAND } from "./solve.ts";

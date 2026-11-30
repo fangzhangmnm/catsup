@@ -1,6 +1,6 @@
 import { type Pt3, type Xform } from "../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Ray, ScreenPt, Viewport } from "./pointer-frame.ts";
-export type { Viewport } from "./pointer-frame.ts";
+import type { PointerFrame, Ray, ScreenPt, Viewport } from "../systems/pointer-frame/index.ts";
+export type { Viewport } from "../systems/pointer-frame/index.ts";
 export type Projection = "ortho" | "persp";
 /** 默认视野半高（米）：人体尺度——target 深度处看到约 8 m 高的世界（SU 开场那个人影的量级）。
  *  2026-09-07 VR 首轮反馈（user：「尺寸错了，进 vr 之后一格有可能 10 米甚至更大」）：此前 220 m 半高 + 50 m 网格是 lab 时代的
@@ -69,13 +69,9 @@ export declare class OrbitCamera implements PointerFrame {
     /** 缩放到包住一组点（空集=回原点默认尺度）。 */
     fitPoints(pts: readonly Pt3[], vp: Viewport, fallbackHalfH?: number): void;
 }
-/** 射线∩平面（n·p=d）；近平行 → null。 */
-export declare function rayPlane(origin: Pt3, dir: Pt3, n: Pt3, d: number): Pt3 | null;
 /**
  * 世界长度 / 屏幕 px（在 p 处）：沿垂直于视线的方向投两点量。投不出来 → null。变换 gizmo / 空组件标记共用（2026-10-26）。
  * 量尺方向不由调用方给（2026-10-28 user「硬表面的镜像的gizmos大小不应该随着视口乱动」：以前镜像面把手沿面内的轴量，
  * 那根轴斜着朝镜头时投影变短 → 算出来的把手巨大、转一下视角就忽大忽小；变换 gizmo 10-26 修过同一个坑，这回收进函数里）。
  */
 export declare function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | null;
-/** 过 anchor 沿 axisDir 的直线上，最接近射线 (r0,rd) 的点（两线公垂）；近平行 → null。 */
-export declare function closestOnAxis(anchor: Pt3, axisDir: Pt3, r0: Pt3, rd: Pt3): Pt3 | null;

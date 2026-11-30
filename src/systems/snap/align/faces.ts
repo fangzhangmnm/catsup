@@ -6,7 +6,7 @@
 //     （大刀第三十七刀照 user 1.695 改；第三十六刀连「面上」也不算，和 user 定的不一样）；
 //   · 面锁交出去的 DrawPlane.face = { 哪一份摆放（path）, 哪一张面（ElementRef）}。
 import { type Pt3, distToPlane, planeBasis } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import { liveOf } from "../../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";

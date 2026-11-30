@@ -5,10 +5,10 @@
 // 老的两段网格分支（沿线的绝对格点 / 整格增量、自由落点的整角整格；老行号 745–800）没搬：新的线里还没有网格这份数据（targets.ts 文件头「没出的目标」）。
 // 现算、不留：每次问现排世界坐标、现排目标、现挑附近的三角形；问完一样都不留。
 import type { Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame, Viewport } from "../../../view/pointer-frame.ts";
+import type { PointerFrame, Viewport } from "../../pointer-frame/index.ts";
 import { liveOf } from "../../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
-import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, frameEps, solvePoint } from "./solve.ts";
+import { type AlignQuery, type Snap3, type SnapHint, type SnapKind, type SnapFeel, frameEps, solvePoint } from "./solve.ts";
 import { handView, nearTris, occludedBy, occludedSpansOnLine, type Occ, type Own } from "./occlusion.ts";
 import { buildTargets } from "./targets.ts";
 import { insideFace } from "./faces.ts";
@@ -24,11 +24,13 @@ export function snapPoint(
   sx: number,
   sy: number,
   tolPx: number,
+  /** 手感（桌面帧的容差表）：调用方递进来，吸附不认识手感表（上岸表第 101 件）。 */
+  feel: SnapFeel,
   q: AlignQuery,
   /** 屏幕索引（src/systems/snap/cache.ts 给的）：候选只从指针附近的格子里长、遮挡只看附近的三角形；不给 = 全扫。结果一样。 */
   index?: ScreenIndex | null,
 ): Snap3 {
-  const E = frameEps(pf, vp, tolPx);
+  const E = frameEps(pf, vp, tolPx, feel);
   const radiusPx = E.combo * 2;   // 局部性：候选只从指针 2·ε_combo 以内长出来（≥ 最大 ε，无损）
   const L = liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined, index?.prepare(sx, sy, Math.max(radiusPx, E.combo + 8)),
     pf.project ? (p, q) => onRay(pf, vp, p, q) : undefined);   // 遮挡预筛认「投影靠不住」的角（同屏幕索引的判法）
@@ -48,6 +50,7 @@ export function snapPoint(
   };
   const sol = solvePoint({ pf, vp }, { x: sx, y: sy }, C, {
     comboEps: E.combo,
+    rayParallelDeg: feel.rayParallelDeg,
     hidden: hiddenOnce,
     spans1D: (a, dirL, tMin, tMax) => occludedSpansOnLine(occ, a, dirL, tMin, tMax),
   });
