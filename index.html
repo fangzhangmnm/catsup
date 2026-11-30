@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon-180.png" />
     <link rel="stylesheet" href="./vendor/internal-css/workbench-elements.css?v=e24eb8fe5f00" />
     <link rel="stylesheet" href="./vendor/internal-css/gallery.css?v=60c648e5faba" />
-    <link rel="stylesheet" href="./styles.css?v=fbe209ed1b99" />
+    <link rel="stylesheet" href="./styles.css?v=3b40ea598f6a" />
     <script src="./boot-guard.js"></script>
     <script defer src="./vendor/zip-js/zip-full.min.js"></script>   <!-- 加密容器的明文外壳（UMD，挂 window.zip；7z-wasm 惰性加载） -->
   </head>
@@ -310,7 +310,9 @@
           <div class="vcb-params" id="afterStrip" aria-label="刚才那一步的参数" hidden></div>
           <div class="vcb-strip" id="toolStrip" aria-label="工具选项 / 选区动作" hidden></div>
         </div>
-        <div class="hud-text hud-bl" id="hintWrap"><span id="hint"></span></div>
+        <div class="hud-text hud-bl" id="hintWrap"><span id="hint"></span><span id="hintKeys" class="hint-keys"></span></div>
+        <!-- 显示按键（UX 表第 6 件，user 11-30「blender 的那个显示按键的插件我们也默认做」）：刚按的键、组合键、鼠标键，过一会儿淡掉 -->
+        <div class="hud-text key-cast" id="keyCast" aria-hidden="true"></div>
         <!-- 版本号：页面最左下角一行小灰字（user 2026-10-26「现在版本号显示在哪里。要不还是页面左下角」），提示行在它正上方；物品栏弹起来一起往上让；截图报 bug 时看得见，完整版在 title -->
         <div class="hud-text hud-build"><span id="build" class="build"></span></div>
         <!-- 右下读数（面积 / 长）先不显示（user 2026-10-25「面积和长可以先不显示……右边把小窗位置都让出来」）：节点留着，main.ts READOUT_ON = false；版本号搬去左柱最底下 -->
@@ -424,6 +426,6 @@
     <input type="file" id="objFile" accept=".obj,model/obj" hidden />
     <input type="file" id="glbFile" accept=".catsup,.glb,.zip,model/gltf-binary,application/zip" hidden />
     <input type="file" id="glbImportFile" accept=".glb,model/gltf-binary" hidden />
-    <script type="module" src="./dist/catsup-4161bbdf133f.mjs"></script>
+    <script type="module" src="./dist/catsup-e24a6558ca4e.mjs"></script>
   </body>
 </html>

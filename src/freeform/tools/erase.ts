@@ -13,13 +13,16 @@
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { PointerSample, Tool, ToolCtx } from "../../interface/tools/tool.ts";
+import type { PointerSample, Tool, ToolCtx, ToolKeys } from "../../interface/tools/tool.ts";
 import { preselectHit } from "../../interface/tools/select.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 
+/** 提示表（UX 表第 6 件）：点到的、按住刮过去的都算，松手一次删掉；Shift = 溶解（面不收）。 */
+const ERASE_KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "删除" }, { keys: "Shift 点 / 刮过去", does: "溶解（只收点、边）" }] };
 export const ERASE_TOOL: Tool = {
   id: "erase",
+  keys: ERASE_KEYS,
   hover(ctx, at) {
     const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
     const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === sc.activePath.length && h.path.every((x, i) => x === sc.activePath[i]) && !(dissolve && h.domain === "face");

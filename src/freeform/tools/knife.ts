@@ -17,7 +17,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -123,8 +123,14 @@ function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { ver
   return edges.length ? { verts, edges } : null;
 }
 
+/** 提示表（UX 表第 6 件）：在这一层的模型上点 = 第一个刀点；Ctrl+R = 环切。 */
+const KNIFE_KEYS: ToolKeys = {
+  point: [{ keys: "点", does: "第一个刀点" }], edge: [{ keys: "点", does: "第一个刀点" }], face: [{ keys: "点", does: "第一个刀点" }],
+  any: [{ keys: "Ctrl R", does: "环切" }],
+};
 export const KNIFE_TOOL: Tool = {
   id: "knife",
+  keys: KNIFE_KEYS,
   begin(ctx, at) { return startKnife(ctx, at); },
   beginAtCursor(ctx, at, variant) {
     if (variant === "loop") return startLoopCut(ctx, at);
@@ -134,9 +140,9 @@ export const KNIFE_TOOL: Tool = {
   hover(ctx, at) {
     const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
     if (!G || !V) return;
-    const s = stopOfHit(ctx, V, invM(G.M), ctx.pick(at));
-    ctx.mark(s ? { at: applyM(G.M, toPt(s.local)), kind: "knife" } : null);
-    ctx.hint(s ? "切割：点一下 = 第一个刀点（笔：重按）；Ctrl+R = 环切" : "切割：在这一层的模型上点；Ctrl+R = 环切");
+    const h = ctx.pick(at), s = stopOfHit(ctx, V, invM(G.M), h);
+    ctx.mark(s && h ? { at: applyM(G.M, toPt(s.local)), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
+    ctx.hint(s ? "切割" : "切割：在这一层的模型上点");
   },
 };
 
@@ -151,15 +157,16 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const view = (c: ToolCtx): MeshView | null => meshViewOf(c.reader, layer);
   return {
     label: "切割",
+    keys: (phase) => (phase === "wait" ? [{ keys: "点", does: "下一个刀点" }] : []),
     frame(c, s) {
       const V = view(c);
       if (!V) return null;
-      const h = stopOfHit(c, V, Minv, c.pick(s)), last = placed[placed.length - 1];
-      c.mark(h ? { at: applyM(M, toPt(h.local)), kind: "knife" } : null);
+      const ph = c.pick(s), h = stopOfHit(c, V, Minv, ph), last = placed[placed.length - 1];
+      c.mark(h && ph ? { at: applyM(M, toPt(h.local)), kind: "knife", on: ph } : null);
       c.guides(h ? [{ a: applyM(M, toPt(last.stop.local)), b: applyM(M, toPt(h.local)), axis: null }] : []);
       const net = netOf(V, M, Minv, placed);
       cuts = net ? net.edges.length : 0;
-      c.hint(`切割：${placed.length} 个刀点；接着点下一个（笔：重按），再点最后那个点 / 回车 = 落刀（笔：抬起），Esc / 右键 = 不要`);
+      c.hint(`切割：${placed.length} 个刀点`);
       if (!net) return null;
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
@@ -175,7 +182,6 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       if (!walk(V, M, Minv, placed[placed.length - 1], next)) { c.hint("切割：和上一个刀点之间走不通（要隔着相连的面，屏幕上的直线能穿过去），这一下不算"); return; }
       placed.push(next);
     },
-    secondary() { return null; },   // 右键 = 全部不要（Blender 同）
     settled() { return cuts ? `切了 ${cuts} 段刀线` : undefined; },
   };
 }

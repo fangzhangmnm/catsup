@@ -244,6 +244,17 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
   border: 1px solid #888; border-radius: 4px; pointer-events: none; white-space: nowrap; }
 /* 状态行=RPG 对话框：最多两行，超出省略（user 2026-09-07「左下角的状态显示…相当于 rpg 游戏的对话，超出了怎么办」）*/
 #hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+/* 提示行下面「按什么做什么」那一排（UX 表第 6 件）：键帽 + 做什么；放不下就折行，最多两行 */
+.hint-keys { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; max-height: calc(2 * 1.6em); overflow: hidden; }
+.hint-keys:empty { display: none; }
+.hint-keys .hk { white-space: nowrap; }
+/* 显示按键（UX 表第 6 件）：画布下沿正中，一格一个组合，新的在右 */
+.key-cast { left: 50%; transform: translateX(-50%); bottom: calc(26px + var(--safe-bottom) + var(--drawer-h)); display: flex; gap: 6px; align-items: flex-end; }
+.key-cast kbd { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--hud-text) 45%, transparent); border-bottom-width: 2px; border-radius: 6px;
+  background: color-mix(in srgb, var(--panel, #fff) 82%, transparent); white-space: nowrap; animation: key-cast-fade 2.5s ease-in forwards; }
+@keyframes key-cast-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.hint-keys kbd { font: inherit; font-size: 11px; padding: 0 4px; margin-right: 3px; border: 1px solid color-mix(in srgb, var(--hud-text) 45%, transparent); border-bottom-width: 2px; border-radius: 4px;
+  background: color-mix(in srgb, var(--panel, #fff) 70%, transparent); }
 .build { color: var(--muted); font-variant-numeric: tabular-nums; }
 .hud-build { bottom: calc(8px + var(--safe-bottom) + var(--drawer-h)); left: calc(12px + var(--safe-left)); font-size: 11px; line-height: 1; opacity: .8; white-space: nowrap; }   /* 版本号：页面最左下角（2026-10-26）；左柱底下留 18 px 给它 */
 /* 血槽位读数（A28）：手势 dims / 选中面积 / 边长，大一号、tabular */

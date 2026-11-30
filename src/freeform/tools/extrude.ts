@@ -26,15 +26,21 @@ import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import { fineCursor } from "../../controller/fine-cursor.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
 /** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */
 type Motion = { readonly along: number } | { readonly off: Pt3 };
 
+/** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 挤它，没选区只认面；Shift / Ctrl = 交给「选」）。 */
+const EXTRUDE_KEYS: ToolKeys = {
+  face: [{ keys: "拖", does: "挤出它（选着的 = 挤出选区）" }], point: [{ keys: "拖", does: "有选区 = 挤它" }], edge: [{ keys: "拖", does: "有选区 = 挤它" }],
+  any: [{ keys: "Shift 点", does: "加选 / 去掉" }],
+};
 export const EXTRUDE_TOOL: Tool = {
   id: "pp",
+  keys: EXTRUDE_KEYS,
   handles: { family: "pull", gizmo: freeformGizmo },
   /** 预选（2026-11-30）：照「选」亮；只有一处不亮——这一层的点 / 边、又没有选区（按下去挤不了，只会提示先选）。 */
   hover(ctx, at) {
@@ -103,7 +109,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const s = { ...raw, ...fine.at(raw) };   // 拖了多少量虚光标；吸到哪照真的光标
     const snapOn = c.snaps(raw) && typed === null;
     const snapT = snapOn ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
-    c.mark(snapT ? { at: snapT.p, kind: snapT.kind } : null);
+    c.mark(snapT ? { at: snapT.p, kind: snapT.kind, on: snapT.on ?? null } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
     const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
     if (kk.axis) c.guides([{ a: add3(grab, scale3(kk.axis, -1000)), b: add3(grab, scale3(kk.axis, 1000)), axis: axisNameOf(kk.axis, c.world().frame) }]);
@@ -129,7 +135,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
     const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）；右键 = 原地留下接着 G；X / Y / Z 锁轴；Shift = 微调；${c.snaps(s) ? "吸附开着（右上角的钮）" : "吸附关着（右上角的钮）"}`);
+    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
     last = s;
@@ -139,6 +145,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   return {
     label: "挤出",
+    keys: [{ keys: "按住 Shift", does: "微调" }, { keys: "右键", does: "原地留下（接着按 G 挪开）" }],
     frame: (c, s) => run(c, s, null),
     typed(c, text) {
       const v = parseQuantity(text, { q: "length" });

@@ -1,12 +1,17 @@
-// src/view/preselect-aux.ts —— 把预选（光标下这一下按下去会作用在谁）画成辅助几何（画风表 src/look/aux.ts 的「preselect」那几行），经 translateAux 交给渲染器。
-// created 2026-11-30 by Claude Opus 5.5（user 11-30 手势基座讨论第十二、十三轮：「除了选区之外我们还需要另外一种高亮」，名字用 Blender 的「预选」）。
+// src/view/highlight-aux.ts —— 两种跟着光标的高亮画成辅助几何（画风表 src/look/aux.ts 里同名的那几行），经 translateAux 交给渲染器。
+// created 2026-11-30 by Claude Opus 5.5（原名 preselect-aux.ts；user 11-30 手势基座讨论第十二、十三轮：「除了选区之外我们还需要另外一种高亮」，名字用 Blender 的「预选」）。
+// UX 表第 6 件（2026-11-30）起两种共用这一份画法，只是角色不同（手势基座图第六节：选区、预选、拾取三种高亮各一种样子，都归画风）：
+//   · preselect（预选）：没按下时光标下、这一下按下去会作用在谁；
+//   · pick（拾取高亮）：多步工具里这一下吸到 / 拾到的点、边、面（只会是这一层自己的）。
 // 显示的东西归画风（三维 CLAUDE.md 第七节）：不走渲染引擎的「标记」（标记只留给选中的）。几何从拾取读的那一份世界（SnapWorld）拿，世界坐标。
 //   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐）。
-import type { PickHit } from "../systems/pick/index.ts";
 import type { SnapWorld } from "../derived-data/snap-world/index.ts";
 import type { AuxItem } from "../look/aux.ts";
 
-export function preselectAux(w: SnapWorld, hit: PickHit, layerPath: readonly string[]): AuxItem[] {
+/** 高亮的是哪一样：从根下来的部件路径 + 那一份几何里的点 / 边 / 面和行号（拾取的 PickHit 就是这个形状）。 */
+export interface HighlightTarget { readonly path: readonly string[]; readonly domain: "point" | "edge" | "face"; readonly row: number }
+
+export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick"): AuxItem[] {
   const id = `${hit.path.join("/")}|${hit.domain}|${hit.row}`;
   const ownLayer = hit.path.length === layerPath.length && hit.path.every((x, i) => x === layerPath[i]);
   if (!ownLayer) {
@@ -27,7 +32,7 @@ export function preselectAux(w: SnapWorld, hit: PickHit, layerPath: readonly str
     const c = (i: number) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
     const positions: number[] = [];
     for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) positions.push(...c(a), ...c(b));
-    return [{ kind: "lines", role: "preselect", id: `pre-part`, key: `${id}|${positions.join(",")}`, positions, color: "preselect" }];
+    return [{ kind: "lines", role, id: `${role}-part`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
   const k = w.find(hit.path);
   if (k < 0) return [];
@@ -38,13 +43,13 @@ export function preselectAux(w: SnapWorld, hit: PickHit, layerPath: readonly str
     const i = find(sh.points.row);
     if (i < 0) return [];
     const positions = at(i);
-    return [{ kind: "points", role: "preselect", id: "pre-point", key: `${id}|${positions.join(",")}`, positions, color: "preselect" }];
+    return [{ kind: "points", role, id: `${role}-point`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
   if (hit.domain === "edge") {
     const s = find(sh.segments.row);
     if (s < 0) return [];
     const positions = [...at(sh.segments.ends[2 * s]), ...at(sh.segments.ends[2 * s + 1])];
-    return [{ kind: "lines", role: "preselect", id: "pre-edge", key: `${id}|${positions.join(",")}`, positions, color: "preselect" }];
+    return [{ kind: "lines", role, id: `${role}-edge`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
   const f = find(sh.faces.row);
   if (f < 0) return [];
@@ -52,7 +57,7 @@ export function preselectAux(w: SnapWorld, hit: PickHit, layerPath: readonly str
   for (let t = 0; t < sh.tris.count; t++) if (sh.tris.face[t] === f) for (let j = 0; j < 3; j++) tris.push(...at(sh.tris.corners[3 * t + j]));
   const a = sh.faces.loopStart[f], b = sh.faces.loopStart[f + 1];
   for (let j = a; j < b; j++) ring.push(...at(sh.faces.loop[j]), ...at(sh.faces.loop[j + 1 < b ? j + 1 : a]));
-  const out: AuxItem[] = [{ kind: "lines", role: "preselect", id: "pre-face-ring", key: `${id}|${ring.join(",")}`, positions: ring, color: "preselect" }];
-  if (tris.length) out.push({ kind: "tris", role: "preselect", id: "pre-face", key: `${id}|${tris.join(",")}`, positions: tris, color: "preselect" });
+  const out: AuxItem[] = [{ kind: "lines", role, id: `${role}-face-ring`, key: `${id}|${ring.join(",")}`, positions: ring, color: role }];
+  if (tris.length) out.push({ kind: "tris", role, id: `${role}-face`, key: `${id}|${tris.join(",")}`, positions: tris, color: role });
   return out;
 }

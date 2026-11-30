@@ -19,7 +19,7 @@ import { clickCalls } from "../../systems/select/index.ts";
 import { selectFirstGesture, preselectHit } from "../../interface/tools/select.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import { startBevel } from "./bevel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -31,8 +31,13 @@ const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags 
 /** 拖着时按键换的开关（只管这一下）。 */
 const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
 
+/** 提示表（UX 表第 6 件；规矩照 start：按在面上 = 插它；没选面时选了边 = 倒边、只有点 = 倒点；按在面以外 / Shift / Ctrl = 交给「选」）。 */
+const INSET_KEYS: ToolKeys = {
+  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }, { keys: "Shift 点", does: "加选 / 去掉" }],
+};
 export const INSET_TOOL: Tool = {
   id: "offset",
+  keys: INSET_KEYS,
   hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 交给「选」，都照「选」亮
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at, variant) {
@@ -81,7 +86,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let shiftOn = false, shiftAt = 0;   // 微调：按下 Shift 那一刻的值
   let done: { thick: number; depth: number; flags: Flags } | null = null;
   const callsFor = (th: number, dp: number, fl: Flags): readonly Call[] => [...adopt, { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th / scale, ...(dp !== 0 ? { depth: dp / scale } : {}), ...fl } }];
-  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}；往中心拖 = 插得深，Ctrl = 抬高，Shift = 微调，I 各自 / B 破口 / O 往外插`);
+  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}`);
   const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
   const solve = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
@@ -99,6 +104,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   return {
     label: "插入",
+    keys: [{ keys: "往中心拖", does: "插得宽" }, { keys: "按住 Ctrl", does: "抬高" }, { keys: "按住 Shift", does: "微调" }, { keys: "I", does: "各自" }, { keys: "B", does: "破口也插" }, { keys: "O", does: "往外插" }],
     frame: (c, s) => solve(c, s),
     typed(c, text) {
       const v = parseQuantity(text, { q: "length" });

@@ -4,6 +4,7 @@
 //   · 只看现在在的这一层自己的几何（层级档 0）；帧 = SnapWorld.frame（这一层的原点和三根轴）；
 //   · moving 里的点、连着它们的线段、环上有它们的面都不算；
 //   · 不判遮挡（老的也不判）；距离按屏幕（pf.project），帧没有 project（VR）= 点和线都不出，只剩面（老的也是：投不上就跳过）。
+//   吸到点、边、面时交回吸到的是哪一个（on；UX 表第 6 件，2026-11-30：拾取高亮画它）。
 // 和硬表面那一套（align/）是两个系统（user 定），只共用「吸附对象」（shape.ts）。现算、不留。
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
@@ -15,10 +16,12 @@ import { hitTri } from "./align/occlusion.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
+/** 吸到的一点：p = 世界坐标；kind = 吸到哪一类；on = 吸到的是这一层的哪个点 / 边 / 面（拾取高亮画它；原点、轴没有）。 */
+export interface FreeformSnap { readonly p: Pt3; readonly kind: SnapKind; readonly on?: ElementRef }
 export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
   moving: { has(point: ElementRef): boolean },
   /** 屏幕索引（src/systems/snap/cache.ts 给的）：点、线、三角形只看指针附近的格；不给 = 全扫。结果一样。 */
-  index?: ScreenIndex | null): { p: Pt3; kind: SnapKind } | null {
+  index?: ScreenIndex | null): FreeformSnap | null {
   const own: number[] = [];
   for (let k = 0; k < world.count; k++) if (world.tier(k) === 0) own.push(k);
   const L = liveOf(world, pf.project ? (p) => pf.project!(p, vp) : undefined, index?.prepare(x, y, radiusPx), undefined, own);
@@ -27,7 +30,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     for (let i = 0; i < a.length; i++) a[i] = moving.has({ asset: s.asset, domain: "point", row: s.points.row[i] }) ? 1 : 0;
     return a;
   });
-  let best: { p: Pt3; kind: SnapKind } | null = null, bd = radiusPx;
+  let best: FreeformSnap | null = null, bd = radiusPx;
   // 点
   L.parts.forEach((lp, k) => {
     const N = lp.near?.points;
@@ -36,7 +39,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
-      if (d <= bd) { bd = d; best = { p: lp.pt(i), kind: "endpoint" }; }
+      if (d <= bd) { bd = d; best = { p: lp.pt(i), kind: "endpoint", on: { asset: lp.shape.asset, domain: "point", row: lp.shape.points.row[i] } }; }
     }
   });
   const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
@@ -64,13 +67,13 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
       const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-      if (d <= bd) { bd = d; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge" }; }
+      if (d <= bd) { bd = d; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", on: { asset: lp.shape.asset, domain: "edge", row: S.row[s] } }; }
     }
   });
   if (best) return best;
   // 面：光标射线先碰到的三角形（三个角都不在 moving 里）
   const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
-  let bt = Infinity;
+  let bt = Infinity, bon: ElementRef | null = null;
   L.parts.forEach((lp, k) => {
     const T = lp.shape.tris, C = T.corners, N = lp.near?.tris;
     for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
@@ -78,8 +81,8 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
       if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
       const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);
-      if (s > 1e-9 && s < bt) bt = s;
+      if (s > 1e-9 && s < bt) { bt = s; bon = { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]] }; }
     }
   });
-  return Number.isFinite(bt) ? { p: add3(o, scale3(dv, bt)), kind: "on-face" } : null;
+  return Number.isFinite(bt) ? { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) } : null;
 }

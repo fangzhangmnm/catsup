@@ -9,7 +9,7 @@
 //     亮哪一格 = 底座的 cursor 交来「tool」变了；点一下 = 写工作台的 tool 键，底座跟着工作台的 cursor 换工具。
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
-//   · 提示行：底座的 cursor 交来 hint / locks / typing 变了才重写。
+//   · 提示行：底座的 cursor 交来 hint / locks / typing 变了才重写；下面那一排键帽照 state.keys（UX 表第 6 件）。
 //   · 改工具选项的那一条（src/app/tool-strip.ts，小刀「改工具选项的那一条界面」）：值住工作台的 tool_options 键；底座的 ToolCtx.config.options 也从这一格读（下面 openToolBase 的 options）。
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
@@ -32,7 +32,8 @@ import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { handleAux } from "../view/handle-aux.ts";
-import { preselectAux } from "../view/preselect-aux.ts";
+import { highlightAux } from "../view/highlight-aux.ts";
+import { mountKeyCast } from "./ui/key-cast.ts";
 import { contextPopupPart } from "./context-popup.ts";
 import { SELECT_TOOL } from "../interface/tools/select.ts";
 import type { Tool } from "../interface/tools/tool.ts";
@@ -99,6 +100,7 @@ const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new O
 
 // ---------- 画布 + 渲染 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
+mountKeyCast(document.getElementById("keyCast")!, canvas);   // 显示按键（UX 表第 6 件，默认开）
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
 const source = new AssetSceneSource(doc, root);
@@ -135,7 +137,14 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
     for (const k of BOX_EDGES) positions.push(b[3 * k], b[3 * k + 1], b[3 * k + 2]);
     aux.push({ kind: "lines", role: "selectionBox", id: `selbox-${i}`, key: b.join(","), positions, color: "selected" });
   }
-  if (st.preselect) { const sc = readEditorScene(doc.reader, SCENE); if (sc) aux.push(...preselectAux(snap.world(sc.root, sc.activePath), st.preselect, sc.activePath)); }   // 预选（2026-11-30）
+  if (st.preselect || st.snap?.on) {   // 预选（2026-11-30）+ 拾取高亮（UX 表第 6 件：这一下吸到 / 拾到的，只会是这一层自己的）
+    const sc = readEditorScene(doc.reader, SCENE);
+    if (sc) {
+      const w = snap.world(sc.root, sc.activePath);
+      if (st.preselect) aux.push(...highlightAux(w, st.preselect, sc.activePath, "preselect"));
+      if (st.snap?.on) aux.push(...highlightAux(w, { path: sc.activePath, domain: st.snap.on.domain, row: st.snap.on.row }, sc.activePath, "pick"));
+    }
+  }
   if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
   const out = translateAux(aux, ctx);
   if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
@@ -347,19 +356,25 @@ function areaPart(): UiPart {
   };
 }
 function hintPart(): UiPart {
-  const el = document.getElementById("hint")!, tc = base.cursor();
+  const el = document.getElementById("hint")!, keysEl = document.getElementById("hintKeys")!, tc = base.cursor();
+  /** 提示行下面那一排「按什么做什么」（UX 表第 6 件；底座的 state.keys，壳只画成键帽）。 */
+  const writeKeys = (ks: typeof base.state.keys): void => {
+    keysEl.replaceChildren(...ks.map((k) => { const s = document.createElement("span"), b = document.createElement("kbd"); s.className = "hk"; b.textContent = k.keys; s.append(b, k.does); return s; }));
+  };
   let poked = false;
   hintPoke = () => { poked = true; };
   const write = (): void => {
     if (pageNote !== null) { el.textContent = pageNote; return; }
     const st = base.state, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
     el.textContent = `${st.hint}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
+    writeKeys(st.keys);
   };
   write();
   return {
     sync() {
       const f = tc.take();
       if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) { pageNote = null; write(); }   // 底座又说话了 = 页面那句让位
+      else if (f?.has("keys")) writeKeys(base.state.keys);
       else if (poked) write();
       poked = false;
     },

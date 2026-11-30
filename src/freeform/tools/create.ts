@@ -26,7 +26,7 @@ import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
-import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture } from "../../interface/tools/tool.ts";
+import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
@@ -188,8 +188,11 @@ function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; re
 
 const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
 
+/** 提示表（UX 表第 6 件）：按在点 / 面 / 原点 / 地面上拖 = 拉出大小，点一下 = 用工具条上的尺寸。 */
+const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
 export const CREATE_TOOL: Tool = {
   id: "create",
+  keys: CREATE_KEYS,
   begin(ctx, at) {
     const layer = ctx.layer;
     if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
@@ -275,12 +278,13 @@ export const CREATE_TOOL: Tool = {
     /** 第二步的一帧：环 + 提示（还没转 = 怎么用；转了 = 现在多大、朝哪）+ 调用。 */
     const orientCalls = (c: ToolCtx, sp: number): readonly Call[] => {
       ring(c, sp);
-      c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸、Shift = 15° 一档、能直接打角度），点一下 / 回车落定；Esc 不建");
+      c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸）");
       return [callFor(size, sp, aspect)];
     };
 
     const gesture: ToolGesture = {
       label: "拉出",
+      keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }],
       frame(c, s) {
         typedAng = null;
         if (phase === "orient") {
@@ -289,7 +293,7 @@ export const CREATE_TOOL: Tool = {
           return orientCalls(c, spin);
         }
         if (tapped) { c.hint(say(tapSize, 0, 1)); return (lastCalls = [callFor(tapSize, 0, 1)]); }
-        if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
+        if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向"); return (lastCalls = null); }
         const dims = dragDims(s);
         if (!dims) { c.hint("拉出：拖得太短，没建；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
         c.hint(say(dims.size, 0, dims.aspect));

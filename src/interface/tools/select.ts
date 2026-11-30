@@ -12,13 +12,22 @@
 import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextPopup, ContextWhere, Tool, ToolCtx, ToolGesture, PointerSample, SelectionWindowItem } from "./tool.ts";
+import type { ContextPopup, ContextWhere, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { deviceOf, multiSelectNow, selectsFirst } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
 
+/** 「选」的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 begin / clickOrBox）。 */
+const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
+export const SELECT_KEYS: ToolKeys = {
+  point: ON_ELEMENT, edge: [...ON_ELEMENT, { keys: "Ctrl Alt 点", does: "选一环" }], face: ON_ELEMENT,
+  part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到部件里" }, { keys: "拖", does: "框选" }],
+  none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
+};
+
 export const SELECT_TOOL: Tool = {
   id: "select",
+  keys: SELECT_KEYS,
   /** 预选（2026-11-30）：光标下这一下按下去会作用在谁。点在这一层自己的图元上 = 那个图元；点在这一层下面的部件上 = 那个直接部件（画外框）；锁了选择的 = 没有。 */
   hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
   /** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：先看点在哪（ContextWhere），再照 CONTEXT_BY_WHERE 那一行弹。

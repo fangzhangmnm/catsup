@@ -98,12 +98,13 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     width = pctMode ? (v / 100) * refLen : v;
     if (pctMode) extra = { ...extra, percent: Math.round(v * 100) / 100 };
     c.guides([centerLine(s, center)]);
-    c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}：往外拖 = 倒得宽，Shift = 微调，点一下 / 松手落定（别的设置在工具条上、落定后的小窗里改）`);
+    c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}（别的设置在工具条上、落定后的小窗里改）`);
     done = width;
     return width > 0 && (!pctMode || Number(extra.percent) > 0) ? callsFor(width, extra) : null;
   };
   return {
     label: verb,
+    keys: [{ keys: "往外拖", does: "倒得宽" }, { keys: "按住 Shift", does: "微调" }],
     frame: (c, s) => run(c, s),
     typed(c, text) {
       const v = pctMode ? (Number.isFinite(Number(text)) && text.trim() !== "" ? Math.min(100, Number(text)) : { error: `${text} 不是百分数` }) : parseQuantity(text, { q: "length" });

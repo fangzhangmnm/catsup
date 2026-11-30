@@ -35,7 +35,7 @@ import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
@@ -67,9 +67,17 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
   return I.map((x) => x * f);
 };
 
+const VERB: Readonly<Record<Kind, string>> = { move: "移动", rotate: "旋转", scale: "缩放" };
+/** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 动它、选区换成它；按在选区上 / 空处 = 动选区；没选区按在空处 = 框选；Shift / Ctrl = 交给「选」）。 */
+function keysOf(kind: Kind): ToolKeys {
+  const v = VERB[kind], el = [{ keys: "拖", does: `${v}它（选着的 = ${v}选区）` }, { keys: "Shift 点", does: "加选 / 去掉" }];
+  return { point: el, edge: el, face: el, part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: `有选区 = ${v}选区，没有 = 框选` }] };
+}
+
 function makeTool(kind: Kind): Tool {
   return {
     id: kind,
+    keys: keysOf(kind),
     handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者交给「选」的那一样（别的部件），都照「选」亮
     begin(ctx, at) { return start(ctx, at, false); },
@@ -169,7 +177,7 @@ function makeTool(kind: Kind): Tool {
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
           const t = snapOn && typed === null ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;
-          if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind }); }
+          if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
           guideFor(c, raw, kk.axis, grab);
@@ -239,6 +247,7 @@ function makeTool(kind: Kind): Tool {
       };
       const g: ToolGesture = {
         label: rails && ctx.config.options.slide === true ? "沿边滑" : verb,
+        ...(kind === "rotate" ? { keys: [{ keys: "按住 Shift", does: "微调" }] } : kind === "move" ? { keys: [{ keys: "G", does: "这一下沿边滑" }] } : {}),
         frame(c, s) { last = s; if (slideOn(c)) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
         typed(c, text) {
           const slide = slideOn(c), v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
