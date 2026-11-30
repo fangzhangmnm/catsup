@@ -220,6 +220,8 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .tool.active .tool-label { color: #e7f0fb; }
 /* 「只管这一下」= 蓝色空心框（快捷键借来的工具，controller/tool-borrow.ts；以后快捷键按的锁也用它）；实心 .active = 一直拿着的（user 11-13「临时选中，它是一个蓝色的框」） */
 .once { box-shadow: inset 0 0 0 2px var(--accent); }
+/* 新程序的工具栏（#toolbar 里的 .tb-btn）：常驻的那把实心、键盘起手借来的那把空心（.once）；UX 表第 1 件，2026-11-30 */
+.rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }
 body.keys-seen .tool-key:not(:empty) { display: block; }

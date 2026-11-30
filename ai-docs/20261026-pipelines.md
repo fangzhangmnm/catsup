@@ -488,7 +488,7 @@ flowchart LR
 1. **门口**（`app/input-dom.ts guard`，window 捕获阶段，开机第一个装）：Esc → `gate.escape()` 给最上面肯接的面；否则 `gate.blocks()`：写了 root 的模态面地盘外的一切吞掉，菜单开着地盘外的键盘吞掉。程序发的事件、Tab / 刷新不吞。
 2. **消费者自检**：`main.ts` 键盘入口、`flat-input.ts`、`gestures.ts`、`vr.ts` 扳机各问 `gate.admits(source)`。
 3. **键盘**：键表 `resolveKey` → `runKeyAction`；**指针**：手势路由 → 工具指针 / 相机。
-   - 新页面（`src/app/boot.ts`，2026-11-29 Claude Opus 5.5）：没装门口的闸；键表 `resolveKey` → boot 自己接撤销 / 重做、扩缩选、软选择、全选、键盘起手 → 剩下的交 `src/app/key-actions.ts`（换工具、删除和 X 的小菜单、造面、选连着的 `mesh.selectLinked`、1 / 2 / 3、藏和显示物体、缩放到全部 / 选区、格点吸附、藏窗、Esc 退一层；还没做的说一句）→ 都不要的交底座（锁轴、打数、回车、Esc 取消）。
+   - 新页面（`src/app/boot.ts`，2026-11-29 Claude Opus 5.5）：没装门口的闸；键表 `resolveKey` → boot 自己接撤销 / 重做、扩缩选、软选择、全选、键盘起手（借来的那把只挂在这一个手势上，不写工作台的 `TOOL`、不改底座的常驻工具；落定或取消就回到常驻的那把，UX 表第 1 件，2026-11-30）→ 剩下的交 `src/app/key-actions.ts`（换工具、删除和 X 的小菜单、造面、选连着的 `mesh.selectLinked`、1 / 2 / 3、藏和显示物体、缩放到全部 / 选区、格点吸附、藏窗、Esc 退一层；还没做的说一句）→ 都不要的交底座（锁轴、打数、回车、Esc 取消）。
    - 新页面的指针（2026-11-30 Claude Opus 5.5）：画布上的事件照 `src/app/pointer-route.ts` 分工具指针 / 相机；另在 window 上收鼠标 / 笔的移动，记光标最后的位置（键盘起手在这一点起手）。键盘起手的手势开着、没有按着的工具指针时，光标在画布上面盖着的工具条、面板上的移动也递给工具底座。没在手势里的移动 = 工具的 hover，选、移动、旋转、缩放、推拉、插入 / 倒角、删除都交预选（`src/interface/tools/select.ts preselectHit`），画风画（`src/view/preselect-aux.ts`）。每一步不随模型涨，一次移动拾取一次。
 4. **编辑器的口**：`host.editHold()` → 闸的 `held()`。演示锁拦全部（含程序提交 `commitIn`、换改模型的工具）；正在问只拦人的入口（撤销 / 重做 / 数值小窗 / 键盘起手 / 预演 / 改模型工具的按下），导入、粘贴这些问完才落定的程序提交照走。
 

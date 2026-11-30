@@ -198,7 +198,7 @@ const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo:
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
 const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
-const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.get(MODE, SCENE), tool: base.state.tool as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
+const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.get(MODE, SCENE), tool: (base.state.gesture?.tool ?? base.state.tool) as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -211,7 +211,7 @@ window.addEventListener("keydown", (e) => {
   const r = resolveKey(keyCtx(), ke);
   if (r && r !== "swallow" && (r.action === "undo" || r.action === "redo")) { e.preventDefault(); (r.action === "undo" ? undo : redo)(); return; }
   // 键盘起手（第四十一刀）：键表那一行 modal:<工具>[:<起法>]（G 移动、R 旋转、S 缩放；E / I / Ctrl+B 的行在键表里，工具第四十四刀才有 = 底座没登记就不起）。
-  //   在光标最后的位置起手；工作台的「手上的工具」跟着换（工具栏的同步看到底座已经是它，不会再换一次把手势取消掉）。
+  //   在光标最后的位置起手。借来的那把只挂在这一个手势上，工作台的「手上的工具」（TOOL）不跟着换：做完或取消就回到常驻的那把（UX 表第 1 件，2026-11-30）。
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：Ctrl+R（键表那一行 mesh.loopCutArm，老页面也用）= 切割工具的环切起法；K（tool.key:k:knife）= 换到切割。
   const action = r && r !== "swallow" ? (r.action === "mesh.loopCutArm" ? "modal:knife:loop" : r.action) : null;
   // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的）：扩选 / 缩选 = 一步命令（mesh.selectMore / selectLess，照 Blender）；软选择 O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。
@@ -225,7 +225,6 @@ window.addEventListener("keydown", (e) => {
   if (modal && REGISTERED.has(modal[1]) && startAt && !base.state.gesture) {
     e.preventDefault();
     base.keyboardStart(modal[1], toolInput("move", startAt), modal[2]);
-    if (wb.get(TOOL, SCENE) !== modal[1]) wb.set(TOOL, modal[1] as never, SCENE);
     return;
   }
   // 2026-11-29（Claude Opus 5.5）：键表别的动作（换工具、删除和 X 的小菜单、造面、选连着的、1 / 2 / 3、藏和显示、缩放到全部 / 选区、Esc 退一层……）= src/app/key-actions.ts；
@@ -296,14 +295,16 @@ function toolbarPart(): UiPart {
     }
     light();
   };
-  const light = (): void => { for (const [t, b] of btns) b.classList.toggle("active", t === base.state.tool); };
+  // 实心框 = 常驻的那把；键盘起手借着别的那把时，借来的那把画空心框（.once；UX 表第 1 件）
+  const light = (): void => { const st = base.state, lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null; for (const [t, b] of btns) { b.classList.toggle("active", t === st.tool); b.classList.toggle("once", t === lent); } };
   build();
   return {
     sync() {
       const w = wc.take();
       if (w?.includes(`mode@${SCENE}`)) build();
       if (w?.includes(`tool@${SCENE}`)) { const id = wb.get(TOOL, SCENE); if (REGISTERED.has(id) && id !== base.state.tool) base.setTool(id); }   // 底座不认识的 id 不递（这一刀只有工具栏写它）
-      if (tc.take()?.has("tool")) light();
+      const f = tc.take();
+      if (f?.has("tool") || f?.has("gesture")) light();
     },
     close() { tc.close(); wc.close(); },
   };
