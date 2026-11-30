@@ -1008,10 +1008,11 @@ export class JsonStore implements WorkpieceComponent<Rec> {
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有普通的值，没有要还的东西 */ }
-  changes(since: "step" | "publish"): JsonChanges | null {
-    const books = since === "step" ? this._segs : [this._pub];
+  changes(since: "step" | "publish" | "mark"): JsonChanges | null {
+    // "mark"（上岸表第 112 件）：名字只看最后一段的账；写过的地方照这一步的那一份交（多报，不漏）
+    const books = since === "step" ? this._segs : since === "mark" ? [this._seg()] : [this._pub];
     const { changed: names } = this._named(books);
-    const acc = since === "step" ? this._tStep : this._tPub;
+    const acc = since === "publish" ? this._tPub : this._tStep;
     if (since === "publish") { this._pub = new Book(); this._tPub = new Map(); }
     const changed = names.map((key) => Object.freeze({ key, touched: frozenT(acc.get(key)) }));
     if (!changed.length) return null;

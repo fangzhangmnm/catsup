@@ -1,6 +1,7 @@
 // src/document-model/undo/gestures.ts —— 命令表、手势（大刀第三刀「手势和命令表」，施工单 ai-docs/20261121-big-knife-workorder.md 第三刀第 2–4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第三刀）。只 import core.ts、json.ts。
 // 行为照老的 lib/commands（第七刀）读来的，不 import 它；和它不一样的五处照施工单第三刀开头。
+// 每条命令之后的门（上岸表第 112 件，2026-11-30，Claude Fable 5.2）：Gestures 建的时候可以交一个 afterCommand，每条命令跑完叫一次；它抛 = 这条命令不算。工件拿它查规矩。
 // 走命令的手势的不变量：任何时候，所有组件的样子 = 手势开头时的样子，依次跑过 calls 里的每一条。
 // 怎么做到：手势的第 k 个记号 = 核心这一步的第 k 个记号（个数永远相等）；一条命令抛了 = 回到最近的记号、把那之后还算数的命令重跑一遍
 //   （它们跑过一次没抛，命令照参数重跑一模一样 = 这次也不抛；真抛了 = 越权，见 #misuse）。
@@ -108,6 +109,8 @@ interface Host<W> {
   canRedoBack(id: number): boolean;
   /** 外面叫的那一次命令说了什么（抛了 = 空）。 */
   said(cs: readonly CommandComment[]): void;
+  /** 每条命令之后的门（没装 = undefined）。 */
+  readonly afterCommand: ((step: Step) => void) | undefined;
 }
 
 class GestureImpl<W> implements Gesture {
@@ -196,7 +199,9 @@ class GestureImpl<W> implements Gesture {
     const a = this.#h.admit(call, "run");
     const said: CommandComment[] | null = record ? [] : null;
     let out: unknown;
-    try { out = this.#raw(a, said); }
+    // 每条命令之后的门（上岸表第 112 件）：命令跑完就叫；它抛 = 和命令自己抛了一样（回到最近的记号、那之后还算数的重跑、原样往外抛）。
+    //   #restore 里的重跑不再叫门：那几条跑过一次、过了门，照同样的参数在同样的样子上重跑结果一样。
+    try { out = this.#raw(a, said); this.#h.afterCommand?.(this.#step); }
     catch (e) { if (record) this.#h.said(NO_COMMENTS); if (!this.#closed) this.#restore(); throw e; }
     this.#ran.push({ call: a.call, after: this.#step.marks }); this.#calls = null;
     if (said) this.#h.said(said.length ? Object.freeze(said) : NO_COMMENTS);
@@ -241,11 +246,13 @@ export class Gestures<W> {
   readonly #host: Host<W>;
   #last: readonly CommandComment[] = NO_COMMENTS;
 
-  constructor(wp: Workpiece, table: CommandTable<W>, w: W) {
+  /** afterCommand（上岸表第 112 件，2026-11-30，Claude Fable 5.2）：每条命令跑完叫一次，交这一步；它抛 = 这条命令不算（回到最近的记号），原样抛给叫命令的人。 */
+  constructor(wp: Workpiece, table: CommandTable<W>, w: W, afterCommand?: (step: Step) => void) {
     if (!(table instanceof CommandTable)) throw new Error("Gestures: table is a CommandTable");
+    if (afterCommand !== undefined && typeof afterCommand !== "function") throw new Error("Gestures: afterCommand, when given, is a function");
     this.#wp = wp; this.table = table;
     this.#host = {
-      wp, w,
+      wp, w, afterCommand,
       admit: (call, who) => this.#admit(call, who),
       closed: (g) => { if (this.#open === g) this.#open = null; },
       canRedoBack: (id) => wp.history.peek("redo")?.id === id,

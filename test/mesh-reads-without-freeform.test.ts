@@ -3,8 +3,11 @@
 //   然后：显示入口交得出它的三角形和线、它在位置表里；吸附对象有它的八个点、吸附的世界里有它；从上面朝它看，拾取点中它的顶面。
 //   名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比（交给显示的三角形和线也在名单上）。
 // 这个文件不 import src/freeform。
+// 上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，角和面分两条底层命令加的话，中间那一刻「角不在任何面的圈上」，当条被拒；
+//   所以方块用一条测试命令 testkit.box 一次写进去（真相六列是 asset.add 建定义时建好的）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { displayGeometriesOf, snapTargetsOf } from "../src/derived-data/of-document.ts";
@@ -18,28 +21,36 @@ import { gid, pid } from "./document-walk-kit.ts";
 const ROOT = gid(1), BOX = gid(5), VP = { w: 800, h: 600 };
 /** 一米的方块：点 i = (i & 1, i >> 1 & 1, i >> 2 & 1)；六张面朝外绕。 */
 const FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-function boxCalls(g: string): Call[] {
+function boxRows(): { domain: string; count: number; values: Record<string, number[]> }[] {
   const U = POINT_POSITION_PER_METER, pos: number[] = [];
   for (let i = 0; i < 8; i++) pos.push((i & 1) * U, ((i >> 1) & 1) * U, ((i >> 2) & 1) * U);
   const edges: number[] = [], edgeOf = new Map<string, number>(), key = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
   for (const f of FACES) for (let j = 0; j < 4; j++) { const a = f[j], b = f[(j + 1) % 4], k = key(a, b); if (!edgeOf.has(k)) { edgeOf.set(k, edges.length / 2); edges.push(a, b); } }
   const cPoint: number[] = [], cNext: number[] = [], cEdge: number[] = [], fCorner: number[] = [];
   FACES.forEach((f, fi) => { fCorner.push(4 * fi); for (let j = 0; j < 4; j++) { cPoint.push(f[j]); cNext.push(4 * fi + ((j + 1) % 4)); cEdge.push(edgeOf.get(key(f[j], f[(j + 1) % 4]))!); } });
-  const col = (domain: string, name: string, type: string, width: number, of?: string): Call => ({ name: "asset.addAttribute", args: { guid: g, domain, spec: { name, type, width, ...(of ? { of, optional: true } : {}), ...(type === "floatWithUnit" ? { unit: POINT_POSITION_UNIT } : {}) } } as never });
-  const rows = (domain: string, count: number, values: Record<string, number[]>): Call => ({ name: "asset.addElements", args: { guid: g, domain, count, values } as never });
+  const rows = (domain: string, count: number, values: Record<string, number[]>) => ({ domain, count, values });
   return [
-    col("point", "position", "floatWithUnit", 3), col("edge", "point", "index", 2, "point"),
-    col("corner", "point", "index", 1, "point"), col("corner", "next", "index", 1, "corner"), col("corner", "edge", "index", 1, "edge"), col("face", "corner", "index", 1, "corner"),
     rows("point", 8, { position: pos }), rows("edge", edges.length / 2, { point: edges }),
     rows("corner", 24, { point: cPoint, next: cNext, edge: cEdge }), rows("face", 6, { corner: fCorner }),
   ];
 }
+/** 测试命令：往一个 mesh 的定义里一次写进一个方块（四张表的行在同一条命令里加）。 */
+const BOX_REGISTRATION = Object.freeze({
+  name: "testkit-box",
+  commands(reg: CommandRegistry<AssetWriter>): void {
+    reg.define({
+      name: "testkit.box", tier: "high", doc: "Test only: writes a one-metre box into a mesh definition, all four tables in one command.",
+      params: { guid: { shape: { kind: "guid" }, doc: "the mesh definition" } },
+      run(w, p, a) { for (const r of boxRows()) w.table(a.guid as Guid, r.domain)!.addRows(p, r.count, r.values); return null; },
+    });
+  },
+});
 function scene(): Document {
   let n = 0;
-  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "mesh-reads-without-freeform.test" });
+  const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true }, { conventions: {}, writtenBy: "mesh-reads-without-freeform.test" });
   d.runGesture([
     { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
-    ...boxCalls(BOX),
+    { name: "testkit.box", args: { guid: BOX } },
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: [{ guid: pid(1), asset: { ref: BOX } }] } } },
   ] as never, { label: "scene" });
   return d;

@@ -94,7 +94,7 @@ export class Painting implements WorkpieceBlob {
       swap: (rec) => this._swap(rec),
       bytes: (rec) => { let n = 32; if (this._steps) for (const s of rec.steps) n += this._steps.bytes(s); return n; },
       dispose: (rec) => { if (this._steps) for (const s of rec.steps) this._steps.drop(s); },
-      changes: (since) => this._changes(since),
+      changes: (since) => this._changes(since === "mark" ? "step" : since),   // 最近一个记号到现在：照这一步开头到现在答（多报，不漏；上岸表第 112 件）
     };
   }
 

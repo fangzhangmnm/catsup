@@ -34,6 +34,13 @@ export interface ColumnInit {
     readonly data: ArrayLike<number>;
     readonly has?: ArrayLike<number>;
 }
+/** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数；has = optional 的列那一格原来有没有值（不是 optional 的列 = null）。 */
+export interface CellsBefore {
+    readonly rows: Int32Array;
+    readonly values: ReadonlyNumbers;
+    readonly has: Uint8Array | null;
+    readonly width: number;
+}
 export interface TableChanges {
     readonly rows: Int32Array;
     readonly added: Int32Array;
@@ -251,6 +258,9 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
     _noteSeg(col: Col, row: number): void;
     private _bases;
+    /** 行的死活、表和列的增减记进哪几本：一步开着、不在退回记号的路上 = 连最后一段的账一起记（上岸表第 112 件）。 */
+    private _structBases;
+    private _rewinding;
     private _setTable;
     private _reorderTables;
     /** @internal 一下写进日志。 */
@@ -264,6 +274,7 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     markRefusal(): string | null;
     mark(): void;
     rewindTo(k: number): void;
+    private _rewindSegs;
     private _undoOne;
     seal(): {
         readonly rec: Rec;
@@ -271,7 +282,11 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     swap(rec: Rec): Rec;
     bytes(rec: Rec): number;
     dispose(_rec: Rec): void;
-    changes(since: "step" | "publish"): ArraysChanges | null;
+    /** 一张表的一列里，这一段里被动过、而且这一段开头时活着的格：行号和那时候的值（一行 width 个数；optional 的列带 has）。
+     *  since："mark" = 最近一个记号到现在，"step" = 这一步开头到现在。照行号排；抄出来的，之后不变。可以多报（写回了原值的也在）。
+     *  这张表、这一列在这一段开头时不在（这一段里加的、换的），或者没有格被动过 = null。只在一步开着时问。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）。 */
+    cellsBefore(since: "step" | "mark", table: string, column: string): CellsBefore | null;
+    changes(since: "step" | "publish" | "mark"): ArraysChanges | null;
 }
 export interface ArrayTable {
     readonly name: string;

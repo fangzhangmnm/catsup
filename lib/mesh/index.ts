@@ -5,10 +5,10 @@
 // 一份自由建模的几何里，行和行之间的关系全部是行号列：corner.point → point、corner.next → corner、corner.edge → edge、face.corner → corner（这张面的第一个角）、
 // edge.point → point（宽 2）。角属于哪张面不是一列：从 face.corner 起顺着 next 走圈（BMesh 的 BMLoop.f）。
 // 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：这里不再查。真相六列在不在、样子对不对、点的单位、圈、角的边、边，
-//   都由元婴里的几何类型（src/document-model/geometry-type）在落定前和打开文件时查过；这里信它，只把圈读出来。
+//   都由元婴里的几何类型（src/document-model/geometry-type）在每条命令之后和打开文件时查过；这里信它，只把圈读出来。
 //   真相六列的单子（原来的 MESH_COLUMNS）也不在这里：要这几列的名字问几何类型的登记（MESH_GEOMETRY_TYPE.truthColumns）。
-//   只留一样：照 next 走一圈的步数不超过角的行数，超了抛（规矩现在只在落定前查，手势当中的样子没查过；这一条只防死循环，不是检查。
-//   规矩改成每条指令之后查时拿掉——上岸表第 112 件）。
+//   上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，发布出去的每一帧都查过；原来留着的「走一圈的步数不超过角的行数」那一条防死循环拿掉了。
+//   一条命令跑到一半的样子没查过：命令自己不许拿没写完的几何来问这里。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { unitEntry } from "../../src/utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
@@ -45,17 +45,16 @@ export function pointPositionPerMeter(t: MeshTables): number {
 /** 同上，直接从 asset 那一层问。 */
 export function pointPositionPerMeterOf(r: AssetReader, g: Guid): number { return pointPositionPerMeter(meshTablesOf(r, g)); }
 
-/** 每张面的角，照圈的先后。几何必须是几何类型 mesh 落定过的样子（见文件头）。没有第一个角的面 = 没有角的面（空的一段）。 */
+/** 每张面的角，照圈的先后。几何必须是几何类型 mesh 的规矩查过的样子（见文件头）。没有第一个角的面 = 没有角的面（空的一段）。 */
 export function readMesh(t: MeshTables): FaceRings {
-  const nC = t.rows("corner"), nF = t.rows("face");
+  const nF = t.rows("face");
   const cn = t.column("corner", "next"), fc = t.column("face", "corner"), fch = t.has("face", "corner");
   const start = new Int32Array(nF + 1), ring: number[] = [];
   for (let f = 0; f < nF; f++) {
     start[f] = ring.length;
     if (!t.alive("face", f) || (fch && fch[f] === 0)) continue;
     const c0 = fc[f];
-    for (let cur = c0, steps = 0; ; ) {
-      if (++steps > nC) throw new Error(`face ${f}: following next from corner ${c0} does not come back`);
+    for (let cur = c0; ; ) {
       ring.push(cur); cur = cn[cur];
       if (cur === c0) break;
     }

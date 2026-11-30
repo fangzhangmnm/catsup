@@ -22,6 +22,7 @@
 //   零个目标的放、删（ids 空、没给 by）什么都不写 = 一律不算改过（第四处）。edited 2026-11-23 by Claude Opus 5.5（第八刀之后的小修）
 // 自带的规矩 "index"（大刀第二十四刀第 2 节，edited 2026-11-25 by Claude Opus 5.5）：不用装、关不掉，排在递进来的规矩前面；
 //   行号列（type "index"，of = T）：这样东西有 T 这种图元的表，每个活着的行、每个有值的格指着 T 里活着的一行；一样东西点名第一处。
+//   （上岸表第 112 件，2026-11-30：规矩挂在每条指令之后——每条命令之后照这条命令的差查；不是命令跑出来的一步在落定前照这一步的差查。下面「落定前」说的查法两处一样。）
 //   落定前照这一步的差查（只看表动过的东西；这一列没写过、没加行、T 的死活和整张没动过 = 不扫数组），problems() 从头查。
 //   只在照差查时多查一件（第二十四刀「补」）：T 的表这一步整张换了（既拿掉又加上），而指着它的行号列不是这一步新的、还有活着的有值的格。
 // 2026-11-29 edited by Claude Fable 5.2（user 11-29：「拿掉，以后统一走新的机制」）：读的面上的 modifiedInStep 和工件上的窄的读法 narrowReader 拿掉了——
@@ -29,7 +30,7 @@
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
-import type { ArraysChanges, ArraysWriteSite, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { ArraysChanges, ArraysWriteSite, CellsBefore, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
@@ -141,10 +142,16 @@ export interface AssetChanges {
 }
 
 export interface RuleProblem { readonly rule: string; readonly guid: Guid | null; readonly detail: string }
+/** 规矩读「这一格原来的值」的口（上岸表第 112 件，2026-11-30；user 批）：guid 这样东西的 domain 表的 column 列里，
+ *  changes 那一段里被动过、而且那一段开头时活着的格——行号（照行号排）和那时候的值。这张表、这一列是那一段里才有的，或者没有格被动过 = null。 */
+export type RuleBefore = (guid: Guid, domain: string, column: string) => CellsBefore | null;
+export type { CellsBefore };
 export interface Rule {
   readonly name: string;
-  /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
-  check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
+  /** reader = 现在的样子（一步开着时含这一步写的）。
+   *  changes = 要查的那一段里变了什么（why 是 "step"）：每条命令之后 = 这条命令（最近一个记号到现在）；不是命令跑出来的一步落定前 = 这一步开头到现在。
+   *  规矩可以假定那一段开头时全部规矩都成立。null = 从头查全部。before = 读那一段开头时的值（changes 是 null 时没有）。 */
+  check(reader: AssetReader, changes: AssetChanges | null, before?: RuleBefore): readonly RuleProblem[];
 }
 export class RuleRefusedError extends Error {
   readonly problems: readonly RuleProblem[];
@@ -206,7 +213,7 @@ function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): strin
   }
   return null;
 }
-/** 自带的规矩（第二十四刀第 2 节）。changes = null 从头查全部；不是 = 只查这一步表动过的东西。 */
+/** 自带的规矩（第二十四刀第 2 节）。changes = null 从头查全部；不是 = 只查那一段里表动过的东西。 */
 const INDEX_RULE: Rule = Object.freeze({
   name: INDEX_RULE_NAME,
   check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
@@ -602,11 +609,14 @@ export class AssetWorkpiece {
     this.#rules = Object.freeze([INDEX_RULE, ...rules]);
     // 落定之前的门：不管有没有规矩都装。依次查 这一步有算改过的、门又不让（抛 RefusedError("seal")）→ 规矩；抛了这一步照旧开着。
     //   清单在这里翻译一次（「改没改过」在翻译里分好），规矩拿的就是它；记在手上给补写戳的口接着用（它认交来的是不是同一份清单）
+    // 规矩挂在每条指令之后（上岸表第 112 件，user 2026-11-30 定；落定前「如果严格查过一样的东西就不查。不然查」）：
+    //   命令跑出来的一步（手势开着）= 每条命令之后都查过，落定这一刻的样子就是最后一条命令之后的样子（补写戳、填洞都在这道门之后），不再查；
+    //   不是命令跑出来的一步（直接开的一步）= 没人查过，照这一步开头到现在查。
     wp.commitGate = (ch) => {
       const t = translate(inner, ch);
       const g = this.#gate, why = g && anyStamped(t) ? g("seal") : null;
       if (why !== null) throw new RefusedError("seal", why);
-      const ps = this.#check(t); if (ps.length) throw new RuleRefusedError(ps);   // 至少有自带的 index 那一条（第二十四刀），所以总是查
+      if (this.gestures.open === null) { const ps = this.#check(t, "step"); if (ps.length) throw new RuleRefusedError(ps); }
       this.#sorted = { ch, t };
     };
     // 门：写之前先问门，让 = 走；不让 = 这一下不算改过才放行。撤销、重做之前同样先问；不让 = 那一条改过（或者没记）才拦
@@ -644,7 +654,13 @@ export class AssetWorkpiece {
     };
     this.reader = Object.freeze(new Reader(inner));
     this.writer = Object.freeze(new Writer(inner));
-    this.gestures = new Gestures(wp, opts.commands, this.writer);
+    // 每条命令之后的门：照「最近一个记号到现在」查规矩，不过 = 拒这一条（手势回到最近的记号）。至少有自带的 index 那一条，所以总是查。
+    this.gestures = new Gestures(wp, opts.commands, this.writer, (step) => {
+      const ch = step.changedSinceMark();
+      if (!ch.reports.size) return;
+      const ps = this.#check(translate(inner, ch), "mark");
+      if (ps.length) throw new RuleRefusedError(ps);
+    });
     this.history = wp.history;
     const idle = (what: string) => { if (wp.open) throw new Error(`load ${what}: a step is open`); };
     this.load = Object.freeze({
@@ -767,11 +783,14 @@ export class AssetWorkpiece {
     });
   }
   /** 从头查全部规矩（打开文件之后用）。 */
-  problems(): readonly RuleProblem[] { return this.#check(null); }
-  #check(ch: AssetChanges | null): readonly RuleProblem[] {
+  problems(): readonly RuleProblem[] { return this.#check(null, null); }
+  /** since = ch 是哪一段的（"mark" = 最近一个记号到现在，"step" = 这一步开头到现在）；ch 是 null（从头查）时没有。 */
+  #check(ch: AssetChanges | null, since: "step" | "mark" | null): readonly RuleProblem[] {
     const out: RuleProblem[] = [];
+    const tables = this.#in.tables;
+    const before: RuleBefore | undefined = ch === null || since === null ? undefined : (guid, domain, column) => tables.cellsBefore(since, `${guid}/${domain}`, column);
     for (const r of this.#rules) {
-      const ps = r.check(this.reader, ch);
+      const ps = r.check(this.reader, ch, before);
       if (!Array.isArray(ps)) throw new Error(`rule ${r.name}: check() returns a list of problems`);
       for (const p of ps) {
         if (!p || typeof p.detail !== "string" || (p.guid !== null && typeof p.guid !== "string")) throw new Error(`rule ${r.name}: a problem is { rule, guid: string | null, detail: string }`);

@@ -48,8 +48,9 @@ function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
 }
 
 /** 把底层命令经登记册登记。名字都以 "asset." 开头，级都是 "low"。 */
-export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
-  reg.define({ name: "asset.add", tier: "low", doc: "Adds a new asset with the given type and properties.",
+/** opts.afterAdd（上岸表第 112 件，2026-11-30）：asset.add 把东西放进去之后、同一条命令里叫一次（标准的登记单接的是几何类型的「建真相列」；这一层不认识几何类型）。 */
+export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: { readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void }): void {
+  reg.define({ name: "asset.add", tier: "low", doc: "Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.",
     params: {
       guid: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
       type: { shape: { kind: "string" }, doc: "The asset type (one of the registered types)." },
@@ -57,6 +58,7 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>): void {
     },
     run(w, p, a) {
       w.add(p, a.guid as Guid, a.type as string, has(a, "properties") ? a.properties as { readonly [k: string]: Json } : undefined);
+      hooks?.afterAdd?.(w, p, a.guid as Guid);
     } });
 
   reg.define({ name: "asset.setPropertyValues", tier: "low", doc: "Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.",

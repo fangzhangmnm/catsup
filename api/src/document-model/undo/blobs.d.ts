@@ -20,7 +20,7 @@ export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "na
     /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
     bind(host: BlobHost): void;
     /** 同 WorkpieceComponent.changes；areas = 变了的是哪几块（这个 blob 自己的词）：不许空，可以多报，不许漏。 */
-    changes(since: "step" | "publish"): ({
+    changes(since: "step" | "publish" | "mark"): ({
         readonly areas: readonly string[];
     } & object) | null;
 }
@@ -101,6 +101,8 @@ export declare class Blobs implements WorkpieceComponent<Rec> {
     private _recRefs;
     /** 这一步里每个名字开头是谁。 */
     private _stepBase;
+    /** 最近一个记号那一刻每个名字下是谁（只列那之后换过人的；上岸表第 112 件）。 */
+    private _markBase;
     markRefusal(): string | null;
     mark(): void;
     rewindTo(k: number): void;
@@ -110,7 +112,7 @@ export declare class Blobs implements WorkpieceComponent<Rec> {
     swap(rec: Rec): Rec;
     bytes(rec: Rec): number;
     dispose(rec: Rec): void;
-    changes(since: "step" | "publish"): BlobsChanges | null;
+    changes(since: "step" | "publish" | "mark"): BlobsChanges | null;
 }
 /** 原样字节：里面永远不变。 */
 export declare class RawBytes implements WorkpieceBlob {

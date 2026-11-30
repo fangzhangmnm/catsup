@@ -119,20 +119,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   /** 角从它的边上摘下来。 */
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
-  /** 往缺的表里写之前当场建它（统筹 11-27：缺的表 = 那一种零行，不是读不懂）。新建的点表，点的位置那一列的单位写 POINT_POSITION_UNIT（写在这一列的声明里）。 */
-  const ensureTables = (who: string): void => {
-    const missing = GEOMETRY.filter((d) => !tab(d));
-    if (!missing.length) return;
-    const { w, pass } = W(who);
-    const ix = (name: string, of: string, width = 1) => ({ spec: { name, type: "index" as const, of, width, optional: true as const }, data: new Int32Array(0), has: new Uint8Array(0) });
-    for (const d of missing) {
-      if (d === "point") w.addTable(pass, g, "point", 0, [{ spec: { name: "position", type: "floatWithUnit", unit: POINT_POSITION_UNIT, width: 3 }, data: new Float64Array(0) }]);
-      else if (d === "corner") w.addTable(pass, g, "corner", 0, [ix("point", "point"), ix("next", "corner"), ix("edge", "edge")]);
-      else if (d === "face") w.addTable(pass, g, "face", 0, [ix("corner", "corner")]);
-      else w.addTable(pass, g, "edge", 0, [ix("point", "point", 2)]);
-    }
-    tabs.clear();
-  };
+  // 「缺的表当场建」（ensureTables）拿掉了（上岸表第 112 件，2026-11-30）：规矩挂在每条指令之后，mesh 的定义从建出来那一条命令起真相六列就在（asset.add 照几何类型的登记建）。
   const col = (d: BaseDomain, name: string, x: number, who: string): number => { if (!live(d, x)) throw new Error(`atoms.${who}: ${x} is not a live ${d}`); return must(d).column(name)[x]; };
   const cornerPoint = (c: number) => col("corner", "point", c, "cornerPoint");
   const cornerNext = (c: number) => col("corner", "next", c, "cornerNext");
@@ -205,7 +192,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (!Number.isInteger(n)) throw new Error(`atoms.addPoints: ${meters.length} numbers is not x y z groups`);
       const pos = micro("addPoints", meters, n);
       if (!n) return [];
-      ensureTables("addPoints");
       return addRows("point", n, { position: pos }, cells, "addPoints");
     },
     movePoints(rows, meters) {
@@ -226,7 +212,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (!pairs.length) return [];
       const pts: number[] = [];
       for (const [a, b] of pairs) pts.push(a, b);
-      ensureTables("addEdges");
       return addRows("edge", pairs.length, { point: pts }, cells, "addEdges");
     },
     setEdgeEnd(e, end, to) {
@@ -249,7 +234,6 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
         ring.forEach((p, j) => checkEdge("buildFaces", edgeRows[i][j], p, ring[(j + 1) % ring.length]));
       });
       if (!rings.length) return { faces: [], corners: [] };
-      ensureTables("addFaces");   // 缺的表当场建（统筹 11-27）
       const faces = addRows("face", rings.length, {}, faceCells, "buildFaces");
       const cp: number[] = [];
       rings.forEach((ring) => { for (const p of ring) cp.push(p); });

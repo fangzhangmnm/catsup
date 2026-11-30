@@ -3,7 +3,7 @@ export type { WorkpieceComponent, Entry, Changes } from "./core.ts";
 export { JsonStore, copyJson, sameJson, jsonIdentityBuilds, copyArgs, sameArgs, isNumbers } from "./json.ts";
 export type { Arg, Numbers, Json, JsonChange, JsonChanges, JsonCursor, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteSite } from "./json.ts";
 export { Arrays } from "./arrays.ts";
-export type { ArrayTable, ArraysCursor, ColumnSpec, ColumnType, ColumnInit, ReadonlyNumbers, TableChanges, TableTouched, ArraysChanges, TouchView, ArraysWriteSite } from "./arrays.ts";
+export type { ArrayTable, ArraysCursor, CellsBefore, ColumnSpec, ColumnType, ColumnInit, ReadonlyNumbers, TableChanges, TableTouched, ArraysChanges, TouchView, ArraysWriteSite } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
 export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges, BlobsCursor, BlobsWriteSite } from "./blobs.ts";
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";

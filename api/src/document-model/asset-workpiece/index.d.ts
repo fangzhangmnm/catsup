@@ -1,6 +1,6 @@
 import { Gestures } from "../undo/index.ts";
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
-import type { ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
+import type { CellsBefore, ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 /** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export declare const RESERVED_KEYS: ReadonlySet<string>;
 /** 账上一样东西的那一份（大刀第二十三刀第 2 节）。没要的那一栏是空的（json 空、tables 空、notes / blob false）。 */
@@ -118,10 +118,16 @@ export interface RuleProblem {
     readonly guid: Guid | null;
     readonly detail: string;
 }
+/** 规矩读「这一格原来的值」的口（上岸表第 112 件，2026-11-30；user 批）：guid 这样东西的 domain 表的 column 列里，
+ *  changes 那一段里被动过、而且那一段开头时活着的格——行号（照行号排）和那时候的值。这张表、这一列是那一段里才有的，或者没有格被动过 = null。 */
+export type RuleBefore = (guid: Guid, domain: string, column: string) => CellsBefore | null;
+export type { CellsBefore };
 export interface Rule {
     readonly name: string;
-    /** reader = 现在的样子（一步开着时含这一步写的）。changes = 这一步开头到现在变了什么（why 是 "step"）；null = 从头查全部。 */
-    check(reader: AssetReader, changes: AssetChanges | null): readonly RuleProblem[];
+    /** reader = 现在的样子（一步开着时含这一步写的）。
+     *  changes = 要查的那一段里变了什么（why 是 "step"）：每条命令之后 = 这条命令（最近一个记号到现在）；不是命令跑出来的一步落定前 = 这一步开头到现在。
+     *  规矩可以假定那一段开头时全部规矩都成立。null = 从头查全部。before = 读那一段开头时的值（changes 是 null 时没有）。 */
+    check(reader: AssetReader, changes: AssetChanges | null, before?: RuleBefore): readonly RuleProblem[];
 }
 export declare class RuleRefusedError extends Error {
     readonly problems: readonly RuleProblem[];

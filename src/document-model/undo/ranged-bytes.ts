@@ -165,9 +165,10 @@ export class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
   }
   bytes(rec: Rec): number { let n = 64; for (const b of rec.blocks.values()) n += 16 + (b && b !== ZERO ? BLOCK : 0); return n; }
   dispose(_rec: Rec): void { /* 块由垃圾回收收 */ }
-  changes(since: "step" | "publish"): RangedBytesChanges | null {
+  changes(since: "step" | "publish" | "mark"): RangedBytesChanges | null {
     let base: Map<number, Blk>, len0: number;
     if (since === "step") { if (!this._open) return null; base = this._stepBase(); len0 = this._segs[0].len; }
+    else if (since === "mark") { if (!this._open) return null; const s = this._segs[this._segs.length - 1]; base = s.blocks; len0 = s.len; }   // 最后一段的账（上岸表第 112 件）
     else {
       base = this._pubBlocks; len0 = this._pubLen ?? this._len;
       if (since === "publish") { this._pubBlocks = new Map(); this._pubLen = null; this._mine.clear(); }

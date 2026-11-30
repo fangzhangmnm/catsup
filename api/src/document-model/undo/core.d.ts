@@ -19,8 +19,10 @@ export interface WorkpieceComponent<R = unknown> {
     /** 这条记录不要了。 */
     dispose(rec: R): void;
     /** 变了什么。"step" = 这一步开头到现在（只在一步开着时问，不清账）；"publish" = 上一次发布到现在（问完清账）；
+     *  "mark" = 最近一个记号到现在（没立过记号 = 这一步开头到现在；只在一步开着时问，不清账；可以多报，不许漏。
+     *  上岸表第 112 件，2026-11-30：规矩在每条指令之后查的就是这一份）。
      *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心不看。 */
-    changes(since: "step" | "publish"): object | null;
+    changes(since: "step" | "publish" | "mark"): object | null;
 }
 /** 装在口上的函数（writeHook、turnHook）用它说「不让」：什么都没动。核心自己不抛它。 */
 export declare class RefusedError extends Error {
@@ -134,7 +136,7 @@ export declare class Workpiece {
     /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
     _publish(why: Changes["why"]): Changes;
     /** @internal */
-    _collect(why: Changes["why"], since: "step" | "publish"): Changes;
+    _collect(why: Changes["why"], since: "step" | "publish" | "mark"): Changes;
 }
 export declare class Step {
     readonly pass: WritePass;
@@ -160,6 +162,8 @@ export declare class Step {
     rewindTo(k: number): void;
     /** 这一步开头到现在变了什么。不发布、不清账。 */
     changed(): Changes;
+    /** 最近一个记号到现在变了什么（没立过记号 = 这一步开头到现在）。不发布、不清账。why 是 "step"。上岸表第 112 件（2026-11-30，Claude Fable 5.2）。 */
+    changedSinceMark(): Changes;
     /** 上一次发布到现在变了什么（不发布、不清账，可以反复问；大刀第十四刀第 1.2 节）。 */
     /** 发布一份「上一次发布到现在」（预演的一帧做完时叫）。 */
     flush(): Changes;

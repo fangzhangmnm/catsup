@@ -1,5 +1,5 @@
-import type { AssetChange, AssetReader, Guid, Rule } from "../asset-workpiece/index.ts";
-import type { ColumnType } from "../undo/index.ts";
+import type { AssetChange, AssetReader, AssetWriter, CellsBefore, Guid, Rule } from "../asset-workpiece/index.ts";
+import type { ColumnType, WritePass } from "../undo/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 /** 定义的 property：这个定义是哪一种几何类型。 */
 export declare const GEOMETRY_TYPE_KEY = "geometry_type";
@@ -12,6 +12,8 @@ export interface TruthColumn {
     readonly column: string;
     readonly type: ColumnType;
     readonly width: number;
+    /** 新建定义时这一列写的单位（带 quantity 的列要给；quantity 要求的是一类量，这一句是新建时写的那一个）。上岸表第 112 件。 */
+    readonly newUnit?: string;
     readonly of?: string;
     readonly quantity?: Quantity;
 }
@@ -20,8 +22,9 @@ export interface GeometryTypeEntry {
     readonly name: string;
     readonly truthColumns: readonly TruthColumn[];
     /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
+     *  before = 读这样东西的一张表的一列里被动过的格原来的值（上岸表第 112 件；change 是 null 时没有）。
      *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
-    check?(reader: AssetReader, guid: Guid, change: AssetChange | null): string | null;
+    check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
 export type { MeshDomain } from "./mesh.ts";
 export { MESH_GEOMETRY_TYPE } from "./mesh.ts";
@@ -42,6 +45,10 @@ export declare class GeometryTypes {
     names(): string[];
     /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
     of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
+    /** 给一个定义建它那种几何类型的真相列（一行都没有）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+     *  行号列建成可以空着的；带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
+     *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
+    addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void;
 }
 /** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
 export declare function standardGeometryTypes(): GeometryTypes;

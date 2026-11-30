@@ -12,7 +12,7 @@
 
 ### asset.add
 
-Adds a new asset with the given type and properties.
+Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.
 
 - 组：asset
 - 参数：

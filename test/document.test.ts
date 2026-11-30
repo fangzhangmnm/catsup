@@ -87,7 +87,7 @@ function rng(seed: number): () => number { let s = seed >>> 0; return () => ((s 
 
 describe("第二十一刀测试第 2 条：手势的不变量", () => {
   it("随机做八个口：每一下之后，样子 = 另开一份、从同一个开头照 gestureCommands 依次跑出来的样子", () => {
-    let steps = 0, throws = 0, refused = 0, commits = 0;
+    let steps = 0, throws = 0, refused = 0, commits = 0, ruled = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const rnd = rng(seed), d = started(), committed: Call[][] = [];
       const replay = (): string => {
@@ -110,8 +110,8 @@ describe("第二十一刀测试第 2 条：手势的不变量", () => {
         }
         switch (op) {
           case 0: e = threw(() => d.beginGesture(`g${i}`)); assert((e !== null) === open, "已经开着 = 抛"); break;
-          case 1: { const c = pick(rnd); e = threw(() => d.appendCommand(c.name, c.args)); if (e) { throws++; eq(J(d.gestureCommands), J(cmds), "抛了：没加上"); eq(look(d), before, "抛了：样子没变"); } else eq(d.gestureCommands!.length, n + 1, "加上了"); break; }
-          case 2: { const c = pick(rnd); e = threw(() => d.modifyPreviousCommand(c.name, c.args)); if (e) { throws++; if (d.gestureOpen) { eq(J(d.gestureCommands), J(cmds), "抛了：原来那一条还在"); eq(look(d), before, "抛了：样子没变"); } } else eq(d.gestureCommands!.length, n, "换了：条数不变"); break; }
+          case 1: { const c = pick(rnd); e = threw(() => d.appendCommand(c.name, c.args)); if (e) { throws++; if (e.name === "RuleRefusedError") ruled++; eq(J(d.gestureCommands), J(cmds), "抛了：没加上"); eq(look(d), before, "抛了：样子没变"); } else eq(d.gestureCommands!.length, n + 1, "加上了"); break; }
+          case 2: { const c = pick(rnd); e = threw(() => d.modifyPreviousCommand(c.name, c.args)); if (e) { throws++; if (e.name === "RuleRefusedError") ruled++; if (d.gestureOpen) { eq(J(d.gestureCommands), J(cmds), "抛了：原来那一条还在"); eq(look(d), before, "抛了：样子没变"); } } else eq(d.gestureCommands!.length, n, "换了：条数不变"); break; }
           case 3: eq(d.insertMark(), n, "记号 = 条数"); eq(look(d), before, "不写东西"); break;
           case 4: { const m = Math.floor(rnd() * (n + 3)) - 1; e = threw(() => d.rollbackToMark(m)); if (m < 0 || m > n) { assert(e !== null, `错的记号 ${m} 抛`); eq(look(d), before, "错的记号：什么都没动"); } else eq(d.gestureCommands!.length, m, "退到 m 条"); break; }
           case 5: d.publishFrame(); eq(look(d), before, "发布一帧不改样子"); break;
@@ -127,7 +127,8 @@ describe("第二十一刀测试第 2 条：手势的不变量", () => {
         eq(look(d), replay(), `第 ${seed} 组第 ${i} 下（口 ${op}）之后：样子 = 照 gestureCommands 重跑`);
       }
     }
-    assert(throws > 20 && refused > 3 && commits > 3, `抛 ${throws}、被拒 ${refused}、落定 ${commits} 都走到了（${steps} 下）`);
+    // 上岸表第 112 件（2026-11-30）：规矩挂在每条指令之后，摆出圈的那一条当条被规矩拒（算在抛里，另数 ruled）；命令跑出来的一步落定时不再被规矩拒
+    assert(throws > 20 && ruled > 3 && commits > 3, `抛 ${throws}、其中被规矩拒 ${ruled}、落定 ${commits} 都走到了（${steps} 下；落定被拒 ${refused}）`);
   });
 });
 

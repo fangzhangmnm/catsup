@@ -1,5 +1,6 @@
 // test/catsup-file-save.test.ts —— 文件库的改没改过、钉、回话（大刀第五刀第 8 节第 2–9、12、13 条）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/document-model/catsup-file/index.ts）。
+import { standardGeometryTypes } from "../src/document-model/geometry-type/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { applySnapshot, create, inspect, memoryFiles, memorySink, memorySource, writeZip, zipFiles, type CatsupFile } from "../src/document-model/catsup-file/index.ts";
 import { RuleRefusedError } from "../src/document-model/asset-workpiece/index.ts";
@@ -168,10 +169,10 @@ describe("第五刀第 8 条：压实改号", () => {
       "ed.o": T("I32", [3], [2, 0, 0]), "ed.o.has": T("BOOL", [3], [1, 0, 1]),
     }, {}, { "ed.o": "pt", "ed.v": "pt" }),   // 行号列的声明在文件头保留的键 attributes 里（契约 15）
   });
-  it("删一行有人指着的点 = 落定那一下被工件自带的规矩 index 拒（钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
+  it("删一行有人指着的点 = 那一条命令被工件自带的规矩 index 拒（上岸表第 112 件：规矩挂在每条指令之后；钉的时候抛那一条在排版那一段测：规矩关不掉，从公开的面到不了）", async () => {
     const f = await openClean(files());
-    const x = openStep(f); del(x, gid(1), "pt", [4]);
-    let e: unknown = null; try { x.commit(); } catch (y) { e = y; }
+    const x = openStep(f);
+    let e: unknown = null; try { del(x, gid(1), "pt", [4]); } catch (y) { e = y; }
     assert(e instanceof RuleRefusedError && /refused by rules: index \(.*\): ed\.v row 0: 4 is not a live row of pt/.test(String(e)), String(e));
     x.cancel();
   });
@@ -351,7 +352,8 @@ function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts
 
 describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开前后一样）", () => {
   it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定；存了再开逐样一样", async () => {
-    const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg); registerFreeformCommands(reg);
+    const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg, { afterAdd: (w, p, g) => standardGeometryTypes().addTruthColumns(w, p, g) });   // 上岸表第 112 件：mesh 的定义从建出来那一条命令起真相六列就在（和标准的登记单接法一样）
+     registerFreeformCommands(reg);
     const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
     const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
     const step = (name: string, args: Record<string, unknown>) => {

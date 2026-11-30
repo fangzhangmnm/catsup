@@ -1,7 +1,7 @@
 // src/document-model/geometry-type/mesh.ts —— 几何类型 mesh（多边形网格）：真相六列，和「表和表之间怎么连」的三条规矩（上岸表第 99 件）。
 // created 2026-11-29 by Claude Fable 5.2。设计稿 ai-docs/20261129-geometry-type-layer-proposal.md 第三节。
 // 真相六列：point.position（长度）、corner.point → point、corner.next → corner、corner.edge → edge、face.corner → corner（这张面的第一个角）、edge.point → point（宽 2）。
-// 规矩（user 11-29 定的；一条命令当中暂时不成立没关系，查的是一步落定前和打开文件时）：
+// 规矩（user 11-29 定的；一条命令当中暂时不成立没关系，查的是每条命令之后和打开文件时——挂在每条指令之后是 user 2026-11-30 定的，上岸表第 112 件）：
 //   圈：每张面从第一个角顺着 next 走回起点；每个活着的角正好在一张面的圈上。（没有第一个角的面 = 没有角的面，许。）
 //   角的边：每个活着的角指着一条活着的边，边的两头正是这个角的点和下一个角的点。
 //   边：每条活着的边有两头，两头是两个不同的活着的点；一对点最多一行边。
@@ -11,17 +11,19 @@
 //   只查碰过的行：从这一步写过、加过的边、角、面的行出发；「谁指着这一行」问元婴的行号反查（AssetReader.referrers）。四张表里有整张加上、拿掉的 = 整份查。
 //     圈的那一条怎么只看碰过的行就够：next 在活着的角上是「每个角正好一个下一个」；只要这一步写过、加过的角的下一个没有第二个角也指着，
 //     活着的角就各自落在一个圈上（有限个角上的单射）。圈变了的一定含这一步写过或者加过的角；面这一头，加的面、删的面（删掉的行号到落定填洞之前留着，数也留着）从它的第一个角查那一圈。
+//     （上岸表第 112 件之后）已有的一张面的「第一个角」被改写到别的圈上、原来那一圈还活着：规矩的口给旧值（before），从原来的第一个角再查那一圈；没给 before 才整份查。下面一句是之前的做法：
 //     查不到的只有一种：已有的一张面的「第一个角」被改写到别的圈上，原来那一圈还活着——规矩的口不给旧值，找不到原来那一圈。所以这一步只要可能改写了已有的面的第一个角，就整份查。
 // 不抛（数不对、行号指着不在的行都当毛病说）；不写。只 import 类型。
-import type { AssetChange, AssetReader, Guid } from "../asset-workpiece/index.ts";
+import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
 import type { ArrayTable, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
 import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
+import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
 
 export type MeshDomain = "point" | "corner" | "face" | "edge";
 const DOMAINS: readonly MeshDomain[] = Object.freeze(["point", "corner", "face", "edge"] as const);
 
 const TRUTH: readonly TruthColumn[] = Object.freeze([
-  Object.freeze({ domain: "point", column: "position", type: "floatWithUnit", width: 3, quantity: "length" } as const),
+  Object.freeze({ domain: "point", column: "position", type: "floatWithUnit", width: 3, quantity: "length", newUnit: POINT_POSITION_UNIT } as const),
   Object.freeze({ domain: "corner", column: "point", type: "index", width: 1, of: "point" } as const),
   Object.freeze({ domain: "corner", column: "next", type: "index", width: 1, of: "corner" } as const),
   Object.freeze({ domain: "corner", column: "edge", type: "index", width: 1, of: "edge" } as const),
@@ -111,12 +113,15 @@ function touchedRows(t: ArrayTable, n: number, tc: TableChanges | undefined, col
 }
 
 /** 只查碰过的行。 */
-function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange): string | null {
+function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((domain: string, column: string) => CellsBefore | null) | undefined): string | null {
   const tcC = a.tables.get("corner"), tcF = a.tables.get("face"), tcE = a.tables.get("edge");
-  // 已有的面的「第一个角」可能被改写了：原来那一圈找不到（没有旧值），整份查
+  // 已有的面的「第一个角」可能被改写了：原来那一圈从旧值找（下面 oldFirst）；没给读旧值的口 = 整份查
+  let oldFirst: CellsBefore | null = null;
   if (tcF && tcF.columns.includes("corner")) {
     const added = new Set<number>(tcF.added);
-    for (const f of tcF.rows) if (!added.has(f)) return checkAll(m);
+    let rewritten = false;
+    for (const f of tcF.rows) if (!added.has(f)) { rewritten = true; break; }
+    if (rewritten) { if (!before) return checkAll(m); oldFirst = before("face", "corner"); }
   }
   const edges = touchedRows(m.E, m.nE, tcE, ["point"]);
   const corners = touchedRows(m.C, m.nC, tcC, ["point", "next", "edge"]);
@@ -165,6 +170,12 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange): string | n
     const c0 = m.fc[f];
     if (live(m.C, m.nC, c0)) ringStart.add(c0);
   }
+  // 已有的面原来的第一个角还活着 = 原来那一圈也要查（它可能成了没有面的圈）
+  if (oldFirst) for (let i = 0; i < oldFirst.rows.length; i++) {
+    if (oldFirst.has && oldFirst.has[i] === 0) continue;
+    const c0 = oldFirst.values[i];
+    if (live(m.C, m.nC, c0)) ringStart.add(c0);
+  }
   // 圈：从起点照 next 走回起点，圈上正好一张面的第一个角
   const done = new Set<number>();
   for (const s of [...ringStart].sort((x, y) => x - y)) {
@@ -189,9 +200,9 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange): string | n
 export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
   truthColumns: TRUTH,
-  check(r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+  check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
     const m = open(r, g);
     if (a === null || DOMAINS.some((d) => a.tablesAdded.includes(d) || a.tablesRemoved.includes(d))) return checkAll(m);
-    return checkTouched(r, g, m, a);
+    return checkTouched(r, g, m, a, before);
   },
 });

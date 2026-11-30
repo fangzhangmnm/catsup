@@ -61,7 +61,7 @@ export declare class RangedBytes implements WorkpieceBlob, BlobInside<Rec> {
     swap(rec: Rec): Rec;
     bytes(rec: Rec): number;
     dispose(_rec: Rec): void;
-    changes(since: "step" | "publish"): RangedBytesChanges | null;
+    changes(since: "step" | "publish" | "mark"): RangedBytesChanges | null;
     private _alive;
     private _writable;
     private _begin;

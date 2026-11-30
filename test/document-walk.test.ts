@@ -71,15 +71,18 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
 });
 
 describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新口", () => {
-  it("手势里摆出圈 = checkRules() 报 no-place-loop（规矩是落定前才查）；取消之后是空的；photos 照名单的先后、每张两份", () => {
+  it("手势里摆出圈 = 那一条命令被 no-place-loop 拒、手势照旧开着、checkRules() 是空的（上岸表第 112 件：规矩挂在每条指令之后）；取消之后是空的；photos 照名单的先后、每张两份", () => {
     const d = maker([]);
     const A = gid(1), B = gid(2);
     d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: {} } }, { name: "asset.add", args: { guid: B, type: "definitions", properties: {} } }, { name: "part.add", args: { owner: A, part: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
     eq(J(d.checkRules()), "[]", "落定的样子合规矩");
     d.beginGesture("loop");
-    d.appendCommand("part.add", { owner: B, part: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } });
-    const ps = d.checkRules();
-    assert(ps.length > 0 && ps.every((p) => p.rule === "no-place-loop"), `手势里的圈：${J(ps)}`);
+    let why = "";
+    try { d.appendCommand("part.add", { owner: B, part: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
+    assert(/no-place-loop/.test(why), `摆出圈的那一条被拒：${why}`);
+    eq(d.gestureOpen, true, "手势照旧开着");
+    eq(J(d.gestureCommands), "[]", "那一条没加上");
+    eq(J(d.checkRules()), "[]", "手势里的样子合规矩");
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();

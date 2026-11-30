@@ -38,7 +38,7 @@ export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "na
   /** 第一次放进 Blobs 时叫一次。host 跟着这个 blob 走。 */
   bind(host: BlobHost): void;
   /** 同 WorkpieceComponent.changes；areas = 变了的是哪几块（这个 blob 自己的词）：不许空，可以多报，不许漏。 */
-  changes(since: "step" | "publish"): ({ readonly areas: readonly string[] } & object) | null;
+  changes(since: "step" | "publish" | "mark"): ({ readonly areas: readonly string[] } & object) | null;
 }
 /** 写之前交给核心的 where：哪一个（key）、它里面的哪一块（area；整个换 = null）。 */
 export interface BlobsWriteSite { readonly key: string; readonly area: string | null }
@@ -206,6 +206,12 @@ export class Blobs implements WorkpieceComponent<Rec> {
     for (const { key, prev } of this._log) if (!m.has(key)) m.set(key, prev);
     return m;
   }
+  /** 最近一个记号那一刻每个名字下是谁（只列那之后换过人的；上岸表第 112 件）。 */
+  private _markBase(): Map<string, Val> {
+    const m = new Map<string, Val>(), log = this._log;
+    for (let i = this._marks.length ? this._marks[this._marks.length - 1] : 0; i < log.length; i++) if (!m.has(log[i].key)) m.set(log[i].key, log[i].prev);
+    return m;
+  }
 
   markRefusal(): string | null {
     for (const b of this._touched) { const why = b.inside!.markRefusal(); if (why !== null) return `${this._keyOf.get(b) ?? "(taken out)"}: ${why}`; }
@@ -279,10 +285,10 @@ export class Blobs implements WorkpieceComponent<Rec> {
     for (const [b, r] of rec.inner) b.inside!.dispose(r);
     this._recRefs(rec, -1);
   }
-  changes(since: "step" | "publish"): BlobsChanges | null {
-    const base = since === "step" ? this._stepBase() : this._pub;
+  changes(since: "step" | "publish" | "mark"): BlobsChanges | null {
+    const base = since === "step" ? this._stepBase() : since === "mark" ? this._markBase() : this._pub;
     // 发布：上一次发布以来登记过的 + 这一步里碰过的（一步开着时每一次都问到）
-    const inners = since === "step" ? this._touched : new Set<B>([...this._pubTouched, ...this._touched]);
+    const inners = since !== "publish" ? this._touched : new Set<B>([...this._pubTouched, ...this._touched]);
     const changed: BlobChange[] = [];
     const swapped = new Set<string>();
     for (const [key, before] of base) {

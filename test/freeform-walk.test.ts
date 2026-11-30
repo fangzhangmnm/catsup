@@ -163,9 +163,10 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
 } });
 
 describe("第三十刀：mesh.* 进公共随机走", () => {
-  it("8 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
-    eq(r.steps, 1200, "8 × 150");
+  // 2026-11-30（上岸表第 112 件）：建 mesh 定义从七条命令变成一条，随机序列跟着变了，原来的 8 组里 mesh.movePoints 只对拍到 2 次（门槛 3 次；没有命令被规矩拒）——加一组
+  it("9 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
+    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
+    eq(r.steps, 1350, "9 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
     for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 3, `对拍的命令都真比过：${J(crossSeen)}`);

@@ -6,13 +6,14 @@
 // 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
 // unknown-type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
 //   它的 attribute（表、列、表的说明）不能写；不检查，不改；名字、property、被部件摆出来照常。整样东西是这一步新放进来的（新加、抄来的）可以带着表进来。
-// 维护的不变量（规矩 geometry-type；落定前只查这一步碰过的，不成立 = 拒这一步；打开文件时整份查，不成立 = 读不懂，不自愈）：
-//   1. 定义的 property geometry_type 不能直接改写（规矩的口不给旧值，所以判法是「这一步写过这一格、而这样东西不是这一步整样新放进来的」= 拒；写回同一个名字容器不记成写过，不拒）。
+// 维护的不变量（规矩 geometry-type；每条命令之后只查这条命令碰过的，不成立 = 拒这一条；打开文件时整份查，不成立 = 读不懂，不自愈。
+//   上岸表第 112 件，user 2026-11-30 定：规矩挂在每条指令之后。不是命令跑出来的一步在落定前照这一步碰过的查）：
+//   1. 定义的 property geometry_type 不能直接改写（判法是「这一段写过这一格、而这样东西不是这一段整样新放进来的」= 拒；写回同一个名字容器不记成写过，不拒）。
 //   2. 登记过的类型：真相列都在、每列的种类对（所以删不掉）。
 //   3. 这种类型自己的规矩（GeometryTypeEntry.check）。
 // 只 import src/document-model/asset-workpiece、src/document-model/undo 的类型，src/document-model/attribute-unit，度量衡小库的类型。不 import 文档的口：交出去的登记单照它的形状写。
-import type { AssetChange, AssetChanges, AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
-import type { ColumnType } from "../undo/index.ts";
+import type { AssetChange, AssetChanges, AssetReader, AssetWriter, CellsBefore, Guid, Rule, RuleBefore, RuleProblem } from "../asset-workpiece/index.ts";
+import type { ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
 import { quantityOf } from "../attribute-unit/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { MESH_GEOMETRY_TYPE } from "./mesh.ts";
@@ -27,6 +28,8 @@ export const GEOMETRY_TYPE_RULE_NAME = "geometry-type";
 export interface TruthColumn {
   readonly domain: string; readonly column: string;
   readonly type: ColumnType; readonly width: number;
+  /** 新建定义时这一列写的单位（带 quantity 的列要给；quantity 要求的是一类量，这一句是新建时写的那一个）。上岸表第 112 件。 */
+  readonly newUnit?: string;
   readonly of?: string; readonly quantity?: Quantity;
 }
 /** 一种几何类型的登记：名字、真相列、规矩。 */
@@ -34,8 +37,9 @@ export interface GeometryTypeEntry {
   readonly name: string;
   readonly truthColumns: readonly TruthColumn[];
   /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
+   *  before = 读这样东西的一张表的一列里被动过的格原来的值（上岸表第 112 件；change 是 null 时没有）。
    *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
-  check?(reader: AssetReader, guid: Guid, change: AssetChange | null): string | null;
+  check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
 export type { MeshDomain } from "./mesh.ts";
 export { MESH_GEOMETRY_TYPE } from "./mesh.ts";
@@ -65,6 +69,7 @@ export class GeometryTypes {
       seen.add(full);
       if ((c.type === "index") !== (c.of !== undefined)) throw new Error(`GeometryTypes.register: ${entry.name} ${full}: of goes with type index, and only with it`);
       if (c.quantity !== undefined && c.type !== "floatWithUnit" && c.type !== "intWithUnit") throw new Error(`GeometryTypes.register: ${entry.name} ${full}: quantity goes with floatWithUnit / intWithUnit only`);
+      if ((c.quantity !== undefined) !== (typeof c.newUnit === "string" && c.newUnit.length > 0)) throw new Error(`GeometryTypes.register: ${entry.name} ${full}: newUnit goes with quantity, and only with it`);
     }
     this.#byName.set(entry.name, entry);
     return this;
@@ -78,6 +83,19 @@ export class GeometryTypes {
     if (reader.find(guid, ["_type"]) !== DEFINITION_ASSET_TYPE) return undefined;
     const name = geometryTypeName(reader, guid);
     return (name !== null && this.#byName.get(name)) || "unknown";
+  }
+  /** 给一个定义建它那种几何类型的真相列（一行都没有）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+   *  行号列建成可以空着的；带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
+   *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
+  addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void {
+    const type = this.of(w, guid);
+    if (type === undefined || type === "unknown") return;
+    for (const c of type.truthColumns) {
+      const spec = { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of, optional: true } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec;
+      const t = w.table(guid, c.domain);
+      if (!t) w.addTable(pass, guid, c.domain, 0, [{ spec, data: [] }]);
+      else if (!t.columns().some((x) => x.name === c.column)) t.addColumn(pass, spec);
+    }
   }
 }
 /** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
@@ -110,7 +128,7 @@ function typeWritten(a: AssetChange): boolean {
 }
 const attributesTouched = (a: AssetChange): boolean => a.tables.size > 0 || a.tablesAdded.length > 0 || a.tablesRemoved.length > 0 || a.notes;
 
-function checkOne(types: GeometryTypes, r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+function checkOne(types: GeometryTypes, r: AssetReader, g: Guid, a: AssetChange | null, before?: RuleBefore): string | null {
   const type = types.of(r, g);
   if (type === undefined) return null;                     // 不是定义：不归这一层
   const fresh = a === null || wholeNew(a);
@@ -125,7 +143,7 @@ function checkOne(types: GeometryTypes, r: AssetReader, g: Guid, a: AssetChange 
   if (cols) return `${type.name}: ${cols}`;
   if (!type.check) return null;
   let d: string | null;
-  try { d = type.check(r, g, fresh ? null : a); } catch (e) { d = `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`; }
+  try { d = fresh ? type.check(r, g, null) : type.check(r, g, a, before && ((domain, column) => before(g, domain, column))); } catch (e) { d = `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`; }
   return d ? `${type.name}: ${d}` : null;
 }
 
@@ -134,7 +152,7 @@ export function geometryTypeRule(types: GeometryTypes): Rule {
   if (!(types instanceof GeometryTypes)) throw new Error("geometryTypeRule: give it the GeometryTypes");
   return Object.freeze({
     name: GEOMETRY_TYPE_RULE_NAME,
-    check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
+    check(r: AssetReader, ch: AssetChanges | null, before?: RuleBefore): readonly RuleProblem[] {
       const out: RuleProblem[] = [];
       if (ch === null) {
         for (const g of [...r.guids()].sort()) { const d = checkOne(types, r, g, null); if (d) out.push({ rule: GEOMETRY_TYPE_RULE_NAME, guid: g, detail: d }); }
@@ -142,7 +160,7 @@ export function geometryTypeRule(types: GeometryTypes): Rule {
       }
       for (const [g, a] of ch.assets) {
         if (!r.has(g)) continue;
-        const d = checkOne(types, r, g, a);
+        const d = checkOne(types, r, g, a, before);
         if (d) out.push({ rule: GEOMETRY_TYPE_RULE_NAME, guid: g, detail: d });
       }
       return out;

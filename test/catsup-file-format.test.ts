@@ -125,12 +125,19 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       s.cancel();
       return e;
     };
-    let e = during("删一个点（边还指着它）", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
-    // 2026-11-28：步与步之间表里没有死行，写的那一头不再重新编号；一步开着、有死行 = 整样不写（点名哪样东西、哪一种图元）
-    assert(e instanceof CannotWriteError && /domain pt has 1 dead rows/.test(String(e)) && String(e).includes(gid(1)), String(e));
-    e = during("越界", [["asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
-    e = during("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope", optional: true } }]]);
-    assert(e instanceof CannotWriteError && /column ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
+    // 上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，头两样（删掉还被指着的点、行号越界）那一条命令当条就被 index 拒，
+    //   「手势开着、规矩还没查」的样子从命令到不了了；写的那一层对这两样的拦法从公开的面测不到，这里改成测命令被拒。
+    const refused = (label: string, calls: Call[]): unknown => {
+      const s = k.aw.gestures.begin({ label });
+      let x: unknown = null; try { for (const [name, args] of calls) s.run({ name, args: args as never }); } catch (y) { x = y; }
+      s.cancel();
+      return x;
+    };
+    let e = refused("删一个点（边还指着它）", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
+    assert(/refused by rules: index/.test(String(e)) && /1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
+    e = refused("越界", [["asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
+    e = refused("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope", optional: true } }]]);   // 同上：这一条当条被 index 拒
+    assert(/refused by rules: index/.test(String(e)) && /ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
     // 说明的键叫 attributes：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { attributes: '{"ed.v":{"type":"index","of":"pt"}}' });
     e = null; try { writeGeometry(k2.aw.reader, gid(1)); } catch (x) { e = x; }
@@ -199,7 +206,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(meta(writeGeometry(k.aw.reader, gid(1))).attributes, '{"a.x":{"type":"index","of":"b"},"b.y":{"type":"index","of":"a"},"b.z":{"type":"floatWithUnit","unit":"1"}}', "照键排；种类、of、unit 原样");
     eq(meta(writeGeometry(k.aw.reader, gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：先删行再删列
-    cmds(k, "拿掉全部的列", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "b", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "z" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }]]);
+    cmds(k, "拿掉全部的列", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }], ["asset.deleteElements", { guid: gid(1), domain: "b", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）
     eq(hasGeometry(k.aw.reader, gid(1)), false, "一列都没有、也没有说明 = 不写几何");
   });
 });

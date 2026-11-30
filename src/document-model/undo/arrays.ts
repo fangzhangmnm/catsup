@@ -70,6 +70,8 @@ export interface ColumnSpec {
 export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
 export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
 export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLike<number>; readonly has?: ArrayLike<number> }
+/** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数；has = optional 的列那一格原来有没有值（不是 optional 的列 = null）。 */
+export interface CellsBefore { readonly rows: Int32Array; readonly values: ReadonlyNumbers; readonly has: Uint8Array | null; readonly width: number }
 export interface TableChanges {
   readonly rows: Int32Array; readonly added: Int32Array; readonly removed: Int32Array;
   readonly columns: readonly string[]; readonly columnsAdded: readonly string[]; readonly columnsRemoved: readonly string[];
@@ -173,6 +175,8 @@ function checkBits(vals: ArrayLike<number>, n: number, where: string): void {
 }
 
 // 三本账：这一步开头的（K_STEP）、上一次发布以来的（K_PUB）、回到记号用的（K_SEG，两个记号之间一段一本）。
+// 上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）：最后一段的账也用来答「最近一个记号到现在变了什么」（changes("mark")）和「这一格原来的值」（cellsBefore）。
+//   为了答得出，这一段的账除了格子的旧值，也记行的死活、表和列的增减（和另外两本账记的一样）；回到记号照旧只用格子的旧值和日志，退的路上不往段的账里记。
 // 每本账记每格第一次被动之前的值，按列放进整条的数组（行号 Int32Array + 这一列自己类型的旧值 + optional 的「有没有」），
 // 不够了成倍长大；「这一格在这本账里记过没有」看这一列按行的号（每本账一个号，换一本新账 = 号加一，不清数组）。
 // 活不活的账同样按表一条。账里不为每一格分配对象，不用「行号 → 值」的字典、集合。
@@ -675,13 +679,13 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   // —— 底下的几样改动：先记两份底账，再改 ——
-  /** @internal */ _noteTable(name: string): void { for (const b of this._bases()) if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
-  /** @internal */ _noteTableOrder(): void { for (const b of this._bases()) if (!b.tableOrder) b.tableOrder = this.names().slice(); }
+  /** @internal */ _noteTable(name: string): void { for (const b of this._structBases()) if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
+  /** @internal */ _noteTableOrder(): void { for (const b of this._structBases()) if (!b.tableOrder) b.tableOrder = this.names().slice(); }
   /** @internal */ _noteAlive(tab: Tab, row: number): void {
-    for (const b of this._bases()) b.noteAlive(tab, row);
+    for (const b of this._structBases()) b.noteAlive(tab, row);
   }
   /** @internal */ _noteCol(tab: Tab, name: string): void {
-    for (const b of this._bases()) {
+    for (const b of this._structBases()) {
       let m = b.cols.get(tab); if (!m) b.cols.set(tab, (m = new Map())); if (!m.has(name)) m.set(name, tab._cols.get(name));
       if (!b.colOrder.has(tab)) b.colOrder.set(tab, [...tab._cols.keys()]);
     }
@@ -692,6 +696,9 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
   _noteSeg(col: Col, row: number): void { this._segs[this._segs.length - 1].noteCell(col, row); }
   private _bases(): Base[] { return this._wp.open ? [this._step, this._pub] : [this._pub]; }
+  /** 行的死活、表和列的增减记进哪几本：一步开着、不在退回记号的路上 = 连最后一段的账一起记（上岸表第 112 件）。 */
+  private _structBases(): Base[] { return this._wp.open ? (this._rewinding ? [this._step, this._pub] : [this._step, this._pub, this._segs[this._segs.length - 1]]) : [this._pub]; }
+  private _rewinding = false;
 
   private _setTable(name: string, tab: Tab | undefined, order: string[] | null): void {
     this._noteTable(name); this._noteTableOrder(); this._noteCur(name, "whole");
@@ -737,6 +744,12 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._dropViews();
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`arrays ${this.name}: no mark ${k}`);
+    this._rewinding = true;
+    try { this._rewindSegs(k); } finally { this._rewinding = false; }
+    this._segs.push(this._book(K_SEG));
+    this._marks.length = k;
+  }
+  private _rewindSegs(k: number): void {
     // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
     while (this._segs.length > k) {
       const i = this._segs.length - 1, seg = this._segs.pop()!;
@@ -756,8 +769,6 @@ export class Arrays implements WorkpieceComponent<Rec> {
       const start = i === 0 ? 0 : this._marks[i - 1];
       while (this._log.length > start) this._undoOne(this._log.pop()!);
     }
-    this._segs.push(this._book(K_SEG));
-    this._marks.length = k;
   }
   private _undoOne(e: LogEntry): void {
     switch (e.t) {
@@ -871,7 +882,28 @@ export class Arrays implements WorkpieceComponent<Rec> {
     return n;
   }
   dispose(_rec: Rec): void { /* 记录里只有数组和对象的引用，交给垃圾回收 */ }
-  changes(since: "step" | "publish"): ArraysChanges | null {
+  /** 一张表的一列里，这一段里被动过、而且这一段开头时活着的格：行号和那时候的值（一行 width 个数；optional 的列带 has）。
+   *  since："mark" = 最近一个记号到现在，"step" = 这一步开头到现在。照行号排；抄出来的，之后不变。可以多报（写回了原值的也在）。
+   *  这张表、这一列在这一段开头时不在（这一段里加的、换的），或者没有格被动过 = null。只在一步开着时问。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）。 */
+  cellsBefore(since: "step" | "mark", table: string, column: string): CellsBefore | null {
+    if (!this._wp.open) throw new Error(`arrays ${this.name}: cellsBefore outside a step`);
+    const base = since === "step" ? this._step : this._segs[this._segs.length - 1];
+    const tab = this._tables.get(table);
+    if (!tab || (base.tables.has(table) && base.tables.get(table) !== tab)) return null;
+    const col = tab._cols.get(column), cb = base.cols.get(tab);
+    if (!col || (cb?.has(column) && cb.get(column) !== col)) return null;
+    const bk = base.cells.get(col);
+    if (!bk || !bk.n) return null;
+    const ab = base.alive.get(tab), w = col.w, idx: number[] = [];
+    for (let i = 0; i < bk.n; i++) { const r = bk.rows[i]; if ((ab ? ab.before(r) : (tab._alive[r] ?? 0)) === 1) idx.push(i); }
+    if (!idx.length) return null;
+    idx.sort((x, y) => bk.rows[x] - bk.rows[y]);
+    const rows = new Int32Array(idx.length), values = TYPES[STORE[col.spec.type]].make(idx.length * w), has = bk.has ? new Uint8Array(idx.length) : null;
+    for (let x = 0; x < idx.length; x++) { const i = idx[x]; rows[x] = bk.rows[i]; for (let j = 0; j < w; j++) values[x * w + j] = bk.vals[i * w + j]; if (has) has[x] = bk.has![i]; }
+    return Object.freeze({ rows, values, has, width: w });
+  }
+  changes(since: "step" | "publish" | "mark"): ArraysChanges | null {
+    if (since === "mark") return diff(this, this._segs[this._segs.length - 1]);
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
     let ch = diff(this, base);

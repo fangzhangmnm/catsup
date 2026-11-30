@@ -1,4 +1,4 @@
-import { type Changes, type Entry, type History, type Workpiece, type WritePass } from "./core.ts";
+import { type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
 import { type Arg } from "./json.ts";
 export interface Call {
     readonly name: string;
@@ -60,7 +60,8 @@ export declare class Gestures<W> {
     #private;
     /** 命令表（只读；体检认名字用）。 */
     readonly table: CommandTable<W>;
-    constructor(wp: Workpiece, table: CommandTable<W>, w: W);
+    /** afterCommand（上岸表第 112 件，2026-11-30，Claude Fable 5.2）：每条命令跑完叫一次，交这一步；它抛 = 这条命令不算（回到最近的记号），原样抛给叫命令的人。 */
+    constructor(wp: Workpiece, table: CommandTable<W>, w: W, afterCommand?: (step: Step) => void);
     /** 最近一次外面叫的命令（Gesture.run）说了什么：冻住的，没说 = 空。下一次叫就换掉；那一条抛了 = 空；退回、重跑不碰它；不进历史。 */
     get lastComments(): readonly CommandComment[];
     /** @internal 调的人那一头抛了（立记号被拒、改上一条没成又跑回原来那条）：当它没说。 */
