@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/interface/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 60 条命令：上架了 21 条，没上架 19 条，不上架 20 条。
+一共 61 条命令：上架了 21 条，没上架 20 条，不上架 20 条。
 
 ## 上架了（21 条）
 
@@ -33,7 +33,7 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 移动 / 旋转 / 缩放 |
 
-## 没上架：还没有不靠键盘的入口（19 条）
+## 没上架：还没有不靠键盘的入口（20 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -46,6 +46,7 @@
 | `mesh.dissolveLimited` | Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
+| `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and its edges. |
 | `mesh.selectShortestPath` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.setEdgeMarks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam. |
 | `part.add` | Adds one part to the owner's parts list, before the given part or at the end. |

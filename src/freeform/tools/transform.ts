@@ -94,7 +94,7 @@ function makeTool(kind: Kind): Tool {
 
 /** 变换（见文件头）：按在把手上 = 把手的 op；别的 = 交给「选」。 */
 const TRANSFORM_KEYS: ToolKeys = (() => {
-  const el = [{ keys: "点", does: "选它" }, { keys: "双击", does: "选它和周围" }, { keys: "三击", does: "选连着的一整块" }, { keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }];
+  const el = [{ keys: "点", does: "选它" }, { keys: "双击", does: "选它和挨着的" }, { keys: "三击", does: "选连着的一整块" }, { keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }];
   return { point: el, edge: el, face: el, part: [{ keys: "点", does: "选这个部件" }], none: [{ keys: "拖", does: "框选" }, { keys: "拖手柄", does: "挪 / 转 / 缩" }] };
 })();
 export const TRANSFORM_TOOL: Tool = {

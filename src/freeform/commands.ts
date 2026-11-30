@@ -39,6 +39,7 @@ import { dissolveEdges, dissolveFaces, dissolveVerts } from "./ops/dissolve.ts";
 import { edgeFaceCount, walkEdgeBoundary, walkEdgeLoop, walkEdgeLoopNonManifold, walkEdgeRing, walkFaceLoop } from "./ops/select-walk.ts";
 import { selectMoreLess } from "./ops/select-more.ts";
 import { selectLinked } from "./ops/select-linked.ts";
+import { selectAround } from "./ops/select-around.ts";
 import { pathEdges, pathFaces, pathPoints, pathRegion } from "./ops/select-path.ts";
 import { selectSimilar, kindOfSimilar, SIMILAR_TYPES, type SimilarCompare, type SimilarType } from "./ops/select-similar.ts";
 import { allOf, checkerDeselect, checkerTest, selectMirror, selectNonManifold, selectRandom, selectSharpEdges } from "./ops/select-misc.ts";
@@ -290,6 +291,27 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const diff = r.rows.filter((x) => now.has(x) === off);
     if (diff.length) glue.columns.write(r.domain, MESH_COLUMNS.select, diff, diff.map(() => (off ? null : 1)));
     else mesh.comment({ code: "selectionUnchanged" });
+    return NONE;
+  });
+
+  // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
+  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and its edges. Points of a face or edge are not added. Only adds to the selection.", {
+    guid: GUID,
+    point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
+    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
+    face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
+  }, (w, p, a, C) => {
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
+    if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
+    const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d);
+    const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row });
+    let changed = 0;
+    for (const k of ["point", "edge", "face"] as const) {
+      const now = new Set(selectedElements(w, a.guid as Guid, k)), add = r[k].filter((x) => !now.has(x));
+      if (add.length) { glue.columns.write(k, MESH_COLUMNS.select, add, add.map(() => 1)); changed += add.length; }
+    }
+    if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
 
