@@ -85,7 +85,13 @@ export interface ToolCtx {
   /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
   pickArea(area: ScreenArea, at: PointerSample): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
   guides(g: readonly Guide[]): void;
+  /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/preselect-aux.ts）。 */
+  preselect(hit: PickHit | null): void;
+  /** 选择小窗（user 11-30：点中已选着的图元，选区不变、在光标旁弹小窗）：工具交一组项，壳画成小窗。只在手势的 lift 里叫。 */
+  selectionWindow(w: { readonly x: number; readonly y: number; readonly items: readonly SelectionWindowItem[] }): void;
 }
+/** 选择小窗的一项：calls 在人点它的那一刻才算（选区可能已经被前一项改过）；keep = 点完小窗留着（扩一圈、缩一圈可以连按）。 */
+export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly hint?: string; readonly keep?: boolean; calls(): readonly Call[] }
 
 export interface Tool {
   readonly id: string;

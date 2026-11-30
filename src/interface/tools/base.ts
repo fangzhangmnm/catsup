@@ -32,7 +32,7 @@ import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/edi
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import { pickAt, pickArea } from "../../systems/pick/index.ts";
+import { pickAt, pickArea, type PickHit } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
@@ -42,7 +42,7 @@ import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../../controller/stance.ts";
 import { pickKindsOf } from "../../controller/tool-config.ts";
 import { optionRow, type OptionValue } from "../../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
+import { axisNameOf, type SelectionWindowItem, type Afterthought, type Guide, type PointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；不在手势里 = 什么都不做（菜单归壳）。 */
@@ -62,6 +62,10 @@ export interface ToolState {
   readonly handles: HandleFrame | null;
   /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
   readonly area: readonly { readonly x: number; readonly y: number }[] | null;
+  /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
+  readonly preselect: PickHit | null;
+  /** 选择小窗（工具在 lift 里交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
+  readonly selectionWindow: null | { readonly n: number; readonly x: number; readonly y: number; readonly items: readonly SelectionWindowItem[] };
 }
 export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
@@ -84,7 +88,7 @@ export interface ToolBase {
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides", "after", "handles", "area"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "guides", "after", "handles", "area", "preselect", "selectionWindow"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
@@ -125,7 +129,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null, area: null };
+  let st: ToolState = { tool: deps.tools[0].id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, guides: [], after: null, handles: null, area: null, preselect: null, selectionWindow: null };
+  let windowN = 0;
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
   const stopFollow = followEditLayer(doc, scene);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
@@ -153,7 +158,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (c.kind === "planeDir") { const a = named(c.normal); return { axis: named(c.dir), plane: a ? PLANE_OF[a] : null }; }
     return { axis: null, plane: null };
   };
-  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null } = { m: null, gs: [], hint: null };
+  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null; pre?: PickHit | null } = { m: null, gs: [], hint: null };
   const ctxOf = (grip?: Grip | null): ToolCtx => {
     const sc = readEditorScene(doc.reader, scene), layer = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
     const rows = (d: "point" | "edge" | "face") => (layer === null || !doc.reader.table(layer, d) ? [] : selectedElements(doc.reader, layer, d));
@@ -171,6 +176,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       snaps: (at) => snapsNow(deviceOf(at.device), deps.snapLock(), at.mods.shift),
       config: { options: optionsOf(st.tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
+      preselect: (hit) => { marks.pre = hit; },
+      selectionWindow: (w) => { set({ selectionWindow: { n: ++windowN, x: w.x, y: w.y, items: w.items } }); },
       pickArea: (area, at) => {
         const w = world(), kinds = pickKindsOf(optionsOf(st.tool)), ap = sc?.activePath ?? [];
         const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
@@ -213,7 +220,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那一步（文档的 HistoryStepId，第五十刀）
   let after: { a: Afterthought; step: number } | null = null;
   const closeAfter = (): void => { after = null; if (st.after) set({ after: null }); };
-  const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, area: marks.area ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
+  const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
     const gs = g.gesture, comments = g.comments;
@@ -251,6 +258,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
     closeAfter();   // 人做了别的事（另一个手势）= 小窗收起
+    if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
     doc.beginGesture(gesture.label);
     g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed };
     hDirty = true;
@@ -335,7 +343,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       endGesture("cancel");
       if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; }   // 换工具 = 小窗收起、手柄跟着换
-      set({ tool: id, hint: "" });
+      set({ tool: id, hint: "", preselect: null, selectionWindow: null });
     },
     keyboardStart(id, at, variant) {
       if (!open) throw new Error("ToolBase: closed");
@@ -374,7 +382,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
     pointer(e) {
       if (!open) throw new Error("ToolBase: closed");
-      if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); return; }
+      if (e.kind === "cancel" || (e.kind === "leave" && !g)) { pen = null; endGesture("cancel"); if (st.preselect) set({ preselect: null }); return; }
       if (e.kind === "secondary") { pen = null; secondary(e); return; }
       if (e.kind === "down") {
         if (g && !g.waiting) return;   // 已经在一个手势里（多指另算，归壳）

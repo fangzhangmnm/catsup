@@ -1,0 +1,41 @@
+// scripts/probe-select-window-shot.mjs —— 无头拍新页面「选」的预选和选择小窗：悬停一张面（预选）→ 点它（选上）→ 再点它（选区不变、弹小窗）→ 点「扩一圈」（小窗留着）→ 按在面上拖（框选）。
+// created 2026-11-30 by Claude Opus 5.5（照 scripts/probe-extrude-shot.mjs；开发时用，不进常驻）。用法：node scripts/probe-select-window-shot.mjs <输出文件夹>
+import path from "node:path";
+import { openShot } from "./shot-kit.mjs";
+const out = process.argv[2];
+if (!out) throw new Error("用法：node scripts/probe-select-window-shot.mjs <输出文件夹>");
+const { page, check, st, scr, fire, shot, M, close } = await openShot(out);
+try {
+  await page.click('#toolbar .tb-btn[data-tool="select"]');
+  await page.waitForTimeout(150);
+  const f = await scr({ x: 0.5, y: 0.35, z: 0.85 });
+  await fire("pointermove", f.x, f.y, { ...M, buttons: 0 });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(out, "1-preselect.png") });
+  const tap = async (x, y) => { await fire("pointerdown", x, y, { ...M, button: 0, buttons: 1 }); await fire("pointerup", x, y, { ...M, button: 0, buttons: 0 }); await page.waitForTimeout(150); };
+  await tap(f.x, f.y);
+  const s1 = await st();
+  check(s1.canUndo, `点一下选上了：${s1.line}`);
+  await page.waitForTimeout(700);
+  await tap(f.x, f.y);
+  const items = await page.evaluate(() => [...document.querySelectorAll(".popup-menu button, .popup-menu [role=menuitem]")].map((b) => b.textContent.trim()));
+  console.log("  小窗：", JSON.stringify(items));
+  check(items.some((t) => t.includes("扩一圈")) && items.some((t) => t.includes("只留这一个")), "再点已选的 = 弹小窗");
+  await page.screenshot({ path: path.join(out, "2-window.png") });
+  await page.evaluate(() => [...document.querySelectorAll(".popup-menu button, .popup-menu [role=menuitem]")].find((b) => b.textContent.includes("扩一圈")).click());
+  await page.waitForTimeout(150);
+  const still = await page.evaluate(() => !!document.querySelector(".popup-menu"));
+  check(still, "扩一圈之后小窗还在");
+  console.log("  提示行：", (await st()).line);
+  await page.screenshot({ path: path.join(out, "3-more.png") });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  // 按在面上拖 = 框选
+  const g = await scr({ x: 0.5, y: 0.0, z: 0.5 });
+  await fire("pointerdown", g.x, g.y, { ...M, button: 0, buttons: 1 });
+  for (let i = 1; i <= 8; i++) { await fire("pointermove", g.x + i * 15, g.y + i * 10, { ...M, buttons: 1 }); await page.waitForTimeout(20); }
+  const mid = await st();
+  check(/框选/.test(mid.line ?? ""), `按在面上拖 = 框选：${mid.line}`);
+  await fire("pointerup", g.x + 120, g.y + 80, { ...M, button: 0, buttons: 0 });
+  await shot("4-box.png");
+} finally { await close(); }

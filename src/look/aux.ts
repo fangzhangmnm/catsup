@@ -22,6 +22,7 @@ const STANDARD_PALETTE = {
   disabled: 0x8a8a8a,       // 切不出来的刀线
   edge: PALETTE.edge,       // 断口小垂线（= 边线色）
   selected: PALETTE.edgeSelected,   // 选中（点 / 参考几何 / 刀线可切）
+  preselect: 0x6fa8dc,      // 预选：光标下这一下按下去会作用在谁（2026-11-30；比选中的蓝淡一档，颜色只有 user 能判、可能改）
   scrub: PALETTE.edgeHot,   // 刮擦 / 悬停将删
   warn: PALETTE.edgeWarn,   // 检查：微折软边
   axisX: PALETTE.axisX, axisY: PALETTE.axisY, axisZ: PALETTE.axisZ,   // 参考轴（小三轴 / 刻度 / 锁轴线 / 轴向吸附）：画风可以换（Tron = 主色调）
@@ -74,6 +75,8 @@ const LINE_LOOKS = {
   lock: onTop(HINT_PX, 11, 0.75),
   /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
   selectionBox: plain(HINT_PX),
+  /** 预选（2026-11-30，user 11-30「拾取高亮也要清晰」）：边 / 面的边线 / 部件的外框，比选中的粗一点，压在边线上面。 */
+  preselect: { widthPx: 2.5, depth: "visible", layer: 3 },
   planeGizmo: onTop(HINT_PX * 1.5, 11),
   xformGizmo: onTop(HINT_PX * 1.5, 11),
   /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */
@@ -88,6 +91,8 @@ const POINT_LOOKS = {
   vert: { sizePx: 5, shape: "round", pull: 0.996, depth: "visible", layer: 3, stage: 1 },
   faceDot: { sizePx: 6, shape: "square", pull: null, depth: "through", alpha: 0.9, layer: 5, stage: 1 },   // X 光面点：不被挡
   seam: { sizePx: 7, shape: "round", pull: 0.995, depth: "visible", layer: 3.5, stage: 1 },
+  /** 预选的点（2026-11-30）：比选中的点大一圈。 */
+  preselect: { sizePx: 12, shape: "round", pull: 0.993, depth: "visible", layer: 4.5, stage: 1 },
 } as const satisfies Record<string, PointLook>;
 const MARKER_LOOKS = {
   snap: { geom: "sphere", depth: "visible" },
@@ -100,6 +105,8 @@ const MARKER_LOOKS = {
 } as const satisfies Record<string, MarkerLook & { geom: MarkerGeom }>;
 const TRI_LOOKS = {
   gizmoQuad: { alpha: 0.12, doubleSide: true, depth: "through", layer: 10 },
+  /** 预选的面（2026-11-30）：淡淡涂一层，边线另画。 */
+  preselect: { alpha: 0.25, doubleSide: true, depth: "visible", layer: 2.5 },
   /** 字的底板。 */
   textPlate: { doubleSide: true, depth: "visible", layer: 2.9 },
 } as const satisfies Record<string, TriLook>;

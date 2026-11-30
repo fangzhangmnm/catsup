@@ -32,6 +32,8 @@ import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { handleAux } from "../view/handle-aux.ts";
+import { preselectAux } from "../view/preselect-aux.ts";
+import { selectionWindowPart } from "./selection-window.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
@@ -128,6 +130,7 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
     for (const k of BOX_EDGES) positions.push(b[3 * k], b[3 * k + 1], b[3 * k + 2]);
     aux.push({ kind: "lines", role: "selectionBox", id: `selbox-${i}`, key: b.join(","), positions, color: "selected" });
   }
+  if (st.preselect) { const sc = readEditorScene(doc.reader, SCENE); if (sc) aux.push(...preselectAux(snap.world(sc.root, sc.activePath), st.preselect, sc.activePath)); }   // 预选（2026-11-30）
   if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
   const out = translateAux(aux, ctx);
   if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
@@ -346,7 +349,7 @@ function drawPart(): UiPart {
       const d = dc.take() !== null;
       if (d) selMarks.selection.set(selectionView(doc.reader, SCENE));
       const m = selMarksSub.take(), p = ic.take(), w = wc.take(), t = tc.take();
-      if (d || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles")))) dirty = true;
+      if (d || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles") || t.has("preselect")))) dirty = true;
     },
     close() { dc.close(); ic.close(); wc.close(); tc.close(); selMarksSub.close(); },
   };
@@ -410,4 +413,5 @@ const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registere
 const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
   selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }) });
 const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
-startUiLoop([toolbarPart(), undoPart, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);
+const selWindow = selectionWindowPart({ base, doc, canvas, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); } });   // 选择小窗（2026-11-30）
+startUiLoop([toolbarPart(), undoPart, selWindow, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);
