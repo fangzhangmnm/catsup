@@ -45,3 +45,4 @@
 - `20261125-table-container-has-no-block-unit.md` —— 一百万行整体挪一帧 300 毫秒暴露了什么：表这个容器没有「块」这一级（user 1.617 让想的；三个岔口归 user）。
 - `20261129-geometry-type-layer-in-yuanying.md` —— 元婴加一层「几何类型」（在谈）；大局图分四层、没有中间服务；PWA 容器和 app 壳两个词；文件库和元婴解开（user 11-29）
 - `20261129-freeform-base-row-referrers-middle-layer.md` —— 上岸表第 105 件：自由建模的底座里读行号反查的中间层动不动（现状、三条路；在谈）
+- `20261130-rules-checked-after-each-command.md` —— 上岸表第 112 件：规矩挂在每条指令之后（user 11-30 定）；查什么、性能代价、还要定的四件（没回）
