@@ -78,7 +78,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":15,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("manifest.json")!), '{"contract":16,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });

@@ -3,7 +3,8 @@
 // edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：加「并一片面」（joinFaceRegions，Blender 的 BM_faces_join）；并两张面改成它的两张面的情形——两张面共着一串边时，整串和中间的点一起去掉（以前拒）。
 // 只写一遍，两份底座（base.ts 的 MeshBase：写在表上的、内存里的）共用。上层只认 edit-mesh.ts 那一个接口；这个文件把底座包成那个接口。
 // 规矩：
-//   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照列属性继承规则（provenance.ts）算。
+//   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照这一列自己声明的继承规则（ColumnSpec.inherit）算。
+//     这里不认识任何列名（上岸表第 114 件，user 2026-11-30；原来按列名的那张表 provenance.ts 删了，内置列的声明在 lib/mesh/columns.ts）。
 //   · 底座只给结构的读写和「反过来查」；老的问法（一对点上的边、一对点上的面、一个点上的面……）在这里从底座的问法拼出来，不另存。
 //   · 值先算好、不许空着的列拿不到值先抛，再交给底座写：抛之前一格不写。
 //   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
@@ -13,7 +14,6 @@
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
-import { ruleOf } from "./provenance.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
 interface Was { readonly c: number; readonly p: number }
@@ -70,7 +70,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     if (!cols.length || !from.length) return undefined;
     const out: Record<string, Cell[]> = {};
     for (const col of cols) {
-      const rule = ruleOf(d, col.name), src = from.map((s, i) => (s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
+      const rule = col.inherit, src = from.map((s, i) => (s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
       const want = [...new Set(src.filter((s) => s >= 0))], got = new Map<number, Cell>();
       if (want.length) b.readCells(d, col.name, want).forEach((v, i) => got.set(want[i], v));
       const cells = src.map((s) => (s >= 0 ? got.get(s) ?? null : null));
@@ -175,7 +175,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   const mergeValues = (d: BaseDomain, into: number, rows: readonly number[]): { writes: Write[]; notes: MeshComment[] } => {
     const writes: Write[] = [], notes: MeshComment[] = [];
     for (const col of b.columnsOf(d)) {
-      const rule = ruleOf(d, col.name), cells = b.readCells(d, col.name, rows);
+      const rule = col.inherit, cells = b.readCells(d, col.name, rows);
       const differ = cells.some((x) => !sameCell(x, cells[0]));
       const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : col.optional ? null : cells.find((x) => !truthy(x)) ?? null)
         : rule.merge === "any" ? cells.find(truthy) ?? cells[0]

@@ -8,11 +8,12 @@
 //   写：只写活着的行、重新编号；每一列都写（大刀第三十五刀起不算改过的列也照写；第八刀到第三十四刀按 aw.unstamped 跳过）；说明原样进文件头。
 //   每一列的声明（上岸表第 97 件 attribute-unit，契约 15，edited 2026-11-29 by Claude Fable 5.2）：文件头里保留的键 attributes = JSON 字典
 //   "<domain>.<列名>" → { "type": 列的种类, 外加这一种带的那一栏：index 带 "of"、floatWithUnit / intWithUnit 带 "unit"、enum 带 "names" }（照键排好）。
+//   （上岸表第 114 件，契约 16，2026-11-30）带继承规则的列多一栏 "inherit": { "merge", "grown", "differ" }，哪种列都可以带；样子由容器的 inheritanceProblem 查，必须带不带由几何类型的规矩查。
 //   每一列都要有声明，没有 = 读不懂；数组的类型由种类定（bool = BOOL，enum = U8，index / intWithUnit / genericInt = I32，floatWithUnit / genericFloat = F64），对不上 = 读不懂。
 //   说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：写成 I32；of 说的那种图元必须是这份文件里的 domain；一律可以空着，所以必须带 .has，没有 = 读不懂；写的时候查每个号都指着活着的行。
 import { rowNumberTarget, type AssetDoc, type AssetReader, type Guid } from "../asset-workpiece/index.ts";
-import { type ColumnInit, type ColumnSpec, type Json } from "../undo/index.ts";
+import { inheritanceProblem, type ColumnInheritance, type ColumnInit, type ColumnSpec, type Json } from "../undo/index.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../../utilities/binary-layout/index.ts";
 
 export const WIDTH = 160;
@@ -88,7 +89,7 @@ const goodDomain = (k: string) => k.length > 0 && !k.includes("/");
 /** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。原来只管行号列的 index_of 并进来了。 */
 export const ATTRIBUTES_KEY = "attributes";
 /** 文件头里一列的声明：种类，和这一种带的那几栏。 */
-interface Declared { readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[] }
+interface Declared { readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inherit?: ColumnInheritance }
 /** 文件头里的 attributes → 列 → 声明。没有这个键 = 空的；样子不对 = 原因。哪种带哪几栏在这里查（多了、少了 = 读不懂）；单位登记没登记过由 attribute-unit 的规矩查。 */
 function parseAttributes(meta: Readonly<Record<string, string>>): Map<string, Declared> | string {
   const out = new Map<string, Declared>();
@@ -102,15 +103,21 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Map<string, De
     const type = x.type;
     if (typeof type !== "string" || !Object.prototype.hasOwnProperty.call(DT, type)) return `${at}: type ${JSON.stringify(type)} is not one of ${Object.keys(DT).join(", ")}`;
     const want = type === "index" ? "of" : type === "floatWithUnit" || type === "intWithUnit" ? "unit" : type === "enum" ? "names" : null;
-    for (const f of Object.keys(x)) if (f !== "type" && f !== want) return `${at}: a ${type} column has no ${JSON.stringify(f)}`;
-    if (want === null) { out.set(k, { type: type as ColType }); continue; }
+    for (const f of Object.keys(x)) if (f !== "type" && f !== want && f !== "inherit") return `${at}: a ${type} column has no ${JSON.stringify(f)}`;
+    let inherit: { inherit?: ColumnInheritance } = {};
+    if (Object.prototype.hasOwnProperty.call(x, "inherit")) {
+      const d = inheritanceProblem(x.inherit);
+      if (d) return `${at}: ${d}`;
+      inherit = { inherit: x.inherit as unknown as ColumnInheritance };
+    }
+    if (want === null) { out.set(k, { type: type as ColType, ...inherit }); continue; }
     const w = x[want];
     if (want === "names") {
       if (!Array.isArray(w) || w.length < 1 || w.length > 256 || w.some((n) => typeof n !== "string" || !n) || new Set(w).size !== w.length) return `${at}: names is not 1..256 non-empty strings, no two the same`;
-      out.set(k, { type: "enum", names: w as string[] });
+      out.set(k, { type: "enum", names: w as string[], ...inherit });
     } else {
       if (typeof w !== "string" || !w) return `${at}: a ${type} column needs ${want} (a non-empty string)`;
-      out.set(k, { type: type as ColType, [want]: w });
+      out.set(k, { type: type as ColType, [want]: w, ...inherit });
     }
   }
   return out;
@@ -183,7 +190,7 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
       }
       if (type === "index" && !has) return `column ${full}: it is a row-number column, so it must come with ${full}.has (row-number columns can be empty; there is no default row)`;
       if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < 0) return `column ${full}: [${i}] ${d[i]} is not a row number`;
-      const spec: ColumnSpec = { name: col, type, ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
+      const spec: ColumnSpec = { name: col, type, ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inherit !== undefined ? { inherit: dec.inherit } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
       columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });
     }
     domains.set(domain, { rows: Math.max(rows, 0), columns });
@@ -225,7 +232,7 @@ export function writeGeometry(r: AssetReader, guid: Guid): Uint8Array {
         if (e === undefined) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(of)} is not a domain it has`);
         limit = e;
       }
-      declared.push([full, { type: spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}) }]);
+      declared.push([full, { type: spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}) }]);
       const src = t.column(spec.name), has = t.has(spec.name);
       const data = DT[spec.type].make(n * w);
       for (let row = 0; row < n; row++) {

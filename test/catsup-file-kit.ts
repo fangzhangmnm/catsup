@@ -41,7 +41,7 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":15,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":16,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }

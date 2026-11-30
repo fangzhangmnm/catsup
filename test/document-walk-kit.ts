@@ -189,7 +189,7 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", optional: true } } });
+  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", optional: true, inherit: { merge: "any", grown: "empty", differ: "quiet" } } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
   if (on.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: on, values: on.map(() => 1) } });

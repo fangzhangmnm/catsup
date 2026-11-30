@@ -2,6 +2,8 @@
 // created 2026-11-29 by Claude Fable 5.2。设计稿 ai-docs/20261129-geometry-type-layer-proposal.md；讨论 ai-docs/talks/20261129-geometry-type-layer-in-yuanying.md。
 // 位置（user 11-29）：元婴里，文档的口的下面，和部件和展开（src/document-model/expansion）并排。
 // 它知道：有哪几种几何类型；每一种的真相列是哪几列、每列是哪一种（列的种类、宽、行号指着谁、哪一类量）；每一种「表和表之间怎么连」的规矩。
+// 还知道（上岸表第 114 件，user 2026-11-30 选的放法）：每一种的内置列（真相之外、软件认得的列：mesh 的选中、棱、接缝、藏、材质槽……）的完整声明，含继承规则。
+//   加这些列的人（自由建模的命令、选择系统）都来这里拿，声明只有这一个主人；用户自己挂的列由挂的人写声明。
 // 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
 // 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
 // unknown-type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
@@ -32,21 +34,30 @@ export interface TruthColumn {
   readonly newUnit?: string;
   readonly of?: string; readonly quantity?: Quantity;
 }
-/** 一种几何类型的登记：名字、真相列、规矩。 */
+/** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
+export interface BuiltinColumn { readonly domains: readonly string[]; readonly spec: ColumnSpec }
+/** 一种几何类型的登记：名字、真相列、内置列、规矩。 */
 export interface GeometryTypeEntry {
   readonly name: string;
   readonly truthColumns: readonly TruthColumn[];
+  /** 内置列的声明（上岸表第 114 件）。没有 = 这种类型没有内置列。 */
+  readonly builtinColumns?: readonly BuiltinColumn[];
   /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
    *  before = 读这样东西的一张表的一列里被动过的格原来的值（上岸表第 112 件；change 是 null 时没有）。
    *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
   check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
 export type { MeshDomain } from "./mesh.ts";
-export { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, type MeshBuiltinName } from "./mesh.ts";
 /** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
 export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", truthColumns: Object.freeze([]) });
 /** empty：算一种。没有真相列。 */
 export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", truthColumns: Object.freeze([]) });
+
+/** 这种类型在这张表上叫这个名字的内置列的声明；没有 = null。 */
+export function builtinColumnOf(entry: GeometryTypeEntry, domain: string, name: string): ColumnSpec | null {
+  return entry.builtinColumns?.find((c) => c.spec.name === name && c.domains.includes(domain))?.spec ?? null;
+}
 
 /** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
 export function geometryTypeName(reader: AssetReader, guid: Guid): string | null {

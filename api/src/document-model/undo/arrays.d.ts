@@ -19,7 +19,21 @@ export interface ColumnSpec {
     readonly names?: readonly string[];
     readonly width?: number;
     readonly optional?: boolean;
+    /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
+     *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
+    readonly inherit?: ColumnInheritance;
 }
+/** 列的继承规则的三栏（上岸表第 114 件）。
+ *  merge：几行并成一行时取谁——all = 都有才算（都不是空着、都不是 0 才留第一个，不然空着）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样空着。
+ *  grown：凭空挨着长出来时——empty = 空着 / neighbour = 跟旁边（照抄挨着的那一个）。
+ *  differ：并的时候几行的值不一样要不要说一声——say / quiet。 */
+export interface ColumnInheritance {
+    readonly merge: "all" | "any" | "first" | "same";
+    readonly grown: "empty" | "neighbour";
+    readonly differ: "say" | "quiet";
+}
+/** 继承规则的样子对不对：对 = null，不对 = 原因。文件库读文件头时也问它。 */
+export declare function inheritanceProblem(x: unknown): string | null;
 /** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
 export interface ArraysWriteSite {
     readonly table: string;

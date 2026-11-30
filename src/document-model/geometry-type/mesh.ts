@@ -8,6 +8,8 @@
 //   一圈的点（上岸表第 113 件，user 2026-11-30「所以照 Blender，这两条加进 mesh 规矩 可以」）：一圈至少三个角；一圈不经过同一个点两次。
 //     出处 = Blender source/blender/blenkernel/intern/mesh_validate.cc（「Face {} has invalid size {}」、find_faces_duplicate_verts「Face {} has duplicate vertex {}」）。
 //     「一张面里同一条边出现两次」不另立：有了「同一个点不出现两次」和「一对点只有一行边」就不可能。
+//   列的继承规则（上岸表第 114 件，user 2026-11-30：「只对自由建模」）：四张表上除了真相六列，每一列的声明都带 inherit（并成一行、凭空长出来时怎么取）；
+//     没带 = 毛病。整份查过一遍四张表的列；只查碰过的行时只看这一步新加的列（列的声明建了就不改）。别的几何类型不要求。
 // 不管：面积是零、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
 // 两种查法：
 //   整份查（change = null）：过一遍四张表，不问行号反查。
@@ -18,7 +20,7 @@
 //     查不到的只有一种：已有的一张面的「第一个角」被改写到别的圈上，原来那一圈还活着——规矩的口不给旧值，找不到原来那一圈。所以这一步只要可能改写了已有的面的第一个角，就整份查。
 // 不抛（数不对、行号指着不在的行都当毛病说）；不写。只 import 类型。
 import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
-import type { ArrayTable, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
+import type { ArrayTable, ColumnSpec, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
 import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
 import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
 
@@ -33,6 +35,30 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
   Object.freeze({ domain: "face", column: "corner", type: "index", width: 1, of: "corner" } as const),
   Object.freeze({ domain: "edge", column: "point", type: "index", width: 2, of: "point" } as const),
 ]);
+
+// 内置列（上岸表第 114 件，user 2026-11-30：声明放进几何类型的登记）。继承规则和原来 src/freeform/kernel/provenance.ts 那张表一样
+//   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
+//   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、不画线是本仓自己的列。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
+const builtin = (name: string, type: "bool" | "genericInt", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
+  Object.freeze({ name, type, optional: true, inherit: Object.freeze({ merge, grown, differ }) });
+/** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
+export const MESH_BUILTIN_COLUMNS = Object.freeze({
+  select: builtin("select", "bool", "any", "empty", "quiet"),                         // 选中（点、边、面）
+  sharp_edge: builtin("sharp_edge", "bool", "all", "empty", "say"),                   // 棱
+  smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑
+  soft: builtin("soft", "bool", "all", "empty", "say"),                               // 不画线
+  hide_edge: builtin("hide_edge", "bool", "all", "empty", "say"),                     // 藏（边）
+  uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
+  hide_poly: builtin("hide_poly", "bool", "all", "empty", "say"),                     // 藏（面）
+  material_slot: builtin("material_slot", "genericInt", "first", "neighbour", "say"), // 材质槽
+} satisfies Record<string, ColumnSpec>);
+export type MeshBuiltinName = keyof typeof MESH_BUILTIN_COLUMNS;
+const B = MESH_BUILTIN_COLUMNS;
+const BUILTIN = Object.freeze([
+  { domains: ["point", "edge", "face"], spec: B.select },
+  ...[B.sharp_edge, B.smooth, B.soft, B.hide_edge, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
+  ...[B.hide_poly, B.material_slot].map((spec) => ({ domains: ["face"], spec })),
+].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));
 
 /** 四张表和要读的几列，读一次。 */
 interface M {
@@ -213,11 +239,29 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((d
   return null;
 }
 
+/** 列的继承规则：a = null 查四张表全部的列；不是 = 只查这一步新加的表和列。 */
+function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+  for (const d of DOMAINS) {
+    const t = r.table(g, d);
+    if (!t) continue;
+    const all = a === null || a.tablesAdded.includes(d), added = all ? null : a.tables.get(d)?.columnsAdded;
+    if (!all && !added?.length) continue;
+    for (const spec of t.columns()) {
+      if (!all && !added!.includes(spec.name)) continue;
+      if (spec.inherit === undefined && !TRUTH.some((c) => c.domain === d && c.column === spec.name)) return `column ${d}.${spec.name} has no inherit (on a mesh every column but the truth columns says how it is inherited)`;
+    }
+  }
+  return null;
+}
+
 /** 几何类型 mesh 的登记。 */
 export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
   truthColumns: TRUTH,
+  builtinColumns: BUILTIN,
   check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
+    const inh = inheritProblem(r, g, a);
+    if (inh) return inh;
     const m = open(r, g);
     if (a === null || DOMAINS.some((d) => a.tablesAdded.includes(d) || a.tablesRemoved.includes(d))) return checkAll(m);
     return checkTouched(r, g, m, a, before);

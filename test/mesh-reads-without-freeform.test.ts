@@ -107,14 +107,14 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
 // 上岸表第 97 件 attribute-unit（created 2026-11-29 by Claude Fable 5.2）：列的单位那句话必须是度量衡小库登记过的；规矩跟着标准的登记单装上，落定前查。
 describe("上岸表第 97 件：attribute-unit 的规矩（标准的登记单自带）", () => {
   const add = (d: Document, spec: Record<string, unknown>): string => {
-    try { d.runGesture([{ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
+    try { d.runGesture([{ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec: { inherit: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
     catch (e) { return String(e instanceof Error ? e.message : e); }
   };
   const col = (d: Document, name: string) => JSON.stringify(d.reader.table(BOX, "point")!.columns().find((c) => c.name === name));
   it("带量纲的列：单位登记过 = 加得上、声明原样读得到；没登记过 = 这一步被拒，列没加上", () => {
     const d = scene();
     eq(add(d, { name: "radius", type: "floatWithUnit", unit: "1e-6 m" }), "ok");
-    eq(col(d, "radius"), '{"name":"radius","type":"floatWithUnit","unit":"1e-6 m"}');
+    eq(col(d, "radius"), '{"name":"radius","type":"floatWithUnit","unit":"1e-6 m","inherit":{"merge":"same","grown":"empty","differ":"say"}}');
     eq(add(d, { name: "weight", type: "floatWithUnit", unit: "1" }), "ok", "无量纲是明写的一句单位");
     eq(add(d, { name: "count", type: "intWithUnit", unit: "1" }), "ok");
     const why = add(d, { name: "far", type: "floatWithUnit", unit: "furlong" });
@@ -127,7 +127,7 @@ describe("上岸表第 97 件：attribute-unit 的规矩（标准的登记单自
     assert(/unit is only for/.test(add(d, { name: "a", type: "genericFloat", unit: "1" })));
     assert(/needs names/.test(add(d, { name: "a", type: "enum" })));
     eq(add(d, { name: "kind", type: "enum", names: ["soft", "hard"] }), "ok");
-    eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"]}');
+    eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"],"inherit":{"merge":"same","grown":"empty","differ":"say"}}');
     let why = "ok";
     try { d.runGesture([{ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "kind", rows: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
     assert(/2 is not one of its 2 enum values/.test(why), why);

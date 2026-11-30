@@ -141,6 +141,11 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
         unit: { shape: { kind: "string" }, optional: true, doc: "For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says \"1\")." },
         names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "For type enum: the name of each value (value i is names[i])." },
         optional: { shape: { kind: "boolean" }, optional: true, doc: "Cells may be empty." },
+        inherit: { shape: { kind: "record", fields: {
+          merge: { shape: { kind: "string" }, doc: "When several elements merge into one: all, any, first or same." },
+          grown: { shape: { kind: "string" }, doc: "When an element grows next to another out of nothing: empty or neighbour." },
+          differ: { shape: { kind: "string" }, doc: "When the merged values differ: say or quiet." },
+        } }, optional: true, doc: "How its values are inherited (on a mesh every column but the truth columns must say it)." },
       } }, doc: "The attribute." },
       values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); may be left out only when there are none or it is optional." },
     },

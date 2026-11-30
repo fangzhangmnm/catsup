@@ -62,7 +62,7 @@ export type MeshComment = { readonly code: string; readonly [k: string]: string 
 export interface EditMesh extends MeshView {
   // 第六十一刀：「这条命令开始时的样子」（start）拿掉了——没有一个操作、一个工具读它（统筹搜过）。底座直接读写表，读到的永远是现在的样子。
   // 来历（设计第二节）：写操作的人只有三句话可说——这些点是那些点的拷贝（copyPoints）；这张新面照着那张面（how.from）；这张新面挨着那张面（how.near）。
-  //   边和角从来不用说：中层照规则推，别的列照列属性继承规则（provenance.ts）算。
+  //   边和角从来不用说：中层照规则推，别的列照每一列自己声明的继承规则（ColumnSpec.inherit）算。
   /** 加点（凭空）。meters = x y z 一组一组。交回新行。 */
   addPoints(meters: ArrayLike<number>): number[];
   /** 拷贝点：新点接替老点，一一对上（同一个位置、点上的列照抄）。老点之间的边、老点上的角会跟到新点上（buildFaces / addEdges 照这个推）。

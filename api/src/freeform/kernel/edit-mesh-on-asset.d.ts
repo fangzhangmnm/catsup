@@ -1,5 +1,5 @@
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { WritePass } from "../../document-model/undo/index.ts";
+import type { ColumnSpec, WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
@@ -15,8 +15,8 @@ export interface MeshGlue {
         /** 读值：这几行这一列现在的值；空着（列不在 / 「有没有」说没有）= null。不是活的行 = 抛。 */
         read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
         /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
-         *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-        write(domain: BaseDomain, column: string, type: "bool" | "genericInt" | "genericFloat", rows: readonly number[], values: readonly (number | null)[]): void;
+         *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写数时照它加；列不在时写 null = 本来就空着，什么都不加。 */
+        write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly (number | null)[]): void;
     };
     /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
     readonly book: {

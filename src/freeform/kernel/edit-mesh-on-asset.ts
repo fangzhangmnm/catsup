@@ -18,7 +18,7 @@
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { ArrayTable, WritePass } from "../../document-model/undo/index.ts";
+import type { ArrayTable, ColumnSpec, WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -63,8 +63,8 @@ export interface MeshGlue {
     /** 读值：这几行这一列现在的值；空着（列不在 / 「有没有」说没有）= null。不是活的行 = 抛。 */
     read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
     /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
-     *  type = 这一列不在、又要写数时加的那种（可以空着）；列不在时写 null = 本来就空着，什么都不加。 */
-    write(domain: BaseDomain, column: string, type: "bool" | "genericInt" | "genericFloat", rows: readonly number[], values: readonly (number | null)[]): void;
+     *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写数时照它加；列不在时写 null = 本来就空着，什么都不加。 */
+    write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly (number | null)[]): void;
   };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
@@ -141,7 +141,11 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     for (let i = 0; i < 3 * n; i++) out[i] = meters[i] * MICRO();
     return out;
   };
-  const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => ({ name: c.name, width: c.width ?? 1, optional: !!c.optional })) : []; };
+  // 继承规则读这一列自己的声明（上岸表第 114 件）；没带 = 这一列是这条命令里刚加、还没过规矩的（mesh 的规矩会拒），这里先抛。
+  const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => {
+    if (!c.inherit) throw new Error(`atoms: ${d}.${c.name} has no inherit, so nothing says how its values are inherited`);
+    return { name: c.name, width: c.width ?? 1, optional: !!c.optional, inherit: c.inherit };
+  }) : []; };
   /** 加行：六列由底座给，别的列照中层给的值；值里空着的格在可以空着的列上标成空着。先查完再写。 */
   const addRows = (d: BaseDomain, count: number, structural: Record<string, number[]>, cells: Cells | undefined, who: string): number[] => {
     if (!count) return [];
@@ -371,7 +375,8 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const { mesh, comments } = editMeshOver(o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
   // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
-  const write: MeshGlue["columns"]["write"] = (domain, column, type, rows, values) => {
+  const write: MeshGlue["columns"]["write"] = (domain, declared, rows, values) => {
+    const column = declared.name;
     if (ownCol(domain, column)) throw new Error(`atoms.writeValues: ${domain}.${column} is one of the six columns; only the atoms write it`);
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
@@ -384,7 +389,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
       if (now === v) return;
       if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
     });
-    if (setR.length && !spec) tb.addColumn(pass, { name: column, type, optional: true });
+    if (setR.length && !spec) tb.addColumn(pass, declared);
     if (setR.length) tb.set(pass, column, setR, setV);
     if (clear.length) tb.setHas(pass, column, clear, false);
   };

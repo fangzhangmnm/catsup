@@ -25,6 +25,10 @@ import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
+import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
+import type { ColumnSpec } from "../src/document-model/undo/index.ts";
+/** 测试自己加的一列（用户以后自己加的那一类）：声明照「一样才留」。 */
+const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } };
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
@@ -171,7 +175,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
       case "deleteEdges": A.deleteEdges(some(es, 2)); return;
       case "deletePoints": A.deletePoints(some(pts, 2)); return;
       case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one] : some(fs, 3)); return; }
-      default: { const rows = some(es, 2); glue.columns.write("edge", pick(["sharp_edge", "uv_seam", "atomtest_mark"]), "bool", rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
+      default: { const rows = some(es, 2); glue.columns.write("edge", pick([MESH_COLUMNS.sharp_edge, MESH_COLUMNS.uv_seam, ATOMTEST_MARK]), rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
   };
   const before = snap(w, g);
@@ -246,7 +250,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
-  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, optional: true }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);

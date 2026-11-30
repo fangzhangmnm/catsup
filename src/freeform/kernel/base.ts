@@ -11,12 +11,14 @@
 //     内存里的那一份底下没有容器，照旧自己模仿容器查（活不活、两遍、有限数）。
 //   · 长度一律米（表里怎么存归实现）。
 
+import type { ColumnInheritance } from "../../document-model/undo/index.ts";
+
 /** 一格值：这一列这一行的数（宽度个）；空着 = null。 */
 export type Cell = readonly number[] | null;
 /** 加行时别的列给什么：列名 → 每一新行一格（和新行一一对上）。不给的列 = 空着（不许空着的列不给 = 抛）。 */
 export type Cells = Readonly<Record<string, readonly Cell[]>>;
-/** 一种图元的别的列（六列之外）：名字、宽度、能不能空着。 */
-export interface OtherColumn { readonly name: string; readonly width: number; readonly optional: boolean }
+/** 六列之外的一列。inherit = 这一列自己声明的继承规则（上岸表第 114 件；中层照它取值，不认识列名）。 */
+export interface OtherColumn { readonly name: string; readonly width: number; readonly optional: boolean; readonly inherit: ColumnInheritance }
 export type BaseDomain = "point" | "edge" | "face" | "corner";
 
 /** 给面换一圈时，新圈每个位置的角从哪来。 */

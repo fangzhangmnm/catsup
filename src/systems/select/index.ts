@@ -14,6 +14,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Call } from "../../document-model/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../../lib/editor-scene/index.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";
+import { builtinColumnOf, standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { PickHit } from "../pick/index.ts";
 
 export type SelectMode = "replace" | "toggle";
@@ -36,11 +37,14 @@ const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active:
 const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
   on ? { name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => 1) } }
     : { name: "asset.deleteAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice() } };
-/** 那张表还没有 select 列 = 先加一列（可以空着，都空着 = 都没选）。 */
+const GEOMETRY_TYPES = standardGeometryTypes();
+/** 那张表还没有 select 列 = 先加一列（可以空着，都空着 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
   const t = reader.table(asset, domain)!;
   if (t.columns().some((c) => c.name === "select")) return;
-  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { name: "select", type: "bool", optional: true } } });
+  const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "select") : null;
+  if (!spec) throw new Error(`select: ${asset} ${domain} has no built-in select column in its geometry type`);
+  out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inherit: { ...spec.inherit! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
 }
 /** 这一行选着没有：有 select 列、这一格有值、是 1。 */
 function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {
