@@ -768,12 +768,16 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     // 没有几何的那一段（不改几何，只写边上的列）：整条是胶水，读写都经胶水的写列的口（第四十六刀）；列名在这里
     const write = (rows: readonly number[], vals: readonly (readonly [string, 1 | null])[]) => { for (const [col, v] of vals) glue.columns.write("edge", col, "bool", rows, rows.map(() => v)); };
     const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(glue, col, e) === (v === 1));
+    // 只写本来不是要的样子的边；一条都没有 = 说一句 marksUnchanged，什么都不写（2026-11-29：公共乱走撞到「关 sharp、三条都不是 sharp」悄悄什么都没做）
+    const col = mark === "seam" ? "uv_seam" : mark === "soft" ? "soft" : "hide_edge";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    const todo = mark === "sharp" || mark === "smooth"
+      ? es.filter((e) => isMarked(e, mark) !== on)   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
+      : es.filter((e) => edgeHasMark(glue, col, e) !== on);
+    if (!todo.length) { mesh.comment({ code: "marksUnchanged", mark, edges: es.length }); return NONE; }
     atomic(C, () => {
-      if (mark === "sharp" || mark === "smooth") {   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
-        const rows = on ? es : es.filter((e) => isMarked(e, mark));
-        if (rows.length) write(rows, markValues(on ? mark : "none"));
-      } else if (mark === "seam") write(es, markValues(on ? "seam" : "unseam"));
-      else write(es, [[mark === "soft" ? "soft" : "hide_edge", on ? 1 : null]]);   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+      if (mark === "sharp" || mark === "smooth") write(todo, markValues(on ? mark : "none"));
+      else if (mark === "seam") write(todo, markValues(on ? "seam" : "unseam"));
+      else write(todo, [[col, on ? 1 : null]]);
     });
     return NONE;
   });
