@@ -27,16 +27,16 @@ export const OFF_SHELF_GROUPS: readonly string[] = ["asset"];
 const T = (command: string, tool: string, file: string, how = ""): ShelfEntry => ({ command, surface: "工具栏", path: `工具栏 › ${tool}${how}`, file });
 const SEL = "src/interface/tools/select.ts";
 
-/** 现有界面上已经有的入口（2026-11-30 照代码盘的；工具栏的格子见 src/controller/placement.ts RAIL_FIXED / RAIL_FIXED_FOLD 的 freeform 那两行）。 */
+/** 现有界面上已经有的入口（2026-11-30 照代码盘的；工具栏的格子见 src/controller/placement.ts RAIL_GROUPED 的 freeform 那一行）。 */
 export const SHELF_ENTRIES: readonly ShelfEntry[] = [
-  T("mesh.addPrimitive", "拉出", "src/freeform/tools/create.ts"),
+  T("mesh.addPrimitive", "创建", "src/freeform/tools/create.ts"),
   T("mesh.extrudeRegion", "挤出", "src/freeform/tools/extrude.ts"),
   { command: "mesh.extrudeFaces", surface: "工具条", path: "工具栏 › 挤出 › 工具条的挤法「各自的面」", file: "src/freeform/tools/extrude.ts" },
-  T("mesh.transformPoints", "移动 / 旋转 / 缩放", "src/freeform/tools/transform.ts"),
+  T("mesh.transformPoints", "变换", "src/freeform/tools/transform.ts"),
   { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform.ts" },
   T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
-  T("mesh.deleteElements", "删除", "src/freeform/tools/erase.ts"),
-  T("mesh.insetFaces", "插入/倒角", "src/freeform/tools/inset.ts"),
+  T("mesh.deleteElements", "橡皮", "src/freeform/tools/erase.ts"),
+  T("mesh.insetFaces", "插入", "src/freeform/tools/inset.ts"),
   { command: "mesh.selectLess", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 −", file: SEL },
   { command: "mesh.selectMore", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 +", file: SEL },
   { command: "mesh.selectLinked", surface: "右键胶囊", path: "「选」里右键点在图元上 › 连着的一整块", file: SEL },

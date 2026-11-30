@@ -11,12 +11,12 @@
 
 | 命令 | 入口 |
 | --- | --- |
-| `mesh.addPrimitive` | 工具栏：工具栏 › 拉出 |
+| `mesh.addPrimitive` | 工具栏：工具栏 › 创建 |
 | `mesh.collapseEdges` | 右键菜单：右键点在选区或图元上 › 合并 › 塌缩 |
-| `mesh.deleteElements` | 工具栏：工具栏 › 删除 |
+| `mesh.deleteElements` | 工具栏：工具栏 › 橡皮 |
 | `mesh.extrudeFaces` | 工具条：工具栏 › 挤出 › 工具条的挤法「各自的面」 |
 | `mesh.extrudeRegion` | 工具栏：工具栏 › 挤出 |
-| `mesh.insetFaces` | 工具栏：工具栏 › 插入/倒角 |
+| `mesh.insetFaces` | 工具栏：工具栏 › 插入 |
 | `mesh.knife` | 工具栏：工具栏 › 刀 |
 | `mesh.mergeByDistance` | 右键菜单：右键点在选区或图元上 › 合并 › 按距离<br>右键菜单：右键点在选区或图元上 › 合并 › 按距离（也并到没选中的点上） |
 | `mesh.mergePoints` | 右键菜单：右键点在选区或图元上 › 合并 › 到中心<br>右键菜单：右键点在选区或图元上 › 合并 › 到点中的这一个 |
@@ -31,7 +31,7 @@
 | `mesh.selectRandom` | 胶囊「…」：「选」里右键 › … › 随机选一半 |
 | `mesh.selectSharpEdges` | 胶囊「…」：「选」里右键 › … › 尖锐边 |
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
-| `mesh.transformPoints` | 工具栏：工具栏 › 移动 / 旋转 / 缩放 |
+| `mesh.transformPoints` | 工具栏：工具栏 › 变换 |
 
 ## 没上架：还没有不靠键盘的入口（20 条）
 
@@ -46,7 +46,7 @@
 | `mesh.dissolveLimited` | Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
-| `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the face and the edges around it; an edge = the edge and the faces on either side; a point = the point and its edges. |
+| `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |
 | `mesh.selectShortestPath` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.setEdgeMarks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam. |
 | `part.add` | Adds one part to the owner's parts list, before the given part or at the end. |

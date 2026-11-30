@@ -32,12 +32,10 @@ export const RAIL_GROUPS: readonly RailGroup[] = [
  */
 /** 定死一列里的小三角组（2026-10-28 夜 user「沿法向移动和推拉合租小三角」）：列里写组的第一把，格子显示最近用的那把，小三角 / 长按 / 右键 = 整组。 */
 export const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, readonly Tool[]>>>>> = {
-  freeform: { pp: ["pp", "shrink"], erase: ["erase", "softErase"], brushGrab: ["brushGrab", "brushDraw", "brushSmooth", "brushFlatten"] },   // 删除 ▾ 软边橡皮（2026-10-29 Opus，user「硬边软边切换，现在自由建模蛮需要的」）   // 笔刷 ▾（2026-10-29，user「笔刷小三角同意」）
+  // 自由建模那一行（推拉 ▾ 沿法线、删除 ▾ 软边橡皮、笔刷 ▾）2026-11-30 随自由建模换成分组（RAIL_GROUPED）拿掉了；新页面不画小三角
 };
 export const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = {
-  // create = 拉出（FM182；user 10-28 夜「拉出放到推拉上面」）；删除 / 插入倒角搬进下面的折叠组（「删除，插入倒角也折叠」）
-  // 2026-11-30（user「把移动旋转缩放三个按钮sunset，换成一个transform」）：移动 / 旋转 / 缩放三格换成变换一格（三家把手合租）；三把工具留给 G / R / S 键盘起手借
-  freeform: ["select", "create", "pp", "transform", "knife"],
+  // 自由建模 2026-11-30 起不走定死一列，走 RAIL_GROUPED（user 定的三组清单）
   paint: ["paintPen", "paintEraser", "eyedrop", "paintBucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
   object: ["select", "transform", "move", "rotate", "scale"],   // 摆放（空物体，第 1 版第五节第 3 条）：选、变换（主工具）、移动 / 旋转 / 缩放；要几何的工具不在这个工作台里
   verify: ["walk", "select", "transform", "tape"],   // 2026-10-30 user「验证的移动旋转收第一个...量角器 圆规 座标架收第二个...」「然后变换也归验证的tools，常驻，放移动旋转那一家」
@@ -54,11 +52,25 @@ export interface RailFold {
   readonly after?: Tool;
 }
 export const RAIL_FIXED_FOLD: Readonly<Partial<Record<ModeId, readonly RailFold[]>>> = {
-  freeform: [{ pool: ["erase", "offset", "brushGrab"], budget: 3 }],
   verify: [{ pool: ["move", "rotate"], budget: 2, after: "transform" }, { pool: ["protractor", "compass", "axes"], budget: 2, after: "tape" }],   // 变换（三家把手一起，2026-10-30 user「7也做」；gizmo 设计稿 §6「留成单独的工具…自由建模左柱要不要加它 user 定」→ 先放折叠组）   // 笔刷 ▾ 也在折叠组里（user「算是自动折叠的不是常驻的」）
 };
 /** 同一把工具在某个工作台里另起的名字（user 10-27「要不要在自由建模工作台里显示成「拉」 可以」「或者叫挤出也行，更标准」；插入那一格合租倒角，user 10-28「3插入倒角」）。 */
-export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { pp: "挤出", erase: "删除", offset: "插入/倒角" } };   // 拉出 = 工具本名（自由建模独有）
+// 自由建模 2026-11-30 照 user 的清单改名：挤出、刀、创建（原来叫拉出）、插入（倒角另占一格）；橡皮 = 工具本名（原来这里改叫删除）
+export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { pp: "挤出", knife: "刀", create: "创建", offset: "插入" } };
+
+/**
+ * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。新页面现在把两段都平铺出来，中间隔开；
+ * 「用过才长出来」按最近使用长格子没搬，budget 先填满整个 pool，不是 user 定的数。底座里没登记的工具画成灰色占位符。
+ * 自由建模 = user 2026-11-30：「第一组 选择 变换 橡皮 复制 第二组 挤出 刀| 面 环切 创建 倒角 插入 第三组 卷尺 坐标架 | 量角器 圆规 （以后可以慢慢接上，先占位）」
+ *   +「自由建模的第二组再加一个边标注」。「|」左边 = 常驻，右边 = 用过才长出来。笔刷（sculpt）不在这份清单里，左栏不放。
+ */
+export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
+  freeform: [
+    { id: "basic", pinned: ["select", "transform", "erase", "copy"], pool: [], budget: 0 },
+    { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "create", "bevel", "offset", "edgeMark"], budget: 6 },
+    { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
+  ],
+};
 
 // ---------------- ☰ ----------------
 // 分页 = WeebPaint 范式（A30，user 2026-10-24「汉堡菜单应该tab制度，和weebpaint一样」）；文件页 = 合租法（user 10-24「看一下weebpaint是怎么收的更干净的，谁和谁合租」）：

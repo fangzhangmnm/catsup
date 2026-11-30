@@ -5,7 +5,7 @@
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
-//   · 工具栏：照放置表（src/controller/placement.ts RAIL_FIXED[编辑模式]）挑格子，只显示底座里登记了的工具（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行，工具栏的代码不改）；
+//   · 工具栏：照放置表（src/controller/placement.ts RAIL_GROUPED[编辑模式]，没分组的走 RAIL_FIXED + RAIL_FIXED_FOLD）排格子，底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行，工具栏的代码不改）；
 //     亮哪一格 = 底座的 cursor 交来「tool」变了；点一下 = 写工作台的 tool 键，底座跟着工作台的 cursor 换工具。
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
@@ -45,7 +45,7 @@ import type { RawPointerSample } from "../interface/tools/tool.ts";
 import { Devices, attachGestures, openToolChannel, type InputKind, type RouteTarget, type ToolPointer } from "../interface/input-abstraction/index.ts";
 import { penPressOf } from "../controller/stance.ts";
 import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
-import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_LABELS } from "../controller/placement.ts";
+import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../controller/placement.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
@@ -292,19 +292,30 @@ function toolbarPart(): UiPart {
   const build = (): void => {
     el.replaceChildren(); btns.clear();
     const mode = wb.get(MODE, SCENE);
-    // 定死的一列 + 下面的折叠组（这一页先平铺在后面；老页面的「…」按最近使用长出来没搬，见施工记录第四十刀）
-    const rail = [...(RAIL_FIXED[mode] ?? []), ...(RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool)];
-    for (const t of rail) {
-      if (!REGISTERED.has(t)) continue;   // 底座里没登记的工具不出格子
-      const face = toolFace(t);
-      const b = document.createElement("button");
-      b.className = "tb-btn"; b.type = "button"; b.dataset.tool = t;
-      b.title = RAIL_LABELS[mode]?.[t] ?? face.label;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-      svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${face.icon}`); svg.appendChild(use); b.appendChild(svg);
-      b.addEventListener("click", () => wb.set(TOOL, t, SCENE));
-      el.appendChild(b); btns.set(t, b);
-    }
+    // 分组的工作台（RAIL_GROUPED）：组和组之间空一段，组里常驻和「用过才长出来」之间一个小点隔开；两段都平铺（老页面的「…」按最近使用长出来没搬，见施工记录第四十刀）
+    // 没分组的：定死的一列 + 下面的折叠组，照旧平铺成一组
+    const grouped = RAIL_GROUPED[mode];
+    const groups: readonly (readonly (readonly ToolId[])[])[] = grouped
+      ? grouped.map((g) => [g.pinned, g.pool])
+      : [[RAIL_FIXED[mode] ?? [], (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool)]];
+    const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
+    groups.forEach((parts, gi) => {
+      if (gi > 0) sep("rail-sep");
+      parts.forEach((tools, pi) => {
+        if (pi > 0 && tools.length && parts[0]!.length) sep("rail-pool-sep");
+        for (const t of tools) {
+          const face = toolFace(t), label = RAIL_LABELS[mode]?.[t] ?? face.label, ready = REGISTERED.has(t);
+          const b = document.createElement("button");
+          b.className = ready ? "tb-btn" : "tb-btn placeholder"; b.type = "button"; b.dataset.tool = t;
+          b.title = ready ? label : `${label}（还没做）`;
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+          svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${face.icon}`); svg.appendChild(use); b.appendChild(svg);
+          if (ready) { b.addEventListener("click", () => wb.set(TOOL, t, SCENE)); btns.set(t, b); }
+          else { b.setAttribute("aria-disabled", "true"); b.addEventListener("click", () => { pageNote = `${label}：还没做`; hintPoke(); }); }   // 底座里没登记的工具 = 灰色占位符
+          el.appendChild(b);
+        }
+      });
+    });
     light();
   };
   // 实心框 = 常驻的那把；键盘起手借着别的那把时，借来的那把画空心框（.once；UX 表第 1 件）

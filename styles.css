@@ -222,6 +222,12 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .once { box-shadow: inset 0 0 0 2px var(--accent); }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：常驻的那把实心、键盘起手借来的那把空心（.once）；UX 表第 1 件，2026-11-30 */
 .rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
+/* 新程序左栏的分组（src/controller/placement.ts RAIL_GROUPED；2026-11-30）：组和组之间空一段；组里常驻和「用过才长出来」之间一个小点；没做的工具 = 灰色占位符 */
+.rail-tools .rail-sep { height: 12px; flex: none; }
+.rail-tools .rail-pool-sep { height: 8px; flex: none; display: grid; place-items: center; }
+.rail-tools .rail-pool-sep::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .7; }
+.rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
+.rail-tools .tb-btn.placeholder:hover { background: transparent; }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }
 body.keys-seen .tool-key:not(:empty) { display: block; }
