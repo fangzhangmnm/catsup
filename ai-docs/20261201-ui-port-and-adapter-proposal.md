@@ -2,7 +2,8 @@
 
 > created 2026-12-01 by Claude Fable 5.2 · as-of 三维仓本地 main 3e26096b（新程序 v0.19.163）
 > user 12-01：「catsup 看一下大局图，交互的大局图，以及家族规矩，然后看一下对交互和UI接口的调查，和blender对标，然后提案一下接口adapter抽象的设计。深模块窄接口，无知和单一职责」
-> 状态：**提案，user 没拍，不照它施工**。「界面的口」「字段」「项」「提示」是提案里用的叫法（后三个是大局图和代码注释里已经在用的词），进不进词典由 user 定。
+> **2026-12-01 user 回了几件**（原话在讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第四十三轮；下面正文没有逐处改，和这一段不一样的地方以这一段为准）：① 形状同意。② 名字：「界面的口」这个叫法作废，叫【交互内核和界面之间的抽象接口】。③ 守卫在合理的时候装，不影响施工。④ 多一栏、多一项、多一个设置的归属要披露，不用等批。⑤ 配置是工作台里面的一个顶层对象，存 settings 语义的东西、工具的状态、默认缺省值；相机、app state 要持久化也不算配置（12.7 第 4 条里把相机、手上的工具、模式放进配置的写法作废）。⑥ 版本的规矩：每个主人有自己的版本拍子，不认识的字段丢掉，认识的字段读或者升级（12.4「拍子不一样整份不读、没有转换」作废）。⑦ 「主人」这个词 user 说不好，换成什么没定。⑧ 「现在在哪一层、选中了谁、层的眼睛」进工作台，叫【视图】（view），不叫配置。「字段」「项」「提示」三个叫法没定。
+> 状态（12-01 上午写的）：**提案，user 没拍，不照它施工**。「界面的口」「字段」「项」「提示」是提案里用的叫法（后三个是大局图和代码注释里已经在用的词），进不进词典由 user 定。
 > 同日补了两节：第十一节 清单的口（层级、资源和孤儿、素材架）、第十二节 配置（工作台）。
 > 依据：大局图 `ai-docs/20261130-big-picture.svg`；交互系统的大局图 `ai-docs/20261130-interaction-system-big-picture.svg`；缝的统计 `ai-docs/20261130-interaction-kernel-ui-seams.md`（as-of 89973c24；之后 UX 表第 19 件拆线删了工具选项那一条和落定后的小窗）；交互的大局 `ai-docs/20261130-interaction-big-picture.md`；讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第二十五到三十九轮；源码 `src/interface/tools/base.ts`、`tool.ts`、`src/app/boot.ts`、`key-actions.ts`、`context-popup.ts`、`src/interface/workbench/`、`src/controller/tool-config.ts`、`keymap.ts`。
 > Blender 那一栏：2026-12-01 对着 GitHub 上 `blender/blender` main 分支的源码核过（文件名写在第二节）。
