@@ -1,5 +1,8 @@
 import type { PickHit } from "../../systems/pick/index.ts";
-import type { Tool, ToolCtx, ToolGesture, PointerSample } from "./tool.ts";
+import type { KeyHint, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample } from "./tool.ts";
+/** 点那一格后面插上双击（双击按图元分：点 / 边 / 面各一样）。 */
+export declare const withDouble: (does: string, el?: readonly KeyHint[]) => KeyHint[];
+export declare const SELECT_KEYS: ToolKeys;
 export declare const SELECT_TOOL: Tool;
 /** 预选的共用规矩（「选」和对图元做事的那几把工具的 hover 都问这一处）：光标下拾取到的、没锁选择的那一样；没有 = null。
  *  2026-11-30 Claude Opus 5.5（user 11-30「鼠标移动到东西上面应该高亮」：原来只有「选」亮，移动 / 旋转 / 缩放 / 推拉 / 插入 / 删除悬停什么都不亮）。 */

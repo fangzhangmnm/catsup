@@ -376,7 +376,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
         { name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "genericFloat" } } },
         { name: "asset.addElements", args: { guid: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },
       ]),
-      { name: "asset.add", args: { guid: S, type: "editor_scenes", properties: { root: { ref: A1 }, view_layer: { active_path: [], selected: [], active: null } } } },
+      { name: "asset.add", args: { guid: S, type: "editor_scenes", properties: { root: { ref: A1 }, view_layer: { selected: [], active: null } } } },
     ]);
     return d;
   }
@@ -385,7 +385,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
   /** 选着的行：select 这一格有值并且是 1（空着 = 没选；第四十刀地基 A：「没选」只有空着这一种写法）。 */
   const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, h = t.has("select"), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if ((!h || h[i] !== 0) && c[i] === 1) out.push(i); return J(out); };
   const writeSel = (dom: string, rows: number[]): Call => ({ name: "asset.setAttributeValues", args: { guid: B, domain: dom, name: "select", rows, values: rows.map(() => 1) } });
-  const view = (path: string[]): Call => ({ name: "asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["active_path", "selected", "active"], values: [path, [[P(1)]], [P(1)]] } });
+  const view = (path: string[]): Call => ({ name: "asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["selected", "active"], values: [[path], path] } });
   const selectAll: Call[] = ["point", "edge", "face"].flatMap((dom) => [addSel(dom), writeSel(dom, [0, 2])]);
 
   it("一步里只写选区和 view_layer：两样东西的戳都不变；样子变了、进撤销", () => {
@@ -393,7 +393,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     d.runGesture([...selectAll, view([P(1)])]);
     eq(stamps(d), before, "戳不变");
     eq(selRows(d.reader, "face"), "[0,2]", "选区写进去了");
-    eq(J(d.reader.find(S, ["view_layer", "active_path"])), J([P(1)]), "现在在哪一层写进去了");
+    eq(J(d.reader.find(S, ["view_layer", "active"])), J([P(1)]), "活动的那一个部件写进去了");
     eq(d.undo(), true); eq(look(d), start, "撤一下 = 回到没选之前");
   });
   it("对照：同一步里再改一个算改过的地方（B 的 name）= B 换戳；换根也算改过", () => {

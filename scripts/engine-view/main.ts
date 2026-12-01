@@ -16,7 +16,7 @@ import { MESH_GEOMETRY_TYPE } from "../../src/document-model/geometry-type/index
 import { POINT_POSITION_UNIT } from "../../src/utilities/units/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_UNSTAMPED, type Document } from "../../src/document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { clickCalls, enterCalls, exitCalls, selectionView, type SelectMode } from "../../src/systems/select/index.ts";
+import { clickCalls, selectionView, type SelectMode } from "../../src/systems/select/index.ts";
 import { selectionMarks } from "../../src/workpiece-view/selection-marks.ts";
 import { FREEFORM } from "../../src/freeform/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene-source.ts";
@@ -48,9 +48,11 @@ const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
 doc.runGesture([
   ...emptyMesh(BOX, { name: "box" }),
   ...emptyMesh(ROOT, { name: "root", parts: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] }),
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
+  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;
+/** 现在在哪一层：住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着。进一层 / 退一层不是命令。 */
+let layerPath: string[] = [];
 const source = new AssetSceneSource(doc, root);
 // 大刀第三十七刀：吸附和拾取读同一份留着的世界 + 屏幕索引（作废只靠账；页面活多久它开多久）
 const snapCache = openSnapCache(doc, "Snap");
@@ -73,7 +75,7 @@ cam.projection = "persp"; cam.fovY = FOV;
 cam.yaw = Math.atan2(DIR.y, DIR.x); cam.pitch = Math.asin(DIR.z / Math.hypot(DIR.x, DIR.y, DIR.z));
 let camFrozen = false;   // 大刀第三十八刀：工具开着时相机不跟场景重摆（拖到一半重摆 = 指针的度量变了）
 function draw(): void {
-  if (fromData) { const s = selectionMarks(source, selectionView(doc.reader, SCENE)); marks = s.marks; points = s.points; } else points = [];
+  if (fromData) { const s = selectionMarks(source, selectionView(doc.reader, SCENE, layerPath)); marks = s.marks; points = s.points; } else points = [];
   const b = renderer.sceneBounds();
   if (!camFrozen) {
     cam.target = b ? b.c : { x: 0, y: 0, z: 0 };
@@ -181,20 +183,20 @@ function info() {
   mark(m: readonly Mark[]): void { marks = m; fromData = false; },
   /** 大刀第三十五刀：在屏幕 (x, y) 点一下 = 选（replace / toggle）：pickAt → clickCalls → 一步（进撤销）；没有要写的 = 不开一步。之后高亮照数据。 */
   click(x: number, y: number, mode: SelectMode = "replace"): { hit: PickHit | null; calls: number } {
-    const { w, ix } = pickWorld(), hit = pickAt(w, ix, cam, vp, x, y, { tolerance: 8 }), cs = clickCalls(doc.reader, SCENE, hit, mode);
+    const { w, ix } = pickWorld(), hit = pickAt(w, ix, cam, vp, x, y, { tolerance: 8 }), cs = clickCalls(doc.reader, SCENE, layerPath, hit, mode);
     if (cs.length) doc.runGesture(cs as never);
     dot.style.display = "none"; fromData = true;
     return { hit, calls: cs.length };
   },
-  /** 进到 path 那一层 / 退一层 / 撤一下（都是一步；之后高亮照数据）。 */
-  enter(path: string[]): number { const cs = enterCalls(doc.reader, SCENE, path); if (cs.length) doc.runGesture(cs as never); fromData = true; return cs.length; },
-  exit(): number { const cs = exitCalls(doc.reader, SCENE); if (cs.length) doc.runGesture(cs as never); fromData = true; return cs.length; },
+  /** 进到 path 那一层 / 退一层（写这一页自己拿着的那一格，不是一步；交回变没变 1 / 0）；撤一下。之后高亮照数据。 */
+  enter(path: string[]): number { const same = path.length === layerPath.length && path.every((x, i) => x === layerPath[i]); layerPath = path.slice(); base?.layerChanged(); fromData = true; return same ? 0 : 1; },
+  exit(): number { if (!layerPath.length) return 0; layerPath = layerPath.slice(0, -1); base?.layerChanged(); fromData = true; return 1; },
   undo(): boolean { const ok = doc.undo(); fromData = true; return ok; },
-  scene() { return readEditorScene(doc.reader, SCENE); },
+  scene() { const sc = readEditorScene(doc.reader, SCENE); return sc ? { ...sc, activePath: layerPath } : null; },
   /** 大刀第三十六刀：在屏幕 (x, y) 问一下吸附（sys = "align" 硬表面 / "free" 自由建模；anchor = 硬表面这一下的起点，给了才有从它出发的轴线）。
-   *  吸附世界照现在在哪一层（编辑器场景的 activePath）现取；不写数据。交回吸到的点和种类，画面上盖出来（下一次 draw 之后照样在）。 */
+   *  吸附世界照现在在哪一层现取；不写数据。交回吸到的点和种类，画面上盖出来（下一次 draw 之后照样在）。 */
   snap(x: number, y: number, sys: "align" | "free", anchor?: Vec3): { p: Vec3; kind: string | null; hints?: unknown[] } | null {
-    const path = readEditorScene(doc.reader, SCENE)?.activePath ?? [], world = snapCache.world(root, path), ix = snapCache.index(world, cam, vp);
+    const path = layerPath, world = snapCache.world(root, path), ix = snapCache.index(world, cam, vp);
     let got: { p: Vec3; kind: string | null; hints?: { a: Vec3; b: Vec3; axis: string }[] } | null;
     if (sys === "align") {
       const s = resolvePlane(world, cam, vp, x, y, SNAP_PX, { p1: anchor, facePlane: anchor ? undefined : faceUnderCursor(world, cam, vp, x, y, ix), hand: NO_HAND, index: ix }).snap;
@@ -204,7 +206,7 @@ function info() {
     return got;
   },
   /** 大刀第三十八刀：开工具的底座（选 / 移动 / 旋转 / 缩放），相机从此不跟场景重摆。 */
-  toolOpen(): void { draw(); camFrozen = true; base = openToolBase({ doc, scene: SCENE, snap: snapCache, snapLock: () => true, tools: [SELECT_TOOL, ...FREEFORM.tools.filter((t) => t.id === "move" || t.id === "rotate" || t.id === "scale")] }); fromData = true; },
+  toolOpen(): void { draw(); camFrozen = true; base = openToolBase({ doc, scene: SCENE, layerPath: () => layerPath, setLayerPath: (q) => { layerPath = [...q]; }, snap: snapCache, snapLock: () => true, tools: [SELECT_TOOL, ...FREEFORM.tools.filter((t) => t.id === "move" || t.id === "rotate" || t.id === "scale")] }); fromData = true; },
   toolSet(id: string): void { base!.setTool(id); showTool(); },
   /** 一个指针事件（鼠标）：之后照数据重画、把底座的状态盖上。 */
   toolPointer(kind: PointerInput["kind"], x: number, y: number, mods?: { shift?: boolean; ctrl?: boolean; alt?: boolean }): unknown {

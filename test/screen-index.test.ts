@@ -22,7 +22,7 @@ function scene(): Document {
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([def(BOX, { name: "box", geometry_type: "mesh" }), def(ROOT, { parts: [part(1, BOX), part(2, BOX)] }), box(BOX),
     partProp(ROOT, 2, "transform", { position: [3, 0, 0] }),
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
   ] as never, { label: "scene" });
   return d;
 }

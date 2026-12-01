@@ -37,10 +37,24 @@ export interface PointerSample extends RawPointerSample {
     readonly clicks: number;
     readonly motion: Motion;
 }
+/** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark {
     readonly at: Pt3;
     readonly kind: string;
+    readonly on?: ElementRef | null;
 }
+/**
+ * 提示行上的一格（UX 表第 6 件，2026-11-30；手势基座讨论收束第 5 条：状态栏提示跟着光标下面是什么变、显示按键）：keys = 按什么（「点」「拖」「Shift 点」「G」「X Y Z」），
+ * does = 做什么。按什么用这几个词：点 / 拖 / 双击 / 三击 / 右键（壳在没有右键的设备上不写右键那几格）+ 修饰键 + 键名；键名照键表（src/controller/keymap.ts）写。
+ */
+export interface KeyHint {
+    readonly keys: string;
+    readonly does: string;
+}
+/** 光标下是什么（提示行查工具的表用）：这一层自己的点 / 边 / 面，别的部件，什么都没有。 */
+export type Under = "point" | "edge" | "face" | "part" | "none";
+/** 一把工具的提示表：光标停在什么上面时，按什么做什么。any = 不管光标下是什么都有的那几格（排在后面）。底座照这一刻的预选（没有就照拾取）挑一行，再拼上全局的键。 */
+export type ToolKeys = Readonly<Partial<Record<Under | "any", readonly KeyHint[]>>>;
 export interface Guide {
     readonly a: Pt3;
     readonly b: Pt3;
@@ -59,8 +73,12 @@ export declare function axisNameOf(d: Pt3, F: {
 export interface ToolCtx {
     readonly reader: AssetReader;
     readonly sceneGuid: Guid;
-    /** 编辑器场景读出来的（现在在哪一层、选了哪些部件）；读不出 = null。 */
+    /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
     readonly scene: EditorScene | null;
+    /** 现在在哪一层（工作台的视图里那一格；上岸表第 125 件）：从根下来的一串部件的 guid，[] = 根。 */
+    readonly layerPath: readonly string[];
+    /** 进到 / 退到 path 那一层 = 写视图（不是命令、不进撤销）。 */
+    setLayerPath(path: readonly string[]): void;
     /** 现在这一层是哪一样东西；走不通 = null。 */
     readonly layer: Guid | null;
     /** 这一层自己的图元选区（行号）。 */
@@ -83,6 +101,7 @@ export interface ToolCtx {
     }): {
         p: Pt3;
         kind: string;
+        on?: ElementRef;
     } | null;
     /** 锁（底座管：X / Y / Z 键）。 */
     readonly lock: AxisConstraint;
@@ -108,7 +127,7 @@ export interface ToolCtx {
         readonly face: readonly number[];
     };
     guides(g: readonly Guide[]): void;
-    /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/preselect-aux.ts）。 */
+    /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
     preselect(hit: PickHit | null): void;
 }
 /** 右键弹出的一项（上面胶囊里的图标钮，「…」里的一行，或下面上下文菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
@@ -150,11 +169,16 @@ export interface Tool {
     /** 键盘起手（第四十一刀）：不按着键、在光标处开始，跟着鼠标走；按下 = 落定，Esc / 右键 = 取消。没有这个口 = 这把工具不能键盘起手。
      *  variant = 同一把工具的几种起法（插入那一格：inset / bevel）。交回 null = 现在起不了（比如没有选区），提示里说为什么。 */
     beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
+    /** 提示行的表（UX 表第 6 件）：光标停在什么上面时按什么做什么。不写 = 只有全局的那几格。 */
+    readonly keys?: ToolKeys;
     /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（「选」的）；交回 null = 不弹。 */
     context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
 }
 export interface ToolGesture {
     readonly label: string;
+    /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
+     *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
+    readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
     /** 这一下是交给「选」的（键鼠在会选的工具里，select.ts selectFirstGesture）：点一下照「选」落定，底座不按手柄那一套解释（不出手柄、不换朝向）。 */
     readonly selecting?: true;
     /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */

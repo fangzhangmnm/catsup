@@ -20,7 +20,7 @@ const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `
 doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [PART], selected: [], active: null } } } },
+  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
 ] as never, { label: "开机" });
 const root = readEditorScene(doc.reader, SCENE)!.root;
@@ -48,12 +48,11 @@ function selectPoints(rows: number[]): void {
   doc.runGesture(calls as never, { label: "选点" });
 }
 /** 换「现在在哪一层」：[] = 站在根上（方块那份摆放不是这一层）。 */
-function enter(path: string[]): void {
-  doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["active_path"], values: [path] } }] as never, { label: "换层" });
-}
+let layerPath: string[] = [PART];   // 现在在哪一层住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着
+function enter(path: string[]): void { layerPath = path; }
 /** 画一帧：选区照数据 set 进选中的标记，交回像素（自上而下）、点色和选中色、点在屏幕上的位置。 */
 function frame(): { px: number[]; w: number; selected: number; vert: number; marks: unknown; pts: { row: number; x: number; y: number }[] } {
-  selMarks.selection.set(selectionView(doc.reader, SCENE));
+  selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath));
   let selected = -1, vert = -1;
   const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
   const marks = selMarks.current().marks;

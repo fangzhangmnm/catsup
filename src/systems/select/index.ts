@@ -4,6 +4,7 @@
 // 只用现成的四条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列：可以空着、不给值）、asset.setAttributeValues（选中 = 写 1）、
 //   asset.deleteAttributeValues（取消 = 那一格空着）、asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
 // select 列：空着 = 没选，选中 = 有并且是 1；「没选」只有空着这一种写法，不写 0（表里没有默认数；统筹 11-26 审地基 A 改的，第三十五刀定成不可以空着是定错了）。
+// 现在在哪一层（active_path）住在工作台的视图里（上岸表第 125 件，2026-12-01）：这里每个函数由叫的人递进来（layerPath），进一层 / 退一层不是命令、不在这里。
 // 点中的是什么（对着现在在哪一层 = active_path）：
 //   路径 == active_path → 这一层自己的图元：写那份几何的 select 列；
 //   路径比 active_path 长、以它开头 → 这一层的一个直接部件：写 view_layer.selected，路径 = active_path + 一段，active 跟着；
@@ -25,11 +26,11 @@ const startsWith = (p: readonly string[], head: readonly string[]): boolean => p
 /** 这一层的直接部件：比 active_path 多一段、以它开头。 */
 const directPart = (p: readonly string[], layer: readonly string[]): boolean => p.length === layer.length + 1 && startsWith(p, layer);
 
-function need(reader: AssetReader, scene: Guid, who: string): { sc: EditorScene; layer: Guid } {
+function need(reader: AssetReader, scene: Guid, layerPath: readonly string[], who: string): { sc: EditorScene; layer: Guid } {
   const sc = readEditorScene(reader, scene);
   if (!sc) throw new Error(`${who}: ${scene} is not an editor scene this program can read`);
-  const layer = assetAtPath(reader, sc.root, sc.activePath);
-  if (layer === null) throw new Error(`${who}: the active path ${JSON.stringify(sc.activePath)} does not lead anywhere from the root ${sc.root}`);
+  const layer = assetAtPath(reader, sc.root, layerPath);
+  if (layer === null) throw new Error(`${who}: the active path ${JSON.stringify(layerPath)} does not lead anywhere from the root ${sc.root}`);
   return { sc, layer };
 }
 const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
@@ -57,19 +58,19 @@ function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: numbe
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
  *  parts = selected 里要整个标的那些：站在一个选中的部件里面（active_path 以它开头）时它不整个标——这一层自己的图元选区要看得见；数据里它照样选着。
  *  这一层走不通（active_path 断了）= 图元的行都是空的。 */
-export function selectionView(reader: AssetReader, scene: Guid): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[] } | null {
+export function selectionView(reader: AssetReader, scene: Guid, layerPath: readonly string[]): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[] } | null {
   const sc = readEditorScene(reader, scene);
   if (!sc) return null;
-  const ap = sc.activePath, layer = assetAtPath(reader, sc.root, ap);
+  const ap = layerPath, layer = assetAtPath(reader, sc.root, ap);
   const inside = (p: readonly string[]) => p.length <= ap.length && startsWith(ap, p);
   const rows = (d: (typeof DOMAINS)[number]) => (layer === null ? [] : selectedElements(reader, layer, d));
   return { parts: sc.selected.filter((p) => !inside(p)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point") };
 }
 
-export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null, mode: SelectMode): readonly Call[] {
+export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly Call[] {
   const C = "clickCalls";
   if (mode !== "replace" && mode !== "toggle") throw new Error(`${C}: mode is "replace" or "toggle"`);
-  const { sc, layer } = need(reader, scene, C), lp = sc.activePath;
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath;
   // 锁定了选择的（物体或者层的 edit.select_locked；上岸表第 79 件，user 11-29「点不中的在算法上也是拾取，只不过最后把选择拒了」）：拾取照常点中它、它照样挡后面的，
   //   这里是「最后」那一步——它不进选区，这一下和点在一样选不了的东西上一样（交互还没设计，见愿望单）。
   const ok = hit !== null && !hit.selectLocked;
@@ -107,33 +108,14 @@ export function clickCalls(reader: AssetReader, scene: Guid, hit: PickHit | null
   return out;
 }
 
-/** 进到 path 那一层：active_path = path。走不通 = 抛。已经在那一层 = []。 */
-export function enterCalls(reader: AssetReader, scene: Guid, path: readonly string[]): readonly Call[] {
-  const C = "enterCalls";
-  const sc = readEditorScene(reader, scene);
-  if (!sc) throw new Error(`${C}: ${scene} is not an editor scene this program can read`);
-  if (!Array.isArray(path) || !path.every((x) => typeof x === "string" && x !== "")) throw new Error(`${C}: path is a list of part guids`);
-  if (assetAtPath(reader, sc.root, path) === null) throw new Error(`${C}: ${JSON.stringify(path)} does not lead anywhere from the root ${sc.root}`);
-  if (same(path, sc.activePath)) return [];
-  return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [path.slice()] } }];
-}
-
-/** 退一层：active_path 去掉最后一段。已经在根上 = []。 */
-export function exitCalls(reader: AssetReader, scene: Guid): readonly Call[] {
-  const sc = readEditorScene(reader, scene);
-  if (!sc) throw new Error(`exitCalls: ${scene} is not an editor scene this program can read`);
-  if (sc.activePath.length === 0) return [];
-  return [{ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["active_path"], values: [sc.activePath.slice(0, -1)] } }];
-}
-
 /** 全选 / 全不选 / 反选 → 要跑的命令（2026-11-29 Claude Opus 5.5；键表 select.all / select.none / select.invert：Ctrl+A、Alt+A、Ctrl+I，自由建模里 A）。
  *  范围 = 这一层：这一层自己的点 / 边 / 面三张表里活着的行，加上这一层的直接部件（view_layer.selected）；别的层的选区一律不碰。
  *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。
  *  全不选、反选清掉选着的不看 canSelect（清不受锁的拦）。 */
-export function wholeLayerCalls(reader: AssetReader, scene: Guid, op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
   const C = "wholeLayerCalls";
   if (op !== "all" && op !== "none" && op !== "invert") throw new Error(`${C}: op is "all", "none" or "invert"`);
-  const { sc, layer } = need(reader, scene, C), lp = sc.activePath, out: Call[] = [];
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
   const rowsOk = op !== "none" && canSelect(lp);
   for (const d of DOMAINS) {
     const t = reader.table(layer, d);
@@ -159,9 +141,9 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, op: "all" | "n
 
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
-export function areaCalls(reader: AssetReader, scene: Guid, rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract"): readonly Call[] {
+export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract"): readonly Call[] {
   const C = "areaCalls";
-  const { sc, layer } = need(reader, scene, C), lp = sc.activePath, out: Call[] = [];
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
   for (const d of DOMAINS) {
     if (!reader.table(layer, d)) continue;
     const want = new Set(rows[d]), have = selectedElements(reader, layer, d);

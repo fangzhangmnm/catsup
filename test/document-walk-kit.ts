@@ -198,12 +198,13 @@ function selectCalls(d: Document, r: () => number): Call[] {
   if (r() < 0.05) out.push({ name: "asset.deleteAttribute", args: { guid: g, domain: dom, name: "select" } });   // 拿掉 = 都没选
   return out;
 }
-/** 大刀第三十五刀「现在在哪一层」：没有编辑器场景先加一个（根 = 1），再写 view_layer 的一格：路径多半是真部件拼的，少数乱写。 */
+/** 大刀第三十五刀：没有编辑器场景先加一个（根 = 1），再写 view_layer 的一格：路径多半是真部件拼的，少数乱写。
+ *  「现在在哪一层」不在 view_layer 里了（上岸表第 125 件：住工作台的视图）；乱走里问选中的标记时每一步另抽一条路递进去（下面 ① 之前的 ap）。 */
 function viewLayerCalls(d: Document, r: () => number): Call[] {
   const path = (): Json => { const n = Math.floor(r() * 3), out: string[] = []; for (let k = 0; k < n; k++) out.push(pid(1 + Math.floor(r() * 5))); return out; };
-  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1 + Math.floor(r() * 2)) }, view_layer: { active_path: [], selected: [], active: null } } } }];
+  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1 + Math.floor(r() * 2)) }, view_layer: { selected: [], active: null } } } }];
   const k = Math.floor(r() * 4);
-  const [id, value]: [string, Json] = k === 0 ? ["active_path", path()] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["active_path", "nonsense"];
+  const [id, value]: [string, Json] = k === 0 ? ["selected", [path()]] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["selected", "nonsense"];
   return [{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
 }
 const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) x.appendCommand(c.name, c.args); else x.runGesture(cs); };
@@ -586,7 +587,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
       if (d.gestureOpen) d.publishFrame();
-      for (const sc of scenes) selectionMarksOf(d, sc.root).selection.set(selectionView(d.reader, SCENE));
+      for (const sc of scenes) selectionMarksOf(d, sc.root).selection.set(selectionView(d.reader, SCENE, ap));
       for (const sc of scenes) { selectionMarksOf(d, sc.root).current(); for (const pool of sc.src.pools()) geometryBoundsOf(d).get(pool); }   // 问一句才留、照片里才比得到（几何的外框只有选中了部件才会被问到）
       for (const p of d.derived.photos()) {
         if (p.error !== null) fail(i, a.name, `table ${p.name}: taking its photos threw ${String((p.error as Error)?.message ?? p.error)}`);

@@ -81,8 +81,12 @@ export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readon
 export interface ToolCtx {
   readonly reader: AssetReader;
   readonly sceneGuid: Guid;
-  /** 编辑器场景读出来的（现在在哪一层、选了哪些部件）；读不出 = null。 */
+  /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
   readonly scene: EditorScene | null;
+  /** 现在在哪一层（工作台的视图里那一格；上岸表第 125 件）：从根下来的一串部件的 guid，[] = 根。 */
+  readonly layerPath: readonly string[];
+  /** 进到 / 退到 path 那一层 = 写视图（不是命令、不进撤销）。 */
+  setLayerPath(path: readonly string[]): void;
   /** 现在这一层是哪一样东西；走不通 = null。 */
   readonly layer: Guid | null;
   /** 这一层自己的图元选区（行号）。 */

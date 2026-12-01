@@ -25,7 +25,7 @@ function scene(): Document {
   d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", geometry_type: "mesh" }), def(BOX2, { name: "box2", geometry_type: "mesh" }),
     def(GROUP, { parts: [part(3, BOX)] }), def(ROOT, { parts: [part(1, BOX), part(2, GROUP)] }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [], selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -64,9 +64,9 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     eq(w.selectLocked(k), true); eq(w.selectLocked(k1), false); eq(w.locked(k), false, "「不能改」是另一回事");
     const hit = (path: string[], selectLocked: boolean) => ({ path, asset: BOX, domain: "face" as const, row: 0, at: { x: 0, y: 0, z: 0 }, locked: false, selectLocked });
     const selected = (cs: readonly Call[]): string => JSON.stringify(cs.filter((c) => c.name !== "asset.setAttributeValues"));
-    eq(/\[".*"\]/.test(selected(clickCalls(d.reader, SCENE, hit([pid(1)], false), "replace"))), true, "没锁的：选得中那个部件");
-    eq(selected(clickCalls(d.reader, SCENE, hit([pid(2), pid(3)], true), "replace")), "[]", "锁定选择的：这一下什么都没选中");
-    eq(selected(clickCalls(d.reader, SCENE, hit([pid(2), pid(3)], true), "toggle")), "[]");
+    eq(/\[".*"\]/.test(selected(clickCalls(d.reader, SCENE, [], hit([pid(1)], false), "replace"))), true, "没锁的：选得中那个部件");
+    eq(selected(clickCalls(d.reader, SCENE, [], hit([pid(2), pid(3)], true), "replace")), "[]", "锁定选择的：这一下什么都没选中");
+    eq(selected(clickCalls(d.reader, SCENE, [], hit([pid(2), pid(3)], true), "toggle")), "[]");
     snap.close();
   });
   it("层的锁定选择（层那样东西自己的 edit.select_locked，同一个字段名）：这一层的行和它下面的都不能选；解了就能选", () => {

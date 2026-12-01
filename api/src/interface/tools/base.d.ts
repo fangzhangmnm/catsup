@@ -7,7 +7,8 @@ import type { SnapCache } from "../../systems/snap/cache.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-config.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type ContextPopup, type Afterthought, type PointerSample, type RawPointerSample, type Tool } from "./tool.ts";
+import { type ContextPopup, type Afterthought, type KeyHint, type PointerSample, type RawPointerSample, type Tool } from "./tool.ts";
+import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
 export type PointerInput = Classified<RawPointerSample>;
@@ -32,10 +33,14 @@ export interface ToolState {
     };
     readonly typing: string | null;
     readonly hint: string;
+    /** 吸附 / 拾取的标记；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮，UX 表第 6 件）。 */
     readonly snap: null | {
         readonly at: Pt3;
         readonly kind: string;
+        readonly on: ElementRef | null;
     };
+    /** 提示行上「按什么做什么」那一排（UX 表第 6 件；怎么拼在 key-hints.ts）。 */
+    readonly keys: readonly KeyHint[];
     readonly guides: readonly {
         readonly a: Pt3;
         readonly b: Pt3;
@@ -95,6 +100,8 @@ export interface ToolBase {
     context(at: PointerSample): void;
     /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
     gestureKey(e: KeyInput): boolean;
+    /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
+    layerChanged(): void;
     readonly state: ToolState;
     cursor(): ToolCursor;
     close(): void;
@@ -142,7 +149,9 @@ export interface ToolDoc {
 }
 export declare function openToolBase(deps: {
     readonly doc: ToolDoc;
-    readonly scene: Guid;
+    readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */
+    readonly layerPath: () => readonly string[];
+    readonly setLayerPath: (path: readonly string[]) => void;
     readonly snap: SnapCache;
     readonly tools: readonly Tool[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */

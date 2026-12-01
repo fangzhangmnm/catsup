@@ -55,7 +55,7 @@ const OPENING: readonly (readonly Call[])[] = [
     { name: "asset.setBlob", args: { guid: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { active_path: [pid(1), pid(2), pid(3)], selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { selected: [], active: null } } } },
     { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "bool", optional: true, inherit: { merge: "any", grown: "empty", differ: "quiet" } } } },
     { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 2], values: [1, 1] } },
   ],
@@ -71,7 +71,9 @@ const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i]
 const P = (...ps: number[]) => ps.map(pid).join("/");
 const EMPTY_MARKS = J({ all: { boxes: [], marks: [], editingLayer: null } });
 /** 选中的标记的照片（上岸表第 103 件起是派生数据，名单上 SelectionMarks:<根>）：先照编辑器场景 set 一次选区、问一次再拍。空的 = EMPTY_MARKS。 */
-const selectionPhoto = (d: Document, k: number) => { const m = selectionMarksOf(d, gid(k)); m.selection.set(selectionView(d.reader, SCENE)); m.current(); return J(m.snapshot()); };
+/** 现在在哪一层住在工作台的视图里（上岸表第 125 件）：这里由测试自己拿着，问照片时递进去。 */
+const FIRST_PLACEMENT = [pid(1), pid(2), pid(3)], SECOND_PLACEMENT = [pid(1), pid(2), pid(5)];
+const selectionPhoto = (d: Document, k: number, layerPath: readonly string[]) => { const m = selectionMarksOf(d, gid(k)); m.selection.set(selectionView(d.reader, SCENE, layerPath)); m.current(); return J(m.snapshot()); };
 
 let was5 = new Map<string, readonly number[]>(), rootWas = -1, ids5: number[] = [], selWas = "";
 let base7 = "", base9 = "";
@@ -130,15 +132,17 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "5 a cycle 4 → 1", expect: "refused", calls: [{ name: "part.add", args: { owner: gid(4), part: { guid: pid(10), asset: gid(1) } } }] },
   // 6. 选中第一处摆放的几个面——选中的标记只落在那一处；换到第二处所在的层再问
   { name: "6 select one more face", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [4], values: [1] } }],
-    check: (d) => { selWas = selectionPhoto(d, 1); return selWas !== EMPTY_MARKS ? null : "no selection marks"; } },
-  { name: "6 stand in the second placement", calls: [{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["active_path"], values: [[pid(1), pid(2), pid(5)]] } }],
-    check: (d) => { const now = selectionPhoto(d, 1); return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`; } },
+    check: (d) => {
+      selWas = selectionPhoto(d, 1, FIRST_PLACEMENT);
+      if (selWas === EMPTY_MARKS) return "no selection marks";
+      const now = selectionPhoto(d, 1, SECOND_PLACEMENT);   // 站到第二处摆放所在的层（视图里的事，不是命令）
+      return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`;
+    } },
   { name: "6 look from the other root (2), standing in the first placement", calls: [
     { name: "asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["root"], values: [{ ref: gid(2) }] } },
-    { name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["active_path"], values: [[pid(2), pid(3)]] } },
   ],
     check: (d) => {
-      const two = selectionPhoto(d, 2), one = selectionPhoto(d, 1);
+      const two = selectionPhoto(d, 2, [pid(2), pid(3)]), one = selectionPhoto(d, 1, [pid(2), pid(3)]);
       if (two === EMPTY_MARKS) return `looking from root 2, root 2 has no selection marks: ${two}`;
       return one === EMPTY_MARKS ? null : `root 1 still has selection marks while the editor looks from root 2: ${one}`;
     } },

@@ -9,7 +9,7 @@
 //   这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：点中的不是这一层自己的点 / 边 / 面 = 不做、说一句；
 //   新的线里有点线面表的只有自由建模的几何，别的几何类型进来时命令那一头会说读不懂。
 //   替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下（clickCalls 空处 replace 那一条里的部件那一半）。
-import { clickCalls, enterCalls, exitCalls } from "../../systems/select/index.ts";
+import { clickCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextPopup, ContextWhere, KeyHint, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
@@ -42,15 +42,15 @@ export const SELECT_TOOL: Tool = {
   },
   begin(ctx, at) {
     if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
-    const hit = ctx.pick(at), lp = ctx.scene.activePath;
+    const hit = ctx.pick(at), lp = ctx.layerPath;
     if (at.clicks >= 2 && at.motion === "tap") {
       if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 它和周围，三击 = 连着的一整块
       if (at.clicks > 2) return null;   // 部件上、空处只认双击（三击不再进一层、退一层）
       const deeper = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path.slice(0, lp.length + 1) : null;
-      const calls = deeper ? enterCalls(ctx.reader, ctx.sceneGuid, deeper) : hit ? [] : exitCalls(ctx.reader, ctx.sceneGuid);
-      if (!calls.length) return null;
-      ctx.hint(deeper ? "进到这个部件里" : "退一层");
-      return { label: deeper ? "进去" : "退一层", frame: () => calls };
+      // 进一层 / 退一层 = 写视图（上岸表第 125 件）：不是命令、不起手势、不占撤销步
+      if (deeper) { ctx.setLayerPath(deeper); ctx.hint("进到这个部件里"); }
+      else if (!hit && lp.length) { ctx.setLayerPath(lp.slice(0, -1)); ctx.hint("退一层"); }
+      return null;
     }
     if (at.mods.alt) { const r = loopCalls(ctx, at, hit, at.mods.shift ? "toggle" : "replace", at.mods.ctrl); if (typeof r === "string") { ctx.hint(r); return null; } return { label: r.label, frame: () => r.calls }; }
     if (!hit) return areaSelectGesture(ctx, at);   // 空处：点 = 清掉这一层的；拖 = 框选 / 套索（配置表「空处拖」）
@@ -71,7 +71,7 @@ export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
 function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (hit.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
   const keep = at.mods.shift || at.mods.ctrl, g = ctx.layer!, linked = at.clicks >= 3;
-  const first = keep ? (alreadySelected(ctx, hit) ? [] : clickCalls(ctx.reader, ctx.sceneGuid, hit, "toggle")) : clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+  const first = keep ? (alreadySelected(ctx, hit) ? [] : clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle")) : clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
   if (!linked && hit.domain === "edge") {   // 双击边 = 选环（user 11-30「边双击选环」），同 Alt 点；按着 Shift / Ctrl = 翻那一圈（同 Shift Alt 点）
     const r = loopCalls(ctx, at, hit, keep ? "toggle" : "replace", false);
     if (typeof r === "string") { ctx.hint(r); return null; }
@@ -92,7 +92,7 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
   const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
-  const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
+  const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
 /** Ctrl+点 = 最短路径（mesh.selectShortestPath）。Blender 从「活动的那一个」连过来；我们没有活动元素，工具也不留跨两次手势的东西，
@@ -114,12 +114,12 @@ function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] {
 }
 /** 点中的是不是已经选着：这一层自己的图元 = 选中那一列有它；这一层的直接部件 = view_layer.selected 里有它。 */
 function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
-  const sc = ctx.scene!, lp = sc.activePath;
+  const sc = ctx.scene!, lp = ctx.layerPath;
   if (own(ctx, hit)) return (hit.domain === "point" ? ctx.selection.point : hit.domain === "edge" ? ctx.selection.edge : ctx.selection.face).includes(hit.row);
   if (hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x)) { const part = hit.path.slice(0, lp.length + 1); return sc.selected.some((p) => p.length === part.length && p.every((x, i) => x === part[i])); }
   return false;
 }
-const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]); };
+const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]); };
 /** 右键按点在哪分（UX 表第 4 件；手势基座讨论第三节「倾向」，unselected 那一行 user 11-30 定「甲」，empty 选区不动是 AI 定的）：
  *  selection  = 点在选着的东西上：对选区；胶囊、「…」里对点中的那一个的几条拿它当起点。
  *  unselected = 点在没选着的图元 / 部件上：先只选它（一步，能撤销），然后同 selection。
@@ -127,7 +127,7 @@ const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; re
  *  加东西、粘贴（讨论里写在 empty 那一行）新程序里还没有命令，等命令上架（UX 表第 5 件）。 */
 const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, hit: PickHit | null) => ContextPopup> = {
   selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", []),
-  unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace")),
+  unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")),
   empty: (ctx, at) => ({ where: "empty", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
 };
 /** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 胶囊和「…」里对它的那几条都出；是部件 = 同空处的那几颗（部件上没有一圈、一环可选）。 */
@@ -160,7 +160,7 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
   if (hit) {
     const d = hit.domain;
     out.push(
-      { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, hit, "toggle") },
+      { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
       { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: "Shift G", children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
       { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
     );
@@ -209,7 +209,7 @@ function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "
       inv[0] * d.x + inv[1] * d.y + inv[2] * d.z, inv[4] * d.x + inv[5] * d.y + inv[6] * d.z, inv[8] * d.x + inv[9] * d.y + inv[10] * d.z];
   }
   // 替换时这一层直接选着的部件也清（clickCalls 空处 replace 的部件那一半；网格自己的选区由命令清，清之前它要数「已经选着没有」）
-  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, null, "replace").filter((c) => c.name === "asset.setPropertyValues") : [];
+  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "asset.setPropertyValues") : [];
   const what = hit.domain === "face" ? "面环" : ring ? "边圈" : "边环";
   return { label: `选${what}`, calls: [...parts, { name: "mesh.selectLoop", args: args as Call["args"] }] };
 }

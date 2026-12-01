@@ -25,14 +25,14 @@ export const ERASE_TOOL: Tool = {
   keys: ERASE_KEYS,
   hover(ctx, at) {
     const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
-    const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === sc.activePath.length && h.path.every((x, i) => x === sc.activePath[i]) && !(dissolve && h.domain === "face");
+    const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
     ctx.preselect(ok ? h : null);
   },
   begin(ctx, at) {
     const layer = ctx.layer, sc = ctx.scene;
     if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
     ctx.hint("这一层不是自由建模的几何"); return null; }
-    const path = sc.activePath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
+    const path = ctx.layerPath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
     const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
     const collect = (c: ToolCtx, s: PointerSample): void => {
       const h = c.pick(s);

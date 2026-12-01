@@ -15,14 +15,14 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture 
   return {
     label: lasso ? "套索" : "框选",
     frame(c, s) {
-      if (!drag) { c.hint(""); return clickCalls(c.reader, c.sceneGuid, null, "replace"); }   // 点空处 = 清掉这一层的
+      if (!drag) { c.hint(""); return clickCalls(c.reader, c.sceneGuid, c.layerPath, null, "replace"); }   // 点空处 = 清掉这一层的
       const last = path[path.length - 1];
       if (s.x !== last.x || s.y !== last.y) path.push({ x: s.x, y: s.y });
       const area: ScreenArea = lasso ? { pts: path } : { minX: Math.min(at.x, s.x), minY: Math.min(at.y, s.y), maxX: Math.max(at.x, s.x), maxY: Math.max(at.y, s.y) };
       c.area(lasso ? path.slice() : [{ x: at.x, y: at.y }, { x: s.x, y: at.y }, { x: s.x, y: s.y }, { x: at.x, y: s.y }]);
       const rows = c.pickArea(area, s), mode = areaModeNow(deviceOf(s.device), String(c.config.options.mode ?? "auto"), lasso ? "lasso" : "box", s.mods);
       c.hint(`${lasso ? "套索" : "框选"}（${mode === "replace" ? "换" : mode === "add" ? "加" : "减"}）：${rows.point.length} 个点、${rows.edge.length} 条边、${rows.face.length} 张面`);
-      const calls: readonly Call[] = areaCalls(c.reader, c.sceneGuid, rows, mode);
+      const calls: readonly Call[] = areaCalls(c.reader, c.sceneGuid, c.layerPath, rows, mode);
       return calls.length ? calls : null;
     },
   };

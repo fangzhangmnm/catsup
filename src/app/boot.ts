@@ -52,7 +52,7 @@ import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.t
 import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
-import { EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
 import { optionRow, withOption } from "../controller/tool-config.ts";
 import { openKeyActions } from "./key-actions.ts";
 import { mountViewColumn } from "./view-column.ts";
@@ -65,14 +65,17 @@ const doc: Document = createDocument({ types: STANDARD_TYPES, sources: { mintEta
 doc.runGesture([
   { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
   { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { active_path: [PART], selected: [], active: null } } } },
+  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
 ] as never, { label: "新的文档" });
 doc.clearHistory();   // 建场景那一步不进历史：开机之后按撤销什么都不做（第五十一刀）
 const root = readEditorScene(doc.reader, SCENE)!.root;
 
-// ---------- 工作台（这一刀只有「文件」那一家、只在内存里） ----------
+// ---------- 工作台（这一刀只有「文件」那一家、只在内存里）：三个顶层对象 config / view / appState（上岸表第 125 件） ----------
 const wb = openWorkbench(WORKBENCH_KEYS);
+wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 开机站在方块那一层里（临时，和开机内容一起；原来写在编辑器场景里）
+/** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
+const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, SCENE);
 
 // ---------- 工具底座 ----------
 /** 右键弹出（UX 表第 5 件）：上面胶囊、「…」照工具交的（没有右键口的工具 = 「选」的那一份）；下面的上下文菜单拼上自由建模挂的命令（合并那一组）。 */
@@ -80,8 +83,8 @@ const withCommands = (f: NonNullable<Tool["context"]>): NonNullable<Tool["contex
 const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools].map((t): Tool => (t.context ? { ...t, context: withCommands(t.context) } : t));   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
-base.setTool(wb.get(TOOL, SCENE));
+const base = openToolBase({ doc, scene: SCENE, layerPath, setLayerPath: (p) => wb.view.set(ACTIVE_PATH, [...p], SCENE), snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.config.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.config.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.config.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.config.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.config.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+base.setTool(wb.appState.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
@@ -92,9 +95,9 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 const cam = new OrbitCamera();
 let camValue: EditorCamera | null = null;
 /** 现在的相机：工作台里的值换了（不是同一个对象）才重照。读工作台是拿真相，不是界面去拿数据。 */
-const liveCam = (): OrbitCamera => { const v = wb.get(EDITOR_CAMERA, SCENE); if (v !== camValue) { applyCam(cam, v); camValue = v; } return cam; };
+const liveCam = (): OrbitCamera => { const v = wb.view.get(EDITOR_CAMERA, SCENE); if (v !== camValue) { applyCam(cam, v); camValue = v; } return cam; };
 /** 相机的一个动作：从工作台的值起算、算完写回工作台。 */
-const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new OrbitCamera(), wb.get(EDITOR_CAMERA, SCENE)); f(c); wb.set(EDITOR_CAMERA, valueOf(c), SCENE); };
+const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new OrbitCamera(), wb.view.get(EDITOR_CAMERA, SCENE)); f(c); wb.view.set(EDITOR_CAMERA, valueOf(c), SCENE); };
 
 // ---------- 画布 + 渲染 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -115,7 +118,7 @@ new ResizeObserver(resize).observe(canvas);
 resize();
 // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
 const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
-selMarks.selection.set(selectionView(doc.reader, SCENE));
+selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
 /** 外框的十二条边（角的先后 = boxCorners：第 i 个角 x、y、z 各取 i 的一位）。 */
 const BOX_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
 // 第四十七刀 ⑤（第四十二刀留下的）：锁轴线、吸附点改走辅助几何 → 画风表 translateAux（老画风表里的角色：线 lock、标记 snap、颜色按吸附的种类），
@@ -136,11 +139,11 @@ const overlay = (ctx: OverlayCtx): OverlayItem[] => {
     aux.push({ kind: "lines", role: "selectionBox", id: `selbox-${i}`, key: b.join(","), positions, color: "selected" });
   }
   if (st.preselect || st.snap?.on) {   // 预选（2026-11-30）+ 拾取高亮（UX 表第 6 件：这一下吸到 / 拾到的，只会是这一层自己的）
-    const sc = readEditorScene(doc.reader, SCENE);
+    const sc = readEditorScene(doc.reader, SCENE), ap = layerPath();
     if (sc) {
-      const w = snap.world(sc.root, sc.activePath);
-      if (st.preselect) aux.push(...highlightAux(w, st.preselect, sc.activePath, "preselect"));
-      if (st.snap?.on) aux.push(...highlightAux(w, { path: sc.activePath, domain: st.snap.on.domain, row: st.snap.on.row }, sc.activePath, "pick"));
+      const w = snap.world(sc.root, ap);
+      if (st.preselect) aux.push(...highlightAux(w, st.preselect, ap, "preselect"));
+      if (st.snap?.on) aux.push(...highlightAux(w, { path: ap, domain: st.snap.on.domain, row: st.snap.on.row }, ap, "pick"));
     }
   }
   if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
@@ -173,7 +176,7 @@ const refreshTool = (): void => { if (base.state.gesture && lastPtr) base.pointe
 const devices = new Devices();
 /** 工具指针的通道：笔在这把工具里要不要重按 = 立场表（有手势问手势的那把，借来的也算）。 */
 const toolChannel = openToolChannel<RawPointerSample>({
-  env: () => ({ penPress: penPressOf(wb.get(MODE, SCENE) as ModeId, (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact" }),
+  env: () => ({ penPress: penPressOf(wb.appState.get(MODE, SCENE) as ModeId, (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact" }),
   sink: (e) => base.pointer(e),
 });
 const cancelTool = (): void => { if (lastPtr && (base.state.gesture || toolChannel.contact)) toolChannel.feed("cancel", rawOf(lastPtr)); };
@@ -206,8 +209,8 @@ const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo:
   onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(sample({ ...lastPtr, x, y })); } });
 
 // ---------- 键盘：键表认得的撤销 / 重做这里做；别的交给底座（锁轴、打数、回车、Esc） ----------
-const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
-const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.get(MODE, SCENE), tool: (base.state.gesture?.tool ?? base.state.tool) as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
+const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE, layerPath()); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
+const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.appState.get(MODE, SCENE), tool: (base.state.gesture?.tool ?? base.state.tool) as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
 const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
 window.addEventListener("keydown", (e) => {
   devices.noteKey(e);   // 认设备：按过实体键盘（输入框里打的不算，devices.ts 判）
@@ -243,10 +246,10 @@ window.addEventListener("keydown", (e) => {
   base.key({ kind: "down", key: e.key, mods: mods(e) });
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
-/** 现在这一层（编辑器场景的 active_path 走到的那一样东西）；读不出 / 走不通 = null。 */
+/** 现在这一层（视图里的 active_path 走到的那一样东西）；读不出 / 走不通 = null。 */
 function activeLayer(): string | null {
   const sc = readEditorScene(doc.reader, SCENE);
-  return sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
+  return sc ? assetAtPath(doc.reader, sc.root, layerPath()) : null;
 }
 function selectStep(more: boolean): void {
   if (base.state.gesture) return;
@@ -264,18 +267,18 @@ function selectWhole(op: "all" | "none" | "invert"): void {
   // 选不选得中照摆放表：画着并且能选（藏着的不在拾取的世界里，点不中，这里也不选）。按一下才过一遍整个场景。
   const pl = placementsOf(doc, root), sp = pl.scene(), ok = new Set<string>();
   sp.rows.forEach((id, k) => { if ((sp.mask[k] & (DRAWN | SELECTABLE)) === (DRAWN | SELECTABLE)) ok.add(pl.table.path(id).join("/")); });
-  try { calls = wholeLayerCalls(doc.reader, SCENE, op, (path) => ok.has(path.join("/"))); }
+  try { calls = wholeLayerCalls(doc.reader, SCENE, layerPath(), op, (path) => ok.has(path.join("/"))); }
   catch (err) { pageNote = `${WHOLE_LABEL[op]}：现在这一层走不通`; console.warn("wholeLayerCalls refused:", err); hintPoke(); return; }
   if (!calls.length) { pageNote = `${WHOLE_LABEL[op]}：选区没有变`; hintPoke(); return; }
   doc.runGesture(calls, { label: WHOLE_LABEL[op] });
   pageNote = WHOLE_LABEL[op]; undoPart.poke(); hintPoke();
 }
 function softKey(action: string): void {
-  const all = wb.get(TOOL_OPTIONS_KEY, SCENE), row = optionRow("move", all), R = Number(row.proportionalSize);
+  const all = wb.config.get(TOOL_OPTIONS_KEY, SCENE), row = optionRow("move", all), R = Number(row.proportionalSize);
   const next = action === "soft.toggle" ? withOption(all, "move", "proportional", !row.proportional)
     : withOption(all, "move", "proportionalSize", action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
   if (!next) return;
-  wb.set(TOOL_OPTIONS_KEY, next, SCENE);
+  wb.config.set(TOOL_OPTIONS_KEY, next, SCENE);
   const now = optionRow("move", next);
   pageNote = action === "soft.toggle" ? (now.proportional ? "软选择 开" : "软选择 关") : `软选择半径 ${now.proportionalSize} m`;
   hintPoke();
@@ -285,7 +288,7 @@ function softKey(action: string): void {
 // ---------- 界面零件 ----------
 function toolbarPart(): UiPart {
   const el = document.getElementById("toolbar")!;
-  const tc = base.cursor(), wc = wb.cursor();
+  const tc = base.cursor(), wc = wb.appState.cursor();
   const btns = new Map<string, HTMLButtonElement>();
   /** 收着工具的「…」：它收着哪几把（借来的那把收在里面 = 空心框画在「…」上）。 */
   const mores = new Map<HTMLButtonElement, readonly ToolId[]>();
@@ -294,7 +297,7 @@ function toolbarPart(): UiPart {
   let shownKey = "";
   const labelOf = (mode: ModeId, t: ToolId): string => RAIL_LABELS[mode]?.[t] ?? toolFace(t).label;
   const pickTool = (mode: ModeId, t: ToolId): void => {
-    if (REGISTERED.has(t)) wb.set(TOOL, t, SCENE);
+    if (REGISTERED.has(t)) wb.appState.set(TOOL, t, SCENE);
     else { pageNote = `${labelOf(mode, t)}：还没做`; hintPoke(); }   // 底座里没登记的工具 = 灰色占位符
   };
   /** 分组的工作台（RAIL_GROUPED）：每组 = 常驻 + 「用过才长出来」（用过的按最近使用长出来，最多 budget 格，其余收在「…」里）。
@@ -310,7 +313,7 @@ function toolbarPart(): UiPart {
   };
   const build = (): void => {
     el.replaceChildren(); btns.clear(); mores.clear();
-    const mode = wb.get(MODE, SCENE), groups = layout(mode);
+    const mode = wb.appState.get(MODE, SCENE), groups = layout(mode);
     shownKey = JSON.stringify(groups.map((g) => g.shown));
     const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
     const toolBtn = (t: ToolId): void => {
@@ -345,7 +348,7 @@ function toolbarPart(): UiPart {
   };
   /** 拿起一把工具 = 记进它那一组「用过」的最前面；长出来的格子变了就重排。 */
   const noteUse = (): void => {
-    const mode = wb.get(MODE, SCENE), t = base.state.tool as ToolId, g = RAIL_GROUPED[mode]?.find((x) => x.pool.includes(t));
+    const mode = wb.appState.get(MODE, SCENE), t = base.state.tool as ToolId, g = RAIL_GROUPED[mode]?.find((x) => x.pool.includes(t));
     if (!g) return;
     const key = `${mode}:${g.id}`, list = (used.get(key) ?? []).filter((x) => x !== t);
     list.unshift(t); used.set(key, list);
@@ -362,7 +365,7 @@ function toolbarPart(): UiPart {
     sync() {
       const w = wc.take();
       if (w?.includes(`mode@${SCENE}`)) build();
-      if (w?.includes(`tool@${SCENE}`)) { const id = wb.get(TOOL, SCENE); if (REGISTERED.has(id) && id !== base.state.tool) base.setTool(id); }   // 底座不认识的 id 不递（这一刀只有工具栏写它）
+      if (w?.includes(`tool@${SCENE}`)) { const id = wb.appState.get(TOOL, SCENE); if (REGISTERED.has(id) && id !== base.state.tool) base.setTool(id); }   // 底座不认识的 id 不递（这一刀只有工具栏写它）
       const f = tc.take();
       if (f?.has("tool")) noteUse();
       if (f?.has("tool") || f?.has("gesture")) light();
@@ -430,15 +433,17 @@ function hintPart(): UiPart {
     close() { tc.close(); },
   };
 }
-/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、底座的吸附 / 提示线变了。文档写过 = 重读选区交给选中的标记（选区就在编辑器场景里）。 */
+/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、底座的吸附 / 提示线变了。
+ *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉底座一声（行号反查、手柄跟着）。 */
 function drawPart(): UiPart {
-  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
   return {
     sync() {
-      const d = dc.take() !== null;
-      if (d) selMarks.selection.set(selectionView(doc.reader, SCENE));
-      const m = selMarksSub.take(), p = ic.take(), w = wc.take(), t = tc.take();
-      if (d || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles") || t.has("preselect")))) dirty = true;
+      const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${SCENE}`);
+      if (moved) base.layerChanged();
+      if (d || moved) selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
+      const m = selMarksSub.take(), p = ic.take(), t = tc.take();
+      if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles") || t.has("preselect")))) dirty = true;
     },
     close() { dc.close(); ic.close(); wc.close(); tc.close(); selMarksSub.close(); },
   };
@@ -468,7 +473,7 @@ function viewColumnPart(): UiPart {
     zoomTap: () => { keyActions.zoom(anySelected()); },
     zoomAll: () => { keyActions.zoom(false); },
   });
-  const wc = wb.cursor();
+  const wc = wb.view.cursor();
   return {
     sync() {
       const w = wc.take();

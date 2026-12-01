@@ -4,9 +4,9 @@
 // 编辑器场景 = 一样类型 editor_scenes 的东西：
 //   { "root": { "ref": <根的 GUID> },                         换根算改过
 //     "view_layer": {                                          整个 view_layer 不算改过（STANDARD_UNSTAMPED）
-//       "active_path": [部件 GUID, …],                         现在在哪一层；[] = 在根上
 //       "selected": [[部件 GUID, …], …],                       选了哪些部件，每一个都是从根下来的路径
 //       "active": [部件 GUID, …] | null } }                    最后选的那一个
+// 现在在哪一层（active_path）不在这里：2026-12-01 起住在工作台的视图里（上岸表第 125 件）；要读它的函数由叫的人递进来。
 // 路径和 walk、PickHit.path、SceneSource.pathOf 交的是同一种：从根下来一层一层的部件 GUID（普通的字符串，不是引用）。
 // 图元的选区不在这里：在那份几何自己的 point / edge / face 表上一列 select（u8，0 / 1；没有这一列 = 那张表里没有选中的）。
 // 认不出 = null（照 partsOf：不修、不补）。路径断了 = 当作没选中，不清、不修。
@@ -15,7 +15,6 @@ import { partsOf } from "../../src/document-model/expansion/index.ts";
 
 export interface EditorScene {
   readonly root: Guid;
-  readonly activePath: readonly string[];
   readonly selected: readonly (readonly string[])[];
   readonly active: readonly string[] | null;
 }
@@ -30,10 +29,10 @@ export function readEditorScene(reader: AssetReader, scene: Guid): EditorScene |
   const root = (d as { readonly root?: unknown }).root, v = (d as { readonly view_layer?: unknown }).view_layer;
   if (!isObj(root) || Object.keys(root).length !== 1 || typeof root.ref !== "string" || root.ref === "") return null;
   if (!isObj(v)) return null;
-  const ap = v.active_path, sel = v.selected, act = v.active;
-  if (!isPath(ap) || !Array.isArray(sel) || !sel.every(isPath) || !(act === null || isPath(act))) return null;
+  const sel = v.selected, act = v.active;
+  if (!Array.isArray(sel) || !sel.every(isPath) || !(act === null || isPath(act))) return null;
   return Object.freeze({
-    root: root.ref, activePath: Object.freeze(ap.slice()),
+    root: root.ref,
     selected: Object.freeze(sel.map((p) => Object.freeze((p as readonly string[]).slice()))),
     active: act === null ? null : Object.freeze((act as readonly string[]).slice()),
   });

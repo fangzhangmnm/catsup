@@ -52,10 +52,10 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
   const hit = keyboard ? null : ctx.pick(at);
-  const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+  const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：按在面以外 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let faces: number[], adopt: readonly Call[] = [];
-  if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
+  if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];
   else if (!keyboard && sel.edge.length) return startBevel(ctx, at, "edges", false);   // 选区里没有面：选了边 = 倒边、只有点 = 倒点（老页面同）
   else if (!keyboard && sel.point.length) return startBevel(ctx, at, "points", false);

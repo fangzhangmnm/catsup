@@ -45,7 +45,7 @@ export const EXTRUDE_TOOL: Tool = {
   /** 预选（2026-11-30）：照「选」亮；只有一处不亮——这一层的点 / 边、又没有选区（按下去挤不了，只会提示先选）。 */
   hover(ctx, at) {
     const hit = preselectHit(ctx, at), sc = ctx.scene, sel = ctx.selection;
-    const own = hit !== null && sc !== null && hit.asset === ctx.layer && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+    const own = hit !== null && sc !== null && hit.asset === ctx.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
     ctx.preselect(own && hit.domain !== "face" && sel.point.length + sel.edge.length + sel.face.length === 0 ? null : hit);
   },
   begin(ctx, at) { return start(ctx, at, false); },
@@ -58,13 +58,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
   const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
-  const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]);
+  const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
   if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：空白 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let t: Target, adopt: readonly Call[] = [];
   if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };
-    if (hasSel) adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+    if (hasSel) adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
   } else if (hasSel) t = { faces: [...sel.face], edges: [...sel.edge], points: [...sel.point] };
   else { ctx.hint(keyboard ? "挤出：先选要挤的面、边、点" : "挤出：直接在面上按下拖；要挤边 / 点，先选中它们"); return null; }
 

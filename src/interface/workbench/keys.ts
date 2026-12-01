@@ -51,4 +51,15 @@ export const SNAP_LOCK: WorkbenchKey<boolean> = Object.freeze({
   name: "snap_lock", home: "file", initial: false,   // 2026-11-30 改成新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」；原来照旧程序 NEW_DOC_GRID.on 开着）
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
-export const WORKBENCH_KEYS = [EDITOR_CAMERA, TOOL, MODE, TOOL_OPTIONS_KEY, SNAP_LOCK] as const;
+/** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
+ *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
+export const ACTIVE_PATH: WorkbenchKey<readonly string[]> = Object.freeze({
+  name: "active_path", home: "file", initial: Object.freeze([]) as readonly string[],
+  check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== ""),
+});
+/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+export const WORKBENCH_KEYS = Object.freeze({
+  config: [TOOL_OPTIONS_KEY, SNAP_LOCK] as const,
+  view: [EDITOR_CAMERA, ACTIVE_PATH] as const,
+  appState: [TOOL, MODE] as const,
+});

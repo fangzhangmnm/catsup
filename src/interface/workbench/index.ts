@@ -8,6 +8,10 @@
 //   · 界面不拿东西：谁要知道变了，开一个 cursor，在同步点 take()；交回变了的「键名@scope」，没变 = null。
 //   · importFile 读到形状不对的键 = 那一格回到 initial；不修、不抛（修文件归人，文件就是语义）。不认识的键名不理。
 // 这一层只认识键：不认识相机、工具、document（它们的意思归登记键的那一方，键在 keys.ts）。
+// 2026-12-01（上岸表第 125 件，Claude Fable 5.2；user 12-01：配置「是工作台里的一个顶层对象」、「叫【视图】 view」、「第三个workbench里面的东西，【AppState】」）：
+//   工作台 = 三个顶层对象 config（配置）/ view（视图）/ appState（AppState），每个是一张自己的键的表（KeyStore，形状就是原来的整张表）。
+//   「在哪个层次」从这一天起住在视图里（键 active_path），不在编辑器场景里；上面第 7 行那一句是 11-26 的样子。
+//   配置那一张的形状（配置组、版本拍子）归 UX 表第 35 件，这里原样放着。
 
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
@@ -19,7 +23,7 @@ export interface WorkbenchKey<T> {
   check(v: unknown): v is T;
 }
 export interface WorkbenchCursor { take(): readonly string[] | null; close(): void }
-export interface Workbench {
+export interface KeyStore {
   get<T>(key: WorkbenchKey<T>, scope?: string): T;
   set<T>(key: WorkbenchKey<T>, value: T, scope?: string): void;
   cursor(): WorkbenchCursor;
@@ -30,7 +34,14 @@ export interface Workbench {
 const NO_SCOPE = "";
 const tag = (name: string, scope: string): string => (scope === NO_SCOPE ? name : `${name}@${scope}`);
 
-export function openWorkbench(keys: readonly WorkbenchKey<unknown>[]): Workbench {
+/** 工作台：三个顶层对象，各是一张键的表。 */
+export interface Workbench { readonly config: KeyStore; readonly view: KeyStore; readonly appState: KeyStore }
+export function openWorkbench(keys: { readonly config: readonly WorkbenchKey<unknown>[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] }): Workbench {
+  const names = [...keys.config, ...keys.view, ...keys.appState].map((k) => k.name);
+  for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) throw new Error(`workbench: key "${n}" registered twice`);
+  return Object.freeze({ config: openKeyStore(keys.config), view: openKeyStore(keys.view), appState: openKeyStore(keys.appState) });
+}
+export function openKeyStore(keys: readonly WorkbenchKey<unknown>[]): KeyStore {
   const byName = new Map<string, WorkbenchKey<unknown>>();
   for (const k of keys) {
     if (byName.has(k.name)) throw new Error(`workbench: key "${k.name}" registered twice`);

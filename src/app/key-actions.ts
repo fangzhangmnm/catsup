@@ -6,12 +6,12 @@ import type { Call } from "../document-model/undo/index.ts";
 import type { AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import { assetAtPath, readEditorScene } from "../../lib/editor-scene/index.ts";
 import { effectiveProperty, partsOf } from "../document-model/expansion/index.ts";
-import { exitCalls, selectionView } from "../systems/select/index.ts";
+import { selectionView } from "../systems/select/index.ts";
 import { pickAt } from "../systems/pick/index.ts";
 import type { openSnapCache } from "../systems/snap/cache.ts";
 import type { openToolBase } from "../interface/tools/base.ts";
 import type { openWorkbench } from "../interface/workbench/index.ts";
-import { SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY } from "../interface/workbench/keys.ts";
+import { ACTIVE_PATH, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY } from "../interface/workbench/keys.ts";
 import { optionRow, pickKindsOf, withOption } from "../controller/tool-config.ts";
 import { pickAfter, pickSay, type PickKind } from "../controller/pick-kinds.ts";
 import { toolFace } from "../controller/tool-faces.ts";
@@ -58,8 +58,10 @@ const NOT_YET = new Set(["edit.cut", "edit.copy", "edit.paste", "doc.save", "doc
 export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /** 缩放到选区 / 全部（右上角放大镜点一下也叫它；2026-11-30）。 */ zoom(toSelection: boolean): boolean } {
   const { doc, scene, base, wb, snap } = d;
   const sceneNow = () => readEditorScene(doc.reader, scene);
-  const layerNow = (): Guid | null => { const sc = sceneNow(); return sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null; };
-  const world = () => { const sc = sceneNow()!; return snap.world(sc.root, sc.activePath); };
+  /** 现在在哪一层：工作台的视图里那一格（上岸表第 125 件）。 */
+  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
+  const layerNow = (): Guid | null => { const sc = sceneNow(); return sc ? assetAtPath(doc.reader, sc.root, layerPath()) : null; };
+  const world = () => { const sc = sceneNow()!; return snap.world(sc.root, layerPath()); };
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   const step = (calls: readonly Call[], label: string, done: string): boolean => {
@@ -83,7 +85,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
 
   // ---------- 删除（Delete / Backspace）、X 的小菜单 ----------
   function remove(kind: "delete" | "dissolve"): boolean {
-    const s = selectionView(doc.reader, scene), layer = layerNow();
+    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer) { d.say("删除：现在这一层走不通"); return true; }
     const parts = kind === "delete" ? directParts(s) : [];
     if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? "删除：没有选中的" : "溶解：没有选中的点、边、面"); return true; }
@@ -94,7 +96,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
     return step(calls, kind === "delete" ? "删除" : "溶解", kind === "delete" ? "删除了选中的" : "溶解了选中的") || true;
   }
   function deleteMenu(): boolean {
-    const p = d.pointer(), s = selectionView(doc.reader, scene);
+    const p = d.pointer(), s = selectionView(doc.reader, scene, layerPath());
     if (!s || (!hasRows(s) && !directParts(s).length)) { d.say("删除：没有选中的"); return true; }
     const at = p ? { x: p.clientX, y: p.clientY } : { x: innerWidth / 2, y: innerHeight / 2 };
     openPopupMenu<"delete" | "dissolve">({
@@ -107,7 +109,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
 
   // ---------- 造面（F） ----------
   function makeFace(): boolean {
-    const s = selectionView(doc.reader, scene), layer = layerNow();
+    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer || !hasRows(s)) { d.say("造面：先选几个点、边"); return true; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return true; }
     return step([{ name: "mesh.fillFaces", args: { guid: layer, ...rowsOf(s) } }], "造面", "造了面") || true;
@@ -117,9 +119,9 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
   function linked(off: boolean): boolean {
     const p = d.pointer(), sc = sceneNow(), layer = layerNow();
     if (!p || !sc || !layer) { d.say("选连着的：先把光标放到画布上"); return true; }
-    const w = world(), kinds = pickKindsOf(optionRow(base.state.tool, wb.get(TOOL_OPTIONS_KEY, scene)));
+    const w = world(), kinds = pickKindsOf(optionRow(base.state.tool, wb.config.get(TOOL_OPTIONS_KEY, scene)));
     const hit = pickAt(w, snap.index(w, d.cam(), d.vp), d.cam(), d.vp, p.x, p.y, { tolerance: HIT_PX * unitPx(d.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(d.vp), ...(kinds ? { kinds } : {}) });
-    if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, sc.activePath)) { d.say("选连着的：光标下没有这一层的点、边、面"); return true; }
+    if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return true; }
     const label = off ? "拿掉连着的" : "选连着的";
     try { doc.runGesture([{ name: "mesh.selectLinked", args: { guid: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], { label }); }
     catch (err) { d.say(`${label}：这一层不是自由建模的网格`); console.warn("selectLinked refused:", err); return true; }
@@ -129,7 +131,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
 
   // ---------- 选相似（Shift+G：光标处弹菜单，按选区里有的几种图元分节）、非流形、镜像（2026-11-30） ----------
   function similarMenu(): boolean {
-    const s = selectionView(doc.reader, scene), layer = layerNow();
+    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer || !hasRows(s)) { d.say("选相似：先选几个点、边或面"); return true; }
     const p = d.pointer(), at = p ? { x: p.clientX, y: p.clientY } : { x: innerWidth / 2, y: innerHeight / 2 };
     const doms = (["point", "edge", "face"] as const).filter((k) => s[k].length > 0);
@@ -150,17 +152,17 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
 
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): boolean {
-    let all = wb.get(TOOL_OPTIONS_KEY, scene);
+    let all = wb.config.get(TOOL_OPTIONS_KEY, scene);
     const row = optionRow("select", all), cur = { verts: row.pickVerts === true, edges: row.pickEdges === true, faces: row.pickFaces === true };
     const next = pickAfter(cur, kind, how);
     for (const [k, v] of [["pickVerts", next.verts], ["pickEdges", next.edges], ["pickFaces", next.faces]] as const) { const n = withOption(all, "select", k, v); if (n) all = n; }
-    wb.set(TOOL_OPTIONS_KEY, all, scene);
+    wb.config.set(TOOL_OPTIONS_KEY, all, scene);
     d.say(pickSay(next)); return true;
   }
 
   // ---------- 藏（H）/ 藏起没选中的（Shift+H）/ 全部显示（Alt+H）：这一层的直接部件 ----------
   function hide(which: "selected" | "others" | "showAll"): boolean {
-    const s = selectionView(doc.reader, scene), layer = layerNow();
+    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer) { d.say("现在这一层走不通"); return true; }
     const ps = partsOf(doc.reader, layer), all = ps === "unreadable" ? [] : ps, sel = new Set(directParts(s));
     const hiddenNow = (g: string, ref: Guid) => { const v = effectiveProperty(doc.reader, layer, g, ref, "display"); return isObj(v) && v.hidden === true; };
@@ -182,7 +184,7 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
 
   // ---------- 视角：缩放到全部（Shift+Z）/ 缩放到选区（.） ----------
   function zoom(toSelection: boolean): boolean {
-    const w = world(), s = selectionView(doc.reader, scene), pts: { x: number; y: number; z: number }[] = [];
+    const w = world(), s = selectionView(doc.reader, scene, layerPath()), pts: { x: number; y: number; z: number }[] = [];
     const push = (k: number, i: number) => { const M = w.matrix(k), P = w.shape(k).points.position, x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; pts.push({ x: M[0] * x + M[1] * y + M[2] * z + M[3], y: M[4] * x + M[5] * y + M[6] * z + M[7], z: M[8] * x + M[9] * y + M[10] * z + M[11] }); };
     if (!toSelection) { for (let k = 0; k < w.count; k++) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); }
     else if (s) {
@@ -219,13 +221,13 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
       if (tool) {
         if (gesture) return false;
         const t = tool[1];
-        if (d.registered.has(t)) { wb.set(TOOL, t as never, scene); return true; }
+        if (d.registered.has(t)) { wb.appState.set(TOOL, t as never, scene); return true; }
         d.say(`「${toolFace(t as ToolId).label}」这把工具新程序里还没有`); return true;
       }
       const pk = /^pick\.(solo|toggle):(verts|edges|faces)$/.exec(a);
       if (pk) return pick(pk[2] as PickKind, pk[1] as "solo" | "toggle");
       if (a === "move.slideToggle") {   // 手势里按 G（Blender G G）= 这一下沿边滑：空心，只管这一下，手势完了复原（底座 setOption 判；UX 表第 3 件，原上岸表第 120 件第 ②条）
-        const on = (base.state.once?.options.slide ?? optionRow("move", wb.get(TOOL_OPTIONS_KEY, scene)).slide) === true;
+        const on = (base.state.once?.options.slide ?? optionRow("move", wb.config.get(TOOL_OPTIONS_KEY, scene)).slide) === true;
         base.setOption("move", "slide", !on);
         d.say(on ? "这一下不沿边滑" : "这一下沿边滑");
         return true;
@@ -245,13 +247,14 @@ export function openKeyActions(d: KeyActionDeps): { run(r: Resolved): boolean; /
         case "show.all": return hide("showAll");
         case "view.zoomExtents": return zoom(false);
         case "view.zoomTo": return zoom(true);
-        case "grid.toggle": { const on = !wb.get(SNAP_LOCK, scene); wb.set(SNAP_LOCK, on, scene); d.say(on ? "格点吸附 开" : "格点吸附 关"); return true; }
+        case "grid.toggle": { const on = !wb.config.get(SNAP_LOCK, scene); wb.config.set(SNAP_LOCK, on, scene); d.say(on ? "格点吸附 开" : "格点吸附 关"); return true; }
         case "ui.hideWindows": return toggleWindows();
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
-          const sc = sceneNow();
-          if (!sc || sc.activePath.length === 0) return false;
-          return step(exitCalls(doc.reader, scene), "退一层", "退了一层") || true;
+          const lp = layerPath();
+          if (!sceneNow() || lp.length === 0) return false;
+          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）
+          d.say("退了一层"); return true;
         }
       }
       if (NOT_YET.has(a)) { d.say(`「${r.label}」新程序里还没做`); return true; }

@@ -46,7 +46,7 @@ export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, where: Cont
   if (!G) return [];
   const g = G.layer, sc = ctx.scene!;
   const hit = ctx.pick(at);
-  const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === sc.activePath.length && hit.path.every((x, i) => x === sc.activePath[i]) ? hit.row : null;
+  const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
   const live = (): Sel => ({ point: selectedElements(ctx.reader, g, "point"), edge: selectedElements(ctx.reader, g, "edge"), face: selectedElements(ctx.reader, g, "face") });
   const children = MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => ({ id: m.id, label: m.label, calls: () => m.calls(g, ctx, live(), hitPoint) }));
   return [{ ...GROUP, children }];

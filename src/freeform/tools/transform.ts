@@ -114,14 +114,14 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       const G = layerGeom(ctx);
       if (!G) { ctx.hint("这一层不是自由建模的几何"); return null; }
       const { layer, M } = G, sel = ctx.selection, hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）
-      const own = hit !== null && hit.asset === layer && ctx.scene !== null && hit.path.length === ctx.scene.activePath.length && hit.path.every((x, i) => x === ctx.scene!.activePath[i]);
+      const own = hit !== null && hit.asset === layer && ctx.scene !== null && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
       const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
       const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
       if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：空白 / Shift / Ctrl = 交给「选」（立场表 selectsFirst）
       let rows: number[], adopt: readonly Call[] = [];
       if (own && !inSel) {   // 按在选区外的东西上 = 动它，落定的那一步里选区换成它
         rows = pointsOf(ctx, layer, { point: hit.domain === "point" ? [hit.row] : [], edge: hit.domain === "edge" ? [hit.row] : [], face: hit.domain === "face" ? [hit.row] : [] });
-        adopt = clickCalls(ctx.reader, ctx.sceneGuid, hit, "replace");
+        adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
       } else if (hasSel) rows = pointsOf(ctx, layer, sel);   // 按在选区上或空处 = 动选区
       else if (!keyboard && !hit) return areaSelectGesture(ctx, at);   // 没选区、按在空处 = 框选 / 套索（老规矩：自由建模的移动没选区在空处拖 = 框选）
       else { ctx.hint("先选要动的点、边、面"); return null; }

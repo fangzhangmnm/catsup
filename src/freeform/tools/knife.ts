@@ -48,7 +48,7 @@ function edgeStop(V: MeshView, e: number, t: number): Stop {
 /** 拾取到的 → 刀点。不是这一层自己的 / 锁着 = null。 */
 function stopOfHit(ctx: ToolCtx, V: MeshView, Minv: M34, h: PickHit | null): Stop | null {
   const sc = ctx.scene, layer = ctx.layer;
-  if (!h || !sc || h.locked || h.asset !== layer || h.path.length !== sc.activePath.length || !h.path.every((x, i) => x === sc.activePath[i])) return null;
+  if (!h || !sc || h.locked || h.asset !== layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   const local = toV(applyM(Minv, h.at));
   if (h.domain === "point") return pointStop(V, h.row);
   if (h.domain === "edge") {
@@ -189,7 +189,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 /** 光标下的那条边：点在边上 = 它；点在面上 = 这张面里屏幕上离光标最近的那条；点在点上 = 连着它的边里离光标最近的那条。 */
 function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number | null {
   const sc = ctx.scene, h = ctx.pick(at);
-  if (!h || !sc || h.locked || h.asset !== ctx.layer || h.path.length !== sc.activePath.length || !h.path.every((x, i) => x === sc.activePath[i])) return null;
+  if (!h || !sc || h.locked || h.asset !== ctx.layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   if (h.domain === "edge") return h.row;
   const cand = h.domain === "face" ? V.ringCorners(h.row).map((c) => V.cornerEdge(c)) : V.edgesOfPoint(h.row);
   let best: number | null = null, bd = Infinity;
@@ -210,7 +210,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!G || !meshViewOf(ctx.reader, G.layer)) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
   let edge: number | null = null, done: (LoopArgs & { edge: number }) | null = null;
-  const clear = clickCalls(ctx.reader, ctx.sceneGuid, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
+  const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
   const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.cutLoop", args: { guid: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
   return {
     label: "环切",

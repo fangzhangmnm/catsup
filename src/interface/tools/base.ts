@@ -116,6 +116,8 @@ export interface ToolBase {
   context(at: PointerSample): void;
   /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
   gestureKey(e: KeyInput): boolean;
+  /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
+  layerChanged(): void;
   readonly state: ToolState;
   cursor(): ToolCursor;
   close(): void;
@@ -158,7 +160,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 写锁钮（手势外改 = 实心）；不递 = 写不了。 */ readonly setSnapLock?: (on: boolean) => void; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */ readonly context?: Tool["context"]; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 写锁钮（手势外改 = 实心）；不递 = 写不了。 */ readonly setSnapLock?: (on: boolean) => void; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */ readonly context?: Tool["context"]; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
   const tools = new Map<string, Tool>();
@@ -168,7 +170,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let windowN = 0;
   const cursors = new Set<{ changed: Set<ToolField> | null }>();
   let open = true;
-  const stopFollow = followEditLayer(doc, scene);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
+  const layerPath = deps.layerPath;
+  const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
   let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample } | null = null;
   /** 手势里按着 Ctrl（这一下吸附反过来；只认按下、松开的那一刻，键的连发不算）。 */
@@ -187,7 +190,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     for (const f of FIELDS) if (JSON.stringify(next[f]) !== JSON.stringify(st[f])) for (const c of cursors) c.changed?.add(f);
     st = Object.freeze(next);
   };
-  const frameOf = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, readEditorScene(doc.reader, scene)?.activePath ?? []); return w.frame; };
+  const frameOf = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, layerPath()); return w.frame; };
   const locksOf = (): ToolState["locks"] => {
     const c = axisConstraint(axis), F = frameOf();
     const named = (d: Pt3) => axisNameOf(d, F);
@@ -206,16 +209,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 拾取按这一下的样本记一份（hover 里工具问一次、底座看光标下是什么再问一次，不重复算）。 */
   let pickMemo: { at: PointerSample; tool: string; hit: PickHit | null } | null = null;
   const ctxOf = (grip?: Grip | null, tool: string = using()): ToolCtx => {
-    const sc = readEditorScene(doc.reader, scene), layer = sc ? assetAtPath(doc.reader, sc.root, sc.activePath) : null;
+    const sc = readEditorScene(doc.reader, scene), ap = layerPath(), layer = sc ? assetAtPath(doc.reader, sc.root, ap) : null;
     const rows = (d: "point" | "edge" | "face") => (layer === null || !doc.reader.table(layer, d) ? [] : selectedElements(doc.reader, layer, d));
-    const world = () => snap.world(sc?.root ?? scene, sc?.activePath ?? []);
+    const world = () => snap.world(sc?.root ?? scene, ap);
     const index = (pf: PointerFrame, vp: Viewport) => snap.index(world(), pf, vp);
     return {
-      reader: doc.reader, sceneGuid: scene, scene: sc, layer,
-      activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(sc.activePath); return id === undefined ? null : t.matrix(id); },
+      reader: doc.reader, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
+      activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(ap); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
-      pick: (at) => { if (pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit; const w = world(), kinds = pickKindsOf(optionsOf(tool)); const ap = sc?.activePath ?? [], hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) }); pickMemo = { at, tool, hit }; return hit; },   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
+      pick: (at) => { if (pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit; const w = world(), kinds = pickKindsOf(optionsOf(tool)); const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) }); pickMemo = { at, tool, hit }; return hit; },   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp)); },
       get lock() { if (g) used.lock = true; return axisConstraint(axis); },
       grip: grip !== undefined ? grip : g?.grip ?? null,
@@ -224,7 +227,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
       preselect: (hit) => { marks.pre = hit; },
       pickArea: (area, at) => {
-        const w = world(), kinds = pickKindsOf(optionsOf(tool)), ap = sc?.activePath ?? [];
+        const w = world(), kinds = pickKindsOf(optionsOf(tool));
         const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
         const cat = (d: "point" | "edge" | "face") => [...new Set(hits.flatMap((h) => h[d]))].sort((a, b) => a - b);
         return { point: cat("point"), edge: cat("edge"), face: cat("face") };
@@ -252,7 +255,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 按在选区上没有（这一层的、选着的那一行）。 */
   const onSelection = (c: ToolCtx, at: PointerSample): boolean => {
     const hit = c.pick(at), sc = c.scene;
-    if (!hit || !sc || hit.asset !== c.layer || hit.path.length !== sc.activePath.length || !hit.path.every((x, i) => x === sc.activePath[i])) return false;
+    if (!hit || !sc || hit.asset !== c.layer || hit.path.length !== c.layerPath.length || !hit.path.every((x, i) => x === c.layerPath[i])) return false;
     return (hit.domain === "point" ? c.selection.point : hit.domain === "edge" ? c.selection.edge : c.selection.face).includes(hit.row);
   };
   /** 悬停：记下光标下的把手（高亮）。 */
@@ -463,7 +466,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         const tool = tools.get(st.tool)!, c = ctxOf();
         tool.hover?.(c, e); hoverHandles(e);
         const h = marks.pre ?? c.pick(e), sc = c.scene;   // 光标下是什么：工具亮了预选照预选，没亮照拾取
-        under = !h || !sc ? "none" : h.path.length === sc.activePath.length && h.path.every((x, i) => x === sc.activePath[i]) ? h.domain : "part";
+        under = !h || !sc ? "none" : h.path.length === layerPath().length && h.path.every((x, i) => x === layerPath()[i]) ? h.domain : "part";
         flushMarks();
       };
       device = e.device;
@@ -521,6 +524,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       rerun();
       return true;
     },
+    layerChanged() { if (!open) return; pickMemo = null; hDirty = true; follow.align(); },
     cursor() {
       const c = { changed: null as Set<ToolField> | null };
       cursors.add(c);
@@ -530,6 +534,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         close() { cursors.delete(c); },
       };
     },
-    close() { if (!open) return; endGesture("cancel"); open = false; stopFollow(); hdc.close(); cursors.clear(); },
+    close() { if (!open) return; endGesture("cancel"); open = false; follow.stop(); hdc.close(); cursors.clear(); },
   };
 }

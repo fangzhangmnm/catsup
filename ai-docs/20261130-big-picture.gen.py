@@ -320,7 +320,7 @@ INTERACT = [
 ]
 UI = [
     G("yellow", "界面零件", "src/app/ui · context-popup.ts · view-column.ts · 左栏在 boot.ts", "左栏、右键菜单、右上角、提示行；弹出菜单、胶囊、字段、图标、提示框这些小部件。工具仪表盘、马后炮新页面上还没有。"),
-    G("green", "工作台", "src/interface/workbench", "现在开着的是哪个工作台（只有自由建模）和它的键。"),
+    G("green", "工作台", "src/interface/workbench", "三个顶层对象，各是一张键的表：配置（工具选项、吸附锁）、视图（相机、现在在哪一层）、AppState（手上的工具、模式）。不在工件里、不走核心撤销。"),
 ]
 LOOKS = [
     G("green", "画风", "src/look", "辅助的线、字、网格的点、软边淡线长什么样；壳每帧递给渲染引擎。只 import 渲染引擎。"),

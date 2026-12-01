@@ -22,7 +22,7 @@ export function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
   const layer = ctx.layer, sc = ctx.scene;
   if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
   if (!meshViewOf(ctx.reader, layer)) return null;
-  const w = ctx.world(), k = w.find(sc.activePath);   // 这一层在吸附的世界里那一份（问表；第五十五刀）
+  const w = ctx.world(), k = w.find(ctx.layerPath);   // 这一层在吸附的世界里那一份（问表；第五十五刀）
   return { layer, M: k >= 0 ? Array.from(w.matrix(k)) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
 }
 /** 选区（点 / 边 / 面）→ 点的行号（升序、不重）。 */
