@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2904" viewBox="0 0 1400 2904" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1400" height="2904" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2930" viewBox="0 0 1400 2930" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1400" height="2930" fill="#fbfbf8"/>
 <text x="30" y="48" font-size="30" fill="#111" font-weight="bold" text-anchor="start">三维 · 自由建模的操作表（讨论稿）</text>
 <text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5 · 一条操作一行；分类照 11-27 的九类（按「对网格做了什么」）；全部默认下架，一个一个上（定）</text>
-<text x="30" y="98" font-size="14" fill="#666" font-weight="normal" text-anchor="start">共 88 行：新程序有 35 · 没有 47 · 没核 6。「新程序」列写的是 api/commands.md 里的命令名，或者 key-actions 里绑了键的动作（写「有（键）」）。</text>
+<text x="30" y="98" font-size="14" fill="#666" font-weight="normal" text-anchor="start">共 89 行：新程序有 35 · 没有 48 · 没核 6。「新程序」列写的是 api/commands.md 里的命令名，或者 key-actions 里绑了键的动作（写「有（键）」）。</text>
 <rect x="30" y="107" width="18" height="16" rx="3" fill="#e8f5e9" stroke="#bbb" stroke-width="1"/>
 <text x="54" y="120" font-size="13" fill="#444" font-weight="normal" text-anchor="start">新程序有</text>
 <rect x="134" y="107" width="18" height="16" rx="3" fill="#f4f4f4" stroke="#bbb" stroke-width="1"/>
@@ -351,7 +351,7 @@
 <text x="918" y="1224" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1224" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="1232" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="1252" font-size="14" fill="#111" font-weight="bold" text-anchor="start">补（在空处加面）（8）</text>
+<text x="38" y="1252" font-size="14" fill="#111" font-weight="bold" text-anchor="start">补（在空处加面）（9）</text>
 <rect x="30" y="1262" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1288" x2="1370" y2="1288" stroke="#e0e0e0"/>
 <text x="38" y="1280" font-size="13" fill="#222" font-weight="bold" text-anchor="start">加基本体</text>
@@ -411,329 +411,329 @@
 <text x="38" y="1436" font-size="13" fill="#222" font-weight="bold" text-anchor="start">桥接两圈</text>
 <text x="248" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1436" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="598" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏（第二组）</text>
 <text x="768" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1436" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="1444" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1470" x2="1370" y2="1470" stroke="#e0e0e0"/>
-<text x="38" y="1462" font-size="13" fill="#222" font-weight="bold" text-anchor="start">面中间加一个点</text>
-<text x="248" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="38" y="1462" font-size="13" fill="#222" font-weight="bold" text-anchor="start">放样（几圈连成管子）</text>
+<text x="248" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">LoopTools Loft</text>
 <text x="398" y="1462" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="598" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏（第二组）</text>
+<text x="768" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="1470" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="1490" font-size="14" fill="#111" font-weight="bold" text-anchor="start">长出来（原来的推出去，中间长一圈）（10）</text>
-<rect x="30" y="1500" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
-<line x1="30" y1="1526" x2="1370" y2="1526" stroke="#e0e0e0"/>
-<text x="38" y="1518" font-size="13" fill="#222" font-weight="bold" text-anchor="start">挤出（整块）</text>
-<text x="248" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">E</text>
-<text x="398" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 extrudeRegion</text>
-<text x="598" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出</text>
-<text x="768" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面 / 边 / 点</text>
-<text x="918" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1518" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两个工作台都叫挤出（定）</text>
+<text x="1108" y="1462" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 11-30 要</text>
+<rect x="30" y="1470" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<line x1="30" y1="1496" x2="1370" y2="1496" stroke="#e0e0e0"/>
+<text x="38" y="1488" font-size="13" fill="#222" font-weight="bold" text-anchor="start">面中间加一个点</text>
+<text x="248" y="1488" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="398" y="1488" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="1488" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="1488" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="918" y="1488" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1488" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="1496" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="1516" font-size="14" fill="#111" font-weight="bold" text-anchor="start">长出来（原来的推出去，中间长一圈）（10）</text>
 <rect x="30" y="1526" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1552" x2="1370" y2="1552" stroke="#e0e0e0"/>
-<text x="38" y="1544" font-size="13" fill="#222" font-weight="bold" text-anchor="start">各自挤出</text>
-<text x="248" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+E 菜单</text>
-<text x="398" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 extrudeFaces</text>
-<text x="598" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="38" y="1544" font-size="13" fill="#222" font-weight="bold" text-anchor="start">挤出（整块）</text>
+<text x="248" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">E</text>
+<text x="398" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 extrudeRegion</text>
+<text x="598" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出</text>
+<text x="768" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面 / 边 / 点</text>
 <text x="918" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1544" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两个工作台都叫挤出（定）</text>
 <rect x="30" y="1552" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1578" x2="1370" y2="1578" stroke="#e0e0e0"/>
-<text x="38" y="1570" font-size="13" fill="#222" font-weight="bold" text-anchor="start">插入</text>
-<text x="248" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">I</text>
-<text x="398" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 insetFaces</text>
-<text x="598" y="1570" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
+<text x="38" y="1570" font-size="13" fill="#222" font-weight="bold" text-anchor="start">各自挤出</text>
+<text x="248" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+E 菜单</text>
+<text x="398" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 extrudeFaces</text>
+<text x="598" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start">合不合租：右键分开后各在各的菜单</text>
+<text x="1108" y="1570" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="1578" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1604" x2="1370" y2="1604" stroke="#e0e0e0"/>
-<text x="38" y="1596" font-size="13" fill="#222" font-weight="bold" text-anchor="start">倒角（边）</text>
-<text x="248" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+B</text>
-<text x="398" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 bevelEdges</text>
+<text x="38" y="1596" font-size="13" fill="#222" font-weight="bold" text-anchor="start">插入</text>
+<text x="248" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">I</text>
+<text x="398" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 insetFaces</text>
 <text x="598" y="1596" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
-<text x="768" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
+<text x="768" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1596" font-size="13" fill="#222" font-weight="normal" text-anchor="start">合不合租：右键分开后各在各的菜单</text>
 <rect x="30" y="1604" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1630" x2="1370" y2="1630" stroke="#e0e0e0"/>
-<text x="38" y="1622" font-size="13" fill="#222" font-weight="bold" text-anchor="start">倒角（点）</text>
-<text x="248" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+Shift+B</text>
-<text x="398" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 bevelPoints</text>
+<text x="38" y="1622" font-size="13" fill="#222" font-weight="bold" text-anchor="start">倒角（边）</text>
+<text x="248" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+B</text>
+<text x="398" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 bevelEdges</text>
 <text x="598" y="1622" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
-<text x="768" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
+<text x="768" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="1630" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<rect x="30" y="1630" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1656" x2="1370" y2="1656" stroke="#e0e0e0"/>
-<text x="38" y="1648" font-size="13" fill="#222" font-weight="bold" text-anchor="start">旋转成型</text>
-<text x="248" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具 / 菜单）</text>
-<text x="398" y="1648" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="38" y="1648" font-size="13" fill="#222" font-weight="bold" text-anchor="start">倒角（点）</text>
+<text x="248" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+Shift+B</text>
+<text x="398" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 bevelPoints</text>
+<text x="598" y="1648" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
+<text x="768" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
 <text x="918" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">阵列类：段数</text>
+<text x="1108" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="1656" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1682" x2="1370" y2="1682" stroke="#e0e0e0"/>
-<text x="38" y="1674" font-size="13" fill="#222" font-weight="bold" text-anchor="start">螺旋</text>
-<text x="248" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="38" y="1674" font-size="13" fill="#222" font-weight="bold" text-anchor="start">旋转成型</text>
+<text x="248" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具 / 菜单）</text>
 <text x="398" y="1674" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1674" font-size="13" fill="#222" font-weight="normal" text-anchor="start">阵列类：段数</text>
 <rect x="30" y="1682" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1708" x2="1370" y2="1708" stroke="#e0e0e0"/>
-<text x="38" y="1700" font-size="13" fill="#222" font-weight="bold" text-anchor="start">加厚</text>
+<text x="38" y="1700" font-size="13" fill="#222" font-weight="bold" text-anchor="start">螺旋</text>
 <text x="248" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1700" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="768" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<text x="1108" y="1700" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="1708" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1734" x2="1370" y2="1734" stroke="#e0e0e0"/>
-<text x="38" y="1726" font-size="13" fill="#222" font-weight="bold" text-anchor="start">线框</text>
+<text x="38" y="1726" font-size="13" fill="#222" font-weight="bold" text-anchor="start">加厚</text>
 <text x="248" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1726" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1726" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="1734" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1760" x2="1370" y2="1760" stroke="#e0e0e0"/>
-<text x="38" y="1752" font-size="13" fill="#222" font-weight="bold" text-anchor="start">挤到光标处</text>
-<text x="248" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+右键</text>
+<text x="38" y="1752" font-size="13" fill="#222" font-weight="bold" text-anchor="start">线框</text>
+<text x="248" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1752" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1752" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="1760" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="1780" font-size="14" fill="#111" font-weight="bold" text-anchor="start">切（点和边变多）（7）</text>
-<rect x="30" y="1790" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
-<line x1="30" y1="1816" x2="1370" y2="1816" stroke="#e0e0e0"/>
-<text x="38" y="1808" font-size="13" fill="#222" font-weight="bold" text-anchor="start">刀</text>
-<text x="248" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">K</text>
-<text x="398" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 knife</text>
-<text x="598" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
-<text x="768" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="918" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1808" font-size="13" fill="#222" font-weight="normal" text-anchor="start">再点最后一个点完成（定）</text>
+<rect x="30" y="1760" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<line x1="30" y1="1786" x2="1370" y2="1786" stroke="#e0e0e0"/>
+<text x="38" y="1778" font-size="13" fill="#222" font-weight="bold" text-anchor="start">挤到光标处</text>
+<text x="248" y="1778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+右键</text>
+<text x="398" y="1778" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="1778" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="1778" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="918" y="1778" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1778" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="1786" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="1806" font-size="14" fill="#111" font-weight="bold" text-anchor="start">切（点和边变多）（7）</text>
 <rect x="30" y="1816" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1842" x2="1370" y2="1842" stroke="#e0e0e0"/>
-<text x="38" y="1834" font-size="13" fill="#222" font-weight="bold" text-anchor="start">环切</text>
-<text x="248" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+R</text>
-<text x="398" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 cutLoop</text>
-<text x="598" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
-<text x="768" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
+<text x="38" y="1834" font-size="13" fill="#222" font-weight="bold" text-anchor="start">刀</text>
+<text x="248" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">K</text>
+<text x="398" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 knife</text>
+<text x="598" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
+<text x="768" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">要（定）</text>
-<rect x="30" y="1842" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<text x="1108" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">再点最后一个点完成（定）</text>
+<rect x="30" y="1842" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1868" x2="1370" y2="1868" stroke="#e0e0e0"/>
-<text x="38" y="1860" font-size="13" fill="#222" font-weight="bold" text-anchor="start">平面一刀切</text>
-<text x="248" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具）</text>
-<text x="398" y="1860" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="38" y="1860" font-size="13" fill="#222" font-weight="bold" text-anchor="start">环切</text>
+<text x="248" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+R</text>
+<text x="398" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 cutLoop</text>
+<text x="598" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
+<text x="768" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">要（定）</text>
 <rect x="30" y="1868" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1894" x2="1370" y2="1894" stroke="#e0e0e0"/>
-<text x="38" y="1886" font-size="13" fill="#222" font-weight="bold" text-anchor="start">细分</text>
-<text x="248" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="38" y="1886" font-size="13" fill="#222" font-weight="bold" text-anchor="start">平面一刀切</text>
+<text x="248" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具）</text>
 <text x="398" y="1886" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 面</text>
+<text x="768" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1886" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="1894" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1920" x2="1370" y2="1920" stroke="#e0e0e0"/>
-<text x="38" y="1912" font-size="13" fill="#222" font-weight="bold" text-anchor="start">三角化</text>
-<text x="248" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+T</text>
+<text x="38" y="1912" font-size="13" fill="#222" font-weight="bold" text-anchor="start">细分</text>
+<text x="248" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1912" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="768" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 面</text>
 <text x="918" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1912" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="1920" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1946" x2="1370" y2="1946" stroke="#e0e0e0"/>
-<text x="38" y="1938" font-size="13" fill="#222" font-weight="bold" text-anchor="start">投影刀</text>
-<text x="248" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="38" y="1938" font-size="13" fill="#222" font-weight="bold" text-anchor="start">三角化</text>
+<text x="248" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+T</text>
 <text x="398" y="1938" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1938" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="1946" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1972" x2="1370" y2="1972" stroke="#e0e0e0"/>
-<text x="38" y="1964" font-size="13" fill="#222" font-weight="bold" text-anchor="start">偏移环切</text>
-<text x="248" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具）</text>
+<text x="38" y="1964" font-size="13" fill="#222" font-weight="bold" text-anchor="start">投影刀</text>
+<text x="248" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="1964" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
+<text x="768" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="1964" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="1972" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="1992" font-size="14" fill="#111" font-weight="bold" text-anchor="start">并和删（点边面变少）（10）</text>
-<rect x="30" y="2002" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
-<line x1="30" y1="2028" x2="1370" y2="2028" stroke="#e0e0e0"/>
-<text x="38" y="2020" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删除</text>
-<text x="248" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X 菜单 / Delete</text>
-<text x="398" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 deleteElements</text>
-<text x="598" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
-<text x="918" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2020" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="1972" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<line x1="30" y1="1998" x2="1370" y2="1998" stroke="#e0e0e0"/>
+<text x="38" y="1990" font-size="13" fill="#222" font-weight="bold" text-anchor="start">偏移环切</text>
+<text x="248" y="1990" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（工具）</text>
+<text x="398" y="1990" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="1990" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="1990" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
+<text x="918" y="1990" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1990" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="1998" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="2018" font-size="14" fill="#111" font-weight="bold" text-anchor="start">并和删（点边面变少）（10）</text>
 <rect x="30" y="2028" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2054" x2="1370" y2="2054" stroke="#e0e0e0"/>
-<text x="38" y="2046" font-size="13" fill="#222" font-weight="bold" text-anchor="start">溶解</text>
-<text x="248" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X 菜单 / Backspace</text>
-<text x="398" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolve</text>
+<text x="38" y="2046" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删除</text>
+<text x="248" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X 菜单 / Delete</text>
+<text x="398" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 deleteElements</text>
 <text x="598" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点</text>
+<text x="768" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2046" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2054" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2080" x2="1370" y2="2080" stroke="#e0e0e0"/>
-<text x="38" y="2072" font-size="13" fill="#222" font-weight="bold" text-anchor="start">有限溶解</text>
-<text x="248" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
-<text x="398" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolveLimited</text>
+<text x="38" y="2072" font-size="13" fill="#222" font-weight="bold" text-anchor="start">溶解</text>
+<text x="248" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X 菜单 / Backspace</text>
+<text x="398" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolve</text>
 <text x="598" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="768" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点</text>
 <text x="918" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2072" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2080" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2106" x2="1370" y2="2106" stroke="#e0e0e0"/>
-<text x="38" y="2098" font-size="13" fill="#222" font-weight="bold" text-anchor="start">溶解退化</text>
-<text x="248" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（清理菜单）</text>
-<text x="398" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolveDegenerate</text>
+<text x="38" y="2098" font-size="13" fill="#222" font-weight="bold" text-anchor="start">有限溶解</text>
+<text x="248" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="398" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolveLimited</text>
 <text x="598" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
+<text x="768" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2098" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2106" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2132" x2="1370" y2="2132" stroke="#e0e0e0"/>
-<text x="38" y="2124" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删孤立的</text>
+<text x="38" y="2124" font-size="13" fill="#222" font-weight="bold" text-anchor="start">溶解退化</text>
 <text x="248" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（清理菜单）</text>
-<text x="398" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 deleteLoose</text>
+<text x="398" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 dissolveDegenerate</text>
 <text x="598" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
 <text x="918" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2124" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2132" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2158" x2="1370" y2="2158" stroke="#e0e0e0"/>
-<text x="38" y="2150" font-size="13" fill="#222" font-weight="bold" text-anchor="start">合并点</text>
-<text x="248" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">M 菜单</text>
-<text x="398" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 mergePoints</text>
+<text x="38" y="2150" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删孤立的</text>
+<text x="248" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（清理菜单）</text>
+<text x="398" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 deleteLoose</text>
 <text x="598" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
+<text x="768" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
 <text x="918" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2150" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2158" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2184" x2="1370" y2="2184" stroke="#e0e0e0"/>
-<text x="38" y="2176" font-size="13" fill="#222" font-weight="bold" text-anchor="start">按距离合并</text>
+<text x="38" y="2176" font-size="13" fill="#222" font-weight="bold" text-anchor="start">合并点</text>
 <text x="248" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start">M 菜单</text>
-<text x="398" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 mergeByDistance</text>
+<text x="398" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 mergePoints</text>
 <text x="598" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区 / 空白</text>
+<text x="768" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
 <text x="918" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2176" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2184" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2210" x2="1370" y2="2210" stroke="#e0e0e0"/>
-<text x="38" y="2202" font-size="13" fill="#222" font-weight="bold" text-anchor="start">塌边</text>
+<text x="38" y="2202" font-size="13" fill="#222" font-weight="bold" text-anchor="start">按距离合并</text>
 <text x="248" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start">M 菜单</text>
-<text x="398" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 collapseEdges</text>
+<text x="398" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 mergeByDistance</text>
 <text x="598" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
+<text x="768" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区 / 空白</text>
 <text x="918" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2202" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="2210" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<rect x="30" y="2210" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2236" x2="1370" y2="2236" stroke="#e0e0e0"/>
-<text x="38" y="2228" font-size="13" fill="#222" font-weight="bold" text-anchor="start">三角并四边</text>
-<text x="248" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+J</text>
-<text x="398" y="2228" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="38" y="2228" font-size="13" fill="#222" font-weight="bold" text-anchor="start">塌边</text>
+<text x="248" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">M 菜单</text>
+<text x="398" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 collapseEdges</text>
 <text x="598" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
+<text x="768" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
-<rect x="30" y="2236" width="1340" height="26" rx="0" fill="#fff8e1" stroke="none" stroke-width="1"/>
+<text x="1108" y="2228" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="2236" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2262" x2="1370" y2="2262" stroke="#e0e0e0"/>
-<text x="38" y="2254" font-size="13" fill="#222" font-weight="bold" text-anchor="start">擦掉</text>
-<text x="248" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（橡皮工具）</text>
-<text x="398" y="2254" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
-<text x="598" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">橡皮</text>
-<text x="768" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="38" y="2254" font-size="13" fill="#222" font-weight="bold" text-anchor="start">三角并四边</text>
+<text x="248" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+J</text>
+<text x="398" y="2254" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面</text>
 <text x="918" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="2262" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="2282" font-size="14" fill="#111" font-weight="bold" text-anchor="start">撕开（连着的断开）（4）</text>
-<rect x="30" y="2292" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
-<line x1="30" y1="2318" x2="1370" y2="2318" stroke="#e0e0e0"/>
-<text x="38" y="2310" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撕开</text>
-<text x="248" y="2310" font-size="13" fill="#222" font-weight="normal" text-anchor="start">V</text>
-<text x="398" y="2310" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="2310" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2310" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 / 边</text>
-<text x="918" y="2310" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2310" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<text x="1108" y="2254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<rect x="30" y="2262" width="1340" height="26" rx="0" fill="#fff8e1" stroke="none" stroke-width="1"/>
+<line x1="30" y1="2288" x2="1370" y2="2288" stroke="#e0e0e0"/>
+<text x="38" y="2280" font-size="13" fill="#222" font-weight="bold" text-anchor="start">擦掉</text>
+<text x="248" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（橡皮工具）</text>
+<text x="398" y="2280" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
+<text x="598" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">橡皮</text>
+<text x="768" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="918" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2280" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="2288" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="2308" font-size="14" fill="#111" font-weight="bold" text-anchor="start">撕开（连着的断开）（4）</text>
 <rect x="30" y="2318" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2344" x2="1370" y2="2344" stroke="#e0e0e0"/>
-<text x="38" y="2336" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撕开并填</text>
-<text x="248" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+V</text>
+<text x="38" y="2336" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撕开</text>
+<text x="248" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">V</text>
 <text x="398" y="2336" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 / 边</text>
 <text x="918" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2336" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="2344" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2370" x2="1370" y2="2370" stroke="#e0e0e0"/>
-<text x="38" y="2362" font-size="13" fill="#222" font-weight="bold" text-anchor="start">拆开</text>
-<text x="248" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Y</text>
+<text x="38" y="2362" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撕开并填</text>
+<text x="248" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Alt+V</text>
 <text x="398" y="2362" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="768" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 / 边</text>
 <text x="918" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<text x="1108" y="2362" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2370" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2396" x2="1370" y2="2396" stroke="#e0e0e0"/>
-<text x="38" y="2388" font-size="13" fill="#222" font-weight="bold" text-anchor="start">分离成另一个物体</text>
-<text x="248" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start">P</text>
+<text x="38" y="2388" font-size="13" fill="#222" font-weight="bold" text-anchor="start">拆开</text>
+<text x="248" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Y</text>
 <text x="398" y="2388" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2388" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
-<rect x="30" y="2396" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="2416" font-size="14" fill="#111" font-weight="bold" text-anchor="start">整体重算（看整个网格）（6）</text>
-<rect x="30" y="2426" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
-<line x1="30" y1="2452" x2="1370" y2="2452" stroke="#e0e0e0"/>
-<text x="38" y="2444" font-size="13" fill="#222" font-weight="bold" text-anchor="start">对称化 / 镜像</text>
-<text x="248" y="2444" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
-<text x="398" y="2444" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
-<text x="598" y="2444" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2444" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
-<text x="918" y="2444" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马前炮（对称开关）</text>
-<text x="1108" y="2444" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单；修改器那一层另想</text>
+<rect x="30" y="2396" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<line x1="30" y1="2422" x2="1370" y2="2422" stroke="#e0e0e0"/>
+<text x="38" y="2414" font-size="13" fill="#222" font-weight="bold" text-anchor="start">分离成另一个物体</text>
+<text x="248" y="2414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">P</text>
+<text x="398" y="2414" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="2414" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="2414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="918" y="2414" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<rect x="30" y="2422" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="2442" font-size="14" fill="#111" font-weight="bold" text-anchor="start">整体重算（看整个网格）（6）</text>
 <rect x="30" y="2452" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2478" x2="1370" y2="2478" stroke="#e0e0e0"/>
-<text x="38" y="2470" font-size="13" fill="#222" font-weight="bold" text-anchor="start">布尔</text>
+<text x="38" y="2470" font-size="13" fill="#222" font-weight="bold" text-anchor="start">对称化 / 镜像</text>
 <text x="248" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="2470" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
-<text x="918" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
+<text x="768" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
+<text x="918" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马前炮（对称开关）</text>
+<text x="1108" y="2470" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单；修改器那一层另想</text>
 <rect x="30" y="2478" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2504" x2="1370" y2="2504" stroke="#e0e0e0"/>
-<text x="38" y="2496" font-size="13" fill="#222" font-weight="bold" text-anchor="start">相交切</text>
+<text x="38" y="2496" font-size="13" fill="#222" font-weight="bold" text-anchor="start">布尔</text>
 <text x="248" y="2496" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="2496" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2496" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
@@ -742,98 +742,107 @@
 <text x="1108" y="2496" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="2504" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2530" x2="1370" y2="2530" stroke="#e0e0e0"/>
-<text x="38" y="2522" font-size="13" fill="#222" font-weight="bold" text-anchor="start">凸包</text>
+<text x="38" y="2522" font-size="13" fill="#222" font-weight="bold" text-anchor="start">相交切</text>
 <text x="248" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="2522" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2522" font-size="13" fill="#222" font-weight="normal" text-anchor="start">user 清单</text>
 <rect x="30" y="2530" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2556" x2="1370" y2="2556" stroke="#e0e0e0"/>
-<text x="38" y="2548" font-size="13" fill="#222" font-weight="bold" text-anchor="start">减面</text>
-<text x="248" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（清理菜单）</text>
+<text x="38" y="2548" font-size="13" fill="#222" font-weight="bold" text-anchor="start">凸包</text>
+<text x="248" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
 <text x="398" y="2548" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
+<text x="768" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区</text>
 <text x="918" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2548" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2556" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2582" x2="1370" y2="2582" stroke="#e0e0e0"/>
-<text x="38" y="2574" font-size="13" fill="#222" font-weight="bold" text-anchor="start">展开 UV</text>
-<text x="248" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start">U</text>
+<text x="38" y="2574" font-size="13" fill="#222" font-weight="bold" text-anchor="start">减面</text>
+<text x="248" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（清理菜单）</text>
 <text x="398" y="2574" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
 <text x="598" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
 <text x="918" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2574" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="2582" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="2602" font-size="14" fill="#111" font-weight="bold" text-anchor="start">物体和部件（不是网格里的）（6）</text>
-<rect x="30" y="2612" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
-<line x1="30" y1="2638" x2="1370" y2="2638" stroke="#e0e0e0"/>
-<text x="38" y="2630" font-size="13" fill="#222" font-weight="bold" text-anchor="start">复制 / 剪切 / 粘贴</text>
-<text x="248" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+C / X / V</text>
-<text x="398" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
-<text x="598" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体 / 空白</text>
-<text x="918" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="2630" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="2582" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
+<line x1="30" y1="2608" x2="1370" y2="2608" stroke="#e0e0e0"/>
+<text x="38" y="2600" font-size="13" fill="#222" font-weight="bold" text-anchor="start">展开 UV</text>
+<text x="248" y="2600" font-size="13" fill="#222" font-weight="normal" text-anchor="start">U</text>
+<text x="398" y="2600" font-size="13" fill="#888" font-weight="normal" text-anchor="start">没有</text>
+<text x="598" y="2600" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="2600" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
+<text x="918" y="2600" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2600" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="2608" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="2628" font-size="14" fill="#111" font-weight="bold" text-anchor="start">物体和部件（不是网格里的）（6）</text>
 <rect x="30" y="2638" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2664" x2="1370" y2="2664" stroke="#e0e0e0"/>
-<text x="38" y="2656" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删部件</text>
-<text x="248" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X / Delete</text>
-<text x="398" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 part.delete</text>
+<text x="38" y="2656" font-size="13" fill="#222" font-weight="bold" text-anchor="start">复制 / 剪切 / 粘贴</text>
+<text x="248" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+C / X / V</text>
+<text x="398" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
 <text x="598" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
+<text x="768" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体 / 空白</text>
 <text x="918" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2656" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2664" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2690" x2="1370" y2="2690" stroke="#e0e0e0"/>
-<text x="38" y="2682" font-size="13" fill="#222" font-weight="bold" text-anchor="start">建组件 / 炸开</text>
-<text x="248" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+G / Ctrl+Shift+G</text>
-<text x="398" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
+<text x="38" y="2682" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删部件</text>
+<text x="248" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X / Delete</text>
+<text x="398" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 part.delete</text>
 <text x="598" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
 <text x="918" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2690" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2716" x2="1370" y2="2716" stroke="#e0e0e0"/>
-<text x="38" y="2708" font-size="13" fill="#222" font-weight="bold" text-anchor="start">做成唯一</text>
-<text x="248" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
-<text x="398" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 part.makeUnique</text>
+<text x="38" y="2708" font-size="13" fill="#222" font-weight="bold" text-anchor="start">建组件 / 炸开</text>
+<text x="248" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+G / Ctrl+Shift+G</text>
+<text x="398" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
 <text x="598" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
 <text x="918" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2716" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2742" x2="1370" y2="2742" stroke="#e0e0e0"/>
-<text x="38" y="2734" font-size="13" fill="#222" font-weight="bold" text-anchor="start">换主人 / 排顺序</text>
-<text x="248" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（层级面板）</text>
-<text x="398" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 setOwner / reorder</text>
+<text x="38" y="2734" font-size="13" fill="#222" font-weight="bold" text-anchor="start">做成唯一</text>
+<text x="248" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（菜单）</text>
+<text x="398" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 part.makeUnique</text>
 <text x="598" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
 <text x="918" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2734" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <rect x="30" y="2742" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="2768" x2="1370" y2="2768" stroke="#e0e0e0"/>
-<text x="38" y="2760" font-size="13" fill="#222" font-weight="bold" text-anchor="start">合并成一个物体</text>
-<text x="248" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+J</text>
-<text x="398" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
+<text x="38" y="2760" font-size="13" fill="#222" font-weight="bold" text-anchor="start">换主人 / 排顺序</text>
+<text x="248" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start">（层级面板）</text>
+<text x="398" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 setOwner / reorder</text>
 <text x="598" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
 <text x="918" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="1108" y="2760" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<rect x="30" y="2768" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
-<text x="38" y="2788" font-size="14" fill="#111" font-weight="bold" text-anchor="start">历史（1）</text>
-<rect x="30" y="2798" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
-<line x1="30" y1="2824" x2="1370" y2="2824" stroke="#e0e0e0"/>
-<text x="38" y="2816" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撤销 / 重做</text>
-<text x="248" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+Z / Ctrl+Shift+Z</text>
-<text x="398" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 history.undo/redo</text>
-<text x="598" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="768" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="918" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两颗钮</text>
-<text x="1108" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="30" y="2848" font-size="13" fill="#555" font-weight="normal" text-anchor="start">还没放进来的：视图类（缩放到全部、X 光）、画画、硬表面独有的（画线、卷尺、推拉的 CAD 吸附）、修改器那一层。</text>
-<text x="30" y="2868" font-size="13" fill="#555" font-weight="normal" text-anchor="start">Blender 的「工具」和「菜单操作」常是同一个操作的两种模式（例：插入工具出圆圈把手，按 I 是挪鼠标定量），所以表里一个操作只占一行，工具和入口分列写。</text>
+<rect x="30" y="2768" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
+<line x1="30" y1="2794" x2="1370" y2="2794" stroke="#e0e0e0"/>
+<text x="38" y="2786" font-size="13" fill="#222" font-weight="bold" text-anchor="start">合并成一个物体</text>
+<text x="248" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+J</text>
+<text x="398" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有（键）</text>
+<text x="598" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
+<text x="918" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="2786" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<rect x="30" y="2794" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
+<text x="38" y="2814" font-size="14" fill="#111" font-weight="bold" text-anchor="start">历史（1）</text>
+<rect x="30" y="2824" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
+<line x1="30" y1="2850" x2="1370" y2="2850" stroke="#e0e0e0"/>
+<text x="38" y="2842" font-size="13" fill="#222" font-weight="bold" text-anchor="start">撤销 / 重做</text>
+<text x="248" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Ctrl+Z / Ctrl+Shift+Z</text>
+<text x="398" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 history.undo/redo</text>
+<text x="598" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="768" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="918" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两颗钮</text>
+<text x="1108" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="30" y="2874" font-size="13" fill="#555" font-weight="normal" text-anchor="start">还没放进来的：视图类（缩放到全部、X 光）、画画、硬表面独有的（画线、卷尺、推拉的 CAD 吸附）、修改器那一层。</text>
+<text x="30" y="2894" font-size="13" fill="#555" font-weight="normal" text-anchor="start">Blender 的「工具」和「菜单操作」常是同一个操作的两种模式（例：插入工具出圆圈把手，按 I 是挪鼠标定量），所以表里一个操作只占一行，工具和入口分列写。</text>
 </svg>
