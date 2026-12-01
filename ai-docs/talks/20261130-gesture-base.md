@@ -572,3 +572,13 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 **更正（AI）**：第三十三、三十四轮说「转视角走壳里 `src/app/gestures.ts` 的旁路」「钟在两份长得很像的代码里叫，gestures 招安之后就没了」不对。新程序不打 `src/app/gestures.ts`（老程序的）；转、平移、缩放是输入抽象的 `attachGestures`（`src/interface/input-abstraction/dom.ts`）认出来、交给壳 `boot.ts` 写工作台的相机键；新程序里钟只有 `dom.ts` 一份（`boot.ts` 一处兜底）。图已改。user 第三十四轮那句「gesture招安之后就没这个问题了」是照 AI 的错话说的。
 
 **盘的（AI，只读）**：新程序从 `boot.ts` 顺 import 链打进来的用户态文件 67 个，散在 `src/interface`（16）、`src/controller`（17）、`src/freeform/tools`（9）、`src/app` 和 `src/app/ui`（16）、`src/view`（5）、`src/look`（3）。`src/controller` 里新程序用的 17 个几乎每个都还被老程序的文件 import。AI 对着三层的审视和提案在对话里（没拍）。
+
+## 第三十六轮（11-30 夜）：老程序该 sunset 多少；老程序单独住一个 worktree
+
+> 记录 = Claude Opus 5.5。
+
+**user 原话**：「老程序有多少该sunset了，为什么不是老程序专门住一个worktree做对比？」
+
+**量的（AI，只读）**：`src/` + `lib/` 共 766 个 .ts、约 12.0 万行；新程序从 `boot.ts` 打进来的 203 个、约 3.5 万行；剩下 563 个、约 8.5 万行新程序不打。大头：`src/paint` 2.5 万、`src/editor` 2.2 万、`src/app` 里不打的 80 个约 1.2 万、`src/kernel` 0.65 万、`src/format` 0.62 万、`src/mesh` 0.48 万、`src/scene` 0.23 万、`src/player` 0.12 万。`test/` 351 个文件里 262 个引老程序。正式版（远端 prod 分支）= v0.19.114（11-14，老程序），是 main 的祖先，正式版的包在 prod 分支里自己带着。
+
+**状态**：AI 的分类和 worktree 的做法在对话里，没拍。
