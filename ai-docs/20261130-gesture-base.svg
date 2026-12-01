@@ -176,10 +176,10 @@
 <rect x="30" y="1224" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
 <text x="49.0" y="1238" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
 <text x="90" y="1238" font-size="14" fill="#222" font-weight="normal" text-anchor="start">⑤ 一条路：快捷键、空格搜索、右键菜单里的即时命令走同一个入口（命令的上架清单），一下 = 一步、进撤销；没有合法选区 = 不做、说一句。</text>
-<rect x="30" y="1252" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1266" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1266" font-size="14" fill="#222" font-weight="normal" text-anchor="start">同一把工具的工具选项只有一份：左栏拿的和快捷键借来的读同一行。同一把工具 = 同一个工具模块（读法 + 选项表），不看名字；定轴移动、Tweak、变换、G 命令相同，是四把工</text>
-<text x="90" y="1286" font-size="14" fill="#222" font-weight="normal" text-anchor="start">具。</text>
+<rect x="30" y="1252" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="1266" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="90" y="1266" font-size="14" fill="#222" font-weight="normal" text-anchor="start">（user「差不多」）同一把工具的工具选项只有一份：左栏拿的和快捷键借来的读同一行。同一把工具 = 同一个工具模块（读法 + 选项表），不看名字；定轴移动、Tweak、变换、G</text>
+<text x="90" y="1286" font-size="14" fill="#222" font-weight="normal" text-anchor="start">命令相同，是四把工具。</text>
 <rect x="30" y="1298" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
 <text x="49.0" y="1312" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
 <text x="90" y="1312" font-size="14" fill="#222" font-weight="normal" text-anchor="start">设置共享组（user 的想法）：每项设置只有一个主人——一把工具，或一个共享组；工具声明读哪几组。对称 = 全局；软选择 = G R S 等几把共用；轴对齐 G R S 各自；吸附、取</text>
