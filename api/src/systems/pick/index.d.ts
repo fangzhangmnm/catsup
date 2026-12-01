@@ -20,6 +20,8 @@ export interface PickOptions {
         readonly edges?: boolean;
         readonly faces?: boolean;
     };
+    /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
+    readonly kindsOnly?: (path: readonly string[]) => boolean;
     readonly xray?: boolean;
 }
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
