@@ -591,3 +591,17 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 **user 原话**：「上层的东西放在interface/里面，不需要专门搞一个文件夹，下层也是，它们都是周边」
 
 **AI 的两种读法（问了 user，没定）**：甲 = 不为「上层」「下层」各开分组目录，每个周边直接挂在 `interface/` 下（`interface/input/`、`interface/ui-adapter/`、`interface/gizmo/`，和 `interaction/`、`settings/` 并排）；乙 = 周边连自己的子目录都不要，直接是 `interface/` 下的文件。AI 偏向甲（输入那一块现在 8 个文件，gizmo 4 个）。
+
+## 第三十八轮（11-30 夜）：只 sunset 有替代的；老程序现在有多大阻碍
+
+> 记录 = Claude Opus 5.5。
+
+**user 原话**：「我建议是老程序有替代的才sunset，现在老程序会有多大阻碍？」
+
+**查的（AI，只读）**
+- 老程序在 main 上已经编不过：`test/par.mjs` 写着「老程序（test/run-old.mjs 登记的那些）在这条分支上不编译（大刀第三十三刀，渲染器只认新接口）」，`--old` 停用。要跑老程序对比，现在也只能去正式版那个提交。
+- 构建（新包不打老程序）、默认的全套测试（只跑 `test/run.mjs` 登记的）不受老程序影响。
+- 类型检查还管着一部分老代码：`tsconfig.json` 的 include 有 `src/mesh`、`src/attr`、整个 `src/controller`、`src/paint/kernel`、`test/**/*.ts`（引老程序的 262 个测试文件大多在里面）。搬新老共用的 `src/controller` 文件 = 这些老文件的 import 断 = 类型检查红，除非改老代码或者把它们移出类型检查。
+- 搜代码时撞到老代码：这一夜第三十三、三十四轮 AI 就把老程序的 `src/app/gestures.ts` 当成了新程序的转视角旁路。
+
+**状态**：AI 的读法在对话里，没拍。
