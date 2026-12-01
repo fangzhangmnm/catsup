@@ -583,3 +583,11 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 
 **状态**：AI 的分类和 worktree 的做法在对话里，没拍。
 - （第三十六轮中途）user：「目录照三层的格子分 可以，先这样，虽然input的结构可能需要scrutinize」〔拍：第三十五轮 AI 提的目录方案先照着来（`src/interface/` 下 input、ui-adapter、interaction、settings、gizmo；画面那一格的画风留在 `src/look/`）；input 里面怎么分还要细看。第三十五轮那五个要定的点（顶层名、新老共用文件、自由建模工具搬不搬、camera.ts、几张表）这句没答〕
+
+## 第三十七轮（11-30 夜）：周边直接放 interface/
+
+> 记录 = Claude Opus 5.5。
+
+**user 原话**：「上层的东西放在interface/里面，不需要专门搞一个文件夹，下层也是，它们都是周边」
+
+**AI 的两种读法（问了 user，没定）**：甲 = 不为「上层」「下层」各开分组目录，每个周边直接挂在 `interface/` 下（`interface/input/`、`interface/ui-adapter/`、`interface/gizmo/`，和 `interaction/`、`settings/` 并排）；乙 = 周边连自己的子目录都不要，直接是 `interface/` 下的文件。AI 偏向甲（输入那一块现在 8 个文件，gizmo 4 个）。
