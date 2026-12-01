@@ -12,7 +12,7 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
 - 新程序现在只有自由建模，存不住：保存、菜单、面板、图库、同步都没接（上岸表里排着）。
 - **老程序不进编译**：`src/app/main.ts`、`src/app/session.ts`、`src/editor/`、`src/kernel/`、`src/mesh/`、`src/scene/`、`src/format/`、`src/paint/`、`src/player/` 这一套还在仓里，新程序的包不打它。大局图上写着的规矩：老内核「不许改，不抄，不拿它的输出当标准」。哪些老目录新程序还借着用，以大局图为准。
 - **开工前先读这五样**（替掉以前的「开工前必读」）：
-  1. 大局图 `ai-docs/20261128-big-picture.svg`（只画现在的样子，不放待办；由 `ai-docs/20261128-big-picture.gen.py` 生成，改图改脚本）。
+  1. 两张大局图，互相指路（只画现在的样子，不放待办；改图改同名的 `.gen.py` 脚本）：**内核态大局图** `ai-docs/20261130-kernel-big-picture.svg`（用户态以下：系统层、数据基座、基础设施层）；**用户态的架构大局** `ai-docs/20261130-user-state-architecture.svg`（目录、层的先后、基类和接口、界面零件）。交互的定义另在 `ai-docs/20261130-gesture-base.svg`。user 2026-11-30：「原来的的大局图里面用户态指路一下。改名叫做内核态大局图……可以开一个新的svg，旧的算历史」「两张大局图相互指路」。旧的 `ai-docs/20261128-big-picture.*` 留作历史、不再改（user 说以后让 agent 系统地清）。
   2. 词典 `ai-docs/20261119-two-kinds-of-data-definition.md` 第〇节（官方术语只有这一份）。
   3. 三张待办表（没做的事只在这三张表里；2026-11-30 拆开，user：「上岸表和UX表分开来，然后其他的乱七八糟的远期wishlist记账也单独一个表。上岸表就是用户态以下的东西，比如系统 基座，不管基础设施是大家都会用，所以酌情」「然后每个表都用序号的规则」）：上岸表 `ai-docs/20261128-todo-before-landing.md`（系统层、数据基座；基础设施层逐件看）、UX 表 `ai-docs/20261130-ux-todo.md`（用户态：工具、手势、输入抽象层、面板、键位、界面）、愿望单 `ai-docs/20261130-wishlist.md`（远期的、不排期的）。三张表各用各的号，引用写表名（「上岸表第 N 件」「UX 表第 N 件」「愿望单第 N 件」）。
   4. 元婴的 API 契约 `ai-docs/20261124-yuanying-api-contract.md`。

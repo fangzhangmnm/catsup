@@ -1,185 +1,186 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1998" viewBox="0 0 1400 1998" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1400" height="1998" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2022" viewBox="0 0 1400 2022" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1400" height="2022" fill="#fbfbf8"/>
 <text x="30" y="48" font-size="30" fill="#111" font-weight="bold" text-anchor="start">三维 · 用户态的架构大局（讨论稿）</text>
 <text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5 画 · 讨论记录 ai-docs/talks/20261130-gesture-base.md 第二十八轮 · 交互的定义另见 20261130-gesture-base.svg</text>
-<rect x="30" y="88" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="42.0" y="102" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="60" y="102" font-size="13" fill="#444" font-weight="normal" text-anchor="start">user 拍了</text>
-<rect x="182" y="88" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="201.0" y="102" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="226" y="102" font-size="13" fill="#444" font-weight="normal" text-anchor="start">AI 的提案，没拍</text>
-<rect x="376" y="88" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="395.0" y="102" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="420" y="102" font-size="13" fill="#444" font-weight="normal" text-anchor="start">要 user 定</text>
-<text x="30" y="132" font-size="22" fill="#111" font-weight="bold" text-anchor="start">一、现状：新程序用到的用户态代码 64 个文件，散在六处</text>
-<text x="690" y="132" font-size="14" fill="#666" font-weight="normal" text-anchor="start">打包进来的才算（老程序不进编译）</text>
-<line x1="30" y1="142" x2="1370" y2="142" stroke="#ccc"/>
-<rect x="30" y="162" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="184" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">现在在哪</text>
-<text x="268" y="184" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">装着什么</text>
-<text x="788" y="184" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">问题</text>
-<rect x="30" y="196" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/interface/</text>
-<text x="268" y="214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">输入抽象层、工具的底座、工作台、命令上架清单</text>
-<text x="788" y="214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">底座 tools/base.ts 535 行管六件事：手势的一生、借来的那把、手柄、对齐的空心、提示行、</text>
-<text x="788" y="230" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键</text>
-<rect x="30" y="236" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/controller/</text>
-<text x="268" y="254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键表、放置表、立场表、工具配置表（429 行）、图标和名字、手感、锁轴、单位</text>
-<text x="788" y="254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">新老程序共用的杂物抽屉；新程序只用其中 15 个</text>
-<rect x="30" y="276" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="294" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/app/</text>
-<text x="268" y="294" font-size="13" fill="#222" font-weight="normal" text-anchor="start">新页面的零件：落定后的小窗、右键弹出、键的动作（261 行）、工具条、右上角</text>
-<text x="788" y="294" font-size="13" fill="#222" font-weight="normal" text-anchor="start">和老程序的几十个文件混在一起</text>
-<rect x="30" y="316" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="334" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/app/ui/</text>
-<text x="268" y="334" font-size="13" fill="#222" font-weight="normal" text-anchor="start">通用小部件：弹出菜单、胶囊、子菜单的壳、字段、图标</text>
-<text x="788" y="334" font-size="13" fill="#222" font-weight="normal" text-anchor="start">位置还行</text>
-<rect x="30" y="356" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="374" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/view/</text>
-<text x="268" y="374" font-size="13" fill="#222" font-weight="normal" text-anchor="start">相机、gizmo 的画法和拾取</text>
-<text x="788" y="374" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 拆在这里和 tools/handles.ts 两处</text>
-<rect x="30" y="396" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/freeform/tools/</text>
-<text x="268" y="414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">自由建模的工具；右键菜单的合并那一组</text>
-<text x="788" y="414" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键菜单三处拼：选自己的、自由建模挂的、页面拼的；键盘的即时命令又是一份</text>
-<text x="30" y="466" font-size="22" fill="#111" font-weight="bold" text-anchor="start">二、目录方案和层的先后</text>
-<text x="299" y="466" font-size="14" fill="#666" font-weight="normal" text-anchor="start">先照这个（user 11-30「目录方案先按你说得来，我马上会微调」）；下面的不知道上面的；顶层叫 src/interface/ 还是 user-shell 待定</text>
-<line x1="30" y1="476" x2="1370" y2="476" stroke="#ccc"/>
-<rect x="30" y="496" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="525" font-size="16" fill="#111" font-weight="bold" text-anchor="start">app 壳</text>
-<text x="200" y="525" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">src/app/</text>
-<text x="560" y="525" font-size="13" fill="#333" font-weight="normal" text-anchor="start">总接线 boot.ts、PWA 容器、开存文件</text>
-<path d="M1340 542 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="550" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="579" font-size="16" fill="#111" font-weight="bold" text-anchor="start">界面零件</text>
-<text x="200" y="579" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">panels/</text>
-<text x="560" y="579" font-size="13" fill="#333" font-weight="normal" text-anchor="start">左栏、工具仪表盘、马后炮、右键菜单（含胶囊）、右上角、提示行</text>
-<path d="M1340 596 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="604" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="633" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具</text>
-<text x="200" y="633" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">tools/3d-common · 3d-freeform · 3d-hard-surface</text>
-<text x="560" y="633" font-size="13" fill="#333" font-weight="normal" text-anchor="start">各把工具的做法；只认 contracts 和下面三家服务</text>
-<path d="M1340 650 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="658" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="687" font-size="16" fill="#111" font-weight="bold" text-anchor="start">手势</text>
-<text x="200" y="687" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">gesture/</text>
-<text x="560" y="687" font-size="13" fill="#333" font-weight="normal" text-anchor="start">手势的一生：开、预演、落定、取消、多步、打数、借来的那把（从 base.ts 拆）</text>
-<path d="M1340 704 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="712" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="741" font-size="16" fill="#111" font-weight="bold" text-anchor="start">三家服务</text>
-<text x="200" y="741" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">selection/ · alignment/ · handles/</text>
-<text x="560" y="741" font-size="13" fill="#333" font-weight="normal" text-anchor="start">默认选择行为；对齐（减自由度、取整、吸附，空心盖在常驻上）；gizmo 各家把手</text>
-<path d="M1340 758 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="766" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="795" font-size="16" fill="#111" font-weight="bold" text-anchor="start">基类和接口</text>
-<text x="200" y="795" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">contracts/</text>
-<text x="560" y="795" font-size="13" fill="#333" font-weight="normal" text-anchor="start">工具、手势、即时命令、设置组、入口（第三节）</text>
-<path d="M1340 812 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="820" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="849" font-size="16" fill="#111" font-weight="bold" text-anchor="start">表</text>
-<text x="200" y="849" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">entries/ · settings/</text>
-<text x="560" y="849" font-size="13" fill="#333" font-weight="normal" text-anchor="start">入口：键表、放置表、上架清单、图标和名字、搜索；设置：工具选项 + 设置共享组</text>
-<path d="M1340 866 l0 6" stroke="#555" stroke-width="2"/>
-<rect x="30" y="874" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="46" y="903" font-size="16" fill="#111" font-weight="bold" text-anchor="start">输入抽象层</text>
-<text x="200" y="903" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">input/</text>
-<text x="560" y="903" font-size="13" fill="#333" font-weight="normal" text-anchor="start">设备事件 → 悬停 / 按下 / 点 / 拖 / 右键；手感表、笔的轻重、按设备分的立场</text>
-<text x="30" y="944" font-size="14" fill="#333" font-weight="normal" text-anchor="start">上面的认识下面的，下面的不认识上面的。工具不认识手势的内部，所以不知道自己是常驻的还是借来的；界面零件只读手势交出来的状态。另有 widgets/（通用小部件）和 view/（相机）谁都能用。守卫照现有的</text>
-<text x="30" y="964" font-size="14" fill="#333" font-weight="normal" text-anchor="start">import 守卫加几组。</text>
-<text x="30" y="990" font-size="14" fill="#b26a00" font-weight="normal" text-anchor="start">要 user 点头的一处：src/freeform/tools 搬到 tools/3d-freeform/ 之后，自由建模对外只交命令和注册单，工具归用户态（大局图上本来就说自由建模的工具属于用户态，但边界变了）。</text>
-<text x="30" y="1040" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三、基类和接口（contracts/）</text>
-<text x="483" y="1040" font-size="14" fill="#666" font-weight="normal" text-anchor="start">工具作者只填这些；服务和手势的一生不给人继承</text>
-<line x1="30" y1="1050" x2="1370" y2="1050" stroke="#ccc"/>
-<rect x="30" y="1070" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
-<text x="38" y="1092" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">名字</text>
-<text x="228" y="1092" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">是什么</text>
-<text x="508" y="1092" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">要说的几件事</text>
-<rect x="30" y="1104" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">工具（Tool，现有）</text>
-<text x="228" y="1122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一个工具模块 = 读法 + 选项表</text>
-<text x="508" y="1122" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id；和选区的关系（①a ①b ②a ②b ②c）；认哪些按下；挂哪一家把手；光标图标；自己的选项字段；读哪几个设置共享组；变体。能不能借、</text>
-<text x="508" y="1138" font-size="13" fill="#222" font-weight="normal" text-anchor="start">借来马上起手还是等按下由和选区的关系推出，不另写</text>
-<rect x="30" y="1150" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1168" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势（ToolGesture，现有）</text>
-<text x="228" y="1168" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次连续操作</text>
-<text x="508" y="1168" font-size="13" fill="#222" font-weight="normal" text-anchor="start">每一帧交命令；打数；多步说还没完；手势里的键；马后炮字段（每个字段带「重要」标记，折叠时露不露）</text>
-<rect x="30" y="1196" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">即时命令（新）</text>
-<text x="228" y="1214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下就落定一步，不读鼠标</text>
-<text x="508" y="1214" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id、名字、图标；什么选区下能用；出现在右键的哪一份（图元哪几种 / 孩子 / 空地）、哪一组（位置调整、合并、选择……）；交哪几条命令；</text>
-<text x="508" y="1230" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马后炮字段</text>
-<rect x="30" y="1242" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1260" font-size="13" fill="#222" font-weight="normal" text-anchor="start">设置组（新）</text>
-<text x="228" y="1260" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一组设置的主人</text>
-<text x="508" y="1260" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id；字段；全局还是按工作台。每项设置只有一个主人：一把工具或一个设置组（对称全局、软选择几把共用、G R S 的轴对齐各自）</text>
-<rect x="30" y="1288" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">入口（新）</text>
-<text x="228" y="1306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">从哪叫到</text>
-<text x="508" y="1306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏格子 / 快捷键 / 空格搜索 / 右键 / VR 左手调色盘 → 指到一把工具（带变体）或一条即时命令</text>
-<rect x="30" y="1334" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="1352" font-size="13" fill="#222" font-weight="normal" text-anchor="start">界面零件（UiPart，现有）</text>
-<text x="228" y="1352" font-size="13" fill="#222" font-weight="normal" text-anchor="start">页面上一块</text>
-<text x="508" y="1352" font-size="13" fill="#222" font-weight="normal" text-anchor="start">sync() 读状态重画</text>
-<text x="30" y="1398" font-size="13" fill="#555" font-weight="normal" text-anchor="start">三家服务（默认选择行为、对齐、把手）不是基类，工具通过 ctx 用它们。命令（和系统说话用的）在用户态下面，不在这一页。</text>
-<text x="30" y="1436" font-size="22" fill="#111" font-weight="bold" text-anchor="start">四、界面零件</text>
-<text x="184" y="1436" font-size="14" fill="#666" font-weight="normal" text-anchor="start">内容都由「工具」「即时命令」「设置组」的登记生成，不手写</text>
-<line x1="30" y1="1446" x2="1370" y2="1446" stroke="#ccc"/>
-<rect x="30.0" y="1466" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="42.0" y="1494" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏（toolbar）</text>
-<rect x="294.5" y="1478" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="306.5" y="1492" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="42.0" y="1522" font-size="13" fill="#333" font-weight="normal" text-anchor="start">照放置表：常驻 + 用过才长出来（折叠）+ 底部</text>
-<text x="42.0" y="1540" font-size="13" fill="#333" font-weight="normal" text-anchor="start">借来的那一格</text>
-<rect x="368.5" y="1466" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="380.5" y="1494" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（tool panel）</text>
-<rect x="633.0" y="1478" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="645.0" y="1492" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="380.5" y="1522" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这把工具的选项 + 它读的设置组 + 三个对齐图</text>
-<text x="380.5" y="1540" font-size="13" fill="#333" font-weight="normal" text-anchor="start">标 + 「…」</text>
-<rect x="707.0" y="1466" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
-<text x="719.0" y="1494" font-size="16" fill="#111" font-weight="bold" text-anchor="start">马后炮</text>
-<rect x="971.5" y="1478" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
-<text x="983.5" y="1492" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
-<text x="719.0" y="1522" font-size="13" fill="#333" font-weight="normal" text-anchor="start">从工具仪表盘上面刷出来的小窗：默认折叠只露重</text>
-<text x="719.0" y="1540" font-size="13" fill="#333" font-weight="normal" text-anchor="start">要的几项，展开能调全部、里面可以滚动；字段来</text>
-<text x="719.0" y="1558" font-size="13" fill="#333" font-weight="normal" text-anchor="start">自刚落定那一步</text>
-<rect x="1045.5" y="1466" width="324.5" height="150" rx="8" fill="#fff3e0" stroke="#b26a00" stroke-width="1.6"/>
-<text x="1057.5" y="1494" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键菜单</text>
-<rect x="1310.0" y="1478" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="1329.0" y="1492" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="1057.5" y="1522" font-size="13" fill="#333" font-weight="normal" text-anchor="start">胶囊（选择那一类）+ 菜单；菜单由即时命令的</text>
-<text x="1057.5" y="1540" font-size="13" fill="#333" font-weight="normal" text-anchor="start">登记生成，按点中的分三份；键盘的即时命令查同</text>
-<text x="1057.5" y="1558" font-size="13" fill="#333" font-weight="normal" text-anchor="start">一份登记</text>
-<text x="30" y="1656" font-size="22" fill="#111" font-weight="bold" text-anchor="start">五、别的可以整理的</text>
-<line x1="30" y1="1666" x2="1370" y2="1666" stroke="#ccc"/>
-<rect x="30" y="1674" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1688" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1688" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具 id 改干净：挤出现在叫 pp、插入叫 offset。新程序还没存盘，工作台只在内存里，现在改不留尾巴。</text>
-<rect x="30" y="1702" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1716" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1716" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具配置表照设置共享组重排：软选择从「移动」那一行搬进软选择组。</text>
-<rect x="30" y="1730" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1744" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1744" font-size="14" fill="#222" font-weight="normal" text-anchor="start">src/controller/ 里只有老程序用的文件不动（老程序不许改），新程序用的 15 个搬进 interface/ 各家。</text>
-<rect x="30" y="1758" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1772" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1772" font-size="14" fill="#222" font-weight="normal" text-anchor="start">拆线（UX 表第 19 件）和这件一起做：拆掉的落定后小窗、工具条不用先搬再删。</text>
-<rect x="30" y="1786" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
-<text x="49.0" y="1800" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
-<text x="90" y="1800" font-size="14" fill="#222" font-weight="normal" text-anchor="start">键盘的即时命令（key-actions.ts 那一堆）和右键菜单查同一份即时命令的登记。</text>
-<text x="30" y="1844" font-size="22" fill="#111" font-weight="bold" text-anchor="start">六、要 user 定的</text>
-<line x1="30" y1="1854" x2="1370" y2="1854" stroke="#ccc"/>
-<rect x="30" y="1862" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="1876" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="1876" font-size="14" fill="#333" font-weight="normal" text-anchor="start">顶层目录叫 src/interface/（现有规矩，user 11-28）还是改叫 user-shell</text>
-<rect x="30" y="1888" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="1902" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="1902" font-size="14" fill="#333" font-weight="normal" text-anchor="start">自由建模的工具搬出 src/freeform/，归到 tools/3d-freeform/：搬不搬</text>
-<rect x="30" y="1914" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="1928" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="1928" font-size="14" fill="#333" font-weight="normal" text-anchor="start">tools/3d-common/ 放哪几把：选、变换、复制、卷尺……还是只放选和变换</text>
-<rect x="30" y="1940" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
-<text x="49.0" y="1954" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
-<text x="100" y="1954" font-size="14" fill="#333" font-weight="normal" text-anchor="start">第三节那几样基类和接口的名字、要说的几件事，先照这个设计吗</text>
+<text x="30" y="102" font-size="14" fill="#c2571a" font-weight="bold" text-anchor="start">用户态以下（系统层、数据基座、基础设施层）→ 内核态大局图 ai-docs/20261130-kernel-big-picture.svg</text>
+<rect x="30" y="112" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="42.0" y="126" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="60" y="126" font-size="13" fill="#444" font-weight="normal" text-anchor="start">user 拍了</text>
+<rect x="182" y="112" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="201.0" y="126" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="226" y="126" font-size="13" fill="#444" font-weight="normal" text-anchor="start">AI 的提案，没拍</text>
+<rect x="376" y="112" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="395.0" y="126" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="420" y="126" font-size="13" fill="#444" font-weight="normal" text-anchor="start">要 user 定</text>
+<text x="30" y="156" font-size="22" fill="#111" font-weight="bold" text-anchor="start">一、现状：新程序用到的用户态代码 64 个文件，散在六处</text>
+<text x="690" y="156" font-size="14" fill="#666" font-weight="normal" text-anchor="start">打包进来的才算（老程序不进编译）</text>
+<line x1="30" y1="166" x2="1370" y2="166" stroke="#ccc"/>
+<rect x="30" y="186" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="208" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">现在在哪</text>
+<text x="268" y="208" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">装着什么</text>
+<text x="788" y="208" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">问题</text>
+<rect x="30" y="220" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/interface/</text>
+<text x="268" y="238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">输入抽象层、工具的底座、工作台、命令上架清单</text>
+<text x="788" y="238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">底座 tools/base.ts 535 行管六件事：手势的一生、借来的那把、手柄、对齐的空心、提示行、</text>
+<text x="788" y="254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键</text>
+<rect x="30" y="260" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="278" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/controller/</text>
+<text x="268" y="278" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键表、放置表、立场表、工具配置表（429 行）、图标和名字、手感、锁轴、单位</text>
+<text x="788" y="278" font-size="13" fill="#222" font-weight="normal" text-anchor="start">新老程序共用的杂物抽屉；新程序只用其中 15 个</text>
+<rect x="30" y="300" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="318" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/app/</text>
+<text x="268" y="318" font-size="13" fill="#222" font-weight="normal" text-anchor="start">新页面的零件：落定后的小窗、右键弹出、键的动作（261 行）、工具条、右上角</text>
+<text x="788" y="318" font-size="13" fill="#222" font-weight="normal" text-anchor="start">和老程序的几十个文件混在一起</text>
+<rect x="30" y="340" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="358" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/app/ui/</text>
+<text x="268" y="358" font-size="13" fill="#222" font-weight="normal" text-anchor="start">通用小部件：弹出菜单、胶囊、子菜单的壳、字段、图标</text>
+<text x="788" y="358" font-size="13" fill="#222" font-weight="normal" text-anchor="start">位置还行</text>
+<rect x="30" y="380" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="398" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/view/</text>
+<text x="268" y="398" font-size="13" fill="#222" font-weight="normal" text-anchor="start">相机、gizmo 的画法和拾取</text>
+<text x="788" y="398" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 拆在这里和 tools/handles.ts 两处</text>
+<rect x="30" y="420" width="1340" height="40" rx="0" fill="#f2f2f2" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="438" font-size="13" fill="#222" font-weight="normal" text-anchor="start">src/freeform/tools/</text>
+<text x="268" y="438" font-size="13" fill="#222" font-weight="normal" text-anchor="start">自由建模的工具；右键菜单的合并那一组</text>
+<text x="788" y="438" font-size="13" fill="#222" font-weight="normal" text-anchor="start">右键菜单三处拼：选自己的、自由建模挂的、页面拼的；键盘的即时命令又是一份</text>
+<text x="30" y="490" font-size="22" fill="#111" font-weight="bold" text-anchor="start">二、目录方案和层的先后</text>
+<text x="299" y="490" font-size="14" fill="#666" font-weight="normal" text-anchor="start">先照这个（user 11-30「目录方案先按你说得来，我马上会微调」）；下面的不知道上面的；顶层叫 src/interface/ 还是 user-shell 待定</text>
+<line x1="30" y1="500" x2="1370" y2="500" stroke="#ccc"/>
+<rect x="30" y="520" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="549" font-size="16" fill="#111" font-weight="bold" text-anchor="start">app 壳</text>
+<text x="200" y="549" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">src/app/</text>
+<text x="560" y="549" font-size="13" fill="#333" font-weight="normal" text-anchor="start">总接线 boot.ts、PWA 容器、开存文件</text>
+<path d="M1340 566 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="574" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="603" font-size="16" fill="#111" font-weight="bold" text-anchor="start">界面零件</text>
+<text x="200" y="603" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">panels/</text>
+<text x="560" y="603" font-size="13" fill="#333" font-weight="normal" text-anchor="start">左栏、工具仪表盘、马后炮、右键菜单（含胶囊）、右上角、提示行</text>
+<path d="M1340 620 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="628" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="657" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具</text>
+<text x="200" y="657" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">tools/3d-common · 3d-freeform · 3d-hard-surface</text>
+<text x="560" y="657" font-size="13" fill="#333" font-weight="normal" text-anchor="start">各把工具的做法；只认 contracts 和下面三家服务</text>
+<path d="M1340 674 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="682" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="711" font-size="16" fill="#111" font-weight="bold" text-anchor="start">手势</text>
+<text x="200" y="711" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">gesture/</text>
+<text x="560" y="711" font-size="13" fill="#333" font-weight="normal" text-anchor="start">手势的一生：开、预演、落定、取消、多步、打数、借来的那把（从 base.ts 拆）</text>
+<path d="M1340 728 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="736" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="765" font-size="16" fill="#111" font-weight="bold" text-anchor="start">三家服务</text>
+<text x="200" y="765" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">selection/ · alignment/ · handles/</text>
+<text x="560" y="765" font-size="13" fill="#333" font-weight="normal" text-anchor="start">默认选择行为；对齐（减自由度、取整、吸附，空心盖在常驻上）；gizmo 各家把手</text>
+<path d="M1340 782 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="790" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="819" font-size="16" fill="#111" font-weight="bold" text-anchor="start">基类和接口</text>
+<text x="200" y="819" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">contracts/</text>
+<text x="560" y="819" font-size="13" fill="#333" font-weight="normal" text-anchor="start">工具、手势、即时命令、设置组、入口（第三节）</text>
+<path d="M1340 836 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="844" width="1340" height="46" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="873" font-size="16" fill="#111" font-weight="bold" text-anchor="start">表</text>
+<text x="200" y="873" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">entries/ · settings/</text>
+<text x="560" y="873" font-size="13" fill="#333" font-weight="normal" text-anchor="start">入口：键表、放置表、上架清单、图标和名字、搜索；设置：工具选项 + 设置共享组</text>
+<path d="M1340 890 l0 6" stroke="#555" stroke-width="2"/>
+<rect x="30" y="898" width="1340" height="46" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="46" y="927" font-size="16" fill="#111" font-weight="bold" text-anchor="start">输入抽象层</text>
+<text x="200" y="927" font-size="14" fill="#37474f" font-weight="bold" text-anchor="start">input/</text>
+<text x="560" y="927" font-size="13" fill="#333" font-weight="normal" text-anchor="start">设备事件 → 悬停 / 按下 / 点 / 拖 / 右键；手感表、笔的轻重、按设备分的立场</text>
+<text x="30" y="968" font-size="14" fill="#333" font-weight="normal" text-anchor="start">上面的认识下面的，下面的不认识上面的。工具不认识手势的内部，所以不知道自己是常驻的还是借来的；界面零件只读手势交出来的状态。另有 widgets/（通用小部件）和 view/（相机）谁都能用。守卫照现有的</text>
+<text x="30" y="988" font-size="14" fill="#333" font-weight="normal" text-anchor="start">import 守卫加几组。</text>
+<text x="30" y="1014" font-size="14" fill="#b26a00" font-weight="normal" text-anchor="start">要 user 点头的一处：src/freeform/tools 搬到 tools/3d-freeform/ 之后，自由建模对外只交命令和注册单，工具归用户态（大局图上本来就说自由建模的工具属于用户态，但边界变了）。</text>
+<text x="30" y="1064" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三、基类和接口（contracts/）</text>
+<text x="483" y="1064" font-size="14" fill="#666" font-weight="normal" text-anchor="start">工具作者只填这些；服务和手势的一生不给人继承</text>
+<line x1="30" y1="1074" x2="1370" y2="1074" stroke="#ccc"/>
+<rect x="30" y="1094" width="1340" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
+<text x="38" y="1116" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">名字</text>
+<text x="228" y="1116" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">是什么</text>
+<text x="508" y="1116" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">要说的几件事</text>
+<rect x="30" y="1128" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1146" font-size="13" fill="#222" font-weight="normal" text-anchor="start">工具（Tool，现有）</text>
+<text x="228" y="1146" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一个工具模块 = 读法 + 选项表</text>
+<text x="508" y="1146" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id；和选区的关系（①a ①b ②a ②b ②c）；认哪些按下；挂哪一家把手；光标图标；自己的选项字段；读哪几个设置共享组；变体。能不能借、</text>
+<text x="508" y="1162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">借来马上起手还是等按下由和选区的关系推出，不另写</text>
+<rect x="30" y="1174" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1192" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手势（ToolGesture，现有）</text>
+<text x="228" y="1192" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次连续操作</text>
+<text x="508" y="1192" font-size="13" fill="#222" font-weight="normal" text-anchor="start">每一帧交命令；打数；多步说还没完；手势里的键；马后炮字段（每个字段带「重要」标记，折叠时露不露）</text>
+<rect x="30" y="1220" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">即时命令（新）</text>
+<text x="228" y="1238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下就落定一步，不读鼠标</text>
+<text x="508" y="1238" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id、名字、图标；什么选区下能用；出现在右键的哪一份（图元哪几种 / 孩子 / 空地）、哪一组（位置调整、合并、选择……）；交哪几条命令；</text>
+<text x="508" y="1254" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马后炮字段</text>
+<rect x="30" y="1266" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1284" font-size="13" fill="#222" font-weight="normal" text-anchor="start">设置组（新）</text>
+<text x="228" y="1284" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一组设置的主人</text>
+<text x="508" y="1284" font-size="13" fill="#222" font-weight="normal" text-anchor="start">id；字段；全局还是按工作台。每项设置只有一个主人：一把工具或一个设置组（对称全局、软选择几把共用、G R S 的轴对齐各自）</text>
+<rect x="30" y="1312" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1330" font-size="13" fill="#222" font-weight="normal" text-anchor="start">入口（新）</text>
+<text x="228" y="1330" font-size="13" fill="#222" font-weight="normal" text-anchor="start">从哪叫到</text>
+<text x="508" y="1330" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏格子 / 快捷键 / 空格搜索 / 右键 / VR 左手调色盘 → 指到一把工具（带变体）或一条即时命令</text>
+<rect x="30" y="1358" width="1340" height="46" rx="0" fill="#fff3e0" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="1376" font-size="13" fill="#222" font-weight="normal" text-anchor="start">界面零件（UiPart，现有）</text>
+<text x="228" y="1376" font-size="13" fill="#222" font-weight="normal" text-anchor="start">页面上一块</text>
+<text x="508" y="1376" font-size="13" fill="#222" font-weight="normal" text-anchor="start">sync() 读状态重画</text>
+<text x="30" y="1422" font-size="13" fill="#555" font-weight="normal" text-anchor="start">三家服务（默认选择行为、对齐、把手）不是基类，工具通过 ctx 用它们。命令（和系统说话用的）在用户态下面，不在这一页。</text>
+<text x="30" y="1460" font-size="22" fill="#111" font-weight="bold" text-anchor="start">四、界面零件</text>
+<text x="184" y="1460" font-size="14" fill="#666" font-weight="normal" text-anchor="start">内容都由「工具」「即时命令」「设置组」的登记生成，不手写</text>
+<line x1="30" y1="1470" x2="1370" y2="1470" stroke="#ccc"/>
+<rect x="30.0" y="1490" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="42.0" y="1518" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏（toolbar）</text>
+<rect x="294.5" y="1502" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="306.5" y="1516" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="42.0" y="1546" font-size="13" fill="#333" font-weight="normal" text-anchor="start">照放置表：常驻 + 用过才长出来（折叠）+ 底部</text>
+<text x="42.0" y="1564" font-size="13" fill="#333" font-weight="normal" text-anchor="start">借来的那一格</text>
+<rect x="368.5" y="1490" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="380.5" y="1518" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（tool panel）</text>
+<rect x="633.0" y="1502" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="645.0" y="1516" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="380.5" y="1546" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这把工具的选项 + 它读的设置组 + 三个对齐图</text>
+<text x="380.5" y="1564" font-size="13" fill="#333" font-weight="normal" text-anchor="start">标 + 「…」</text>
+<rect x="707.0" y="1490" width="324.5" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="719.0" y="1518" font-size="16" fill="#111" font-weight="bold" text-anchor="start">马后炮</text>
+<rect x="971.5" y="1502" width="24" height="19" rx="9" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1"/>
+<text x="983.5" y="1516" font-size="12" fill="#2e7d32" font-weight="bold" text-anchor="middle">定</text>
+<text x="719.0" y="1546" font-size="13" fill="#333" font-weight="normal" text-anchor="start">从工具仪表盘上面刷出来的小窗：默认折叠只露重</text>
+<text x="719.0" y="1564" font-size="13" fill="#333" font-weight="normal" text-anchor="start">要的几项，展开能调全部、里面可以滚动；字段来</text>
+<text x="719.0" y="1582" font-size="13" fill="#333" font-weight="normal" text-anchor="start">自刚落定那一步</text>
+<rect x="1045.5" y="1490" width="324.5" height="150" rx="8" fill="#fff3e0" stroke="#b26a00" stroke-width="1.6"/>
+<text x="1057.5" y="1518" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键菜单</text>
+<rect x="1310.0" y="1502" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="1329.0" y="1516" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="1057.5" y="1546" font-size="13" fill="#333" font-weight="normal" text-anchor="start">胶囊（选择那一类）+ 菜单；菜单由即时命令的</text>
+<text x="1057.5" y="1564" font-size="13" fill="#333" font-weight="normal" text-anchor="start">登记生成，按点中的分三份；键盘的即时命令查同</text>
+<text x="1057.5" y="1582" font-size="13" fill="#333" font-weight="normal" text-anchor="start">一份登记</text>
+<text x="30" y="1680" font-size="22" fill="#111" font-weight="bold" text-anchor="start">五、别的可以整理的</text>
+<line x1="30" y1="1690" x2="1370" y2="1690" stroke="#ccc"/>
+<rect x="30" y="1698" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1712" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1712" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具 id 改干净：挤出现在叫 pp、插入叫 offset。新程序还没存盘，工作台只在内存里，现在改不留尾巴。</text>
+<rect x="30" y="1726" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1740" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1740" font-size="14" fill="#222" font-weight="normal" text-anchor="start">工具配置表照设置共享组重排：软选择从「移动」那一行搬进软选择组。</text>
+<rect x="30" y="1754" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1768" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1768" font-size="14" fill="#222" font-weight="normal" text-anchor="start">src/controller/ 里只有老程序用的文件不动（老程序不许改），新程序用的 15 个搬进 interface/ 各家。</text>
+<rect x="30" y="1782" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1796" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1796" font-size="14" fill="#222" font-weight="normal" text-anchor="start">拆线（UX 表第 19 件）和这件一起做：拆掉的落定后小窗、工具条不用先搬再删。</text>
+<rect x="30" y="1810" width="38" height="19" rx="9" fill="#fff3e0" stroke="#b26a00" stroke-width="1"/>
+<text x="49.0" y="1824" font-size="12" fill="#b26a00" font-weight="bold" text-anchor="middle">倾向</text>
+<text x="90" y="1824" font-size="14" fill="#222" font-weight="normal" text-anchor="start">键盘的即时命令（key-actions.ts 那一堆）和右键菜单查同一份即时命令的登记。</text>
+<text x="30" y="1868" font-size="22" fill="#111" font-weight="bold" text-anchor="start">六、要 user 定的</text>
+<line x1="30" y1="1878" x2="1370" y2="1878" stroke="#ccc"/>
+<rect x="30" y="1886" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="1900" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="1900" font-size="14" fill="#333" font-weight="normal" text-anchor="start">顶层目录叫 src/interface/（现有规矩，user 11-28）还是改叫 user-shell</text>
+<rect x="30" y="1912" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="1926" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="1926" font-size="14" fill="#333" font-weight="normal" text-anchor="start">自由建模的工具搬出 src/freeform/，归到 tools/3d-freeform/：搬不搬</text>
+<rect x="30" y="1938" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="1952" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="1952" font-size="14" fill="#333" font-weight="normal" text-anchor="start">tools/3d-common/ 放哪几把：选、变换、复制、卷尺……还是只放选和变换</text>
+<rect x="30" y="1964" width="38" height="19" rx="9" fill="#f2f2f2" stroke="#757575" stroke-width="1"/>
+<text x="49.0" y="1978" font-size="12" fill="#757575" font-weight="bold" text-anchor="middle">待定</text>
+<text x="100" y="1978" font-size="14" fill="#333" font-weight="normal" text-anchor="start">第三节那几样基类和接口的名字、要说的几件事，先照这个设计吗</text>
 </svg>

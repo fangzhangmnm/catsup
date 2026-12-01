@@ -1,0 +1,550 @@
+# 三维内核态大局图的生成脚本：python3 ai-docs/20261130-kernel-big-picture.gen.py → ai-docs/20261130-kernel-big-picture.svg
+# 2026-11-30 Claude Opus 5.5 从 20261128-big-picture.gen.py 抄出来改名（user 11-30：「原来的的大局图里面用户态指路一下。改名叫做内核态大局图……可以开一个新的svg，旧的算历史」「两张大局图相互指路」）。
+# 用户态的架构另一张：ai-docs/20261130-user-state-architecture.svg。旧的 20261128-big-picture.* 留作历史，不再改。
+# created 2026-11-28 by Claude Opus 5.5（user「catsup 画一下新的大局图」）。
+# edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：最底下那一层定名「基础设施层」，文件库的目录搬到 src/catsup-file（user：「基础设施层 同意 ，然后源码目录下面单开」）。
+# edited 2026-11-30（第二次）by Claude Fable 5.2（上岸表第 116 件做完）：元婴加一排「检查点」；文件库那一格改成不带状态、和元婴互不 import；app 壳那一格写上接两边的模块。
+# 图里的话和数都写在下面几张表里；改图 = 改这里再跑一遍，不手改 svg。
+# user 11-28：「大局图不显示todo，只管静态的现状」——要做的事在 ai-docs/20261128-todo-before-landing.md，不进这张图。
+# 数是 2026-11-28 在分支 foundation-1（aa6c1a42）上用 find + wc 数的：文件数和行数，不算测试。
+# edited 2026-11-28 by Claude Fable 5.2：自由建模那一格和老内核那一格照「合并点、溶解换完、转接删了」之后的样子改（那两格的数重数过，别的没动）。
+# edited 2026-11-28 深夜（第二次）by Claude Opus 5.5：user「各家系统应该同时读元婴和derived data」「往上走的箭头你也没有画，看一下旧的是怎么画的」→ 元婴和算出来的数据并排放在最底下、各家直接读两样；照 11-27 那张图补回蓝往下 / 橙往上两种箭头和图例。
+# edited 2026-11-28 深夜 by Claude Opus 5.5：分层改对（user「编辑和显示应该是同层的系统，都是不同的系统。然后他们依赖的是元婴和derived data as 中间service」）：
+#   编辑引擎和读的系统放进同一个框、之间没有箭头；名单（src/document-model/derived，只引 src/document-model/undo 的类型）和三角形的缓存拿出来成「算出来的数据：中间服务」一层，在元婴上面；共用的小库也放这一层、标明不是服务。
+# edited 2026-11-28 晚 by Claude Opus 5.5（验收上岸表第 9–15 件）：照 main 的 5527a3a1（v0.19.115，新程序上开发版）重画；红框改成标「下午那张图之后变的」；
+#   数全部重数过，数法统一 = .ts、不含测试（以前那版的数法没留下，所以有几格的数和以前差一点不代表改过，比如画画）。
+# edited 2026-11-30 by Claude Opus 5.5（上岸表第 114 件）：几何类型那一格加「内置列的声明」「mesh 每一列写继承规则」。
+# edited 2026-11-29 by Claude Fable 5.2（上岸表第 99 件）：元婴里「几何类型（geometry type）」那一格从「还没有 · 在谈」改成有了；工件那一格的「内置列删不掉」拿掉。
+# edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
+# edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
+# edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
+#   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
+# edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：系统层加财政部（src/systems/resource-management）；派生数据那张图加 derived query「在不在部件树里」，
+#   部件图那一格去掉「孤儿几何各自放掉」、部件图到吸附对象和显示的两条箭头拿掉（第 106 件的订阅没了）。
+import math
+import re
+# edited 2026-11-29（第二次）by Claude Fable 5.2：user「系统和中间服务这个划分是我失策了……也许没有中间服务。元婴和派生数据是数据基座。然后编辑网络的底层动作绝对属于自由建模私有」→ 中间服务那一层拿掉；元婴和派生数据外面加「数据基座」的框；「编辑网格」接口画回自由建模里面。
+# edited 2026-11-29 by Claude Opus 5.5（上岸表第 104 件）：显示把点接上——交给显示的三角形和线带上点；选中的标记出「现在在哪一层」的全部的点和选着的点；显示那一格写上点样子由壳从画风递给引擎。
+# edited 2026-11-29（第三次）by Claude Fable 5.2：user「派生数据没有地层关系，只是普通的DAG，然后系统可以分更小的框，小库也是，这样好读一点，然后元婴假的一层你忘了写吗？」（「假的」= 加的，语音）→ 派生数据画成带箭头的图；系统、小库拆成小框；元婴里画上还没有的「几何类型」那一层（虚线），和部件和展开并排。
+from html import escape
+from pathlib import Path
+
+W = 1800
+PAD = 40
+GAP = 16
+STATUS = {  # 填色, 边色, 角标
+    "green": ("#dff1df", "#3d7a3d", "新的线 · 在用"),
+    "yellow": ("#fff3c9", "#b08f1f", "新的线 · 缺一块"),
+    "orange": ("#ffe1cc", "#c0602a", "老代码 · 新的线还借着用"),
+    "grey": ("#ececec", "#8a8a8a", "旧的线"),
+    "none": ("#ffffff", "#9a9a9a", "还没有"),
+}
+CHANGED = "#d0342c"
+
+
+def tw(s, size):
+    """估一行字的宽：中文 1 个字号，别的 0.56 个字号。"""
+    return sum(size if ord(ch) > 0x2E80 else size * 0.56 for ch in s)
+
+
+def wrap(s, size, width):
+    out, cur = [], ""
+    for ch in s:
+        if tw(cur + ch, size) > width:
+            out.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    if cur:
+        out.append(cur)
+    return out or [""]
+
+
+svg = []
+
+
+def text(x, y, s, size=13, color="#1b1b1b", bold=False, anchor="start"):
+    svg.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-weight="{"bold" if bold else "normal"}" fill="{color}" text-anchor="{anchor}">{escape(s)}</text>')
+
+
+def box_lines(b, w):
+    """一格里每一行字：(字, 字号, 颜色, 粗)。"""
+    inner = w - 28
+    rows = [(l, 17, "#1b1b1b", True) for l in wrap(b["title"], 17, inner)]
+    if b.get("where"):
+        b["where"] = re.sub(r"（[^）]*(是|时)[^）]*）|\s*\d+ 个(?: [\d,]+ 行)?|\s*[\d,]+ 行", "", b["where"])  # 行数没重数，不画
+        rows += [(l, 12, "#555", False) for l in wrap(b["where"], 12, inner)]
+    rows.append(None)
+    for p in b.get("body", []) + b.get("more", []) + b.get("new", []):
+        rows += [(l, 13, "#1b1b1b", False) for l in wrap(p, 13, inner)]
+    if b.get("design"):
+        rows.append(None)
+        rows += [(l, 12.5, "#1f5fa8", False) for l in wrap(b["design"], 12.5, inner)]
+    return rows
+
+
+def box_height(b, w):
+    h = 46
+    for r in box_lines(b, w):
+        h += 8 if r is None else r[1] + 6
+    return h + 10
+
+
+def draw_box(b, x, y, w, h):
+    fill, stroke, tag = STATUS[b["status"]]
+    dash = ' stroke-dasharray="6 4"' if b["status"] == "none" else ""
+    sw, sc = 1.3, stroke
+    svg.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" fill="{fill}" stroke="{sc}" stroke-width="{sw}"{dash}/>')
+    label = b.get("tag", tag)
+    text(x + 14, y + 20, label, 11.5, stroke, True)
+    cy = y + 30
+    for r in box_lines(b, w):
+        if r is None:
+            cy += 8
+            continue
+        s, size, color, bold = r
+        cy += size + 6
+        text(x + 14, cy, s, size, color, bold)
+
+
+def row(boxes, x0, width, y):
+    """一排格子，按 span 分宽；返回这一排的高。"""
+    total = sum(b.get("span", 1) for b in boxes)
+    unit = (width - GAP * (len(boxes) - 1)) / total
+    ws = [unit * b.get("span", 1) + GAP * (b.get("span", 1) - 1) for b in boxes]
+    h = max(box_height(b, w) for b, w in zip(boxes, ws))
+    x = x0
+    for b, w in zip(boxes, ws):
+        draw_box(b, x, y, w, h)
+        x += w + GAP
+    return h
+
+
+def section_title(y, title, note):
+    text(PAD, y, title, 21, "#1b1b1b", True)
+    if note:
+        text(PAD + tw(title, 21) + 18, y, note, 13, "#555")
+
+
+def arrow(y, label):
+    cx = W / 2
+    svg.append(f'<line x1="{cx}" y1="{y}" x2="{cx}" y2="{y + 26}" stroke="#2a62b8" stroke-width="2.5"/>')
+    svg.append(f'<polygon points="{cx - 7},{y + 20} {cx + 7},{y + 20} {cx},{y + 32}" fill="#2a62b8"/>')
+    text(cx + 16, y + 22, label, 13, "#2a62b8")
+    return 44
+
+
+# ───────────────────────── 图的内容 ─────────────────────────
+
+ENTRY = [
+    dict(status="yellow", title="app 壳（新的页面）", span=1.15,
+         where="src/app 里新页面那部分 · 工作台 src/interface/workbench 2 个 159 行",
+         body=["能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具选项条、落定后的小窗。",
+               "「现在编辑到哪一层」决定元婴的行号反查给谁留着：落定、撤销、重做之后，别的东西的都放掉；只在一处说，和手势无关。",
+               "文件库和文档的口由这里的一个模块接起来（src/app/document-file.ts）：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。「约定」「谁写的」「打开时丢过东西」由它拿着。",
+               "没接：菜单、保存、各种面板、视图挂件、图库、同步界面；吸附锁钮的键有了、钮没画。"],
+         new=["开发版 v0.19.115 起线上跑的就是它（只有自由建模，存不住）。",
+              "页面上只给截图脚本用的后门（__boot）拿掉了；截图脚本只读人看得见的地方。",
+              "框选 / 套索的虚线画上了；工具条跟着选区换（选了面露插入的开关，选了边 / 点露倒角的）。"],),
+    dict(status="green", title="手势和工具", span=1.15,
+         where="src/interface · src/controller · src/view · src/freeform/tools · src/app 里新页面的零件",
+         body=["笔、手指、鼠标、键进来，命令出去。输入抽象层、工具、手势、选择、对齐、把手、左栏、工具仪表盘、马后炮、右键菜单怎么分层、放哪：",
+               "→ 用户态的架构大局 ai-docs/20261130-user-state-architecture.svg；交互的定义 → ai-docs/20261130-gesture-base.svg。"]),
+    dict(status="grey", title="VR：头显里的视图和操作", span=0.85,
+         where="src/player 9 个 1,164 行",
+         body=["旧的线里有：走进模型看、手柄和头显的输入、固定步进的走路。",
+               "新的线没接，也没有设计。"]),
+    dict(status="grey", title="旧的 app 壳和旧的程序", span=0.85, tag="旧的线 · 线上在用",
+         where="src/app 其余的 · 老的编辑器 src/editor 151 个 21,512 行",
+         body=["线上的正式版还是它；新程序的包不打它、一行不改。"],
+         new=["开发版从 v0.19.115 起不再是它（新程序已经合进主线）。"]),
+]
+
+ENGINES = [
+    dict(status="yellow", title="自由建模", span=1.6,
+         where="src/freeform 45 个 10,605 行（下午那张图时 39 个 9,356 行）",
+         body=["里面三层，从上到下：命令（commands）→ 操作（ops，一个操作一个文件）→ 底座（「编辑网格」接口，十六个底层动作都照 Blender；接口不懂 asset，实现才懂；两份实现：接表的、纯内存的）。底座是自由建模私有的。",
+               "网格 = 点、边、角、面四张表，真相六列；反查问元婴。"],
+         new=["二十三条命令，全部照 Blender 4.5 的源码写在新的底层动作上：新建、移动点（带软选择）、变换、挤出、插入、倒边、倒点、刀（一张刀网，可以跨面）、环切、删除（含只删不清）、删松散的、溶解、有限溶解、溶解退化的、合并点、塌缩、按距离合并、补面、边的标记、翻面、选成环、扩选、缩选。",
+              "倒角是 Blender bmesh_bevel.cc 逐个函数搬的：角上的细分圆顶、全部截面和宽度量法、斜接、夹住重叠。",
+              "到老内核的 import = 0：凹面切三角也是自己的了（耳切 + 翻边）。",
+              "数学全走数学小库、随机只有一个带种子的来源，每台机器算出来逐位一样（守卫拦着）。",
+              "行号只在边境查一遍：命令层是边境，中间的接口算体内，成批写的口不再重复查。"],
+         design="设计：厚。计划页（八件事）、列的登记册、照 Blender 删除的设计稿；几何规则以 Blender 为准，一开始面不带洞。"),
+    dict(status="grey", title="老的自由建模内核",
+         where="src/mesh 39 个 4,751 行",
+         body=["新的线里已经没有文件引它（转接 kernel-bridge.ts 删了）；只有老程序和老的测试还在用。",
+               "不许改，不抄，不拿它的输出当标准。"]),
+    dict(status="grey", title="硬表面", tag="搁置",
+         where="老的硬表面内核 src/kernel 29 个 6,488 行",
+         body=["老的自由建模内核还在用它的几何算法；新的线连切三角都不借它了。",
+               "在新的表里怎么放没有设计。"]),
+    dict(status="grey", title="画画", tag="旧的线",
+         where="src/paint 120 个 23,161 行",
+         body=["旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。",
+               "元婴备好了：一张画 = 一块字节，接得住撤销；新的线上没接。"]),
+    dict(status="yellow", title="摆放和部件", tag="命令有了 · 界面没有",
+         where="命令在元婴的「部件和展开」里",
+         body=["九条部件的命令都能叫；壳里没有摆放的工作台和物体的面板。"]),
+]
+
+READ = [
+    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 11 个 1,422 行 · 拾取 src/systems/pick 218 行 · 指针这一帧的形状 src/systems/pointer-frame",
+         body=["自由建模的吸附接上了；硬表面的对齐引擎没接。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。锁定了选择的东西照样吸得到、点得中、挡得住，选的那一步才拒。", "只读元婴和派生数据：不 import 显示、手感和键位、相机；吸附圈多大这类手感由调用吸附的一方当参数递进来。"],
+         new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
+    dict(status="green", title="显示", where="src/workpiece-view 1 个 · 画风 src/look 2 个 265 行",
+         body=["把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。哪几份要重拿 = 这两样报的；自己不在元婴上开账、不留几何、不判画不画。",
+               "点画不画看选中的标记（只有「现在在哪一层」那份摆放画点）；点长什么样归画风（src/look/points.ts），壳每帧递给渲染引擎。"]),
+    dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用",
+         where="src/minccino 36 个 4,371 行",
+         body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
+]
+
+DERIVED = [
+    dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
+         body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
+         more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。引擎手里显卡上的那一份不是派生数据，不上名单，由乱走的测试比。"]),
+    dict(status="green", title="部件图、依赖图、实例化物体的表、没存的清单", where="src/derived-data/part-graph、dependency-graph、instanced-objects、unsaved-assets",
+         body=["元婴里面原来手写的四样，现在都继承基类：问到才算、才照账补。摆不出圈那条规矩问部件图；实例表的细账（哪几行生了、死了、变了）留在它自己里面。"]),
+    dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
+         body=["一样东西的几何切好的样子只留一份，显示、吸附、拾取都问它；在名单上登记着。三角形的缓存、吸附对象、交给显示的三角形和线都不经任何注册单：第一次有人问文档要才开（src/derived-data/of-document.ts）。",
+               "只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住一起，只读元婴的真相和小库，不靠编辑引擎。"]),
+    dict(status="green", title="吸附对象", where="src/derived-data/snap-target 2 个 184 行",
+         body=["一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的缓存和真相算出来，在名单上登记着。接在派生数据的基类上：三角形的缓存动了它自己知道。",
+               "「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识吸附、拾取。"]),
+    dict(status="green", title="交给显示的三角形和线", where="src/derived-data/display-geometry 2 个",
+         body=["一样东西一份：三角形（位置、平滑的法向、照材质分的段）、每条边一段线、每个活着的点一格（位置抄三角形的缓存），画的引擎要的那一份；从三角形的缓存和真相算出来，在名单上登记着。种类换了、整个加了没了也报给下游。",
+               "「多边形网格怎么变成它」的做法和它住一起，直接读真相（角起头的边那一列），不靠编辑引擎；样子自己定，不认识渲染引擎。"]),
+    dict(status="green", title="摆放表", where="src/derived-data/placements 157 行",
+         body=["一个根一份：场景里每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里，显示、吸附、拾取都读它。",
+               "两种问法：问一份几何画的那几行；问全场每一行。听实例表、层的眼睛（壳放进来的参数）、层的锁定选择。矩阵不抄，读的人问实例表。"]),
+    dict(status="green", title="吸附的世界", where="src/derived-data/snap-world 2 个 211 行",
+         body=["摆放表的下游：画的、有吸附对象的那些行，各配上吸附对象、层级档、两个锁的记号，加现在这一层的帧。吸附和拾取共用。",
+               "听摆放表、吸附对象、现在在哪一层（壳放进来的参数）。改几何、进出一层只动它，不动摆放表。"]),
+    dict(status="green", title="屏幕索引", where="src/derived-data/screen-index 263 行",
+         body=["吸附的世界的下游：每一份摆放的点、线段、三角形、面按屏幕上的格子登记，指针来问时只看附近的格。吸附和拾取共用。",
+               "听吸附的世界、相机（壳放进来的参数，带戳）。相机动了整份重建；世界动了只重建变了的那几份。相机的形状自己定，不认识指针帧。"]),
+]
+
+YUAN_TOP = [
+    dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
+         body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。",
+               "建文档 = 空的，或者照一批读好的内容建。不认识文件库。"]),
+    dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
+         body=["一样东西 = JSON + 表 + 字节；每条命令之后过规矩。"],
+         more=["不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 拿掉了（真相列在不在归几何类型）。",
+              "行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。",
+              "每条命令之后查规矩（几何类型的、行号的），不过 = 拒这一条；命令跑出来的一步落定前不再查。"]),
+    dict(status="green", title="容器和撤销", span=1.25, where="src/document-model/undo 8 个 3,871 行（11-27 是 3,471）",
+         body=["三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。"],
+         more=["自己记「谁指着这一行」：每个行号列一份反查，被问到才建、写格子时顺手改、上面说放就放。",
+              "落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「出编辑时整样排紧」退场。",
+              "列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。"]),
+]
+YUAN_BOTTOM = [
+    dict(status="green", title="部件和展开", span=1.3, where="src/document-model/expansion 10 个 1,309 行",
+         body=["定义、部件、主人；部件不重号、不许摆出圈；九条部件的命令；实例表。"]),
+    dict(status="green", title="管引用", where="src/document-model/dependency 4 个 308 行",
+         body=["「什么是引用」只在这里说；整批改指；找孤儿。"]),
+]
+
+RULES = ("命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，"
+         "计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 角起头的边是真相的第六列 · 几何规则和底层动作照 Blender · 所见就是真相：切了两刀就是两张面 · "
+         "行号只在边境（命令层）查一遍，元婴的容器是免疫系统的边界 · 新的线里的数学只走数学小库，随机只有一个带种子的来源")
+
+TESTS = [
+    dict(status="green", title="测试", where="test/ 323 个测试文件，脚本合计约 6.7 万行（含夹具和探针）",
+         body=["必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个想法配一条开发时每步对账的性质，挂在公共乱走上。"],
+         new=["11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的。"]),
+]
+
+
+SERVICES = [
+    dict(status="green", title="「编辑网格」接口（几何的中间层）", tag="归法没确认 · 见图下的问题",
+         where="src/freeform/kernel（edit-mesh.ts 是接口；两份实现：接表的 edit-mesh-on-asset、纯内存的 edit-mesh-in-memory）",
+         body=["十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；接口成批。自由建模的操作只认这个接口。",
+               "现在住在自由建模的目录里，只有自由建模一家在用。"]),
+    dict(status="none", title="还有哪些算中间服务", tag="没定",
+         body=["代码里现在没有一个叫中间服务的目录。别的候选和各自的事实写在图下面的问题里，等你定了再画进来。"]),
+]
+
+BOTTOM = [
+    dict(status="green", title="PWA 容器", where="service-worker.js · src/app/pwa-shell.ts",
+         body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
+    dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
+         where="src/catsup-file · 二进制的排法 src/utilities/binary-layout",
+         body=["包和一批普通数据之间来回：读 = 交回读好的内容和文件本身的毛病；写 = 照「写哪些、删哪些」的单子交出字节。不带状态。对旧文件零兼容。已知有七种状态做得出来却存不出去。",
+               "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法。目录 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。"]),
+    dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
+         where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
+         body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
+               "过渡的老库：src/attr、src/scene。"]),
+]
+
+def pick(lst, key):
+    return next(b for b in lst if key in b["title"])
+
+# ───────────────────────── 排版 ─────────────────────────
+
+body_w = W - 2 * PAD
+DOWN, UP = "#2b62b8", "#c2571a"
+y = 50
+text(PAD, y, "三维：内核态大局图", 30, bold=True)
+text(PAD + 290, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（PWA 容器、文件库、小库）", 17, "#444")
+y += 28
+text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
+y += 22
+text(PAD, y, "用户态那一层只留一行指路，架构大局在另一张：ai-docs/20261130-user-state-architecture.svg（2026-11-30 起）", 13.5, "#c2571a", True)
+y += 22
+text(PAD, y, "格子第二行 = 目录，只是指路 · 元婴里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的 · 虚线白格 = 还没有的", 13.5, "#444")
+y += 18
+lx = PAD
+for k in ["green", "yellow", "grey", "none"]:
+    fill, stroke, tag = STATUS[k]
+    dash = ' stroke-dasharray="4 3"' if k == "none" else ""
+    svg.append(f'<rect x="{lx}" y="{y}" width="18" height="18" rx="4" fill="{fill}" stroke="{stroke}"{dash}/>')
+    text(lx + 25, y + 14, tag, 13)
+    lx += 40 + tw(tag, 13)
+svg.append(f'<line x1="{lx}" y1="{y + 9}" x2="{lx + 36}" y2="{y + 9}" stroke="{DOWN}" stroke-width="3"/>')
+text(lx + 44, y + 14, "蓝色往下：让它做一件事", 13, DOWN)
+lx += 230
+svg.append(f'<line x1="{lx}" y1="{y + 9}" x2="{lx + 36}" y2="{y + 9}" stroke="{UP}" stroke-width="3"/>')
+text(lx + 44, y + 14, "橙色往上：结果传回来", 13, UP)
+y += 50
+
+
+def vflow(x, y0, y1, color, label, anchor):
+    up = y1 < y0
+    svg.append(f'<line x1="{x}" y1="{y0}" x2="{x}" y2="{y1 + (8 if up else -8)}" stroke="{color}" stroke-width="3"/>')
+    tip = f"M {x - 7} {y1 + 10} L {x} {y1} L {x + 7} {y1 + 10} Z" if up else f"M {x - 7} {y1 - 10} L {x} {y1} L {x + 7} {y1 - 10} Z"
+    svg.append(f'<path d="{tip}" fill="{color}"/>')
+    tx = x + 14 if anchor == "start" else x - 14
+    text(tx, (y0 + y1) / 2 + 5, label, 13, color, anchor=anchor)
+
+
+def between(y, down, up):
+    vflow(PAD + 70, y + 4, y + 40, DOWN, down, "start")
+    vflow(W - PAD - 70, y + 40, y + 4, UP, up, "end")
+    return 50
+
+
+def layers(rows, x, w, y, note):
+    """一层一排，从上往下画；排与排之间写一行小字。返回画到的 y。"""
+    for k, r in enumerate(rows):
+        if k:
+            text(x + w / 2, y + 13, note, 11.5, "#777", anchor="middle")
+            y += 20
+        y += row(r, x, w, y)
+    return y
+
+
+# ① 用户态
+section_title(y, "① 用户态", "人从这里进来。改数据只经命令这一个入口；做不成就说一句，什么都不变")
+y += 14
+y += row(ENTRY, PAD, body_w, y)
+y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
+
+# ② 系统：拆成小框。一个虚线小框 = 一个系统，里面从上到下 = 它自己的高层到底层
+def G(status, title, where, *body, tag=None):
+    d = dict(status=status, title=title, where=where, body=list(body))
+    if tag:
+        d["tag"] = tag
+    return d
+
+
+def group_h(boxes, w):
+    return 40 + sum(box_height(b, w - 24) for b in boxes) + GAP * (len(boxes) - 1) + 12
+
+
+def group(title, boxes, x, y, w, h):
+    svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>')
+    text(x + 12, y + 24, title, 16, "#1b1b1b", True)
+    cy = y + 40
+    for b in boxes:
+        bh = box_height(b, w - 24)
+        draw_box(b, x + 12, cy, w - 24, bh)
+        cy += bh + GAP
+
+
+def groups_row(gs, x, w, y):
+    """gs = [(标题, 格子们, 宽的份数)]；返回这一排的高。"""
+    total = sum(g[2] for g in gs)
+    unit = (w - GAP * (len(gs) - 1)) / total
+    ws = [unit * g[2] for g in gs]
+    h = max(group_h(g[1], gw) for g, gw in zip(gs, ws))
+    for g, gw in zip(gs, ws):
+        group(g[0], g[1], x, y, gw, h)
+        x += gw + GAP
+    return h
+
+
+FREEFORM = [
+    G("green", "工具", "src/freeform/tools", "挤出、插入、倒角、切割、移动 / 旋转 / 缩放、拉出、删除、操纵手柄。每一帧问工具要这一帧的命令。"),
+    G("green", "命令", "src/freeform/commands.ts · 登记 src/freeform/index.ts", "二十三条，都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。"),
+    G("green", "操作", "src/freeform/ops", "一个操作一个文件；只叫底座，不认识 asset。倒角是 Blender bmesh_bevel.cc 逐个函数搬的。数学全走数学小库，随机只有一个带种子的来源。"),
+    G("green", "底座：「编辑网格」接口", "src/freeform/kernel", "十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接表的、纯内存的。自由建模私有。"),
+]
+SNAPS = [
+    G("yellow", "吸附和对齐", "src/systems/snap", "自由建模的吸附接上了；硬表面的对齐引擎没接。开不开吸附照这一下的设备、吸附锁钮、Shift 查立场表。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。不 import 用户态，手感由调用方递进来。"),
+    G("green", "拾取", "src/systems/pick", "指针点中的是什么。和吸附共用吸附的世界、屏幕索引。"),
+    G("green", "选", "src/systems/select", "选区怎么改。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。"),
+    G("green", "财政部", "src/systems/resource-management", "管内存回收的节律。壳说「一步落定了」就过一遍：不在部件树里的几何，留着的派生数据放掉。派生数据自己只保新鲜、不判断留不留。"),
+]
+SHOW = [
+    G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。自己不在元婴上开账、不留几何。"),
+    G("green", "画风", "src/look", "辅助的线和字长什么样。"),
+    G("green", "渲染引擎（Minccino）", "src/minccino", "照内部库的边界写。新旧两个页面都用。VR 的两只眼睛画面新页面没开；材质只有架子。"),
+]
+OTHERS = [
+    G("yellow", "摆放和部件", "命令在元婴的「部件和展开」里", "九条部件的命令都能叫；app 壳里没有摆放的工作台和物体的面板。", tag="命令有了 · 界面没有"),
+    G("grey", "老的自由建模内核", "src/mesh", "新的线里已经没有文件引它；只有老程序和老的测试还在用。不许改，不抄，不拿它的输出当标准。", tag="旧的线"),
+    G("grey", "硬表面", "老的硬表面内核 src/kernel", "在新的表里怎么放没有设计。", tag="搁置"),
+    G("grey", "画画", "src/paint", "旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。新的线上没接。", tag="旧的线"),
+]
+section_title(y + 10, "② 系统", "一个系统干一件事；一个虚线小框 = 一个系统，里面从上到下是它自己的高层到底层；系统之间也有依赖，这张图没画")
+y += 26
+y += groups_row([("自由建模", FREEFORM, 1.25), ("吸附、拾取、选、财政部", SNAPS, 1), ("显示", SHOW, 1)], PAD, body_w, y) + GAP
+y += row(OTHERS, PAD, body_w, y)
+y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据；元婴每次写完报一份账")
+
+# ③ 数据基座：元婴（左）和派生数据（右）
+HGAP = 80
+LW = body_w * 0.37
+RX, RW = PAD + LW + HGAP, body_w - LW - HGAP
+base_top = y - 14
+section_title(y + 10, "③ 数据基座", "元婴（左）和派生数据（右）")
+y += 34
+section_title(y + 10, "元婴", "")
+text(PAD + 70, y + 10, "免疫系统的边界：维护不变量 · 加一个口都要你批", 13, "#555")
+text(RX, y + 10, "派生数据", 21, "#1b1b1b", True)
+text(RX + 110, y + 10, "从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错 · 里面没有层，箭头 = 谁从谁算出来", 13, "#555")
+y += 26
+ftop = y
+YUAN = YUAN_TOP + YUAN_BOTTOM
+GEOTYPE = dict(status="green", title="几何类型（geometry type）", where="src/document-model/geometry-type 2 个",
+               body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列、内置列的声明（含继承规则；自由建模和选择系统都来这里拿）和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。mesh 的四张表上每一列都要写继承规则。",
+                     "规矩 geometry-type：每条命令之后只查这条命令碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
+                     "和部件和展开并排：谁也不 import 谁。"])
+yuan_rows = [
+    [pick(YUAN, "文档的口")],
+    [pick(YUAN, "部件和展开"), GEOTYPE],
+    [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
+     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
+    [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
+    [dict(status="green", title="检查点（checkpoint）", where="src/document-model/checkpoint",
+          body=["记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有、哪些不一样、钉、回话。",
+                "只认识工件（读戳、订阅变动）。不认识文件、保存、网盘：谁让它记、为什么记，它不知道。只动了「不算改过的地方」不算改过。"])],
+    [pick(YUAN, "工件")],
+    [pick(YUAN, "容器和撤销")],
+]
+for r in yuan_rows:
+    for b in r:
+        b.pop("span", None)
+yy = ftop + 16
+for k, r in enumerate(yuan_rows):
+    if k:
+        text(PAD + LW / 2, yy + 13, "▲ 上面的 import 下面的；下面的不知道上面的", 11.5, "#777", anchor="middle")
+        yy += 20
+    yy += row(r, PAD + 16, LW - 32, yy)
+yend = yy + 16
+svg.append(f'<rect x="{PAD}" y="{ftop}" width="{LW}" height="{yend - ftop}" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>')
+
+# 派生数据：一张图。格子 = (列, 行)；箭头从上游的右边到下游的左边
+D = lambda title, where, *body: dict(status="green", title=title, where=where, body=list(body))
+NODES = {
+    "tri": (0, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
+    "place": (0, 1, D("摆放表", "placements", "一个根一份：每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里。")),
+    "unsaved": (0, 2, D("没存的清单", "unsaved-assets", "哪些东西改了还没存。")),
+    "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。")),
+    "dep": (0, 4, D("依赖图", "dependency-graph", "谁引用着谁；找孤儿。")),
+    "snapt": (1, 0, D("吸附对象", "snap-target", "一样东西一份「点、线段、面、三角形」，吸附和拾取都读。")),
+    "disp": (1, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）、每条边一段线、每个活着的点一格。")),
+    "inst": (1, 3, D("实例化物体的表", "instanced-objects", "场景里真的东西，一行一个；哪几行生了、死了、变了。")),
+    "intree": (2, 3, D("derived query：在不在部件树里", "in-part-tree", "不存任何东西，每次问当场答：这个根的实例化物体的表里有没有摆着这样东西的行。财政部拿它当问法。")),
+    "world": (2, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
+    "gbox": (2, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
+    "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
+    "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；指针来问时只看附近的格。")),
+}
+EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree")]
+base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",
+            body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度；订阅只用来保新鲜，放不放由财政部叫「照问法放」。",
+                  "输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。"])
+dy = ftop + 16
+bh = box_height(base, RW - 32)
+draw_box(base, RX + 16, dy, RW - 32, bh)
+dy += bh + 26
+CG = 46
+cw = (RW - 32 - 3 * CG) / 4
+nrows = 5
+rh = [max([box_height(b, cw) for (c, r, b) in NODES.values() if r == k] or [0]) for k in range(nrows)]
+ry = [dy + sum(rh[:k]) + 22 * k for k in range(nrows)]
+rect = {}
+for key, (c, r, b) in NODES.items():
+    x = RX + 16 + c * (cw + CG)
+    h = box_height(b, cw)
+    draw_box(b, x, ry[r], cw, h)
+    rect[key] = (x, ry[r], cw, h)
+for a, b in EDGES:
+    ax, ay, aw, ah = rect[a]
+    bx, by, bw, bh2 = rect[b]
+    x0, y0, x1, y1 = ax + aw, ay + min(ah, 60) / 2 + 10, bx, by + min(bh2, 60) / 2 + 10
+    svg.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke="#3d7a3d" stroke-width="2.2"/>')
+    ang = math.atan2(y1 - y0, x1 - x0)
+    pts = " ".join(f"{x1 - 11 * math.cos(ang) + s * 5.5 * math.sin(ang):.1f},{y1 - 11 * math.sin(ang) - s * 5.5 * math.cos(ang):.1f}" for s in (1, -1))
+    svg.append(f'<polygon points="{x1:.1f},{y1:.1f} {pts}" fill="#3d7a3d"/>')
+dend = ry[-1] + rh[-1] + 16
+svg.append(f'<rect x="{RX}" y="{ftop}" width="{RW}" height="{dend - ftop}" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>')
+# 元婴 → 派生数据：报账
+ay = ftop + 60
+x0, x1 = PAD + LW + 8, RX - 8
+svg.append(f'<line x1="{x0}" y1="{ay}" x2="{x1 - 8}" y2="{ay}" stroke="{UP}" stroke-width="3"/>')
+svg.append(f'<path d="M {x1 - 10} {ay - 7} L {x1} {ay} L {x1 - 10} {ay + 7} Z" fill="{UP}"/>')
+text((x0 + x1) / 2, ay - 26, "报账", 13, UP, anchor="middle")
+text((x0 + x1) / 2, ay - 10, "照账补", 13, UP, anchor="middle")
+ny = ay + 30
+for l in wrap("元婴也认识派生数据（你拍的规则）：工件拿着名单；管引用用依赖图；部件和展开用部件图、实例化物体的表。", 11.5, HGAP - 14):
+    text(x0 - 2, ny, l, 11.5, "#777")
+    ny += 15
+y = max(yend, dend, ny) + 24
+for l in wrap("几条全局的规矩：" + RULES, 13.5, body_w - 20):
+    text(PAD + 10, y, l, 13.5, "#5a3d00")
+    y += 20
+y += 4
+svg.append(f'<rect x="{PAD - 14}" y="{base_top}" width="{body_w + 28}" height="{y - base_top}" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>')
+y += 44
+
+# ④ 基础设施层（名字 user 2026-11-30 定）
+section_title(y, "④ 基础设施层：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里 · 小库 = 不依赖格式契约的")
+y += 14
+LIBS = [
+    G("green", "数学", "src/utilities/exact-math", "向量、精确的几何判断、带种子的随机数。"),
+    G("green", "几何算法", "src/utilities/geometry", "一圈点的法向、切三角（吃普通数组）。"),
+    G("green", "度量衡", "src/utilities/units", "单位的登记册：一句单位是哪一类量、一个国际单位是多少格。"),
+    G("green", "二进制的排法", "src/utilities/binary-layout", "zip、safetensors、校验。文件库用。"),
+    G("green", "网格小库", "lib/mesh", "网格认得出 / 认不出；真相六列的单子现在在这里。"),
+    G("green", "编辑器场景", "lib/editor-scene", "编辑器场景这种东西的读法。"),
+    G("grey", "过渡的老库", "src/attr · src/scene", "老的属性规矩、旧的场景。", tag="旧的线"),
+]
+y += row(BOTTOM[:2], PAD, body_w * 0.62, y) + GAP
+gy = y
+gh = 40 + max(box_height(b, (body_w - 24 - GAP * (len(LIBS) - 1)) / len(LIBS)) for b in LIBS) + 12
+svg.append(f'<rect x="{PAD}" y="{gy}" width="{body_w}" height="{gh}" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>')
+text(PAD + 12, gy + 24, "小库（utility）：谁都能用", 16, "#1b1b1b", True)
+row(LIBS, PAD + 12, body_w - 24, gy + 40)
+y = gy + gh + 40
+
+section_title(y, "测试", "")
+y += 14
+y += row(TESTS, PAD, body_w * 0.5, y) + 30
+
+text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/20261128-big-picture.gen.py；这一版的排法：Claude Fable 5.2，2026-11-29。", 12.5, "#555")
+y += 30
+
+H = int(y)
+head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+        "font-family=\"'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif\">"
+        f'<rect width="{W}" height="{H}" fill="#fbfbf8"/>')
+out = Path(__file__).with_name("20261130-kernel-big-picture.svg")
+out.write_text(head + "\n" + "\n".join(svg) + "\n</svg>\n", encoding="utf-8")
+print(out, W, H)

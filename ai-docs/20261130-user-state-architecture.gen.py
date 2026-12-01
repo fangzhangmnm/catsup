@@ -97,6 +97,8 @@ text(30, y, "三维 · 用户态的架构大局（讨论稿）", 30, "#111", "bo
 y += 28
 text(30, y, "2026-11-30 · Claude Opus 5.5 画 · 讨论记录 ai-docs/talks/20261130-gesture-base.md 第二十八轮 · 交互的定义另见 20261130-gesture-base.svg", 14, "#666")
 y += 26
+text(30, y, "用户态以下（系统层、数据基座、基础设施层）→ 内核态大局图 ai-docs/20261130-kernel-big-picture.svg", 14, "#c2571a", "bold")
+y += 24
 lx = 30
 for st, desc in (("定", "user 拍了"), ("倾", "AI 的提案，没拍"), ("待", "要 user 定")):
     lx += chip(lx, y, st) + 6
