@@ -117,7 +117,7 @@
 <text x="978" y="732" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一次 · 左栏底部一格，空心</text>
 <text x="1178" y="732" font-size="13" fill="#222" font-weight="normal" text-anchor="start">K、Ctrl+R</text>
 <rect x="30" y="760" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">⑤ 基于选区的快捷命令（即时）</text>
+<text x="38" y="778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">⑤ 基于选区的即时命令（即时）</text>
 <text x="268" y="778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷键 · 空格搜索 · 右键</text>
 <text x="458" y="778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">选区，或右键点中的那个</text>
 <text x="728" y="778" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有：配置在工具仪表盘上</text>
