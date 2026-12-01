@@ -29,7 +29,7 @@ user 2026-11-29：「要理解元婴 派生数据 小库 系统 用户态 的关
 1. **用户态**——人从这里进来。改数据只经命令这一个入口；做不成就说一句，什么都不变。
    - app 壳 `src/app/`（新页面那部分）、工作台 `src/interface/workbench/`、工具的底座 `src/interface/tools/`、手感和键位 `src/controller/`、相机 `src/view/`、画风 `src/look/`（user 2026-11-30：「画风 用户态同意」）。
    - **输入抽象层 `src/interface/input-abstraction/`**（UX 表第 2 件，2026-11-30）：设备事件进来，悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键出去。点和拖只在这里分，工具读 `PointerSample.motion`，不自己量容差；笔在哪把工具里要重按只看立场表 `PEN_PRESS`；工具不读压力。
-2. **系统层**——各家系统：编辑引擎（自由建模 `src/freeform/`；自由建模的吸附 `src/systems/snap/freeform.ts` 归它）、3d 的拾取基座（拾取 `src/systems/pick/`、指针这一帧的形状 `src/systems/pointer-frame/`、吸附里两家共用的口 `src/systems/snap/` 的 cache / increments / intent）、选 `src/systems/select/`、显示 `src/workpiece-view/`（读数据基座又认识渲染引擎的只有它；user 2026-11-30「同意」）。硬表面的对齐 `src/systems/snap/align/` 归硬表面（新程序没接）。
+2. **系统层**——各家系统：编辑引擎（自由建模 `src/freeform/`；自由建模的吸附 `src/systems/snap/freeform.ts` 归它）、3d 的拾取基座（拾取 `src/systems/pick/`、指针这一帧的形状 `src/systems/pointer-frame/`、吸附里两家共用的口 `src/systems/snap/` 的 cache / increments / intent、选 `src/systems/select/`；这一块没整理好，上岸表第 137 件）、显示 `src/workpiece-view/`（读数据基座又认识渲染引擎的只有它；user 2026-11-30「同意」）。硬表面的对齐 `src/systems/snap/align/` 归硬表面（新程序没接）。
    - 有的系统被别的系统当中间层用：3d 的拾取基座被自由建模的吸附、硬表面的对齐用（user 2026-11-30：「两个系统各自招安，然后共用的这一块叫做3d的拾取基座」「我说的系统之间是有些系统被其他系统当中间层用的，没关系」）。目录没搬。
    - 每一家只读数据基座、订阅数据基座，**互相不依赖**（user 2026-11-28：「编辑和显示尽量不相互依赖，只读元婴和derived data，这样的架构更好」；编辑引擎的界限：「ux那些不算，编辑引擎的界限就是读指令，我们的api」）。
    - 读的系统（显示、吸附、拾取）和自由建模的界线：自由建模（命令、操作、底座）只读元婴和小库，不 import 读的系统和派生数据目录；读的系统不 import 自由建模、彼此不 import；自由建模的工具（`src/freeform/tools/`）属于用户态，不在这条界线里。守卫 = `test/workpiece-view-imports-guard.test.ts` 最后一组「各家系统互相不 import，数据基座不 import 任何一家」（上岸表第 104 件，2026-11-29，Claude Opus 5.5）。
