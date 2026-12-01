@@ -1,0 +1,105 @@
+// src/interface/interaction/ui-interface.ts —— 交互内核和界面之间的抽象接口（UX 表第 33 件；名字 user 2026-12-01 定）。只有类型。
+// created 2026-12-01 by Claude Fable 5.2。提案 ai-docs/20261201-ui-port-and-adapter-proposal.md 第三节；形状 user 12-01 同意。
+// 界面零件和交互内核之间只过三种东西（叫法 user 12-01 定）：
+//   · 用户配置字段（UserConfigField）：一格带声明的值。人改了 = set(配置组, 键, 值)。
+//   · 交互操作项（InteractionActionItem）：点一下做一件事。人点了 = act(id)。
+//   · 交互提示文案（InteractionTooltipText）：提示行上的一句话和键帽。只显示，没有往回。
+// 接口四个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act。
+// 规矩：
+//   · 这个文件里的类型只有普通数据，没有函数（守卫 test/interaction-ui-interface.test.ts）。
+//   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
+//   · 四个成员和三种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
+//   · 落定后改的参数、物体面板上的 property 不是用户配置字段（user 12-01），不走 set；以后各有各的路。
+// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
+import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
+
+/** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
+export interface UserConfigField {
+  /** 配置组（一把工具、几把工具共用的一组、吸附……）。 */
+  readonly group: string;
+  readonly key: string;
+  readonly def: OptionDef;
+  readonly value: OptionValue;
+  /** 空心：只管这一下（手势中改的）。 */
+  readonly once: boolean;
+  readonly readOnly?: true;
+}
+/** 交互操作项。 */
+export interface InteractionActionItem {
+  /** 界面原样交回给 act。 */
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string;
+  readonly hint?: string;
+  /** held = 常驻的那把（实心）；lent = 借来的那把（空心）；on = 开着。 */
+  readonly state?: "held" | "lent" | "on";
+  /** 灰着，写明为什么。灰着的项照样可以交回 act：交互内核在提示行说为什么。 */
+  readonly disabled?: string;
+  /** 点开一组，只认一层。 */
+  readonly children?: readonly InteractionActionItem[];
+  /** 菜单里这一行前面的小标题。 */
+  readonly sectionBefore?: string;
+  /** 排在一排钮里时的两个提示：钉在哪一头、放不下时谁先折（大的先）。怎么折归界面那一侧。 */
+  readonly pin?: "start" | "end";
+  readonly foldPriority?: number;
+}
+/** 交互提示文案：提示行上的东西。 */
+export interface InteractionTooltipText {
+  /** 工具的提示，或者刚才那一下的结果。 */
+  readonly text: string;
+  /** 按什么做什么。 */
+  readonly keys: readonly { readonly keys: string; readonly does: string }[];
+  readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
+  /** 正在打的数；没在打 = null。 */
+  readonly typing: string | null;
+}
+/** 左栏的一组：常驻的几把 + 用过才长出来的那一段（最多露 budget 格；fill = 用过的不够时按顺序补满）。「这次会话用过哪几把」是界面那一侧的排版记忆。 */
+export interface RailGroup {
+  readonly id: string;
+  readonly pinned: readonly InteractionActionItem[];
+  readonly pool: readonly InteractionActionItem[];
+  readonly budget: number;
+  readonly fill: boolean;
+}
+/** 弹出的东西：上面一排钮（capsule，带固定收在「…」里的 more），下面菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
+export interface InteractionPopup {
+  readonly n: number;
+  readonly x: number;
+  readonly y: number;
+  /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
+  readonly where: string;
+  readonly capsule: readonly InteractionActionItem[];
+  readonly more: readonly InteractionActionItem[];
+  readonly menu: readonly InteractionActionItem[];
+}
+/** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
+export interface InteractionDisplay {
+  readonly rail: readonly RailGroup[];
+  /** 借来的那把（键盘起手借的）；没有 = null。 */
+  readonly lent: InteractionActionItem | null;
+  /** 常驻的钮：撤销、重做。 */
+  readonly fixed: readonly InteractionActionItem[];
+  readonly popup: InteractionPopup | null;
+  readonly status: InteractionTooltipText;
+  /** 所有窗藏着没有（\ 键）。 */
+  readonly chrome: "shown" | "hidden";
+}
+export type InteractionDisplayColumn = keyof InteractionDisplay;
+export interface InteractionUiCursor {
+  /** 第一次 = null（整份都读）；之后 = 上次取过以后变了的栏。 */
+  take(): ReadonlySet<InteractionDisplayColumn> | null;
+  close(): void;
+}
+/** 界面零件人弹出的东西关了（点在外面、按了 Esc）时交回的 id。 */
+export const POPUP_DISMISS = "popup.dismiss";
+/** 交互内核和界面之间的抽象接口。 */
+export interface InteractionUiInterface {
+  /** 往外：一份算出来的只读数据。 */
+  readonly display: InteractionDisplay;
+  /** 往外：开一本账。 */
+  cursor(): InteractionUiCursor;
+  /** 往回：改一个用户配置字段。写到哪（常驻 / 只管这一下）由交互内核照这一刻的状态定。 */
+  set(group: string, key: string, value: OptionValue): void;
+  /** 往回：点了一个交互操作项。做成没成、说什么，从 display.status 出来。 */
+  act(id: string): void;
+}

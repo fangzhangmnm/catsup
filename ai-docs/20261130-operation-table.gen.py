@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # 三维（CatsUp）自由建模的操作表（讨论稿）：一条操作一行，看一共有多少操作、各从哪进
 # created 2026-11-30 by Claude Opus 5.5 · 讨论记录 = ai-docs/talks/20261130-gesture-base.md 第十六轮
-# 来源：新程序的命令清单 api/commands.md（11-30）+ src/app/key-actions.ts 里绑了键的动作；
+# 来源：新程序的命令清单 api/commands.md（11-30）+ src/interface/interaction/actions.ts（2026-12-01 之前是 src/app/key-actions.ts）里绑了键的动作；
 #       Blender 5.3 手册 modeling/meshes/editing/{vertex,edge,face,mesh}、selecting 的目录；
 #       user 11-30 给的「Blender 有、我们一样都没有的」清单；ai-docs/20261127-freeform-modeling/20261127-tool-inventory.md 的九类。
 # 改表改这个脚本，再跑：python3 20261130-operation-table.gen.py → 同名 .svg
