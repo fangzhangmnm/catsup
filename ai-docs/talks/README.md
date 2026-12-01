@@ -50,4 +50,5 @@
 - `20261130-rules-checked-after-each-command.md` —— 上岸表第 112 件：规矩挂在每条指令之后（user 11-30 定）；查什么、性能代价、还要定的四件（没回）
 - `20261130-freeform-preconditions-one-owner-each.md` —— 上岸表第 113 件：自由建模里每一类前提只留一个主人（user 11-30 定：读死行不查；圈的两条规矩照 Blender 加进 mesh 规矩；没施工）
 - `20261130-catsup-file-untied-from-yuanying.md` —— 上岸表第 116 件：文件库和元婴解开、由 app 壳来协调（现状五处连着、提的做法、等 user 定的四件；没拍）
+- `20261201-selection-as-table.md` —— 上岸表第 126 件（元婴手术这条线）：Selection 改成单独的表；施工在 `yuanying-surgery` 这个 worktree（user 12-01）；性能估计和三种落法的第一稿，等 user 定八件（没拍）
 - `20261202-knife-cannot-pick-its-own-points.md` —— 刀吸不到自己刚切的点：工具手里还没落进网格的点怎么参加拾取（口在 3d 的拾取基座：拾取多带调的人带来的吸附对象 extraSnapTargets；user 12-02 定，v0.19.166）
