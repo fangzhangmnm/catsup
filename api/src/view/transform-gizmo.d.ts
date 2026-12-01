@@ -3,8 +3,8 @@ import type { PointerFrame, Viewport } from "../systems/pointer-frame/index.ts";
 /** 世界里 1 CSS px 有多长（在点 p 那里、沿垂直视线的方向量；投不出来 → null）。老的 src/editor/plane-gizmo.ts 同名函数原样抄。 */
 export declare function worldPerPx(pf: PointerFrame, vp: Viewport, p: Pt3): number | null;
 export type AxisName = "x" | "y" | "z";
-/** 把手：m 移动箭头 / r 旋转环 / s 单轴缩放块 / su 等比缩放块 / p 平面（双轴）缩放块（2026-10-26，user「以及变换你还是没给我xy yz xz的手柄」）。 */
-export type XformHandle = "mx" | "my" | "mz" | "rx" | "ry" | "rz" | "sx" | "sy" | "sz" | "su" | "pxy" | "pyz" | "pxz";
+/** 把手：m 移动箭头 / r 旋转环 / rv 视线环（屏幕空间的旋转环，2026-11-30）/ s 单轴缩放块 / su 等比块（第一卦限那一角的黄方块）/ p 平面（双轴）缩放块（2026-10-26，user「以及变换你还是没给我xy yz xz的手柄」）。 */
+export type XformHandle = "mx" | "my" | "mz" | "rx" | "ry" | "rz" | "rv" | "sx" | "sy" | "sz" | "su" | "pxy" | "pyz" | "pxz";
 /** 等比缩放块：轴心在屏上的位置往右、往上各这么多（CSS px）。 */
 export declare const AXIS_NAMES: readonly AxisName[];
 /** 箭头尖离原点多远（CSS px）。 */
@@ -37,7 +37,10 @@ export interface XformGizmoGeom extends XformGizmo {
     cubeHalf: number;
     plane: number;
     planeHalf: number;
+    /** 视线环（半径 = ring）在垂直于 view 的平面里；view = 从原点望向镜头的单位方向。 */ view: Pt3;
 }
+/** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
+export declare function uniformCenter(G: XformGizmoGeom): Pt3;
 /** 平面块中心（世界）。 */
 export declare function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3;
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
@@ -47,6 +50,8 @@ export interface XformLayout {
 export declare function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay?: XformLayout): XformGizmoGeom;
 /** 绕 axis 的环上的点（闭合：首尾相同）。 */
 export declare function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[];
+/** 正对镜头的环上的点（闭合）：在过原点、垂直于视线的平面里，半径 radius（视线环 = G.ring）。 */
+export declare function screenRingPoints(G: XformGizmoGeom, radius: number): Pt3[];
 /** 光标下每个把手的屏距（箭头 = 到箭杆、环 = 到环线）+ 离相机的深度（叠在一起时近的赢）。 */
 export declare function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx: number, sy: number, lay?: XformLayout): {
     handle: XformHandle;

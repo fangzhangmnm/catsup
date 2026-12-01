@@ -46,6 +46,8 @@ export interface PopupMenuOpts<Id extends string = string> {
     items: () => PopupMenuItem<Id>[];
     onPick: (id: Id) => void | "keep";
     align?: "start" | "end";
+    /** 弹在锚的哪边：缺省 = 下面（放不下摆上面）；"right" = 贴在锚的右边、顶和锚对齐（右边放不下摆左边，上下夹回屏幕里）。左栏的「…」用它，不挡住下面的格子（user 2026-11-30「…的菜单应该弹在右边而不是挡住下面的」）。 */
+    side?: "below" | "right";
     tabs?: readonly PopupMenuTab[];
     /** 记住上次停在哪个 tab（同一个 key 共用；宿主接了 configureTabMemory 就由宿主记，CatsUp = 跟文件）。 */
     tabKey?: string;

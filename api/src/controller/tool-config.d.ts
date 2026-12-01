@@ -1028,6 +1028,22 @@ export declare const TOOL_OPTIONS: {
      *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
      *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
     readonly transform: {
+        readonly drag: {
+            readonly kind: "enum";
+            readonly label: "空处拖";
+            readonly values: readonly [{
+                readonly id: "box";
+                readonly label: "框";
+                readonly hint: "拉一个矩形，整个框进来的才算";
+            }, {
+                readonly id: "lasso";
+                readonly label: "套索";
+                readonly hint: "画一圈，整个圈进来的才算";
+            }];
+            readonly def: "box";
+            readonly scope: "session";
+            readonly share: "selectDrag";
+        };
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
@@ -1057,6 +1073,115 @@ export declare const TOOL_OPTIONS: {
             readonly def: false;
             readonly scope: "session";
             readonly modes: readonly ["geometry", "verify", "object"];
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+        };
+        readonly proportional: {
+            readonly kind: "bool";
+            readonly label: "软选择";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+        };
+        readonly proportionalSize: {
+            readonly kind: "number";
+            readonly label: "软半径";
+            readonly def: 1;
+            readonly min: 0.001;
+            readonly max: 10000;
+            readonly step: 0.001;
+            readonly quantity: {
+                readonly q: "length";
+            };
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalFalloff: {
+            readonly kind: "enum";
+            readonly label: "衰减";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+            }, {
+                readonly id: "root";
+                readonly label: "根";
+            }, {
+                readonly id: "inverseSquare";
+                readonly label: "反平方";
+            }, {
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "linear";
+                readonly label: "线性";
+            }, {
+                readonly id: "constant";
+                readonly label: "常数";
+            }, {
+                readonly id: "random";
+                readonly label: "随机";
+            }];
+            readonly def: "smooth";
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalConnected: {
+            readonly kind: "bool";
+            readonly label: "只沿连着的";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly proportionalProjected: {
+            readonly kind: "bool";
+            readonly label: "按视线投影";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
         };
     };
     /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */

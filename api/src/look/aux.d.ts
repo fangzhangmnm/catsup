@@ -7,6 +7,7 @@ declare const STANDARD_PALETTE: {
     readonly edge: 2763306;
     readonly selected: 2845872;
     readonly preselect: 7317724;
+    readonly pick: 15094016;
     readonly scrub: 13382451;
     readonly warn: 14251782;
     readonly axisX: 13382451;
@@ -26,8 +27,9 @@ declare const STANDARD_PALETTE: {
     readonly faceDotOff: 5526612;
     readonly gizmo: 2845872;
     readonly gizmoHot: 14251782;
-    readonly gizmoUniform: 7829367;
+    readonly gizmoUniform: 15120384;
     readonly gizmoCenter: 3355443;
+    readonly gizmoView: 12434877;
     readonly angle: 14251782;
     readonly handle: 3050327;
     readonly handleHot: 14251782;
@@ -79,8 +81,16 @@ declare const LINE_LOOKS: {
         readonly depth: "visible";
         readonly layer: 3;
     };
+    /** 拾取高亮（UX 表第 6 件，user 11-30「拾取高亮也要清晰」）：比预选再粗一点、压在预选上面。 */
+    readonly pick: {
+        readonly widthPx: 3.5;
+        readonly depth: "visible";
+        readonly layer: 3.2;
+    };
     readonly planeGizmo: LineLook;
     readonly xformGizmo: LineLook;
+    /** 变换手柄的旋转环：比箭杆细（user 11-30「transform的弧线还是恢复360度的，然后细一点」）；拾取不看线宽。 */
+    readonly xformRing: LineLook;
     /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */
     readonly markedEdge: {
         readonly widthPx: 1.6;
@@ -138,6 +148,15 @@ declare const POINT_LOOKS: {
         readonly layer: 4.5;
         readonly stage: 1;
     };
+    /** 拾取高亮的点（UX 表第 6 件）：比预选的点再大一圈。 */
+    readonly pick: {
+        readonly sizePx: 14;
+        readonly shape: "round";
+        readonly pull: 0.992;
+        readonly depth: "visible";
+        readonly layer: 4.7;
+        readonly stage: 1;
+    };
 };
 declare const MARKER_LOOKS: {
     readonly snap: {
@@ -193,6 +212,13 @@ declare const TRI_LOOKS: {
         readonly doubleSide: true;
         readonly depth: "visible";
         readonly layer: 2.5;
+    };
+    /** 拾取高亮的面（UX 表第 6 件）：涂得比预选浓一点。 */
+    readonly pick: {
+        readonly alpha: 0.32;
+        readonly doubleSide: true;
+        readonly depth: "visible";
+        readonly layer: 2.6;
     };
     /** 字的底板。 */
     readonly textPlate: {
