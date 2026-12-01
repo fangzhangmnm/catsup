@@ -605,3 +605,4 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 - 搜代码时撞到老代码：这一夜第三十三、三十四轮 AI 就把老程序的 `src/app/gestures.ts` 当成了新程序的转视角旁路。
 
 **状态**：AI 的读法在对话里，没拍。
+- （第三十八轮之后）user：「老程序我希望不要太纠结」；对「老代码一行不改，只把老程序那部分从类型检查的范围里拿出去，搬目录就不受它拦了」：「可以，就这么拍了」〔拍；落地 = tsconfig.json：include 拿掉 src/mesh、src/attr，exclude 加只有老测试用的四个测试辅助文件、src/controller 里只有老程序用的 10 个文件（老测试原来就在 exclude 里）。类型检查绿，老目录（editor、kernel、mesh、attr、scene、format、player、main、session）一个都不再查；读 tsconfig 的两条守卫跑过、绿。sunset 照 user：只删有替代的，这次没删〕
