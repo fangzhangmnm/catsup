@@ -12,8 +12,8 @@
 <text x="52" y="156" font-size="12" fill="#333" font-weight="normal" text-anchor="start">设备事件进来：鼠标、笔、手指、VR 手柄、键盘。交出去：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 长按；</text>
 <text x="52" y="173" font-size="12" fill="#333" font-weight="normal" text-anchor="start">键、打的字；哪种设备；光标；每个事件带时间戳。连击、长按、点和拖的门槛归它；交互里不 import 钟（user 11-30</text>
 <text x="52" y="190" font-size="12" fill="#333" font-weight="normal" text-anchor="start">）。</text>
-<text x="52" y="211" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：钟在 src/interface/input-abstraction/dom.ts 和壳里的 src/app/gestures.ts 两份长得很像的代码里叫；ges</text>
-<text x="52" y="228" font-size="12" fill="#333" font-weight="normal" text-anchor="start">tures.ts 招安进这里之后就只剩一份（user 11-30）。画画以后要多交压力和倾斜。</text>
+<text x="52" y="211" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：新程序里钟只在 src/interface/input-abstraction/dom.ts 里叫（src/app/gestures.ts 是老程序的，新程序不</text>
+<text x="52" y="228" font-size="12" fill="#333" font-weight="normal" text-anchor="start">打它）；壳 boot.ts 有一处兜底。画画以后要多交压力和倾斜。</text>
 <text x="52" y="251" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：窗口层把系统事件翻成统一的事件（wmEvent：类型、按下 / 松开、修饰键、坐标、时间、平板的压力和倾斜）。</text>
 <rect x="780" y="112" width="680" height="190" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="792" y="134" font-size="15" fill="#111" font-weight="bold" text-anchor="start">界面零件（经一个薄的适配器）</text>
@@ -29,8 +29,8 @@
 <text x="1070" y="372" font-size="11" fill="#ccc" font-weight="normal" text-anchor="end">规则和定义 · 带状态</text>
 <text x="52" y="396" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">承重的是：规则好懂、好抽象、少特例、好改（元婴承重的是正确性）。机制没定：注册表（user 很想要；Blender 那一叠事件处理器可以考虑）/ 状态机 / 别的。</text>
 <text x="52" y="417" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">第一步：拿到输入 → 控制 gizmo、去问拾取、更新选区。第二步：拿到 gizmo 和拾取的回话 → 发指令，改自己的状态。往外交出：界面要显示的状态、画面上的标记。</text>
-<text x="52" y="438" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">相机：转视角、平移、缩放收进这里（user 11-30：相机不算工具，但现在先管）；相机的值住工作台。以后贴图编辑这类视图归谁、要不要接许多不同的东西，遇到再抽象。现状：走壳里</text>
-<text x="52" y="455" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start"> src/app/gestures.ts 的旁路，直接写工作台的相机键。</text>
+<text x="52" y="438" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">相机：转视角、平移、缩放收进这里（user 11-30：相机不算工具，但现在先管）；相机的值住工作台。以后贴图编辑这类视图归谁、要不要接许多不同的东西，遇到再抽象。现状：输入抽</text>
+<text x="52" y="455" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">象的 attachGestures（src/interface/input-abstraction/dom.ts）认出转、平移、缩放，直接交给壳 boot.ts 写工作台的相机键，不经工具的底座。</text>
 <text x="52" y="476" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">现在在哪（收纳，三处各有主人）：正在编辑哪一层 = 文档里的状态，命令改、进撤销，从内核读；开着哪个工作台、模式、手上的工具 = 工作台的键（配置那一侧）；借着哪把、手势进</text>
 <text x="52" y="493" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">行到哪 = 黑箱自己的状态。</text>
 <text x="52" y="514" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">不要的口：命令的读（user 11-30）。运行时没有人读命令登记册，能不能做由工具读文档判。</text>

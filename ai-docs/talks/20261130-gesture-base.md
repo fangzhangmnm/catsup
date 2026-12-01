@@ -562,3 +562,13 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 - 「然后顺序 到时候黑盒需要展开成一个宽的东西 所以，最上面一层是 输入输出 界面零件 然后 核心层是黑盒和配置 下面层是gizmo 拾取 画面 内核 mcp和我们没关系。」〔拍：三层；MCP 不画〕
 
 **产出**：交互系统的大局图照三层重画。
+
+## 第三十五轮（11-30 夜）：文件夹结构再审视；更正 gestures.ts
+
+> 记录 = Claude Opus 5.5。
+
+**user 原话**：「文件夹结构先再审视一下设计」
+
+**更正（AI）**：第三十三、三十四轮说「转视角走壳里 `src/app/gestures.ts` 的旁路」「钟在两份长得很像的代码里叫，gestures 招安之后就没了」不对。新程序不打 `src/app/gestures.ts`（老程序的）；转、平移、缩放是输入抽象的 `attachGestures`（`src/interface/input-abstraction/dom.ts`）认出来、交给壳 `boot.ts` 写工作台的相机键；新程序里钟只有 `dom.ts` 一份（`boot.ts` 一处兜底）。图已改。user 第三十四轮那句「gesture招安之后就没这个问题了」是照 AI 的错话说的。
+
+**盘的（AI，只读）**：新程序从 `boot.ts` 顺 import 链打进来的用户态文件 67 个，散在 `src/interface`（16）、`src/controller`（17）、`src/freeform/tools`（9）、`src/app` 和 `src/app/ui`（16）、`src/view`（5）、`src/look`（3）。`src/controller` 里新程序用的 17 个几乎每个都还被老程序的文件 import。AI 对着三层的审视和提案在对话里（没拍）。
