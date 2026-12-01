@@ -82,7 +82,8 @@
 <text x="268" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏（创建先在小三角菜单里选</text>
 <text x="268" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">形状）</text>
 <text x="458" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的图元；按在选区上 = 整块选区</text>
-<text x="728" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖，或多步一下一下点</text>
+<text x="728" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖，或点一下、挪、再点一下（定）；</text>
+<text x="728" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步的一下一下点</text>
 <text x="978" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框；光标换成工</text>
 <text x="978" y="564" font-size="13" fill="#222" font-weight="normal" text-anchor="start">具图标</text>
 <text x="1178" y="548" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出、刀、面、环切、创建、倒</text>
@@ -307,7 +308,7 @@
 <text x="148" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二</text>
 <text x="208" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
 <text x="258" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面；按在选区上 = 整块</text>
-<text x="528" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="528" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖 / 点两下</text>
 <text x="638" y="1870" font-size="13" fill="#888" font-weight="normal" text-anchor="start">选好时出把手</text>
 <text x="818" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出它</text>
 <text x="998" y="1870" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
