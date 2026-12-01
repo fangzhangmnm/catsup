@@ -458,3 +458,5 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 **盘的现状（AI，只读）**：新程序打包进来的用户态代码 64 个文件，散在 `src/app`（新页面的零件和老程序混在一起）、`src/app/ui`、`src/controller`（新老程序共用的各种表）、`src/interface`、`src/view`、`src/freeform/tools`。底座 `src/interface/tools/base.ts` 一个文件管手势的一生、借来的那把、手柄、对齐的空心、提示行、右键。
 
 **AI 的方案（没拍）**：见对话第二十八轮回复。
+- 「用户态的架构大局专门一个svg，和交互的定义分开来」→ 新图 `ai-docs/20261130-user-state-architecture.svg`（生成脚本同名 `.gen.py`）。
+- 「目录方案先按你说得来，我马上会微调」〔拍：目录方案先照 AI 的第二节；user 会微调〕
