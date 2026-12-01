@@ -307,7 +307,7 @@ def groups_row(gs, x, w, y):
 section_title(y + 10, "① 用户态", "人从这里进来；改数据只经命令这一个入口，做不成就说一句，什么都不变 · 系统和数据基座都不认识这一层")
 y += 26
 SHELL = [
-    G("yellow", "总接线", "src/app/boot.ts", "建文档、装各家系统和工具、装界面零件、接键盘和指针；把相机、选区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人 import 它。"),
+    G("yellow", "总接线", "src/app/boot.ts", "建文档、装各家系统和工具、装界面零件、接键盘和光标；把相机、选区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人 import 它。"),
     G("yellow", "开存文件", "src/app/document-file.ts", "接文件库和元婴：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。保存的按钮和时机没接。"),
     G("grey", "旧的 app 壳和旧的程序", "src/app 其余的 · src/editor", "线上的正式版还是它；新程序的包不打它、一行不改。", tag="旧的线 · 正式版在用"),
 ]
@@ -339,8 +339,8 @@ FREEFORM = [
     G("green", "底座：「编辑网格」接口", "src/freeform/kernel", "十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接表的、纯内存的。自由建模私有。"),
 ]
 PICKBASE = [
-    G("green", "拾取", "src/systems/pick", "指针点中的是什么。只读吸附的世界、屏幕索引，不认识网格。"),
-    G("green", "指针这一帧的形状", "src/systems/pointer-frame", "接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「指针」——射线、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/camera.ts、VR 的指针。"),
+    G("green", "拾取", "src/systems/pick", "光标点中的是什么。只读吸附的世界、屏幕索引，不认识网格。"),
+    G("green", "光标", "src/systems/pointer-frame", "接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/camera.ts、VR 的指针。"),
     G("green", "选", "src/systems/select", "选区怎么改。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 137 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。"),
     G("green", "吸附里两家共用的口", "src/systems/snap 的 cache.ts · increments.ts · intent.ts", "问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向判意图。后两样归谁说不清（没整理好，上岸表第 137 件）。"),
 ]
@@ -420,7 +420,7 @@ NODES = {
     "world": (2, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
     "gbox": (2, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
     "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
-    "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；指针来问时只看附近的格。")),
+    "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；光标来问时只看附近的格。")),
 }
 EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree")]
 base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",

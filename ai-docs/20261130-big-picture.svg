@@ -24,7 +24,7 @@
 <text x="66.0" y="276.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
 <text x="66.0" y="309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">总接线</text>
 <text x="66.0" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/boot.ts</text>
-<text x="66.0" y="354.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建文档、装各家系统和工具、装界面零件、接键盘和指针；把相机、选</text>
+<text x="66.0" y="354.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建文档、装各家系统和工具、装界面零件、接键盘和光标；把相机、选</text>
 <text x="66.0" y="373.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有</text>
 <text x="66.0" y="392.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它谁都认识，没有人 import 它。</text>
 <rect x="52.0" y="434.0" width="435.8" height="162.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
@@ -142,12 +142,12 @@
 <text x="944.6" y="894.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="927.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
 <text x="944.6" y="945.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
-<text x="944.6" y="972.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">指针点中的是什么。只读吸附的世界、屏幕索引，不认识网格。</text>
+<text x="944.6" y="972.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标点中的是什么。只读吸附的世界、屏幕索引，不认识网格。</text>
 <rect x="930.6" y="1014.0" width="462.8" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="944.6" y="1034.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="944.6" y="1067.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">指针这一帧的形状</text>
+<text x="944.6" y="1067.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">光标</text>
 <text x="944.6" y="1085.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pointer-frame</text>
-<text x="944.6" y="1112.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「指针」——射线</text>
+<text x="944.6" y="1112.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线</text>
 <text x="944.6" y="1131.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/</text>
 <text x="944.6" y="1150.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">camera.ts、VR 的指针。</text>
 <rect x="930.6" y="1192.0" width="462.8" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
@@ -391,7 +391,7 @@
 <text x="1549.6" y="2051.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">屏幕索引</text>
 <text x="1549.6" y="2069.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">screen-index</text>
 <text x="1549.6" y="2096.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点、线段、三角形按屏幕上的</text>
-<text x="1549.6" y="2115.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">格子登记；指针来问时只看附</text>
+<text x="1549.6" y="2115.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">格子登记；光标来问时只看附</text>
 <text x="1549.6" y="2134.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">近的格。</text>
 <line x1="980.8" y1="2038.0" x2="1026.8" y2="2038.0" stroke="#3d7a3d" stroke-width="2.2"/>
 <polygon points="1026.8,2038.0 1015.8,2032.5 1015.8,2043.5" fill="#3d7a3d"/>

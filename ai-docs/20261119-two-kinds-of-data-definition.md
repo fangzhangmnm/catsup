@@ -53,6 +53,7 @@
 | app 壳（shell） | 页面上接人的那一层：画布、工具栏、菜单、面板。在用户态。以前的文档里单说「壳」的，指的是它（user 2026-11-29 定名；edited by Claude Fable 5.2） | 壳 |
 | PWA 容器 | 离线缓存、service worker、更新、装到主屏那一套（`service-worker.js`、`src/app/pwa-shell.ts`）。在最底下，和元婴没有关系。以前叫「PWA 壳」（user 2026-11-29 定名；edited by Claude Fable 5.2） | PWA 壳 |
 | 工作台（workbench） | 壳手里的一个登记处（一张键的表）：视角（编辑器相机）、工具、面板、参考窗这些。在工件之外：不能撤销、不标脏，存盘时顺手带上；本文件、本机、本库三种家（user 11-20、11-21、11-26）。新的线里还没做 | |
+| 光标（pointer） | 这一下人指着哪里：一条射线，加上到点、线段、环在屏幕上的距离怎么量、容差多大。鼠标、笔、手指、VR 手柄的射线都是光标；桌面相机算一份，VR 手柄算一份（代码 `src/systems/pointer-frame` 的 `PointerFrame`）。和 Blender 放在场景里的 3D 游标（3D cursor）不是一样东西。user 2026-11-30 定（「pointer就叫光标吧」），以前写的「指针这一帧的形状」「指针」指的就是它 | pointer、指针 |
 | asset（资源） | 有 GUID 的一样东西。包里一个以 GUID 命名的文件夹 | resource |
 | 定义（definition） | asset 的一种：可以挂 properties 和 geometry，可以被摆出来 | 实体、prefab |
 | 元 | 一个 asset 在不在、是哪一类、戳、时刻。存进文件的只有戳和时刻 | meta |
