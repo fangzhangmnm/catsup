@@ -5,7 +5,7 @@
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
-//   · 工具栏：照放置表（src/controller/placement.ts RAIL_GROUPED[编辑模式]，没分组的走 RAIL_FIXED + RAIL_FIXED_FOLD）排格子，底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行，工具栏的代码不改）；
+//   · 工具栏：照放置表（src/controller/placement.ts RAIL_GROUPED[编辑模式]，没分组的走 RAIL_FIXED + RAIL_FIXED_FOLD）排格子（「用过才长出来」那一段照老页面的规矩：用过的长出来、其余收进「…」），底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行，工具栏的代码不改）；
 //     亮哪一格 = 底座的 cursor 交来「tool」变了；点一下 = 写工作台的 tool 键，底座跟着工作台的 cursor 换工具。
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
@@ -46,6 +46,7 @@ import { Devices, attachGestures, openToolChannel, type InputKind, type RouteTar
 import { penPressOf } from "../controller/stance.ts";
 import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../controller/placement.ts";
+import { togglePopupMenu } from "./ui/popup-menu.ts";
 import { toolFace } from "../controller/tool-faces.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
@@ -289,37 +290,72 @@ function toolbarPart(): UiPart {
   const el = document.getElementById("toolbar")!;
   const tc = base.cursor(), wc = wb.cursor();
   const btns = new Map<string, HTMLButtonElement>();
-  const build = (): void => {
-    el.replaceChildren(); btns.clear();
-    const mode = wb.get(MODE, SCENE);
-    // 分组的工作台（RAIL_GROUPED）：组和组之间空一段，组里常驻和「用过才长出来」之间一个小点隔开；两段都平铺（老页面的「…」按最近使用长出来没搬，见施工记录第四十刀）
-    // 没分组的：定死的一列 + 下面的折叠组，照旧平铺成一组
+  /** 收着工具的「…」：它收着哪几把（借来的那把收在里面 = 空心框画在「…」上）。 */
+  const mores = new Map<HTMLButtonElement, readonly ToolId[]>();
+  /** 这次会话里每组「用过才长出来」那一段用过的工具，最近的在前（老页面同一个规矩：只记这次会话；借来的不算用过）。 */
+  const used = new Map<string, ToolId[]>();
+  let shownKey = "";
+  const labelOf = (mode: ModeId, t: ToolId): string => RAIL_LABELS[mode]?.[t] ?? toolFace(t).label;
+  const pickTool = (mode: ModeId, t: ToolId): void => {
+    if (REGISTERED.has(t)) wb.set(TOOL, t, SCENE);
+    else { pageNote = `${labelOf(mode, t)}：还没做`; hintPoke(); }   // 底座里没登记的工具 = 灰色占位符
+  };
+  /** 分组的工作台（RAIL_GROUPED）：每组 = 常驻 + 「用过才长出来」（用过的按最近使用长出来，最多 budget 格，其余收在「…」里）。
+   *  没分组的：定死的一列 + 下面的折叠组，照旧全部平铺成一组。 */
+  const layout = (mode: ModeId): { id: string; pinned: readonly ToolId[]; pool: readonly ToolId[]; shown: readonly ToolId[] }[] => {
     const grouped = RAIL_GROUPED[mode];
-    const groups: readonly (readonly (readonly ToolId[])[])[] = grouped
-      ? grouped.map((g) => [g.pinned, g.pool])
-      : [[RAIL_FIXED[mode] ?? [], (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool)]];
+    if (!grouped) { const pool = (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool); return [{ id: "fixed", pinned: RAIL_FIXED[mode] ?? [], pool, shown: pool }]; }
+    return grouped.map((g) => ({ id: g.id, pinned: g.pinned, pool: g.pool, shown: (used.get(`${mode}:${g.id}`) ?? []).filter((t) => g.pool.includes(t)).slice(0, g.budget) }));
+  };
+  const build = (): void => {
+    el.replaceChildren(); btns.clear(); mores.clear();
+    const mode = wb.get(MODE, SCENE), groups = layout(mode);
+    shownKey = JSON.stringify(groups.map((g) => g.shown));
     const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
-    groups.forEach((parts, gi) => {
+    const toolBtn = (t: ToolId): void => {
+      const face = toolFace(t), label = labelOf(mode, t), ready = REGISTERED.has(t);
+      const b = document.createElement("button");
+      b.className = ready ? "tb-btn" : "tb-btn placeholder"; b.type = "button"; b.dataset.tool = t;
+      b.title = ready ? label : `${label}（还没做）`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${face.icon}`); svg.appendChild(use); b.appendChild(svg);
+      if (ready) btns.set(t, b); else b.setAttribute("aria-disabled", "true");
+      b.addEventListener("click", () => pickTool(mode, t));
+      el.appendChild(b);
+    };
+    groups.forEach((g, gi) => {
       if (gi > 0) sep("rail-sep");
-      parts.forEach((tools, pi) => {
-        if (pi > 0 && tools.length && parts[0]!.length) sep("rail-pool-sep");
-        for (const t of tools) {
-          const face = toolFace(t), label = RAIL_LABELS[mode]?.[t] ?? face.label, ready = REGISTERED.has(t);
-          const b = document.createElement("button");
-          b.className = ready ? "tb-btn" : "tb-btn placeholder"; b.type = "button"; b.dataset.tool = t;
-          b.title = ready ? label : `${label}（还没做）`;
-          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-          svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${face.icon}`); svg.appendChild(use); b.appendChild(svg);
-          if (ready) { b.addEventListener("click", () => wb.set(TOOL, t, SCENE)); btns.set(t, b); }
-          else { b.setAttribute("aria-disabled", "true"); b.addEventListener("click", () => { pageNote = `${label}：还没做`; hintPoke(); }); }   // 底座里没登记的工具 = 灰色占位符
-          el.appendChild(b);
-        }
-      });
+      for (const t of g.pinned) toolBtn(t);
+      const folded = g.pool.length > g.shown.length;
+      if ((g.shown.length || folded) && g.pinned.length) sep("rail-pool-sep");
+      for (const t of g.shown) toolBtn(t);
+      if (!folded) return;
+      // 矮的「…」展开条：点开 = 这一段的全部工具（老页面 mkMore 同一个样子；user 10-24「工具栏用...不要用小箭头。也是黑色」）
+      const m = document.createElement("button");
+      m.type = "button"; m.className = "rail-more"; m.title = "这一组的全部工具"; m.innerHTML = iconHtml("more");
+      m.addEventListener("click", () => togglePopupMenu<ToolId>({
+        anchor: m, align: "start",
+        items: () => g.pool.map((t) => ({ id: t, label: labelOf(mode, t), icon: toolFace(t).icon, hint: REGISTERED.has(t) ? undefined : "还没做", checked: t === base.state.tool })),
+        onPick: (t) => pickTool(mode, t),
+      }));
+      el.appendChild(m); mores.set(m, g.pool);
     });
     light();
   };
-  // 实心框 = 常驻的那把；键盘起手借着别的那把时，借来的那把画空心框（.once；UX 表第 1 件）
-  const light = (): void => { const st = base.state, lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null; for (const [t, b] of btns) { b.classList.toggle("active", t === st.tool); b.classList.toggle("once", t === lent); } };
+  /** 拿起一把工具 = 记进它那一组「用过」的最前面；长出来的格子变了就重排。 */
+  const noteUse = (): void => {
+    const mode = wb.get(MODE, SCENE), t = base.state.tool as ToolId, g = RAIL_GROUPED[mode]?.find((x) => x.pool.includes(t));
+    if (!g) return;
+    const key = `${mode}:${g.id}`, list = (used.get(key) ?? []).filter((x) => x !== t);
+    list.unshift(t); used.set(key, list);
+    if (JSON.stringify(layout(mode).map((x) => x.shown)) !== shownKey) build();
+  };
+  // 实心框 = 常驻的那把；键盘起手借着别的那把时，借来的那把画空心框（.once；UX 表第 1 件）；借来的那把收在「…」里 = 空心框画在「…」上
+  const light = (): void => {
+    const st = base.state, lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null;
+    for (const [t, b] of btns) { b.classList.toggle("active", t === st.tool); b.classList.toggle("once", t === lent); }
+    for (const [m, held] of mores) m.classList.toggle("once", !!lent && !btns.has(lent) && held.includes(lent as ToolId));
+  };
   build();
   return {
     sync() {
@@ -327,6 +363,7 @@ function toolbarPart(): UiPart {
       if (w?.includes(`mode@${SCENE}`)) build();
       if (w?.includes(`tool@${SCENE}`)) { const id = wb.get(TOOL, SCENE); if (REGISTERED.has(id) && id !== base.state.tool) base.setTool(id); }   // 底座不认识的 id 不递（这一刀只有工具栏写它）
       const f = tc.take();
+      if (f?.has("tool")) noteUse();
       if (f?.has("tool") || f?.has("gesture")) light();
     },
     close() { tc.close(); wc.close(); },

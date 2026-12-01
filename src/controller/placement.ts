@@ -59,15 +59,15 @@ export const RAIL_FIXED_FOLD: Readonly<Partial<Record<ModeId, readonly RailFold[
 export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { pp: "挤出", knife: "刀", create: "创建", offset: "插入" } };
 
 /**
- * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。新页面现在把两段都平铺出来，中间隔开；
- * 「用过才长出来」按最近使用长格子没搬，budget 先填满整个 pool，不是 user 定的数。底座里没登记的工具画成灰色占位符。
+ * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。pool 照老页面的规矩：这次会话里用过的按最近使用长出来，
+ * 最多 budget 格，其余收在一条矮的「…」里（点开 = 整段）；budget = user 2026-11-30「第二组定 3 格、第三组 2 格 做」。底座里没登记的工具画成灰色占位符。
  * 自由建模 = user 2026-11-30：「第一组 选择 变换 橡皮 复制 第二组 挤出 刀| 面 环切 创建 倒角 插入 第三组 卷尺 坐标架 | 量角器 圆规 （以后可以慢慢接上，先占位）」
  *   +「自由建模的第二组再加一个边标注」。「|」左边 = 常驻，右边 = 用过才长出来。笔刷（sculpt）不在这份清单里，左栏不放。
  */
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
     { id: "basic", pinned: ["select", "transform", "erase", "copy"], pool: [], budget: 0 },
-    { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "create", "bevel", "offset", "edgeMark"], budget: 6 },
+    { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "create", "bevel", "offset", "edgeMark"], budget: 3 },
     { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
   ],
 };

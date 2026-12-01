@@ -12,8 +12,8 @@ const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "沿法线"],
   ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
   ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
-  // 自由建模左栏的占位格（2026-11-30，工具还没做）：poly-build / loop-cut / bevel / edge-mark 图标库里还没有，sprite 里是 icon-missing 占位，已登记图标库 TODO.md
-  ["copy", "copy", "复制"], ["polyBuild", "poly-build", "面"], ["loopCut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edgeMark", "edge-mark", "边标注"],
+  // 自由建模左栏的占位格（2026-11-30，工具还没做）：图标（duplicate-3d / poly-build / loop-cut / bevel / edge-mark）在图标库的待过目层，未过目
+  ["copy", "duplicate-3d", "复制"], ["polyBuild", "poly-build", "面"], ["loopCut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edgeMark", "edge-mark", "边标注"],
 ];
 export const TOOL_FACES: Readonly<Record<string, ToolFace>> = Object.freeze(Object.fromEntries(ROWS.map(([id, icon, label]) => [id, Object.freeze({ icon, label })])));
 /** 表里没有的工具：图标用图标库的缺图占位、名字用 id（照共享图标库的规矩：先写名字，缺的用占位顶）。 */
