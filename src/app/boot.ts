@@ -305,7 +305,11 @@ function toolbarPart(): UiPart {
   const layout = (mode: ModeId): { id: string; pinned: readonly ToolId[]; pool: readonly ToolId[]; shown: readonly ToolId[] }[] => {
     const grouped = RAIL_GROUPED[mode];
     if (!grouped) { const pool = (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool); return [{ id: "fixed", pinned: RAIL_FIXED[mode] ?? [], pool, shown: pool }]; }
-    return grouped.map((g) => ({ id: g.id, pinned: g.pinned, pool: g.pool, shown: (used.get(`${mode}:${g.id}`) ?? []).filter((t) => g.pool.includes(t)).slice(0, g.budget) }));
+    return grouped.map((g) => {
+      const shown = (used.get(`${mode}:${g.id}`) ?? []).filter((t) => g.pool.includes(t)).slice(0, g.budget);
+      if (g.fill) for (const t of g.pool) if (shown.length < g.budget && !shown.includes(t)) shown.push(t);   // 平时也露着的组：用过的不够就按顺序补满
+      return { id: g.id, pinned: g.pinned, pool: g.pool, shown };
+    });
   };
   const build = (): void => {
     el.replaceChildren(); btns.clear(); mores.clear();
@@ -334,7 +338,7 @@ function toolbarPart(): UiPart {
       const m = document.createElement("button");
       m.type = "button"; m.className = "rail-more"; m.title = "这一组的全部工具"; m.innerHTML = iconHtml("more");
       m.addEventListener("click", () => togglePopupMenu<ToolId>({
-        anchor: m, align: "start",
+        anchor: m, side: "right",
         items: () => g.pool.map((t) => ({ id: t, label: labelOf(mode, t), icon: toolFace(t).icon, hint: REGISTERED.has(t) ? undefined : "还没做", checked: t === base.state.tool })),
         onPick: (t) => pickTool(mode, t),
       }));

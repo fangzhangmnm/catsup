@@ -15,7 +15,11 @@ import type { Surface } from "./ids.ts";
 /** 一格装一组、显示当前那把、小三角换（SU 小三角，user 10-24）。 */
 export type RailSlot = { readonly tool: Tool } | { readonly flyout: "shapes" | "erasers" };
 /** 后面的组：pinned = 常驻；pool = 用过才长出来；budget = 这组最多几格。 */
-export interface RailGroup { readonly id: string; readonly pinned: readonly Tool[]; readonly pool: readonly Tool[]; readonly budget: number }
+export interface RailGroup {
+  readonly id: string; readonly pinned: readonly Tool[]; readonly pool: readonly Tool[]; readonly budget: number;
+  /** 用过的不够 budget 格时，按 pool 的顺序补满（这一段平时也露着）。自由建模第一组用（user 2026-11-30「复制和创建应该有一个是可见的」）；缺 = 没用过就只有「…」。 */
+  readonly fill?: boolean;
+}
 
 /** 形状格的一组（矩形 / 中心矩形 / 圆角矩形 / 圆 / 弧）。橡皮格的一组 = tool-ids.ts ERASERS（SSoT 在那）。 */
 export const SHAPES: readonly Tool[] = ["rect", "crect", "rrect", "circle", "arc"];
@@ -67,7 +71,7 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
  */
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
-    { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1 },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）
+    { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
     { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "bevel", "offset", "edgeMark", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）
     { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
   ],

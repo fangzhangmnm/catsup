@@ -43,6 +43,8 @@ export interface PopupMenuOpts<Id extends string = string> {
   items: () => PopupMenuItem<Id>[];
   onPick: (id: Id) => void | "keep";
   align?: "start" | "end";
+  /** 弹在锚的哪边：缺省 = 下面（放不下摆上面）；"right" = 贴在锚的右边、顶和锚对齐（右边放不下摆左边，上下夹回屏幕里）。左栏的「…」用它，不挡住下面的格子（user 2026-11-30「…的菜单应该弹在右边而不是挡住下面的」）。 */
+  side?: "below" | "right";
   tabs?: readonly PopupMenuTab[];
   /** 记住上次停在哪个 tab（同一个 key 共用；宿主接了 configureTabMemory 就由宿主记，CatsUp = 跟文件）。 */
   tabKey?: string;
@@ -246,9 +248,13 @@ export function openPopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): Popup
     let top = a.bottom + 4;
     const first = opts.at ? firstItem() : null;
     if (opts.at && first) { left = opts.at.x - first.offsetLeft - Math.min(first.offsetWidth / 2, 28); top = opts.at.y - first.offsetTop - first.offsetHeight / 2; }   // 第一项压在这一点下面
+    if (opts.side === "right" && !opts.at) {
+      left = a.right + 4; top = a.top;
+      if (left + w > vw - 6) left = a.left - 4 - w;   // 右边放不下 → 摆左边
+    }
     if (left + w > vw - 6) left = vw - 6 - w;
     if (left < 6) left = 6;
-    if (opts.at) top = Math.min(Math.max(6, top), Math.max(6, vh - 6 - h));
+    if (opts.at || opts.side === "right") top = Math.min(Math.max(6, top), Math.max(6, vh - 6 - h));
     else if (top + h > vh - 6) top = Math.max(6, a.top - 4 - h);   // 下面放不下 → 摆上面；都放不下 = 贴顶（高度被 CSS 夹在屏幕里、自己滚，不跑出屏幕）
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
