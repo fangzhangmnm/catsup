@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-121 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+123 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`poly-build`、`loop-cut`、`bevel`、`edge-mark`、`inset`、`extrude`、`transform-3d`、`pen-knife`、`duplicate-3d`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`poly-build`、`loop-cut`、`bevel`、`edge-mark`、`inset`、`extrude`、`transform-3d`、`pen-knife`、`duplicate-3d`、`bridge`、`loft`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -82,6 +82,8 @@
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `pen-knife` 👁待过目 | 笔刀(X-Acto 那种，照 user 给的笔刀照片):斜放的长直笔杆(平头) + 前段一截实心握把(橡胶) + 一节收窄的夹头 + 细长刀片(刀尖朝左下，淡填) = 在网格上切出新边；knife(美工刀)的笔刀版，与 cut(剪刀 = 剪贴板)分工【CatsUp 自由建模左栏第二组「刀」（工具 knife；替掉 knife 图标）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `duplicate-3d` 👁待过目 | 三维复制(Ctrl+移动那种):左上一个实线等轴测小立方体(原件) + 从它右上方弯过去的一支箭头 + 右下前景一个稍大的虚线立方体(复制出来的那个；虚线 = 新)；与 copy(两张纸 = 剪贴板)分工【CatsUp 自由建模左栏第一组「复制」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `bridge` 👁待过目 | 桥接(Blender Bridge Edge Loops):左右两圈竖着的边环(实线椭圆) + 上下两道加粗虚线把两圈连成一段管子(虚线 = 新长出来的面) + 中间一道淡虚线；与 loft(三个大小不一的截面 + 弯的蒙皮)分工【CatsUp 自由建模左栏第二组「桥接」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `loft` 👁待过目 | 放样(Loft):左中右三个大小不一的截面(实线椭圆，中间最大) + 上下两道弯的加粗虚线蒙皮从截面上穿过(虚线 = 新长出来的面)；与 bridge(两圈直连)分工【CatsUp 自由建模左栏第二组「放样」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 
 ## image-processing
 

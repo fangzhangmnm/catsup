@@ -62,12 +62,13 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
  * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。pool 照老页面的规矩：这次会话里用过的按最近使用长出来，
  * 最多 budget 格，其余收在一条矮的「…」里（点开 = 整段）；budget = user 2026-11-30「第二组定 3 格、第三组 2 格 做」。底座里没登记的工具画成灰色占位符。
  * 自由建模 = user 2026-11-30：「第一组 选择 变换 橡皮 复制 第二组 挤出 刀| 面 环切 创建 倒角 插入 第三组 卷尺 坐标架 | 量角器 圆规 （以后可以慢慢接上，先占位）」
- *   +「自由建模的第二组再加一个边标注」。「|」左边 = 常驻，右边 = 用过才长出来。笔刷（sculpt）不在这份清单里，左栏不放。
+ *   +「自由建模的第二组再加一个边标注」；之后照交互大局图第五节（ai-docs/20261130-gesture-base.gen.py 的 RAILS）：创建挪回第一组和复制抢一格、第二组加桥接和放样。
+ *   「|」左边 = 常驻，右边 = 用过才长出来。笔刷（sculpt）不在这份清单里，左栏不放。
  */
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
-    { id: "basic", pinned: ["select", "transform", "erase", "copy"], pool: [], budget: 0 },
-    { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "create", "bevel", "offset", "edgeMark"], budget: 3 },
+    { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1 },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）
+    { id: "edit", pinned: ["pp", "knife"], pool: ["polyBuild", "loopCut", "bevel", "offset", "edgeMark", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）
     { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
   ],
 };
