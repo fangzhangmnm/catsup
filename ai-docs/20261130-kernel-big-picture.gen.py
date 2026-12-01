@@ -294,7 +294,7 @@ text(PAD + 290, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基�
 y += 28
 text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
 y += 22
-text(PAD, y, "用户态那一层只留一行指路，架构大局在另一张：ai-docs/20261130-user-state-architecture.svg（2026-11-30 起）", 13.5, "#c2571a", True)
+text(PAD, y, "用户态压成一条门户，细节在另一张：ai-docs/20261130-user-state-architecture.svg（2026-11-30 起）", 13.5, "#c2571a", True)
 y += 22
 text(PAD, y, "格子第二行 = 目录，只是指路 · 元婴里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的 · 虚线白格 = 还没有的", 13.5, "#444")
 y += 18
@@ -311,6 +311,22 @@ lx += 230
 svg.append(f'<line x1="{lx}" y1="{y + 9}" x2="{lx + 36}" y2="{y + 9}" stroke="{UP}" stroke-width="3"/>')
 text(lx + 44, y + 14, "橙色往上：结果传回来", 13, UP)
 y += 50
+
+
+
+def portal(y, title, desc, where, color="#c2571a"):
+    """另一张大局图的门户：扁的一条，一段话说它做什么 + 指路。返回高。"""
+    inner = body_w - 40
+    lines = wrap(desc, 14, inner)
+    h = 50 + len(lines) * 21 + 26
+    svg.append(f'<rect x="{PAD}" y="{y}" width="{body_w}" height="{h}" rx="10" fill="#fff7f0" stroke="{color}" stroke-width="2" stroke-dasharray="8 5"/>')
+    text(PAD + 18, y + 30, title, 19, "#1b1b1b", True)
+    cy = y + 54
+    for l in lines:
+        text(PAD + 18, cy, l, 14, "#333")
+        cy += 21
+    text(PAD + 18, cy + 4, "→ " + where, 14, color, True)
+    return h
 
 
 def vflow(x, y0, y1, color, label, anchor):
@@ -339,9 +355,9 @@ def layers(rows, x, w, y, note):
 
 
 # ① 用户态
-section_title(y, "① 用户态", "人从这里进来。改数据只经命令这一个入口；做不成就说一句，什么都不变")
-y += 14
-y += row(ENTRY, PAD, body_w, y)
+y += portal(y, "① 用户态",
+    "人从这里进来：输入抽象层把鼠标、笔、手指、VR 手柄翻成悬停 / 点 / 拖 / 右键；工具读这些、管 gizmo、发起手势；手势里反复预演命令，最后落定成一步或取消；左栏、工具仪表盘、马后炮、右键菜单、提示行告诉人能做什么。改数据只经命令这一个入口；做不成就说一句，什么都不变。app 壳（新页面）也在这一层；旧的 app 壳和老程序线上还在用。",
+    "用户态的大局图 ai-docs/20261130-user-state-architecture.svg（交互的定义 → ai-docs/20261130-gesture-base.svg）") + 10
 y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
 
 # ② 系统：拆成小框。一个虚线小框 = 一个系统，里面从上到下 = 它自己的高层到底层
