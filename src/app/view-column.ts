@@ -1,10 +1,12 @@
-// src/app/view-column.ts —— 新页面右上角那一列（视图方块、平移 / 缩放拖柄、吸附锁钮；没接的灰着摆出来）。
+// src/app/view-column.ts —— 新页面右上角那一列（最上面一行视图的三颗钮、视图方块、平移 / 缩放拖柄；没接的灰着摆出来）。
 // created 2026-11-30 by Claude Opus 5.5。user 11-30：「全量的ui都恢复，没接的先灰调」「锁轴 现在我也在内耗，可以先灰」。
 // 长什么样、点了做什么照老的 src/app/view-gizmo.ts + 老 main.ts 那一段（老的吃老程序的编辑器、不进编译，不改它）；
-// 变的是数据从哪来：相机读宿主给的那一份（工作台 editor_camera 照出来的），动相机经宿主的 camAct 写回工作台；吸附锁钮读写工作台 snap_lock。
-// 这个文件不开 cursor、不轮询：宿主（boot.ts）在同步点看到相机键 / snap_lock 变了，叫 renderCamera() / renderSnap()。
-// 老的里没搬的：镜像的小方片（对称还没装回来）、步行时点轴球不切视图（步行没接）、吸附钮长按的栅格菜单（新程序没有栅格设置）。
-// 灰着的（摆出来、点不了、悬停说「还没接」）：参考窗、渲染（视图设置）、X 光、锁轴三行（按钮锁的规矩还在手势讨论里）。
+// 变的是数据从哪来：相机读宿主给的那一份（工作台 editor_camera 照出来的），动相机经宿主的 camAct 写回工作台。
+// 这个文件不开 cursor、不轮询：宿主（boot.ts）在同步点看到相机键变了，叫 renderCamera()。
+// 老的里没搬的：镜像的小方片（对称还没装回来）、步行时点轴球不切视图（步行没接）。
+// 对齐的钮（吸附锁钮、锁轴三行）下架了：UX 表第 19 件，user 11-30「对齐的那几个按钮全量sunset。x ray放在最上面，就是从右到左视图设置，xray，参考小窗」；
+//   对齐以后上工具仪表盘（设计稿 ai-docs/20261130-interaction-big-picture.md 第六节）。
+// 灰着的（摆出来、点不了、悬停说「还没接」）：最上面一行的视图设置、X 光、参考小窗。
 import { iconHtml } from "./ui/icon.ts";
 import { VIEW_GIZMO_DRAG_SLOP_PX } from "../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../view/camera.ts";
@@ -35,14 +37,8 @@ export interface ViewColumnHost {
   vp(): Viewport;
   /** 点放大镜：有选区缩放到选区，没有缩放到全部。 */
   zoomTap(): void;
-  /** 这一刻吸不吸（手势中改过的照空心那一份）。 */
-  snapOn(): boolean;
-  /** 这一刻的吸附是不是手势中改的、只管这一下（空心；UX 表第 3 件）。 */
-  snapOnce(): boolean;
-  /** 点锁钮：手势外 = 常驻，手势中 = 只管这一下（宿主转给底座判）。 */
-  setSnap(on: boolean): void;
 }
-export interface ViewColumn { renderCamera(): void; renderSnap(): void; }
+export interface ViewColumn { renderCamera(): void; }
 
 const greyBtn = (cls: string, icon: string | null, text: string | null, title: string): HTMLButtonElement => {
   const b = document.createElement("button"); b.type = "button"; b.className = `gizmo-btn ${cls}`; b.disabled = true;
@@ -53,9 +49,9 @@ const greyBtn = (cls: string, icon: string | null, text: string | null, title: s
 
 export function mountViewColumn(root: HTMLElement, host: ViewColumnHost): ViewColumn {
   root.replaceChildren();
-  // 第一行：参考窗、渲染（视图设置）——灰着
+  // 第一行：从右到左 = 视图设置、X 光、参考小窗（靠右排，所以 DOM 里倒着放）——灰着
   const top = document.createElement("div"); top.className = "gizmo-top"; root.appendChild(top);
-  top.append(greyBtn("gizmo-ref", "picture-in-picture", null, "参考窗"), greyBtn("gizmo-menu", "sliders", null, "渲染（视图设置）"));
+  top.append(greyBtn("gizmo-ref", "picture-in-picture", null, "参考小窗"), greyBtn("gizmo-xray", "xray", null, "X 光"), greyBtn("gizmo-menu", "sliders", null, "视图设置"));
 
   // 视图方块
   const svgNS = "http://www.w3.org/2000/svg";
@@ -87,20 +83,6 @@ export function mountViewColumn(root: HTMLElement, host: ViewColumnHost): ViewCo
   };
   drag(mk("hand", "gizmo-pan", "平移（按住拖）"), (dx, dy) => host.camAct((c) => c.pan(dx, dy, host.vp())));
   drag(mk("zoom", "gizmo-zoom", "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部（Shift+Z）；按住上下拖 = 缩放"), (_dx, dy) => host.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dy))), () => host.zoomTap());
-
-  // 挂件一行：吸附锁钮、X 光（灰）
-  const widgets = document.createElement("div"); widgets.className = "gizmo-btns gizmo-widgets"; root.appendChild(widgets);
-  const snapBtn = document.createElement("button"); snapBtn.type = "button"; snapBtn.className = "gizmo-btn gizmo-snap"; snapBtn.title = "吸附（点 / 边 / 面）";
-  snapBtn.innerHTML = iconHtml("snap-element") + '<span class="gizmo-snaplock"></span>';
-  snapBtn.addEventListener("click", () => host.setSnap(!host.snapOn()));
-  widgets.append(snapBtn, greyBtn("gizmo-xray", "xray", null, "X 光"));
-
-  // 锁轴三行：「X｜YZ」「Y｜XZ」「Z｜XY」——灰着
-  const lockBox = document.createElement("div"); lockBox.className = "gizmo-btns gizmo-locks"; root.appendChild(lockBox);
-  for (const [a, plane] of [["x", "YZ"], ["y", "XZ"], ["z", "XY"]] as const) {
-    const row = document.createElement("div"); row.className = "gizmo-lock-row"; lockBox.appendChild(row);
-    row.append(greyBtn(`gizmo-lock lock-${a}`, null, a.toUpperCase(), `方向锁 ${a.toUpperCase()}`), greyBtn(`gizmo-lock lock-${a} lock-plane`, null, plane, `面锁 ${plane}`));
-  }
 
   // ---------- 视图方块：画 ----------
   /** 一个世界方向 → 方块里的点 + 深度（正 = 远）。透视 = 方块自己一块小屏幕、自己在正中（老的原样）。 */
@@ -173,15 +155,6 @@ export function mountViewColumn(root: HTMLElement, host: ViewColumnHost): ViewCo
   };
   svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
 
-  // ---------- 吸附锁钮：亮 = 开（常驻）；空心框 = 只管这一下；角上的小锁跟着开 / 关 ----------
-  const renderSnap = (): void => {
-    const on = host.snapOn(), once = host.snapOnce();
-    snapBtn.classList.toggle("on", on && !once);   // 常驻的 = 实心；手势中改的 = 空心框（.once，和工具栏借来的那把同一个样子），小锁照这一下开不开
-    snapBtn.classList.toggle("once", once);
-    const lk = snapBtn.querySelector(".gizmo-snaplock") as HTMLElement, want = on ? "lock" : "unlock";
-    if (lk.dataset.icon !== want) { lk.dataset.icon = want; lk.innerHTML = iconHtml(want); }
-  };
-
-  renderCamera(); renderSnap();
-  return { renderCamera, renderSnap };
+  renderCamera();
+  return { renderCamera };
 }

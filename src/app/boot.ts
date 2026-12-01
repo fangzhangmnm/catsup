@@ -10,7 +10,7 @@
 //   · 撤销 / 重做钮：能不能按 = doc.canUndo() / canRedo()，只在这几种时候重问一次：文档的 cursor 交来写过（撤销 / 重做会写）、底座的 cursor 交来「gesture」变了
 //     （手势落定或取消）、这一页自己刚叫过撤销 / 重做。这一页能落定历史的只有底座和这几个钮，所以这几样就够；document 自己没有「历史变了」的 cursor（加要 user 批）。
 //   · 提示行：底座的 cursor 交来 hint / locks / typing 变了才重写；下面那一排键帽照 state.keys（UX 表第 6 件）。
-//   · 改工具选项的那一条（src/app/tool-strip.ts，小刀「改工具选项的那一条界面」）：值住工作台的 tool_options 键；底座的 ToolCtx.config.options 也从这一格读（下面 openToolBase 的 options）。
+//   · 工具选项：值住工作台的 tool_options 键，底座的 ToolCtx.config.options 从这一格读（下面 openToolBase 的 options）；页面上没有改它的那一条（UX 表第 19 件拆线，2026-12-01：工具照默认做，工具仪表盘以后接）。
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
 //   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
@@ -54,9 +54,6 @@ import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
 import { EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
 import { optionRow, withOption } from "../controller/tool-config.ts";
-import { toolStripPart } from "./tool-strip.ts";
-import { selectionShape } from "../controller/tool-config.ts";
-import { afterthoughtPart } from "./afterthought-panel.ts";
 import { openKeyActions } from "./key-actions.ts";
 import { mountViewColumn } from "./view-column.ts";
 import { iconHtml } from "./ui/icon.ts";
@@ -449,7 +446,7 @@ function drawPart(): UiPart {
 
 // 2026-11-30（Claude Opus 5.5；user 11-30：「全量的ui都恢复，没接的先灰调」）：老页面上常驻的钮都摆回原位；新程序还没接的灰着、悬停说「还没接」。
 //   左上：☰、保存、层级、物件、工作台下拉（老的顺序：☰ / 保存 / 层级 / 物件 / 下拉）——都灰着；画布小窗钮老的也只在有画时才露，这里没有画，不摆。
-//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放、吸附锁钮接上；参考窗、渲染、X 光、锁轴灰着）。
+//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放接上；最上面一行从右到左 = 视图设置、X 光、参考小窗，灰着；对齐的钮 UX 表第 19 件下架）。
 const NOT_YET = "还没接";
 const greyTop = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
 greyTop(document.getElementById("btnMenu") as HTMLButtonElement, "菜单");
@@ -464,25 +461,19 @@ greyTop(document.getElementById("btnSave") as HTMLButtonElement, "保存（Ctrl+
   modeSel.textContent = "自由建模"; greyTop(modeSel, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
 }
 for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");   // 版本号先藏着：引 src/version.ts 是新的线往外的一处，要先问 user（2026-11-30）
-/** 右上角那一列：相机键 / snap_lock 变了才重画那一块（相机的动作经 camAct 写回工作台，画布由 drawPart 跟着重画）。 */
+/** 右上角那一列：相机键变了才重画那一块（相机的动作经 camAct 写回工作台，画布由 drawPart 跟着重画）。 */
 function viewColumnPart(): UiPart {
   const col = mountViewColumn(document.getElementById("viewGizmo")!, {
     camera: liveCam, camAct, vp: () => vp,
     zoomTap: () => { keyActions.zoom(anySelected()); },
-    snapOn: () => base.snapNow(),
-    snapOnce: () => base.state.once?.snap != null,
-    setSnap: (on) => base.setSnap(on),   // 手势外 = 实心（写工作台），手势中 = 空心（只管这一下）；底座判（UX 表第 3 件）
   });
-  const wc = wb.cursor(), tc = base.cursor();
+  const wc = wb.cursor();
   return {
     sync() {
-      const w = wc.take(), f = tc.take();
-      if (f?.has("once")) col.renderSnap();
-      if (!w) return;
-      if (w.includes(`editor_camera@${SCENE}`)) col.renderCamera();
-      if (w.includes(`snap_lock@${SCENE}`)) col.renderSnap();
+      const w = wc.take();
+      if (w?.includes(`editor_camera@${SCENE}`)) col.renderCamera();
     },
-    close() { wc.close(); tc.close(); },
+    close() { wc.close(); },
   };
 }
 
@@ -504,10 +495,6 @@ const undoPart = undoButtonsPart();
 const keyActions = openKeyActions({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, cam: liveCam, camAct, vp,
   pointer: () => lastPtr, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
   refresh: refreshTool });
-const strip = toolStripPart({ root: document.getElementById("toolStrip")!, panel: document.getElementById("vcb")!, workbench: wb, scene: SCENE, base,
-  selection: () => selectionShape(selectionView(doc.reader, SCENE)), docCursor: doc.subscribeChanges({ json: true, tables: true }),
-  also: (tool) => (TOOLS.find((t) => t.id === tool)?.handles?.family === "transform" ? [{ row: "handles", keys: ["orient"] }] : []) });   // 变换的手柄一直挂着 = 朝向一直露（2026-11-30）
-const afterPanel = afterthoughtPart({ root: document.getElementById("afterStrip")!, panel: document.getElementById("vcb")!, base });   // 落定后改参数的小窗（第四十一刀）
 const ctxPopup = contextPopupPart({ base, doc, canvas, say: (t) => { pageNote = t; hintPoke(); }, wrote: () => { undoPart.poke(); hintPoke(); },
   action: (a) => { if (a === "select.all" || a === "select.none" || a === "select.invert") selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); } });   // 右键弹出（2026-11-30）
-startUiLoop([toolbarPart(), undoPart, ctxPopup, hintPart(), areaPart(), strip, afterPanel, viewColumnPart(), resourcePart(), drawPart()], draw);
+startUiLoop([toolbarPart(), undoPart, ctxPopup, hintPart(), areaPart(), viewColumnPart(), resourcePart(), drawPart()], draw);
