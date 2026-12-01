@@ -238,7 +238,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!th || !shownBy(th.family, ho.show)) return null;
     const giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
     if (!giz) return null;
-    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot };
+    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot, ...(giz.ops ? { ops: giz.ops } : {}) };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {

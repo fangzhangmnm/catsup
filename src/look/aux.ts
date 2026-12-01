@@ -36,7 +36,7 @@ const STANDARD_PALETTE = {
   softEdge: 0x6e6e6e,       // 软边淡线（正在编辑的那一层；怎么画在 ./points.ts 末尾）
   vert: 0x2a2a2a,           // 自由建模的全部顶点
   faceDotOn: 0x566cc5, faceDotOff: 0x545454,   // X 光面点：选中 / 没选（v0.17.44 起 X 光不画面点，留着给以后）
-  gizmo: 0x2b6cb0, gizmoHot: 0xd97706, gizmoUniform: 0xe6b800,   // 等比块 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」）
+  gizmo: 0x2b6cb0, gizmoHot: 0xd97706, gizmoUniform: 0xe6b800,   // 等比环 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」；同日从块改成最外面的环）
   gizmoCenter: 0x333333,
   gizmoView: 0xbdbdbd,      // 视线环（屏幕空间的旋转环）：浅灰，照 Blender（2026-11-30；颜色只有 user 能判、可能改）
   angle: 0xd97706,          // 量角器量出来的那根边

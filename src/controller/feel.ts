@@ -116,14 +116,12 @@ export const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP_DEG = 4
  * 变换把手（CSS px；2026-10-26 user「然后比例也不对，看的好难受」+ 坦克截图：照 Blender 合在一起的样子——环小、箭头在环外、轴上缩放块在环里，环和箭头不相交）：
  * 等比缩放块离轴心右上各多少 / 箭头尖离原点 / 箭头从原点外多少开始 / 单轴缩放块离原点 / 缩放块半边长 / 旋转环半径 / 平面块中心离轴心（沿两根轴各）/ 平面块半边长。
  */
-/** 变换的等比块（2026-11-30，user 11-30「等比缩放的handle颜色应该是黄色才更conventional吧，然后位置也怪」）：沿三根轴正方向的对角线、离原点这么远（CSS px）=
- *  落在三个旋转环围出的那一角里，跟着手柄转（原来是屏上中心右上方 34 px，不跟手柄转，老程序还用 XG_UNIFORM_OFFSET_PX）。
+/** 变换的等比环（CSS px）：正对镜头的一整圈、最外面、黄色，拖它 = 等比缩放（2026-11-30，user 11-30「能不能把等比放大变成一个外面的大环，然后视角旋转的环是和其他环一样大。但是优先拾取」；
+ *  之前是三个环围出的那一角里的黄方块，再之前是屏上中心右上方 34 px）。半径在三个旋转环（XG_RING_PX）和箭头尖（XG_ARROW_PX）之间：箭头穿过它；离旋转环 24 px，大过拾取容差，不互相抢。
+ *  视线环（屏幕空间的旋转环）和三个旋转环一样大，用 XG_RING_PX，不另立数。
  *  旋转环：同日先改成只画第一象限 15°–75°，后又改回整圈、线画细（user 11-30「transform的弧线还是恢复360度的，然后细一点，但是拾取范围不要太窄」）；
  *  细多少归画风表 xformRing 那一行，拾取照旧按 HIT_PX，不跟线宽走。 */
-export const XG_UNIFORM_PX = 56;
-/** 变换手柄的屏幕空间旋转环（视线环）半径（CSS px）：正对镜头的一整圈，拖它 = 绕视线转。
- *  照 Blender 的样子（user 11-30 发的 Blender 手册截图）：比三个旋转环（XG_RING_PX）大一圈、箭头穿过它、箭头尖（XG_ARROW_PX）在它外面。 */
-export const XG_VIEW_RING_PX = 80;
+export const XG_UNIFORM_RING_PX = 80;
 export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 32, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export const VIEW_GIZMO_DRAG_SLOP_PX = 6;

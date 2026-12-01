@@ -5,8 +5,8 @@
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
-import type { AxisName, XformGizmo } from "../../view/transform-gizmo.ts";
-import type { Orient } from "../../interface/tools/handles.ts";
+import type { AxisName } from "../../view/transform-gizmo.ts";
+import type { HandleGizmo, Orient } from "../../interface/tools/handles.ts";
 import type { ToolCtx } from "../../interface/tools/tool.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
@@ -14,8 +14,9 @@ import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 const WORLD = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } as const;
 const ZUP = { x: 0, y: 0, z: 1 };
 
-/** 这一刻的手柄：有选区才有（开没开归底座问）。原点 = 选区的点的平均（世界）；轴 = 朝向。 */
-export function freeformGizmo(ctx: ToolCtx, orient: Orient): XformGizmo | null {
+/** 这一刻的手柄：有选区才有（开没开归底座问）。原点 = 选区的点的平均（世界）；轴 = 朝向。
+ *  选区只有一个点 = 只给「挪」：转和缩绕的就是这个点，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。 */
+export function freeformGizmo(ctx: ToolCtx, orient: Orient): HandleGizmo | null {
   const G = layerGeom(ctx), sel = ctx.selection;
   if (!G || !(sel.point.length || sel.edge.length || sel.face.length)) return null;
   const rows = pointsOf(ctx, G.layer, sel);
@@ -24,7 +25,7 @@ export function freeformGizmo(ctx: ToolCtx, orient: Orient): XformGizmo | null {
   const MICRO = pointPositionPerMeterOf(ctx.reader, G.layer);
   let c = { x: 0, y: 0, z: 0 };
   for (const r of rows) c = add3(c, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO });
-  return { origin: applyM(G.M, scale3(c, 1 / rows.length)), axes: axesOf(ctx, G.layer, G.M, rows, orient) };
+  return { origin: applyM(G.M, scale3(c, 1 / rows.length)), axes: axesOf(ctx, G.layer, G.M, rows, orient), ...(rows.length === 1 ? { ops: ["move"] as const } : {}) };
 }
 /** 三根轴（世界、单位长、右手系）。物件 = 这一层的坐标架；法向 = 选中的面的法向当 Z（边 / 点 = 连着的面的平均），X 取物件 X 去掉法向那一份。 */
 function axesOf(ctx: ToolCtx, layer: string, M: M34, rows: readonly number[], orient: Orient): Readonly<Record<AxisName, Pt3>> {

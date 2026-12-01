@@ -5,13 +5,12 @@
 //   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { ringPoints, viewRingPoints, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { ringPoints, screenRingPoints, type XformGizmoGeom } from "./transform-gizmo.ts";
 
-/** 手柄的几样东西：不给 parts = 全画（移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心）。 */
-export type HandlePart = "arrows" | "rings" | "viewRing" | "cubes" | "planes" | "center";
-/** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 等比块的位置（屏幕把手，没有 = 不画）+ 悬停 / 拖着的那一个 + 画哪几样。 */
+/** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比环（正对镜头的两个，2026-11-30）只有点名要的那一家画。 */
+export type HandlePart = "arrows" | "rings" | "viewRing" | "uniformRing" | "cubes" | "planes" | "center";
+/** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 悬停 / 拖着的那一个 + 画哪几样。 */
 export interface HandleDraw extends XformGizmoGeom {
-  readonly uniform?: Pt3 | null;
   readonly hot: string | null;
   readonly parts?: readonly HandlePart[];
 }
@@ -34,8 +33,10 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
     if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
-  if (xg.parts?.includes("viewRing")) { const R = viewRingPoints(xg); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], xg.hot === "rv" ? "gizmoHot" : "gizmoView"); }   // 视线环：只有点名要的那一家画（不给 parts ≠ 画它）
-  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.uniform ? r6(xg.uniform) : "-"}/${xg.parts?.join(",") ?? "*"}`;
+  const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
+  if (xg.parts?.includes("viewRing")) screenRing(xg.ring, xg.hot === "rv" ? "gizmoHot" : "gizmoView");   // 视线环：和三个旋转环一样大
+  if (xg.parts?.includes("uniformRing")) screenRing(xg.uniformRing, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");   // 等比环：最外面、黄
+  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") || xg.parts?.includes("uniformRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
@@ -50,7 +51,6 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   const basis = { kind: "basis", x: xg.axes.x, y: xg.axes.y, z: xg.axes.z } as const;
   const cube = (id: string, role: "xgCube" | "xgCenter", c: Pt3, size: number, color: AuxColor): void => { out.push({ kind: "marker", role, id, at: c, scale: size, color, orient: basis }); };
   if (has("cubes")) for (const ax of ["x", "y", "z"] as const) cube(`xgCube${ax}`, "xgCube", at(xg.axes[ax], xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);
-  if (xg.uniform) cube("xgCubeU", "xgCube", xg.uniform, xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");
   if (has("center")) cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
   // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）----
   if (has("planes")) {
