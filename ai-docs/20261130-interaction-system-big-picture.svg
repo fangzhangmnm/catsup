@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1160" viewBox="0 0 1500 1160" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<defs><marker id="a1f5fbf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/></marker><marker id="ac8660a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8660a"/></marker><marker id="a2e7d32" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker></defs>
+<rect width="1500" height="1160" fill="#fafaf7"/>
+<text x="20" y="34" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互系统的大局图（讨论稿：先画边界）</text>
+<text x="20" y="58" font-size="12" fill="#555" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5 画 · 讨论日记 ai-docs/talks/20261130-gesture-base.md 第三十到三十二轮 · 边界照 user 口述；标「AI 列的」「草案」的没拍 · 中间怎么做先不管</text>
+<text x="20" y="78" font-size="12" fill="#555" font-weight="normal" text-anchor="start">蓝 = 往下：叫它、交给它 · 橙 = 往上：回话、结果 · 绿 = 读写配置 · 实线框 = user 定的边界 · 虚线框 = AI 列的、可能漏的口子 · 棕字 = Blender 里对应的东西（凭记忆，没核源码的标了）</text>
+<rect x="380" y="100" width="580" height="150" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="392" y="122" font-size="15" fill="#111" font-weight="bold" text-anchor="start">输入输出的抽象（外围）</text>
+<text x="950" y="120" font-size="11" fill="#666" font-weight="normal" text-anchor="end">user 11-30 定：外围</text>
+<text x="392" y="144" font-size="12" fill="#333" font-weight="normal" text-anchor="start">设备事件进来：鼠标、笔、手指、VR 手柄、键盘。交出去：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手</text>
+<text x="392" y="161" font-size="12" fill="#333" font-weight="normal" text-anchor="start"> / 右键 / 长按；按了哪个键、打了什么字；这一下是哪种设备。</text>
+<text x="392" y="182" font-size="12" fill="#333" font-weight="normal" text-anchor="start">画画以后要多交压力和倾斜（仓里现在的规矩写着「工具不读压力」，到时要改）。</text>
+<text x="392" y="205" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：窗口层把系统事件翻成统一的事件（wmEvent：类型、按下 / 松开、修饰键、坐标、平板的压力和倾</text>
+<text x="392" y="221" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">斜）。</text>
+<line x1="670" y1="252" x2="670" y2="318" stroke="#1f5fbf" stroke-width="2.2" marker-end="url(#a1f5fbf)"/>
+<text x="680" y="290" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">只往下（user：从 input 只有上没有下）</text>
+<rect x="380" y="320" width="580" height="240" rx="8" fill="#2b2b2b" stroke="#111" stroke-width="1.5"/>
+<text x="392" y="342" font-size="15" fill="#fff" font-weight="bold" text-anchor="start">交互内核（黑箱）</text>
+<text x="950" y="340" font-size="11" fill="#ccc" font-weight="normal" text-anchor="end">规则和定义 · 带状态</text>
+<text x="392" y="364" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">承重的是：规则好懂、好抽象、少特例、好改（元婴承重的是正确性）。机制没定：注册表（user 很</text>
+<text x="392" y="381" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">想要）/ 状态机 / 别的。</text>
+<text x="392" y="402" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">第一步：拿到输入 → 控制 gizmo、去问拾取引擎、更新选区。</text>
+<text x="392" y="423" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">第二步：拿到 gizmo 和拾取引擎的回话 → 发指令，改自己的状态。</text>
+<text x="392" y="444" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">不是：输入抽象、gizmo、拾取 / 选 / 吸附、配置的存储、界面、命令怎么改数据。</text>
+<text x="392" y="467" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">Blender：一叠事件处理器，按先后问，谁接了就停：正在跑的模态操作 → gizmo → 当前工具的键表 → 后备</text>
+<text x="392" y="483" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">工具（选）的键表 → 编辑器的键表 → 窗口的键表。工具 = 键表 + gizmo 组 + 光标 + 设置的登记（11-30 </text>
+<text x="392" y="499" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">核过前两样的先后）。</text>
+<rect x="20" y="320" width="300" height="270" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="32" y="342" font-size="15" fill="#111" font-weight="bold" text-anchor="start">配置（持久化进工作台）</text>
+<text x="310" y="340" font-size="11" fill="#666" font-weight="normal" text-anchor="end">user 11-30 定：外围</text>
+<text x="32" y="364" font-size="12" fill="#333" font-weight="normal" text-anchor="start">用户配置和工具配置：几把工具共享的、每把工具</text>
+<text x="32" y="381" font-size="12" fill="#333" font-weight="normal" text-anchor="start">私有的。</text>
+<text x="32" y="402" font-size="12" fill="#333" font-weight="normal" text-anchor="start">要一个干净、数据化的结构；升版本不兼容丢了也</text>
+<text x="32" y="419" font-size="12" fill="#333" font-weight="normal" text-anchor="start">行。</text>
+<text x="32" y="440" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现在：工作台的键 tool_options（工具 → 选项 </text>
+<text x="32" y="457" font-size="12" fill="#333" font-weight="normal" text-anchor="start">→ 值，照老程序的 21 行表）、snap_lock、tool</text>
+<text x="32" y="474" font-size="12" fill="#333" font-weight="normal" text-anchor="start">、editor_camera，都跟着文件、按编辑器场景各</text>
+<text x="32" y="491" font-size="12" fill="#333" font-weight="normal" text-anchor="start">记一份。</text>
+<text x="32" y="514" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：分在四处：场景里的工具设置（吸附、轴心</text>
+<text x="32" y="530" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">、朝向、软选择）、工作区里每把工具的属性、每个操</text>
+<text x="32" y="546" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">作上一次的参数、用户偏好（键位、拖的门槛）。前三</text>
+<text x="32" y="562" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">处存进 .blend。</text>
+<line x1="322" y1="410" x2="378" y2="410" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#a2e7d32)"/>
+<text x="336" y="402" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">读</text>
+<line x1="378" y1="470" x2="322" y2="470" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#a2e7d32)"/>
+<text x="336" y="492" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">写</text>
+<rect x="60" y="650" width="380" height="210" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="72" y="672" font-size="15" fill="#111" font-weight="bold" text-anchor="start">gizmo 模块（外围）</text>
+<text x="430" y="670" font-size="11" fill="#666" font-weight="normal" text-anchor="end">user 11-30 定：外围</text>
+<text x="72" y="694" font-size="12" fill="#333" font-weight="normal" text-anchor="start">形状、按没按中、画法；可以像 Blender 写几样共用的控件。</text>
+<text x="72" y="715" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现在：src/view/transform-gizmo.ts、handle-pick.ts、handl</text>
+<text x="72" y="732" font-size="12" fill="#333" font-weight="normal" text-anchor="start">e-aux.ts（经画风交渲染引擎）；表和文案在 src/interface/t</text>
+<text x="72" y="749" font-size="12" fill="#333" font-weight="normal" text-anchor="start">ools/handles.ts。</text>
+<text x="72" y="772" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：每个视口一份 gizmo 图，里面按 gizmo 组登记；一个 gizm</text>
+<text x="72" y="788" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">o 自己判鼠标在不在它上面、能直接驱动一个操作或者改一个属性。</text>
+<rect x="560" y="650" width="380" height="210" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="572" y="672" font-size="15" fill="#111" font-weight="bold" text-anchor="start">拾取引擎</text>
+<text x="930" y="670" font-size="11" fill="#666" font-weight="normal" text-anchor="end">user 定的边界</text>
+<text x="572" y="694" font-size="12" fill="#333" font-weight="normal" text-anchor="start">这一下光标下是什么、吸到哪。三维 = 3d 的拾取基座（拾取、</text>
+<text x="572" y="711" font-size="12" fill="#333" font-weight="normal" text-anchor="start">选）+ 各家的吸附；二维画画会是另一份。</text>
+<text x="572" y="732" font-size="12" fill="#333" font-weight="normal" text-anchor="start">它读光标（user 11-30 定的词：这一下指着哪里 = 射线、屏幕</text>
+<text x="572" y="749" font-size="12" fill="#333" font-weight="normal" text-anchor="start">上的距离和容差；不是 Blender 那种放在场景里的 3D 游标；</text>
+<text x="572" y="766" font-size="12" fill="#333" font-weight="normal" text-anchor="start">代码名还是 PointerFrame、大局图上还叫「指针这一帧的形状</text>
+<text x="572" y="783" font-size="12" fill="#333" font-weight="normal" text-anchor="start">」）：桌面相机一份、VR 手柄一份。</text>
+<text x="572" y="806" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：没有统一的一家：编辑网格找最近的点 / 边 / 面各有函数</text>
+<text x="572" y="822" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">，物体用画出来的选择缓冲，吸附在变换模块里另一套（凭记忆）。</text>
+<rect x="1060" y="650" width="380" height="210" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1072" y="672" font-size="15" fill="#111" font-weight="bold" text-anchor="start">内核（命令 → 系统层 → 元婴）</text>
+<text x="1430" y="670" font-size="11" fill="#666" font-weight="normal" text-anchor="end">user 定的边界</text>
+<text x="1072" y="694" font-size="12" fill="#333" font-weight="normal" text-anchor="start">往下只有指令：预演、落定、取消；改选区也是指令（选区在图</text>
+<text x="1072" y="711" font-size="12" fill="#333" font-weight="normal" text-anchor="start">元的 select 列里，进撤销）。</text>
+<text x="1072" y="732" font-size="12" fill="#333" font-weight="normal" text-anchor="start">往上：拒了没有、命令说了什么；读文档和派生数据（选区、选</text>
+<text x="1072" y="749" font-size="12" fill="#333" font-weight="normal" text-anchor="start">中的标记）。</text>
+<text x="1072" y="772" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：操作（operator）：能不能做（poll）、起手（invoke）、</text>
+<text x="1072" y="788" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">模态（modal）、执行（exec）；做完进撤销，最后一步可以改参数重</text>
+<text x="1072" y="804" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">做。</text>
+<line x1="430" y1="562" x2="340" y2="648" stroke="#1f5fbf" stroke-width="2.2" marker-end="url(#a1f5fbf)"/>
+<text x="398" y="600" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">出哪几样、原点和轴、</text>
+<text x="398" y="616" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">悬停 / 正抓着的那个</text>
+<line x1="270" y1="648" x2="395" y2="562" stroke="#c8660a" stroke-width="2.2" marker-end="url(#ac8660a)"/>
+<text x="250" y="618" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="end">抓到哪个把手</text>
+<line x1="660" y1="562" x2="700" y2="648" stroke="#1f5fbf" stroke-width="2.2" marker-end="url(#a1f5fbf)"/>
+<text x="560" y="610" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">问：光标下是什么</text>
+<line x1="800" y1="648" x2="760" y2="562" stroke="#c8660a" stroke-width="2.2" marker-end="url(#ac8660a)"/>
+<text x="790" y="610" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">点中的东西、吸到的点</text>
+<line x1="900" y1="562" x2="1180" y2="648" stroke="#1f5fbf" stroke-width="2.2" marker-end="url(#a1f5fbf)"/>
+<text x="1010" y="590" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">指令（含改选区）</text>
+<line x1="1300" y1="648" x2="962" y2="520" stroke="#c8660a" stroke-width="2.2" marker-end="url(#ac8660a)"/>
+<text x="1150" y="560" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">拒了 / 说了什么；读选区和文档</text>
+<rect x="1000" y="100" width="480" height="420" rx="8" fill="#fff" stroke="#999" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1012" y="124" font-size="15" fill="#111" font-weight="bold" text-anchor="start">可能漏的口子（AI 列的，等 user 看）</text>
+<text x="1014" y="150" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 界面零件：既是输出也是输入</text>
+<text x="1026" y="168" font-size="12" fill="#444" font-weight="normal" text-anchor="start">左栏亮哪格、工具仪表盘、马后炮、右键菜单、提示行要读内核的状态；点左栏</text>
+<text x="1026" y="185" font-size="12" fill="#444" font-weight="normal" text-anchor="start">、点仪表盘、点菜单又是另一种输入，不经输入抽象。</text>
+<text x="1014" y="210" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 画面上的标记：输出</text>
+<text x="1026" y="228" font-size="12" fill="#444" font-weight="normal" text-anchor="start">预选、拾取高亮、引导线、框选的框、手势中的预览，都要画出来。归 gizmo、</text>
+<text x="1026" y="245" font-size="12" fill="#444" font-weight="normal" text-anchor="start">画风还是另一个口没定。</text>
+<text x="1014" y="270" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 相机和看的手势</text>
+<text x="1026" y="288" font-size="12" fill="#444" font-weight="normal" text-anchor="start">转视角、平移、缩放算不算交互；光标要用相机算。</text>
+<text x="1014" y="313" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 命令清单：读</text>
+<text x="1026" y="331" font-size="12" fill="#444" font-weight="normal" text-anchor="start">哪些指令存在、这一刻能不能做（合法选区）、上没上架、从哪个入口叫。</text>
+<text x="1014" y="356" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 现在在哪：读</text>
+<text x="1026" y="374" font-size="12" fill="#444" font-weight="normal" text-anchor="start">开着哪个工作台、正在编辑哪一层、手上是哪把工具。</text>
+<text x="1014" y="399" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 时间</text>
+<text x="1026" y="417" font-size="12" fill="#444" font-weight="normal" text-anchor="start">连击、长按、点和拖的门槛：在输入抽象里还是内核里。</text>
+<text x="1014" y="442" font-size="13" fill="#111" font-weight="bold" text-anchor="start">· 指令接口（MCP）</text>
+<text x="1026" y="460" font-size="12" fill="#444" font-weight="normal" text-anchor="start">直接从命令那一层进，不经交互：画在边界外面对不对。</text>
+<rect x="20" y="900" width="1460" height="240" rx="8" fill="#f1f6ef" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="34" y="926" font-size="16" fill="#111" font-weight="bold" text-anchor="start">配置的数据模型（AI 的草案，没拍）</text>
+<text x="34" y="960" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="start">一条设置 = 主人 + 键 + 值</text>
+<text x="34" y="984" font-size="12" fill="#333" font-weight="normal" text-anchor="start">主人 = 一把工具（工具的 id），或者一个设置组（组名，</text>
+<text x="34" y="1001" font-size="12" fill="#333" font-weight="normal" text-anchor="start">比如 gizmo 那一组、软选择、对称）。每项设置只有一个</text>
+<text x="34" y="1018" font-size="12" fill="#333" font-weight="normal" text-anchor="start">主人。</text>
+<text x="34" y="1041" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现成的雏形：工作台 tool_options 里 handles 那一组（g</text>
+<text x="34" y="1058" font-size="12" fill="#333" font-weight="normal" text-anchor="start">izmo 开没开、朝向），几把工具共用。</text>
+<text x="396" y="960" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="start">声明在代码里，值在工作台</text>
+<text x="396" y="984" font-size="12" fill="#333" font-weight="normal" text-anchor="start">主人登记一张声明：键、种类（开关 / 几选一 / 带单位的</text>
+<text x="396" y="1001" font-size="12" fill="#333" font-weight="normal" text-anchor="start">数 / 整数）、默认值、合法范围。读写只照声明。</text>
+<text x="396" y="1024" font-size="12" fill="#333" font-weight="normal" text-anchor="start">工具声明「我读哪几个主人」：自己的 + 哪几个设置组。</text>
+<text x="396" y="1041" font-size="12" fill="#333" font-weight="normal" text-anchor="start">同一把工具从左栏拿还是快捷键借，读同一份。</text>
+<text x="758" y="960" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="start">存的样子</text>
+<text x="758" y="984" font-size="12" fill="#333" font-weight="normal" text-anchor="start">平的一张：{ 主人: { 键: 值 } }，按工作台存。</text>
+<text x="758" y="1007" font-size="12" fill="#333" font-weight="normal" text-anchor="start">读进来照声明认：认不出的主人、键，不合法的值，丢掉，</text>
+<text x="758" y="1024" font-size="12" fill="#333" font-weight="normal" text-anchor="start">提示一句（升版本丢了也行）。</text>
+<text x="758" y="1047" font-size="12" fill="#333" font-weight="normal" text-anchor="start">只管这一下的（空心框）不进存储，挂在手势上，手势结束</text>
+<text x="758" y="1064" font-size="12" fill="#333" font-weight="normal" text-anchor="start">就没。</text>
+<text x="1120" y="960" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="start">要 user 定的</text>
+<text x="1120" y="984" font-size="12" fill="#333" font-weight="normal" text-anchor="start">跟文件走还是跟设备走（现在全部跟文件、按编辑器场景各</text>
+<text x="1120" y="1001" font-size="12" fill="#333" font-weight="normal" text-anchor="start">记一份；键位、设备这类也许跟设备）。</text>
+<text x="1120" y="1024" font-size="12" fill="#333" font-weight="normal" text-anchor="start">存全部还是只存改过的（只存改过的 = 「没写就是默认」</text>
+<text x="1120" y="1041" font-size="12" fill="#333" font-weight="normal" text-anchor="start">，和家规第 9 条的说法要对一下；配置丢了也行，可能不</text>
+<text x="1120" y="1058" font-size="12" fill="#333" font-weight="normal" text-anchor="start">在乎）。</text>
+<text x="1120" y="1081" font-size="12" fill="#333" font-weight="normal" text-anchor="start">设置组有哪几组；吸附、取整各工具共用还是各记各的。</text>
+</svg>
