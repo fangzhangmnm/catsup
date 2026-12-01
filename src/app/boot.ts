@@ -446,7 +446,7 @@ function drawPart(): UiPart {
 
 // 2026-11-30（Claude Opus 5.5；user 11-30：「全量的ui都恢复，没接的先灰调」）：老页面上常驻的钮都摆回原位；新程序还没接的灰着、悬停说「还没接」。
 //   左上：☰、保存、层级、物件、工作台下拉（老的顺序：☰ / 保存 / 层级 / 物件 / 下拉）——都灰着；画布小窗钮老的也只在有画时才露，这里没有画，不摆。
-//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放接上；最上面一行从右到左 = 视图设置、X 光、参考小窗，灰着；对齐的钮 UX 表第 19 件下架）。
+//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放、缩放到全部接上；最上面一行从右到左 = 视图设置、X 光、参考小窗，灰着；对齐的钮 UX 表第 19 件下架）。
 const NOT_YET = "还没接";
 const greyTop = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
 greyTop(document.getElementById("btnMenu") as HTMLButtonElement, "菜单");
@@ -466,6 +466,7 @@ function viewColumnPart(): UiPart {
   const col = mountViewColumn(document.getElementById("viewGizmo")!, {
     camera: liveCam, camAct, vp: () => vp,
     zoomTap: () => { keyActions.zoom(anySelected()); },
+    zoomAll: () => { keyActions.zoom(false); },
   });
   const wc = wb.cursor();
   return {

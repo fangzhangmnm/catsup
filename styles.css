@@ -80,7 +80,7 @@ svg.ico use { color: inherit; }
 .gizmo-top .gizmo-btn.on, .gizmo-top .gizmo-btn.is-open { background: var(--accent-soft); color: var(--accent); }
 .gizmo-nav[hidden] { display: none; }
 .gizmo-nav { flex-direction: row; width: var(--gizmo-w, 96px); gap: 4px; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.gizmo-nav .gizmo-btn { flex: 1; width: auto; height: 42px; background: var(--glass); }
+.gizmo-nav .gizmo-btn { flex: 1; width: auto; min-width: 0; padding: 0; height: 42px; background: var(--glass); }
 .gizmo-nav .gizmo-btn .ico { width: 24px; height: 24px; }
 .gizmo-widgets { margin-top: 10px; align-self: flex-end; flex-direction: row; }   /* 别的钮靠右对齐（user「另外的按钮比如gridlock右对齐」）；横着排（user 10-30「吸附和xray能不能横着摆，会不会更省空间？因为上面也是横着摆的」） */
 .gizmo-snap { position: relative; }

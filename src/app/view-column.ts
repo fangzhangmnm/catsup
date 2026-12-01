@@ -1,4 +1,4 @@
-// src/app/view-column.ts —— 新页面右上角那一列（最上面一行视图的三颗钮、视图方块、平移 / 缩放拖柄；没接的灰着摆出来）。
+// src/app/view-column.ts —— 新页面右上角那一列（最上面一行视图的三颗钮、视图方块、平移 / 缩放拖柄、缩放到全部；没接的灰着摆出来）。
 // created 2026-11-30 by Claude Opus 5.5。user 11-30：「全量的ui都恢复，没接的先灰调」「锁轴 现在我也在内耗，可以先灰」。
 // 长什么样、点了做什么照老的 src/app/view-gizmo.ts + 老 main.ts 那一段（老的吃老程序的编辑器、不进编译，不改它）；
 // 变的是数据从哪来：相机读宿主给的那一份（工作台 editor_camera 照出来的），动相机经宿主的 camAct 写回工作台。
@@ -37,6 +37,8 @@ export interface ViewColumnHost {
   vp(): Viewport;
   /** 点放大镜：有选区缩放到选区，没有缩放到全部。 */
   zoomTap(): void;
+  /** 点「缩放到全部」钮：不管有没有选区，缩放到全部（UX 表第 32 件）。 */
+  zoomAll(): void;
 }
 export interface ViewColumn { renderCamera(): void; }
 
@@ -82,7 +84,9 @@ export function mountViewColumn(root: HTMLElement, host: ViewColumnHost): ViewCo
     b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
   };
   drag(mk("hand", "gizmo-pan", "平移（按住拖）"), (dx, dy) => host.camAct((c) => c.pan(dx, dy, host.vp())));
-  drag(mk("zoom", "gizmo-zoom", "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部（Shift+Z）；按住上下拖 = 缩放"), (_dx, dy) => host.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dy))), () => host.zoomTap());
+  drag(mk("zoom", "gizmo-zoom", "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部；按住上下拖 = 缩放"), (_dx, dy) => host.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dy))), () => host.zoomTap());
+  // 缩放到全部：一颗单独的钮（UX 表第 32 件，user 11-30「然后需要zoom to fit的实体按钮」）；图标 maximize-viewport = 图标库注释里的「四角取景框 = 缩放到全部」
+  mk("maximize-viewport", "gizmo-fit", "缩放到全部（Shift+Z）").addEventListener("click", () => host.zoomAll());
 
   // ---------- 视图方块：画 ----------
   /** 一个世界方向 → 方块里的点 + 深度（正 = 远）。透视 = 方块自己一块小屏幕、自己在正中（老的原样）。 */
