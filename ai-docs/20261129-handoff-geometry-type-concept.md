@@ -66,7 +66,7 @@ user 2026-11-29 的原话（照先后）：
 - 元婴的 API 契约：`ai-docs/20261124-yuanying-api-contract.md`。**加一个口、改一个名字都要 user 批**（仓 `CLAUDE.md`）。
 - 列的登记册：`ai-docs/20261127-freeform-modeling/20261127-mesh-columns-registry.md`。
 - 硬表面要什么数据：`ai-docs/20261123-hard-surface-data-needs.md`（谈 brep 接回来之前先读）。
-- 大局图：`ai-docs/20261128-big-picture.svg`（只画现在的样子）。
+- 大局图：`ai-docs/old-big-pictures/20261128-big-picture.svg`（只画现在的样子）。
 - 上岸表：`ai-docs/20261128-todo-before-landing.md` 第 95、96 件两行。
 
 ## 六、和这位 user 谈的规矩（家族根 `CLAUDE.md` 里的，这次用得上的几条）

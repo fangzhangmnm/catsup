@@ -1,6 +1,11 @@
-# 三维内核态大局图的生成脚本：python3 ai-docs/20261130-kernel-big-picture.gen.py → ai-docs/20261130-kernel-big-picture.svg
-# 2026-11-30 Claude Opus 5.5 从 20261128-big-picture.gen.py 抄出来改名（user 11-30：「原来的的大局图里面用户态指路一下。改名叫做内核态大局图……可以开一个新的svg，旧的算历史」「两张大局图相互指路」）。
-# 用户态的架构另一张：ai-docs/20261130-user-state-architecture.svg。旧的 20261128-big-picture.* 留作历史，不再改。
+# 三维大局图的生成脚本：python3 ai-docs/20261130-big-picture.gen.py → ai-docs/20261130-big-picture.svg
+# edited 2026-11-30 by Claude Opus 5.5：回到一整张大局图，不分用户态、内核态大局图（user 11-30：「是不是还是画一整张大局图，然后交互专门拆一张图，更好。不分用户态和内核态，到时候灵活一点」）。
+#   ① 用户态从门户换回粗的几格（app 壳、交互、界面、画风 / 相机 / VR），交互只留一格、细节在 ai-docs/20261130-gesture-base.svg；
+#   画风从系统层挪到用户态（user「画风 用户态同意」）；渲染引擎 Minccino 挪到基础设施层（user「小老鼠 基础设施同意」：它只 import 随仓带的 three）；显示 src/workpiece-view 留在系统层（user「同意」）。
+#   系统层加一块虚框地皮「摆放、部件和物体属性」（user 11-30：「摆放和部件我们欠一个和只有建模同等级的系统，property是不是也合租，可以先给一个虚框地皮」）。
+#   自由建模的工具 src/freeform/tools 归进交互那一格（三维 CLAUDE.md：自由建模的工具属于用户态）。文件从 20261130-kernel-big-picture.gen.py 改名而来。
+# 2026-11-30 Claude Opus 5.5 从 ai-docs/old-big-pictures/20261128-big-picture.gen.py 抄出来改名（user 11-30：「原来的的大局图里面用户态指路一下。改名叫做内核态大局图……可以开一个新的svg，旧的算历史」「两张大局图相互指路」）。
+# 旧的大局图留作历史，不再改。
 # created 2026-11-28 by Claude Opus 5.5（user「catsup 画一下新的大局图」）。
 # edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：最底下那一层定名「基础设施层」，文件库的目录搬到 src/catsup-file（user：「基础设施层 同意 ，然后源码目录下面单开」）。
 # edited 2026-11-30（第二次）by Claude Fable 5.2（上岸表第 116 件做完）：元婴加一排「检查点」；文件库那一格改成不带状态、和元婴互不 import；app 壳那一格写上接两边的模块。
@@ -136,96 +141,6 @@ def arrow(y, label):
 
 # ───────────────────────── 图的内容 ─────────────────────────
 
-ENTRY = [
-    dict(status="yellow", title="app 壳（新的页面）", span=1.15,
-         where="src/app 里新页面那部分 · 工作台 src/interface/workbench 2 个 159 行",
-         body=["能用：画布、转视角、工具栏、撤销重做、提示行、吸附的标记和锁轴线、工具选项条、落定后的小窗。",
-               "「现在编辑到哪一层」决定元婴的行号反查给谁留着：落定、撤销、重做之后，别的东西的都放掉；只在一处说，和手势无关。",
-               "文件库和文档的口由这里的一个模块接起来（src/app/document-file.ts）：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。「约定」「谁写的」「打开时丢过东西」由它拿着。",
-               "没接：菜单、保存、各种面板、视图挂件、图库、同步界面；吸附锁钮的键有了、钮没画。"],
-         new=["开发版 v0.19.115 起线上跑的就是它（只有自由建模，存不住）。",
-              "页面上只给截图脚本用的后门（__boot）拿掉了；截图脚本只读人看得见的地方。",
-              "框选 / 套索的虚线画上了；工具条跟着选区换（选了面露插入的开关，选了边 / 点露倒角的）。"],),
-    dict(status="green", title="手势和工具", span=1.15,
-         where="src/interface · src/controller · src/view · src/freeform/tools · src/app 里新页面的零件",
-         body=["笔、手指、鼠标、键进来，命令出去。输入抽象层、工具、手势、选择、对齐、把手、左栏、工具仪表盘、马后炮、右键菜单怎么分层、放哪：",
-               "→ 用户态的架构大局 ai-docs/20261130-user-state-architecture.svg；交互的定义 → ai-docs/20261130-gesture-base.svg。"]),
-    dict(status="grey", title="VR：头显里的视图和操作", span=0.85,
-         where="src/player 9 个 1,164 行",
-         body=["旧的线里有：走进模型看、手柄和头显的输入、固定步进的走路。",
-               "新的线没接，也没有设计。"]),
-    dict(status="grey", title="旧的 app 壳和旧的程序", span=0.85, tag="旧的线 · 线上在用",
-         where="src/app 其余的 · 老的编辑器 src/editor 151 个 21,512 行",
-         body=["线上的正式版还是它；新程序的包不打它、一行不改。"],
-         new=["开发版从 v0.19.115 起不再是它（新程序已经合进主线）。"]),
-]
-
-ENGINES = [
-    dict(status="yellow", title="自由建模", span=1.6,
-         where="src/freeform 45 个 10,605 行（下午那张图时 39 个 9,356 行）",
-         body=["里面三层，从上到下：命令（commands）→ 操作（ops，一个操作一个文件）→ 底座（「编辑网格」接口，十六个底层动作都照 Blender；接口不懂 asset，实现才懂；两份实现：接表的、纯内存的）。底座是自由建模私有的。",
-               "网格 = 点、边、角、面四张表，真相六列；反查问元婴。"],
-         new=["二十三条命令，全部照 Blender 4.5 的源码写在新的底层动作上：新建、移动点（带软选择）、变换、挤出、插入、倒边、倒点、刀（一张刀网，可以跨面）、环切、删除（含只删不清）、删松散的、溶解、有限溶解、溶解退化的、合并点、塌缩、按距离合并、补面、边的标记、翻面、选成环、扩选、缩选。",
-              "倒角是 Blender bmesh_bevel.cc 逐个函数搬的：角上的细分圆顶、全部截面和宽度量法、斜接、夹住重叠。",
-              "到老内核的 import = 0：凹面切三角也是自己的了（耳切 + 翻边）。",
-              "数学全走数学小库、随机只有一个带种子的来源，每台机器算出来逐位一样（守卫拦着）。",
-              "行号只在边境查一遍：命令层是边境，中间的接口算体内，成批写的口不再重复查。"],
-         design="设计：厚。计划页（八件事）、列的登记册、照 Blender 删除的设计稿；几何规则以 Blender 为准，一开始面不带洞。"),
-    dict(status="grey", title="老的自由建模内核",
-         where="src/mesh 39 个 4,751 行",
-         body=["新的线里已经没有文件引它（转接 kernel-bridge.ts 删了）；只有老程序和老的测试还在用。",
-               "不许改，不抄，不拿它的输出当标准。"]),
-    dict(status="grey", title="硬表面", tag="搁置",
-         where="老的硬表面内核 src/kernel 29 个 6,488 行",
-         body=["老的自由建模内核还在用它的几何算法；新的线连切三角都不借它了。",
-               "在新的表里怎么放没有设计。"]),
-    dict(status="grey", title="画画", tag="旧的线",
-         where="src/paint 120 个 23,161 行",
-         body=["旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。",
-               "元婴备好了：一张画 = 一块字节，接得住撤销；新的线上没接。"]),
-    dict(status="yellow", title="摆放和部件", tag="命令有了 · 界面没有",
-         where="命令在元婴的「部件和展开」里",
-         body=["九条部件的命令都能叫；壳里没有摆放的工作台和物体的面板。"]),
-]
-
-READ = [
-    dict(status="yellow", title="吸附和对齐", where="src/systems/snap 11 个 1,422 行 · 拾取 src/systems/pick 218 行 · 指针这一帧的形状 src/systems/pointer-frame",
-         body=["自由建模的吸附接上了；硬表面的对齐引擎没接。", "读吸附的世界和屏幕索引；画不画、能不能选不自己判。锁定了选择的东西照样吸得到、点得中、挡得住，选的那一步才拒。", "只读元婴和派生数据：不 import 显示、手感和键位、相机；吸附圈多大这类手感由调用吸附的一方当参数递进来。"],
-         new=["开不开吸附不再写死成「按鼠标算」：照这一下的设备、吸附锁钮、Shift 查立场表（鼠标默认关，笔 / 手指跟锁钮）。"]),
-    dict(status="green", title="显示", where="src/workpiece-view 1 个 · 画风 src/look 2 个 265 行",
-         body=["把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。哪几份要重拿 = 这两样报的；自己不在元婴上开账、不留几何、不判画不画。",
-               "点画不画看选中的标记（只有「现在在哪一层」那份摆放画点）；点长什么样归画风（src/look/points.ts），壳每帧递给渲染引擎。"]),
-    dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用",
-         where="src/minccino 36 个 4,371 行",
-         body=["照内部库的边界写。里面有 VR 的两只眼睛画面，新页面没开；材质只有架子。"]),
-]
-
-DERIVED = [
-    dict(status="green", title="名单：派生数据都登记在这", span=1.3, where="src/derived-data/subscribers.ts（DerivedDataSubscribers），基类 base.ts",
-         body=["登记的就是派生数据本身（继承基类 DerivedData 的才收）。每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把每一样留着的全部扔掉。不进文件。"],
-         more=["行号反查不是派生数据，不上名单、没有照片；历史作废、全部扔掉时 document 顺手叫工件把它整个放掉。引擎手里显卡上的那一份不是派生数据，不上名单，由乱走的测试比。"]),
-    dict(status="green", title="部件图、依赖图、实例化物体的表、没存的清单", where="src/derived-data/part-graph、dependency-graph、instanced-objects、unsaved-assets",
-         body=["元婴里面原来手写的四样，现在都继承基类：问到才算、才照账补。摆不出圈那条规矩问部件图；实例表的细账（哪几行生了、死了、变了）留在它自己里面。"]),
-    dict(status="green", title="三角形的缓存", where="src/derived-data/tri-mesh 2 个 290 行",
-         body=["一样东西的几何切好的样子只留一份，显示、吸附、拾取都问它；在名单上登记着。三角形的缓存、吸附对象、交给显示的三角形和线都不经任何注册单：第一次有人问文档要才开（src/derived-data/of-document.ts）。",
-               "只挪点时只补碰到的面。「多边形网格怎么切、怎么补」的做法和缓存住一起，只读元婴的真相和小库，不靠编辑引擎。"]),
-    dict(status="green", title="吸附对象", where="src/derived-data/snap-target 2 个 184 行",
-         body=["一样东西一份「点、线段、面、三角形」，吸附和拾取都读；从三角形的缓存和真相算出来，在名单上登记着。接在派生数据的基类上：三角形的缓存动了它自己知道。",
-               "「多边形网格怎么变成它」的做法和它住一起，不靠编辑引擎；它不认识吸附、拾取。"]),
-    dict(status="green", title="交给显示的三角形和线", where="src/derived-data/display-geometry 2 个",
-         body=["一样东西一份：三角形（位置、平滑的法向、照材质分的段）、每条边一段线、每个活着的点一格（位置抄三角形的缓存），画的引擎要的那一份；从三角形的缓存和真相算出来，在名单上登记着。种类换了、整个加了没了也报给下游。",
-               "「多边形网格怎么变成它」的做法和它住一起，直接读真相（角起头的边那一列），不靠编辑引擎；样子自己定，不认识渲染引擎。"]),
-    dict(status="green", title="摆放表", where="src/derived-data/placements 157 行",
-         body=["一个根一份：场景里每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里，显示、吸附、拾取都读它。",
-               "两种问法：问一份几何画的那几行；问全场每一行。听实例表、层的眼睛（壳放进来的参数）、层的锁定选择。矩阵不抄，读的人问实例表。"]),
-    dict(status="green", title="吸附的世界", where="src/derived-data/snap-world 2 个 211 行",
-         body=["摆放表的下游：画的、有吸附对象的那些行，各配上吸附对象、层级档、两个锁的记号，加现在这一层的帧。吸附和拾取共用。",
-               "听摆放表、吸附对象、现在在哪一层（壳放进来的参数）。改几何、进出一层只动它，不动摆放表。"]),
-    dict(status="green", title="屏幕索引", where="src/derived-data/screen-index 263 行",
-         body=["吸附的世界的下游：每一份摆放的点、线段、三角形、面按屏幕上的格子登记，指针来问时只看附近的格。吸附和拾取共用。",
-               "听吸附的世界、相机（壳放进来的参数，带戳）。相机动了整份重建；世界动了只重建变了的那几份。相机的形状自己定，不认识指针帧。"]),
-]
-
 YUAN_TOP = [
     dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
          body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命令、规矩、派生数据）在这里装起来。宽读窄写，自己不存东西。",
@@ -259,16 +174,10 @@ TESTS = [
 ]
 
 
-SERVICES = [
-    dict(status="green", title="「编辑网格」接口（几何的中间层）", tag="归法没确认 · 见图下的问题",
-         where="src/freeform/kernel（edit-mesh.ts 是接口；两份实现：接表的 edit-mesh-on-asset、纯内存的 edit-mesh-in-memory）",
-         body=["十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；接口成批。自由建模的操作只认这个接口。",
-               "现在住在自由建模的目录里，只有自由建模一家在用。"]),
-    dict(status="none", title="还有哪些算中间服务", tag="没定",
-         body=["代码里现在没有一个叫中间服务的目录。别的候选和各自的事实写在图下面的问题里，等你定了再画进来。"]),
-]
-
 BOTTOM = [
+    dict(status="green", title="渲染引擎（Minccino）", tag="新旧两个页面都用", where="src/minccino",
+         body=["除了随仓带的 three，什么都不 import：不认识元婴、派生数据、任何系统。显示把派生数据交给它，画风和壳每帧递给它样子。",
+               "VR 的两只眼睛画面新页面没开；材质只有架子。"]),
     dict(status="green", title="PWA 容器", where="service-worker.js · src/app/pwa-shell.ts",
          body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
@@ -289,12 +198,12 @@ def pick(lst, key):
 body_w = W - 2 * PAD
 DOWN, UP = "#2b62b8", "#c2571a"
 y = 50
-text(PAD, y, "三维：内核态大局图", 30, bold=True)
-text(PAD + 290, y, "2026-11-29 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（PWA 容器、文件库、小库）", 17, "#444")
+text(PAD, y, "三维：大局图", 30, bold=True)
+text(PAD + 200, y, "2026-11-30 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（渲染引擎、PWA 容器、文件库、小库）", 17, "#444")
 y += 28
 text(PAD, y, "主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上", 13.5, "#444")
 y += 22
-text(PAD, y, "用户态压成一条门户，细节在另一张：ai-docs/20261130-user-state-architecture.svg（2026-11-30 起）", 13.5, "#c2571a", True)
+text(PAD, y, "交互（输入抽象层、工具、手势、选择 / 对齐 / 把手、键表和放置表）在这里只有一格，细节在另一张：ai-docs/20261130-gesture-base.svg", 13.5, "#c2571a", True)
 y += 22
 text(PAD, y, "格子第二行 = 目录，只是指路 · 元婴里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的 · 虚线白格 = 还没有的", 13.5, "#444")
 y += 18
@@ -354,13 +263,6 @@ def layers(rows, x, w, y, note):
     return y
 
 
-# ① 用户态
-y += portal(y, "① 用户态",
-    "人从这里进来：输入抽象层把鼠标、笔、手指、VR 手柄翻成悬停 / 点 / 拖 / 右键；工具读这些、管 gizmo、发起手势；手势里反复预演命令，最后落定成一步或取消；左栏、工具仪表盘、马后炮、右键菜单、提示行告诉人能做什么。改数据只经命令这一个入口；做不成就说一句，什么都不变。app 壳（新页面）也在这一层；旧的 app 壳和老程序线上还在用。",
-    "用户态的大局图 ai-docs/20261130-user-state-architecture.svg（交互的定义 → ai-docs/20261130-gesture-base.svg）") + 10
-y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
-
-# ② 系统：拆成小框。一个虚线小框 = 一个系统，里面从上到下 = 它自己的高层到底层
 def G(status, title, where, *body, tag=None):
     d = dict(status=status, title=title, where=where, body=list(body))
     if tag:
@@ -394,8 +296,35 @@ def groups_row(gs, x, w, y):
     return h
 
 
+
+# ① 用户态：粗的几格；交互只留一格，指路到交互的定义
+section_title(y + 10, "① 用户态", "人从这里进来；改数据只经命令这一个入口，做不成就说一句，什么都不变 · 系统和数据基座都不认识这一层")
+y += 26
+SHELL = [
+    G("yellow", "总接线", "src/app/boot.ts", "建文档、装各家系统和工具、装界面零件、接键盘和指针；把相机、选区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人 import 它。"),
+    G("yellow", "开存文件", "src/app/document-file.ts", "接文件库和元婴：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。保存的按钮和时机没接。"),
+    G("grey", "旧的 app 壳和旧的程序", "src/app 其余的 · src/editor", "线上的正式版还是它；新程序的包不打它、一行不改。", tag="旧的线 · 正式版在用"),
+]
+INTERACT = [
+    dict(status="green", title="交互", where="src/interface（输入抽象层、工具的底座）· src/controller · src/freeform/tools · src/view 的把手",
+         body=["设备事件进输入抽象层，翻成悬停 / 按下 / 点 / 拖 / 松手 / 右键；工具读这些、管 gizmo、发起手势；手势里反复预演命令，最后落定成一步或取消。选择、对齐、把手是工具共用的三家；键表、放置表、工具选项表是入口和设置。",
+               "→ 交互的定义 ai-docs/20261130-gesture-base.svg"]),
+]
+UI = [
+    G("yellow", "界面零件", "src/app/ui · context-popup.ts · view-column.ts · 左栏在 boot.ts", "左栏、右键菜单、右上角、提示行；弹出菜单、胶囊、字段、图标、提示框这些小部件。工具仪表盘、马后炮新页面上还没有。"),
+    G("green", "工作台", "src/interface/workbench", "现在开着的是哪个工作台（只有自由建模）和它的键。"),
+]
+LOOKS = [
+    G("green", "画风", "src/look", "辅助的线、字、网格的点、软边淡线长什么样；壳每帧递给渲染引擎。只 import 渲染引擎。"),
+    G("green", "相机", "src/view/camera.ts", "纯数学的相机；壳把它当参数放进派生数据，交给渲染引擎。"),
+    G("grey", "VR", "src/player", "旧的线里有走进模型看、手柄和头显的输入；新的线没接。", tag="旧的线"),
+]
+y += groups_row([("app 壳", SHELL, 1.1), ("交互", INTERACT, 1.1), ("界面", UI, 0.9), ("画风、相机、VR", LOOKS, 0.9)], PAD, body_w, y) + 10
+y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
+
+# ② 系统：拆成小框。一个虚线小框 = 一个系统，里面从上到下 = 它自己的高层到底层
+
 FREEFORM = [
-    G("green", "工具", "src/freeform/tools", "挤出、插入、倒角、切割、移动 / 旋转 / 缩放、拉出、删除、操纵手柄。每一帧问工具要这一帧的命令。"),
     G("green", "命令", "src/freeform/commands.ts · 登记 src/freeform/index.ts", "二十三条，都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。"),
     G("green", "操作", "src/freeform/ops", "一个操作一个文件；只叫底座，不认识 asset。倒角是 Blender bmesh_bevel.cc 逐个函数搬的。数学全走数学小库，随机只有一个带种子的来源。"),
     G("green", "底座：「编辑网格」接口", "src/freeform/kernel", "十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接表的、纯内存的。自由建模私有。"),
@@ -407,19 +336,21 @@ SNAPS = [
     G("green", "财政部", "src/systems/resource-management", "管内存回收的节律。壳说「一步落定了」就过一遍：不在部件树里的几何，留着的派生数据放掉。派生数据自己只保新鲜、不判断留不留。"),
 ]
 SHOW = [
-    G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。自己不在元婴上开账、不留几何。"),
-    G("green", "画风", "src/look", "辅助的线和字长什么样。"),
-    G("green", "渲染引擎（Minccino）", "src/minccino", "照内部库的边界写。新旧两个页面都用。VR 的两只眼睛画面新页面没开；材质只有架子。"),
+    G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。读数据基座又认识渲染引擎的只有它。自己不在元婴上开账、不留几何。"),
 ]
 OTHERS = [
-    G("yellow", "摆放和部件", "命令在元婴的「部件和展开」里", "九条部件的命令都能叫；app 壳里没有摆放的工作台和物体的面板。", tag="命令有了 · 界面没有"),
     G("grey", "老的自由建模内核", "src/mesh", "新的线里已经没有文件引它；只有老程序和老的测试还在用。不许改，不抄，不拿它的输出当标准。", tag="旧的线"),
     G("grey", "硬表面", "老的硬表面内核 src/kernel", "在新的表里怎么放没有设计。", tag="搁置"),
     G("grey", "画画", "src/paint", "旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。新的线上没接。", tag="旧的线"),
 ]
 section_title(y + 10, "② 系统", "一个系统干一件事；一个虚线小框 = 一个系统，里面从上到下是它自己的高层到底层；系统之间也有依赖，这张图没画")
 y += 26
-y += groups_row([("自由建模", FREEFORM, 1.25), ("吸附、拾取、选、财政部", SNAPS, 1), ("显示", SHOW, 1)], PAD, body_w, y) + GAP
+PLACE = [
+    G("none", "（地皮）还没有这个系统", "命令现在在元婴的「部件和展开」里",
+      "和自由建模同一级的编辑引擎：摆放、部件、物体属性（property）这些物体这一级的东西；自由建模改的是一份几何里的图元属性。",
+      "九条部件的命令元婴里都能叫；没有这一家自己的命令层，app 壳里也没有摆放的工作台和物体的面板。", tag="还没有"),
+]
+y += groups_row([("自由建模（工具在用户态的交互里）", FREEFORM, 1.2), ("摆放、部件和物体属性", PLACE, 0.85), ("吸附、拾取、选、财政部", SNAPS, 1.1), ("显示", SHOW, 0.75)], PAD, body_w, y) + GAP
 y += row(OTHERS, PAD, body_w, y)
 y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据；元婴每次写完报一份账")
 
@@ -531,7 +462,7 @@ svg.append(f'<rect x="{PAD - 14}" y="{base_top}" width="{body_w + 28}" height="{
 y += 44
 
 # ④ 基础设施层（名字 user 2026-11-30 定）
-section_title(y, "④ 基础设施层：PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里 · 小库 = 不依赖格式契约的")
+section_title(y, "④ 基础设施层：渲染引擎、PWA 容器、文件库、小库", "和元婴没有上下关系，单放在这里 · 小库 = 不依赖格式契约的")
 y += 14
 LIBS = [
     G("green", "数学", "src/utilities/exact-math", "向量、精确的几何判断、带种子的随机数。"),
@@ -542,7 +473,7 @@ LIBS = [
     G("green", "编辑器场景", "lib/editor-scene", "编辑器场景这种东西的读法。"),
     G("grey", "过渡的老库", "src/attr · src/scene", "老的属性规矩、旧的场景。", tag="旧的线"),
 ]
-y += row(BOTTOM[:2], PAD, body_w * 0.62, y) + GAP
+y += row(BOTTOM[:3], PAD, body_w, y) + GAP
 gy = y
 gh = 40 + max(box_height(b, (body_w - 24 - GAP * (len(LIBS) - 1)) / len(LIBS)) for b in LIBS) + 12
 svg.append(f'<rect x="{PAD}" y="{gy}" width="{body_w}" height="{gh}" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>')
@@ -554,13 +485,13 @@ section_title(y, "测试", "")
 y += 14
 y += row(TESTS, PAD, body_w * 0.5, y) + 30
 
-text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/20261128-big-picture.gen.py；这一版的排法：Claude Fable 5.2，2026-11-29。", 12.5, "#555")
+text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/20261130-big-picture.gen.py；四层的排法：Claude Fable 5.2，2026-11-29；回到一整张：Claude Opus 5.5，2026-11-30。", 12.5, "#555")
 y += 30
 
 H = int(y)
 head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
         "font-family=\"'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif\">"
         f'<rect width="{W}" height="{H}" fill="#fbfbf8"/>')
-out = Path(__file__).with_name("20261130-kernel-big-picture.svg")
+out = Path(__file__).with_name("20261130-big-picture.svg")
 out.write_text(head + "\n" + "\n".join(svg) + "\n</svg>\n", encoding="utf-8")
 print(out, W, H)

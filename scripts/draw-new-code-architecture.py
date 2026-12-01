@@ -109,5 +109,5 @@ svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W
        'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Hiragino Sans GB\',\'Microsoft YaHei\',sans-serif">'
        '<defs><marker id="ah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#2d3748"/></marker></defs>'
        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>' + "".join(out) + '</svg>')
-io.open("ai-docs/20261121-new-code-architecture.svg", "w", encoding="utf-8").write(svg)
+io.open("ai-docs/old-big-pictures/20261121-new-code-architecture.svg", "w", encoding="utf-8").write(svg)
 print(len(svg))

@@ -3,7 +3,7 @@
 > created 2026-11-21 by Claude Fable 5.2（Catsup统筹）· 第二稿 2026-11-21 晚 · as-of 分支 foundation-1 提交 45aa23d5（只在本机）
 > **这一稿为准。** 第一稿在 git 历史里（提交 3fe405ce），有四处被否。这一稿把 11-21 晚和 user 谈定的都并进来了（总账 1.386 到 1.392）。
 > **只是设计，没有施工单。** 最后一节是施工单的规划，等 user 商量。
-> **图**：大局 = `20261121-big-picture.svg`；一条时间线和五种用法 = `20261121-undo-system-gestures.svg`。
+> **图**：大局 = `ai-docs/old-big-pictures/20261121-big-picture.svg`；一条时间线和五种用法 = `20261121-undo-system-gestures.svg`。
 > **细的两页**：手势 = `20261121-undo-system-gestures-design.md`；选区 = `20261121-selection-lifecycle.md`（第八节）。
 > **怎么得来的**：重读了工件、撤销库、底座、走法、显示那一头的全部代码，和画画内核里工件相关的五个文件（只读）。没有跑任何东西；快慢的数是估的；「画画内核够不够用」是读代码的判断。
 > 每一条后面标了谁定的：【user】= 他明说的；【统筹】= 统筹定的默认，他没点头。

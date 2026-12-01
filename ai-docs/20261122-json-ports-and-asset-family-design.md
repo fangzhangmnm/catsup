@@ -2,7 +2,7 @@
 
 > created 2026-11-22 by Claude Fable 5.2（Catsup统筹）· as-of 分支 foundation-1，大刀第五刀做完之后（只在本机）
 > 这一页是给 user 看的设计，不是施工单。讨论的原话在总账第一节 1.407 到 1.436，统筹的回答在 2.429 到 2.450。
-> 图两张：`20261122-family-and-json-big-picture.svg`（大局）、`20261122-three-slots-ports.svg`（口子）。
+> 图两张：`ai-docs/old-big-pictures/20261122-family-and-json-big-picture.svg`（大局）、`20261122-three-slots-ports.svg`（口子）。
 > 标【你定的】的是 user 说过的；标【统筹】的是统筹的默认，没点头，不同意就说。
 
 ## 一、一句话
