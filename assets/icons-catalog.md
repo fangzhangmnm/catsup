@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-123 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+128 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`sharpen`、`compass`、`liquify`、`rotated-rectangle`、`push-pull`、`eraser-weld`、`eraser-soft`、`protractor`、`fill-hole`、`knife`、`walk`、`select-vertex`、`select-edge`、`select-face`、`brush-inflate`、`brush-flatten`、`poly-build`、`loop-cut`、`bevel`、`edge-mark`、`inset`、`extrude`、`transform-3d`、`pen-knife`、`duplicate-3d`、`bridge`、`loft`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`zoom`、`one-to-one`、`xray`、`snap-element`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -21,14 +21,14 @@
 | name | 说明 |
 |------|------|
 | `blur` 👁待过目 | 模糊:实心点 + 两圈虚化环(外圈更淡)=低通扩散；与 sharpen(硬边菱形)成对【WeebPaint 手指位长按菜单「模糊（笔刷）」+ 钮面；fable 自画未过目】 |
+| `brush-width` | 笔刷宽度:平行两条波浪(标准1.7/粗3.4) |
+| `compass` 👁待过目 | 圆规:顶上一截握柄 + 转轴小圆 + 左右对称两条腿(一样粗)张成 Λ,两个腿尖各一个实心小尖 = 以一点为心、按半径作圆；与 circle(圆图元)/ protractor(量角器)分工【CatsUp 左柱测量组展开条里的「圆规」工具（圆 / 球两态：参考圆 / 参考球）；2026-10-26 Claude Opus 5.5 自画；第 2 稿按 user 意见改（「圆规左右应该对称，我建议右边不要粗，然后可以加尖尖，如果不是太小的话」），未过目】 |
 | `eraser` | 橡皮:18x11 圆角矩形斜置 -45°, 一道分割线在自下端 30% 处(下段=擦头) |
+| `eyedropper` | 吸管:滴管斜置, 管尖在左下, 圆胶头在右上 |
+| `liquify` 👁待过目 | 液化:三道水平线被向下推弯(上轻中重下不动)=像素被推着流；与 hand(平移)不撞【WeebPaint 手指位长按菜单「液化」+ 钮面；fable 自画未过目】 |
 | `paint-bucket` | 线描桶+实心水滴 (定稿:把手弧高≈4.9=原 -3) |
 | `pencil` | 铅笔 Bootstrap Icons MIT |
 | `sharpen` 👁待过目 | 锐化:硬边菱形 + 十字棱线(淡)=切面/刃口；与 blur 成对(一软一硬)【WeebPaint 手指位长按菜单「锐化（笔刷）」+ 钮面；fable 自画未过目】 |
-| `compass` 👁待过目 | 圆规:顶上一截握柄 + 转轴小圆 + 左右对称两条腿(一样粗)张成 Λ,两个腿尖各一个实心小尖 = 以一点为心、按半径作圆；与 circle(圆图元)/ protractor(量角器)分工【CatsUp 左柱测量组展开条里的「圆规」工具（圆 / 球两态：参考圆 / 参考球）；2026-10-26 Claude Opus 5.5 自画；第 2 稿按 user 意见改（「圆规左右应该对称，我建议右边不要粗，然后可以加尖尖，如果不是太小的话」），未过目】 |
-| `brush-width` | 笔刷宽度:平行两条波浪(标准1.7/粗3.4) |
-| `eyedropper` | 吸管:滴管斜置, 管尖在左下, 圆胶头在右上 |
-| `liquify` 👁待过目 | 液化:三道水平线被向下推弯(上轻中重下不动)=像素被推着流；与 hand(平移)不撞【WeebPaint 手指位长按菜单「液化」+ 钮面；fable 自画未过目】 |
 
 ## tool
 
@@ -43,10 +43,10 @@
 
 | name | 说明 |
 |------|------|
+| `arc` | 圆弧:升弧+两端点(shapes 基本图元) |
 | `circle` | 圆(shapes 基本图元,无圆心点) |
 | `line` | 直线(shapes 基本图元):斜线+两端点, 与 arc 同族(同点径 1.2), 29° 防端点顶角; 20260725 入库 |
 | `rectangle` | 矩形(shapes 基本图元) |
-| `arc` | 圆弧:升弧+两端点(shapes 基本图元) |
 | `rotated-rectangle` 👁待过目 | 旋转矩形:rectangle 同体量的圆角矩形整体转 -22° + 左下角外侧一道基线 + 一小段角度弧(=先拉第一边、再转角度；SU Rotated Rectangle 图标同一语义)；与 rectangle(正放)分工【CatsUp 左柱形状格小三角里的「旋转矩形」；2026-10-24 Claude Fable 5.1 自画未过目】 |
 
 ## perspective-reference
@@ -60,39 +60,39 @@
 | name | 说明 |
 |------|------|
 | `axes` | 3D 坐标轴:等距三轴(三箭头臂长/张角统一) |
-| `push-pull` 👁待过目 | 推拉(push/pull):等距薄板(顶面菱形+三条竖棱+底沿)+从顶面后角竖直向上的箭头=把面拉出体；与 move 十字箭头不撞【CatsUp 左侧工具条「推拉」钮（默认可见）；2026-09-06 fable 自画未过目】 |
+| `bevel` 👁待过目 | 倒角(Blender Bevel):斜二测立方体(正面 + 顶面 + 右侧面) + 前上那条棱被倒成一条淡填的斜面带(两条长边加粗) = 把边倒成斜面；先画过削掉一个顶点的，user「倒角的对象是边而不是角，边的那个比较好认」改成倒边；11-30 第一版是平面上斜切一角，user「倒角也别偷懒，画一个三维的cube倒了一个角」改成这版；与 selection-expand / inset(插入)分工【CatsUp 自由建模左栏第二组「倒角」（工具还没做，先占格；以后和插入分家）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `bridge` 👁待过目 | 桥接(Blender Bridge Edge Loops / 两块之间搭一段):左右两个斜二测小方块(正面 + 顶面 + 右侧面) + 中间三道加粗虚线把左块的右面和右块的左面连起来(顶上那段淡填；虚线 = 新长出来的面)；全是多边形，硬表面也能用；11-30 第一版是两圈椭圆连成管子，user「不要用圆柱」「bridge用cube可以画吗，这样sketchup也可以用」改成这版；与 loft(光滑截面 + 弯的蒙皮)分工【CatsUp 自由建模左栏第二组「桥接」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `brush-flatten` 👁待过目 | 压平(雕刻 Flatten):一条两头还鼓着、中间被压成直线的表面 + 上方一块平板(粗横) + 平板下一支向下箭头 = 压到这一片的平均面上；与 brush-inflate(鼓起)成对【CatsUp 自由建模左柱折叠组「笔刷 ▾」小三角里的一把（软编辑笔刷：按住在网格体上刮，半径 = 左栏 dial 那根滑条）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `brush-inflate` 👁待过目 | 鼓起(雕刻 Draw / Inflate):一条横着的表面线中间鼓起一个圆包 + 包顶上一支向上的短箭头 = 沿法线往外推；Ctrl = 反过来压进去；与 brush-flatten(压平)成对【CatsUp 自由建模左柱折叠组「笔刷 ▾」小三角里的一把（软编辑笔刷：按住在网格体上刮，半径 = 左栏 dial 那根滑条）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `dimensions` | 更紧:track-2.4(墨迹 11.30->10.10) |
-| `eraser-weld` 👁待过目 | 焊边橡皮:eraser 本体缩 0.8 挪到左上(旋 -45 围绕 9.6,9.6) + 右下一条短横线中间一粒实心焊点(=两段边在接点处焊成一条)；与 eraser(擦)/ eraser-soft(软)同族靠右下徽记分辨【CatsUp 左柱橡皮格小三角里的「焊边橡皮」（刮两条相邻的边 → 接点共轴真合并 / 护栏角内焊成一条曲线）；2026-10-24 Claude Fable 5.1 自画未过目】 |
+| `duplicate-3d` 👁待过目 | 三维复制(Ctrl+移动那种):左上一个实线等轴测小立方体(原件) + 从它右上方弯过去的一支箭头 + 右下前景一个稍大的虚线立方体(复制出来的那个；虚线 = 新)；与 copy(两张纸 = 剪贴板)分工【CatsUp 自由建模左栏第一组「复制」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `edge-mark` 👁待过目 | 边标注(给边挂标签 · 涂上 / 再涂一遍去掉):下方一条加粗横线(两端实心点 = 一条边) + 一个吊牌斜着立在边上(尖头连圆孔钉在线上，牌身朝右上斜 45°；吊牌形参考 user 给的标签图标)；11-30 先后是网格加缝线、横线下吊着牌，user「边标注是一条线上面挂一个label」「label当然需要斜着画，放在边上面」改成这版；与 select-edge(盒上加粗一条棱 = 只选边)分工【CatsUp 自由建模左栏第二组「边标注」（工具还没做，先占格；命令 mesh.setEdgeMarks）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `eraser-soft` 👁待过目 | 软边橡皮:eraser 本体同 eraser-weld 缩放挪位 + 右下一道正弦小波(=两膜之间的边变软、连成曲面)【CatsUp 左柱橡皮格小三角里的「软边橡皮」（刮两膜之间的边 → 共面删边并面 / 护栏角内软化 + 平滑）；2026-10-24 Claude Fable 5.1 自画未过目】 |
-| `protractor` 👁待过目 | 量角器:半圆(外弧) + 底下一条直尺边(长方条) + 中间半圆镂空 + 外弧五道刻度 + 底边中点一道短刻 = 量角度；与 compass(圆规)/ rotate(圆箭头)分工；不画指针(画了像车速表)【CatsUp 左柱测量组展开条里的「量角器」工具（以前一直是缺图标虚线框）；2026-10-26 Claude Opus 5.5 重画（user「量角器顺便画一下？」「旧的是以前还不太会画画的你做的，你可以重做」——旧草稿在 WORKBENCH，已撤），未过目】 |
+| `eraser-weld` 👁待过目 | 焊边橡皮:eraser 本体缩 0.8 挪到左上(旋 -45 围绕 9.6,9.6) + 右下一条短横线中间一粒实心焊点(=两段边在接点处焊成一条)；与 eraser(擦)/ eraser-soft(软)同族靠右下徽记分辨【CatsUp 左柱橡皮格小三角里的「焊边橡皮」（刮两条相邻的边 → 接点共轴真合并 / 护栏角内焊成一条曲线）；2026-10-24 Claude Fable 5.1 自画未过目】 |
+| `extrude` 👁待过目 | 挤出(Extrude):一块厚板(顶面淡填、前面稍深，透视很小；user「挤出的cube高一点，不要那么扁」加厚过) + 板上立一支实心粗箭头 = 把面拉出体；push-pull 的新构图(参考 user 给的图，单色)【CatsUp 自由建模左栏第二组「挤出」（工具 pp）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `fill-hole` 👁待过目 | 补洞:等轴测线框方盒 + 顶面半透明填实 = 没封口的开口补上面；与 push-pull(推拉)/ rectangle(画面)分工【CatsUp 编辑条「补洞…（N 个）」修复入口；2026-10-26 Claude Opus 5.5 自画（渲过亮 / 暗底 24 / 60 px），未过目】 |
+| `inset` 👁待过目 | 插入(Blender Inset / SU Offset 构图):里面一道实线弧(原来的圈) + 外面一道虚线弧(新长出来的圈，虚线 = 新) + 一支实心粗箭头从里斜指向外；与 selection-expand(编辑选区)分工【CatsUp 自由建模左栏第二组「插入」（工具 offset）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `knife` 👁待过目 | 切割(雕刻用的美工刀):右上一根细长握柄(粗线圆头) + 一节夹头(更粗的平头短段) + 左下一片短三角刀片(淡填，刀尖朝左下) + 刀下一段短虚线(切出来的新边) = 在网格上切出新边；与 cut(剪切到剪贴板的剪刀)分工【CatsUp 自由建模工作台左柱「切割」(K；同一条边点两下 = 环切)；2026-10-27 Claude Opus 5.5 自画第二版（user「小刀能不能朝着左下，然后刀刃短一点，那种雕刻用的美工刀」；cairosvg 渲过 96 / 24 px），**未过目**】 |
-| `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
-| `select-vertex` 👁待过目 | 拾取点(Blender 点选模式):等轴测线框盒 + 正前上角一颗实心大圆点 = 点一下只选中顶点；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `loft` 👁待过目 | 放样(Loft):左中右三个大小不一的截面(实线椭圆，中间最大) + 上下两道弯的加粗虚线蒙皮从截面上穿过(虚线 = 新长出来的面)；与 bridge(两圈直连)分工【CatsUp 自由建模左栏第二组「放样」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `loop-cut` 👁待过目 | 环切(Blender Loop Cut, Ctrl+R):斜二测立方体(正面方框 + 顶面 + 右侧面，细线) + 一圈加粗虚线从正面竖着上去、翻过顶面到后棱 = 绕一圈切出新的一环边(参考 user 给的立方体加一圈亮线的图；11-30 第一版是圆柱，user「环切不要用圆柱」改掉)；虚线 = 新边同 knife；与 select-loop(圆柱上实线一圈 = 选已有的环)分工【CatsUp 自由建模左栏第二组「环切」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `pen-knife` 👁待过目 | 笔刀(X-Acto 那种，照 user 给的笔刀照片):斜放的长直笔杆(平头) + 前段一截实心握把(橡胶) + 一节收窄的夹头 + 细长刀片(刀尖朝左下，淡填) = 在网格上切出新边；knife(美工刀)的笔刀版，与 cut(剪刀 = 剪贴板)分工【CatsUp 自由建模左栏第二组「刀」（工具 knife；替掉 knife 图标）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `poly-build` 👁待过目 | 面(Blender Poly Build):四颗实心点围一块淡填的面,三条实线边 + 最后一段虚线(正在点的那一下把面合上)=一下一下点几个点连成面；与 select-vertex(盒上一颗点)分工【CatsUp 自由建模左栏第二组「面」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `protractor` 👁待过目 | 量角器:半圆(外弧) + 底下一条直尺边(长方条) + 中间半圆镂空 + 外弧五道刻度 + 底边中点一道短刻 = 量角度；与 compass(圆规)/ rotate(圆箭头)分工；不画指针(画了像车速表)【CatsUp 左柱测量组展开条里的「量角器」工具（以前一直是缺图标虚线框）；2026-10-26 Claude Opus 5.5 重画（user「量角器顺便画一下？」「旧的是以前还不太会画画的你做的，你可以重做」——旧草稿在 WORKBENCH，已撤），未过目】 |
+| `push-pull` 👁待过目 | 推拉(push/pull):等距薄板(顶面菱形+三条竖棱+底沿)+从顶面后角竖直向上的箭头=把面拉出体；与 move 十字箭头不撞【CatsUp 左侧工具条「推拉」钮（默认可见）；2026-09-06 fable 自画未过目】 |
 | `select-edge` 👁待过目 | 拾取边(Blender 边选模式):等轴测线框盒 + 正前那条竖棱加粗(粗 3.4) = 点一下只选中边；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `select-face` 👁待过目 | 拾取面(Blender 面选模式):等轴测线框盒 + 右前那张侧面实填(不透明 0.6) = 点一下只选中面；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
-| `brush-inflate` 👁待过目 | 鼓起(雕刻 Draw / Inflate):一条横着的表面线中间鼓起一个圆包 + 包顶上一支向上的短箭头 = 沿法线往外推；Ctrl = 反过来压进去；与 brush-flatten(压平)成对【CatsUp 自由建模左柱折叠组「笔刷 ▾」小三角里的一把（软编辑笔刷：按住在网格体上刮，半径 = 左栏 dial 那根滑条）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
-| `brush-flatten` 👁待过目 | 压平(雕刻 Flatten):一条两头还鼓着、中间被压成直线的表面 + 上方一块平板(粗横) + 平板下一支向下箭头 = 压到这一片的平均面上；与 brush-inflate(鼓起)成对【CatsUp 自由建模左柱折叠组「笔刷 ▾」小三角里的一把（软编辑笔刷：按住在网格体上刮，半径 = 左栏 dial 那根滑条）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
-| `poly-build` 👁待过目 | 面(Blender Poly Build):四颗实心点围一块淡填的面,三条实线边 + 最后一段虚线(正在点的那一下把面合上)=一下一下点几个点连成面；与 select-vertex(盒上一颗点)分工【CatsUp 自由建模左栏第二组「面」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `loop-cut` 👁待过目 | 环切(Blender Loop Cut, Ctrl+R):斜二测立方体(正面方框 + 顶面 + 右侧面，细线) + 一圈加粗虚线从正面竖着上去、翻过顶面到后棱 = 绕一圈切出新的一环边(参考 user 给的立方体加一圈亮线的图；11-30 第一版是圆柱，user「环切不要用圆柱」改掉)；虚线 = 新边同 knife；与 select-loop(圆柱上实线一圈 = 选已有的环)分工【CatsUp 自由建模左栏第二组「环切」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `bevel` 👁待过目 | 倒角(Blender Bevel):斜二测立方体(正面 + 顶面 + 右侧面) + 前上那条棱被倒成一条淡填的斜面带(两条长边加粗) = 把边倒成斜面；先画过削掉一个顶点的，user「倒角的对象是边而不是角，边的那个比较好认」改成倒边；11-30 第一版是平面上斜切一角，user「倒角也别偷懒，画一个三维的cube倒了一个角」改成这版；与 selection-expand / inset(插入)分工【CatsUp 自由建模左栏第二组「倒角」（工具还没做，先占格；以后和插入分家）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `edge-mark` 👁待过目 | 边标注(给边挂标签 · 涂上 / 再涂一遍去掉):下方一条加粗横线(两端实心点 = 一条边) + 一个吊牌斜着立在边上(尖头连圆孔钉在线上，牌身朝右上斜 45°；吊牌形参考 user 给的标签图标)；11-30 先后是网格加缝线、横线下吊着牌，user「边标注是一条线上面挂一个label」「label当然需要斜着画，放在边上面」改成这版；与 select-edge(盒上加粗一条棱 = 只选边)分工【CatsUp 自由建模左栏第二组「边标注」（工具还没做，先占格；命令 mesh.setEdgeMarks）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `inset` 👁待过目 | 插入(Blender Inset / SU Offset 构图):里面一道实线弧(原来的圈) + 外面一道虚线弧(新长出来的圈，虚线 = 新) + 一支实心粗箭头从里斜指向外；与 selection-expand(编辑选区)分工【CatsUp 自由建模左栏第二组「插入」（工具 offset）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `extrude` 👁待过目 | 挤出(Extrude):一块厚板(顶面淡填、前面稍深，透视很小；user「挤出的cube高一点，不要那么扁」加厚过) + 板上立一支实心粗箭头 = 把面拉出体；push-pull 的新构图(参考 user 给的图，单色)【CatsUp 自由建模左栏第二组「挤出」（工具 pp）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-vertex` 👁待过目 | 拾取点(Blender 点选模式):等轴测线框盒 + 正前上角一颗实心大圆点 = 点一下只选中顶点；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `pen-knife` 👁待过目 | 笔刀(X-Acto 那种，照 user 给的笔刀照片):斜放的长直笔杆(平头) + 前段一截实心握把(橡胶) + 一节收窄的夹头 + 细长刀片(刀尖朝左下，淡填) = 在网格上切出新边；knife(美工刀)的笔刀版，与 cut(剪刀 = 剪贴板)分工【CatsUp 自由建模左栏第二组「刀」（工具 knife；替掉 knife 图标）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `duplicate-3d` 👁待过目 | 三维复制(Ctrl+移动那种):左上一个实线等轴测小立方体(原件) + 从它右上方弯过去的一支箭头 + 右下前景一个稍大的虚线立方体(复制出来的那个；虚线 = 新)；与 copy(两张纸 = 剪贴板)分工【CatsUp 自由建模左栏第一组「复制」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `bridge` 👁待过目 | 桥接(Blender Bridge Edge Loops / 两块之间搭一段):左右两个斜二测小方块(正面 + 顶面 + 右侧面) + 中间三道加粗虚线把左块的右面和右块的左面连起来(顶上那段淡填；虚线 = 新长出来的面)；全是多边形，硬表面也能用；11-30 第一版是两圈椭圆连成管子，user「不要用圆柱」「bridge用cube可以画吗，这样sketchup也可以用」改成这版；与 loft(光滑截面 + 弯的蒙皮)分工【CatsUp 自由建模左栏第二组「桥接」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `loft` 👁待过目 | 放样(Loft):左中右三个大小不一的截面(实线椭圆，中间最大) + 上下两道弯的加粗虚线蒙皮从截面上穿过(虚线 = 新长出来的面)；与 bridge(两圈直连)分工【CatsUp 自由建模左栏第二组「放样」（工具还没做，灰色占位格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
 
 ## image-processing
 
 | name | 说明 |
 |------|------|
+| `checkerboard-background` | 透明背景(画框版):圆角框内棋盘 + evenodd 裁掉中心圆, 横向 6 格 (cell 3.0) —— 格子边长整除框宽 18, 边缘不切半格 |
 | `color` | 三色文氏图(弱半透明填充,重叠处自然叠深) |
 | `opacity` | 不透明度:圆内左半实心+右半棋盘(甲方 spec;优于库内 transparency) |
 | `sliders` | 不写类别 |
-| `checkerboard-background` | 透明背景(画框版):圆角框内棋盘 + evenodd 裁掉中心圆, 横向 6 格 (cell 3.0) —— 格子边长整除框宽 18, 边缘不切半格 |
 
 ## transform
 
@@ -106,11 +106,15 @@
 
 | name | 说明 |
 |------|------|
-| `selection-expand` | 编辑选区:虚线外框 + 内部实线小方框 |
-| `selection-invert` | 反选:圆角方框沿对角线切开, 一半填实一半留空 —— 选区与非选区对调 |
 | `select-linked` 👁待过目 | 选连着的一整块(Blender Select Linked, L):2×2 四格网格整块淡填 + 外圈实线 = 连在一起的那一块全选上；与 select-loop / select-ring 成一组【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `select-loop` 👁待过目 | 选一圈(Blender 边环 Loop Select, Alt 点):细线圆柱(上下椭圆 + 两侧竖线) + 中间一道加粗的横椭圆 = 绕一圈的那一环边；与 select-ring(横着的一圈竖短边)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):细线圆柱 + 中段一圈加粗的竖短边(横档) = 一圈并排的边；与 select-loop(一道横椭圆)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `selection-expand` | 编辑选区:虚线外框 + 内部实线小方框 |
+| `selection-invert` | 反选:圆角方框沿对角线切开, 一半填实一半留空 —— 选区与非选区对调 |
+| `select-rectangle` | 矩形选区:虚线矩形 |
+| `select-freehand` | 自由套索选区:虚线不规则闭合圈 |
+| `selection-new` | 虚线方框+加号 |
+| `selection-union` | 并集:后框被前框 mask 遮挡(留 gap)+加号 |
 
 ## edit
 
@@ -119,18 +123,18 @@
 | `arrow-redo` | 重做:arrow-undo 的水平镜像 |
 | `arrow-undo` | 撤销:向左的直角回勾箭头 |
 | `copy` | 两个文件叠放 |
-| `paste` | 粘贴:剪贴板不缩(库尺寸)+文档探出右下角, 按 copy 的前后件比例 |
 | `cut` | 剪切到剪贴板(WebPaint v0.9.22 Ctrl+X): 剪刀 CCW 转 145°(甲方 20260821 拍板取向, 刃朝左下/柄朝右上); 圆环柄 r2.3+描边把手+实心渐尖刃(枢轴半宽 0.85 收到尖), 刃比柄粗=纸剪不是医疗剪。⚠改动时注意: 几何先按 k=0.82 纵向压短再转 —— 原尺寸直接转墨迹会到 20.6x22.0(全家族最大), 而整体 scale 会连线宽一起缩(select-pen 缩放笔即因此落选), 故压几何保线宽恒 1.7; 转后 19.05x19.75 与 grid 同级。落选: 纯描边 X 型(偏医疗剪)、家用不对称柄版、宽刃版 |
 | `minus` 👁待过目 | 减号:纯一横(和 new 的十字等长、同线宽) = 减少一档；与 new(纯加号)成一对【CatsUp 选择胶囊最左「缩一圈」（user 11-30「扩一圈、缩一圈 就用+-」，扩一圈用 new）；Claude Opus 5.5 2026-11-30 画，未过目】 |
+| `paste` | 粘贴:剪贴板不缩(库尺寸)+文档探出右下角, 按 copy 的前后件比例 |
 
 ## media
 
 | name | 说明 |
 |------|------|
-| `play` | 播放:实心右向三角 ▶(IEC 60417 磁带机惯例统一实心, 描边同色叠加得圆角); 20260819 media 批入库 |
 | `pause` | 暂停:双竖杠 ⏸(粗 3.2 圆帽, brush-width 同款加粗手法); 20260819 media 批入库 |
-| `skip-prev` | 上一曲 ⏮: skip-next 的精确镜像(translate+scale(-1,1), 同 replay 画法)。20260821 入库 |
+| `play` | 播放:实心右向三角 ▶(IEC 60417 磁带机惯例统一实心, 描边同色叠加得圆角); 20260819 media 批入库 |
 | `skip-next` | 下一曲 ⏭(BR 播放器): 实心右三角+竖杠(stroke 2.8 圆帽), 体量对齐 fast-forward; 与 fast-forward(双三角=快进)分工。20260821 甲方拍板候选1号入库(实心 rect 杠版/轻量版落选) |
+| `skip-prev` | 上一曲 ⏮: skip-next 的精确镜像(translate+scale(-1,1), 同 replay 画法)。20260821 入库 |
 
 ## file
 
@@ -142,13 +146,13 @@
 | `folder` | 文件夹:左边 tab + 矩形主体 |
 | `folder-open` | 打开的文件夹:背板止于盖顶 T 接,不再互相压线 |
 | `gallery` | 图库入口:图片堆叠(沿用 image 的太阳+山母题) |
+| `image` | 从图片新建:相框+山+太阳 |
 | `import` | 导入:向下箭头落进托盘(托盘=开口朝上的 U) |
 | `new` | 新建:纯加号(等长十字线) |
 | `rename` | 重命名:文字光标+铅笔 |
 | `restore-trash` | 同上但盖只掀 -16° |
 | `save-as` | 另存为(floppy-disk=保存 的配对键):双软盘叠放(copy 的前后件语法), 后盘右上探出, 前盘遮罩留白; 20260724 候选 3 号入库 |
 | `trash-can` | 垃圾桶:桶身收口(feather 是直筒);与 fluent(圆提手/更低)、heroicons(弧形透视)亦不同 — own |
-| `image` | 从图片新建:相框+山+太阳 |
 
 ## hierarchy
 
@@ -156,15 +160,15 @@
 |------|------|
 | `collection` | 收纳箱 (Blender collection · copy of archive-box) |
 | `explode-folder` | 解散文件夹:虚线 folder 残影 + 内容三方块排成一行落在下方 |
+| `hierarchy-tree` 👁待过目 | 层级(场景树 / 大纲):顶行一个实心小块 + 横线，下面两行往右缩进、各一个实心小块 + 横线，一根竖线带两个拐弯把它们连起来 = 谁装着谁；与 layers-stack(图层 = 平铺叠放、没有父子)、folder(文件夹)分工【CatsUp 左上一排「层级」钮（开层级浮窗：组 / 物件的树、小三角、小眼睛）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `kind-brep` 👁待过目 | 种类·硬表面体(SketchUp 式「肥皂膜」：一张张平的面拼成):等距立方体轮廓、顶面涂实 = 「面是平的、一块一块」；和 object(只有轮廓的立方体 = 泛指物件)分工【CatsUp 层级窗每一行名字前的小图标（这个物件是硬表面体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `kind-mesh` 👁待过目 | 种类·网格体(点连成边、边围成面，能雕能拉):一个三角形轮廓、三个角各一个实心圆顶点 = Blender 的网格数据图标，用惯 Blender 的人一眼认得【CatsUp 层级窗每一行名字前的小图标（这个物件是网格体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `lock` | 锁:体 13x11+锁梁抬高(腿3.5),整体居中 |
 | `move-to-folder` | 移入文件夹(定 2 号):小 folder + 弧箭头, 箭头头部在 folder 内 · 尾巴在外 |
 | `object` | 对象:等距 cube(Unity GameObject 式) |
 | `unlock` | 开锁:同 lock 体型+锁梁弹开 |
 | `visibility-hide` | 隐藏:同 show 撑高版+斜杠(mask 留 gap) |
 | `visibility-show` | 可见:撑高眼裂+瞳孔 r4.3(甲方实测原版太小) |
-| `hierarchy-tree` 👁待过目 | 层级(场景树 / 大纲):顶行一个实心小块 + 横线，下面两行往右缩进、各一个实心小块 + 横线，一根竖线带两个拐弯把它们连起来 = 谁装着谁；与 layers-stack(图层 = 平铺叠放、没有父子)、folder(文件夹)分工【CatsUp 左上一排「层级」钮（开层级浮窗：组 / 物件的树、小三角、小眼睛）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
-| `kind-brep` 👁待过目 | 种类·硬表面体(SketchUp 式「肥皂膜」：一张张平的面拼成):等距立方体轮廓、顶面涂实 = 「面是平的、一块一块」；和 object(只有轮廓的立方体 = 泛指物件)分工【CatsUp 层级窗每一行名字前的小图标（这个物件是硬表面体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
-| `kind-mesh` 👁待过目 | 种类·网格体(点连成边、边围成面，能雕能拉):一个三角形轮廓、三个角各一个实心圆顶点 = Blender 的网格数据图标，用惯 Blender 的人一眼认得【CatsUp 层级窗每一行名字前的小图标（这个物件是网格体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 
 ## common
 
@@ -173,10 +177,10 @@
 | `back` | 返回:左向整箭头(带杆;裸 chevron-left 曾因小尺寸渲染差被 sunset) |
 | `check` | 勾 |
 | `chevron-down` | 下移:竖线 + 底端 ∨ 箭头 |
-| `x` | 叉 |
 | `chevron-left` 👁待过目 | ‹ 小尺寸优化裸 chevron:描边 2.4、臂短(14px chip 用)；库里带杆的 back 是另一语义【WeebPaint 参考窗多图时窗底翻页 chip；fable 自画未过目】 |
 | `chevron-right` 👁待过目 | › chevron-left 的精确镜像【WeebPaint 参考窗翻页 chip；fable 自画未过目】 |
 | `forward` 👁待过目 | 前进:back 的精确镜像(右向整箭头带杆;与 chevron-right 裸 chevron 分工)【WebXiaoHeiWu 侧栏页头「回退」右邻的「前进」钮（回退之后再回去）；2026-09-10 fable 自画未过目】 |
+| `x` | 叉 |
 
 ## cloud
 
@@ -201,12 +205,12 @@
 |------|------|
 | `grid` | 网格:直角外框 1.2 与内网格线同宽(20260725 甲方定稿; 原 rx1.6 圆角粗框版退役), 内部 4x4 细网格 |
 | `maximize-viewport` | 适配视口:四角向外的箭头(reset-transform=同形别名 id, 改动保持同几何) |
-| `zoom` 👁待过目 | 放大镜:左上圆镜片(r6) + 右下短柄(粗 2 圆帽)；与 maximize-viewport(四角取景框=缩放到全部)/ hand(平移)分工【CatsUp 右上角视图 gizmo 下的「缩放」拖柄（按住上下拖）；2026-10-21 fable 自画未过目】 |
-| `snap-grid` | 主栅格/对齐网格(WeebPaint ☰「主栅格(对齐网格)」): **实线**外框(1.7, 与 grid-border 同重)+**虚线**十字(1.2, dash 2.25/2.0)。三件并置可辨: grid=实线密 4x4 / grid-border=虚框+实十字 / snap-grid=实框+虚十字。20260821 甲方拍板候选1号入库(全虚线版、3x3 虚线版、细框 1.2 版落选); 原与像素栅格/主栅格尺寸三条菜单同挂 #grid, 本轮分家 |
-| `picture-in-picture` | 画中画:大框(主画布) + 右下角内嵌小窗(参考小窗自己) |
 | `one-to-one` 👁待过目 | 1:1 像素:四角括号 + 中心一颗实心像素=「一图像素对一屏像素」(不写 1:1 文字)【WeebPaint 参考窗 ＋ 菜单「1:1 像素」项；fable 自画未过目】 |
-| `xray` 👁待过目 | X 光(看得穿):等轴测线框方盒，看得见的边实线，被挡住的背面三条边虚线 = 透过面看见、点得到被挡住的点 / 边；与 visibility-show(眼睛 = 藏 / 显)分工【CatsUp 右上角视图挂件条、吸附锁钮旁边的「X 光」开关（Alt+Z）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `picture-in-picture` | 画中画:大框(主画布) + 右下角内嵌小窗(参考小窗自己) |
 | `snap-element` 👁待过目 | 吸附到点 / 边 / 面(自由建模的吸附开关):一块开口朝上的 U 形磁铁(身子粗线 3)，两头各一块实心方磁极、和身子之间留一道缝 = Blender 的吸附开关就是磁铁，用惯 Blender 的人一眼认得；光标靠近就吸到点 > 边 > 面上(第一稿两条边从圆心伸出像钟表指针、第二稿端点 + 虚线圈像放大镜，都弃)；与 snap-grid(实框 + 虚十字 = 格点 / 整格吸附，硬表面那颗)分工：硬表面的推断永远开着、钮只管格点，自由建模默认什么都不吸、钮管吸不吸【CatsUp 自由建模右上角吸附锁钮(锁徽标由宿主另叠)；Claude Opus 5.5 2026-10-30 自画，cairosvg 渲过 96 / 24 px，未过目】 |
+| `snap-grid` | 主栅格/对齐网格(WeebPaint ☰「主栅格(对齐网格)」): **实线**外框(1.7, 与 grid-border 同重)+**虚线**十字(1.2, dash 2.25/2.0)。三件并置可辨: grid=实线密 4x4 / grid-border=虚框+实十字 / snap-grid=实框+虚十字。20260821 甲方拍板候选1号入库(全虚线版、3x3 虚线版、细框 1.2 版落选); 原与像素栅格/主栅格尺寸三条菜单同挂 #grid, 本轮分家 |
+| `xray` 👁待过目 | X 光(看得穿):等轴测线框方盒，看得见的边实线，被挡住的背面三条边虚线 = 透过面看见、点得到被挡住的点 / 边；与 visibility-show(眼睛 = 藏 / 显)分工【CatsUp 右上角视图挂件条、吸附锁钮旁边的「X 光」开关（Alt+Z）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `zoom` 👁待过目 | 放大镜:左上圆镜片(r6) + 右下短柄(粗 2 圆帽)；与 maximize-viewport(四角取景框=缩放到全部)/ hand(平移)分工【CatsUp 右上角视图 gizmo 下的「缩放」拖柄（按住上下拖）；2026-10-21 fable 自画未过目】 |
 
 ## ui
 
@@ -218,3 +222,4 @@
 | `more` | 溢出菜单:横向三点(原 ⋯ 字符跨平台字形不一) |
 | `settings` 👁待过目 | 设置:齿轮=内圆+外圆+8 根短齿(圆帽)；家族里 sliders 是「调整」别撞【WebXiaoHeiWu 抽屉底栏「设置」入口；fable 自画未过目】 |
 | `wrench` | 扳手:斜置组合扳手轮廓(feather:wrench 衍生), 20260724 候选 1 号入库 |
+| `device` | 这台设备(WeebPaint P5 设置项 scope 微章, 答「这设置跟谁走」):横屏 18x12.4 rx1.6 **屏内留空** + 细颈 + 宽底脚连成一笔 T。与 image(这幅画)/gallery(这个图库) 组成 scope 三件套 —— 三者在 13px 下靠**轮廓**分辨, 故此件与 image 的区别全在屏下那个 T, **屏内不许再放东西**(image 已是「框里有画」, 再来一个「框里放东西」就分不出了)。⚠ 用量硬约束 = 13px + opacity .5 + --ink-soft(WeebPaint styles.css .menu-scope-badge), 实渲结论: 1x 非 retina 下**任何内部细节都会糊掉**, 能站住的只有轮廓 —— 改动时别往屏里加细节。20260827 甲方拍板候选 1 号入库; 落选: 2(梯形实脚)/3(平板竖+底部指示条)/4(平板竖纯轮廓)/5(平板竖+home 圆点)/6(笔记本), 考古回 git 2a9d559 |

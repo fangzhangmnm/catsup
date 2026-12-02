@@ -72,7 +72,14 @@ function sheet(fields: readonly StripField[], cb: FieldStripCallbacks): HTMLElem
     for (const row of rowsOf(s.fields)) {
       const r = document.createElement("div");
       if (row[0]!.def.kind === "bool") { r.className = "fstrip-toggles"; for (const f of row) r.appendChild((f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb)); }
-      else { r.className = "fstrip-row"; r.appendChild(cell(row[0]!, cb)); }
+      else {
+        r.className = "fstrip-row";
+        const f = row[0]!, c = cell(f, cb);
+        if (f.def.kind === "enum" && f.def.values.every((v) => v.icon)) {   // 只露图标的下拉：小窗里名字写在旁边（条上不写，省地方）
+          const w = document.createElement("span"), l = document.createElement("span");
+          w.className = "strip-field"; l.className = "strip-label"; l.textContent = f.def.label; w.append(l, c); r.appendChild(w);
+        } else r.appendChild(c);
+      }
       sec.appendChild(r);
     }
     box.appendChild(sec);

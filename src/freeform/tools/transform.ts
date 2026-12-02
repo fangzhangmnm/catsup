@@ -39,7 +39,8 @@ import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, centerLine, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
+import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
+import type { OptionDef } from "../../controller/tool-options.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
@@ -126,6 +127,8 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       /** 旋转累加的角（照 Blender InputAngle）：上一次光标绕中心的方位角、累加到现在的角。同一个光标位置再算一遍 = 加 0。 */
       const turn = { prev: null as number | null, acc: 0 };
       const verb = kind === "move" ? "移动" : kind === "rotate" ? "旋转" : "缩放";
+      /** 最后一帧量出来的那一下（马后炮从这里起头；UX 表第 43 件，user 12-02「S缩放为什么没有马后炮」）。 */
+      let done: null | { k: "move"; d: Pt3 } | { k: "rotate"; axis: Pt3; th: number } | { k: "scale"; ax: Pt3 | null; pn: Pt3 | null; f: number } | { k: "slide"; t: number } = null;
       // ---- 软选择（见文件头）：按下这一刻算一次距离，按距离排好 ----
       const opt0 = ctx.config.options, soft = opt0.proportional === true ? prepareSoft() : null;
       function prepareSoft() {
@@ -193,6 +196,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
           guideFor(c, raw, kk.axis, grab);
           c.hint(`${verb} ${len3(d).toFixed(4)} m${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+          done = { k: "move", d };
           return (w) => translate(scale3(d, w));   // 软选择：位移乘系数（Blender transform_mode_translate.cc）
         }
         const ps = s.pf.project?.(pivot, s.vp);
@@ -210,6 +214,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
           if (typed !== null) th = typed;
           guideFor(c, raw, k.axis, pivot, true);
           c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+          done = { k: "rotate", axis, th };
           return (w) => around(pivot, rot(axis, th * w));   // 软选择：角度乘系数（Blender transform_mode_rotate.cc）
         }
         const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null;
@@ -220,6 +225,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         if (typed !== null) f = typed;
         guideFor(c, raw, k.axis, pivot, true);
         c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
+        done = { k: "scale", ax, pn, f };
         const A = around(pivot, scl(f, ax, pn));
         return (w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x);   // 软选择：位移乘系数 = 和单位阵按系数插（Blender transform_mode.cc vec * factor）
       };
@@ -251,15 +257,38 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         if (!qt) return null;
         const u = { x: qt.x - q0.x, y: qt.y - q0.y }, uu = u.x * u.x + u.y * u.y;
         const t = typed !== null ? Math.max(0, Math.min(1, typed)) : uu > 1e-9 ? Math.max(0, Math.min(1, (ds.x * u.x + ds.y * u.y) / uu)) : 0;
-        const xyz: number[] = [];
-        baseW.forEach((p, i) => { const o = S.pick![i], w = o ? add3(p, scale3(sub3(o, p), t)) : p, q = local(w); xyz.push(q.x, q.y, q.z); });
         c.hint(`沿边滑 ${(t * 100).toFixed(0)}%`);
+        done = { k: "slide", t };
+        return slideAt(t);
+      };
+      /** 轨道挑好之后，每个点沿自己那条轨走 t。 */
+      const slideAt = (t: number): readonly Call[] => {
+        const xyz: number[] = [];
+        baseW.forEach((p, i) => { const o = rails!.pick![i], w = o ? add3(p, scale3(sub3(o, p), t)) : p, q = local(w); xyz.push(q.x, q.y, q.z); });
         return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: xyz } }];
+      };
+      /** 马后炮（UX 表第 43 件）：落定之后改这一下的量。移动 = X Y Z（世界，米）；旋转 = 角度（轴和中心不变）；缩放 = 倍数（轴 / 面不变）；沿边滑 = 比例。
+       *  软选择照落定那一帧带动的点、现在的半径和衰减重算。 */
+      const lastStepEdit = (c: ToolCtx): LastStepEdit | null => {
+        if (!done) return null;
+        const S = "session" as const, d0 = done;
+        const num = (label: string, def: number, min: number, max: number, step: number, q?: "length" | "angle" | "factor"): OptionDef => ({ kind: "number", label, def, min, max, step, ...(q ? { quantity: { q } } : {}), scope: S, onBar: true });
+        const fin = (...xs: number[]): boolean => xs.every(Number.isFinite);
+        if (d0.k === "move") return { title: verb, fields: [{ key: "x", def: num("X", d0.d.x, -10000, 10000, 0.001, "length") }, { key: "y", def: num("Y", d0.d.y, -10000, 10000, 0.001, "length") }, { key: "z", def: num("Z", d0.d.z, -10000, 10000, 0.001, "length") }],
+          values: { x: d0.d.x, y: d0.d.y, z: d0.d.z },
+          changed: (v) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? callsFor((w) => translate(scale3(d, w)), c) : null; } };
+        if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }], values: { angle: d0.th },
+          changed: (v) => { const th = Number(v.angle); return fin(th) ? callsFor((w) => around(pivot, rot(d0.axis, th * w)), c) : null; } };
+        if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }], values: { factor: d0.f },
+          changed: (v) => { const f = Number(v.factor); if (!(f > 0)) return null; const A = around(pivot, scl(f, d0.ax, d0.pn)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); } };
+        return { title: "沿边滑", fields: [{ key: "t", def: num("比例", d0.t, 0, 1, 0.01) }], values: { t: d0.t },
+          changed: (v) => { const t = Number(v.t); return fin(t) && rails?.pick ? slideAt(Math.max(0, Math.min(1, t))) : null; } };
       };
       const g: ToolGesture = {
         label: rails && ctx.config.options.slide === true ? "沿边滑" : verb,
         ...(kind === "rotate" ? { keys: [{ keys: "按住 Shift", does: "微调" }] } : kind === "move" ? { keys: [{ keys: "G", does: "这一下沿边滑" }] } : {}),
         frame(c, s) { last = s; if (slideOn(c)) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
+        lastStepEdit,
         typed(c, text) {
           const slide = slideOn(c), v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
           if (slide) { if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return slideCalls(c, last, null); } return slideCalls(c, last, v); }

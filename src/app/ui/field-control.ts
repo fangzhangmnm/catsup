@@ -2,7 +2,7 @@
 // 两处画法一致、不各抄一份。触屏友好：数值用 − / + 不弹软键盘；要精确就点数值就地打字（2026-10-28 起，带单位也行）。created 2026-10-25 by Claude Opus 5.5（从 context-bar.ts 抽出）
 import { createSelectField } from "./select-field.ts";
 import type { OptionDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
-import { formatQuantity, nudgeQuantity, parseQuantity } from "../../controller/units.ts";
+import { formatQuantity, nudgeQuantity, parseQuantity, readoutQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";
 
 /** 这一片里有字段正在打字（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
@@ -15,6 +15,11 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
     b.type = "button"; b.className = "strip-toggle" + (on ? " on" : ""); b.textContent = def.label; b.setAttribute("aria-pressed", on ? "true" : "false"); b.title = `${def.label}：${on ? "开着（点一下关）" : "关着（点一下开）"}`;
     b.addEventListener("click", () => onChange(!on));
     return b;
+  }
+  // 每一档都有图标的几选一（2026-12-02 UX 表第 43 件，user「框和自动换成下拉的icons」）：只露图标的下拉，名字进提示、不写在旁边
+  if (def.kind === "enum" && def.values.every((v) => v.icon)) {
+    const cur = String(value), sel = createSelectField({ className: "strip-select icons-only", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, icon: v.icon!, hint: `${def.label}：${v.label}${v.hint ? `——${v.hint}` : ""}` })), value: () => cur, onChange: (v) => onChange(v) });
+    return sel.el;
   }
   const wrap = document.createElement(def.kind === "number" ? "span" : "label");   // 数值那格里有三颗钮 + 就地输入框：不用 <label>（点标签会去按第一颗钮）
   wrap.className = "strip-field";
@@ -35,9 +40,10 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
       const clamp = (x: number): number => clampSI(+x.toFixed(decimals));
       const next = (d: 1 | -1): number => (q ? clampSI(nudgeQuantity(num, d, q, def.step)) : clamp(num + d * def.step));
       const mk = (t: string, d: 1 | -1): HTMLButtonElement => { const b = document.createElement("button"); b.type = "button"; b.className = "strip-step"; b.textContent = t; b.addEventListener("click", () => onChange(next(d))); return b; };
-      const shown = q ? formatQuantity(num, q) : `${num}${def.unit ?? ""}`;
+      // 钮面 = 读数（取整过的前面带「~」，照 SketchUp；units.ts readoutQuantity，2026-12-02 user「无理数就用~，不要一堆小数点」）；点开打字的框里 = 精确值
+      const shown = q ? formatQuantity(num, q) : `${num}${def.unit ?? ""}`, face = q ? readoutQuantity(num, q) : shown;
       // 点数值 = 就地打字（回车 / 点别处 = 定；Esc = 不改）：什么单位都接，看不懂 = 提示一句、留着让人改
-      const val = document.createElement("button"); val.type = "button"; val.className = "strip-value"; val.textContent = shown; val.title = "点一下输入（可以带单位）";
+      const val = document.createElement("button"); val.type = "button"; val.className = "strip-value"; val.textContent = face; val.title = `${shown}（点一下输入，可以带单位）`;
       val.addEventListener("click", (ev) => {
         ev.preventDefault();
         const inp = document.createElement("input");

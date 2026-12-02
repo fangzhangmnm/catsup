@@ -54,7 +54,8 @@ export const selectionShape = (sel: { readonly face: readonly number[]; readonly
 export interface EnumOption extends OptionShown {
   readonly kind: "enum";
   readonly label: string;
-  readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string }[];
+  /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
+  readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string }[];
   readonly def: string;
   readonly scope: OptionScope;
   /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
@@ -188,9 +189,9 @@ const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
  *  点 / 边 / 面各一个开关，关掉的那一级点不中、框不到，下一级顶上（Blender 的 1 / 2 / 3 选择模式，这里是三个独立开关）。全关 = 当全开。
  *  按「点 > 边 > 面」抓东西的工具共用这一组（share）：选择 / 移动 / 旋转 / 缩放 / 挤出。 */
 const PICK = {
-  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"], section: "拾取范围" },
-  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围" },
-  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围" },
+  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
+  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
+  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
@@ -199,7 +200,7 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
   return k.points || k.edges || k.faces ? k : null;
 }
 /** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
-const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算" }], def: "box", scope: "session", share: "selectDrag" } as const satisfies OptionDef;
+const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }], def: "box", scope: "session", share: "selectDrag" } as const satisfies OptionDef;   // 框 / 套索收进「…」（user 12-02「框 vs 套索这个我觉得可以折叠」）
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
 const PROPORTIONAL = {
@@ -264,7 +265,7 @@ export const TOOL_OPTIONS = {
    *  「12同意」）：替换 / 多选（= 按住 Shift：拖 = 加选、点 = 切换）；Ctrl 照旧减选；多选里点空处 = 清空；有笔 / 触屏的设备默认多选（平板多选高频、没有 Shift）。
    *  2026-11-28：「自动」= 照这一下的设备查立场表（鼠标替换、笔 / 手指多选），规矩在 controller/stance.ts，不在这里猜设备。 */
   select: {
-    mode: { kind: "enum", label: "选区", values: [{ id: "auto", label: "自动", hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）" }, { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）" }, { id: "multi", label: "多选", hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）" }], def: "auto", scope: "session" },
+    mode: { kind: "enum", label: "选区", values: [{ id: "auto", label: "自动", hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）", icon: "device" }, { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）", icon: "selection-new" }, { id: "multi", label: "多选", hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）", icon: "selection-union" }], def: "auto", scope: "session", onBar: true },   // 工具仪表盘条上常驻（只露图标的下拉）；点 / 线 / 面三个也常驻（user 12-02「点线面必须常驻」）
     /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
     drag: SELECT_DRAG,
     ...PICK,

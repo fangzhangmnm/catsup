@@ -681,7 +681,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .capsule-sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
 /* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。
    条上一排；「…」展开的小窗在条的上方、能滚动；小窗里分节、连着的开关并一排、别的一格一行。马后炮整格画空心框（transient）。 */
-.hud-dash { position: absolute; z-index: 6; right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(440px, calc(100vw - 96px)); pointer-events: none; }
+.hud-dash { position: absolute; z-index: 6; right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(520px, calc(100vw - 96px)); pointer-events: none; }
 .hud-dash > .fstrip { position: static; pointer-events: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 8px; font-size: 13px; max-width: 100%; }
 .hud-dash > .fstrip[hidden] { display: none; }
 .fstrip-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-height: 32px; }
@@ -698,3 +698,20 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-toggles { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .fstrip-row { display: flex; justify-content: flex-end; }
 .strip-icon-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+/* 2026-12-02 第二版（user「马后炮可以字号小排版紧，避免无所谓的断行」）：条上每一格不在格里折行；马后炮整格小一号、钮小一号 */
+.fstrip-bar > * { flex: none; }
+.fstrip .strip-field { white-space: nowrap; }
+.fstrip-last-step { font-size: 12px; gap: 4px !important; padding: 2px 6px !important; }
+.fstrip-last-step .fstrip-bar { gap: 6px; min-height: 26px; }
+.fstrip-last-step .strip-label { font-size: 11px; }
+.fstrip-last-step .strip-step { width: 22px; height: 24px; font-size: 13px; border-radius: 6px; }
+.fstrip-last-step .strip-value { min-width: 0; padding: 2px 2px; }
+.fstrip-last-step .strip-toggle { min-height: 24px; padding: 0 8px; border-radius: 6px; }
+.fstrip-last-step .strip-select { min-height: 24px; padding: 2px 18px 2px 6px; }
+.fstrip-last-step .fstrip-more, .fstrip-last-step .fstrip-dismiss { width: 26px; height: 26px; }
+.fstrip-last-step .fstrip-sheet { gap: 4px; }
+/* 每一档都有图标的几选一：只露图标（名字在提示里；field-control.ts） */
+.strip-select.icons-only { min-height: 32px; padding: 4px 16px 4px 6px; }
+.strip-select.icons-only .select-field-label { display: none; }
+/* 窄屏（iPad 竖屏）：提示行收窄一点，给右下角让位（提示行往上多折一行，不压在工具仪表盘和马后炮下面） */
+@media (max-width: 900px) { .hud-bl { max-width: 46vw; } }

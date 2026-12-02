@@ -14,6 +14,7 @@
 //   「以后速度单位的显示用户也能调，现在先把数据契约做好，以后理一下。可能不同的载具速度单位不一样」）：
 //   QuantityTag = 这个数是什么量（长度 / 速度）+ 速度用在谁身上（走路 / 车 / 船 / 飞机）。存的永远是 SI；显示单位由标签定：
 //   长度 = 当前显示单位；速度 = 覆盖（setSpeedUnit，以后的设置页写它；现在没存）?? 按谁在动 + 公制英制的默认（走路 = 配速，车 = km/h / mph，船 / 飞机 = 节）。
+//   readoutQuantity —— 读数（取整过的带「~」，字段的钮面用；2026-12-02）。
 //   formatQuantity / parseQuantity / nudgeQuantity —— 显示 / 读输入（任何单位都接：3'6"、1.2m、5:30/km、12 km/h、6 mph、10 kn）/ − + 按显示单位的整格走。
 //   parseLength —— 一段长度文字 → 米（数值小窗也用它；原来住 vcb.ts）。
 // 内部单位永远是 SI（米）；只有显示层换单位（user 10-22「引擎统一吃 SI，显示层换」）。B43「≈ 人高 / 一个车位」的参考短语以后也从这里出。
@@ -178,6 +179,14 @@ export function formatQuantity(si: number, tag: QuantityTag): string {
   return `${Number(S.fromSI(si).toFixed(u === "m/s" ? 2 : 1))} ${u}`;
 }
 
+/** 读数（看的字，不是打字框）：取整过的前面带「~」，照 SketchUp 的数值框（2026-12-02 UX 表第 43 件，user「用sketchup的那种无理数就用~，不要一堆小数点」）。
+ *  长度 = fmtLen（按当前单位制，一位小数）；角度到 0.1°；倍数到 0.001；速度照 formatQuantity。要精确值（打字框、提示里的原值）用 formatQuantity。 */
+export function readoutQuantity(si: number, tag: QuantityTag): string {
+  if (tag.q === "length") return fmtLen(si);
+  if (tag.q === "angle") { const d = si * 180 / Math.PI, shown = Number(d.toFixed(1)); return `${Math.abs(d - shown) > 1e-9 ? "~" : ""}${shown}°`; }
+  if (tag.q === "factor") { const shown = Number(si.toFixed(3)); return `${Math.abs(si - shown) > 1e-12 ? "~" : ""}×${shown}`; }
+  return formatQuantity(si, tag);
+}
 /** 速度文字 → m/s：配速 `5:30` `5'30"` `5:30/km` `9:00/mi` `5.5 min/km`；`12 km/h` `kph` `6 mph` `10 kn` `kt` `节` `3 m/s`；裸数 = 当前显示单位。 */
 function parseSpeed(text: string, mover: Mover | undefined): number | { error: string } {
   const t = text.trim().toLowerCase().replace(/：/g, ":").replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/\s+/g, " ");
