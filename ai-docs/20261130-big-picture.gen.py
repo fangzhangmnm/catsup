@@ -340,7 +340,7 @@ FREEFORM = [
     G("green", "底座：「编辑网格」接口", "src/freeform/kernel", "十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接表的、纯内存的。自由建模私有。"),
 ]
 PICKBASE = [
-    G("green", "拾取", "src/systems/pick", "光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的点，不认识网格。"),
+    G("green", "拾取", "src/systems/pick", "光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象，不认识网格。"),
     G("green", "光标", "src/systems/pointer-frame", "接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/camera.ts、VR 的指针。"),
     G("green", "选", "src/systems/select", "选区怎么改。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 132 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。"),
     G("green", "吸附里两家共用的口", "src/systems/snap 的 cache.ts · increments.ts · intent.ts", "问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向判意图。后两样归谁说不清（没整理好，上岸表第 132 件）。"),

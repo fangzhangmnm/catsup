@@ -6,7 +6,7 @@
 //     Blender 是在屏幕上找这条直线碰到的所有看得见的边（可以跨过不相连的几块）；我们只沿相连的面走。
 //   · 收刀：回车 / 再点一下最后那个刀点 / 笔抬起来 = 落刀；Esc / 右键 = 全部不要（Blender 同）。前三样是底座的全局规则（UX 表第 3 件），这里不写。
 //   · 预演：已经下的刀点切好的样子；光标那一处标一个点、从上一个刀点画一条线。
-//   · 这一刀已经有的刀点（点下的和穿过边时落下的）吸得到：拾取时把它们交给底座（ctx.pick 带的那批点），点中了 = 用原来那个刀点，所以刀线能回到自己的刀点、能在面里围一圈。
+//   · 这一刀已经有的刀点（点下的和穿过边时落下的）吸得到：拾取时把它们交给底座（ctx.pick 带的 extraSnapTargets，只交点），点中了 = 用原来那个刀点，所以刀线能回到自己的刀点、能在面里围一圈。
 //     「够不够近、挡没挡」归拾取，这里不量（2026-12-02，Claude Fable 5.2；讨论 ai-docs/talks/20261202-knife-cannot-pick-its-own-points.md）。吸到已经画出的刀线没做。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
 // 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
@@ -161,8 +161,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   /** 光标下的刀点：这一刀已经有的、还没落进网格的刀点和网格一起参加拾取（已经是网格的点的那些不用交）。ph = 拾取到的网格上的点 / 边 / 面（点中自己的刀点 = null）。 */
   const stopAt = (c: ToolCtx, V: MeshView, s: PointerSample): { stop: Stop | null; ph: PickHit | null } => {
     const own = (netOf(V, M, Minv, placed)?.stops ?? placed.map((p) => p.stop)).filter((st) => !("point" in st.kv));
-    const r = c.pick(s, own.map((st) => applyM(M, toPt(st.local))));
-    if (r && r.domain === "extra-point") return { stop: own[r.index], ph: null };
+    const r = c.pick(s, { points: own.map((st) => applyM(M, toPt(st.local))) });
+    if (r && r.domain === "extra") return { stop: r.kind === "point" ? own[r.index] : null, ph: null };
     return { stop: stopOfHit(c, V, Minv, r), ph: r };
   };
   return {

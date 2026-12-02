@@ -48,7 +48,7 @@ import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/edi
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import { pickAt, pickArea, type PickHit } from "../../systems/pick/index.ts";
+import { pickAt, pickArea, type ExtraSnapTargets, type PickHit } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
@@ -218,11 +218,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(ap); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
       world, index,
-      pick: ((at: PointerSample, extraPoints?: readonly Pt3[]) => {
-        if (!extraPoints && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
+      pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
+        if (!extraSnapTargets && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
         const opts = { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
-        if (extraPoints) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraPoints });   // 工具带来的点原样递给拾取，不记那一份（2026-12-02）
+        if (extraSnapTargets) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraSnapTargets });   // 工具带来的吸附对象原样递给拾取，不记那一份（2026-12-02）
         const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, opts); pickMemo = { at, tool, hit }; return hit;
       }) as ToolCtx["pick"],   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
       snapFreeform: (at, moving) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp)); },

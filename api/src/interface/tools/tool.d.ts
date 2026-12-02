@@ -3,7 +3,7 @@ import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import type { ExtraPointHit, PickHit, ScreenArea } from "../../systems/pick/index.ts";
+import type { ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
@@ -95,8 +95,9 @@ export interface ToolCtx {
     index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;
     /** 拾取（src/systems/pick）：容差按手感表。 */
     pick(at: PointerSample): PickHit | null;
-    /** 带上工具自己的一批点（世界坐标）：这一下手势里还没落进网格的点（刀的刀点）。它们和网格的点同一级参赛，规矩全在拾取里；点中了交第几个。 */
-    pick(at: PointerSample, extraPoints: readonly Pt3[]): PickHit | ExtraPointHit | null;
+    /** 带上工具自己的吸附对象（extraSnapTargets；user 2026-12-02 定的名字）：这一下手势里还没落进网格的点、线段、三角形（现在只有刀的刀点）。
+     *  它们和世界里的一起参赛，规矩全在拾取里（src/systems/pick 的 ExtraSnapTargets）；点中了交哪一种、第几个。 */
+    pick(at: PointerSample, extraSnapTargets: ExtraSnapTargets): PickHit | ExtraSnapTargetHit | null;
     /** 自由建模的吸附（src/systems/snap/freeform）：moving 里的点不算。 */
     snapFreeform(at: PointerSample, moving: {
         has(p: ElementRef): boolean;

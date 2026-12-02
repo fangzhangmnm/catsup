@@ -150,8 +150,8 @@
 <text x="944.6" y="894.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="927.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
 <text x="944.6" y="945.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
-<text x="944.6" y="972.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的点，不认</text>
-<text x="944.6" y="991.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">识网格。</text>
+<text x="944.6" y="972.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象</text>
+<text x="944.6" y="991.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不认识网格。</text>
 <rect x="930.6" y="1033.0" width="462.8" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="944.6" y="1053.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="1086.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">光标</text>

@@ -23,21 +23,35 @@ export interface PickOptions {
     /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
     readonly kindsOnly?: (path: readonly string[]) => boolean;
     readonly xray?: boolean;
-    /** 调的人带来的一批点（世界坐标，米；2026-12-02，user 批的口）：和网格的点同一级参赛——同一个点的半径、同一种度量、同一条遮挡规矩（贴在面上不算挡），
-     *  不看 kinds 的开关；和网格的点一样近 = 网格的点。拾取不知道它们是什么（现在只有刀：这一刀还没落进网格的刀点）。点中了交 ExtraPointHit。
-     *  「调的人带来的点」是描述，不是术语；extraPoints 这个名字 user 没定。 */
-    readonly extraPoints?: readonly Vec3[];
+    /** 调的人带来的吸附对象（2026-12-02；口和名字 user 定的）：和世界里的一起参赛，规矩见 ExtraSnapTargets。 */
+    readonly extraSnapTargets?: ExtraSnapTargets;
 }
-/** 点中了调的人带来的点：index = extraPoints 里第几个；at = 它的位置。 */
-export interface ExtraPointHit {
-    readonly domain: "extra-point";
+/**
+ * 调的人带来的吸附对象（extraSnapTargets；user 2026-12-02 定的名字，「任何snap target都可以」）：这一下拾取之外不存在的点、线段、三角形，世界坐标，米。
+ * 拾取不知道它们是什么（现在只有刀：这一刀还没落进网格的刀点）。它们没有「哪份几何、第几行」，点中了交 ExtraSnapTargetHit（哪一种、第几个）。
+ * 参赛的规矩和世界里的一样，只有下面写明的几处不同：
+ *   · 点和世界里的点同一级：同一个点的半径、同一种度量；一样近 = 世界里的点。线段和世界里的边同一级（同一个容差），一样近 = 世界里的边。三角形和世界里的面同一级（沿射线最近的），一样近 = 世界里的面。
+ *   · 不看 kinds 的三个开关（那是「这把工具拾不拾网格的点 / 边 / 面」）；X 光时三角形照旧不拾。
+ *   · 挡没挡：被世界里的三角形挡住的点、线段上的那一处不算（贴在面上不算挡）；带来的没有「自己挨着的面」可以免检，带来的三角形也不挡别人。
+ */
+export interface ExtraSnapTargets {
+    readonly points?: readonly Vec3[];
+    /** 线段：两头的位置（不是 points 里的下标；两头要不要也当点参赛，由调的人自己放进 points）。 */
+    readonly segments?: readonly (readonly [Vec3, Vec3])[];
+    readonly tris?: readonly (readonly [Vec3, Vec3, Vec3])[];
+}
+/** 点中了调的人带来的吸附对象：kind = 哪一种；index = 那一种里第几个；at = 点中的地方（世界坐标，米）；线段另交 t（从第一头量，0 到 1）。 */
+export interface ExtraSnapTargetHit {
+    readonly domain: "extra";
+    readonly kind: "point" | "segment" | "tri";
     readonly index: number;
     readonly at: Vec3;
+    readonly t?: number;
 }
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export declare function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & {
-    readonly extraPoints: readonly Vec3[];
-}): PickHit | ExtraPointHit | null;
+    readonly extraSnapTargets: ExtraSnapTargets;
+}): PickHit | ExtraSnapTargetHit | null;
 export declare function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
 /** 屏幕上的一块区域（画布本地 CSS 像素）：框 = 矩形；套索 = 一圈折线（自动闭合）。 */
 export type ScreenArea = {

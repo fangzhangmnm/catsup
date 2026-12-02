@@ -47,21 +47,34 @@ export interface PickOptions {
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
-  /** 调的人带来的一批点（世界坐标，米；2026-12-02，user 批的口）：和网格的点同一级参赛——同一个点的半径、同一种度量、同一条遮挡规矩（贴在面上不算挡），
-   *  不看 kinds 的开关；和网格的点一样近 = 网格的点。拾取不知道它们是什么（现在只有刀：这一刀还没落进网格的刀点）。点中了交 ExtraPointHit。
-   *  「调的人带来的点」是描述，不是术语；extraPoints 这个名字 user 没定。 */
-  readonly extraPoints?: readonly Vec3[];
+  /** 调的人带来的吸附对象（2026-12-02；口和名字 user 定的）：和世界里的一起参赛，规矩见 ExtraSnapTargets。 */
+  readonly extraSnapTargets?: ExtraSnapTargets;
 }
-/** 点中了调的人带来的点：index = extraPoints 里第几个；at = 它的位置。 */
-export interface ExtraPointHit { readonly domain: "extra-point"; readonly index: number; readonly at: Vec3 }
+/**
+ * 调的人带来的吸附对象（extraSnapTargets；user 2026-12-02 定的名字，「任何snap target都可以」）：这一下拾取之外不存在的点、线段、三角形，世界坐标，米。
+ * 拾取不知道它们是什么（现在只有刀：这一刀还没落进网格的刀点）。它们没有「哪份几何、第几行」，点中了交 ExtraSnapTargetHit（哪一种、第几个）。
+ * 参赛的规矩和世界里的一样，只有下面写明的几处不同：
+ *   · 点和世界里的点同一级：同一个点的半径、同一种度量；一样近 = 世界里的点。线段和世界里的边同一级（同一个容差），一样近 = 世界里的边。三角形和世界里的面同一级（沿射线最近的），一样近 = 世界里的面。
+ *   · 不看 kinds 的三个开关（那是「这把工具拾不拾网格的点 / 边 / 面」）；X 光时三角形照旧不拾。
+ *   · 挡没挡：被世界里的三角形挡住的点、线段上的那一处不算（贴在面上不算挡）；带来的没有「自己挨着的面」可以免检，带来的三角形也不挡别人。
+ */
+export interface ExtraSnapTargets {
+  readonly points?: readonly Vec3[];
+  /** 线段：两头的位置（不是 points 里的下标；两头要不要也当点参赛，由调的人自己放进 points）。 */
+  readonly segments?: readonly (readonly [Vec3, Vec3])[];
+  readonly tris?: readonly (readonly [Vec3, Vec3, Vec3])[];
+}
+/** 点中了调的人带来的吸附对象：kind = 哪一种；index = 那一种里第几个；at = 点中的地方（世界坐标，米）；线段另交 t（从第一头量，0 到 1）。 */
+export interface ExtraSnapTargetHit { readonly domain: "extra"; readonly kind: "point" | "segment" | "tri"; readonly index: number; readonly at: Vec3; readonly t?: number }
 
 /** 贴在面上：沿视线这么近（米）之内碰到的面不算挡（意思同老的 occludedBy 用的共面容差 10 微米）。 */
 const SURFACE = 1e-5;
 
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
-export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraPoints: readonly Vec3[] }): PickHit | ExtraPointHit | null;
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraSnapTargets: ExtraSnapTargets }): PickHit | ExtraSnapTargetHit | null;
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
-export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | ExtraPointHit | null {
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | ExtraSnapTargetHit | null {
+  const X = opts.extraSnapTargets;
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   // ⑥ 的范围：kindsOnly 认的那几份照三个开关；别的（比如这一层下面的部件）点、边、面都参赛（user 11-30「选取孩子的时候点边面都能拾取，不看拾取对象的规则」）
   const limited = opts.kindsOnly ? new Map<number, boolean>() : null;
@@ -81,9 +94,9 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
 
   const occluded = occlusionOf(P, index, pf, vp, xray);
 
-  // 点（网格的点，再加调的人带来的点）
+  // 点（世界里的点，再加调的人带来的点）
   {
-    let best: PickHit | ExtraPointHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
+    let best: PickHit | ExtraSnapTargetHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
     if (kinds.points !== false || limited) for (const lp of P) {
       if (!on(lp, "points")) continue;
       const sh = lp.shape;
@@ -96,20 +109,20 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
-    const X = opts.extraPoints;
-    if (X) for (let i = 0; i < X.length; i++) {
-      const p = X[i], dd = pf.distTo(x, y, p, vp);
+    const XP = X?.points;
+    if (XP) for (let i = 0; i < XP.length; i++) {
+      const p = XP[i], dd = pf.distTo(x, y, p, vp);
       if (!(dd <= bd) || (best && dd === bd)) continue;
       if (occluded(p, null, () => false)) continue;
-      bd = dd; best = { domain: "extra-point", index: i, at: p };
+      bd = dd; best = { domain: "extra", kind: "point", index: i, at: p };
     }
     if (best) return best;
   }
 
-  // 边：样子里的线段（补出来的、没有行号的本来就不在）
-  if (kinds.edges !== false || limited) {
-    let best: PickHit | null = null, bd = opts.tolerance;
-    for (const lp of P) {
+  // 边：样子里的线段（补出来的、没有行号的本来就不在），再加调的人带来的线段
+  {
+    let best: PickHit | ExtraSnapTargetHit | null = null, bd = opts.tolerance;
+    if (kinds.edges !== false || limited) for (const lp of P) {
       if (!on(lp, "edges")) continue;
       const sh = lp.shape, E = sh.segments.ends;
       for (let n = 0, m = count(lp, 1); n < m; n++) {
@@ -123,15 +136,23 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
     }
+    const XS = X?.segments;
+    if (XS) for (let i = 0; i < XS.length; i++) {
+      const [a, b] = XS[i], { d, t } = pf.distToSeg(x, y, a, b, vp);
+      if (!(d <= bd) || (best && d === bd)) continue;
+      const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
+      if (occluded(q, null, () => false)) continue;
+      bd = d; best = { domain: "extra", kind: "segment", index: i, at: q, t };
+    }
     if (best) return best;
   }
 
   // ⑤ X 光只拾点和边
-  if (xray || (kinds.faces === false && !limited)) return null;
-  // 面：沿射线最近的三角形，交它的面
-  let best: PickHit | null = null, bt = Infinity;
+  if (xray) return null;
+  // 面：沿射线最近的三角形，交它的面；再加调的人带来的三角形
+  let best: PickHit | ExtraSnapTargetHit | null = null, bt = Infinity;
   const o = r.origin, dv = r.dir;
-  for (const lp of P) {
+  if (kinds.faces !== false || limited) for (const lp of P) {
     if (!on(lp, "faces")) continue;
     const sh = lp.shape, C = sh.tris.corners;
     for (let n = 0, m = count(lp, 2); n < m; n++) {
@@ -141,6 +162,16 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         bt = s;
         best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
+    }
+  }
+  const XT = X?.tris;
+  if (XT) {
+    const wp = new Float64Array(9);
+    for (let i = 0; i < XT.length; i++) {
+      const T = XT[i];
+      for (let k = 0; k < 3; k++) { wp[3 * k] = T[k].x; wp[3 * k + 1] = T[k].y; wp[3 * k + 2] = T[k].z; }
+      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, wp, 0, 1, 2);
+      if (s > 0 && s < bt) { bt = s; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
     }
   }
   return best;
