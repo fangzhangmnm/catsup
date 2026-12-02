@@ -43,7 +43,7 @@ describe("键表：什么时候按 X 是什么意思", () => {
   it("自由建模：G / R / S / E = 键盘起手；A = 全选；Ctrl+R 环切；Ctrl+B / Ctrl+Shift+B 倒角", () => {
     const c = ctx({ mode: "freeform", tool: "select" });
     eq(act(c, K("KeyG")), "modal:move"); eq(act(c, K("KeyR")), "modal:rotate"); eq(act(c, K("KeyE")), "modal:pp"); eq(act(c, K("KeyA")), "select.all");
-    eq(act(c, K("KeyR", "r", { ctrl: true })), "mesh.loopCutArm"); eq(act(c, K("KeyB", "b", { ctrl: true, shift: true })), "modal:offset:bevelVerts");
+    eq(act(c, K("KeyR", "r", { ctrl: true })), "modal:loopCut"); eq(act(c, K("KeyB", "b", { ctrl: true, shift: true })), "modal:offset:bevelVerts");
   });
   it("步行：FPS 里 Tab = 原地编辑、Esc = 离开、别的键吞掉；放置里 Esc = 取消；原地编辑里 Esc 没选区 = 离开", () => {
     eq(act(ctx({ walk: "walk", walking: true }), K("Tab", "Tab")), "walk.editInPlace");

@@ -11,7 +11,7 @@
 //     两个环交叉补出来的网格里的点不滑（Blender 的边滑在那里也不好用，见 editmesh_loopcut.cc 对 #31939 的注释）。
 //   · 「藏起来的不走」（BMW_FLAG_TEST_HIDDEN）没搬：算法不认识哪一列是藏。
 //   · factor 的正负：正 = 往起头那条边写的第二个点那边（Blender 的正负看变换系统内部挑的那一侧）。
-import type { EditMesh } from "../kernel/edit-mesh.ts";
+import type { EditMesh, MeshView } from "../kernel/edit-mesh.ts";
 import { subdivideEdges, type SubdivideFalloff, type SubdivideResult } from "./subdivide-edges.ts";
 
 export interface LoopCutOptions {
@@ -35,7 +35,7 @@ export interface LoopCutResult extends SubdivideResult {
 }
 
 /** 这条边上的角（照面的行号升序；Blender e->l 是 radial 环上的第一个）。 */
-function cornersOfEdge(A: EditMesh, e: number): number[] {
+function cornersOfEdge(A: MeshView, e: number): number[] {
   const [a, b] = A.edgePoints(e), out: number[] = [];
   for (const f of A.facesOnPair(a, b).sort((x, y) => x - y)) {
     for (const c of A.ringCorners(f)) {
@@ -47,7 +47,7 @@ function cornersOfEdge(A: EditMesh, e: number): number[] {
 }
 
 /** 边环（BMW_EDGERING）：从 start 出发，隔着四边形一直走到对边，两头都走到头（闭合的环走一整圈）。交回边，照走的先后。 */
-export function edgeRing(A: EditMesh, start: number): number[] {
+export function edgeRing(A: MeshView, start: number): number[] {
   if (!A.edgeAlive(start)) throw new Error(`edgeRing: edge ${start} is not alive`);
   const first = cornersOfEdge(A, start)[0];
   if (first === undefined) return [start];   // 只有线的边：只有它自己

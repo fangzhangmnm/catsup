@@ -1,5 +1,6 @@
 // src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrudeRegion（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-pull.ts，只重写碰数据的那一半：
+//   · 和选区的关系 = ②b 立即选择指令式（UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（有选区时落定那一步里选区换成它；没选区 = 不换，做完也不留选区，老的 SU 手感）；
 //     按在选区上或空处 = 挤选区；都没有 = 起不了。没有选区时只认面（老的：点和边不挡路；挤边 / 点先选中）。
 //   · 挤什么：选区里的面、边、点一起交给命令（Blender 的挤出区域吃的就是整个选区）。
@@ -20,7 +21,7 @@ import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { selectFirstGesture, preselectHit } from "../../interface/tools/select.ts";
+import { preselectHit } from "../../interface/tools/preselect.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
@@ -33,21 +34,17 @@ type Target = { readonly faces: readonly number[]; readonly edges: readonly numb
 /** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */
 type Motion = { readonly along: number } | { readonly off: Pt3 };
 
-/** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 挤它，没选区只认面；Shift / Ctrl = 交给「选」）。 */
+/** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 挤它，没选区只认面）。归默认选择行为的那几格由底座拼。 */
 const EXTRUDE_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "挤出它（选着的 = 挤出选区）" }], point: [{ keys: "拖", does: "有选区 = 挤它" }], edge: [{ keys: "拖", does: "有选区 = 挤它" }],
-  any: [{ keys: "Shift 点", does: "加选 / 去掉" }],
 };
 export const EXTRUDE_TOOL: Tool = {
   id: "pp",
+  selection: "immediate-selection-command",
   keys: EXTRUDE_KEYS,
   handles: { family: "pull", gizmo: freeformGizmo },
-  /** 预选（2026-11-30）：照「选」亮；只有一处不亮——这一层的点 / 边、又没有选区（按下去挤不了，只会提示先选）。 */
-  hover(ctx, at) {
-    const hit = preselectHit(ctx, at), sc = ctx.scene, sel = ctx.selection;
-    const own = hit !== null && sc !== null && hit.asset === ctx.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
-    ctx.preselect(own && hit.domain !== "face" && sel.point.length + sel.edge.length + sel.face.length === 0 ? null : hit);
-  },
+  /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */
+  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at) { return start(ctx, at, true); },
 };
@@ -60,7 +57,6 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
-  if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：空白 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let t: Target, adopt: readonly Call[] = [];
   if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };

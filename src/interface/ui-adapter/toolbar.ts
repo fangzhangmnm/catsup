@@ -1,4 +1,4 @@
-// src/interface/ui-adapter/toolbar.ts —— 左栏：display.rail、display.lent → 一格一格的钮；点一格 = act(项的 id)。
+// src/interface/ui-adapter/toolbar.ts —— 左栏：display.rail、display.lent → 一格一格的钮；点一格 = act(项的 id)。最底下一格 = 借来的那把（UX 表第 40 件）。
 // created 2026-12-02 by Claude Fable 5.2（UX 表第 34 件）：从 src/app/boot.ts 的 toolbarPart 原样搬来（2026-12-01 第 33 件写的那一版），长什么样、点了做什么没有变。
 // 排哪些工具、亮哪一格、借着哪把、哪一格灰着都由交互内核交出来；这里留的只有排版的记忆：这次会话每组「用过才长出来」那一段用过哪几把。
 import type { InteractionActionItem, InteractionUiInterface, RailGroup } from "../interaction/ui-interface.ts";
@@ -49,6 +49,16 @@ export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): Adapte
       }));
       el.appendChild(m);
     });
+    // 左栏底部借来的那一格（UX 表第 40 件；交互的设计稿第二节，user 11-30 拍）：方块、和图标一样大、可以写字；借着时放借来的那把、画空心框，点 = act(lent 的 id) = 放下。
+    //   没借着 = 空着的一格（占着位置，左栏不跳）。
+    sep("rail-sep");
+    const slot = document.createElement("button");
+    slot.type = "button"; slot.className = `tb-btn rail-lent${lent ? " once" : ""}`;
+    slot.title = lent ? `借着：${lent.label}（点一下 = 放下）` : "借来的工具放在这一格（快捷键借来、做完放回）";
+    if (lent?.icon) { slot.innerHTML = iconHtml(lent.icon); }
+    else if (lent) { const t = document.createElement("span"); t.className = "rail-lent-text"; t.textContent = lent.label; slot.appendChild(t); }
+    if (lent) slot.addEventListener("click", () => ui.act(lent.id)); else slot.setAttribute("aria-disabled", "true");
+    el.appendChild(slot);
   };
   /** 常驻的那把换了 = 记进它那一组「用过」的最前面。 */
   const noteUse = (): void => {

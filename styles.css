@@ -228,6 +228,10 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .rail-pool-sep::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .7; }
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
+/* 左栏底部借来的那一格（UX 表第 40 件）：没借着 = 空着、不响应；借着 = 借来那把的图标 + 空心框（.once）；没图标时写字 */
+.rail-tools .rail-lent[aria-disabled] { cursor: default; }
+.rail-tools .rail-lent[aria-disabled]:hover { background: transparent; }
+.rail-tools .rail-lent-text { font: 600 10px/1.1 system-ui, sans-serif; color: var(--accent); }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }
 body.keys-seen .tool-key:not(:empty) { display: block; }

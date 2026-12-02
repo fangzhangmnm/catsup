@@ -85,13 +85,13 @@ function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: numbe
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
  *  parts = selected 里要整个标的那些：站在一个选中的部件里面（active_path 以它开头）时它不整个标——这一层自己的图元选区要看得见；数据里它照样选着。
  *  这一层走不通（active_path 断了）= 图元的行都是空的。 */
-export function selectionView(reader: AssetReader, scene: Guid, layerPath: readonly string[]): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[] } | null {
+export function selectionView(reader: AssetReader, scene: Guid, layerPath: readonly string[]): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[]; active: ActiveSelection | null } | null {
   const sc = readEditorScene(reader, scene);
   if (!sc) return null;
   const ap = layerPath, layer = assetAtPath(reader, sc.root, ap);
   const inside = (p: readonly string[]) => p.length <= ap.length && startsWith(ap, p);
   const rows = (d: (typeof DOMAINS)[number]) => (layer === null ? [] : selectedElements(reader, layer, d));
-  return { parts: sc.selected.filter((p) => !inside(p)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point") };
+  return { parts: sc.selected.filter((p) => !inside(p)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point"), active: layer === null ? null : activeSelectionOf(reader, layer) };
 }
 
 export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly Call[] {

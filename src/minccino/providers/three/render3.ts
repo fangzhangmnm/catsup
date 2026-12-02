@@ -49,7 +49,7 @@ import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneS
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
-import { PRESETS, SCREENS, isStyled, markColors, presetPasses, type MarkColorSlot, type Preset, type PresetId, type ScreenId, type ScreenPreset } from "../../preset/index.ts";
+import { PRESETS, SCREENS, isStyled, presetPasses, type MarkColors, type Preset, type PresetId, type ScreenId, type ScreenPreset } from "../../preset/index.ts";
 import { PixelScreen } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
 import { PaperMaterials } from "./paper-shader.ts";
@@ -731,7 +731,7 @@ export class Renderer3 implements RenderProvider {
       up: { x: cam3.matrixWorld.elements[4], y: cam3.matrixWorld.elements[5], z: cam3.matrixWorld.elements[6] },
       lineWeightPx: this.lineWeight, dpr: this.renderer.getPixelRatio?.() || 1, style: this.framePreset.id,
       pixelCss: styled ? this.styledK() / this.dpr : 1 / this.dpr, blinkOn: this.blinkOn,
-      status: { selected: this.markHex("edgeSelected"), scrub: this.markHex("edgeHot"), warn: this.markHex("edgeWarn") },
+      marks: this.frameMarks(), status: { selected: this.markHex("edgeSelected"), scrub: this.markHex("edgeHot"), warn: this.markHex("edgeWarn") },
     };
     const items = input.overlay ? input.overlay(octx) : [];
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
@@ -1169,20 +1169,28 @@ export class Renderer3 implements RenderProvider {
     }
     return out;
   }
-  private static readonly EDGE_SLOTS: readonly LineSlot[] = ["edgeSelected", "edgeHot", "edgeWarn"];
+  private static readonly EDGE_SLOTS: readonly LineSlot[] = ["edgeSelected", "edgeActive", "edgeHot", "edgeWarn"];
   /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
   private readonly residency = new Residency();
   private wanted: Set<ResidentId> = new Set();
   /** 这一帧标记闪在亮的那一拍吗（画风没写闪 = 永远亮）。 */
   private blinkOn = true;
-  /** 标记色 = 画风的四个颜色推出来的（preset/colors.ts markColors）；视图「选中色」换掉强调（撞色的将删 / 检查一起换），画风标了 ownMarks 的不换；淡出 = 全局色板。 */
-  private markHex(slot: "faceSelected" | "faceHover" | "faceDim" | LineSlot): number {
+  /** 标记色：选中的那一套 = 画风写明的（Preset.marks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），画风标了 ownMarks 的不换；将删 / 检查 = 画风的警示；淡出 = 全局色板。
+   *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。） */
+  private markHex(slot: FaceSlot | LineSlot | "pointSelected" | "pointActive"): number {
     const bl = this.framePreset.material.blink;
-    if (bl && !this.blinkOn && (slot === "edgeSelected" || slot === "edgeHot" || slot === "edgeWarn")) return bl.off;   // 闪的暗拍：选中 / 将删 / 检查的边换成 off 色（面先不闪，user 10-29「面可以先不闪」）
+    if (bl && !this.blinkOn && (slot === "edgeSelected" || slot === "edgeActive" || slot === "pointSelected" || slot === "pointActive" || slot === "edgeHot" || slot === "edgeWarn")) return bl.off;   // 闪的暗拍：选中 / 将删 / 检查的边和点换成 off 色（面先不闪，user 10-29「面可以先不闪」）
     if (slot === "faceDim") return PALETTE.faceDim;
-    const c = this.framePreset.colors, a = this.framePreset.material.ownMarks ? null : this.accent;
-    const m = a ? markColors({ ...c, accent: a.selected, warn: a.scrub ?? c.warn }, a.warn) : markColors(c);
-    return slot in m ? m[slot as MarkColorSlot] : m.edgeSelected;
+    const p = this.framePreset, a = p.material.ownMarks ? null : this.accent;
+    if (slot === "edgeHot") return a?.scrub ?? p.colors.warn;
+    if (slot === "edgeWarn") return a?.warn ?? a?.scrub ?? p.colors.warn;
+    const m = a ? a.marks : p.marks;
+    return slot in m ? m[slot as keyof MarkColors] : m.edgeSelected;
+  }
+  /** 这一帧选中的那一套（闪的暗拍已经换好），交给叠加层 / 画风（OverlayCtx.marks）。 */
+  private frameMarks(): MarkColors {
+    const k = ["faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive"] as const;
+    return Object.fromEntries(k.map((s) => [s, this.markHex(s)])) as unknown as MarkColors;
   }
   private lineMarkMats = new Map<string, any>();
   /**
@@ -1312,7 +1320,7 @@ export class Renderer3 implements RenderProvider {
     if (slot === "edgeDim") { if (base === this.edgeMat) return this.edgeDimMat; if (base === this.pixelMat) return this.pixelDimMat; }
     return base;
   }
-  private static readonly MARK_SLOTS: readonly FaceSlot[] = ["faceSelected", "faceHover"];   // 分段的槽；faceDim 是整块的（底材质换掉）
+  private static readonly MARK_SLOTS: readonly FaceSlot[] = ["faceSelected", "faceActive", "faceHover"];   // 分段的槽；faceDim 是整块的（底材质换掉）
   private applyMarks(mesh: any, src: any, mat: any, dim: boolean, mine: readonly Seg[], cache: Map<string, MarkedGeo>): void {
     const count: number = !src || src === this.emptyGeo ? 0 : Number.isFinite(src.drawRange.count) ? src.drawRange.count : src.attributes.position.count;
     // 整块的标记（淡出 faceDim）= 底材质换掉，不分段；分段只管选中 / 悬停
@@ -1346,7 +1354,7 @@ export class Renderer3 implements RenderProvider {
   // ---- 点（上岸表第 102 件；user 11-28 夜「补成和面、边同一条路 同意，做」「然后是可以配置的画风，以后我会说规则，你让渲染可以配置就行」）----
   // 点的标记指「哪一份几何的哪一个摆放上的全部点 / 哪几个点」；每个摆放每种槽一个 Points，挂在摆放的 root 下（位置的换算 = 摆放的矩阵，在这里）。
   // 点长什么样全部从画风来（FrameInput.pointLook）：这里不写任何数；画风没给 = 不画。
-  private static readonly POINT_SLOTS: readonly PointSlot[] = ["point", "pointSelected"];
+  private static readonly POINT_SLOTS: readonly PointSlot[] = ["point", "pointSelected", "pointActive"];
   /** 这一帧有点画在哪几层（后处理之后 / 原分辨率那遍有人才画）。 */
   private ptPasses = new Set<"main" | "late" | "native">();
   /** 点的材质：画法一样的共用一份（大小每帧按量尺设）。 */
@@ -1357,7 +1365,7 @@ export class Renderer3 implements RenderProvider {
     const add = (pool: PoolId, id: number, m: { material: PointSlot; rows?: ArrayLike<number> }): void => { const k = `${pool}#${id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); };
     if (looks) {
       if (editing) add(editing.pool, editing.id, { material: "point" });   // 正在编辑的那一层的全部点（第 110 件：不是标记）
-      for (const m of marks) if (m.domain === "point" && m.material === "pointSelected") add(m.pool, m.id, { material: "pointSelected", rows: m.rows });   // 标记里的点只认选中的
+      for (const m of marks) if (m.domain === "point" && (m.material === "pointSelected" || m.material === "pointActive")) add(m.pool, m.id, { material: m.material, rows: m.rows });   // 标记里的点只认选中的、Active Selection 那一个（UX 表第 39 件）
     }
     const mats = new Map<PointSlot, { mat: any; layer: number; order: number }>();
     if (looks && byNode.size) for (const sl of Renderer3.POINT_SLOTS) {

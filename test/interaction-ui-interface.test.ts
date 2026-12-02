@@ -60,10 +60,25 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
   });
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是九个成员", async () => {
     const boot = await read("src/app/boot.ts");
-    assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
+    assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
     assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboard/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
     const members = [...body(await read("src/interface/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "key,pointer,cursor,context,camera,multiFingerTap,gestureInProgress,penPress,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
+  });
+  // UX 表第 38 件（2026-12-02 Claude Fable 5.2）：默认选择行为只有一份，一下按下归不归它只由底座照工具声明的「和选区的关系」判。
+  it("各把工具不 import 默认选择行为、「选」那把工具、框选的手势；src 里 import 默认选择行为的只有底座和交互的组装", async () => {
+    const fs = await import("node:fs" as string) as { readdirSync(p: string | URL, o?: { recursive: boolean }): string[] };
+    const SELECTION = /from "[^"]*\/(default-selection|select|area-select)\.ts"/;
+    const tools = fs.readdirSync(new URL("../src/freeform/tools", import.meta.url)).filter((n) => n.endsWith(".ts"));
+    assert(tools.length > 0, "自由建模的工具目录是空的");
+    for (const n of tools) assert(!SELECTION.test(await read(`src/freeform/tools/${n}`)), `src/freeform/tools/${n} 里有选的代码（import 了默认选择行为那几个文件）`);
+    const users: string[] = [];
+    for (const n of fs.readdirSync(new URL("../src", import.meta.url), { recursive: true }).map((x) => String(x).replace(/\\/g, "/"))) {
+      if (!n.endsWith(".ts") || /^(editor|kernel|mesh|scene|format|paint|player)\//.test(n)) continue;
+      if (/from "[^"]*\/default-selection\.ts"/.test(await read(`src/${n}`))) users.push(n);
+    }
+    assert(users.sort().join(",") === "interface/interaction/assembly.ts,interface/tools/base.ts", `import 默认选择行为的是 ${users.join(",")}`);
+    assert(!/selecting\??: true/.test(await read("src/interface/tools/tool.ts")), "手势上又有 selecting 标记了（归不归默认选择行为由底座记，工具不说）");
   });
   it("壳里不再有界面零件：boot.ts 不 import 界面小部件里画零件的那几样", async () => {
     const src = await read("src/app/boot.ts");

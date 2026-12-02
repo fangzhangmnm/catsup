@@ -134,11 +134,28 @@ export type ContextWhere = "selection" | "unselected" | "empty";
  *  first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
 export interface ContextPopup { readonly where: ContextWhere; readonly first?: readonly Call[]; readonly capsule: readonly SelectionWindowItem[]; readonly more: readonly SelectionWindowItem[]; readonly menu: readonly SelectionWindowItem[] }
 
+/**
+ * 一把工具和选区的关系（UX 表第 38 件，2026-12-02；五种的名字和分法 user 2026-11-30 定，英文的写法是做的人照中文名译的）。
+ * 底座照这一栏判一下按下归这把工具还是归默认选择行为（base.ts pressGoesTo；default-selection.ts）。按在手柄的把手上、键盘起手不走这里，一律归工具。
+ *   · "select-and-gizmos"           ①a 选择和 Gizmos 模式工具（选、变换）：把手以外的每一下都归默认选择行为。
+ *   · "locked-selection-gizmos"     ①b 锁定选区的 Gizmos 模式工具（带框缩放，待定）：把手以外的不改选区、也不归工具。
+ *   · "locked-selection-command"    ②a 锁定选区指令式模式工具（定轴移动、定轴旋转）：有选区 = 每一下都归工具；没选区 = 先问工具，工具不认的归默认选择行为。
+ *   · "immediate-selection-command" ②b 立即选择指令式模式工具（挤出、插入、倒角……）：点到选区 = 对选区、点到别的能做的 = 只对它，由工具自己认；工具不认的归默认选择行为。
+ *                                   键鼠按在这把工具做不了的地方、按着 Shift / Ctrl 按下（立场表 selectsFirst），双击、三击 = 不问工具，直接归默认选择行为。
+ *   · "no-selection-command"        ②c 无需选区的直接指令式模式工具（刀、橡皮）：每一下都归工具，不归默认选择行为；工具不看、不改选区。
+ * ①b、②a 现在没有工具（2026-12-02），那两行规矩是照手势基座图的表写的，没被走到过。
+ */
+export type SelectionRelation = "select-and-gizmos" | "locked-selection-gizmos" | "locked-selection-command" | "immediate-selection-command" | "no-selection-command";
+
 export interface Tool {
   readonly id: string;
+  /** 这把工具和选区的关系（见 SelectionRelation）。 */
+  readonly selection: SelectionRelation;
+  /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
+  readonly actsOn?: readonly ("point" | "edge" | "face")[];
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
   readonly handles?: ToolHandles;
-  /** 按下的那一刻：这把工具要不要起一个手势。不要 = null（点在空处、锁着……）。 */
+  /** 按下的那一刻（底座判过这一下归这把工具才问）：这把工具认不认这一下。不认 = null；②b（②a 没选区时）不认的那一下底座接着交给默认选择行为。 */
   begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
   /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
   hover?(ctx: ToolCtx, at: PointerSample): void;
@@ -147,7 +164,7 @@ export interface Tool {
   beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
   /** 提示行的表（UX 表第 6 件）：光标停在什么上面时按什么做什么。不写 = 只有全局的那几格。 */
   readonly keys?: ToolKeys;
-  /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（「选」的）；交回 null = 不弹。 */
+  /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（default-selection.ts defaultSelectionContext）；交回 null = 不弹。 */
   context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
 }
 export interface ToolGesture {
@@ -155,8 +172,6 @@ export interface ToolGesture {
   /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
    *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
   readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
-  /** 这一下是交给「选」的（键鼠在会选的工具里，select.ts selectFirstGesture）：点一下照「选」落定，底座不按手柄那一套解释（不出手柄、不换朝向）。 */
-  readonly selecting?: true;
   /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
   frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
   /** 打了数：照这个数交命令调用。不收打数的工具不写。 */

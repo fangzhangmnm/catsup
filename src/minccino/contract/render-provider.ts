@@ -9,7 +9,7 @@ import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
 import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
-import type { PresetId, ScreenId } from "../preset/index.ts";
+import type { PresetId, ScreenId, MarkColors } from "../preset/index.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
 import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts";
@@ -19,18 +19,18 @@ import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts
  * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
  */
 /** 面的材质槽（标记用）：风格的材质表给每个槽一种画法（白模 = 换成状态色、写实 = 叠色、Tron = Clu 橙 + 辉光）。 */
-export type FaceSlot = "faceSelected" | "faceHover" | "faceDim";
+export type FaceSlot = "faceSelected" | "faceActive" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）；edgeHidden = 被挡住的那段再画一遍（深度模式 hidden，叠着画；X 光开 = 编辑器提交、关 = 不提交，刀 d / T73）。 */
-export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeHot" | "edgeWarn";
+export type LineSlot = "edgeDim" | "edgeHidden" | "edgeSelected" | "edgeActive" | "edgeHot" | "edgeWarn";
 /** 点的样子有两种（上岸表第 102、110 件）：point = 正在编辑的那一层的点（FrameInput.editing 那一层的全部点，不是标记）；pointSelected = 选中的点（标记）。样子归画风（FrameInput.pointLook）。 */
-export type PointSlot = "point" | "pointSelected";
+export type PointSlot = "point" | "pointSelected" | "pointActive";
 /** 一种点的画法（画风给的；引擎只认这些 GL 量）：屏幕大小（CSS px）、圆或方、往相机拉多少（null = 不拉）、被挡住时画不画（visible = 被挡住不画；through = 照画）、
  *  透明度、叠放次序、排在后处理之后（stage 1）、原分辨率（resolution native），颜色（sRGB）。和辅助几何的点同一套量（OverlayPoints）。 */
 export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> & { readonly color: number };
 /** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边 / 哪几个点（面那张表 / 边那张表 / 点那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
  *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
  *  点（第 110 件起）：点的标记只有 pointSelected = 那几个点画成选中的样子（叠在正在编辑的那一层的点上面）。 */
-export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" }
+export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive" }
 /** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
 export interface SoftEdgeLook { readonly color: number; readonly alpha?: number }
 export interface FrameInput {
@@ -47,7 +47,7 @@ export interface FrameInput {
   readonly front?: () => readonly { readonly pool: PoolId; readonly id: number }[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
-  /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.status = 这一帧的状态色：选中的点和选中的边同一个颜色来源）。
+  /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.marks = 这一帧选中的那一套标记色：画风写明、视图「选中色」可以整组换）。
    *  不给 = 不画点（引擎里没有点的缺省样子）。 */
   readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
   /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。
@@ -82,7 +82,8 @@ export type LineStyle = "pixel" | "thick";
  * 分组：画一帧 / 内容流 / 视图设定（线稿 / 风格）/ XR / 回执。什么都不认识编辑器（守卫 ③）。
  */
 /** 视口设置「选中色」：选中 = selected（面 = 它往白调淡）；它和将删 / 检查撞色时一起给让开的颜色（比如选中红 → 将删让成橙）。没写的 = 默认。 */
-export interface MarkAccent { readonly selected: number; readonly scrub?: number; readonly warn?: number }
+/** 视图「选中色」：整组换掉画风的选中那一套（2026-12-02，user 选「换整组」）；scrub / warn = 撞色时将删 / 检查让开的颜色，缺 = 画风的警示。 */
+export interface MarkAccent { readonly marks: MarkColors; readonly scrub?: number; readonly warn?: number }
 /** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
 export interface RenderProvider extends HeldSource {
   readonly name: string;

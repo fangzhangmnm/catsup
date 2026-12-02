@@ -25,7 +25,7 @@ export interface ShelfEntry {
 export const OFF_SHELF_GROUPS: readonly string[] = ["asset"];
 
 const T = (command: string, tool: string, file: string, how = ""): ShelfEntry => ({ command, surface: "工具栏", path: `工具栏 › ${tool}${how}`, file });
-const SEL = "src/interface/tools/select.ts";
+const SEL = "src/interface/tools/default-selection.ts";
 
 /** 现有界面上已经有的入口（2026-11-30 照代码盘的；工具栏的格子见 src/controller/placement.ts RAIL_GROUPED 的 freeform 那一行）。 */
 export const SHELF_ENTRIES: readonly ShelfEntry[] = [
