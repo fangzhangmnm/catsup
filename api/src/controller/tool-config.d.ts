@@ -60,6 +60,9 @@ export interface NumberOption extends OptionShown {
     /** 这个数是一个物理量（值存 SI：米 / 米每秒）：显示、− +、打字都按用户选的单位（units.ts；2026-10-28 user「都单位和用户选择单位对齐」）。给了它 unit 就不看。 */
     readonly quantity?: QuantityTag;
     readonly scope: OptionScope;
+    /** 拿着这把工具（常驻、借着、手势里）时滚轮改的就是这一格（2026-12-02，Claude Opus 5.5；照 Blender 环切切之前滚轮改几刀）：往上一格 = + step，夹在 min..max；
+     *  PageUp / PageDown 同。规矩在交互内核（src/interface/interaction/kernel.ts 的滚轮那一段）；一把工具最多一格写它。手势外改 = 常驻，手势里改 = 只管这一下。 */
+    readonly wheel?: true;
 }
 export interface BoolOption extends OptionShown {
     readonly kind: "bool";
@@ -366,6 +369,20 @@ export declare const TOOL_OPTIONS: {
             readonly def: false;
             readonly scope: "session";
             readonly forSelection: readonly SelectionShape[];
+        };
+    };
+    /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
+     *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
+    readonly loopCut: {
+        readonly cuts: {
+            readonly kind: "number";
+            readonly label: "几刀";
+            readonly def: 1;
+            readonly min: 1;
+            readonly max: 64;
+            readonly step: 1;
+            readonly scope: "session";
+            readonly wheel: true;
         };
     };
     /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」
@@ -1404,6 +1421,11 @@ export declare function optionGroup(tool: string, key: string): string | null;
 export declare const OPTION_GROUPS: Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 /** 这把工具那一行，照 get 读每个选项（get = 读配置组里的一个键）；表里没有这把工具 = {}。工具拿到的就是这一行，不知道哪个值住哪个组。 */
 export declare function toolRow(tool: string, get: (group: string, key: string) => OptionValue): Record<string, OptionValue>;
+/** 这把工具标着 wheel 的那一格（滚轮改它；2026-12-02）：没有 = null。 */
+export declare function wheelOption(tool: string): {
+    readonly key: string;
+    readonly def: NumberOption;
+} | null;
 /** 全是默认值的一行（没有配置的时候用：测试、没递配置的底座）。 */
 export declare const defaultRow: (tool: string) => Record<string, OptionValue>;
 /** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */

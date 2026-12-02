@@ -17,7 +17,7 @@ import { ERASE_TOOL } from "./tools/erase.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
-import { KNIFE_TOOL } from "./tools/knife.ts";
+import { KNIFE_TOOL, LOOP_CUT_TOOL } from "./tools/knife.ts";
 import { freeformContextMenu, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
 import type { ShelfEntry } from "../interface/command-shelf.ts";
 
@@ -35,7 +35,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
-  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL] as Tool[]),
+  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as Tool[]),
   contextMenu: freeformContextMenu,
   shelf: FREEFORM_MENU_SHELF,
 });

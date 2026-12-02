@@ -72,6 +72,8 @@ export interface ToolState {
         readonly snap: boolean | null;
         readonly options: Readonly<Record<string, OptionValue>>;
     };
+    /** 借来的那把（UX 表第 40 件）：从借到放回；没借 = null。③ 借来就有手势；④ 借着、还没按下时没有手势。 */
+    readonly lent: string | null;
 }
 /** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/interface/interaction/periphery/marks.ts），从 base.marks 读。 */
 export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
@@ -87,9 +89,12 @@ export interface ToolCursor {
 export interface ToolBase {
     setTool(id: string): void;
     pointer(e: PointerInput): void;
-    /** 键盘起手（第四十一刀）：换到 id 那把工具，在 at（光标最后的位置）问它的 beginAtCursor；手势直接进「等着」——不按着也每次移动问 frame，
-     *  按下 = 落定（在按下那一点），Esc / 右键 / 指针取消 = 取消。手势里不起第二个；工具没有这个口 = 提示行说一句。 */
-    keyboardStart(id: string, at: PointerSample, variant?: string): void;
+    /** 借一把工具（快捷键、以后的空格搜索和右键；UX 表第 40 件）：at = 光标最后的位置。两种起法照文件头「借来的那把分两种起法」：
+     *  ③ 先查选区，再在 at 问 beginAtCursor，手势直接进「等着」——不按着也每次移动问 frame，按下 = 落定（在按下那一点），Esc / 右键 / 指针取消 = 取消；
+     *  ④（工具没写 beginAtCursor）只借、不起手，等下一下按下。手势里不借。 */
+    borrow(id: string, at: PointerSample, variant?: string): void;
+    /** 放下借来的那把（点左栏任何一格）：手势开着 = 取消这一下；没借着 = 什么都不做。 */
+    putBack(): void;
     /** 小窗里改了一个值（第四十一刀）：只在历史最上面那一步就是刚落定的那一步时才改——把它重新打开、换成工具 changed 交回的那串、再落定（历史条数不变）；
      *  最上面已经不是它了 = 小窗收起；命令拒了 = 原来那一步原样回来、提示行说为什么。手势开着 / 没有小窗 = 什么都不做。 */
     changeAfterthought(key: string, value: OptionValue): void;

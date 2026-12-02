@@ -305,7 +305,7 @@ describe("工具的底座（第三十八刀）", () => {
     const before = look(d), s0 = steps(d), pos0 = Array.from(d.reader.table(BOX, "point")!.column("position"));
     const to = { x: r.top.x + 30, y: r.top.y - 20 };
     for (const how of ["Esc", "右键"] as const) {
-      r.base.keyboardStart("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+      r.base.borrow("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
       eq(r.base.state.tool, "select", `${how}：常驻的那把还是选（借来的不写 state.tool）`);
       eq(r.base.state.gesture?.tool, "move", `${how}：这一个手势用的是借来的移动`);
       eq(r.base.state.gesture?.phase, "wait", `${how}：起手就是「等着」`);
@@ -317,7 +317,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(look(d), before, `${how}：工件一个字节不变`);
       eq(steps(d), s0, `${how}：历史不多一步`);
     }
-    r.base.keyboardStart("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+    r.base.borrow("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
     r.pointer(r.P("move", to.x, to.y));
     r.pointer(r.P("down", to.x, to.y));
     eq(r.base.state.gesture, null, "按下就落定（不等抬起）");

@@ -107,7 +107,8 @@ export const FREEFORM: Layer = {
     // 动作外 Y / Z 不响应（Shift+Z 落到全局层 = 缩放到全部）；动作里 X / Y / Z / N / T 归手势层 = 轴。
     B("x", "delete.menu", "删除 / 溶解（光标处弹小菜单）"),
     B("alt+s", "modal:shrink", "沿法线（键盘起手）"), B("alt+w", "modal:shrink", "沿法线（键盘起手）"),
-    B("ctrl+r", "mesh.loopCutArm", "环切（下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
+    B("k", "modal:knife", "切割（借来，下一下点第一个刀点）"),
+    B("ctrl+r", "modal:loopCut", "环切（借来，下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
   ],
 };
 
@@ -292,7 +293,7 @@ export function toolKeyText(mode: ModeId, tool: Tool, inMode?: (t: Tool) => bool
 export function meaningOf(action: string): string {
   const lock = /^axis\.press:([xyz])(:shift)?$/.exec(action);
   if (lock) return `锁 ${lock[1].toUpperCase()}${lock[2] ? " 面" : ""}`;
-  const tool = /^tool\.key:[^:]+:(.+)$/.exec(action), modal = /^modal:([a-z]+)/.exec(action);
+  const tool = /^tool\.key:[^:]+:(.+)$/.exec(action), modal = /^modal:([a-zA-Z]+)/.exec(action);
   const verb = tool?.[1] ?? modal?.[1];
   return verb ? `动词 ${verb}` : action;
 }

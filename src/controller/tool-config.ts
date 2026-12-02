@@ -66,6 +66,9 @@ export interface NumberOption extends OptionShown {
   /** 这个数是一个物理量（值存 SI：米 / 米每秒）：显示、− +、打字都按用户选的单位（units.ts；2026-10-28 user「都单位和用户选择单位对齐」）。给了它 unit 就不看。 */
   readonly quantity?: QuantityTag;
   readonly scope: OptionScope;
+  /** 拿着这把工具（常驻、借着、手势里）时滚轮改的就是这一格（2026-12-02，Claude Opus 5.5；照 Blender 环切切之前滚轮改几刀）：往上一格 = + step，夹在 min..max；
+   *  PageUp / PageDown 同。规矩在交互内核（src/interface/interaction/kernel.ts 的滚轮那一段）；一把工具最多一格写它。手势外改 = 常驻，手势里改 = 只管这一下。 */
+  readonly wheel?: true;
 }
 export interface BoolOption extends OptionShown {
   readonly kind: "bool";
@@ -244,6 +247,11 @@ export const TOOL_OPTIONS = {
     bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL },
     bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL },
   },
+  /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
+   *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
+  loopCut: {
+    cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
+  },
   // 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；user 11-28「catsup: 加上选成环、扩选、软选择」）：Blender 的比例编辑那一组工具设置，
   //   移动 / 旋转 / 缩放共用一份（share）；默认值同 Blender（关、半径 1 m、平滑）。O = 开关、[ ] = 半径（键在 src/app/boot.ts）。算法在 src/freeform/ops/proportional.ts。
   /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」
@@ -401,6 +409,12 @@ export function toolRow(tool: string, get: (group: string, key: string) => Optio
   const defs = rowDefs(tool), out: Record<string, OptionValue> = {};
   if (defs) for (const [key, def] of Object.entries(defs)) out[key] = get(def.share ?? tool, key);
   return out;
+}
+/** 这把工具标着 wheel 的那一格（滚轮改它；2026-12-02）：没有 = null。 */
+export function wheelOption(tool: string): { readonly key: string; readonly def: NumberOption } | null {
+  const defs = rowDefs(tool);
+  if (defs) for (const [key, def] of Object.entries(defs)) if (def.kind === "number" && def.wheel) return { key, def };
+  return null;
 }
 /** 全是默认值的一行（没有配置的时候用：测试、没递配置的底座）。 */
 export const defaultRow = (tool: string): Record<string, OptionValue> => toolRow(tool, (g, k) => OPTION_GROUPS[g]![k]!.def);
