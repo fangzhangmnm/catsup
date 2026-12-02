@@ -222,13 +222,24 @@ function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number
   return best;
 }
 
-/** 这条边走出来的那一圈会切在哪：每条边的中点，同一张面里相邻两条之间一段（引导线；Blender 切之前画的那条黄线）。 */
-function ringGuides(V: MeshView, M: M34, e: number): { a: Pt3; b: Pt3; axis: null }[] {
-  const ring = edgeRing(V, e), mid = (x: number): Pt3 => { const [a, b] = V.edgePoints(x), p = V.pointAt(a), q = V.pointAt(b); return applyM(M, { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, z: (p[2] + q[2]) / 2 }); };
-  const share = (x: number, y: number): boolean => { const [a, b] = V.edgePoints(x), [c, d] = V.edgePoints(y), fs = V.facesOnPair(c, d); return V.facesOnPair(a, b).some((f) => fs.includes(f)); };
+/** 这条边走出来的那一圈切 n 刀会切在哪：每条边上 1/(n+1)、2/(n+1)……处，同一张面里相邻两条之间一段（引导线；Blender 切之前画的那几条黄线）。
+ *  2026-12-02（Claude Opus 5.5；user「为什么预览没有跟着更新」）：原来只画中点那一圈、不看几刀。相邻两条边要同向：上一条的头和这一条的头之间在共用的面上有一条边 = 同向，不然翻过来。 */
+function ringGuides(V: MeshView, M: M34, e: number, n: number): { a: Pt3; b: Pt3; axis: null }[] {
+  const ring = edgeRing(V, e);
+  const shared = (x: readonly number[], y: readonly number[]): number[] => { const fy = V.facesOnPair(y[0], y[1]); return V.facesOnPair(x[0], x[1]).filter((f) => fy.includes(f)); };
+  /** y 照 x 的方向摆（x 的头和 y 的头之间在共用的面上有边 = 同向）；不共面 = null。 */
+  const along = (x: readonly number[], y: readonly number[]): number[] | null => {
+    const fs = shared(x, y);
+    if (!fs.length) return null;
+    return V.facesOnPair(x[0], y[0]).some((f) => fs.includes(f)) ? [y[0], y[1]] : [y[1], y[0]];
+  };
+  const at = (x: readonly number[], t: number): Pt3 => { const p = V.pointAt(x[0]), q = V.pointAt(x[1]); return applyM(M, { x: p[0] + (q[0] - p[0]) * t, y: p[1] + (q[1] - p[1]) * t, z: p[2] + (q[2] - p[2]) * t }); };
+  const ends: number[][] = [];
+  for (const r of ring) { const [a, b] = V.edgePoints(r); const prev = ends[ends.length - 1]; ends.push(prev ? (along(prev, [a, b]) ?? [a, b]) : [a, b]); }
   const out: { a: Pt3; b: Pt3; axis: null }[] = [];
-  for (let i = 0; i + 1 < ring.length; i++) if (share(ring[i], ring[i + 1])) out.push({ a: mid(ring[i]), b: mid(ring[i + 1]), axis: null });
-  if (ring.length > 2 && share(ring[ring.length - 1], ring[0])) out.push({ a: mid(ring[ring.length - 1]), b: mid(ring[0]), axis: null });
+  const span = (x: readonly number[], y: readonly number[]): void => { for (let k = 1; k <= n; k++) { const t = k / (n + 1); out.push({ a: at(x, t), b: at(y, t), axis: null }); } };
+  for (let i = 0; i + 1 < ring.length; i++) if (shared(ends[i], ends[i + 1]).length) span(ends[i], ends[i + 1]);
+  if (ring.length > 2) { const last = ends[ring.length - 1], y = along(last, ends[0]); if (y) span(last, y); }
   return out;
 }
 export const LOOP_CUT_TOOL: Tool = {
@@ -240,7 +251,7 @@ export const LOOP_CUT_TOOL: Tool = {
     const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
     if (!G || !V) return;
     const e = edgeUnder(ctx, V, G.M, at);
-    ctx.guides(e === null ? [] : ringGuides(V, G.M, e));
+    ctx.guides(e === null ? [] : ringGuides(V, G.M, e, cutsOf(ctx)));
     const n = cutsOf(ctx);
     ctx.hint(e === null ? `环切 ${n} 刀：把光标放到一条边上（四边形带上的）；滚轮改几刀` : `环切 ${n} 刀：点一下 = 切这一圈；滚轮改几刀`);
   },

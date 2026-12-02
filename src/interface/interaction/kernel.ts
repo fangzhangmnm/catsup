@@ -125,10 +125,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 不是点也不是拖的一下（键盘起手的起点、右键菜单的位置）。 */
   const still = (s: InputSample): PointerSample => ({ ...raw(s), clicks: 1, motion: null });
   const cursorAt = (): PointerSample | null => (last ? still(last) : null);
-  /** 手势里照光标最后的位置补一帧（软选择半径改了之后）：拖着 = 一下「拖」，等着 = 一下「悬停」。 */
+  /** 照光标最后的位置补一帧（软选择半径、滚轮改了工具的一格之后）：拖着 = 一下「拖」，等着 = 一下「悬停」；
+   *  没有手势 = 一下「悬停」（2026-12-02：环切切之前滚轮改了几刀，悬停的预览要跟着重画）。 */
   const refresh = (): void => {
     const g = base.state.gesture;
-    if (!g || !last) return;
+    if (!last) return;
+    if (!g) { base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); return; }
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
@@ -258,7 +260,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const cur = Number((st.gesture ? st.once?.options[w.key] : undefined) ?? wb.config.get(G, w.key));
     const next = Math.min(w.def.max, Math.max(w.def.min, (Number.isFinite(cur) ? cur : w.def.def) + n * w.def.step));
     ui.set(G, w.key, next);
-    if (!st.gesture) say(`${labelOf(modeNow(), tool)}：${w.def.label} ${next}`);
+    if (!st.gesture) { say(`${labelOf(modeNow(), tool)}：${w.def.label} ${next}`); refresh(); }   // 切之前：照光标最后的位置重新悬停，预览跟着画（手势里 ui.set 已经补过一帧）
     return true;
   };
   const softRadiusWheel = (tool: string): boolean => {
