@@ -9,6 +9,8 @@
 //     （起算 = 松手那一点）；每 90° 吸（3° 以内），不然贴上下文的轴吸（3°）；按住 Shift = 15° 一档；能直接打角度。
 //     第二步再按下 = 从现在的朝向接着转，挪过点按容差才开始转；再松手 = 落定。回车落定、Esc 不建（底座管）。
 //   · 拖得太短（拖过了点按容差、但量不出大小）= 不建，提示行说。
+//   · 圆的几种（P.round）：手势里滚轮 = 段数（2026-12-02，Claude Opus 5.5；user 12-02「要」；照蜡笔画圆时滚轮改点数），往上 = 多一段，3 到 128（同小窗）；
+//     起头 SEGMENTS，改了只管这一下，落定后的小窗从改过的数起头。按着 Ctrl / Alt 的滚轮、平的方的几种不认（照旧缩放）。
 // 右键 = 不转直接落定（老的 commitInPlace，第四十一刀「底座补齐」接上：ToolGesture.secondary）。
 // 落定之后的马后炮小窗（第四十一刀接上：ToolGesture.afterthought）= 老的那五个字段；改了 = 底座撤掉刚才那一步、换参数重做一步。
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
@@ -59,6 +61,8 @@ const AXIS_SNAP_DEG = 3, SHIFT_STEP_DEG = 15;
 const SEGMENTS = 16;
 /** 定朝向的环画成多少段。 */
 const RING_SEGMENTS = 48;
+/** 圆的段数的范围（手势里滚轮、落定后的小窗同一组数）。 */
+const SEGMENTS_MIN = 3, SEGMENTS_MAX = 128;
 
 type M34 = ArrayLike<number>;
 type Frame = { readonly o: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 };
@@ -221,14 +225,16 @@ export const CREATE_TOOL: Tool = {
     let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
 
     const align0 = alignOf(A);
+    /** 圆的段数：手势里滚轮改（只管这一下）。 */
+    let seg = SEGMENTS;
     const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
       const { frame, size: sz } = plan(sizeW, sp, asp, align);
       return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
     };
     let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
-    const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, SEGMENTS); };
+    const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };
     const say = (sizeW: number, sp: number, asp: number): string =>
-      `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}）`;
+      `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}${P.round ? ` · ${seg} 段` : ""}）`;
     /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
     const dragSize = (s: PointerSample): number | null => {
       if (!dragging) return null;
@@ -285,7 +291,12 @@ export const CREATE_TOOL: Tool = {
 
     const gesture: ToolGesture = {
       label: "拉出",
-      keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }],
+      keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }, ...(P.round ? [{ keys: "滚轮", does: "段数" }] : [])],
+      wheel(_c, n, mods) {
+        if (!P.round || mods.ctrl || mods.alt) return false;
+        seg = Math.min(SEGMENTS_MAX, Math.max(SEGMENTS_MIN, seg + n));
+        return true;
+      },
       frame(c, s) {
         typedAng = null;
         if (phase === "orient") {
@@ -338,18 +349,18 @@ export const CREATE_TOOL: Tool = {
           { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
           { key: "size", def: len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW) },
           ...(flat ? [{ key: "depth", def: len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp) }] : []),
-          ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: SEGMENTS, min: 3, max: 128, step: 1, scope: "session" } as OptionDef }] : []),
+          ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
           { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
         ];
         const values: Record<string, OptionValue> = { align: align0, size: done.sizeW, spin: done.sp };
         if (flat) values.depth = done.sizeW * done.asp;
-        if (P.round) values.segments = SEGMENTS;
+        if (P.round) values.segments = seg;
         return {
           title: `拉出${P.label}`, fields, values,
           changed(v) {
             const w = Number(v.size), d = Number(v.depth), al = String(v.align) as Align;
             if (!(w > 0) || (flat && !(d > 0)) || !(al === "normal" || al === "world" || al === "object")) return null;
-            return [callOf(w, Number(v.spin) || 0, flat ? d / w : 1, al, P.round ? Math.round(Number(v.segments)) : SEGMENTS)];
+            return [callOf(w, Number(v.spin) || 0, flat ? d / w : 1, al, P.round ? Math.round(Number(v.segments)) : seg)];
           },
         };
       },
