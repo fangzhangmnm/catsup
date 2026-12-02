@@ -47,13 +47,21 @@ export interface PickOptions {
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
+  /** 调的人带来的一批点（世界坐标，米；2026-12-02，user 批的口）：和网格的点同一级参赛——同一个点的半径、同一种度量、同一条遮挡规矩（贴在面上不算挡），
+   *  不看 kinds 的开关；和网格的点一样近 = 网格的点。拾取不知道它们是什么（现在只有刀：这一刀还没落进网格的刀点）。点中了交 ExtraPointHit。
+   *  「调的人带来的点」是描述，不是术语；extraPoints 这个名字 user 没定。 */
+  readonly extraPoints?: readonly Vec3[];
 }
+/** 点中了调的人带来的点：index = extraPoints 里第几个；at = 它的位置。 */
+export interface ExtraPointHit { readonly domain: "extra-point"; readonly index: number; readonly at: Vec3 }
 
 /** 贴在面上：沿视线这么近（米）之内碰到的面不算挡（意思同老的 occludedBy 用的共面容差 10 微米）。 */
 const SURFACE = 1e-5;
 
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
-export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null {
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraPoints: readonly Vec3[] }): PickHit | ExtraPointHit | null;
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | ExtraPointHit | null {
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   // ⑥ 的范围：kindsOnly 认的那几份照三个开关；别的（比如这一层下面的部件）点、边、面都参赛（user 11-30「选取孩子的时候点边面都能拾取，不看拾取对象的规则」）
   const limited = opts.kindsOnly ? new Map<number, boolean>() : null;
@@ -73,10 +81,10 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
 
   const occluded = occlusionOf(P, index, pf, vp, xray);
 
-  // 点
-  if (kinds.points !== false || limited) {
-    let best: PickHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
-    for (const lp of P) {
+  // 点（网格的点，再加调的人带来的点）
+  {
+    let best: PickHit | ExtraPointHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
+    if (kinds.points !== false || limited) for (const lp of P) {
       if (!on(lp, "points")) continue;
       const sh = lp.shape;
       for (let n = 0, m = count(lp, 0); n < m; n++) {
@@ -87,6 +95,13 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (occluded(p, lp, (f) => own.includes(f))) continue;
         bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
       }
+    }
+    const X = opts.extraPoints;
+    if (X) for (let i = 0; i < X.length; i++) {
+      const p = X[i], dd = pf.distTo(x, y, p, vp);
+      if (!(dd <= bd) || (best && dd === bd)) continue;
+      if (occluded(p, null, () => false)) continue;
+      bd = dd; best = { domain: "extra-point", index: i, at: p };
     }
     if (best) return best;
   }
@@ -131,8 +146,8 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   return best;
 }
 
-/** ③④ 挡没挡（单击和框选共用一台）：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（self 这一份里 own 认的面除外）= 挡住。X 光 = 永远不挡。 */
-function occlusionOf(P: readonly LivePart[], index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, xray: boolean): (p: Vec3, self: LivePart, own: (f: number) => boolean) => boolean {
+/** ③④ 挡没挡（单击和框选共用一台；self = null：这一点不属于任何一份，没有自己挨着的面）：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（self 这一份里 own 认的面除外）= 挡住。X 光 = 永远不挡。 */
+function occlusionOf(P: readonly LivePart[], index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, xray: boolean): (p: Vec3, self: LivePart | null, own: (f: number) => boolean) => boolean {
   const proj = pf.project ? (p: Vec3) => pf.project!(p, vp) : undefined;
   return (p, self, own) => {
     if (xray) return false;

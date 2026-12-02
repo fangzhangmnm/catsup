@@ -6,6 +6,8 @@
 //     Blender 是在屏幕上找这条直线碰到的所有看得见的边（可以跨过不相连的几块）；我们只沿相连的面走。
 //   · 收刀：回车 / 再点一下最后那个刀点 / 笔抬起来 = 落刀；Esc / 右键 = 全部不要（Blender 同）。前三样是底座的全局规则（UX 表第 3 件），这里不写。
 //   · 预演：已经下的刀点切好的样子；光标那一处标一个点、从上一个刀点画一条线。
+//   · 这一刀已经有的刀点（点下的和穿过边时落下的）吸得到：拾取时把它们交给底座（ctx.pick 带的那批点），点中了 = 用原来那个刀点，所以刀线能回到自己的刀点、能在面里围一圈。
+//     「够不够近、挡没挡」归拾取，这里不量（2026-12-02，Claude Fable 5.2；讨论 ai-docs/talks/20261202-knife-cannot-pick-its-own-points.md）。吸到已经画出的刀线没做。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
 // 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
@@ -111,16 +113,17 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
   return null;
 }
 
-/** 一串刀点 → 命令的刀网（同一个刀点只出现一次）。 */
-function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { verts: KnifeVert[]; edges: KnifeEdge[] } | null {
-  const verts: KnifeVert[] = [], edges: KnifeEdge[] = [], idx = new Map<string, number>();
-  const at = (s: Stop): number => { let k = idx.get(s.key); if (k === undefined) { k = verts.length; idx.set(s.key, k); verts.push(s.kv); } return k; };
+/** 一串刀点 → 命令的刀网（同一个刀点只出现一次）；stops = 这一刀到现在全部的刀点（和 verts 一一对着）。没有刀线时 edges 是空的。走不通 = null。 */
+function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { verts: KnifeVert[]; edges: KnifeEdge[]; stops: Stop[] } | null {
+  const verts: KnifeVert[] = [], edges: KnifeEdge[] = [], stops: Stop[] = [], idx = new Map<string, number>();
+  const at = (s: Stop): number => { let k = idx.get(s.key); if (k === undefined) { k = verts.length; idx.set(s.key, k); verts.push(s.kv); stops.push(s); } return k; };
+  if (placed.length) at(placed[0].stop);
   for (let i = 1; i < placed.length; i++) {
     const w = walk(V, M, Minv, placed[i - 1], placed[i]);
     if (!w) return null;
     for (const e of w.edges) { const a = at(w.stops[e.a]), b = at(w.stops[e.b]); if (a !== b) edges.push({ a, b, face: e.face }); }
   }
-  return edges.length ? { verts, edges } : null;
+  return { verts, edges, stops };
 }
 
 /** 提示表（UX 表第 6 件）：在这一层的模型上点 = 第一个刀点；Ctrl+R = 环切。 */
@@ -155,19 +158,26 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const placed: Placed[] = [{ stop: first, sx: at.x, sy: at.y, pf: at.pf, vp: at.vp }];
   let cuts = 0;
   const view = (c: ToolCtx): MeshView | null => meshViewOf(c.reader, layer);
+  /** 光标下的刀点：这一刀已经有的、还没落进网格的刀点和网格一起参加拾取（已经是网格的点的那些不用交）。ph = 拾取到的网格上的点 / 边 / 面（点中自己的刀点 = null）。 */
+  const stopAt = (c: ToolCtx, V: MeshView, s: PointerSample): { stop: Stop | null; ph: PickHit | null } => {
+    const own = (netOf(V, M, Minv, placed)?.stops ?? placed.map((p) => p.stop)).filter((st) => !("point" in st.kv));
+    const r = c.pick(s, own.map((st) => applyM(M, toPt(st.local))));
+    if (r && r.domain === "extra-point") return { stop: own[r.index], ph: null };
+    return { stop: stopOfHit(c, V, Minv, r), ph: r };
+  };
   return {
     label: "切割",
     keys: (phase) => (phase === "wait" ? [{ keys: "点", does: "下一个刀点" }] : []),
     frame(c, s) {
       const V = view(c);
       if (!V) return null;
-      const ph = c.pick(s), h = stopOfHit(c, V, Minv, ph), last = placed[placed.length - 1];
-      c.mark(h && ph ? { at: applyM(M, toPt(h.local)), kind: "knife", on: ph } : null);
+      const { stop: h, ph } = stopAt(c, V, s), last = placed[placed.length - 1];
+      c.mark(h ? { at: applyM(M, toPt(h.local)), kind: "knife", on: ph } : null);
       c.guides(h ? [{ a: applyM(M, toPt(last.stop.local)), b: applyM(M, toPt(h.local)), axis: null }] : []);
       const net = netOf(V, M, Minv, placed);
       cuts = net ? net.edges.length : 0;
       c.hint(`切割：${placed.length} 个刀点`);
-      if (!net) return null;
+      if (!net || !net.edges.length) return null;
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
@@ -175,7 +185,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     press(c, s) {
       const V = view(c);
       if (!V) return;
-      const h = stopOfHit(c, V, Minv, c.pick(s));
+      const h = stopAt(c, V, s).stop;
       if (!h) { c.hint("切割：这一下没点在这一层的模型上，不算"); return; }
       const next: Placed = { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp };
       if (h.key === placed[placed.length - 1].stop.key) return;
