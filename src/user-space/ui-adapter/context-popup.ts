@@ -21,8 +21,10 @@ const GAP_PX = 10;
 const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
   ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
 /** 一格 → 格子里的一格（带 children = 点开弹出菜单）。 */
-const gridCell = (c: InteractionPopupCell): IconGridCell => ({ id: c.item.id, label: c.item.label, ...(c.item.icon ? { icon: c.item.icon } : {}), ...(c.item.hint ? { hint: c.item.hint } : {}),
-  ...(c.recommended ? { recommended: true } : {}), ...(c.item.children ? { children: c.item.children.map(row) } : {}) });
+const gridCell = (c: InteractionPopupCell): IconGridCell => ({ ...plainCell(c.item), ...(c.recommended ? { recommended: true } : {}),
+  ...(c.item.children ? (c.childrenAsGrid ? { grid: c.item.children.map(plainCell) } : { children: c.item.children.map(row) }) : {}) });
+/** 一项 → 一格（带 children = 点开弹出菜单；「更多编辑」里的合并就是这样）。 */
+const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.children ? { children: it.children.map(row) } : {}) });
 
 export function contextPopupPart(d: { readonly ui: InteractionUiInterface; readonly canvas: HTMLElement }): AdapterPart {
   const tc = d.ui.cursor();

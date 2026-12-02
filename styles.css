@@ -685,6 +685,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .icon-grid-key { position: absolute; top: 1px; right: 3px; font-size: 8px; color: var(--muted, #888); white-space: nowrap; }
 .icon-grid-missing { width: 20px; height: 20px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
 .icon-grid-gap { height: 50px; }
+.icon-grid-sub { position: absolute; z-index: 1; }   /* 「更多编辑」点开的那一块：贴在旁边（icon-grid.ts openSub 定位） */
 /* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。
    条上一排；「…」展开的小窗在条的上方、能滚动；小窗里分节、连着的开关并一排、别的一格一行。马后炮整格画空心框（transient）。 */
 .hud-dash { position: absolute; z-index: 6; right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(520px, calc(100vw - 96px)); pointer-events: none; }

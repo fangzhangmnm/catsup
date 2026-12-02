@@ -161,7 +161,7 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
   if (hit) {
     const d = hit.domain;
     out.push(
-      { id: "sel.drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
+      { id: "sel.drop", label: "取消这一个", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
       { id: "sel.similar", label: `选相似的${DOM_LABEL[d]}`, hint: keyTextOf("select.similar"), children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
       { id: "sel.nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
     );

@@ -81,10 +81,11 @@ export interface InteractionPopupBand {
   readonly title: string;
   readonly cells: readonly (InteractionPopupCell | null)[];
 }
-/** 一格：一个交互操作项（带 children = 点开弹出菜单）；recommended = 照选区换的推荐格。 */
+/** 一格：一个交互操作项（带 children = 点开弹出菜单）；recommended = 照选区换的推荐格；childrenAsGrid = 点开的是同样的格子，不是文字菜单（「更多编辑」）。 */
 export interface InteractionPopupCell {
   readonly item: InteractionActionItem;
   readonly recommended: boolean;
+  readonly childrenAsGrid: boolean;
 }
 /** 可以拖动的控件：按住拖的东西，不是命令。每挪一下，界面交回 drag(id, 这一下挪了多少)。按下没拖就松手不算拖。 */
 export interface DragControl {

@@ -7,11 +7,13 @@
 //     这一层的图元 = 这一层的引擎（自由建模 src/freeform/tools/context-menu.ts）。交不交一项 = 那一项此刻能不能做。
 //   · 排在哪一栏、哪一档、什么选区下推荐、用什么图标，只在 CONTEXT_TABLE 写（照 id 查）。新加一项 = 交项的那一家写项 + 这里加一行。
 //   · 排版（layoutContextMenu）：一行四格。
-//       编辑：第一行 = 固定段（移动 旋转 缩放 删除，照表里的先后，交了才出）；第二行 = 推荐格（最多三格，照选区的指纹在表里的排名）+ 第四格「更多编辑 ›」
-//         （所有交了的、不在固定段的编辑项，照表的先后；推荐格里的也在）。推荐格不满三格 = 空位（null，界面画成看不见的占位），「更多编辑」照样在第四格。
+//       编辑：一行 = 固定段（删除，交了才出）+ 推荐格（照选区的指纹在表里的排名，填满到第三格）+ 第四格「更多编辑 ›」（点开是同样的格子，user 12-02「更多编辑也应该是图形化菜单」；
+//         里面是所有交了的、不在固定段的编辑项，照表的先后，推荐格里的也在）。推荐格不够 = 空位（null，界面画成看不见的占位），「更多编辑」照样在第四格。
+//       右键里只放即时命令（user 12-02「右键菜单favor即时命令，甚至最好全是即时命令。这个和空格搜索不一样，空格搜索是快捷命令」）。
 //       选择：表里 cell 档的照先后排格子，最后一格「更多选择 ›」（more 档的）。
 //       这一层：只在空处出。
 //   · 灰着的（disabled）不出（user 12-02「灰色的可以不要」）。
+//   · 项上的键只写按下去效果一样的（user 12-02「只有真正和快捷键效果一样的才写快捷键，然后toolbar之类的也按这个规矩来」）。
 // 键只从键表查（keyTextOf），不手抄。这里不跑命令、不读文档；做不成由交互内核的同一个门说一句。
 import { keyTextOf } from "../../controller/keymap.ts";
 import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
@@ -31,10 +33,7 @@ interface Row {
 
 /** 中心表。先后 = 格子和「更多 ›」里的先后。id 和交项的那一家写的一样。 */
 export const CONTEXT_TABLE: readonly Row[] = [
-  // ---- 编辑：固定段（对什么都成立的动词，永远在这几格）
-  { id: "move", band: "edit", tier: "fixed", icon: "move" },
-  { id: "rotate", band: "edit", tier: "fixed", icon: "rotate" },
-  { id: "scale", band: "edit", tier: "fixed", icon: "scale-uniform" },
+  // ---- 编辑：固定段（对什么都成立的动词，永远在头一格）。移动、旋转、缩放、切割、膨胀 / 收缩 12-02 拿掉（user「GRS可以拿掉」「刀也拿掉」：右键只放即时命令）
   { id: "delete", band: "edit", tier: "fixed", icon: "trash-can" },
   // ---- 编辑：推荐的候选（也都进「更多编辑」）
   { id: "extrude", band: "edit", tier: "cell", icon: "extrude", rec: { face: 1 } },
@@ -47,8 +46,6 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "enter", band: "edit", tier: "cell", icon: "hierarchy-tree", rec: { part: 1 } },
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 2 } },
   // ---- 编辑：只在「更多编辑」里
-  { id: "shrink", band: "edit", tier: "more", icon: "brush-inflate" },
-  { id: "knife", band: "edit", tier: "more", icon: "knife" },
   { id: "dissolve", band: "edit", tier: "more", icon: "dissolve" },
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "minus" },
@@ -76,7 +73,6 @@ export const CONTEXT_TABLE: readonly Row[] = [
 const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
 const TITLE: Record<Band, string> = { edit: "编辑", select: "选择", layer: "这一层" };
 const COLS = 4;
-const REC_SLOTS = COLS - 1;
 
 /** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
 export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
@@ -102,7 +98,7 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
     CONTEXT_TABLE.filter((r) => r.band === band && (!tier || r.tier === tier)).flatMap((r) => items.filter((it) => it.id === r.id).slice(0, 1)).map(withIcon);
   const stray = items.filter((it) => !ROW.has(it.id));
   for (const it of stray) console.warn(`右键中心表里没有 ${it.id}：先放进「更多编辑」`);
-  const cell = (item: SelectionWindowItem, recommended = false): ContextCell => (recommended ? { item, recommended: true } : { item });
+  const cell = (item: SelectionWindowItem, recommended = false, grid = false): ContextCell => ({ item, ...(recommended ? { recommended: true as const } : {}), ...(grid ? { childrenAsGrid: true as const } : {}) });
   const more = (id: string, label: string, children: readonly SelectionWindowItem[]): SelectionWindowItem => ({ id, label, icon: "more", children });
   const bands: ContextBand[] = [];
 
@@ -110,14 +106,13 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
   const rankOf = (it: SelectionWindowItem): number | undefined => ROW.get(it.id)?.rec?.[pop.fp];
   const fixed = of("edit", "fixed");
   const rest = [...of("edit").filter((it) => ROW.get(it.id)!.tier !== "fixed"), ...stray];
-  const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, REC_SLOTS);
+  const slots = Math.max(0, COLS - 1 - fixed.length);   // 一行：固定段 + 推荐格 + 「更多编辑」
+  const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, slots);
   const edit: (ContextCell | null)[] = fixed.map((it) => cell(it));
   if (rec.length || rest.length) {
-    while (edit.length % COLS) edit.push(null);
-    const second: (ContextCell | null)[] = rec.map((it) => cell(it, true));
-    while (second.length < REC_SLOTS) second.push(null);
-    second.push(rest.length ? cell(more("more:edit", "更多编辑", rest)) : null);
-    edit.push(...second);
+    edit.push(...rec.map((it) => cell(it, true)));
+    while (edit.length < fixed.length + slots) edit.push(null);
+    edit.push(rest.length ? cell(more("more:edit", "更多编辑", rest), false, true) : null);
   }
   if (edit.some((c) => c)) bands.push({ title: TITLE.edit, cells: edit });
 

@@ -18,6 +18,8 @@ export interface IconGridCell {
   readonly recommended?: boolean;
   /** 有 = 点开弹出这几行。 */
   readonly children?: readonly PopupMenuItem<string>[];
+  /** 有 = 点开在旁边再出一块同样的格子（「更多编辑」；user 12-02「更多编辑也应该是图形化菜单」）。 */
+  readonly grid?: readonly IconGridCell[];
 }
 export interface IconGridBand {
   readonly title: string;
@@ -32,10 +34,15 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 const hasIcon = (name: string): boolean => document.getElementById(name) instanceof SVGSymbolElement;
 
 export function mountIconGrid(host: HTMLElement, spec: { readonly bands: readonly IconGridBand[]; onPick(id: string): void }): IconGridHandle {
+  const el = panel(host, spec.bands, spec.onPick, null);
+  return { el, dispose: () => { el.remove(); host.querySelectorAll(".icon-grid-sub").forEach((x) => x.remove()); } };
+}
+/** 一块格子。sub = 这一块是从哪一格点开的（null = 最外面那一块）。 */
+function panel(host: HTMLElement, bands: readonly IconGridBand[], onPick: (id: string) => void, sub: HTMLElement | null): HTMLElement {
   const el = document.createElement("div");
-  el.className = "icon-grid";
+  el.className = "icon-grid" + (sub ? " icon-grid-sub" : "");
   host.appendChild(el);
-  for (const band of spec.bands) {
+  for (const band of bands) {
     const title = document.createElement("div");
     title.className = "icon-grid-title";
     title.textContent = band.title;
@@ -47,20 +54,33 @@ export function mountIconGrid(host: HTMLElement, spec: { readonly bands: readonl
       if (!c) { const gap = document.createElement("div"); gap.className = "icon-grid-gap"; grid.appendChild(gap); continue; }
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "icon-grid-cell" + (c.recommended ? " is-rec" : "") + (c.children ? " has-children" : "");
+      b.className = "icon-grid-cell" + (c.recommended ? " is-rec" : "") + (c.children || c.grid ? " has-children" : "");
       b.title = c.hint ? `${c.label}（${c.hint}）` : c.label;
       b.setAttribute("aria-label", c.label);
       const ico = c.icon && hasIcon(c.icon) ? iconHtml(c.icon) : `<span class="icon-grid-missing">${esc([...c.label][0] ?? "?")}</span>`;
-      b.innerHTML = `${ico}<span class="icon-grid-label">${esc(c.label)}${c.children ? " ›" : ""}</span>${c.hint ? `<span class="icon-grid-key">${esc(c.hint)}</span>` : ""}`;
+      b.innerHTML = `${ico}<span class="icon-grid-label">${esc(c.label)}${c.children || c.grid ? " ›" : ""}</span>${c.hint ? `<span class="icon-grid-key">${esc(c.hint)}</span>` : ""}`;
       b.addEventListener("click", () => {
-        if (c.children) { openPopupMenu<string>({ anchor: b, side: "right", items: () => [...c.children!], onPick: (id) => spec.onPick(id) }); return; }
-        spec.onPick(c.id);
+        if (c.grid) { openSub(host, el, b, c, onPick); return; }
+        if (c.children) { openPopupMenu<string>({ anchor: b, side: "right", items: () => [...c.children!], onPick: (id) => onPick(id) }); return; }
+        onPick(c.id);
       });
       grid.appendChild(b);
       fitLabel(b.querySelector<HTMLElement>(".icon-grid-label")!);
     }
   }
-  return { el, dispose: () => el.remove() };
+  return el;
+}
+/** 点开「更多 ›」：旁边出一块格子（再点一次 = 收起）。贴在外面那一块的右边，放不下贴左边；顶和点的那一格对齐，放不下往上挪。host 要是定位过的（.ctx-pop 是 fixed）。 */
+function openSub(host: HTMLElement, from: HTMLElement, cellEl: HTMLElement, c: IconGridCell, onPick: (id: string) => void): void {
+  const was = host.querySelector<HTMLElement>(".icon-grid-sub");
+  was?.remove();
+  if (was && was.dataset.from === c.id) return;
+  const sub = panel(host, [{ title: c.label, cells: c.grid! }], onPick, cellEl);
+  sub.dataset.from = c.id;
+  const hr = host.getBoundingClientRect(), fr = from.getBoundingClientRect(), cr = cellEl.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
+  const right = fr.right + 6 + w <= innerWidth - 4;
+  sub.style.left = `${(right ? fr.right + 6 : fr.left - 6 - w) - hr.left}px`;
+  sub.style.top = `${Math.max(4, Math.min(cr.top, innerHeight - 4 - h)) - hr.top}px`;
 }
 
 /** 名字放不下这一格：先缩字号（每次 0.5px，最小 8.5px），还放不下再收字距。要已经挂在页面上才量得出来。 */

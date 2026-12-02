@@ -146,7 +146,7 @@ export type ContextFingerprint = "point" | "edge" | "face" | "part" | "none";
 export interface ContextPopup { readonly where: ContextWhere; readonly on: ContextTarget; readonly fp: ContextFingerprint; readonly first?: readonly Call[]; readonly items: readonly SelectionWindowItem[] }
 /** 排好的一栏（编辑 / 选择 / 这一层）：格子一行四格，按顺序往下排；null = 空着的格（推荐格不够时留着位置）。recommended = 推荐格（照选区换的那几格）。 */
 export interface ContextBand { readonly title: string; readonly cells: readonly (ContextCell | null)[] }
-export interface ContextCell { readonly item: SelectionWindowItem; readonly recommended?: true }
+export interface ContextCell { readonly item: SelectionWindowItem; readonly recommended?: true; /** 带 children 时点开是同样的格子（不是文字菜单；「更多编辑」）。 */ readonly childrenAsGrid?: true }
 
 /**
  * 工具类型（tool class）和工具类型变体（tool class variant）。名字 user 2026-12-02 定；结构 user 同日「可以」。

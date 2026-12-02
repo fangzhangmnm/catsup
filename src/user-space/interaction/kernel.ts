@@ -165,7 +165,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       return { id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: DISABLED_NO_REASON } : {}),
         ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };
-    const bands = w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? { item: conv(c.item, !c.item.keepOpen), recommended: c.recommended === true } : null)) }));
+    const bands = w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? { item: conv(c.item, !c.item.keepOpen), recommended: c.recommended === true, childrenAsGrid: c.childrenAsGrid === true } : null)) }));
     setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, bands, menu: [] }, run, fromBase: w.n });
   };
 
