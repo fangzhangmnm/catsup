@@ -53,7 +53,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
   /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 默认选择行为的那一份）；下面的上下文菜单照点中的是什么分三份（UX 表第 42 件）：
    *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/interface/tools/context-menu.ts）+ 各家挂的（这一层自己的图元）。 */
-  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, menu: [...pop.menu, ...baseContextMenu(ctx, pop.on, ctx.pick(at)), ...p.contextCommands(ctx, at, pop.on)] } : null; };
+  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, menu: [...pop.menu, ...baseContextMenu(ctx, pop.on), ...p.contextCommands(ctx, at, pop.on)] } : null; };
   const tools = [...BASE_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组

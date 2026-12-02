@@ -1,7 +1,9 @@
-// src/interface/input-abstraction/keyboard.ts —— 输入抽象层的键盘那一半：整页只在这一处听键盘（UX 表第 36 件）。
+// src/interface/input-abstraction/keyboard-input-router.ts —— 键盘输入路由（KeyboardInputRouter；名字 user 2026-12-02 定）：输入抽象层的键盘那一半，整页只在这一处听键盘（UX 表第 36 件）。
+// 2026-12-02（UX 表第 42 件返工，Claude Opus 5.5；user「把「路由」做实。 可以」）：原来 keyboard.ts 管去向、owner.ts 管「归谁」，合成这一个：
+//   这一下键先分到哪一路（组字 / 能打字的控件 / 面 / 画布），再定给不给浏览器、交不交给交互内核。「能打字的控件」和右键那一半共用 text-control.ts。
 // created 2026-12-02 by Claude Fable 5.2。user 12-02：「拦截的技术是每个element都要手动挂吗，有没有统一的拦法，不然的话加新东西总会漏出来吧」
 //   「我建议是白名单制度，只有我们确定要放回的再放回」「先这几个。加收藏应该意义不大，可以留着给快捷键用」。
-// 一个 window 上捕获阶段的监听，排在页面里所有元素前面。键盘现在归谁问 owner.ts（右键那一半问同一处）。每一下键答两个互相独立的问题：
+// 一个 window 上捕获阶段的监听，排在页面里所有元素前面。每一下键先分路（KeyboardRoute），再答两个互相独立的问题：
 //   ① 给不给浏览器（叫不叫 preventDefault）—— 只看「键盘现在归谁」，不看键表，所以新加一个快捷键、新加一个元素都漏不出去：
 //        输入法正在组字        一下都不碰
 //        焦点在能打字的控件上  默认给（打字、方向键、退格、全选都是浏览器的默认行为，拦了字就打不进去）；只拦 ALWAYS_BLOCKED 那张表
@@ -13,8 +15,10 @@
 // 程序造的键盘事件浏览器不认（打不出字、不触发快捷键），所以没有「拦下来过一会儿再放」：给不给浏览器在这一下里当场定。
 // 拦不住的：普通标签页里的 Ctrl+W / Ctrl+T / Ctrl+N / Ctrl+Tab 和系统的键，网页收不到。
 import type { Devices } from "./devices.ts";
-import { inputOwner, type InputOwner } from "./owner.ts";
+import { isTextControl } from "./text-control.ts";
 
+/** 这一下键分到哪一路：输入法正在组字 / 焦点在能打字的控件上 / 面开着 / 画布（交给交互内核）。 */
+export type KeyboardRoute = "composing" | "text" | "face" | "canvas";
 /** 交出去的一下键。ctrl = Ctrl 或者 Mac 的 ⌘。t = 事件自己的时间（ms）。 */
 export interface KeyEvent {
   readonly kind: "down" | "up";
@@ -53,9 +57,9 @@ export function returnedToBrowser(e: Chordish): boolean {
   return e.mods.ctrl && e.mods.shift && !e.mods.alt && e.key.toLowerCase() === "r";
 }
 /** 这一下给不给浏览器。 */
-export function givenToBrowser(owner: InputOwner, e: Chordish): boolean {
-  if (owner === "composing") return true;
-  if (owner === "canvas") return returnedToBrowser(e);
+export function givenToBrowser(route: KeyboardRoute, e: Chordish): boolean {
+  if (route === "composing") return true;
+  if (route === "canvas") return returnedToBrowser(e);
   return !alwaysBlocked(e);
 }
 
@@ -63,18 +67,18 @@ export function givenToBrowser(owner: InputOwner, e: Chordish): boolean {
  * 接到网页上。要在开机时最早装：window 上的捕获监听按注册的先后跑，这一个要排第一。
  * gate = 输入闸（面的名册）；不递 = 没有面。sink = 键盘归画布时收键的那一方（交互内核）；抬起的键一律交（按住的状态不能卡住）。
  */
-export function attachKeyboard(win: Window, opts: { readonly gate?: KeyGate; readonly devices?: Devices; readonly sink: (e: KeyEvent) => void }): { dispose(): void } {
+/** 键盘输入路由装上之后交回的：拆掉。 */
+export interface KeyboardInputRouter { dispose(): void }
+export function attachKeyboardInputRouter(win: Window, opts: { readonly gate?: KeyGate; readonly devices?: Devices; readonly sink: (e: KeyEvent) => void }): KeyboardInputRouter {
   const keyOf = (kind: "down" | "up", ev: KeyboardEvent): KeyEvent => ({ kind, key: ev.key, code: ev.code, mods: { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey }, repeat: ev.repeat, t: ev.timeStamp });
   const composing = (ev: KeyboardEvent): boolean => ev.isComposing || ev.keyCode === 229;
   const swallow = (ev: Event): void => { ev.stopImmediatePropagation(); ev.preventDefault(); };
   const onDown = (ev: KeyboardEvent): void => {
     opts.devices?.noteKey(ev);   // 认设备：按过实体键盘（输入框里打的、输入法组字的不算，devices.ts 判）
     const gate = opts.gate;
-    // 归谁问 owner.ts（和右键那一半同一处判）：键盘看焦点所在的元素
-    const owner = inputOwner({ composing: composing(ev), el: win.document.activeElement, faceOpen: gate ? !gate.admits("key") : false });
-    if (owner === "composing") return;
+    if (composing(ev)) return;
     const e = keyOf("down", ev);
-    if (owner === "text") { if (!givenToBrowser("text", e)) ev.preventDefault(); return; }
+    if (isTextControl(win.document.activeElement)) { if (!givenToBrowser("text", e)) ev.preventDefault(); return; }
     if (gate) {
       if (ev.key === "Escape" && gate.escape() !== "none") { swallow(ev); return; }   // Esc 只给最上面那个面，不往下传
       const target = ev.target as { closest?: (sel: string) => unknown } | null;
@@ -82,7 +86,7 @@ export function attachKeyboard(win: Window, opts: { readonly gate?: KeyGate; rea
         if (ev.key !== "Tab" && !returnedToBrowser(e)) swallow(ev);
         return;
       }
-      if (owner === "face") { if (!givenToBrowser("face", e)) ev.preventDefault(); return; }
+      if (!gate.admits("key")) { if (!givenToBrowser("face", e)) ev.preventDefault(); return; }
     }
     if (!givenToBrowser("canvas", e)) ev.preventDefault();
     opts.sink(e);

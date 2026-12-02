@@ -56,12 +56,12 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
   it("键盘只在输入抽象层听：总接线、适配器、交互内核里没有键盘的监听", async () => {
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[] };
     const files = ["src/app/boot.ts", ...["src/interface/ui-adapter", "src/interface/interaction"].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${d}/${n}`))];
-    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/interface/input-abstraction/keyboard.ts 听，键经 kernel.input.key 进交互内核）`);
+    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/interface/input-abstraction/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
   });
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十个成员（2026-12-02 加 wheel，user「同意」）", async () => {
     const boot = await read("src/app/boot.ts");
     assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack|gestureWheel)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
-    assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboard/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
+    assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboardInputRouter/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
     const members = [...body(await read("src/interface/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "key,pointer,cursor,context,camera,wheel,multiFingerTap,gestureInProgress,penPress,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
   });

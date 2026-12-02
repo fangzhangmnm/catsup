@@ -5,8 +5,8 @@
 //   · dom.ts     —— 接到网页上：哪个指针是工具指针、哪个是相机手势（原 src/app/pointer-route.ts）。
 //   · devices.ts —— 认设备，推出可能的输入范式（只许改呈现，不许改规则）。
 //   · wheel.ts   —— 滚轮那一半：一下滚轮报的 px → 凑够了几格（鼠标的格子和触控板分开折；2026-12-02）。
-//   · keyboard.ts —— 键盘那一半：整页只在这一处听键盘；给不给浏览器、交不交给收的那一方（UX 表第 36 件）。
-//   · owner.ts    —— 页面上这一下输入归谁（组字 / 能打字的控件 / 面 / 画布）：键盘和右键都问这一处。
+//   · keyboard-input-router.ts —— 键盘输入路由：整页只在这一处听键盘；每一下键分路，定给不给浏览器、交不交给收的那一方（UX 表第 36、42 件）。
+//   · text-control.ts —— 能打字的控件：键盘输入路由和右键那一半都在这一处认。
 //   · context-menu.ts —— 右键那一半：整页的右键给不给浏览器的菜单（只有能打字的控件给；UX 表第 42 件）。
 //   · 下面的 openToolChannel —— 把工具指针的原样事件喂给核心、把分好的一个一个交给收的那一方、替核心定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入抽象层接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
@@ -16,7 +16,7 @@
 import { PressClassifier, type Classified, type Device, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./dom.ts";
 import { WheelNotches } from "./wheel.ts";
-import { attachKeyboard, type KeyEvent, type KeyGate } from "./keyboard.ts";
+import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "./keyboard-input-router.ts";
 import type { Devices } from "./devices.ts";
 import { attachContextMenu } from "./context-menu.ts";
 
@@ -24,8 +24,8 @@ export { PressClassifier, type Classified, type Device, type InputKind, type Mot
 export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, shortcutParadigmOf, type DeviceState, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
 export { WheelNotches } from "./wheel.ts";
-export { alwaysBlocked, attachKeyboard, givenToBrowser, returnedToBrowser, type KeyEvent, type KeyGate } from "./keyboard.ts";
-export { contextMenuGivenToBrowser, inputOwner, isTextElement, type InputOwner } from "./owner.ts";
+export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "./keyboard-input-router.ts";
+export { isTextControl } from "./text-control.ts";
 
 export interface ToolChannel<S extends RawSample> {
   /** 工具指针的一下原样事件（dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
@@ -117,8 +117,8 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     mods: { shift: p.shiftKey, ctrl: p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey, alt: !!p.altKey },   // Ctrl 单独一位（按着 Alt 也分得出；2026-11-28）
     vp: receiver.viewport(),
   });
-  const keyboard = attachKeyboard(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
-  const menuGuard = attachContextMenu(win, { gate: opts.gate });   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
+  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
+  const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
   const channel = openToolChannel<InputSample>({ env: () => ({ penPress: receiver.penPress() }), sink: (e) => receiver.pointer(e) });
   /** 工具指针最后的一下（取消、移出、手势里的右键照这一点补）。 */
   let last: InputSample | null = null;

@@ -100,12 +100,12 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
 }
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]); };
 /** 右键按点在哪分（UX 表第 4 件；手势基座讨论第三节「倾向」，unselected 那一行 user 11-30 定「甲」，empty 选区不动是 AI 定的）：
- *  selection  = 点在选着的东西上：对选区；胶囊、「…」里对点中的那一个的几条拿它当起点。
+ *  selection  = 点在选着的东西上：对选区；弹之前点中的那一个成为 Active Selection（同左键，UX 表第 42 件）；胶囊、「…」里对点中的那一个的几条拿它当起点。
  *  unselected = 点在没选着的图元 / 部件上：先只选它（一步，能撤销），然后同 selection。
  *  empty      = 点在空处：对这一层；胶囊只剩 − … +（要点中一个图元才有意思的几颗不出），「…」里只有对整份的几条。
  *  加东西、粘贴（讨论里写在 empty 那一行）新程序里还没有命令，等命令上架（UX 表第 5 件）。 */
 const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, hit: PickHit | null) => ContextPopup> = {
-  selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", []),
+  selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit!)),   // 点中的那一个成为 Active Selection（同左键点已经选着的；UX 表第 42 件）
   unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")),
   empty: (ctx, at) => ({ where: "empty", on: "self", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
 };

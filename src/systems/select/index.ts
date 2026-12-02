@@ -141,9 +141,15 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
 }
 
 /** 点在已经选着的这一层自己的图元上、不按修饰键 → 要跑的命令：选区不变，点中的那一个成为 Active Selection（上岸表第 126 件，user 2026-12-02「同意」；
- *  Blender 的 EDBM_select_pick 里点中已经选着的也成为 Active）。已经是它、点中的不是这一层自己的图元、没选着 = 空。 */
+ *  Blender 的 EDBM_select_pick 里点中已经选着的也成为 Active）。点中这一层已经选着的直接部件 = 它成为 view_layer.active（UX 表第 42 件）。已经是它、没选着 = 空。 */
 export function activeCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit): readonly Call[] {
-  const { layer } = need(reader, scene, layerPath, "activeCalls"), out: Call[] = [];
+  const { sc, layer } = need(reader, scene, layerPath, "activeCalls"), out: Call[] = [];
+  // 点中的是这一层的直接部件（或它里面的东西）：那个部件已经选着 = 选区不变、它成为 view_layer.active（UX 表第 42 件，2026-12-02 Claude Opus 5.5：左键、右键同一条规矩，右键菜单「进到这个部件里」进的就是它）
+  if (!hit.selectLocked && hit.path.length > layerPath.length && startsWith(hit.path, layerPath)) {
+    const part = hit.path.slice(0, layerPath.length + 1);
+    if (sc.selected.some((p) => same(p, part)) && !(sc.active && same(sc.active, part))) out.push(viewCall(scene, sc.selected, part));
+    return out;
+  }
   if (hit.selectLocked || !same(hit.path, layerPath) || hit.asset !== layer || !reader.table(layer, hit.domain) || !selectedAt(reader, layer, hit.domain, hit.row)) return out;
   setActive(reader, layer, { domain: hit.domain, row: hit.row }, false, out);
   return out;

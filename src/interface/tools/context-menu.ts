@@ -7,17 +7,16 @@
 // 键只从键表查（keyTextOf），不手抄；双击这类鼠标的做法照写。每一行只写动作的名字（交互内核的同一个门 actions.ts 照名字做），这里不跑命令、不读文档；做不成由那个门说一句。
 // 选区那一类（全选、反选、选相似……）在胶囊的「…」里（default-selection.ts），不在这里。右键点在没选着的孩子上，弹之前已经先只选了它（ContextWhere 的 unselected）。
 import { keyTextOf } from "../../controller/keymap.ts";
-import type { PickHit } from "../../systems/pick/index.ts";
 import type { ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
-/** 不分引擎的那几份。element 交空（归这一层的引擎）。hit = 右键点中的（child 时用它的路径找是哪个孩子）。 */
-export function baseContextMenu(ctx: ToolCtx, on: ContextTarget, hit: PickHit | null): SelectionWindowItem[] {
+/** 不分引擎的那几份。element 交空（归这一层的引擎）。 */
+export function baseContextMenu(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
   const lp = ctx.layerPath;
   if (on === "child") {
-    const child = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path[lp.length] : null;
+    // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到这个部件里」进的就是它，动作名里不带参数
     return [
-      ...(child ? [{ id: "enter", label: "进到这个部件里", hint: "双击", action: `layer.enter:${child}`, sectionBefore: "这个部件" }] : []),
-      { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide", ...(child ? {} : { sectionBefore: "这个部件" }) },
+      { id: "enter", label: "进到这个部件里", hint: "双击", action: "layer.enterActive", sectionBefore: "这个部件" },
+      { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" },
       { id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" },
     ];
   }
