@@ -9,7 +9,7 @@ import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
 import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
-import type { PresetId, ScreenId } from "../preset/index.ts";
+import type { PresetId, ScreenId, MarkColors } from "../preset/index.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
 import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts";
@@ -47,7 +47,7 @@ export interface FrameInput {
   readonly front?: () => readonly { readonly pool: PoolId; readonly id: number }[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
-  /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.status = 这一帧的状态色：选中的点和选中的边同一个颜色来源）。
+  /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.marks = 这一帧选中的那一套标记色：画风写明、视图「选中色」可以整组换）。
    *  不给 = 不画点（引擎里没有点的缺省样子）。 */
   readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
   /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。
@@ -82,7 +82,8 @@ export type LineStyle = "pixel" | "thick";
  * 分组：画一帧 / 内容流 / 视图设定（线稿 / 风格）/ XR / 回执。什么都不认识编辑器（守卫 ③）。
  */
 /** 视口设置「选中色」：选中 = selected（面 = 它往白调淡）；它和将删 / 检查撞色时一起给让开的颜色（比如选中红 → 将删让成橙）。没写的 = 默认。 */
-export interface MarkAccent { readonly selected: number; readonly scrub?: number; readonly warn?: number }
+/** 视图「选中色」：整组换掉画风的选中那一套（2026-12-02，user 选「换整组」）；scrub / warn = 撞色时将删 / 检查让开的颜色，缺 = 画风的警示。 */
+export interface MarkAccent { readonly marks: MarkColors; readonly scrub?: number; readonly warn?: number }
 /** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
 export interface RenderProvider extends HeldSource {
   readonly name: string;

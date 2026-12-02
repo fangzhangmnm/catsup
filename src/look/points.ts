@@ -10,9 +10,9 @@
 // 起点照搬老程序的数（src/look/aux.ts 的 POINT_LOOKS.vert / selVert，和 1-bit 画风把点的颜色换成墨的那一项）：
 //   · 像素化的画风里点排在后处理之后（stage 1）：还在同一张小图、同一块深度，不被像素描边涂成线色、不被 1-bit 抖、不发光
 //     （user 10-29「像素里面点应该遮住线，而不是被线遮住」）；没有后处理的画风里 stage 不起作用。
-//   · 选中的点的颜色 = 这一帧的状态色「选中」（ctx.status.selected）：和选中的边同一个来源，视图的「选中色」换了点跟着换；
+//   · 选中的点的颜色 = 这一帧选中的那一套里的 pointSelected（ctx.marks；画风写明，2026-12-02 起不再借选中的边的颜色）：视图的「选中色」换了点跟着换；
 //     画风自己定标记色的（1-bit / Tron）照画风的。
-//   · Active Selection 那一个点（UX 表第 39 件）= 这一帧的状态色「Active」（ctx.status.active：和 Active 的边同一个来源）。
+//   · Active Selection 那一个点（UX 表第 39 件）= ctx.marks.pointActive。
 //   · 普通的点的颜色 = 画风色板里的 vert（src/look/aux.ts 的色板：标准 #2a2a2a，1-bit = 墨）。
 import type { OverlayCtx, PointLook, PointSlot, SoftEdgeLook } from "../minccino/index.ts";
 import { auxColor } from "./aux.ts";
@@ -32,7 +32,7 @@ export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLoo
   const o = STYLE_POINTS[ctx.style] ?? {};
   const one = (sl: PointSlot): PointLook => {
     const { color, ...rest } = { ...STANDARD[sl], ...o[sl] };
-    return { ...rest, color: color === "selected" ? ctx.status.selected : color === "active" ? ctx.status.active : auxColor(ctx.style, color) };
+    return { ...rest, color: color === "selected" ? ctx.marks.pointSelected : color === "active" ? ctx.marks.pointActive : auxColor(ctx.style, color) };
   };
   return { point: one("point"), pointSelected: one("pointSelected"), pointActive: one("pointActive") };
 }
