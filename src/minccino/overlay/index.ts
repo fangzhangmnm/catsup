@@ -7,6 +7,7 @@
 // 线宽 / 点大小、深度模式（visible 测深度并前拉 · through 压最上 · hidden 只画被挡住的那段）、透明度、叠放次序（layer）。
 // 「锁轴线 = 细 · 压最上 · 0.75」这种话留在提交方自己的画风表里（src/look/aux.ts）。设计稿 ai-docs/20261029-narrow-interface-design.md。
 import type { Vec3 } from "../contract/geometry.ts";
+import type { MarkColors } from "../preset/colors.ts";
 
 // 2026-10-29 Opus 5.5（切刀第 2 步，窄接口设计稿 §7.1；user「原则上一切都得按照渲染分辨率画」「小栗鼠功能上允许不同分辨率混合画。但是原则上默认用主分辨率」）：
 // 没有「叠加层那一遍」了。每项多两个 GL 层面的量，**缺省 = 跟内容一起、主分辨率**：
@@ -122,7 +123,9 @@ export interface OverlayCtx {
   /** 标记闪的这一拍是不是亮的（画风没写闪 = 永远 true）。 */
   readonly blinkOn: boolean;
   /** 这一帧的状态色（sRGB；引擎按 视口设置 > 画风 > 全局默认 算好、闪的暗拍已经换好）：选中 / 将删 / 检查。面 / 边的标记材质用的是同一组——辅助几何的点、参考线跟它对得上。 */
-  readonly status: { readonly selected: number; readonly active: number; readonly scrub: number; readonly warn: number };
+  readonly status: { readonly selected: number; readonly scrub: number; readonly warn: number };
+  /** 这一帧选中的那一套标记色（sRGB；画风写明、视图「选中色」整组换过、闪的暗拍边和点已经换好）。点的样子（look/points.ts）从这里取色。 */
+  readonly marks: MarkColors;
 }
 
 /** 0xRRGGBB → 线性空间 rgb（= three Color.setHex 在默认色彩管理下的值；公式和 three ColorManagement.SRGBToLinear 逐字一样，结果位级相同）。 */
