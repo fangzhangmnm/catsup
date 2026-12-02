@@ -147,6 +147,8 @@ export interface LastStepEditDisplay {
   readonly bar: readonly LastStepEditField[];
   readonly more: readonly LastStepEditField[];
   readonly open: boolean;
+  /** 回车要打开条上第一格打字（UX 表第 44 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
+  readonly typing: number;
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {

@@ -6,7 +6,9 @@
 // 规矩：
 //   · 人改一个值 = 历史最上面那一步还是记下的那一步 → 文档把它换成 changed 交回的那串重做（历史条数不变）；命令拒了 = 原来那一步原样回来、说一句为什么。
 //   · 最上面不是记下的那一步了（撤销、重做、别人落定了一步）= 收起。交互内核在文档变了的时候叫 check()。
-//   · 开没开（展开「…」）住这里：马后炮的参数是 transient 的（user 12-01），不进配置。以后打数（UX 表第 44 件）问它开着没有，定数字键归谁。
+//   · 开没开（展开「…」）住这里：马后炮的参数是 transient 的（user 12-01），不进配置。
+//   · 落定后数字不自动进马后炮（user 11-30：「只有马中和回车马后才会override键盘」）：没有手势时按回车 = typeInto()，要界面打开条上第一格打字；
+//     打字框里的键归浏览器（键盘输入路由：焦点在能打字的控件上 = 给浏览器），打完回车 = 照常改值。UX 表第 44 件。
 import type { Call } from "../../document-model/undo/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import type { LastStepEdit } from "../tools/tool.ts";
@@ -28,6 +30,8 @@ export interface LastStepEditNow {
   readonly values: Readonly<Record<string, OptionValue>>;
   /** 「…」展开着没有。 */
   readonly open: boolean;
+  /** 要界面打开第一格打字的记号：每要一次换一个更大的序号；0 = 这一份马后炮还没要过。 */
+  readonly typing: number;
 }
 export interface LastStepEditModule {
   /** 现在的样子；没有 = null。 */
@@ -41,24 +45,27 @@ export interface LastStepEditModule {
   check(): boolean;
   /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
   setOpen(open: boolean): void;
+  /** 回车：要界面打开条上第一格打字。没有马后炮 = false。 */
+  typeInto(): boolean;
   /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
   change(key: string, value: OptionValue): string | null;
 }
 
 export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
   /** step = null 时 anchor = 交来那一刻历史最上面是哪一步（它变了 = 别人落定了一步）。 */
-  let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean } | null = null;
-  let shown: LastStepEditNow | null = null;
-  const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open }) : null; };
+  let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean; typing: number } | null = null;
+  let shown: LastStepEditNow | null = null, typingN = 0;   // typingN：回车要打字的序号，整个模块一直往上数
+  const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   return {
     now: () => shown,
-    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false }; reshow(); },
+    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0 }; reshow(); },
     dismiss() { if (cur) { cur = null; reshow(); } },
     check() {
       if (!cur || doc.gestureOpen || doc.topHistoryStep() === (cur.step ?? cur.anchor)) return false;
       cur = null; reshow(); return true;
     },
+    typeInto() { if (!cur || doc.gestureOpen) return false; cur.typing = ++typingN; reshow(); return true; },
     setOpen(open) { if (cur && cur.open !== open) { cur.open = open; reshow(); } },
     change(key, value) {
       if (!cur || doc.gestureOpen) return null;

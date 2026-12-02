@@ -9,6 +9,8 @@
 //   · 吸附（右上角锁钮开着；2026-11-30 前是 Shift XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
 //   · Shift = 微调：拖的量 × 0.1（照 Blender；2026-11-30 user「shift变成微调」）。
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
+//     「量 /N」= 一共挤这么长、平分成 N 节；「量 *N」= 每节这么长、挤 N 节（UX 表第 44 件，user 12-02 照提案定）；只打「/N」「*N」= 量照鼠标。
+//     交给命令的 steps（照 Blender 的 Extrude Repeat）。落定后的小窗里多一格「节数」，量那几格是打的时候那个意思（/ = 一共，* = 每节）。
 //   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrudeRegion along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
 //     各自的面（mesh.extrudeFaces）/ 流形（mesh.extrudeRegion dissolveOrtho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
 //     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
@@ -27,6 +29,7 @@ import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import { fineCursor } from "../../controller/fine-cursor.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { axisNameOf, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -103,7 +106,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     if (nW && a) { const b = s.pf.project?.(add3(pivot, nW), s.vp); if (b) { const u = { x: b.x - a.x, y: b.y - a.y }, uu = u.x * u.x + u.y * u.y; if (Math.sqrt(uu) >= 8) return (ds.x * u.x + ds.y * u.y) / uu; } }
     return -ds.y * (worldPerPx(s.pf, s.vp, pivot) || 0);
   };
-  let last = at, done: Motion | null = null;
+  let last = at, done: Motion | null = null, rep: TypedRepeat | null = null;
   const fine = fineCursor(at);   // Shift 微调的虚光标（× 0.1，照 Blender；controller/fine-cursor.ts，2026-11-30）
   const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): Motion => {
     const kk = moveLock(c.lock), keyed = !!(kk.axis || kk.plane), ax = keyed ? kk.axis : c.grip?.axis ?? null, pn = keyed ? kk.plane : c.grip?.plane ?? null;
@@ -127,16 +130,20 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     return t.faces.length ? { off: nW ? scale3(nW, amt) : { x: 0, y: 0, z: 0 } } : { along: amt };
   };
   const amountOf = (m: Motion): number => ("along" in m ? Math.abs(m.along) : len3(m.off));
-  const callsFor = (m: Motion): readonly Call[] => {
+  /** m = 打的 / 拖的那个量；份数照 rep 拆成每节多少、几节（/N = 一共 m，*N = 每节 m）。 */
+  const callsFor = (m: Motion, r: TypedRepeat | null = rep): readonly Call[] => {
+    const { each, steps } = perStep(1, r), k = each;
+    m = "along" in m ? { along: m.along * k } : { off: scale3(m.off, k) };
+    const st: { steps?: number } = steps > 1 ? { steps } : {};
     const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
     const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
-    if (mode === "individual") return [...adopt, { name: "mesh.extrudeFaces", args: { guid: layer, faces: t.faces, ...("along" in how ? how : {}) } }];
+    if (mode === "individual") return [...adopt, { name: "mesh.extrudeFaces", args: { guid: layer, faces: t.faces, ...("along" in how ? how : {}), ...st } }];
     const extra = { ...(flipN ? { normalFlip: true } : {}), ...(mode === "manifold" ? { dissolveOrtho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
-    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how, ...extra } }];
+    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how, ...extra, ...st } }];
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
     const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
-    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
+    c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}${repeatSay(rep, "节")}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
     last = s;
@@ -147,28 +154,35 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   return {
     label: "挤出",
     keys: [{ keys: "按住 Shift", does: "微调" }, { keys: "右键", does: "原地留下（接着按 G 挪开）" }],
-    frame: (c, s) => run(c, s, null),
-    typed(c, text) {
-      const v = parseQuantity(text, { q: "length" });
-      if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return run(c, last, null); }
-      return run(c, last, v);
+    frame: (c, s) => { rep = null; return run(c, s, null); },
+    typed(c, text, s) {
+      const sp = splitTypedRepeat(text);
+      if ("error" in sp) { rep = null; const r = run(c, s, null); c.hint(sp.error); return r; }
+      rep = sp.repeat;
+      if (sp.amount === null) return run(c, s, null);   // 只打了份数：量照鼠标
+      const v = parseQuantity(sp.amount, { q: "length" });
+      if (typeof v !== "number") { rep = null; const r = run(c, s, null); c.hint(`打的数读不懂：${v.error}`); return r; }
+      return run(c, s, v);
     },
-    secondary() { done = { off: { x: 0, y: 0, z: 0 } }; return callsFor(done); },   // 右键 = 原地留下（Blender E 然后右键）
-    settled() { return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}`; },
+    secondary() { done = { off: { x: 0, y: 0, z: 0 } }; rep = null; return callsFor(done); },   // 右键 = 原地留下（Blender E 然后右键）
+    settled() { return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}${repeatSay(rep, "节")}`; },
     lastStepEdit(): LastStepEdit | null {
       if (!done || amountOf(done) <= 1e-9) return null;
-      const d = done, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
+      const d = done, r0 = rep, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
       const title = mode === "individual" ? "挤出各自的面" : mode === "normals" ? "沿各自法向挤出" : mode === "manifold" ? "流形挤出" : "挤出";
       const flags = mode === "individual" ? [] : [{ key: "normalFlip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool("等厚", even) }] : [])];
       const setFlags = (v: Readonly<Record<string, OptionValue>>): void => { if (mode !== "individual") flipN = v.normalFlip === true; if (mode === "normals") even = v.even === true; };
       const flagValues = mode === "individual" ? {} : { normalFlip: flipN, ...(mode === "normals" ? { even } : {}) };
-      if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...flags], values: { along: d.along, ...flagValues }, changed: (v) => { const x = Number(v.along); setFlags(v); return Number.isFinite(x) ? callsFor({ along: x }) : null; } };
+      // 节数（UX 表第 44 件）：量那几格照打的时候的意思（/ = 一共，* = 每节；没打份数 = 每节）；改节数 = 照同一个意思重挤
+      const per = r0?.op ?? "*", stepsField = [{ key: "steps", def: { kind: "number", label: per === "/" ? "节数（平分）" : "节数", def: r0?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef }];
+      const repOf = (v: Readonly<Record<string, OptionValue>>): TypedRepeat | null => { const n = Math.round(Number(v.steps)); return n >= 1 && n <= 1000 ? { op: per, n } : null; };
+      if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...stepsField, ...flags], values: { along: d.along, steps: r0?.n ?? 1, ...flagValues }, changed: (v) => { const x = Number(v.along), r = repOf(v); setFlags(v); return Number.isFinite(x) && r ? callsFor({ along: x }, r) : null; } };
       return {
         title,
-        fields: [{ key: "x", def: { ...len("X", d.off.x), onBar: true } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), onBar: true } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), onBar: true } as OptionDef }, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
-        values: { x: d.off.x, y: d.off.y, z: d.off.z, ...flagValues },
-        changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) ? callsFor({ off: o }) : null; },
+        fields: [{ key: "x", def: { ...len("X", d.off.x), onBar: true } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), onBar: true } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), onBar: true } as OptionDef }, ...stepsField, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
+        values: { x: d.off.x, y: d.off.y, z: d.off.z, steps: r0?.n ?? 1, ...flagValues },
+        changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }, r = repOf(v); setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) && r ? callsFor({ off: o }, r) : null; },
       };
     },
   };

@@ -70,6 +70,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const has = (a: Args, k: string) => Object.prototype.hasOwnProperty.call(a, k) && a[k] !== undefined;
 
 const finite = (cmd: string, field: string, x: unknown): number => { if (typeof x !== "number" || !Number.isFinite(x)) fail(cmd, `${field}: ${String(x)} is not a finite number`); return x; };
+/** 挤出的 steps（Blender 的 Extrude Repeat；UX 表第 44 件）：没给 = 1；1 到 1000 的整数。 */
+const stepsOf = (cmd: string, a: Args): number => { if (!has(a, "steps")) return 1; const n = finite(cmd, "steps", a.steps); if (!Number.isInteger(n) || n < 1 || n > 1000) fail(cmd, `steps: ${n} must be a whole number from 1 to 1000`); return n; };
 const positive = (cmd: string, field: string, x: unknown): number => { const v = finite(cmd, field, x); if (!(v > 0)) fail(cmd, `${field}: ${v} must be more than 0`); return v; };
 const intIn = (cmd: string, field: string, x: unknown, lo: number, hi: number): number => {
   if (!Number.isInteger(x) || (x as number) < lo || (x as number) > hi) fail(cmd, `${field}: ${String(x)} must be a whole number from ${lo} to ${hi}`);
@@ -523,6 +525,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     even: { shape: { kind: "boolean" }, optional: true, doc: "With along and faces: Offset Even of Blender's Shrink/Fatten, scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
     normalFlip: { shape: { kind: "boolean" }, optional: true, doc: "Flip the normals of the new side faces (Blender's Flip Normals; default false)." },
     dissolveOrtho: { shape: { kind: "boolean" }, optional: true, doc: "Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false)." },
+    steps: { shape: NUM, optional: true, doc: "Extrude this many times, each time from the part the previous time made, each time moved by offset / along (Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：从老内核换到新的底层动作（src/freeform/ops/extrude.ts，照 Blender）
     // 2026-11-29（Claude Opus 5.5）：加 even / normalFlip / dissolveOrtho；新侧边的接缝、棱照 Blender 的 bm_extrude_region_edge_flag 从新点上两边都有面的边带过来。
@@ -531,8 +534,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
-    const even = a.even === true;
-    atomic(C, () => {
+    const even = a.even === true, steps = stepsOf(C, a);
+    atomic(C, () => { let cur = input; for (let step = 0; step < steps; step++) {   // 2026-12-02（UX 表第 44 件，打数「量 *N」「量 /N」）：照 Blender 的 Extrude Repeat，下一次从这一次长出来的那份接着挤
+      const input = cur;
       const dirs = along !== null ? extrudeDirections(mesh, input) : null;
       const r = extrudeRegion(mesh, input, { normalFlip: a.normalFlip === true, dissolveOrtho: a.dissolveOrtho === true });
       const at = new Float64Array(3 * r.copies.length);
@@ -553,7 +557,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       const off = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = rows.filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.select, live, live.map(() => 0)); };
       off("face", [...input.faces, ...r.sides]); off("edge", input.edges); off("point", r.sources);
       if (input.faces.length) for (const f of input.faces) if (mesh.faceAlive(f)) off("edge", mesh.ringCorners(f).map((c) => mesh.cornerEdge(c)));
-    });
+      const copyOf = new Map(r.sources.map((s, i) => [s, r.copies[i]!] as const));
+      cur = { faces: r.faces.filter((f) => mesh.faceAlive(f)), edges: r.edges.filter((e) => mesh.edgeAlive(e)), points: input.points.map((q) => copyOf.get(q)).filter((q): q is number => q !== undefined && mesh.pointAlive(q)) };
+      if (!cur.faces.length && !cur.edges.length && !cur.points.length) break;
+    } });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
@@ -562,11 +569,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   def("mesh.extrudeFaces", "Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.", {
     guid: GUID, faces: ROWS("the faces to extrude"),
     along: { shape: NUM, optional: true, doc: "How far each face moves along its own normal, meters (default 0 = leave it in place)." },
+    steps: { shape: NUM, optional: true, doc: "Extrude this many times, each time from the faces the previous time made, each time moved by along (as Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
   }, (w, p, a, C) => {
-    const along = has(a, "along") ? finite(C, "along", a.along) : 0;
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
-    if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
-    atomic(C, () => {
+    const along = has(a, "along") ? finite(C, "along", a.along) : 0, steps = stepsOf(C, a);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs0 = rowsOf(C, mesh, "face", a.faces, "faces");
+    if (!fs0.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
+    atomic(C, () => { let fs = fs0; for (let step = 0; step < steps && fs.length; step++) {   // 2026-12-02（UX 表第 44 件）：下一次从这一次复制出来的面接着挤
       const no = new Map(fs.map((f) => { const n = faceNormal(mesh, f); return [f, n] as const; }));
       const r = extrudeFaces(mesh, fs);
       if (along !== 0) {
@@ -581,7 +589,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.select, [...r.faces], r.faces.map(() => 1));   // BM_face_select_set(faces.out)
       const isCopy = new Set(r.copies);
       clear("edge", r.sources.flatMap((s) => mesh.edgesOfPoint(s)).filter((e) => { const [x, y] = mesh.edgePoints(e); return !isCopy.has(x) && !isCopy.has(y); }));
-    });
+      fs = r.faces.filter((f) => mesh.faceAlive(f));
+    } });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 

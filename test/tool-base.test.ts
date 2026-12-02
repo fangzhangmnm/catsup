@@ -55,7 +55,7 @@ function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | n
   const wrap = (id: string, g: ToolGesture, at0: string): ToolGesture => {
     const same = (how: string) => { if (d) eq(look(d), at0, `${id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
     const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
-    if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
+    if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x, s) => { same("typed"); return (log.last = ty(c, x, s)); }; }
     if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
     if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
     if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份

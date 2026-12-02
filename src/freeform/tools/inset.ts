@@ -4,7 +4,8 @@
 //   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
 //   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。对真的中心量，没有虚中心（2026-11-30 Claude Opus 5.5 对标 Blender editmesh_inset.cc：原来起点离中心不到 40 px 时另立虚中心，Blender 没有；代价同 Blender：起点贴着中心就插不深）。
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
-//   · 打数 = 插多宽（长度）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
+//   · 打数 = 插多宽（长度）。「量 /N」= 一共这么宽、平分成 N 圈；「量 *N」= 每圈这么宽、插 N 圈；只打「/N」「*N」= 宽照鼠标（UX 表第 44 件，user 12-02 照提案定）。
+//     插完原来的面还在里面、行号不变，所以 N 圈 = 同一组面连交 N 次 mesh.insetFaces（抬高也平分 / 每圈一样）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
 //   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
 //   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
@@ -22,6 +23,7 @@ import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
 import { startBevel } from "./bevel.ts";
+import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
@@ -91,9 +93,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
   const flip: Partial<Record<"individual" | "boundary" | "outset", true>> = {};   // 拖着时按键翻过来的开关
   let shiftOn = false, shiftAt = 0;   // 微调：按下 Shift 那一刻的值
-  let done: { thick: number; depth: number; flags: Flags } | null = null;
-  const callsFor = (th: number, dp: number, fl: Flags): readonly Call[] => [...adopt, { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th / scale, ...(dp !== 0 ? { depth: dp / scale } : {}), ...fl } }];
-  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}`);
+  let done: { thick: number; depth: number; flags: Flags; rep: TypedRepeat | null } | null = null, rep: TypedRepeat | null = null;
+  /** th / dp = 打的 / 拖的那个量；份数照 r 拆成每圈多少、几圈（/N = 一共，*N = 每圈）。 */
+  const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep): readonly Call[] => {
+    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
+    return [...adopt, ...Array.from({ length: steps }, () => one)];
+  };
+  const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
   const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
   const solve = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
@@ -106,16 +112,20 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     else thick = typed ?? Math.max(0, fine(tBase + inward(anchorT, s)));
     const fl = flagsNow(c);
     say(c, fl);
-    done = { thick, depth, flags: fl };
+    done = { thick, depth, flags: fl, rep };
     return thick > 0 || depth !== 0 ? callsFor(thick, depth, fl) : null;
   };
   return {
     label: "插入",
     keys: [{ keys: "往中心拖", does: "插得宽" }, { keys: "按住 Ctrl", does: "抬高" }, { keys: "按住 Shift", does: "微调" }, { keys: "I", does: "各自" }, { keys: "B", does: "破口也插" }, { keys: "O", does: "往外插" }],
-    frame: (c, s) => solve(c, s),
-    typed(c, text) {
-      const v = parseQuantity(text, { q: "length" });
-      if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return solve(c, last); }
+    frame: (c, s) => { rep = null; return solve(c, s); },
+    typed(c, text, s) {
+      const sp = splitTypedRepeat(text);
+      if ("error" in sp) { rep = null; const r = solve(c, s); c.hint(sp.error); return r; }
+      rep = sp.repeat;
+      if (sp.amount === null) { typed = null; return solve(c, s); }   // 只打了份数：宽照鼠标
+      const v = parseQuantity(sp.amount, { q: "length" });
+      if (typeof v !== "number") { rep = null; const r = solve(c, last); c.hint(`打的数读不懂：${v.error}`); return r; }
       typed = Math.max(0, v); tBase = typed; anchorT = last;
       return solve(c, last);
     },
@@ -125,7 +135,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       if (flip[t]) delete flip[t]; else flip[t] = true;
       return true;
     },
-    settled() { return `插入了 ${faces.length} 张面`; },
+    settled() { return `插入了 ${faces.length} 张面${repeatSay(done?.rep ?? null, "圈")}`; },
     lastStepEdit() {
       if (!done) return null;
       const d = done, len = (label: string, def: number, min: number): OptionDef => ({ kind: "number", label, def, min, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
@@ -134,15 +144,17 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
         title: "插入",
         fields: [
           { key: "thickness", def: len("宽", d.thick, 0) }, { key: "depth", def: len("抬高", d.depth, -10000) },
+          // 圈数（UX 表第 44 件）：宽、抬高照打的时候的意思（/ = 一共，* = 每圈；没打份数 = 每圈）
+          { key: "steps", def: { kind: "number", label: d.rep?.op === "/" ? "圈数（平分）" : "圈数", def: d.rep?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef },
           { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
           { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
           { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) },
         ],
-        values: { thickness: d.thick, depth: d.depth, ...d.flags } as Record<string, OptionValue>,
+        values: { thickness: d.thick, depth: d.depth, steps: d.rep?.n ?? 1, ...d.flags } as Record<string, OptionValue>,
         changed(v) {
-          const th = Number(v.thickness), dp = Number(v.depth);
-          if (!Number.isFinite(th) || th < 0 || !Number.isFinite(dp)) return null;
-          return callsFor(th, dp, flagsOf(v as Readonly<Record<string, string | number | boolean>>));
+          const th = Number(v.thickness), dp = Number(v.depth), n = Math.round(Number(v.steps));
+          if (!Number.isFinite(th) || th < 0 || !Number.isFinite(dp) || !(n >= 1 && n <= 1000)) return null;
+          return callsFor(th, dp, flagsOf(v as Readonly<Record<string, string | number | boolean>>), { op: d.rep?.op ?? "*", n });
         },
       };
     },

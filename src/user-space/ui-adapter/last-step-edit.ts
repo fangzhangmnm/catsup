@@ -9,7 +9,7 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
   const tc = ui.cursor(), el = document.createElement("div");
   el.className = "hud fstrip fstrip-last-step once"; el.setAttribute("aria-label", "马后炮：改刚才那一步");
   root.prepend(el);
-  let dirty = true;
+  let dirty = true, typed = 0;   // typed = 已经照着打开过的那个记号
   const draw = (): void => {
     const d = ui.display.lastStepEdit;
     if (!d) { el.hidden = true; el.replaceChildren(); dirty = false; return; }
@@ -20,6 +20,10 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
       onToggle: (o) => ui.act(o ? LAST_STEP_EDIT_OPEN : LAST_STEP_EDIT_FOLD),
       onDismiss: () => ui.act(LAST_STEP_EDIT_DISMISS),
     });
+    if (d.typing > typed && !dirty) {   // 回车：打开条上第一格打字（和人点那一格一样）
+      typed = d.typing;
+      el.querySelector<HTMLButtonElement>(".fstrip-bar .strip-value")?.click();
+    }
   };
   return {
     sync() { const f = tc.take(); if (f === null || f.has("lastStepEdit") || dirty) draw(); },

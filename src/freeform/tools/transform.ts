@@ -299,8 +299,8 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       };
       return {
         ...g,
-        typed(c, text) {
-          if (!ARRAY_TYPED.test(text)) return g.typed!(c, text);
+        typed(c, text, s) {
+          if (!ARRAY_TYPED.test(text)) return g.typed!(c, text, s);
           const calls = g.frame(c, last);
           c.hint("阵列（*N、/N）要复制点边面的命令，还没做；这一下照没打数做");
           return calls;

@@ -91,10 +91,17 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const move: Record<string, number | number[]> = rnd() < 0.25 ? { along: rnd() - 0.3 } : rnd() < 0.1 ? {} : { offset: v3(1) };   // 2026-11-28：沿各自的法向 / 原地 / 平移（上岸表第 12 件）
       // 2026-11-29：翻法向、流形、等厚从挪法那个随机数里派生（不多抽随机数）
       const u = "along" in move ? (move.along as number) + 0.3 : "offset" in move ? Math.abs((move.offset as number[])[0]) % 1 : 0.5;
-      const extra = { ...(u < 0.2 ? { normalFlip: true } : {}), ...(u > 0.7 ? { dissolveOrtho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}) };
+      const extra = { ...(u < 0.2 ? { normalFlip: true } : {}), ...(u > 0.7 ? { dissolveOrtho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}),
+        ...(u > 0.35 && u < 0.45 ? { steps: 2 + Math.floor((u - 0.35) * 30) } : {}) };   // 2026-12-02（UX 表第 44 件）：连挤几节（Extrude Repeat），同样从这个随机数派生
       return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move, ...extra } };
     }
-    case "mesh.extrudeFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), ...(rnd() < 0.8 ? { along: wild ? Number.NaN : rnd() - 0.3 } : {}) } };
+    case "mesh.extrudeFaces": {
+      const along: number | null = rnd() < 0.8 ? (wild ? Number.NaN : rnd() - 0.3) : null, u = along === null ? 1 : Math.abs(along);
+      const args: Record<string, unknown> = { guid: g, faces: uniq(rows("face", 3)) };
+      if (along !== null) args.along = along;
+      if (u < 0.1) args.steps = 2 + Math.floor(u * 30);
+      return { name, args: args as Call["args"] };   // 2026-12-02：连挤几节，从 along 派生（不多抽随机数）
+    }
     case "mesh.knife": {   // 2026-11-28（上岸表第 13 件）：老的 mesh.cutFace 换成刀网；随机数抽法和原来一样
       const f = row("face"), pts = ring(f), net = (x: number, y: number) => ({ guid: g, verts: [{ point: x }, { point: y }], edges: [{ a: 0, b: 1, face: f }] });
       if (pts.length < 4 || wild) return { name, args: net(pts[0] ?? 0, pts[1] ?? 1) };
