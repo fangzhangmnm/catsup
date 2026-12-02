@@ -12,9 +12,15 @@
 // 选区在点的那一刻从文档现读（胶囊里扩一圈、缩一圈点完弹出不关，弹出那一刻的选区会旧）。
 // 选区 → 点 / 边：点 = 选着的点 + 选着的边的两头 + 选着的面的一圈点（同移动，layer-points.ts pointsOf）；边 = 选着的边 + 选着的面的一圈边。
 // 2026-12-02（Claude Opus 5.5，user「合并相关的快捷键好像没做，然后选两个点切线的快捷键和选项也没做」）：
-//   ① M = 光标处弹合并那一组（Blender M），J = 连线（Blender J），键在 src/controller/keymap.ts 自由建模层；键表认出的动作经交互内核问 freeformKeyItems 要项。
-//   ② 即时命令那一节加「连线」：选着的点里，同一张面上又还没连着的两个点之间切一刀（Blender 的 Connect Vertices：一张面上选着三个以上的点 = 照圈上的先后两两相连，挨着的不连）。
-//      落到 mesh.knife（刀网的刀点都在老点上，刀线说它在哪张面里），不加新命令。不在同一张面上的两个点（Blender J 那种跨面的连线路径）没做。
+//   ① M = 光标处弹合并那一组（Blender M），J = 连线（键和 Blender 的 J 一样，连法只对齐了一部分，见 ②），键在 src/controller/keymap.ts 自由建模层；键表认出的动作经交互内核问 freeformKeyItems 要项。
+//   ② 即时命令那一节加「连线」：每张面上选着的点照圈上的先后，相邻的两个之间切一刀，最后一个连回第一个；圈上挨着的、已经有边的不连。
+//      和 Blender 对过源码（2026-12-02，editmesh_tools.cc edbm_vert_connect_path_exec、bmo_connect.cc bm_face_connect_verts）：
+//      · 选着两个点、在同一张面上 = 和 Blender J 一样（J 这时调 connect_verts）。
+//      · 选着两个点、不在同一张面上：Blender J 调 connect_vert_pair 跨面切一条路；这里没做，提示行说没有两个在同一张面上。
+//      · 选着三个以上：Blender J 照选的先后连成一条路（选区里没有先后 = 报错不做）；我们的选区不记先后，做不了。
+//        这里用的是 Blender 另一个命令 Connect Vertex Pairs（bmo_connect_verts）的连法，细节没对齐两处：
+//        Blender 一串连着选上的点只拿两头（中间的跳过），这里中间的也算；Blender 在凹的面上查切线合不合法（BM_face_splits_check_legal），这里不查。
+//      落到 mesh.knife（刀网的刀点都在老点上，刀线说它在哪张面里），不加新命令。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
@@ -44,7 +50,7 @@ const MERGE: readonly MenuDef[] = [
   { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }] },
 ];
 const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
-/** 连线（Blender J / Connect Vertices）。 */
+/** 连线（两点同面 = Blender J；三个以上 = Connect Vertex Pairs 的连法，细节没对齐，见文件头 ②）。 */
 const CONNECT: MenuDef = { id: "connect", label: "连线", command: "mesh.knife", calls: (g, ctx, s) => connectCalls(ctx, g, s) };
 
 /** 交给上架清单的（菜单就是照这张表生成的）。 */
@@ -108,7 +114,7 @@ function connectItem(ctx: ToolCtx, g: Guid): SelectionWindowItem {
   return { id: CONNECT.id, label: CONNECT.label, hint: keyTextOf("mesh.connect"), ...(none ? { disabled: true } : {}), calls: () => CONNECT.calls(g, ctx, liveSel(ctx, g), null) };
 }
 
-/** 连线（Blender bmo_connect_verts 的连法）：选着的点（同 pointsOf）落在哪几张面上；每张面上选着的点照圈上的先后排，两个 = 连这两个，
+/** 连线（照 Blender bmo_connect_verts 的大意，没对齐的两处见文件头 ②）：选着的点（同 pointsOf）落在哪几张面上；每张面上选着的点照圈上的先后排，两个 = 连这两个，
  *  三个以上 = 首尾相接两两连；圈上挨着的、已经有边的不连。连不出任何一刀 = 空。 */
 function connectCalls(ctx: ToolCtx, g: Guid, sel: Sel): Call[] {
   const view = meshViewOf(ctx.reader, g);
