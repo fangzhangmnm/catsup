@@ -2,7 +2,7 @@
 
 > created 2026-12-02 by Claude Fable 5.2
 > as-of 2026-12-02，本地 main `481251a9`，v0.19.166
-> **状态（2026-12-02 晚，Claude Fable 5.2）：做了，本地 main，没推开发版。做出来的样子、和这份计划不一样的地方、每条选择命令之后 Active Selection 变成什么 = 第八节。**
+> **状态（2026-12-02 晚，Claude Fable 5.2）：做了，v0.19.167，推了开发版；等 user 批的五条 user 同日批了（「12345同意」）。做出来的样子、和这份计划不一样的地方、每条选择命令之后 Active Selection 变成什么 = 第八节。**
 > 给接手施工的会话。讨论的经过和原话 = `ai-docs/talks/20261201-selection-as-table.md` 第五、六轮。
 
 ## 一、这一件要做成什么
@@ -120,13 +120,13 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 
 ## 八、做出来的样子（2026-12-02 晚，Claude Fable 5.2）
 
-> as-of 2026-12-02，本地 main，v0.19.166（没升补丁号、没推开发版）。全套测试 610 过、0 红。
+> as-of 2026-12-02，v0.19.167。
 
 ### 8.1 住在哪、谁声明
 
-- 表 `active`，三列 `point` / `edge` / `face`（行号列，宽 1，可以空着）。名字是这份计划第 4.1 节的提案，等 user 批。
+- 表 `active`，三列 `point` / `edge` / `face`（行号列，宽 1，可以空着）。名字 user 12-02 批了。
 - 声明在 `src/document-model/geometry-type/mesh.ts`（`MESH_ACTIVE_TABLE`）；读法 `activeSelectionOf(reader, guid)`。
-- 几何类型的登记多一栏「内置的表」（`GeometryTypeEntry.builtinTables`：表名、每一列的声明、建定义时建几行）。等 user 批。
+- 几何类型的登记多一栏「内置的表」（`GeometryTypeEntry.builtinTables`：表名、每一列的声明、建定义时建几行）。user 12-02 批了。
 - 三条规矩在 mesh 的规矩里（`activeProblem`），登记在不变量登记处「上岸表第 126 件之后」那一段。
 
 ### 8.2 和这份计划不一样的两处
@@ -146,7 +146,7 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 | 加选一个（Shift 点没选着的） | 新加的那一个 | 一样 |
 | 把 Active Selection 那一个点掉 | 清空 | Blender 退到前一个选的；这里没有先后，清空 |
 | 点掉别的 | 不变 | 一样 |
-| 点在已经选着的图元上、不按修饰键 | 不变（这一下选区也不变，user 11-30 定的） | 不一样：Blender 里点中的那一个成为 Active。记在 UX 表第 60 件 |
+| 点在已经选着的图元上、不按修饰键 | 点中的那一个（选区不变，user 11-30 定的；换 Active Selection user 12-02 同意），占一步撤销 | Active 一样；Blender 这一下还会取消别的选中 |
 | 点空处（替换） | 清空 | 一样 |
 | 全选 | 不变 | 一样（`EDBM_flag_enable_all` 不动选择清单） |
 | 全不选 | 清空 | 一样 |
@@ -169,7 +169,7 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 
 ### 8.5 没做的
 
-- 画出来、在选着的图元里换 Active Selection = UX 表第 60 件。
+- 画出来 = UX 表第 60 件。
 - 修改锁放行这三列 = 上岸表第 130 件（接修改锁的时候把 `STANDARD_UNSTAMPED` 交给门就带上了）。
 - 挤出、插入这类命令做完之后 Blender 设不设 Active，没有逐条核。
 - 大局图、代码流程图没动：层与层的接法没变。

@@ -142,6 +142,15 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
   return out;
 }
 
+/** 点在已经选着的这一层自己的图元上、不按修饰键 → 要跑的命令：选区不变，点中的那一个成为 Active Selection（上岸表第 126 件，user 2026-12-02「同意」；
+ *  Blender 的 EDBM_select_pick 里点中已经选着的也成为 Active）。已经是它、点中的不是这一层自己的图元、没选着 = 空。 */
+export function activeCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit): readonly Call[] {
+  const { layer } = need(reader, scene, layerPath, "activeCalls"), out: Call[] = [];
+  if (hit.selectLocked || !same(hit.path, layerPath) || hit.asset !== layer || !reader.table(layer, hit.domain) || !selectedAt(reader, layer, hit.domain, hit.row)) return out;
+  setActive(reader, layer, { domain: hit.domain, row: hit.row }, false, out);
+  return out;
+}
+
 /** 全选 / 全不选 / 反选 → 要跑的命令（2026-11-29 Claude Opus 5.5；键表 select.all / select.none / select.invert：Ctrl+A、Alt+A、Ctrl+I，自由建模里 A）。
  *  范围 = 这一层：这一层自己的点 / 边 / 面三张表里活着的行，加上这一层的直接部件（view_layer.selected）；别的层的选区一律不碰。
  *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。

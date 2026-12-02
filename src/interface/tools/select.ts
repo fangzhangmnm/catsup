@@ -9,7 +9,7 @@
 //   这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：点中的不是这一层自己的点 / 边 / 面 = 不做、说一句；
 //   新的线里有点线面表的只有自由建模的几何，别的几何类型进来时命令那一头会说读不懂。
 //   替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下（clickCalls 空处 replace 那一条里的部件那一半）。
-import { clickCalls } from "../../systems/select/index.ts";
+import { activeCalls, clickCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
@@ -86,14 +86,14 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
 }
 
 /** 按在图元 / 部件上：点 = 点选（选区那一档照旧）；拖 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
- *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 context）。 */
+ *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定），点中的那一个成为 Active Selection（user 12-02）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 context）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (at.motion === "drag") return areaSelectGesture(ctx, at);
   const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
   const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
-  const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
+  const click = onSel ? activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit) : path ?? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
 /** Ctrl+点 = 最短路径（mesh.selectShortestPath），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
