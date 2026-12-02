@@ -3,6 +3,7 @@
 > created 2026-12-01 by Claude Fable 5.2。as-of：worktree `yuanying-surgery`（分支 `yuanying-surgery`），提交 55a1d7c9；程序版本 v0.19.163（没升号）。
 > 接的是交接 `ai-docs/20261201-handoff-selection-as-table.md`（上岸表第 126 件）。
 > **状态：规划，等 user 定；程序没动。** 元婴加一个口、改一个名字都要 user 批，批之前不施工。
+> **2026-12-02（Claude Fable 5.2 记）：user 倾向放弃这一件，没说定。** 原话：「我有点想放弃，因为可能更重要的是worst case而不是best case。而且全选还很常见的。这么说甚至连存储的时候换一种方式，都不需要」。这一页留作那次估计的记录，不照它施工。attribute 的概念契约的大更新 = 愿望单第 11 件；教训 = 三维仓 `CLAUDE.md` 第五节「单个物体上，最坏情况的想法（整批）可能比 linear 的想法好」；回头看以前的设计 = 上岸表第 140 件。讨论 = `ai-docs/talks/20261201-selection-as-table.md` 第二、三轮。
 > **没有量速度。** 这一页的每一条是读代码得的；带数字的是算术。逐条的出处写在表里。
 > 带引号的是 user 的原话；标【读法】【建议】的是 Claude Fable 5.2 的，user 没说过。
 > 施工地点（user 2026-12-01）：「元婴手术统一在 20260627 CatsUp/.claude/worktrees/yuanying-surgery 这个worktree上面做，应该对和用户壳层的接口的变动不多，之后元婴手术这条线都在这个worktree做，我会在main上面做功能」。
