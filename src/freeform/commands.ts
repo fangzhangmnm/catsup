@@ -223,13 +223,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     face: { shape: NUM, optional: true, doc: "Row of the clicked face: select the face loop across its edge nearest the ray." },
     ray: { shape: { kind: "numbers" }, optional: true, doc: "With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters)." },
     ring: { shape: { kind: "boolean" }, optional: true, doc: "Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false." },
-    mode: { shape: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click)." },
+    mode: { shape: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
     const given = (["edge", "point", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of edge, point, face");
     const target: Dom = given[0], ring = a.ring === true, mode = has(a, "mode") ? a.mode : "replace";
-    if (mode !== "replace" && mode !== "toggle") fail(C, `mode: ${String(a.mode)} is not replace or toggle`);
+    if (mode !== "replace" && mode !== "toggle" && mode !== "add" && mode !== "remove") fail(C, `mode: ${String(a.mode)} is not replace, toggle, add or remove`);
     const [row] = rowsOf(C, mesh, target, [a[target]], target);
     let e = row;
     if (target !== "edge") {
@@ -250,7 +250,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     };
     const clear = mode === "replace";
     let select = true, cycle = true;
-    if (!clear && edgeOn(e)) { select = false; cycle = false; }   // toggle 点在选着的边上 = 取消，不换边界
+    if ((mode === "toggle" && edgeOn(e)) || mode === "remove") { select = false; cycle = false; }   // toggle 点在选着的边上 / remove = 取消，不换边界；add = 只加（双击时 Shift，2026-12-02）
     // 边界上换来换去（mouse_mesh_loop_edge）：边环上的已经全是要的样子 = 换成整圈边界；整圈边界也全是 = 换回边环。数在清之前（同 Blender）
     const allAre = (xs: readonly number[]) => xs.length > 0 && xs.every((x) => edgeOn(x) === select);
     let edges: number[] = [], faces: number[] = [];
@@ -299,21 +299,22 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   });
 
   // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
-  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Only adds to the selection.", {
+  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).", {
     guid: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
     edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
     face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
+    deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take them out of the selection instead of adding (default false)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
-    const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d);
+    const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d), off = a.deselect === true;
     const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp_edge", e));
     let changed = 0;
     for (const k of ["point", "edge", "face"] as const) {
-      const now = new Set(selectedElements(w, a.guid as Guid, k)), add = r[k].filter((x) => !now.has(x));
-      if (add.length) { glue.columns.write(k, MESH_COLUMNS.select, add, add.map(() => 1)); changed += add.length; }
+      const now = new Set(selectedElements(w, a.guid as Guid, k)), flip = r[k].filter((x) => now.has(x) === off);
+      if (flip.length) { glue.columns.write(k, MESH_COLUMNS.select, flip, flip.map(() => (off ? 0 : 1))); changed += flip.length; }
     }
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;

@@ -113,6 +113,14 @@ export function clickModeNow(mode: string, mods: { readonly shift: boolean; read
   const m = modeOf(mode);
   return m === "xor" ? "toggle" : m;
 }
+/** 双击、三击这一下怎么合进已有选区（2026-12-02，user「shift的时候双击的逻辑有点乱，理一下」）：双击、三击 = 把点中的这一个长大（它和周围 / 一圈 / 连着的一整块），
+ *  结果只看这一次，不管前面那一下单击做了什么。Shift = 加上（只加不减）、Ctrl = 去掉（同 Ctrl 拖）；不按修饰键照选区方式：替换 = 换成长大的那一块，加选、切换 = 加上，减选 = 去掉。 */
+export function multiClickModeNow(mode: string, mods: { readonly shift: boolean; readonly ctrl: boolean }): "replace" | "add" | "remove" {
+  if (mods.shift) return "add";
+  if (mods.ctrl) return "remove";
+  const m = modeOf(mode);
+  return m === "replace" ? "replace" : m === "subtract" ? "remove" : "add";
+}
 /** 框选 / 套索这一下怎么合进已有选区：Ctrl = 减；Shift = 加；不然照选区方式。框和套索一样（以前鼠标的套索默认加，2026-12-02 照 Blender 改成跟着选区方式）。 */
 export function areaModeNow(mode: string, mods: { readonly shift: boolean; readonly ctrl: boolean }): SelectionMode {
   if (mods.ctrl) return "subtract";

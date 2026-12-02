@@ -468,7 +468,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
 
 ### mesh.selectAround
 
-Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Only adds to the selection.
+Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).
 
 - 组：mesh
 - 参数：
@@ -476,6 +476,7 @@ Selects the clicked element and what touches it, the way a double-click does in 
   - `point`（可省）：number — Row of the clicked point.
   - `edge`（可省）：number — Row of the clicked edge.
   - `face`（可省）：number — Row of the clicked face.
+  - `deselect`（可省）：boolean — Take them out of the selection instead of adding (default false).
 
 ### mesh.selectLess
 
@@ -510,7 +511,7 @@ Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the ed
   - `face`（可省）：number — Row of the clicked face: select the face loop across its edge nearest the ray.
   - `ray`（可省）：numbers<f64> — With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters).
   - `ring`（可省）：boolean — Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false.
-  - `mode`（可省）：string — replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click).
+  - `mode`（可省）：string — replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click).
 
 ### mesh.selectMirror
 
