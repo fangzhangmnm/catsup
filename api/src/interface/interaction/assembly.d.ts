@@ -1,14 +1,14 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import { type ToolDoc } from "../tools/base.ts";
-import type { ContextPopup, Tool } from "../tools/tool.ts";
+import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type InteractionKernelDeps } from "./kernel.ts";
 import type { InteractionUiInterface } from "./ui-interface.ts";
 import { type InteractionMarks } from "./periphery/marks.ts";
-type ToolContext = NonNullable<Tool["context"]>;
+type ToolContext = NonNullable<ModeToolVariant["context"]>;
 export interface Interaction {
     readonly ui: InteractionUiInterface;
     readonly input: InputReceiver;
@@ -22,7 +22,7 @@ export interface InteractionParts {
     readonly scene: Guid;
     readonly wb: Workbench;
     /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
-    readonly tools: readonly Tool[];
+    readonly tools: readonly ToolClass[];
     /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
     readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], where: ContextPopup["where"]) => ContextPopup["menu"];
     /** 吸附对象在文档的名单上叫什么。 */

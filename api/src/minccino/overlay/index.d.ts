@@ -1,4 +1,5 @@
 import type { Vec3 } from "../contract/geometry.ts";
+import type { MarkColors } from "../preset/colors.ts";
 /** 画在这一帧的哪一步（见文件头）。 */
 export type AuxStage = 0 | 1;
 /** 画在哪个分辨率（见文件头）。 */
@@ -116,6 +117,8 @@ export interface OverlayCtx {
         readonly scrub: number;
         readonly warn: number;
     };
+    /** 这一帧选中的那一套标记色（sRGB；画风写明、视图「选中色」整组换过、闪的暗拍边和点已经换好）。点的样子（look/points.ts）从这里取色。 */
+    readonly marks: MarkColors;
 }
 /** 0xRRGGBB → 线性空间 rgb（= three Color.setHex 在默认色彩管理下的值；公式和 three ColorManagement.SRGBToLinear 逐字一样，结果位级相同）。 */
 export declare function hexToLinear(hex: number): [number, number, number];

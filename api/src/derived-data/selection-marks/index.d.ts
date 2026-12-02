@@ -9,6 +9,11 @@ export interface SelectionInput {
     readonly face: readonly number[];
     readonly edge: readonly number[];
     readonly point: readonly number[];
+    /** Active Selection（那份几何内置的表 active 指着的那一个；没有 = null）。UX 表第 39 件。 */
+    readonly active: {
+        readonly domain: "point" | "edge" | "face";
+        readonly row: number;
+    } | null;
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
 export interface SelectionMark {
@@ -16,7 +21,7 @@ export interface SelectionMark {
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
     readonly rows?: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected" | "pointSelected";
+    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive";
 }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer {

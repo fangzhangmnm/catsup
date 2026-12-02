@@ -17,8 +17,8 @@ export interface InteractionActionItem {
     readonly label: string;
     readonly icon?: string;
     readonly hint?: string;
-    /** held = 常驻的那把（实心）；lent = 借来的那把（空心）；on = 开着。 */
-    readonly state?: "held" | "lent" | "on";
+    /** held = 手上的模式工具（实心）；shortcut = 进着的快捷工具（空心）；on = 开着。 */
+    readonly state?: "held" | "shortcut" | "on";
     /** 灰着，写明为什么。灰着的项照样可以交回 act：交互内核在提示行说为什么。 */
     readonly disabled?: string;
     /** 点开一组，只认一层。 */
@@ -95,8 +95,8 @@ export interface ViewNavigationDisplay {
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
-    /** 借来的那把（键盘起手借的）；没有 = null。 */
-    readonly lent: InteractionActionItem | null;
+    /** 进着的快捷工具（左栏底部那一格；点它 = act(它的 id) = 退出快捷工具）；没有 = null。 */
+    readonly shortcutTool: InteractionActionItem | null;
     /** 常驻的钮：撤销、重做。 */
     readonly fixed: readonly InteractionActionItem[];
     readonly popup: InteractionPopup | null;

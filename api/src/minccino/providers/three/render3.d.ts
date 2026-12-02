@@ -247,8 +247,11 @@ export declare class Renderer3 implements RenderProvider {
     private wanted;
     /** 这一帧标记闪在亮的那一拍吗（画风没写闪 = 永远亮）。 */
     private blinkOn;
-    /** 标记色 = 画风的四个颜色推出来的（preset/colors.ts markColors）；视图「选中色」换掉强调（撞色的将删 / 检查一起换），画风标了 ownMarks 的不换；淡出 = 全局色板。 */
+    /** 标记色：选中的那一套 = 画风写明的（Preset.marks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），画风标了 ownMarks 的不换；将删 / 检查 = 画风的警示；淡出 = 全局色板。
+     *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。） */
     private markHex;
+    /** 这一帧选中的那一套（闪的暗拍已经换好），交给叠加层 / 画风（OverlayCtx.marks）。 */
+    private frameMarks;
     private lineMarkMats;
     /**
      * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通 / 淡出 / 选中悬停那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉

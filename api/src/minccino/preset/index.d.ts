@@ -1,7 +1,7 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
-import type { StyleColors } from "./colors.ts";
-export { type StyleColors, type MarkColorSlot, markColors, isDarkPaper, lift } from "./colors.ts";
+import type { MarkColors, StyleColors } from "./colors.ts";
+export { type StyleColors, type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
 export interface DitherPost {
@@ -160,8 +160,10 @@ export interface Preset {
     readonly brief: string;
     /** 出处：实验室插件 · 预设（视觉归 user 调，改默认值要说清改了什么）。 */
     readonly source: string;
-    /** 四个颜色（墨 / 纸 / 强调 / 警示；colors.ts）：标记色（选中 / 悬停 / 将删 / 检查）、背景、字的底板、界面日夜两档全从它们推（2026-10-30，user「8……可以」）。 */
+    /** 三个底色（墨 / 纸 / 警示；colors.ts）：背景、字的底板、界面日夜两档、将删 / 检查从它们来。 */
     readonly colors: StyleColors;
+    /** 选中的那一套标记色（选中、Active Selection、悬停的面 / 边 / 点），每个画风写明，不推（2026-12-02，user「选中颜色应该是画风配置的不是推断的」）。 */
+    readonly marks: MarkColors;
     /** 材质翻译挂点：面怎么上明暗（camera = 白模的跟相机平光 / none = 不打光 / flat = 平涂）、贴图怎么过滤、模型的边画不画（边 = 编辑器的线稿；叠加层的选中边照画）、
      *  上色方式（实验室 COLOR_MODES：model = 照模型：颜色 + 贴图；part = 一件一色：只认材质色、印不出贴图，没上色的面用纸色；none = 不上色：材料本色，铸铜 / Tron）。 */
     /** material.edges 线稿线两档（ai-docs/20261029-edge-display-scenarios.md）：all = 不在编辑的物件也画硬边（线块里本来只有硬边：软边 / 折线 / 隐藏的边建线块时就跳过了）；none = 不在编辑的不画。
@@ -224,11 +226,11 @@ export declare const PRESETS: {
         readonly brief: "建模的默认看法";
         readonly source: "CatsUp 现状（≈ 实验室「最省 · 白模」）";
         readonly colors: {
-            readonly accent: 2845872;
             readonly warn: 13382451;
             readonly ink: 2763306;
             readonly paper: 15921386;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "camera";
             readonly mixSpace: "srgb";
@@ -260,11 +262,11 @@ export declare const PRESETS: {
         readonly note: "按 1/3 分辨率画、最近邻放大，模型外轮廓和前后错开处描一格黑线；不打光、贴图最近邻；模型自己的线稿不画（选中 / 悬停的边、网格、吸附照常按原分辨率画）";
         readonly source: "实验室 平涂 flat.js ·「像素描边」（contrast 0、pixelate 3、pixOutline、outlineTint 1、outlineShade 0.25、outlineDark；BASE 的 pixInner true、outline #1b1b1b、background #fde6bd）";
         readonly colors: {
-            readonly accent: 14168634;
             readonly warn: 15763968;
             readonly ink: 1776411;
             readonly paper: 16639677;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "none";
             readonly mixSpace: "srgb";
@@ -306,11 +308,11 @@ export declare const PRESETS: {
         readonly note: "线稿的两色版：按 1/3 分辨率画，面是纸、线和描边是墨；网格和选中的面是网点。";
         readonly source: "CatsUp 自己的（Opus 2026-10-29）：线稿 + 平涂纸面 + 描边那遍最后两色量化（中间调用 4×4 Bayer 网点）";
         readonly colors: {
-            readonly accent: 1118481;
             readonly warn: 1118481;
             readonly ink: 1118481;
             readonly paper: 16052712;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "flat";
             readonly mixSpace: "srgb";
@@ -366,11 +368,11 @@ export declare const PRESETS: {
         readonly note: "一件一色的色纸：每个材质一张纸、没上色的是纸白，贴图印不上去；面按朝向分明暗（光跟着相机），零件之间、贴地处叠出一层层硬边的影子（多重阴影：从 20 个方向烘的遮蔽，改完模型停手约 0.25 秒后跟上）；地面是纸色；模型自己的线稿不画";
         readonly source: "实验室 平涂 flat.js ·「剪纸 · 色纸」（colMode part、shadowTint #a7859c、contrast 0.4、ramp 1、bands 2、soft 0.12、ao 0.8、aoSoft 0、aoRadius 0.8、aoGround 2、facet 1、light −30° / 60°、background #f7efe0、ground #efe4cf；BASE 的 base #f2efe8、groundOn 1）";
         readonly colors: {
-            readonly accent: 2845872;
             readonly warn: 13382451;
             readonly ink: 2763306;
             readonly paper: 16248800;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "flat";
             readonly mixSpace: "srgb";
@@ -422,9 +424,9 @@ export declare const PRESETS: {
         readonly colors: {
             readonly ink: 4187903;
             readonly paper: 66311;
-            readonly accent: 16751150;
             readonly warn: 16731501;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "tron";
             readonly mixSpace: "srgb";
@@ -480,11 +482,11 @@ export declare const PRESETS: {
         readonly note: "照模型上色：材质色和贴图都进底色，光是程序海天（漫反射球谐、镜面按粗糙度）+ 太阳投影 + 世界空间遮蔽（改完模型停手约 0.25 秒后跟上）；背景是那片海天、地面浅灰；模型自己的线稿不画。粗糙度先统一 0.6、不是金属（CatsUp 的材质还没有粗糙度 / 金属度这两项）";
         readonly source: "实验室 表面 material.js ·「写实」（colMode full、rough 0.6、spec 1、envAmt 1、envBg、aoMode 世界空间 × 1、exposure 0.9、ground #9a9a96；useOrm = 读模型的粗糙度 / 金属度——CatsUp 材质没有这两项，用滑杆值；BASE 的 sunAz 35 / sunEl 45、metal 0）";
         readonly colors: {
-            readonly accent: 14168634;
             readonly warn: 15763968;
             readonly ink: 2763306;
             readonly paper: 15921386;
         };
+        readonly marks: MarkColors;
         readonly material: {
             readonly shade: "pbr";
             readonly mixSpace: "linear";
@@ -536,11 +538,11 @@ export declare const PRESETS: {
         readonly name: "铸铜";
         readonly brief: "青铜 + 铜绿 + 海天";
         readonly colors: {
-            readonly accent: 14168634;
             readonly warn: 15763968;
             readonly ink: 2763306;
             readonly paper: 15921386;
         };
+        readonly marks: MarkColors;
         readonly note: "不借模型颜色的青铜：金属高光映出程序海天、太阳打出投影，缝里和凹处积着铜绿（世界空间遮蔽，改完模型停手约 0.25 秒后跟上），表面有砂铸的坑洼和一层蜡；背景是那片海天、地面浅灰；模型自己的线稿不画。和实验室不一样：没有倒角（CatsUp 还没给这个几何通道）、没有镜头炫光";
         readonly source: "实验室 表面 material.js ·「铸铜」（base #b3804e、metal 1、rough 0.38、pattern 9 砂铸 × 0.5、patina 0.75 #3b4632、coat 0.25 / 0.22、spec 1、envSource 程序海天 × 1.1、sunAz 35 / sunEl 45、exposure 0.95、aoMode 世界空间 × 1、ground #9a9a96；BASE 的 aoSoft 1；遮蔽半径照 material.js 模型 0.5 / 地面 0.25；太阳色 1.7 / 1.6 / 1.45、天光 / 地光照 LIGHT 段）";
         readonly material: {

@@ -1,2 +1,2 @@
-import type { Tool } from "./tool.ts";
-export declare const SELECT_TOOL: Tool;
+import type { ToolClass } from "./tool.ts";
+export declare const SELECT_TOOL: ToolClass;

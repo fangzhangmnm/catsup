@@ -1,5 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
+import { type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import type { PickHit } from "../pick/index.ts";
 export type SelectMode = "replace" | "toggle";
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
@@ -11,6 +12,7 @@ export declare function selectionView(reader: AssetReader, scene: Guid, layerPat
     face: number[];
     edge: number[];
     point: number[];
+    active: ActiveSelection | null;
 } | null;
 export declare function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly Call[];
 /** 点在已经选着的这一层自己的图元上、不按修饰键 → 要跑的命令：选区不变，点中的那一个成为 Active Selection（上岸表第 126 件，user 2026-12-02「同意」；

@@ -7,7 +7,7 @@ import type { SnapCache } from "../../systems/snap/cache.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-config.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type ContextPopup, type Afterthought, type KeyHint, type PointerSample, type RawPointerSample, type Tool } from "./tool.ts";
+import { type ContextPopup, type Afterthought, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
@@ -72,8 +72,8 @@ export interface ToolState {
         readonly snap: boolean | null;
         readonly options: Readonly<Record<string, OptionValue>>;
     };
-    /** 借来的那把（UX 表第 40 件）：从借到放回；没借 = null。③ 借来就有手势；④ 借着、还没按下时没有手势。 */
-    readonly lent: string | null;
+    /** 进着的快捷工具（工具类型的 id；UX 表第 40 件）：从进到退出；没有 = null。③ 一进就有手势；④ 等下一下按下时没有手势。 */
+    readonly shortcutTool: string | null;
 }
 /** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/interface/interaction/periphery/marks.ts），从 base.marks 读。 */
 export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
@@ -89,12 +89,11 @@ export interface ToolCursor {
 export interface ToolBase {
     setTool(id: string): void;
     pointer(e: PointerInput): void;
-    /** 借一把工具（快捷键、以后的空格搜索和右键；UX 表第 40 件）：at = 光标最后的位置。两种起法照文件头「借来的那把分两种起法」：
-     *  ③ 先查选区，再在 at 问 beginAtCursor，手势直接进「等着」——不按着也每次移动问 frame，按下 = 落定（在按下那一点），Esc / 右键 / 指针取消 = 取消；
-     *  ④（工具没写 beginAtCursor）只借、不起手，等下一下按下。手势里不借。 */
-    borrow(id: string, at: PointerSample, variant?: string): void;
-    /** 放下借来的那把（点左栏任何一格）：手势开着 = 取消这一下；没借着 = 什么都不做。 */
-    putBack(): void;
+    /** 进一把快捷工具（快捷键、以后的空格搜索和右键；UX 表第 40 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法。
+     *  怎么进照它快捷工具的变体的 kind（文件头「模式工具和快捷工具」）。手势里进不了；这个工具类型没有快捷工具的变体 = 提示行说一句。 */
+    enterShortcutTool(id: string, at: PointerSample, how?: string): void;
+    /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
+    exitShortcutTool(): void;
     /** 小窗里改了一个值（第四十一刀）：只在历史最上面那一步就是刚落定的那一步时才改——把它重新打开、换成工具 changed 交回的那串、再落定（历史条数不变）；
      *  最上面已经不是它了 = 小窗收起；命令拒了 = 原来那一步原样回来、提示行说为什么。手势开着 / 没有小窗 = 什么都不做。 */
     changeAfterthought(key: string, value: OptionValue): void;
@@ -174,9 +173,9 @@ export declare function openToolBase(deps: {
     readonly layerPath: () => readonly string[];
     readonly setLayerPath: (path: readonly string[]) => void;
     readonly snap: SnapCache;
-    readonly tools: readonly Tool[];
+    readonly tools: readonly ToolClass[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
     readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
-    readonly context?: Tool["context"];
+    readonly context?: ModeToolVariant["context"];
 }): ToolBase;

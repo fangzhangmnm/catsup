@@ -162,21 +162,36 @@ export interface ContextPopup {
     readonly menu: readonly SelectionWindowItem[];
 }
 /**
- * 一把工具和选区的关系（UX 表第 38 件，2026-12-02；五种的名字和分法 user 2026-11-30 定，英文的写法是做的人照中文名译的）。
- * 底座照这一栏判一下按下归这把工具还是归默认选择行为（base.ts pressGoesTo；default-selection.ts）。按在手柄的把手上、键盘起手不走这里，一律归工具。
+ * 工具类型（tool class）和工具类型变体（tool class variant）。名字 user 2026-12-02 定；结构 user 同日「可以」。
+ *   · 工具类型：一种叫得出名字的操作在界面上的做法（挤出、刀、环切、移动）。配置组、图标、名字都跟着工具类型的 id。
+ *   · 工具类型变体：同一个工具类型在某一种进法下的那一份。同一个工具类型的变体做同一件事、用同一行工具选项，不同的只是从哪进、对象从哪来。
+ *     一个工具类型有一到两个变体：模式工具的变体（mode，左栏上拿的，常驻）、快捷工具的变体（shortcut，快捷键、空格搜索、右键进来，做完或取消就退出）。
+ *     每个变体明写自己是哪一种（kind）：模式工具五种、快捷工具两种（手势基座图第二节）。底座只照 kind 办事，不从变体写了哪几个口去推。
+ *   · 基于选区的即时命令（F、M、X）不是工具，是命令的入口，不在这里。
+ *
+ * 模式工具的种类 = 它和选区的关系（UX 表第 38 件，2026-12-02；五种的名字和分法 user 2026-11-30 定，英文的写法是做的人照中文名译的）。
+ * 底座照它判一下按下归这把工具还是归默认选择行为（base.ts pressGoesTo；default-selection.ts）。按在手柄的把手上一律归工具。
  *   · "select-and-gizmos"           ①a 选择和 Gizmos 模式工具（选、变换）：把手以外的每一下都归默认选择行为。
  *   · "locked-selection-gizmos"     ①b 锁定选区的 Gizmos 模式工具（带框缩放，待定）：把手以外的不改选区、也不归工具。
  *   · "locked-selection-command"    ②a 锁定选区指令式模式工具（定轴移动、定轴旋转）：有选区 = 每一下都归工具；没选区 = 先问工具，工具不认的归默认选择行为。
- *   · "immediate-selection-command" ②b 立即选择指令式模式工具（挤出、插入、倒角……）：点到选区 = 对选区、点到别的能做的 = 只对它，由工具自己认；工具不认的归默认选择行为。
+ *   · "immediate-selection-command" ②b 立即选择指令式模式工具（挤出、插入、倒角、环切……）：点到选区 = 对选区、点到别的能做的 = 只对它，由工具自己认；工具不认的归默认选择行为。
  *                                   键鼠按在这把工具做不了的地方、按着 Shift / Ctrl 按下（立场表 selectsFirst），双击、三击 = 不问工具，直接归默认选择行为。
  *   · "no-selection-command"        ②c 无需选区的直接指令式模式工具（刀、橡皮）：每一下都归工具，不归默认选择行为；工具不看、不改选区。
  * ①b、②a 现在没有工具（2026-12-02），那两行规矩是照手势基座图的表写的，没被走到过。
  */
-export type SelectionRelation = "select-and-gizmos" | "locked-selection-gizmos" | "locked-selection-command" | "immediate-selection-command" | "no-selection-command";
-export interface Tool {
-    readonly id: string;
-    /** 这把工具和选区的关系（见 SelectionRelation）。 */
-    readonly selection: SelectionRelation;
+export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "locked-selection-command" | "immediate-selection-command" | "no-selection-command";
+/**
+ * 快捷工具的种类（手势基座图第二节 ③ ④；名字 user 2026-11-30 定）：
+ *   · "selection-based" ③ 基于选区的快捷工具（G R S E I Ctrl+B）：对象 = 选区。没有选区 = 进不去，提示行说一句；有 = 在光标处马上起手（start），
+ *                       手势直接进「等着」：不按着也跟着指针走，按下 = 落定，Esc / 右键 = 取消。
+ *   · "direct-command"  ④ 直接指令式快捷工具（K、Ctrl+R）：对象 = 下一下按下的图元。进来不起手；悬停、按下都用同一个工具类型的模式工具的变体
+ *                       （user 11-30：「其实就是【直接指令式模式工具】，只不过是快捷工具的逻辑罢了」），那一下它不认 = 接着等。所以它必须有模式工具的变体。
+ */
+export type ShortcutToolKind = "selection-based" | "direct-command";
+/** 模式工具的变体：左栏上拿的那一份。 */
+export interface ModeToolVariant {
+    /** 模式工具五种里的哪一种（见 ModeToolKind）。 */
+    readonly kind: ModeToolKind;
     /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
     readonly actsOn?: readonly ("point" | "edge" | "face")[];
     /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
@@ -185,13 +200,25 @@ export interface Tool {
     begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
     /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
     hover?(ctx: ToolCtx, at: PointerSample): void;
-    /** 键盘起手（第四十一刀）：不按着键、在光标处开始，跟着鼠标走；按下 = 落定，Esc / 右键 = 取消。没有这个口 = 这把工具不能键盘起手。
-     *  variant = 同一把工具的几种起法（插入那一格：inset / bevel）。交回 null = 现在起不了（比如没有选区），提示里说为什么。 */
-    beginAtCursor?(ctx: ToolCtx, at: PointerSample, variant?: string): ToolGesture | null;
     /** 提示行的表（UX 表第 6 件）：光标停在什么上面时按什么做什么。不写 = 只有全局的那几格。 */
     readonly keys?: ToolKeys;
     /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（default-selection.ts defaultSelectionContext）；交回 null = 不弹。 */
     context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
+}
+/** 快捷工具的变体：快捷键、空格搜索、右键进来的那一份。 */
+export type ShortcutToolVariant = {
+    readonly kind: "selection-based";
+    /** 在光标处对选区起手（底座查过这一层有选区才问）：不按着键、跟着指针走；按下 = 落定，Esc / 右键 = 取消。
+     *  how = 同一个工具类型下的几种起法（插入那一格：inset / bevel / bevelVerts；倒角和插入分家之后没有）。交回 null = 现在起不了，提示里说为什么。 */
+    start(ctx: ToolCtx, at: PointerSample, how?: string): ToolGesture | null;
+} | {
+    readonly kind: "direct-command";
+};
+/** 工具类型（见上面那一大段）。至少有一个变体；"direct-command" 的快捷工具的变体必须配着模式工具的变体（底座开的时候查）。 */
+export interface ToolClass {
+    readonly id: string;
+    readonly mode?: ModeToolVariant;
+    readonly shortcut?: ShortcutToolVariant;
 }
 export interface ToolGesture {
     readonly label: string;

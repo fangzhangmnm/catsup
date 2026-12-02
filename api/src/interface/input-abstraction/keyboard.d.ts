@@ -24,7 +24,9 @@ export interface KeyGate {
 type Chordish = Pick<KeyEvent, "key" | "mods">;
 /** 不管键盘归谁都不给浏览器的（输入法组字时除外）。按着 Alt 的不算（有的键盘 AltGr = Ctrl+Alt，是打字）。 */
 export declare function alwaysBlocked(e: Chordish): boolean;
-/** 键盘归画布时放回浏览器的白名单（user 2026-12-02 定）：刷新（F5、Ctrl+R、Ctrl+Shift+R）、开发者工具（F12）、全屏（F11）。加一个 = 先报 user。 */
+/** 键盘归画布时放回浏览器的白名单（user 2026-12-02 定）：刷新（F5、Ctrl+Shift+R）、开发者工具（F12）、全屏（F11）。加一个 = 先报 user。
+ *  不许和键表（src/controller/keymap.ts）撞，守卫 test/keyboard-whitelist-vs-keymap.test.ts。Ctrl+R 是环切，v0.19.168 误放过一次、刷掉了页面，
+ *  user 12-02 晚：「只是把冲突的给拿掉吧」。 */
 export declare function returnedToBrowser(e: Chordish): boolean;
 /** 这一下给不给浏览器。 */
 export declare function givenToBrowser(owner: KeyOwner, e: Chordish): boolean;

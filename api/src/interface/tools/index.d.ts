@@ -1,2 +1,2 @@
-import type { Tool } from "./tool.ts";
-export declare const TOOLS: readonly Tool[];
+import type { ToolClass } from "./tool.ts";
+export declare const TOOLS: readonly ToolClass[];
