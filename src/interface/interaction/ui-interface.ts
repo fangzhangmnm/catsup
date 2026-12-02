@@ -1,16 +1,18 @@
 // src/interface/interaction/ui-interface.ts —— 交互内核和界面之间的抽象接口（UX 表第 33 件；名字 user 2026-12-01 定）。只有类型。
 // created 2026-12-01 by Claude Fable 5.2。提案 ai-docs/20261201-ui-port-and-adapter-proposal.md 第三节；形状 user 12-01 同意。
-// 界面零件和交互内核之间只过三种东西（叫法 user 12-01 定）：
+// 界面零件和交互内核之间只过四种东西（前三种的叫法 user 12-01 定；第四种 user 12-02 加：「那是一个单独的控件类型，不是按钮」「它不是一个命令，而是类似cube一样一个可以拖动的东西」）：
 //   · 用户配置字段（UserConfigField）：一格带声明的值。人改了 = set(配置组, 键, 值)。
 //   · 交互操作项（InteractionActionItem）：点一下做一件事。人点了 = act(id)。
 //   · 交互提示文案（InteractionTooltipText）：提示行上的一句话和键帽。只显示，没有往回。
-// 接口四个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act。
+//   · 可以拖动的控件（DragControl；描述性的叫法，名字 user 没定）：按住拖的东西，不是命令。人拖了 = drag(id, 哪一段, 这一下挪了多少)，三段 = 开始拖、拖动中、拖完；拖了做什么由交互内核定。
+//     现在有三个：右上角的视图方块（拖 = 环绕）、平移拖柄、缩放拖柄。
+// 接口五个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act、drag（2026-12-02 user 定加的）。
 // 规矩：
 //   · 这个文件里的类型只有普通数据，没有函数（守卫 test/interaction-ui-interface.test.ts）。
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
-//   · 四个成员和三种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
+//   · 五个成员和四种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
 //   · 落定后改的参数、物体面板上的 property 不是用户配置字段（user 12-01），不走 set；以后各有各的路。
-// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome、viewCube（UX 表第 34 件加的：右上角视图方块要画的相机朝向）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
+// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -72,14 +74,35 @@ export interface InteractionPopup {
   readonly more: readonly InteractionActionItem[];
   readonly menu: readonly InteractionActionItem[];
 }
-/** 右上角视图方块要画的东西：相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。只有数。 */
-export interface ViewCubeOrientation {
+/** 一次拖动的三段：start = 开始拖（挪过门槛的那一刻）；move = 拖动中（每挪一下）；end = 拖完（松手或者被系统取消）。 */
+export type DragPhase = "start" | "move" | "end";
+/** 可以拖动的控件：按住拖的东西，不是命令。界面交回 drag(id, 哪一段, 这一下挪了多少)。按下没拖就松手不算拖，三段都不交。 */
+export interface DragControl {
+  /** 界面原样交回给 drag。 */
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: string;
+  /** 按下没拖就松手 = 点了这一个交互操作项（交回 act）；没有 = 点一下不做事。 */
+  readonly tap?: string;
+}
+/** 右上角的视图方块：一个可以拖动的控件，加上它要画的相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。 */
+export interface ViewCube {
+  readonly drag: DragControl;
+  /** 点六个轴球之一 = act(axisTap + 轴球的名字)，名字 = +x -x +y -y +z -z。 */
+  readonly axisTap: string;
+  /** 空处双击 = act(emptyDoubleTap)。 */
+  readonly emptyDoubleTap: string;
   readonly right: readonly [number, number, number];
   readonly up: readonly [number, number, number];
   readonly forward: readonly [number, number, number];
   readonly projection: "ortho" | "persp";
   /** 透视的竖直视场角（弧度）。 */
   readonly fovY: number;
+}
+/** 右上角看哪里的那一组：视图方块、下面一排拖柄。 */
+export interface ViewNavigationDisplay {
+  readonly cube: ViewCube;
+  readonly handles: readonly DragControl[];
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
@@ -92,8 +115,8 @@ export interface InteractionDisplay {
   readonly status: InteractionTooltipText;
   /** 所有窗藏着没有（\ 键）。 */
   readonly chrome: "shown" | "hidden";
-  /** 右上角的视图方块照它画。点轴球 = act("view.axis:+x" …六个)；空处双击 = act("view.toggleProjection")。 */
-  readonly viewCube: ViewCubeOrientation;
+  /** 右上角的视图方块和拖柄。 */
+  readonly viewNavigation: ViewNavigationDisplay;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
@@ -113,4 +136,6 @@ export interface InteractionUiInterface {
   set(group: string, key: string, value: OptionValue): void;
   /** 往回：点了一个交互操作项。做成没成、说什么，从 display.status 出来。 */
   act(id: string): void;
+  /** 往回：拖了一个可以拖动的控件。start、end 时挪的量是 0；move 时 = 这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
+  drag(id: string, phase: DragPhase, dxPx: number, dyPx: number): void;
 }

@@ -64,14 +64,35 @@ export interface InteractionPopup {
     readonly more: readonly InteractionActionItem[];
     readonly menu: readonly InteractionActionItem[];
 }
-/** 右上角视图方块要画的东西：相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。只有数。 */
-export interface ViewCubeOrientation {
+/** 一次拖动的三段：start = 开始拖（挪过门槛的那一刻）；move = 拖动中（每挪一下）；end = 拖完（松手或者被系统取消）。 */
+export type DragPhase = "start" | "move" | "end";
+/** 可以拖动的控件：按住拖的东西，不是命令。界面交回 drag(id, 哪一段, 这一下挪了多少)。按下没拖就松手不算拖，三段都不交。 */
+export interface DragControl {
+    /** 界面原样交回给 drag。 */
+    readonly id: string;
+    readonly label: string;
+    readonly icon?: string;
+    /** 按下没拖就松手 = 点了这一个交互操作项（交回 act）；没有 = 点一下不做事。 */
+    readonly tap?: string;
+}
+/** 右上角的视图方块：一个可以拖动的控件，加上它要画的相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。 */
+export interface ViewCube {
+    readonly drag: DragControl;
+    /** 点六个轴球之一 = act(axisTap + 轴球的名字)，名字 = +x -x +y -y +z -z。 */
+    readonly axisTap: string;
+    /** 空处双击 = act(emptyDoubleTap)。 */
+    readonly emptyDoubleTap: string;
     readonly right: readonly [number, number, number];
     readonly up: readonly [number, number, number];
     readonly forward: readonly [number, number, number];
     readonly projection: "ortho" | "persp";
     /** 透视的竖直视场角（弧度）。 */
     readonly fovY: number;
+}
+/** 右上角看哪里的那一组：视图方块、下面一排拖柄。 */
+export interface ViewNavigationDisplay {
+    readonly cube: ViewCube;
+    readonly handles: readonly DragControl[];
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
@@ -84,8 +105,8 @@ export interface InteractionDisplay {
     readonly status: InteractionTooltipText;
     /** 所有窗藏着没有（\ 键）。 */
     readonly chrome: "shown" | "hidden";
-    /** 右上角的视图方块照它画。点轴球 = act("view.axis:+x" …六个)；空处双击 = act("view.toggleProjection")。 */
-    readonly viewCube: ViewCubeOrientation;
+    /** 右上角的视图方块和拖柄。 */
+    readonly viewNavigation: ViewNavigationDisplay;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
@@ -105,4 +126,6 @@ export interface InteractionUiInterface {
     set(group: string, key: string, value: OptionValue): void;
     /** 往回：点了一个交互操作项。做成没成、说什么，从 display.status 出来。 */
     act(id: string): void;
+    /** 往回：拖了一个可以拖动的控件。start、end 时挪的量是 0；move 时 = 这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
+    drag(id: string, phase: DragPhase, dxPx: number, dyPx: number): void;
 }

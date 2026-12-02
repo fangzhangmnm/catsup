@@ -1,9 +1,9 @@
 // src/interface/ui-adapter/index.ts —— 适配器：界面那一侧唯一认识「交互内核和界面之间的抽象接口」的地方（UX 表第 34 件）。
 // created 2026-12-02 by Claude Fable 5.2。提案 ai-docs/20261201-ui-port-and-adapter-proposal.md 第四、五、六节。
-// 对 app 壳只有一个入口 mountUiAdapter：壳把接口（ui）、页面上的几个位置（places）、拖着动相机的那三个量往哪送（nav）递进来，这里装好全部界面零件，
+// 对 app 壳只有一个入口 mountUiAdapter：壳把接口（ui）、页面上的几个位置（places）递进来，这里装好全部界面零件，
 //   交回一排零件，壳挂到同步点上（每一帧叫每个零件的 sync()）。
 // 界面那一侧三层：界面小部件（src/app/ui/ 的弹出菜单、胶囊、图标……只吃自己的输入和回调）← 适配器（这个目录）← 接口（../interaction/ui-interface.ts）。
-// 适配器做的事只有两样：display 的一栏变了 → 换成对应零件的样子；零件报了一次点击或改值 → ui.act / ui.set。
+// 适配器做的事只有两样：display 的一栏变了 → 换成对应零件的样子；零件报了一次点击、改值、拖动 → ui.act / ui.set / ui.drag。
 // 可以有的：排版的记忆（这次会话左栏哪几把用过、弹出的东西摆在光标哪一边、菜单的开和关）、判一下是点还是拖。
 // 不许有的：读文档、跑命令、写工作台、判断手势在不在、判断能不能做、拼提示行的话、拼右键菜单的内容。
 // 守卫 test/interaction-ui-interface.test.ts：这个目录和它用到的界面小部件只 import 接口那一个类型文件、界面小部件、手感和配置表的常数、小库；
@@ -14,10 +14,9 @@ import { iconHtml } from "../../app/ui/icon.ts";
 import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
 import { contextPopupPart } from "./context-popup.ts";
-import { viewColumnPart, type ViewNavigation } from "./view-column.ts";
+import { viewColumnPart } from "./view-column.ts";
 
 export type { AdapterPart } from "./part.ts";
-export type { ViewNavigation } from "./view-column.ts";
 
 /** 页面上的位置（index.html 的骨架里现成的元素）。 */
 export interface UiAdapterPlaces {
@@ -94,7 +93,7 @@ function mountNotYet(p: UiAdapterPlaces): void {
 }
 
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。 */
-export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly nav: ViewNavigation; readonly places: UiAdapterPlaces }): readonly AdapterPart[] {
+export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   mountNotYet(p);
   return [
@@ -103,6 +102,6 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     contextPopupPart({ ui, canvas: p.canvas }),
     hintPart(ui, p.hint, p.hintKeys),
     chromePart(ui),
-    viewColumnPart({ ui, nav: d.nav, root: p.viewColumn }),
+    viewColumnPart({ ui, root: p.viewColumn }),
   ];
 }

@@ -1,8 +1,6 @@
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
-import { type ViewNavigation } from "./view-column.ts";
 export type { AdapterPart } from "./part.ts";
-export type { ViewNavigation } from "./view-column.ts";
 /** 页面上的位置（index.html 的骨架里现成的元素）。 */
 export interface UiAdapterPlaces {
     /** 左栏放工具的那一段。 */
@@ -24,6 +22,5 @@ export interface UiAdapterPlaces {
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。 */
 export declare function mountUiAdapter(d: {
     readonly ui: InteractionUiInterface;
-    readonly nav: ViewNavigation;
     readonly places: UiAdapterPlaces;
 }): readonly AdapterPart[];

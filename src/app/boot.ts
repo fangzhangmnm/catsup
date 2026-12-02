@@ -192,7 +192,7 @@ const target: RouteTarget = {
   },
   vp: () => vp,
 };
-/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这四个成员；键表认出的动作经 kernel.keyAction 进同一个门。 */
+/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这五个成员；键表认出的动作经 kernel.keyAction 进同一个门。 */
 const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, camera: liveCam, vp,
   cursorAt: () => { const p = route.lastPointer() ?? lastPtr; return p ? sample(p) : null; },   // 光标在整个窗口上的最后位置（input-abstraction/dom.ts lastPointer；2026-11-30）
   refresh: refreshTool });
@@ -222,10 +222,9 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
 // ---------- 界面零件：全部在适配器里（src/interface/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------
-// 适配器只认识 ui 这四个成员。拖着动相机（右上角的环绕、平移、缩放拖柄）是连续的量，接口的 act 不带量：和画布上拖着动相机一样，送到这里的 camAct。
+// 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const uiParts = mountUiAdapter({ ui,
-  nav: { orbit: (dx, dy) => camAct((c) => c.orbit(dx, dy)), pan: (dx, dy) => camAct((c) => c.pan(dx, dy, vp)), zoomBy: (k) => camAct((c) => c.zoomBy(k)) },
   places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect") } });
 
 // ---------- 画面那一侧和财政部的同步（不经适配器：画面上的标记是另一个口，UX 表第 37 件） ----------

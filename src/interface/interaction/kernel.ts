@@ -1,8 +1,8 @@
 // src/interface/interaction/kernel.ts —— 交互内核对界面零件留的那一个口的实现（UX 表第 33 件）。
 // created 2026-12-01 by Claude Fable 5.2。接口 = ./ui-interface.ts（交互内核和界面之间的抽象接口；形状 user 12-01 同意）。
-// 界面零件只拿到 kernel.ui 这四个成员：
+// 界面零件只拿到 kernel.ui 这五个成员：
 //   · display：界面要显示的状态。由底座的状态（工具、手势、提示、右键弹出）、工作台的 AppState（模式）、文档能不能撤销算出来。
-//     右上角视图方块那一栏（viewCube）= 壳递进来的相机这一刻的朝向；工作台的视图那张表变了才重算。
+//     右上角那一栏（viewNavigation）= 视图方块（壳递进来的相机这一刻的朝向）和两个拖柄；工作台的视图那张表变了才重算。
 //     算的时机 = 有人读 display 或者取账的时候（同底座的手柄那一栏）：三本账里有变的才重算，逐栏比过、变了的记进每个取账的人的账里。
 //   · cursor()：开一本账。
 //   · set(配置组, 键, 值)：改一个用户配置字段。配置组 snap、键 lock = 吸附锁钮；别的配置组 = 配置表里的一行。写到哪由底座判（手势中改手势那把 = 空心，不然常驻）。
@@ -10,6 +10,7 @@
 //       tool:<工具>           拿起一把工具（常驻）
 //       popup:<n>:<项>        弹出的东西里的一项（要跑的调用留在这里，照 id 找；n 对不上 = 那一份已经作废，不做）
 //       别的                   动作的名字，和键表认出的动作进同一个门（actions.ts）
+//   · drag(id, 哪一段, dx, dy)：拖了一个可以拖动的控件（不是命令，不进动作的门）。三段都交进来；相机的三个只在「拖动中」动相机，开始和拖完现在不做事。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
 // 藏在后面的规矩：
 //   · 提示行只有这里一个说话的：status.text = 这里刚说的那一句，底座又说话了（提示、锁、打数、手势起止变了）就让位给底座的提示。
 //   · 「借着哪把」明写在项的 state 和 lent 里；撤销钮灰不灰 = fixed 里那两项的 disabled。
@@ -29,6 +30,7 @@ import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import type { OptionValue } from "../../controller/tool-config.ts";
 import type { Resolved } from "../../controller/keymap.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
+import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { POPUP_DISMISS, type InteractionActionItem, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
@@ -57,7 +59,14 @@ export interface InteractionKernelDeps {
   readonly refresh: () => void;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome", "viewCube"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome", "viewNavigation"];
+/** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
+const ZOOM_PER_PX = 1.01;
+/** 右上角的两个拖柄（可以拖动的控件）。 */
+const VIEW_HANDLES = [
+  { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
+  { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
+] as const;
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
@@ -128,9 +137,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ...(t === held ? { state: "held" as const } : t === lent ? { state: "lent" as const } : {}),
     ...(registered.has(t) ? {} : { disabled: "还没做" }),
   });
-  const viewCube = (): InteractionDisplay["viewCube"] => {
+  const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
     const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
-    return { right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY };
+    return { cube: { drag: { id: "view.orbit", label: "视图方向" }, axisTap: "view.axis:", emptyDoubleTap: "view.toggleProjection",
+      right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
   const compute = (): InteractionDisplay => {
     const st = base.state, mode = modeNow(), lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null;
@@ -151,7 +161,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       popup: popup ? popup.shown : null,
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
-      viewCube: viewCube(),
+      viewNavigation: viewNavigation(),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -197,6 +207,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
+    },
+    drag(id, phase, dxPx, dyPx) {
+      if (!open) throw new Error("InteractionKernel: closed");
+      if (id !== "view.orbit" && id !== "view.pan" && id !== "view.zoom") throw new Error(`drag: no drag control "${id}"`);
+      if (phase !== "move") return;   // 动相机不进撤销、不占手势：开始和拖完没有要做的
+      if (id === "view.orbit") deps.camAct((c) => c.orbit(dxPx, dyPx));
+      else if (id === "view.pan") deps.camAct((c) => c.pan(dxPx, dyPx, deps.vp));
+      else deps.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dyPx)));
     },
   };
   return {
