@@ -535,7 +535,7 @@
 <text x="598" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
 <text x="768" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">再点最后一个点完成（定）</text>
+<text x="1108" y="1834" font-size="13" fill="#222" font-weight="normal" text-anchor="start">引导线 = 真会走的路；再点末点完成</text>
 <rect x="30" y="1842" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1868" x2="1370" y2="1868" stroke="#e0e0e0"/>
 <text x="38" y="1860" font-size="13" fill="#222" font-weight="bold" text-anchor="start">环切</text>
@@ -544,7 +544,7 @@
 <text x="598" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
 <text x="768" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">滚轮 / PgUp PgDn / 打数 = 几刀</text>
+<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下定圈，拖 / 挪 = 滑；滚轮 = 几刀</text>
 <rect x="30" y="1868" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1894" x2="1370" y2="1894" stroke="#e0e0e0"/>
 <text x="38" y="1886" font-size="13" fill="#222" font-weight="bold" text-anchor="start">平面一刀切</text>
