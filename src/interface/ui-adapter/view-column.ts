@@ -2,7 +2,7 @@
 // created 2026-11-30 by Claude Opus 5.5（那时是 src/app/view-column.ts）。user 11-30：「全量的ui都恢复，没接的先灰调」「锁轴 现在我也在内耗，可以先灰」。
 // 2026-12-02（UX 表第 34 件，Claude Fable 5.2）：搬进适配器，改成只认识交互内核和界面之间的抽象接口，不再拿相机：
 //   · 视图方块、平移拖柄、缩放拖柄是「可以拖动的控件」（接口上的第四种东西；user 12-02：「那是一个单独的控件类型，不是按钮」「它不是一个命令，而是类似cube一样一个可以拖动的东西」）：
-//     按住拖 = drag(控件的 id, 哪一段, 这一下挪了多少)，三段 = 开始拖、拖动中、拖完。拖了做什么（环绕、平移、缩放，每像素缩放多少）由交互内核定，这里只报。
+//     按住拖 = drag(控件的 id, 这一下挪了多少)，每挪一下交一次，只交挪动量（user 12-02：「给挪动量更好，更舒服」「球之类的也一样」）。拖了做什么（环绕、平移、缩放，每像素缩放多少）由交互内核定，这里只报。
 //     导航球和下面一排是一个东西（这个文件）；它的元件用界面小部件「拖动手柄」src/app/ui/drag-handle.ts（看上去像按钮，实际上是按住拖的东西；user 12-02）。
 //   · 视图方块照 display.viewNavigation.cube 画（相机的三个方向和投影，只有数）；那一栏变了才重画。拖柄有哪几个、叫什么、什么图标照 display.viewNavigation.handles。
 //   · 控件上点一下的部分照旧是点一项：点轴球 = act(cube.axisTap + 轴球的名字)；空处双击 = act(cube.emptyDoubleTap)；拖柄没拖就松手 = act(那个拖柄的 tap)；
@@ -62,9 +62,9 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
     const b = document.createElement("button"); b.type = "button"; b.className = `gizmo-btn ${cls}`; b.title = title; b.innerHTML = iconHtml(icon); navEl.appendChild(b); return b;
   };
   // 拖柄：照 display 交出来的那几个可以拖动的控件摆（样式的类名照 id 的后一段：view.pan → gizmo-pan）
-  /** 一个可以拖动的控件接到一个拖动手柄上：三段原样交回接口；没拖就松手 = onTap。 */
+  /** 一个可以拖动的控件接到一个拖动手柄上：每挪一下把挪动量交回接口；没拖就松手 = onTap。 */
   const wire = (el: HTMLElement | SVGElement, c: DragControl, feel: { slopPx: number; carrySlop: boolean; pressedClass?: string }, onTap?: (ev: PointerEvent) => void): void =>
-    mountDragHandle(el, { ...feel, onStart: () => ui.drag(c.id, "start", 0, 0), onDrag: (dx, dy) => ui.drag(c.id, "move", dx, dy), onEnd: () => ui.drag(c.id, "end", 0, 0), ...(onTap ? { onTap } : {}) });
+    mountDragHandle(el, { ...feel, onDrag: (dx, dy) => ui.drag(c.id, dx, dy), ...(onTap ? { onTap } : {}) });
   for (const h of ui.display.viewNavigation.handles)
     wire(mk(h.icon ?? "icon-missing", `gizmo-${h.id.split(".").pop()}`, h.label), h, { slopPx: VIEW_GIZMO_DRAG_SLOP_PX, carrySlop: false, pressedClass: "dragging" }, h.tap ? () => ui.act(h.tap!) : undefined);
   // 缩放到全部：一颗单独的钮（UX 表第 32 件，user 11-30「然后需要zoom to fit的实体按钮」）；图标 maximize-viewport = 图标库注释里的「四角取景框 = 缩放到全部」

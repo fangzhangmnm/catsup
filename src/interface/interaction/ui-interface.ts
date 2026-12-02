@@ -4,7 +4,7 @@
 //   · 用户配置字段（UserConfigField）：一格带声明的值。人改了 = set(配置组, 键, 值)。
 //   · 交互操作项（InteractionActionItem）：点一下做一件事。人点了 = act(id)。
 //   · 交互提示文案（InteractionTooltipText）：提示行上的一句话和键帽。只显示，没有往回。
-//   · 可以拖动的控件（DragControl；描述性的叫法，名字 user 没定）：按住拖的东西，不是命令。人拖了 = drag(id, 哪一段, 这一下挪了多少)，三段 = 开始拖、拖动中、拖完；拖了做什么由交互内核定。
+//   · 可以拖动的控件（DragControl；描述性的叫法，名字 user 没定）：按住拖的东西，不是命令。人拖了 = drag(id, 这一下挪了多少)，每挪一下交一次，只交挪动量（user 12-02：「给挪动量更好，更舒服」「球之类的也一样」）；拖了做什么由交互内核定。
 //     现在有三个：右上角的视图方块（拖 = 环绕）、平移拖柄、缩放拖柄。
 // 接口五个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act、drag（2026-12-02 user 定加的）。
 // 规矩：
@@ -74,9 +74,7 @@ export interface InteractionPopup {
   readonly more: readonly InteractionActionItem[];
   readonly menu: readonly InteractionActionItem[];
 }
-/** 一次拖动的三段：start = 开始拖（挪过门槛的那一刻）；move = 拖动中（每挪一下）；end = 拖完（松手或者被系统取消）。 */
-export type DragPhase = "start" | "move" | "end";
-/** 可以拖动的控件：按住拖的东西，不是命令。界面交回 drag(id, 哪一段, 这一下挪了多少)。按下没拖就松手不算拖，三段都不交。 */
+/** 可以拖动的控件：按住拖的东西，不是命令。每挪一下，界面交回 drag(id, 这一下挪了多少)。按下没拖就松手不算拖。 */
 export interface DragControl {
   /** 界面原样交回给 drag。 */
   readonly id: string;
@@ -136,6 +134,6 @@ export interface InteractionUiInterface {
   set(group: string, key: string, value: OptionValue): void;
   /** 往回：点了一个交互操作项。做成没成、说什么，从 display.status 出来。 */
   act(id: string): void;
-  /** 往回：拖了一个可以拖动的控件。start、end 时挪的量是 0；move 时 = 这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
-  drag(id: string, phase: DragPhase, dxPx: number, dyPx: number): void;
+  /** 往回：拖了一个可以拖动的控件，这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
+  drag(id: string, dxPx: number, dyPx: number): void;
 }

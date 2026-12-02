@@ -10,7 +10,7 @@
 //       tool:<工具>           拿起一把工具（常驻）
 //       popup:<n>:<项>        弹出的东西里的一项（要跑的调用留在这里，照 id 找；n 对不上 = 那一份已经作废，不做）
 //       别的                   动作的名字，和键表认出的动作进同一个门（actions.ts）
-//   · drag(id, 哪一段, dx, dy)：拖了一个可以拖动的控件（不是命令，不进动作的门）。三段都交进来；相机的三个只在「拖动中」动相机，开始和拖完现在不做事。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
+//   · drag(id, dx, dy)：拖了一个可以拖动的控件，这一下挪了多少（不是命令，不进动作的门）。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
 // 藏在后面的规矩：
 //   · 提示行只有这里一个说话的：status.text = 这里刚说的那一句，底座又说话了（提示、锁、打数、手势起止变了）就让位给底座的提示。
 //   · 「借着哪把」明写在项的 state 和 lent 里；撤销钮灰不灰 = fixed 里那两项的 disabled。
@@ -208,13 +208,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
     },
-    drag(id, phase, dxPx, dyPx) {
+    drag(id, dxPx, dyPx) {
       if (!open) throw new Error("InteractionKernel: closed");
-      if (id !== "view.orbit" && id !== "view.pan" && id !== "view.zoom") throw new Error(`drag: no drag control "${id}"`);
-      if (phase !== "move") return;   // 动相机不进撤销、不占手势：开始和拖完没有要做的
       if (id === "view.orbit") deps.camAct((c) => c.orbit(dxPx, dyPx));
       else if (id === "view.pan") deps.camAct((c) => c.pan(dxPx, dyPx, deps.vp));
-      else deps.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dyPx)));
+      else if (id === "view.zoom") deps.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dyPx)));
+      else throw new Error(`drag: no drag control "${id}"`);
     },
   };
   return {
