@@ -19,7 +19,7 @@ import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { TOOL_OPTIONS, optionGroup, pickKindsOf, toolRow } from "../../controller/tool-config.ts";
+import { TOOL_OPTIONS, optionGroup, pickKindsOf, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-config.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -76,6 +76,8 @@ export interface Actions {
   step(calls: readonly Call[], label: string): void;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
+  /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
+  selectionShape(): SelectionShape;
 }
 
 export function openActions(d: ActionDeps): Actions {
@@ -344,5 +346,6 @@ export function openActions(d: ActionDeps): Actions {
       return false;
     },
     anySelected,
+    selectionShape: () => selectionShape(selectionView(doc.reader, scene, layerPath())),
   };
 }

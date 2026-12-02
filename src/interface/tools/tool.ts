@@ -224,13 +224,14 @@ export interface ToolGesture {
   secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
   /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
   settled?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
-  /** 落定之后叫一次（第四十一刀「落定后改参数的小窗」）：这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用（同一条命令，换参数）；
-   *  交回 null = 按这组值做不成（底座不动数据、提示行说一句）。没有这个口 / 交回 null = 不出小窗。
-   *  底座的做法：人改一个值 = 把历史最上面那一步重新打开、换成 changed 交回的那串、再落定（历史条数不变）；命令拒了 = 原来那一步原样回来。 */
-  afterthought?(ctx: ToolCtx): Afterthought | null;
+  /** 落定之后叫一次：马后炮（lastStepEdit；名字 user 2026-12-02 定，以前叫 afterthought）——这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用
+   *  （同一条命令，换参数）；交回 null = 按这组值做不成（不动数据、提示行说一句）。没有这个口 / 交回 null = 不出马后炮。
+   *  改参数的规矩不在底座：底座只把「落定的这一步 + 这一份」放进 state.lastStepEdit，交互内核转交马后炮模块（src/interface/interaction/last-step-edit.ts；UX 表第 43 件）。 */
+  lastStepEdit?(ctx: ToolCtx): LastStepEdit | null;
 }
-/** 落定后改参数的小窗（老的右下「刚才：」）。fields 带键名，键 = values 的键（照老的 param-panel 的 ParamField；统筹 11-26 定）。 */
-export interface Afterthought {
+/** 马后炮的一份：这一步的名字、能改的参数（带键名，键 = values 的键）、现在的值、换参数之后交哪串调用。
+ *  参数的声明和工具选项同一种（OptionDef）：onBar = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
+export interface LastStepEdit {
   readonly title: string;
   readonly fields: readonly { readonly key: string; readonly def: OptionDef }[];
   readonly values: Readonly<Record<string, OptionValue>>;

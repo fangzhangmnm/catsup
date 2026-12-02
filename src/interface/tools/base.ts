@@ -20,7 +20,7 @@
 // 模式工具和快捷工具（UX 表第 1 件 2026-11-30、第 40 件 2026-12-02；词和结构 user 定，见 tool.ts ToolClass）：
 //   · state.tool = 模式工具（左栏上拿的，常驻），只有 setTool 写它。
 //   · state.shortcutTool = 这一刻进着的快捷工具（至多一把；没有 = null）。手势落定或取消、Esc、右键、点左栏任何一格 = 退出快捷工具，state.tool 一直没动过。
-//   · 这一刻用哪个工具类型的选项、拾取范围、提示、落定后的提示和小窗 = 有手势问手势的那个，没有手势、进着快捷工具问快捷工具，都没有问模式工具（using）。
+//   · 这一刻用哪个工具类型的选项、拾取范围、提示、落定后的提示和马后炮 = 有手势问手势的那个，没有手势、进着快捷工具问快捷工具，都没有问模式工具（using）。
 //     进着快捷工具时不出手柄。
 //   · 怎么进照快捷工具的变体明写的 kind（tool.ts ShortcutToolKind），底座不推：
 //     ③ "selection-based"：先查这一层有没有选区，没有 = 进不去、提示行说一句；有 = 问变体的 start，手势直接进「等着」（上面「键盘起手」那一段）。
@@ -54,7 +54,7 @@
 //   「2a 锁定选区指令式 2b立即选择指令式」「2c 无需选区的直接指令式，比如刀，这里你不能操作选区」）：一下按下归谁只在这里判（pressGoesTo），照模式工具的变体明写的种类（ModeToolVariant.kind）；
 //   各把工具里没有选的代码，默认选择行为只有 default-selection.ts 一份。提示行上默认选择行为的那几格也由这里照同一张表拼（keysTable）。
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
-//     有变才重算（撤销、重做、小窗改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
+//     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
@@ -74,7 +74,7 @@ import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selec
 import { pickKindsOf } from "../../controller/tool-config.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type ContextPopup, type Afterthought, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
+import { axisNameOf, type ContextPopup, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
@@ -94,8 +94,9 @@ export interface ToolState {
   /** 提示行上「按什么做什么」那一排（UX 表第 6 件；怎么拼在 key-hints.ts）。 */
   readonly keys: readonly KeyHint[];
   readonly guides: readonly { readonly a: Pt3; readonly b: Pt3; readonly axis: "x" | "y" | "z" | null }[];
-  /** 落定后改参数的小窗（第四十一刀）：刚落定的那一步还能改的参数和现在的值；没有 = null（界面开账读它，改值叫 changeAfterthought）。 */
-  readonly after: null | { readonly title: string; readonly fields: Afterthought["fields"]; readonly values: Readonly<Record<string, OptionValue>> };
+  /** 马后炮（lastStepEdit，UX 表第 43 件）：刚落定的那一步（文档的 HistoryStepId）+ 工具交回的那一份；n 每交一次加一。底座只交出去，不改参数、不判断什么时候收：
+   *  这些归马后炮模块（src/interface/interaction/last-step-edit.ts），交互内核转交。起新手势、换工具、进快捷工具 = null（人做了别的事）。 */
+  readonly lastStepEdit: null | { readonly n: number; readonly step: number; readonly edit: LastStepEdit };
   /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
   readonly handles: HandleFrame | null;
   /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
@@ -126,11 +127,6 @@ export interface ToolBase {
   enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
   /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
   exitShortcutTool(): void;
-  /** 小窗里改了一个值（第四十一刀）：只在历史最上面那一步就是刚落定的那一步时才改——把它重新打开、换成工具 changed 交回的那串、再落定（历史条数不变）；
-   *  最上面已经不是它了 = 小窗收起；命令拒了 = 原来那一步原样回来、提示行说为什么。手势开着 / 没有小窗 = 什么都不做。 */
-  changeAfterthought(key: string, value: OptionValue): void;
-  /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
-  closeAfterthought(): void;
   key(e: KeyInput): void;
   /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
    *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
@@ -155,7 +151,7 @@ export interface ToolBase {
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "after", "handles", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 /** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
 const shownBy = (fam: HandleFamily, show: OptionValue | undefined): boolean => fam === "transform" || show === true;
@@ -179,9 +175,8 @@ export interface ToolDoc {
   cancelGesture(): void;
   /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
   lastComments(): readonly CommandComment[];
-  /** 小窗用（第五十刀；文档现成的）：撤销历史最上面是哪一步；把最上面那一步换成这一串命令重做。 */
+  /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
   topHistoryStep(): number | null;
-  adjustLastGesture(step: number, commands: readonly Call[]): number | null;
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
   readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
@@ -207,7 +202,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const firstMode = deps.tools.find((t) => t.mode);
   if (!firstMode) throw new Error("openToolBase: no tool class has a mode variant");
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], after: null, handles: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null };
+  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null };
   let windowN = 0;
   /** gizmo 范式进的 ③（UX 表第 41 件）：从进到退出（手势里也留着，手柄照它出）；how = 起法。键鼠快捷范式 / 没进着 = null。 */
   let assist: { readonly how: string | undefined } | null = null;
@@ -297,7 +292,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
     if (!open) return;
-    if (after && !g && doc.topHistoryStep() !== after.step) closeAfter();   // 第五十刀：底座自己听账——撤销、重做、别人落定了一步 = 最上面不是记下的那一步 = 小窗收起
     const d = hdc.take(), o = JSON.stringify(handleOpts());
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
@@ -317,9 +311,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const h = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
     if (h !== hot) { hot = h; hDirty = true; }
   };
-  // 落定后改参数的小窗：工具交回的那份 + 刚才落定（或最近一次改值落定）的那一步（文档的 HistoryStepId，第五十刀）
-  let after: { a: Afterthought; step: number } | null = null;
-  const closeAfter = (): void => { after = null; if (st.after) set({ after: null }); };
+  // 马后炮：落定时交出去的那一份（UX 表第 43 件）；人做了别的事 = 收回。改参数、什么时候收起归马后炮模块。
+  let lastStepN = 0;
+  const closeAfter = (): void => { if (st.lastStepEdit) set({ lastStepEdit: null }); };
   /** 这一下按下处是不是这把工具能做的：这一层自己的、没锁的图元，种类在工具声明的 actsOn 里。 */
   const onActable = (tool: ModeToolVariant, c: ToolCtx, at: PointerSample): boolean => {
     const hit = c.pick(at);
@@ -362,7 +356,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind, on: marks.m.on ?? null } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; set({ keys: keysNow() }); };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
-    const gs = g.gesture, comments = g.comments, tool = g.tool;   // 落定后的提示和小窗问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
+    const gs = g.gesture, comments = g.comments, tool = g.tool;   // 落定后的提示和马后炮问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
     let committed = false;
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false;
@@ -376,10 +370,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (typeof say === "string") set({ hint: say });
     }
     const step = committed ? doc.topHistoryStep() : null;
-    if (committed && gs.afterthought && step !== null) {   // 落定后改参数的小窗（第四十一刀）：问一次；记下落定的那一步（底座听账：最上面不是它了 = 收起）
-      const a = gs.afterthought(ctxOf(undefined, tool));
+    if (committed && gs.lastStepEdit && step !== null) {   // 马后炮（UX 表第 43 件）：问一次，连同落定的那一步交出去
+      const edit = gs.lastStepEdit(ctxOf(undefined, tool));
       marks = { m: null, gs: [], hint: null };
-      if (a) { after = { a, step }; set({ after: { title: a.title, fields: a.fields, values: { ...a.values } } }); }
+      if (edit) set({ lastStepEdit: { n: ++lastStepN, step, edit } });
     }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
@@ -398,7 +392,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null, bySelection = false): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
-    closeAfter();   // 人做了别的事（另一个手势）= 小窗收起
+    closeAfter();   // 人做了别的事（另一个手势）= 马后炮收回
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
     doc.beginGesture(gesture.label);
     g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at };
@@ -541,7 +535,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       modeOf(id);   // 没有模式工具的变体的工具类型上不了左栏
       exitShortcut();
-      if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; }   // 换工具 = 小窗收起、手柄跟着换
+      if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; }   // 换工具 = 马后炮收回、手柄跟着换
       set({ tool: id, hint: "", preselect: null, selectionWindow: null });
       set({ keys: keysNow() });
     },
@@ -579,29 +573,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       openGesture(gesture, id, at, true);
     },
     exitShortcutTool() { if (!open) throw new Error("ToolBase: closed"); exitShortcut(); },
-    changeAfterthought(key, value) {
-      if (!open) throw new Error("ToolBase: closed");
-      const cur = after, shown = st.after;
-      if (!cur || !shown || g || doc.gestureOpen) return;
-      if (!cur.a.fields.some((f) => f.key === key)) throw new Error(`changeAfterthought: no field ${key}`);
-      if (shown.values[key] === value) return;
-      const next = { ...shown.values, [key]: value }, why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-      let calls: readonly Call[] | null;
-      try { calls = cur.a.changed(next); } catch (e) { set({ hint: `没改成：${why(e)}` }); return; }
-      if (!calls || !calls.length) { set({ hint: `${cur.a.title}：按这个值做不成，没改` }); return; }
-      // 第五十刀：最上面那一步还是不是记下的那一步（不是 = 收起）→ 文档换参数重做上一步
-      if (doc.topHistoryStep() !== cur.step) { closeAfter(); set({ hint: `${cur.a.title}：刚才那一步已经不在历史最上面了，没改` }); return; }
-      let r: number | null;
-      try { r = doc.adjustLastGesture(cur.step, calls); }
-      catch (e) { set({ hint: `${cur.a.title}：没改成，还是原来那样（${why(e)}）` }); return; }
-      if (r === cur.step) { set({ after: { ...shown, values: next } }); return; }   // 换了值、命令一个字没变：原来那一步原样
-      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；why 只给开发，不上提示行。
-      // lastComments = 新那一串最后跑的那条说的（前面几条说的现在拿不到）
-      if (r === null) { set({ hint: doc.lastComments().length > 0 ? `${cur.a.title}：没改成，还是原来那样` : `${cur.a.title}：按这个值做出来什么都没变，刚才那一步原样留着` }); return; }
-      after = { a: cur.a, step: r };
-      set({ after: { ...shown, values: next }, hint: "" });
-    },
-    closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
     setOption(group, key, value) {
       if (!open) throw new Error("ToolBase: closed");
       if (!g || optionGroup(g.tool, key) !== group) return false;   // 实心：常驻，交互内核写配置

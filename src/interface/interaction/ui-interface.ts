@@ -11,8 +11,11 @@
 //   · 这个文件里的类型只有普通数据，没有函数（守卫 test/interaction-ui-interface.test.ts）。
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
 //   · 五个成员和四种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
-//   · 落定后改的参数、物体面板上的 property 不是用户配置字段（user 12-01），不走 set；以后各有各的路。
-// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
+//   · 落定后改的参数（马后炮）、物体面板上的 property 不是用户配置字段（user 12-01：「落定后改的参数是transient的」）。
+//     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP（同 POPUP_DISMISS 是 act 的保留 id），交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
+//     user 12-02 回「做」，没单独拍走 set 还是另开一个口）。物体面板以后另说。
+// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
+//   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）。
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -102,6 +105,39 @@ export interface ViewNavigationDisplay {
   readonly cube: ViewCube;
   readonly handles: readonly DragControl[];
 }
+/** 工具仪表盘（toolConfig；右下角那一条，UX 表第 43 件）：这一刻主人那把工具的工具选项。主人 = 进着的快捷工具，没有就是手上的模式工具。
+ *  条上 = 声明里标了 onBar 的；别的全部进「…」（user 12-02「没上条的选项无脑放」）。两份都照声明的先后；「…」里的分节 = 每一格 def.section，怎么摆归界面那一侧。
+ *  露不露（工作台、shownWhen、选区的样子）交互内核挑好了。「…」展没展开是界面那一侧的排版记忆。 */
+export interface ToolConfigDisplay {
+  /** 主人那把工具的名字。 */
+  readonly title: string;
+  /** 主人是进着的快捷工具（画空心框）。 */
+  readonly shortcut: boolean;
+  readonly bar: readonly UserConfigField[];
+  readonly more: readonly UserConfigField[];
+}
+/** 马后炮的参数交回 set 时写的配置组（保留的名字，不是配置里的组）。 */
+export const LAST_STEP_EDIT_GROUP = "lastStepEdit";
+/** 马后炮的三个交互操作项：展开「…」、折叠、关掉。 */
+export const LAST_STEP_EDIT_OPEN = "lastStepEdit.open";
+export const LAST_STEP_EDIT_FOLD = "lastStepEdit.fold";
+export const LAST_STEP_EDIT_DISMISS = "lastStepEdit.dismiss";
+/** 马后炮的一格：刚落定那一步的一个参数。transient（空心），不是用户配置字段；改了 = set(LAST_STEP_EDIT_GROUP, key, 值)。 */
+export interface LastStepEditField {
+  readonly group: typeof LAST_STEP_EDIT_GROUP;
+  readonly key: string;
+  readonly def: OptionDef;
+  readonly value: OptionValue;
+  readonly once: true;
+}
+/** 马后炮（lastStepEdit；工具仪表盘上方那一格，UX 表第 43 件）：刚落定的那一步还能改的参数。条上 = 标了 onBar 的（一个都没标 = 第一个），别的进「…」；
+ *  开着 = 「…」展开着（住交互内核：以后打数照它定数字键归谁）。 */
+export interface LastStepEditDisplay {
+  readonly title: string;
+  readonly bar: readonly LastStepEditField[];
+  readonly more: readonly LastStepEditField[];
+  readonly open: boolean;
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -115,6 +151,10 @@ export interface InteractionDisplay {
   readonly chrome: "shown" | "hidden";
   /** 右上角的视图方块和拖柄。 */
   readonly viewNavigation: ViewNavigationDisplay;
+  /** 工具仪表盘。 */
+  readonly toolConfig: ToolConfigDisplay;
+  /** 马后炮；没有 = null。 */
+  readonly lastStepEdit: LastStepEditDisplay | null;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

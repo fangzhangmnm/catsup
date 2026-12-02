@@ -15,6 +15,7 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { snapTargetsOf } from "../src/derived-data/of-document.ts";
+import { openLastStepEdit } from "../src/interface/interaction/last-step-edit.ts";
 import { openToolBase, type ToolBase } from "../src/interface/tools/base.ts";
 import { openToolChannel, type RawKind } from "../src/interface/input-abstraction/index.ts";
 import type { RawPointerSample } from "../src/interface/tools/tool.ts";
@@ -339,36 +340,39 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
 
-  it("⑧ 落定后的小窗（第四十一刀）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
+  it("⑧ 马后炮（第四十一刀；UX 表第 43 件起改参数归马后炮模块，底座只交出去）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
     const d = makeDoc(), cfg = cfgWith(["create", "kind", "cylinder"], ["create", "size", 0.5]);
     const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);
     const alive = (): number => { const T = d.reader.table(BOX, "point")!; let k = 0; for (let i = 0; i < T.end; i++) if (T.alive(i)) k++; return k; };
     const p0 = alive();
     r.base.setTool("create");
     r.pointer(r.P("down", at.x, at.y)); r.pointer(r.P("up", at.x, at.y));
-    const a = r.base.state.after;
-    assert(a, "落定了就有小窗");
-    eq(a!.fields.map((f) => f.key).join(","), "align,size,segments,spin", "圆柱的小窗 = 对齐、尺寸、段数、朝向（照老的）");
+    const o = r.base.state.lastStepEdit;
+    assert(o, "落定了底座就交出马后炮的那一份");
+    const lse = openLastStepEdit(d);
+    lse.offer(o!.step, o!.edit);
+    const a = lse.now();
+    eq(a!.fields.map((f) => f.key).join(","), "align,size,segments,spin", "圆柱的马后炮 = 对齐、尺寸、段数、朝向（照老的）");
     eq(a!.values.segments, 16, "段数从 16 起");
     eq(steps(d), s0 + 1, "落定一步");
     const d16 = alive() - p0;
     assert(d16 > 0, "建出了点");
-    r.base.changeAfterthought("segments", 8);
+    lse.change("segments", 8);
     eq(steps(d), s0 + 1, "改一个值：历史条数不变");
-    eq(r.base.state.after?.values.segments, 8, "小窗里的值跟着改");
+    eq(lse.now()?.values.segments, 8, "马后炮里的值跟着改");
     eq((alive() - p0) * 2, d16, "换成 8 段：点数正好一半（是替换那一步，不是在后面又加一个）");
     const L8 = look(d);
-    r.base.changeAfterthought("segments", 2);   // 段数合不合法归命令（3 到 1024）：工具照传，命令拒
+    const said = lse.change("segments", 2);   // 段数合不合法归命令（3 到 1024）：工具照传，命令拒
     eq(look(d), L8, "命令拒了：工件一个字节不变");
     eq(steps(d), s0 + 1, "命令拒了：历史条数不变");
-    assert(/没改成/.test(r.base.state.hint), `命令拒了：提示行有话（「${r.base.state.hint}」）`);
-    eq(r.base.state.after?.values.segments, 8, "命令拒了：小窗里的值还是 8");
+    assert(/没改成/.test(said ?? ""), `命令拒了：有话说（「${said}」）`);
+    eq(lse.now()?.values.segments, 8, "命令拒了：马后炮里的值还是 8");
     d.undo();
     eq(look(d), L0, "撤销一次 = 回到手势之前");
-    r.base.changeAfterthought("segments", 12);   // 页面撤销时会收起小窗；这里不收，看底座自己认不认得「最上面已经不是那一步了」
+    lse.change("segments", 12);   // 不先 check()：看马后炮模块自己认不认得「最上面已经不是那一步了」
     eq(look(d), L0, "最上面不是那一步了：不改");
     eq(steps(d), s0, "最上面不是那一步了：历史一条不多不少");
-    eq(r.base.state.after, null, "最上面不是那一步了：小窗收起");
+    eq(lse.now(), null, "最上面不是那一步了：马后炮收起");
     r.base.close(); r.snap.close();
   });
   it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {

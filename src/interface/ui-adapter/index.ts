@@ -15,6 +15,8 @@ import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
 import { contextPopupPart } from "./context-popup.ts";
 import { viewColumnPart } from "./view-column.ts";
+import { toolConfigPart } from "./tool-config.ts";
+import { lastStepEditPart } from "./last-step-edit.ts";
 
 export type { AdapterPart } from "./part.ts";
 
@@ -35,6 +37,8 @@ export interface UiAdapterPlaces {
   readonly menu: HTMLButtonElement;
   readonly save: HTMLButtonElement;
   readonly modeSelect: HTMLButtonElement;
+  /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
+  readonly dashboard: HTMLElement;
 }
 
 const NOT_YET = "还没接";
@@ -59,7 +63,7 @@ function chromePart(ui: InteractionUiInterface): AdapterPart {
       const f = tc.take();
       if (f && !f.has("chrome")) return;
       const hidden = ui.display.chrome === "hidden";
-      for (const el of document.querySelectorAll<HTMLElement>(".hud, .hud-topstack, .hud-gizmo")) el.style.visibility = hidden ? "hidden" : "";
+      for (const el of document.querySelectorAll<HTMLElement>(".hud, .hud-topstack, .hud-gizmo, .hud-dash")) el.style.visibility = hidden ? "hidden" : "";
     },
     close() { tc.close(); },
   };
@@ -103,5 +107,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     hintPart(ui, p.hint, p.hintKeys),
     chromePart(ui),
     viewColumnPart({ ui, root: p.viewColumn }),
+    toolConfigPart(ui, p.dashboard),
+    lastStepEditPart(ui, p.dashboard),
   ];
 }

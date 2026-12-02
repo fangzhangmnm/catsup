@@ -27,7 +27,7 @@ import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import { fineCursor } from "../../controller/fine-cursor.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { axisNameOf, type Afterthought, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
+import { axisNameOf, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
@@ -155,7 +155,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     },
     secondary() { done = { off: { x: 0, y: 0, z: 0 } }; return callsFor(done); },   // 右键 = 原地留下（Blender E 然后右键）
     settled() { return done && amountOf(done) <= 1e-9 ? `原地挤出了 ${what}（叠在原来的位置上，新长出来的在选区里）：按 G 挪开` : `挤出了 ${what}`; },
-    afterthought(): Afterthought | null {
+    lastStepEdit(): LastStepEdit | null {
       if (!done || amountOf(done) <= 1e-9) return null;
       const d = done, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
@@ -166,7 +166,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...flags], values: { along: d.along, ...flagValues }, changed: (v) => { const x = Number(v.along); setFlags(v); return Number.isFinite(x) ? callsFor({ along: x }) : null; } };
       return {
         title,
-        fields: [{ key: "x", def: len("X", d.off.x) }, { key: "y", def: len("Y", d.off.y) }, { key: "z", def: len("Z", d.off.z) }, ...flags],
+        fields: [{ key: "x", def: { ...len("X", d.off.x), onBar: true } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), onBar: true } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), onBar: true } as OptionDef }, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
         values: { x: d.off.x, y: d.off.y, z: d.off.z, ...flagValues },
         changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) ? callsFor({ off: o }) : null; },
       };

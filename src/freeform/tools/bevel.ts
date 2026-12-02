@@ -21,7 +21,7 @@ import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/v
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-config.ts";
-import { centerLine, type Afterthought, type PointerSample, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import { centerLine, type LastStepEdit, type PointerSample, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { unitPx } from "../../controller/feel.ts";
 
@@ -133,7 +133,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
       }
       return `${verb}了 ${what}${say.length ? `——${say.join("；")}` : ""}`;
     },
-    afterthought(): Afterthought | null {
+    lastStepEdit(): LastStepEdit | null {
       if (done === null || !(done > 0)) return null;
       const S = "session" as const, E = kind === "edges";
       const en = (label: string, values: readonly (readonly [string, string])[], def: string): OptionDef => ({ kind: "enum", label, values: values.map(([id, l]) => ({ id, label: l })), def, scope: S });

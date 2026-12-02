@@ -315,7 +315,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     lift() { if (tapped && !waited) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
     secondary: (c) => emit(c, 0),
     settled() { return done ? `环切了 ${done.cuts} 刀${done.factor ? `，滑了 ${done.factor}` : ""}；小窗里能改几刀、滑多少、平滑度` : undefined; },
-    afterthought() {
+    lastStepEdit() {
       if (!done) return null;
       const d = done;
       const num = (label: string, def: number, min: number, max: number, step: number): OptionDef => ({ kind: "number", label, def, min, max, step, scope: "session" });

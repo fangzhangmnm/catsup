@@ -679,3 +679,22 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .capsule .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
 .capsule .tb-btn.has-variants::after { content: ""; position: absolute; right: 5px; bottom: 5px; border: 3px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: .7; }   /* 带变体的钮：角上小三角 */
 .capsule-sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
+/* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。
+   条上一排；「…」展开的小窗在条的上方、能滚动；小窗里分节、连着的开关并一排、别的一格一行。马后炮整格画空心框（transient）。 */
+.hud-dash { position: absolute; z-index: 6; right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(440px, calc(100vw - 96px)); pointer-events: none; }
+.hud-dash > .fstrip { position: static; pointer-events: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 8px; font-size: 13px; max-width: 100%; }
+.hud-dash > .fstrip[hidden] { display: none; }
+.fstrip-bar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; min-height: 32px; }
+.fstrip-title { color: var(--muted); font-size: 12px; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+.fstrip-tail { display: inline-flex; gap: 2px; flex: none; }
+.fstrip-more, .fstrip-dismiss { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.fstrip-more .ico, .fstrip-dismiss .ico { width: 18px; height: 18px; }
+.fstrip-more:hover, .fstrip-dismiss:hover { background: var(--hover); }
+.fstrip-more.on { background: var(--accent-soft); color: var(--accent); }
+.fstrip-sheet { display: flex; flex-direction: column; gap: 8px; max-height: min(50vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 0; }
+.fstrip-section { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.fstrip-section + .fstrip-section { border-top: 1px solid var(--edge); padding-top: 6px; }
+.fstrip-section-title { align-self: flex-start; color: var(--muted); font-size: 11px; }
+.fstrip-toggles { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.fstrip-row { display: flex; justify-content: flex-end; }
+.strip-icon-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }

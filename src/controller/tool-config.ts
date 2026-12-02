@@ -39,6 +39,10 @@ interface OptionShown {
    *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
    *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
   readonly share?: string;
+  /** 工具仪表盘上露在条上（UX 表第 43 件，2026-12-02）：不写 = 收进「…」（user 12-02「没上条的选项无脑放」）。马后炮的参数同一个记号：标了 = 折叠时也露（一个都没标 = 露第一个）。 */
+  readonly onBar?: true;
+  /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
+  readonly section?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
 export type SelectionShape = "face" | "edge" | "point" | "empty";
@@ -182,9 +186,9 @@ const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
  *  点 / 边 / 面各一个开关，关掉的那一级点不中、框不到，下一级顶上（Blender 的 1 / 2 / 3 选择模式，这里是三个独立开关）。全关 = 当全开。
  *  按「点 > 边 > 面」抓东西的工具共用这一组（share）：选择 / 移动 / 旋转 / 缩放 / 挤出。 */
 const PICK = {
-  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"] },
-  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"] },
-  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"] },
+  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"], section: "拾取范围" },
+  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围" },
+  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围" },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
@@ -197,14 +201,14 @@ const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", la
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
 const PROPORTIONAL = {
-  proportional: { kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional" },
-  proportionalSize: { kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+  proportional: { kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional", section: "软选择" },
+  proportionalSize: { kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
   proportionalFalloff: { kind: "enum", label: "衰减", values: [
     { id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "根" }, { id: "inverseSquare", label: "反平方" },
     { id: "sharp", label: "尖" }, { id: "linear", label: "线性" }, { id: "constant", label: "常数" }, { id: "random", label: "随机" },
-  ], def: "smooth", scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
-  proportionalConnected: { kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
-  proportionalProjected: { kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", shownWhen: { key: "proportional", in: ["true"] } },
+  ], def: "smooth", scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalConnected: { kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalProjected: { kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 
 export const TOOL_OPTIONS = {
@@ -228,24 +232,24 @@ export const TOOL_OPTIONS = {
   //   有面 / 什么都没选（按在面上拖 = 插入）= 插入那五个；没面有边 = 倒边那一套；只有点 = 倒点那一套（没有沿边滑、斜接：Blender 倒点用不上）。
   //   倒角那一套 = Blender 倒角调整面板的全套、默认值同 Blender；拖之前设好 = 这一下就照它倒，落定后的小窗从这里起头。宽度是拖出来 / 打出来的。
   offset: {
-    individual: { kind: "bool", label: "各自", def: false, scope: "session", forSelection: INSET_SEL },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
-    even: { kind: "bool", label: "等宽", def: true, scope: "session", forSelection: INSET_SEL },
-    relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL },
-    boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
-    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },
-    outset: { kind: "bool", label: "往外插", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL },   // Blender 的 Outset（2026-11-29 补）
-    selectOuter: { kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL },   // Blender 的 Select Outer：插完选新长的那一圈
-    bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL },
-    bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL },
-    bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL },
-    bevelClamp: { kind: "bool", label: "夹住重叠", def: false, scope: "session", forSelection: BEVEL_SEL },
-    bevelLoopSlide: { kind: "bool", label: "沿边滑", def: true, scope: "session", forSelection: ["edge"] },
-    bevelMiterOuter: { kind: "enum", label: "外斜接", values: [{ id: "sharp", label: "尖" }, { id: "patch", label: "补块" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"] },
-    bevelMiterInner: { kind: "enum", label: "内斜接", values: [{ id: "sharp", label: "尖" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"] },
-    bevelSpread: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session", shownWhen: { key: "bevelMiterInner", in: ["arc"] }, forSelection: ["edge"] },
-    bevelVmesh: { kind: "enum", label: "角上", values: [{ id: "adj", label: "网格填充" }, { id: "cutoff", label: "截断" }], def: "adj", scope: "session", forSelection: BEVEL_SEL },
-    bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL },
-    bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL },
+    individual: { kind: "bool", label: "各自", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
+    even: { kind: "bool", label: "等宽", def: true, scope: "session", forSelection: INSET_SEL, section: "插入" },
+    relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },
+    boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
+    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
+    outset: { kind: "bool", label: "往外插", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },   // Blender 的 Outset（2026-11-29 补）
+    selectOuter: { kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // Blender 的 Select Outer：插完选新长的那一圈
+    bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelClamp: { kind: "bool", label: "夹住重叠", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelLoopSlide: { kind: "bool", label: "沿边滑", def: true, scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelMiterOuter: { kind: "enum", label: "外斜接", values: [{ id: "sharp", label: "尖" }, { id: "patch", label: "补块" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelMiterInner: { kind: "enum", label: "内斜接", values: [{ id: "sharp", label: "尖" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelSpread: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session", shownWhen: { key: "bevelMiterInner", in: ["arc"] }, forSelection: ["edge"], section: "倒角" },
+    bevelVmesh: { kind: "enum", label: "角上", values: [{ id: "adj", label: "网格填充" }, { id: "cutoff", label: "截断" }], def: "adj", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
   },
   /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */

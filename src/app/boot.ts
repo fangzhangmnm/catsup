@@ -113,7 +113,7 @@ attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new D
 // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const uiParts = mountUiAdapter({ ui: interaction.ui,
-  places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect") } });
+  places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect"), dashboard: byId("dashboard") } });
 
 // ---------- 画面那一侧和财政部的同步 ----------
 /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。

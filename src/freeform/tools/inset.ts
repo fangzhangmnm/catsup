@@ -126,7 +126,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       return true;
     },
     settled() { return `插入了 ${faces.length} 张面`; },
-    afterthought() {
+    lastStepEdit() {
       if (!done) return null;
       const d = done, len = (label: string, def: number, min: number): OptionDef => ({ kind: "number", label, def, min, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });

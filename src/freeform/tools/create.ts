@@ -12,7 +12,7 @@
 //   · 圆的几种（P.round）：手势里滚轮 = 段数（2026-12-02，Claude Opus 5.5；user 12-02「要」；照蜡笔画圆时滚轮改点数），往上 = 多一段，3 到 128（同小窗）；
 //     起头 SEGMENTS，改了只管这一下，落定后的小窗从改过的数起头。按着 Ctrl / Alt 的滚轮、平的方的几种不认（照旧缩放）。
 // 右键 = 不转直接落定（老的 commitInPlace，第四十一刀「底座补齐」接上：ToolGesture.secondary）。
-// 落定之后的马后炮小窗（第四十一刀接上：ToolGesture.afterthought）= 老的那五个字段；改了 = 底座撤掉刚才那一步、换参数重做一步。
+// 落定之后的马后炮小窗（第四十一刀接上：ToolGesture.lastStepEdit）= 老的那五个字段；改了 = 底座撤掉刚才那一步、换参数重做一步。
 // 和老的不一样（施工记录里列着）：新建的不留在选区里（工具拿不到命令交回的东西，
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下还是拖看输入抽象层分的 at.motion（2026-11-30 前是自己量挪了多远）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
@@ -388,14 +388,14 @@ export const CREATE_TOOL: ToolClass = {
         },
         /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
          *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
-        afterthought() {
+        lastStepEdit() {
           if (!last) return null;
           const flat = isFlatPrimitive(kind), done = last;
           const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
           const fields: { key: string; def: OptionDef }[] = [
             { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
-            { key: "size", def: len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW) },
-            ...(flat ? [{ key: "depth", def: len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp) }] : []),
+            { key: "size", def: { ...len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW), onBar: true } as OptionDef },   // onBar = 马后炮折叠时也露（UX 表第 43 件）
+            ...(flat ? [{ key: "depth", def: { ...len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp), onBar: true } as OptionDef }] : []),
             ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
             { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
           ];
