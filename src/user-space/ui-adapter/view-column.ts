@@ -130,6 +130,6 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
       if (f && !f.has("viewNavigation")) return;
       renderCamera();
     },
-    close() { tc.close(); },
+    close() { tc.close(); root.replaceChildren(); },
   };
 }

@@ -13,9 +13,13 @@
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、画面上的标记（interaction.marks 的账）、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：相机手势经交互内核算出新值写进工作台（camAct）；
 //   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
-// 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
-// 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
-//   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
+// 一份开着的文档能关、能换（上岸表第 131 件，2026-12-02 Claude Fable 5.2）：这个文件分两段——
+//   · 整页只有一份、不跟着文档换的：画布、渲染引擎、显示按键、页面上的位置。
+//   · 绑在一份文档上的整套：工作台、显示入口、选中的标记、交互（底座、交互内核、交互外围）、输入抽象层的接线、适配器、财政部、同步点。
+//     openDocument(doc) 照一份文档装起整套；closeDocument() 把整套收掉。换一份 = 先关再开。同一时间最多开着一份。
+//   开机走「新建」（newDocument）：一份内存里的新文档 = 一个编辑器场景 + 一个根 + 根里一个方块（user 2026-12-02 夜：新建放一个方块），
+//   建的这一步不进撤销历史。这一件不碰存储：不碰同步库、图库、IDB；新建、打开、保存在界面上的入口是上岸表第 132 件。
+//   一份文档里现在只有一个编辑器场景，打开就进那一个。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
@@ -40,47 +44,12 @@ import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera } from ".
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 
-// ---------- 开机内容（临时，见文件头） ----------
-const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
-let n = 0;
-const doc: Document = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
-doc.runGesture([
-  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
-  { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
-  { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-] as never, { label: "新的文档" });
-doc.clearHistory();   // 建场景那一步不进历史：开机之后按撤销什么都不做（第五十一刀）
-const root = readEditorScene(doc.reader, SCENE)!.root;
-
-// ---------- 工作台：三个顶层对象 config / view / appState（上岸表第 125 件）。配置的文件那一家还没人存（上岸表第 133 件）；
-//   本机那一家的口在配置里留着（openWorkbench 的 device），这里没递：后面要接的 src/app/device-kv.ts 是老程序的文件，新程序 import 它要先进翻译层名单（UX 表第 35 件，等 user） ----------
-const wb = openWorkbench(WORKBENCH_KEYS);
-wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 开机站在方块那一层里（临时，和开机内容一起；原来写在编辑器场景里）
-/** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
-const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, SCENE);
-
-// ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
-const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
-  c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.halfH; c.projection = v.projection; c.fovY = v.fovY;
-  return c;
-};
-const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, halfH: c.halfH, projection: c.projection, fovY: c.fovY });
-const cam = new OrbitCamera();
-let camValue: EditorCamera | null = null;
-/** 现在的相机：工作台里的值换了（不是同一个对象）才重照。读工作台是拿真相，不是界面去拿数据。 */
-const liveCam = (): OrbitCamera => { const v = wb.view.get(EDITOR_CAMERA, SCENE); if (v !== camValue) { applyCam(cam, v); camValue = v; } return cam; };
-/** 相机的一个动作：从工作台的值起算、算完写回工作台。 */
-const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new OrbitCamera(), wb.view.get(EDITOR_CAMERA, SCENE)); f(c); wb.view.set(EDITOR_CAMERA, valueOf(c), SCENE); };
-
-// ---------- 画布 + 渲染 ----------
+// ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
 mountKeyCast(document.getElementById("keyCast")!, canvas);   // 显示按键（UX 表第 6 件，默认开）
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
-const source = new AssetSceneSource(doc, root);
-renderer.setSource(source);
-listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
+/** 这一帧要不要画：画布大小变了、开着的那一份文档有东西变了。 */
 let dirty = true;
 const resize = (): void => {
   const r = canvas.getBoundingClientRect();
@@ -90,60 +59,142 @@ const resize = (): void => {
 };
 new ResizeObserver(resize).observe(canvas);
 resize();
-// 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
-const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
-selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
-// 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
-//   · 选中的部件的外框：派生数据「选中的标记」→ 画风的 selectionBoxAux；
-//   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
-const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
-const draw = (): void => {
-  if (!dirty) return;
-  dirty = false;
-  // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
-  renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
-};
-
-// ---------- 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口 ----------
-//   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（上面的 overlay 读）。
-const interaction = assembleInteraction({ doc, scene: SCENE, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
-// 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
-attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
-// ---------- 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------
-// 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const uiParts = mountUiAdapter({ ui: interaction.ui,
-  places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect"), dashboard: byId("dashboard") } });
+const places = { toolbar: byId("toolbar"), undo: byId<HTMLButtonElement>("btnUndo"), redo: byId<HTMLButtonElement>("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas,
+  menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard") };
 
-// ---------- 画面那一侧和财政部的同步 ----------
-/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
- *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
-function drawPart(): UiPart {
-  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
-  return {
-    sync() {
-      const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${SCENE}`);
-      if (moved) interaction.layerChanged();
-      if (d || moved) selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
-      const m = selMarksSub.take(), p = ic.take(), t = mc.take();
-      if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || t) dirty = true;
-    },
-    close() { dc.close(); ic.close(); wc.close(); mc.close(); selMarksSub.close(); },
+// ---------- 相机：工作台的值 ↔ OrbitCamera ----------
+const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
+  c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.halfH; c.projection = v.projection; c.fovY = v.fovY;
+  return c;
+};
+const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, halfH: c.halfH, projection: c.projection, fovY: c.fovY });
+
+// ---------- 新建：一份新文档里有什么（一个编辑器场景、一个根、根里一个方块） ----------
+const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
+/** 建一份新文档。交回文档和「一开始站在哪一层」（方块那一层）。建的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。 */
+function buildNewDocument(): { doc: Document; activePath: readonly string[] } {
+  let n = 0;
+  const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+  doc.runGesture([
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
+    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
+    { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+  ] as never, { label: "新的文档" });
+  doc.clearHistory();
+  return { doc, activePath: [PART] };
+}
+
+// ---------- 开一份文档 / 关掉这一份 ----------
+/** 开着的那一份（没有 = null）：只记怎么收。 */
+let opened: { close(): void } | null = null;
+
+/** 文档里的那一个编辑器场景。一份文档里现在只有一个；不是正好一个 = 抛（多场景到时候再定进哪一个）。 */
+function onlyEditorScene(doc: Document): string {
+  const scenes = [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
+  if (scenes.length !== 1) throw new Error(`boot: a document is expected to hold exactly one editor scene, this one holds ${scenes.length}`);
+  return scenes[0];
+}
+
+/** 开一份文档：照这一份装起绑在文档上的整套。start.activePath = 一开始站在哪一层（不给 = 工作台的默认）。已经开着一份 = 抛（先关）。 */
+function openDocument(doc: Document, start: { readonly activePath?: readonly string[] } = {}): void {
+  if (opened) throw new Error("boot: a document is already open; close it before opening another");
+  const scene = onlyEditorScene(doc), root = readEditorScene(doc.reader, scene)!.root;
+
+  // 工作台：三个顶层对象 config / view / appState（上岸表第 125 件），一份文档一个。配置的文件那一家、视图、AppState 存进文件是上岸表第 133 件；
+  //   本机那一家的口在配置里留着（openWorkbench 的 device），这里没递（同一件）。
+  const wb = openWorkbench(WORKBENCH_KEYS);
+  if (start.activePath) wb.view.set(ACTIVE_PATH, [...start.activePath], scene);
+  /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
+  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
+
+  // 相机归工作台（按编辑器场景各记一份）：画和指针用的 OrbitCamera 是从工作台的值照出来的。
+  const cam = new OrbitCamera();
+  let camValue: EditorCamera | null = null;
+  /** 现在的相机：工作台里的值换了（不是同一个对象）才重照。读工作台是拿真相，不是界面去拿数据。 */
+  const liveCam = (): OrbitCamera => { const v = wb.view.get(EDITOR_CAMERA, scene); if (v !== camValue) { applyCam(cam, v); camValue = v; } return cam; };
+  /** 相机的一个动作：从工作台的值起算、算完写回工作台。 */
+  const camAct = (f: (c: OrbitCamera) => void): void => { const c = applyCam(new OrbitCamera(), wb.view.get(EDITOR_CAMERA, scene)); f(c); wb.view.set(EDITOR_CAMERA, valueOf(c), scene); };
+
+  // 显示入口：这一份文档的根交给渲染引擎
+  const source = new AssetSceneSource(doc, root);
+  renderer.setSource(source);
+  const held = listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
+  // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
+  const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
+  selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
+
+  // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
+  //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
+  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
+  // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
+  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
+  // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
+  // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
+  const uiParts = mountUiAdapter({ ui: interaction.ui, places });
+
+  // 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
+  //   · 选中的部件的外框：派生数据「选中的标记」→ 画风的 selectionBoxAux；
+  //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
+  const draw = (): void => {
+    if (!dirty) return;
+    dirty = false;
+    // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
+    renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
+  };
+
+  /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
+   *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
+  const drawPart = (): UiPart => {
+    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    return {
+      sync() {
+        const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${scene}`);
+        if (moved) interaction.layerChanged();
+        if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
+        const m = selMarksSub.take(), p = ic.take(), t = mc.take();
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || t) dirty = true;
+      },
+      close() { dc.close(); ic.close(); wc.close(); mc.close(); selMarksSub.close(); },
+    };
+  };
+  /** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
+  const resourcePart = (): UiPart => {
+    const rm = openResourceManagement(doc, root), dc = doc.subscribeChanges({ json: true, tables: true });
+    let written = false;
+    return {
+      sync() {
+        if (dc.take() !== null) written = true;
+        if (!written || doc.gestureOpen) return;
+        written = false;
+        rm.stepSettled();
+      },
+      close() { dc.close(); },
+    };
+  };
+  dirty = true;
+  const loop = startUiLoop([...uiParts, resourcePart(), drawPart()], draw);
+
+  opened = {
+    // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
+    close() { loop.stop(); input.dispose(); interaction.close(); held.dispose(); renderer.setSource(null); source.dispose(); },
   };
 }
 
-/** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
-function resourcePart(): UiPart {
-  const rm = openResourceManagement(doc, root), dc = doc.subscribeChanges({ json: true, tables: true });
-  let written = false;
-  return {
-    sync() {
-      if (dc.take() !== null) written = true;
-      if (!written || doc.gestureOpen) return;
-      written = false;
-      rm.stepSettled();
-    },
-    close() { dc.close(); },
-  };
+/** 关掉开着的这一份：绑在文档上的整套收掉。没开着 = 什么都不做。画布上留着最后一帧，到下一份开起来。 */
+function closeDocument(): void {
+  const o = opened;
+  opened = null;
+  o?.close();
 }
-startUiLoop([...uiParts, resourcePart(), drawPart()], draw);
+
+/** 新建：关掉开着的那一份，开一份新的。 */
+function newDocument(): void {
+  closeDocument();
+  const { doc, activePath } = buildNewDocument();
+  openDocument(doc, { activePath });
+}
+
+newDocument();   // 开机走「新建」

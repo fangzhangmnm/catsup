@@ -76,6 +76,6 @@ export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): Adapte
       if (f && !f.has("rail") && !f.has("shortcutTool")) return;
       noteUse(); build();
     },
-    close() { tc.close(); },
+    close() { tc.close(); el.replaceChildren(); },
   };
 }

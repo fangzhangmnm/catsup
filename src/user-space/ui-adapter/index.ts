@@ -44,7 +44,8 @@ export interface UiAdapterPlaces {
 const NOT_YET = "还没接";
 
 function undoButtonsPart(ui: InteractionUiInterface, btn: { readonly undo: HTMLButtonElement; readonly redo: HTMLButtonElement }): AdapterPart {
-  btn.undo.addEventListener("click", () => ui.act("undo")); btn.redo.addEventListener("click", () => ui.act("redo"));
+  const off = new AbortController();   // 两颗钮是页面上常驻的：关的时候把监听摘掉，换一份文档再装不会叠两层（上岸表第 131 件）
+  btn.undo.addEventListener("click", () => ui.act("undo"), { signal: off.signal }); btn.redo.addEventListener("click", () => ui.act("redo"), { signal: off.signal });
   const tc = ui.cursor();
   return {
     sync() {
@@ -52,7 +53,7 @@ function undoButtonsPart(ui: InteractionUiInterface, btn: { readonly undo: HTMLB
       if (f && !f.has("fixed")) return;
       for (const it of ui.display.fixed) if (it.id === "undo" || it.id === "redo") btn[it.id].disabled = !!it.disabled;   // 照 id 把项摆到现成的两颗钮上
     },
-    close() { tc.close(); },
+    close() { tc.close(); off.abort(); },
   };
 }
 /** 藏起 / 叫回所有窗（\ 键；display.chrome）。 */
@@ -83,24 +84,27 @@ function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLEleme
   };
 }
 /** 老页面上常驻、新程序还没接的钮摆回原位（左上：☰ / 保存 / 层级 / 物件 / 工作台下拉），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
-function mountNotYet(p: UiAdapterPlaces): void {
+function notYetPart(p: UiAdapterPlaces): AdapterPart {
+  const added: HTMLElement[] = [];
   const grey = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
   grey(p.menu, "菜单");
   grey(p.save, "保存（Ctrl+S）");
   const topBtn = (icon: string, cls: string, title: string): void => {
-    const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); grey(b, title); p.modeSelect.before(b);
+    const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); grey(b, title); p.modeSelect.before(b); added.push(b);
   };
   topBtn("hierarchy-tree", "gizmo-hier", "层级 · 资源");
   topBtn("object", "gizmo-object", "物件：这一层的属性与动词");
   p.modeSelect.textContent = "自由建模"; grey(p.modeSelect, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
   for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
+  return { sync() {}, close() { for (const b of added) b.remove(); } };   // 添的两颗钮关的时候拿走（上岸表第 131 件：换一份文档再装不会多出一对）
 }
 
-/** 装好全部界面零件。交回的一排零件由壳挂到同步点上。 */
+/** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
+ *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
 export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces }): readonly AdapterPart[] {
   const { ui, places: p } = d;
-  mountNotYet(p);
   return [
+    notYetPart(p),
     toolbarPart(ui, p.toolbar),
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
