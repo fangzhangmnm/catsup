@@ -3,7 +3,8 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { shadowFrame, type SealPorts } from "../src/app/shadow-seal.ts";
-import { traceLine, noCoords } from "../src/app/debug-lines.ts";
+import { noCoords } from "../src/app/debug-lines.ts";
+import { traceLine } from "../src/app/editor-trace-line.ts";
 import { exportAll, exportAllSay, type ExportAllPorts } from "../src/app/export-all.ts";
 
 const { readFileSync, readdirSync } = (await import("node:fs" as string)) as { readFileSync: (p: string, e: string) => string; readdirSync: (p: string) => string[] };
@@ -99,7 +100,7 @@ describe("黑匣子不记坐标（C2 ②）", () => {
   });
   it("结构守卫：黑匣子写入路径不序列化 op", () => {
     const op = /JSON\.stringify\(\s*(?:e\.|ev\.|t\.)?op\b/;
-    assert(!op.test(readFileSync("src/app/debug-lines.ts", "utf8")), "debug-lines 不许 JSON.stringify(op");
+    assert(!op.test(readFileSync("src/app/editor-trace-line.ts", "utf8")), "editor-trace-line 不许 JSON.stringify(op");
     for (const f of readdirSync("src/app")) if (f.endsWith(".ts")) assert(!op.test(readFileSync(`src/app/${f}`, "utf8")), `${f} 不许 JSON.stringify(op`);
   });
 });

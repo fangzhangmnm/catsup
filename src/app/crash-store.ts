@@ -34,7 +34,9 @@ export interface CrashKV {
 }
 
 export function mintLuggageTag(): LuggageTag {
-  return "tag-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  // 上岸表第 130 件（2026-12-02 Claude Fable 5.2）：这个文件算进新程序，新程序里不用 Math.random（test/exact-math-switch.test.ts 第 25 条）；标签的样子不变（tag- + 八位 36 进制 + 时间）
+  const r = crypto.getRandomValues(new Uint32Array(2));
+  return "tag-" + (r[0]!.toString(36) + r[1]!.toString(36)).padStart(8, "0").slice(-8) + Date.now().toString(36);
 }
 
 export interface CrashStore {

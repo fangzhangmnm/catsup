@@ -10,6 +10,7 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
 
 - **产品 = 新程序**。构建入口 = `src/app/boot.ts`（2026-11-28 起；`scripts/build.sh` 开头写着）。直接在主仓 main 上做，不开 worktree、不走 `foundation-1` 分支（user 2026-11-28：「以后筑基版就是dev版了，不用再做worktree」）。版本号看 `src/version.ts`。
 - 新程序现在只有自由建模，存不住：保存、菜单、面板、图库、同步都没接（上岸表里排着）。
+- **转正的外壳文件**（上岸表第 130 件，2026-12-02）：老程序留下来、不认识老内核的十八个外壳文件原地算新程序的文件（本机键值 `src/app/device-kv.ts`、配置常量 `src/config.ts`、文档名、崩溃影子的库、对话框和闸门的栈 `src/app/ui/sheets.ts` + `gate-stack.ts`、网盘闸门的文案和状态、搬家、图库的家、离线的开关、口令的三个文件、PWA 容器的接线、黑匣子 `src/app/debug-log.ts`、报错的入口 `src/app/error-funnel.ts`、`src/app/debug-lines.ts`、`src/version.ts`）；名单 = `test/workpiece-view-imports-guard.test.ts` 的 `LINE` 和 `tsconfig.json` 的 include，新程序要用直接 import。建同步库、同步库的界面包、图库宿主、`src/app/session.ts`、崩溃恢复、还原出厂、解锁没转正：不 import、不抄，新写。added by Claude Fable 5.2 2026-12-02
 - **老程序不进编译**：`src/app/main.ts`、`src/app/session.ts`、`src/editor/`、`src/kernel/`、`src/mesh/`、`src/scene/`、`src/format/`、`src/paint/`、`src/player/` 这一套还在仓里，新程序的包不打它。大局图上写着的规矩：老内核「不许改，不抄，不拿它的输出当标准」。哪些老目录新程序还借着用，以大局图为准。
 - **开工前先读这五样**（替掉以前的「开工前必读」）：
   1. 大局图 `ai-docs/20261130-big-picture.svg`（四层：用户态、系统层、数据基座、基础设施层；只画现在的样子，不放待办；改图改同名的 `.gen.py` 脚本）。交互只在上面占一格，细节在交互的定义 `ai-docs/20261130-gesture-base.svg`。user 2026-11-30：「是不是还是画一整张大局图，然后交互专门拆一张图，更好。不分用户态和内核态，到时候灵活一点」。旧的大局图（11-21 到 11-30 的几张，含当天的内核态 / 用户态两张）收在 `ai-docs/old-big-pictures/`，是历史、不再改（user 11-30：「帮我把旧的大局图都收一个文件夹里面，不要误伤其他现在还在用的，比如交互的设计和命令表」）。

@@ -143,7 +143,7 @@ import { crashStore } from "./crash-store.ts";
 import { initDebugLog, note, record, toText as debugLogText, entries as debugLogEntries } from "./debug-log.ts";
 import { initDebugLogSheet, openDebugLogSheet, setLastStepProvider } from "./debug-log-sheet.ts";
 import { capture as reproCapture, count as reproCount, toJson as reproJson, exportJson as reproExport, lastStepEntry } from "./repro-box.ts";
-import { traceLine } from "./debug-lines.ts";
+import { traceLine } from "./editor-trace-line.ts";
 import { exportAll, exportAllSay } from "./export-all.ts";
 import { deliverFile } from "./share-or-download.ts";
 import { zipPack } from "../crypto/zip.ts";
@@ -280,7 +280,7 @@ const editor = new Editor(canvas, {
     } else { tipEl.hidden = true; lastTipHtml = ""; }
   },
   trace: (e) => {
-    note("op", traceLine(e));   // 记账面包屑 → 黑匣子（一 op 一行；不带坐标，debug-lines.ts）
+    note("op", traceLine(e));   // 记账面包屑 → 黑匣子（一 op 一行；不带坐标，editor-trace-line.ts）
     if (e.kind === "fail" && e.brep) reproCapture({ where: e.where, message: e.message, brep: e.brep, ...(e.op ? { op: e.op } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.pool ? { pool: e.pool } : {}) });   // 复现包（只住内存，关窗就没）
   },
   marquee: (r) => {

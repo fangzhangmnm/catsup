@@ -31,7 +31,13 @@ const path = (await import("node:path" as string)) as { join(...p: string[]): st
 /** 新的线。 */
 const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "src/document-model/checkpoint",   /* 检查点（上岸表第 116 件，2026-11-30 Claude Fable 5.2）：元婴里紧挨着工件的一层 */ "src/app/document-file.ts",   /* app 壳里把文件库和文档的口接起来的模块（同一件）：新的线里新写的文件，不是翻译层 */ "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/controller", "src/user-space/tools", "src/user-space/input-abstraction",   /* 输入抽象层（UX 表第 2 件，2026-11-30 Claude Opus 5.5；原 src/app/pointer-route.ts 搬进来） */ "src/app/boot.ts", "src/app/ui-sync.ts", "src/user-space/interaction",   /* 交互内核对界面零件留的口和动作的门（UX 表第 33 件，2026-12-01 Claude Fable 5.2；原 src/app/key-actions.ts 搬进来）：新的线里新写的，不是翻译层 */ "src/user-space/ui-adapter",   /* 适配器（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：原来名单上的 src/app/view-column.ts（右上角那一列）、src/app/context-popup.ts（右键弹出）搬进来，加上从 src/app/boot.ts 搬来的左栏、撤销钮、提示行；新的线里的文件换了住处，不是翻译层 */ "src/app/ui/drag-handle.ts",   /* 拖动手柄（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/field-strip.ts",   /* 带「…」的字段条（UX 表第 43 件，2026-12-02 Claude Opus 5.5）：工具仪表盘和马后炮共用，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/icon-grid.ts",   /* 图标格子（2026-12-02 Claude Opus 5.5）：右键弹出的几栏格子，顶替退役的胶囊 src/app/ui/capsule.ts（UX 表第 4 件，11-30）那一行；新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/key-cast.ts",   /* 显示按键（UX 表第 6 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/user-space/command-shelf.ts",   /* 命令的上架登记（UX 表第 5 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/user-space/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
-  "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+  "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts",
+  // 上岸表第 130 件「外壳文件转正」（2026-12-02 Claude Fable 5.2；user 12-02「外壳文件分类思路同意。」「做」）：老程序里不认识老内核的外壳文件，原地不动、不拷，算新的线的文件。
+  //   ① 叶子文件：本机键值、配置常量、文档名、崩溃影子的库、对话框和闸门的栈（两个文件）、网盘闸门的文案和状态、搬家、图库的家、离线的开关、口令的三个文件、PWA 容器的接线
+  "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
+  "src/crypto-state.ts", "src/password-verifier.ts", "src/remember-password.ts", "src/app/pwa-shell.ts",
+  //   ② 黑匣子和报错的入口：老编辑器记账的那一行切去 src/app/editor-trace-line.ts（留给老程序）之后，这三个文件和黑匣子用的版本号不再连着老编辑器
+  "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -60,9 +66,15 @@ const OUT: Record<string, readonly string[]> = {
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",
   ],
+  // 上岸表第 130 件「外壳文件转正」（2026-12-02 Claude Fable 5.2）：转正的外壳文件里有三个文件 import 家族的内部库（包名，不是仓里的路径）。
+  "#11 家族的内部库 · 转正的外壳文件（黑匣子 src/app/debug-log.ts、图库的家 src/app/gallery-home.ts、记住口令 src/remember-password.ts）→ @internal/gallery、@internal/encryption · 去向：正经的接缝（vendor 进仓的内部库），留着": [
+    "src/app/debug-log.ts → @internal/gallery",          // 黑匣子的数据源 diagLog、本机键值的接口 configureDeviceKv（值的 import）
+    "src/app/gallery-home.ts → @internal/gallery",       // 图库的登记册 galleryRegistry（值的 import）
+    "src/remember-password.ts → @internal/encryption",   // 只有类型 PasswordKeeper
+  ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 12;   // 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 15;   // 上岸表第 130 件「外壳文件转正」：转正的外壳文件 import 家族的内部库三条 = #11，12 → 15。 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -92,13 +104,12 @@ const IN: Record<string, readonly string[]> = {
     "src/editor/transform-gizmo.ts",
     "src/editor/xr-pointer-frame.ts",
   ],
-  // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来七个现成的界面零件，原地不动、算新的线的文件；老程序里引它们的 17 个文件进这一组。
+  // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来七个现成的界面零件，原地不动、算新的线的文件；老程序里引它们的 17 个文件进这一组（2026-12-02 上岸表第 130 件：error-funnel、sheets 自己转正了，剩 15 个）。
   "#8 老程序引接过来的界面零件 · 老的 src/app、src/store-ui.ts → 零件：field-control、select-field、notice、popup-menu、choice-layer、icon、input-dom · 去向：老程序搬进新的线或删掉，降到 0": [
     "src/app/canvas-window.ts",
     "src/app/context-menu.ts",
     "src/app/crash-recovery.ts",
     "src/app/debug-log-sheet.ts",
-    "src/app/error-funnel.ts",
     "src/app/hierarchy-window.ts",
     "src/app/left-dial.ts",
     "src/app/machine-window.ts",
@@ -106,7 +117,6 @@ const IN: Record<string, readonly string[]> = {
     "src/app/reference-host.ts",
     "src/app/ui/bare-float-win.ts",
     "src/app/ui/menu-window.ts",
-    "src/app/ui/sheets.ts",
     "src/app/ui/vr-toast.ts",
     "src/app/vcb.ts",
     "src/app/vr.ts",
@@ -119,8 +129,27 @@ const IN: Record<string, readonly string[]> = {
     "src/editor/view-state.ts",
     "src/editor/world-labels.ts",
   ],
+  // 上岸表第 130 件「外壳文件转正」（2026-12-02 Claude Fable 5.2）：转正了十八个外壳文件，老程序里引它们、别的组里又没有的 15 个文件进这一组
+  //   （#7、#8 里的老文件也引它们，一个文件只记一次、留在原来的组）。src/app/error-funnel.ts、src/app/ui/sheets.ts 自己转正了，从 #8 拿掉。
+  "#12 老程序引转正的外壳文件 · 老的 src/app、src/app-store.ts、src/encryption.ts、src/format/write.ts → 转正的：device-kv、config、doc-names、crash-store、sheets、gate-stack、cloud-gate、home-move、gallery-home、user-offline、口令的三个文件、pwa-shell、debug-log、error-funnel、debug-lines、version · 去向：接线新写之后（上岸表第 132 件起）老程序删掉，降到 0": [
+    "src/app-store.ts",
+    "src/app/canvas-size-picker.ts",
+    "src/app/editor-trace-line.ts",   // 从 src/app/debug-lines.ts 切出来留给老程序的那一段（老编辑器记账的一行）
+    "src/app/factory-reset.ts",
+    "src/app/gallery-host.ts",
+    "src/app/moved-notice.ts",
+    "src/app/paste-actions.ts",
+    "src/app/push-retry.ts",
+    "src/app/put-back.ts",
+    "src/app/repro-box.ts",
+    "src/app/shelf-actions.ts",
+    "src/app/thumbnail.ts",
+    "src/app/unlock.ts",
+    "src/encryption.ts",
+    "src/format/write.ts",
+  ],
 };
-const PIN_IN = 43;   // 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
+const PIN_IN = 56;   // 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {

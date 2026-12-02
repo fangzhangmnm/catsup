@@ -1,6 +1,7 @@
 // 黑匣子的纯文本行：开机 URL 行的脱敏规则（error 原文、code 只记长度）+ 编辑器记账行。created 2026-09-20 by Claude Fable 5.1
 import { describe, it, eq, assert } from "./runner.mjs";
-import { bootUrlLine, traceLine } from "../src/app/debug-lines.ts";
+import { bootUrlLine } from "../src/app/debug-lines.ts";
+import { traceLine } from "../src/app/editor-trace-line.ts";
 import { describeOp } from "../src/editor/ops.ts";
 
 describe("debug-lines", () => {
