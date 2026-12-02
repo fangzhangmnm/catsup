@@ -12,14 +12,14 @@
 | 命令 | 入口 |
 | --- | --- |
 | `mesh.addPrimitive` | 工具栏：工具栏 › 创建 |
-| `mesh.collapseEdges` | 右键菜单：右键点在选区或图元上 › 合并 › 塌缩 |
+| `mesh.collapseEdges` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 塌缩 |
 | `mesh.deleteElements` | 工具栏：工具栏 › 橡皮 |
 | `mesh.extrudeFaces` | 工具条：工具栏 › 挤出 › 工具条的挤法「各自的面」 |
 | `mesh.extrudeRegion` | 工具栏：工具栏 › 挤出 |
 | `mesh.insetFaces` | 工具栏：工具栏 › 插入 |
 | `mesh.knife` | 工具栏：工具栏 › 刀 |
-| `mesh.mergeByDistance` | 右键菜单：右键点在选区或图元上 › 合并 › 按距离<br>右键菜单：右键点在选区或图元上 › 合并 › 按距离（也并到没选中的点上） |
-| `mesh.mergePoints` | 右键菜单：右键点在选区或图元上 › 合并 › 到中心<br>右键菜单：右键点在选区或图元上 › 合并 › 到点中的这一个 |
+| `mesh.mergeByDistance` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离（也并到没选中的点上） |
+| `mesh.mergePoints` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 到中心<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 到点中的这一个 |
 | `mesh.movePoints` | 工具条：工具栏 › 变换 › 工具条的「软选择」 |
 | `mesh.selectLess` | 右键胶囊：「选」里右键 › 胶囊的 − |
 | `mesh.selectLinked` | 右键胶囊：「选」里右键点在图元上 › 连着的一整块 |

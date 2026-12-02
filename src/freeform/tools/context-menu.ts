@@ -1,5 +1,9 @@
 // src/freeform/tools/context-menu.ts —— 自由建模在右键弹出下半截（上下文菜单）里挂的命令（UX 表第 5 件，含原上岸表第 119 件）。
 // created 2026-11-30 by Claude Opus 5.5。
+// UX 表第 42 件（2026-12-02，Claude Opus 5.5）：右键菜单照点中的是什么分三份（ContextTarget），这里只交「这一层自己的点、边、面」那一份；
+//   孩子、空处那两份不分引擎，在 src/interface/tools/context-menu.ts。user 11-30「右键=快捷工具+即时命令」：这一份分两节——
+//   快捷工具（和键表里键盘起手的同一个动作名 modal:…，进来照那个工具类型的快捷工具的变体办：移动这一类马上起手，刀、环切等下一下按下）；
+//   即时命令（造面、删除、溶解，和下面的合并一组）。
 // 先挂白模要用的合并那一组（UX 表第 5 件：「白模要用的至少是合并点」）：合并 › 到中心 / 到点中的这一个 / 塌缩 / 按距离 / 按距离（也并到没选中的点上）。
 //   有限溶解、溶解退化的、删松散的、只删不清还没上架（user 11-30「先默认所有命令全部下架」「一个一个上」）。
 //   Blender 的「到第一个 / 到最后一个」没上架：那两样按选的先后，我们的选区不记先后，交给命令的就只是行号的先后，名字会骗人。
@@ -9,7 +13,7 @@
 // 选区 → 点 / 边：点 = 选着的点 + 选着的边的两头 + 选着的面的一圈点（同移动，layer-points.ts pointsOf）；边 = 选着的边 + 选着的面的一圈边。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextPopup, PointerSample, SelectionWindowItem, ToolCtx } from "../../interface/tools/tool.ts";
+import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../interface/tools/tool.ts";
 import type { ShelfEntry } from "../../interface/command-shelf.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -37,11 +41,30 @@ const MERGE: readonly MenuDef[] = [
 const GROUP = { id: "merge", label: "合并" };
 
 /** 交给上架清单的（菜单就是照这张表生成的）。 */
-export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = MERGE.map((m) => ({ command: m.command, surface: "右键菜单", path: `右键点在选区或图元上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" }));
+export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = MERGE.map((m) => ({ command: m.command, surface: "右键菜单", path: `右键点在这一层的点、边、面上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" }));
 
-/** 这一层是自由建模的几何、右键点在选区或图元上（不是空处）：下面的上下文菜单里加的那几行。别的情况 = 空。 */
-export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, where: ContextPopup["where"]): SelectionWindowItem[] {
-  if (where === "empty") return [];
+/** 快捷工具那一节：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 那个键。 */
+const SHORTCUT_TOOLS: readonly SelectionWindowItem[] = [
+  { id: "move", label: "移动", hint: "G", action: "modal:move" },
+  { id: "rotate", label: "旋转", hint: "R", action: "modal:rotate" },
+  { id: "scale", label: "缩放", hint: "S", action: "modal:scale" },
+  { id: "extrude", label: "挤出", hint: "E", action: "modal:pp" },
+  { id: "inset", label: "插入", hint: "I", action: "modal:offset" },
+  { id: "bevel", label: "倒角", hint: "Ctrl B", action: "modal:offset:bevel" },
+  { id: "shrink", label: "沿法线", hint: "Alt S", action: "modal:shrink" },
+  { id: "knife", label: "切割", hint: "K", action: "modal:knife" },
+  { id: "loopCut", label: "环切", hint: "Ctrl R", action: "modal:loopCut" },
+];
+/** 即时命令那一节里合并之前的几行（动作名进交互内核的同一个门 actions.ts）。 */
+const INSTANT: readonly SelectionWindowItem[] = [
+  { id: "makeFace", label: "造面", hint: "F", action: "mesh.makeFace" },
+  { id: "delete", label: "删除", hint: "Delete", action: "delete" },
+  { id: "dissolve", label: "溶解", action: "dissolve" },
+];
+
+/** 这一层是自由建模的几何、右键点在这一层自己的点、边、面上：下面的上下文菜单里加的那几行。别的情况 = 空。 */
+export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, on: ContextTarget): SelectionWindowItem[] {
+  if (on !== "element") return [];
   const G = layerGeom(ctx);
   if (!G) return [];
   const g = G.layer, sc = ctx.scene!;
@@ -49,7 +72,11 @@ export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, where: Cont
   const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
   const live = (): Sel => ({ point: selectedElements(ctx.reader, g, "point"), edge: selectedElements(ctx.reader, g, "edge"), face: selectedElements(ctx.reader, g, "face") });
   const children = MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => ({ id: m.id, label: m.label, calls: () => m.calls(g, ctx, live(), hitPoint) }));
-  return [{ ...GROUP, children }];
+  return [
+    ...SHORTCUT_TOOLS.map((t, i) => (i === 0 ? { ...t, sectionBefore: "快捷工具" } : t)),
+    ...INSTANT.map((t, i) => (i === 0 ? { ...t, sectionBefore: "即时命令" } : t)),
+    { ...GROUP, children },
+  ];
 }
 
 /** 选区 → 边的行号（升序、不重）：选着的边 + 选着的面的一圈边。 */

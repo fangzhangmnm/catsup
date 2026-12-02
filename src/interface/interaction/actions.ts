@@ -300,9 +300,18 @@ export function openActions(d: ActionDeps): Actions {
       }
       if (a === "view.toggleProjection") { d.camAct((c) => { c.projection = c.projection === "persp" ? "ortho" : "persp"; }); return true; }
       if (gesture) return false;   // 下面的都是动作外的
+      // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：layer.enter:<这一层里那个孩子的 guid>；同双击部件，写视图，不是命令、不占撤销步
+      const enter = /^layer\.enter:(.+)$/.exec(a);
+      if (enter) { wb.view.set(ACTIVE_PATH, [...layerPath(), enter[1]], scene); d.say("进到这个部件里"); return true; }
       switch (a) {
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
+        case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
+        case "layer.up": {   // 右键空处「退一层」（UX 表第 42 件）= 写视图，不是命令、不占撤销步（同 Esc）
+          const lp = layerPath();
+          if (!lp.length) { d.say("已经在最外面一层"); return true; }
+          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene); d.say("退了一层"); return true;
+        }
         case "mesh.makeFace": makeFace(); return true;
         case "select.linked": linked(false); return true;
         case "select.linked:remove": linked(true); return true;

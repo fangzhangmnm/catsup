@@ -6,6 +6,7 @@
 //   · devices.ts —— 认设备，推出可能的输入范式（只许改呈现，不许改规则）。
 //   · wheel.ts   —— 滚轮那一半：一下滚轮报的 px → 凑够了几格（鼠标的格子和触控板分开折；2026-12-02）。
 //   · keyboard.ts —— 键盘那一半：整页只在这一处听键盘；给不给浏览器、交不交给收的那一方（UX 表第 36 件）。
+//   · context-menu.ts —— 整页的右键拦截：画布以外的地方右键也不弹浏览器的菜单，能打字的地方放回（UX 表第 42 件）。
 //   · 下面的 openToolChannel —— 把工具指针的原样事件喂给核心、把分好的一个一个交给收的那一方、替核心定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入抽象层接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔要重按住立场表 src/controller/stance.ts PEN_PRESS。这里不认识任何一把工具。
@@ -16,6 +17,7 @@ import { attachGestures, type RouteTarget, type ToolPointer } from "./dom.ts";
 import { WheelNotches } from "./wheel.ts";
 import { attachKeyboard, type KeyEvent, type KeyGate } from "./keyboard.ts";
 import type { Devices } from "./devices.ts";
+import { attachContextMenuGuard } from "./context-menu.ts";
 
 export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, type DeviceState, type Paradigm } from "./devices.ts";
@@ -114,6 +116,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     vp: receiver.viewport(),
   });
   const keyboard = attachKeyboard(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
+  const menuGuard = attachContextMenuGuard(win);   // 画布以外右键不弹浏览器的菜单（UX 表第 42 件）
   const channel = openToolChannel<InputSample>({ env: () => ({ penPress: receiver.penPress() }), sink: (e) => receiver.pointer(e) });
   /** 工具指针最后的一下（取消、移出、手势里的右键照这一点补）。 */
   let last: InputSample | null = null;
@@ -143,5 +146,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     onCursor: (p) => receiver.cursor(sampleOf(p)),
     onContext: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.context(last); },
   });
-  return { dispose() { keyboard.dispose(); route.dispose(); channel.close(); } };
+  return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); } };
 }

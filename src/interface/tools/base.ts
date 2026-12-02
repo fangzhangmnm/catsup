@@ -621,7 +621,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }
         catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
       }
-      set({ selectionWindow: r && (r.capsule.length || r.more.length || r.menu.length) ? { n: ++windowN, x: at.x, y: at.y, where: r.where, capsule: r.capsule, more: r.more, menu: r.menu } : null });
+      set({ selectionWindow: r && (r.capsule.length || r.more.length || r.menu.length) ? { n: ++windowN, x: at.x, y: at.y, where: r.where, on: r.on, capsule: r.capsule, more: r.more, menu: r.menu } : null });
     },
     gestureKey(e) {
       if (!open) throw new Error("ToolBase: closed");
