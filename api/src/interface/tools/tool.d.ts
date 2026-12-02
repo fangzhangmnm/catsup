@@ -211,6 +211,9 @@ export type ShortcutToolVariant = {
     /** 在光标处对选区起手（底座查过这一层有选区才问）：不按着键、跟着指针走；按下 = 落定，Esc / 右键 = 取消。
      *  how = 同一个工具类型下的几种起法（插入那一格：inset / bevel / bevelVerts；倒角和插入分家之后没有）。交回 null = 现在起不了，提示里说为什么。 */
     start(ctx: ToolCtx, at: PointerSample, how?: string): ToolGesture | null;
+    /** 助残 gizmo 挂哪一家把手（gizmo 范式进的：笔、手指，UX 表第 41 件）。不写 = 用同一个工具类型的模式工具的变体挂的那一家；都没有 = 不出把手，
+     *  下一下按下拖 = 在按下那一点起手（同 start），松手落定。工具不写两遍：拖把手时 start 照常从 ctx.grip 读锁。 */
+    readonly handles?: ToolHandles;
 } | {
     readonly kind: "direct-command";
 };

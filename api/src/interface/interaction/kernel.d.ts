@@ -23,6 +23,8 @@ export interface InteractionKernelDeps {
     readonly registered: ReadonlySet<string>;
     /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
     readonly modeTools: ReadonlySet<string>;
+    /** 快捷工具的变体是基于选区的快捷工具的工具类型（右键菜单里「快捷工具」那一组列它们；UX 表第 41 件）。 */
+    readonly selectionShortcutTools: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;

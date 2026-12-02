@@ -268,7 +268,7 @@ export function openActions(d: ActionDeps): Actions {
       const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a);
       if (modal) {
         const at = d.cursorAt();
-        if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2]); return true; }
+        if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2], "keyboard"); return true; }   // 快捷键 = 起手那一下是键盘：键鼠快捷范式（UX 表第 41 件）
       }
       const tool = /^tool\.key:[^:]+:(.+)$/.exec(a);
       if (tool) { if (gesture) return false; d.pickTool(tool[1]); return true; }

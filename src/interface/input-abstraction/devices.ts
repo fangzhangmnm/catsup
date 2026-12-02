@@ -2,7 +2,7 @@
 // created 2026-11-30 by Claude Opus 5.5（UX 表第 2 件；user 11-30「输入抽象层还应该能够判断设备和输入范式（比如是平板还是vr）」）。
 // 输入范式是用户模型，不是程序里的机制（user 11-30「注意输入范式不是输入模式，这个是用户模型，而不是一个程序里面的机制」）：
 //   这里只推「可能是哪几种」，键鼠快捷和键鼠直观从设备上分不出来，两个都报。推出来的只许改呈现（提示写什么、把手多大、出不出把手），不许改规则（手势基座图第一节，倾向）。
-//   眼下还没有哪一处读它（读的人跟着 UX 表第 6、9 件来）。
+//   第一处读它的是快捷工具的两种范式（UX 表第 41 件，2026-12-02，Claude Opus 5.5）：shortcutParadigmOf 照起手那一下的设备定，底座进快捷工具时问。
 // 名字（user 11-30 定的官方术语）：键鼠快捷输入范式、键鼠直观输入范式、平板和笔输入范式、虚拟鼠标输入范式、VR 手柄输入范式、指令接口输入范式（MCP）。
 //   VR 手柄、指令接口这里还认不出来（新程序没接 VR，UX 表第 60 件；MCP 没有）。
 import type { Device } from "./press.ts";
@@ -53,3 +53,14 @@ export function paradigmsOf(s: DeviceState): Paradigm[] {
   if (s.keyboard) add(["keyMouseShortcut"]);
   return out;
 }
+
+/** 进快捷工具时起手那一下的设备：快捷键 = 键盘；右键菜单、长按菜单里点的 = 打开菜单的那一下的指针设备。 */
+export type EntryDevice = Device | "keyboard";
+/**
+ * 快捷工具的两种范式（UX 表第 41 件；user 11-30「我在想的是快捷工具就做键鼠快捷范式和gizmos模式范式两种，看你怎么进」「快捷工具的两种范式由起手那一下的设备定 对的」）：
+ *   · "keyMouseShortcut" 键鼠快捷范式：在光标处马上起手，挪鼠标定量（键盘、鼠标进的）。
+ *   · "gizmo"            gizmo 范式：出这把工具那一家把手（助残 gizmo），拖把手定量（笔、手指、以后的 VR 手柄进的）。
+ * 只看起手那一下的设备，不看这台机器（同一台 iPad 接了键盘，按 G 就是键鼠快捷范式）。只改呈现（出不出把手），不改规则。
+ */
+export type ShortcutParadigm = "keyMouseShortcut" | "gizmo";
+export function shortcutParadigmOf(entry: EntryDevice): ShortcutParadigm { return entry === "keyboard" || entry === "mouse" ? "keyMouseShortcut" : "gizmo"; }

@@ -2,7 +2,7 @@ import { type Classified, type Device, type PressEnv, type RawKind, type RawSamp
 import { type KeyEvent, type KeyGate } from "./keyboard.ts";
 import type { Devices } from "./devices.ts";
 export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
-export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, type DeviceState, type Paradigm } from "./devices.ts";
+export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, shortcutParadigmOf, type DeviceState, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
 export { WheelNotches } from "./wheel.ts";
 export { alwaysBlocked, attachKeyboard, givenToBrowser, returnedToBrowser, type KeyEvent, type KeyGate, type KeyOwner } from "./keyboard.ts";

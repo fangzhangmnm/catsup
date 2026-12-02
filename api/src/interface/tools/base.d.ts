@@ -9,6 +9,7 @@ import { type OptionValue } from "../../controller/tool-config.ts";
 import { type HandleFrame } from "./handles.ts";
 import { type ContextPopup, type Afterthought, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import { type EntryDevice } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
 export type PointerInput = Classified<RawPointerSample>;
@@ -89,9 +90,10 @@ export interface ToolCursor {
 export interface ToolBase {
     setTool(id: string): void;
     pointer(e: PointerInput): void;
-    /** 进一把快捷工具（快捷键、以后的空格搜索和右键；UX 表第 40 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法。
+    /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
+     *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种范式（文件头「两种范式」）。
      *  怎么进照它快捷工具的变体的 kind（文件头「模式工具和快捷工具」）。手势里进不了；这个工具类型没有快捷工具的变体 = 提示行说一句。 */
-    enterShortcutTool(id: string, at: PointerSample, how?: string): void;
+    enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
     /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
     exitShortcutTool(): void;
     /** 小窗里改了一个值（第四十一刀）：只在历史最上面那一步就是刚落定的那一步时才改——把它重新打开、换成工具 changed 交回的那串、再落定（历史条数不变）；

@@ -65,7 +65,7 @@ function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | n
     return {
       id: t.id,
       ...(m ? { mode: { kind: m.kind, ...(m.actsOn ? { actsOn: m.actsOn } : {}), begin(ctx, at) { const at0 = d ? look(d) : "", g = m.begin(ctx, at); return g ? wrap(t.id, g, at0) : null; } } } : {}),
-      ...(sc ? { shortcut: sc.kind === "selection-based" ? { kind: sc.kind, start(ctx, at, how) { const at0 = d ? look(d) : "", g = sc.start(ctx, at, how); return g ? wrap(t.id, g, at0) : null; } } : sc } : {}),
+      ...(sc ? { shortcut: sc.kind === "selection-based" ? { kind: sc.kind, ...(sc.handles ? { handles: sc.handles } : {}), start(ctx, at, how) { const at0 = d ? look(d) : "", g = sc.start(ctx, at, how); return g ? wrap(t.id, g, at0) : null; } } : sc } : {}),
     };
   });
 }
@@ -138,7 +138,7 @@ describe("工具的底座（第三十八刀）", () => {
         const before = steps(A);
         // 有模式工具的变体 = 拿起来按下；只有快捷工具的变体（移动 / 旋转 / 缩放）= 进快捷工具（有选区才起得了手，手势直接是「等着」，下面等着的那一段收尾）
         if (cls.mode) { r.base.setTool(cls.id); r.pointer(r.P("down", x0, y0, mods)); }
-        else r.base.enterShortcutTool(cls.id, { ...r.P("move", x0, y0, mods).s, clicks: 1, motion: null });
+        else r.base.enterShortcutTool(cls.id, { ...r.P("move", x0, y0, mods).s, clicks: 1, motion: null }, undefined, R() < 0.3 ? "pen" : "keyboard");   // 笔进的 = gizmo 范式：出把手、等下一下按下（UX 表第 41 件）
         let x = x0, y = y0;
         for (let k = 0; k < 4; k++) {
           x += (R() - 0.5) * 60; y += (R() - 0.5) * 60;
@@ -174,7 +174,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.setTool("select"); r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 顶面的正中（盒子底面中心是原点，原点是一条竖边的投影附近）
     for (const [tool, how] of [["move", "esc"], ["rotate", "cancel"], ["scale", "switch"], ["move", "leave-typed"]] as const) {
       const s0 = steps(d), l0 = look(d);
-      r.base.enterShortcutTool(tool, { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });   // 移动 / 旋转 / 缩放只有快捷工具的变体（G / R / S）
+      r.base.enterShortcutTool(tool, { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");   // 移动 / 旋转 / 缩放只有快捷工具的变体（G / R / S）
       r.pointer(r.P("move", r.top.x + 40, r.top.y + 30));
       r.key("x");
       assert(r.base.state.gesture !== null && d.gestureOpen, `${tool}：手势应该开着`);
@@ -203,7 +203,7 @@ describe("工具的底座（第三十八刀）", () => {
     eq(selectedElements(d.reader, BOX, "face").length, 1, "选中一张面");
     for (const tool of ["move", "rotate", "scale"]) {
       const l0 = look(d), s1 = steps(d, gate);
-      r.base.enterShortcutTool(tool, { ...r.P("move", mid.x, mid.y).s, clicks: 1, motion: null });   // G / R / S
+      r.base.enterShortcutTool(tool, { ...r.P("move", mid.x, mid.y).s, clicks: 1, motion: null }, undefined, "keyboard");   // G / R / S
       r.pointer(r.P("move", mid.x + 50, mid.y - 40));   // 锁着：第一帧就被拒，手势取消、快捷工具退出；不再按下（那一下会落到模式工具「选」上）
       eq(r.base.state.shortcutTool, null, `${tool}：被拒之后退出了快捷工具`);
       eq(look(d), l0, `${tool}：锁着时一个字不变`);
@@ -311,7 +311,7 @@ describe("工具的底座（第三十八刀）", () => {
     const before = look(d), s0 = steps(d), pos0 = Array.from(d.reader.table(BOX, "point")!.column("position"));
     const to = { x: r.top.x + 30, y: r.top.y - 20 };
     for (const how of ["Esc", "右键"] as const) {
-      r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+      r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
       eq(r.base.state.tool, "select", `${how}：模式工具还是选（快捷工具不写 state.tool）`);
       eq(r.base.state.gesture?.tool, "move", `${how}：这一个手势用的是快捷工具「移动」`);
       eq(r.base.state.gesture?.phase, "wait", `${how}：起手就是「等着」`);
@@ -323,7 +323,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(look(d), before, `${how}：工件一个字节不变`);
       eq(steps(d), s0, `${how}：历史不多一步`);
     }
-    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
     r.pointer(r.P("move", to.x, to.y));
     r.pointer(r.P("down", to.x, to.y));
     eq(r.base.state.gesture, null, "按下就落定（不等抬起）");

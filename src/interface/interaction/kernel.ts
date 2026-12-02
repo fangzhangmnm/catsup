@@ -17,6 +17,8 @@
 //   · 进着哪把快捷工具明写在项的 state 和 shortcutTool 那一栏里（底座的 state.shortcutTool）；那一格的 id = shortcutTool.exit，点了 = 退出快捷工具。点左栏任何一格也先退出（UX 表第 40 件）。
 //     撤销钮灰不灰 = fixed 里那两项的 disabled。
 //   · 右键弹出：底座问工具交的那一份（项带着函数）留在这里，交出去的项只有数据。点菜单里的一项 = 这一份作废；点上面一排钮里的一项 = 留着（扩一圈可以连按）。
+//     点在东西上（不是空处）时，下面的菜单末尾加一组「快捷工具」（UX 表第 41 件；user 11-30「长按的右键也有快捷工具」）：键表里每条 modal:<工具类型>[:<起法>]、
+//     工具类型是基于选区的快捷工具的那几条；点了 = 进那把快捷工具，起手那一下的设备 = 打开这个菜单的那一下的设备（鼠标右键 = 键鼠快捷范式，笔 / 手指长按 = gizmo 范式）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
 // 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
@@ -31,7 +33,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import type { PointerSample, RawPointerSample, SelectionWindowItem } from "../tools/tool.ts";
-import type { InputReceiver, InputSample } from "../input-abstraction/index.ts";
+import type { Device, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
@@ -39,7 +41,7 @@ import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../co
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { optionGroup, wheelOption, type OptionValue } from "../../controller/tool-config.ts";
-import { resolveKey, type KeyContext } from "../../controller/keymap.ts";
+import { ALL_LAYERS, chordLabel, resolveKey, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -64,6 +66,8 @@ export interface InteractionKernelDeps {
   readonly registered: ReadonlySet<string>;
   /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
   readonly modeTools: ReadonlySet<string>;
+  /** 快捷工具的变体是基于选区的快捷工具的工具类型（右键菜单里「快捷工具」那一组列它们；UX 表第 41 件）。 */
+  readonly selectionShortcutTools: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
@@ -82,9 +86,22 @@ const VIEW_HANDLES = [
 const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
+/** 右键菜单里「快捷工具」那一组：键表里 modal:<工具类型>[:<起法>] 的每一条（同一个动作只取第一条；名字去掉「（键盘起手）」这类括号）。 */
+const SHORTCUT_MENU: readonly { readonly tool: string; readonly how: string | undefined; readonly label: string; readonly hint: string }[] = (() => {
+  const out: { tool: string; how: string | undefined; label: string; hint: string }[] = [], seen = new Set<string>();
+  for (const L of ALL_LAYERS) for (const b of L.bindings) {
+    const m = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(b.action);
+    if (!m || seen.has(b.action)) continue;
+    seen.add(b.action);
+    out.push({ tool: m[1], how: m[2], label: b.label.replace(/（[^）]*）$/, ""), hint: chordLabel(b.chord) });
+  }
+  return out;
+})();
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
-  const { doc, scene, base, wb, registered, modeTools } = deps;
+  const { doc, scene, base, wb, registered, modeTools, selectionShortcutTools } = deps;
+  /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：「快捷工具」那一组照它定范式。 */
+  let contextDevice: Device = "mouse";
   let open = true;
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); dc.take();
@@ -151,7 +168,19 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       return { id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: DISABLED_NO_REASON } : {}),
         ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };
-    setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, capsule: w.capsule.map((i) => conv(i, false)), more: w.more.map((i) => conv(i, false)), menu: w.menu.map((i) => conv(i, true)) }, run, fromBase: w.n });
+    const menu = w.menu.map((i) => conv(i, true)), entry = contextDevice;
+    if (w.where !== "empty") {   // 「快捷工具」那一组（见文件头）：进快捷工具不是命令，不走工具交的那一份的 calls
+      const kids = SHORTCUT_MENU.filter((m) => selectionShortcutTools.has(m.tool)).map((m): InteractionActionItem => {
+        const id = `popup:${n}:shortcut:${m.tool}${m.how ? `:${m.how}` : ""}`;
+        run.set(id, { closes: true, go: () => {
+          const at = cursorAt(), here = at ? { ...at, x: w.x, y: w.y } : null;   // 键鼠快捷范式从光标这一刻的位置起手；gizmo 范式起手的一下在后面，位置只是占位
+          if (!base.state.gesture && here) base.enterShortcutTool(m.tool, entry === "mouse" && at ? at : { ...here, device: entry }, m.how, entry);
+        } });
+        return { id, label: m.label, hint: m.hint };
+      });
+      if (kids.length) menu.push({ id: `popup:${n}:shortcutTools`, label: "快捷工具", children: kids });
+    }
+    setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, capsule: w.capsule.map((i) => conv(i, false)), more: w.more.map((i) => conv(i, false)), menu }, run, fromBase: w.n });
   };
 
   // ---------- 同一个门 ----------
@@ -291,7 +320,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
-    context(at) { if (!open) return; last = at; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
+    context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
     camera: {
       orbit: (dx, dy) => deps.camAct((c) => c.orbit(dx, dy)),
       pan: (dx, dy) => deps.camAct((c) => c.pan(dx, dy, deps.vp)),

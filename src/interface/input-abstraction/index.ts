@@ -18,7 +18,7 @@ import { attachKeyboard, type KeyEvent, type KeyGate } from "./keyboard.ts";
 import type { Devices } from "./devices.ts";
 
 export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
-export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, type DeviceState, type Paradigm } from "./devices.ts";
+export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, shortcutParadigmOf, type DeviceState, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
 export { WheelNotches } from "./wheel.ts";
 export { alwaysBlocked, attachKeyboard, givenToBrowser, returnedToBrowser, type KeyEvent, type KeyGate, type KeyOwner } from "./keyboard.ts";
@@ -138,6 +138,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
     fingerDraws: () => false, devices: opts.devices,
+    longPressEnabled: () => !receiver.gestureInProgress(),   // 笔、手指长按 = 右键（UX 表第 41 件：长按菜单里也有快捷工具）；手势里不弹
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),

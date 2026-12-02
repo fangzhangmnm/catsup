@@ -74,9 +74,10 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
 /** 阵列的写法（SketchUp：*3、3*、/3）：认出来 = 交回 true（复制图元的命令还没有）。 */
 const ARRAY_TYPED = /^\s*(?:[*×]\s*\d+|\d+\s*[*×]|\/\s*\d+)\s*$/;
 
-/** 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S，基于选区的快捷工具）。没有模式工具的变体：左栏上是「变换」（user 2026-12-02）。 */
+/** 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S，基于选区的快捷工具）。没有模式工具的变体：左栏上是「变换」（user 2026-12-02）。
+ *  笔、手指进的（gizmo 范式，UX 表第 41 件）出各自那一家把手（变换那三家合租的那三家），拖把手 = 同一份 startXform 从 ctx.grip 读锁。 */
 function makeTool(kind: Kind): ToolClass {
-  return { id: kind, shortcut: { kind: "selection-based", start(ctx, at) { return startXform(kind, ctx, at, true); } } };
+  return { id: kind, shortcut: { kind: "selection-based", handles: { family: kind, gizmo: freeformGizmo }, start(ctx, at) { return startXform(kind, ctx, at, true); } } };
 }
 
 /** 变换（见文件头）：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为，提示行上那几格也由底座拼。 */
