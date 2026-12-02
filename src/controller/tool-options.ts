@@ -265,7 +265,14 @@ export const TOOL_OPTIONS = {
    *  「12同意」）：替换 / 多选（= 按住 Shift：拖 = 加选、点 = 切换）；Ctrl 照旧减选；多选里点空处 = 清空；有笔 / 触屏的设备默认多选（平板多选高频、没有 Shift）。
    *  2026-11-28：「自动」= 照这一下的设备查立场表（鼠标替换、笔 / 手指多选），规矩在 controller/stance.ts，不在这里猜设备。 */
   select: {
-    mode: { kind: "enum", label: "选区", values: [{ id: "auto", label: "自动", hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）", icon: "device" }, { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）", icon: "selection-new" }, { id: "multi", label: "多选", hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）", icon: "selection-union" }], def: "auto", scope: "session", onBar: true },   // 工具仪表盘条上常驻（只露图标的下拉）；点 / 线 / 面三个也常驻（user 12-02「点线面必须常驻」）
+    // 2026-12-02（UX 表第 43 件第四版，user「为什么自动不是替换？blender没有自动档，然后还需要减选。其实关键是键鼠的话没人会用，只有用笔的时候这些才有用。然后偶尔会有人用xor选」）：
+    //   照 Blender 工具头的那一排改成四档，默认 = 替换；「自动」「多选」两档没了（配置里存着这两个值的，读进来不认、丢掉 = 回到替换）。键鼠照旧靠 Shift / Ctrl，规矩在立场表 controller/stance.ts。
+    mode: { kind: "enum", label: "选区", values: [
+      { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 加上 / 去掉点中的、Ctrl = 减）", icon: "selection-replace" },
+      { id: "add", label: "加选", hint: "点 / 框到的加进选区", icon: "selection-union" },
+      { id: "subtract", label: "减选", hint: "点 / 框到的从选区里去掉", icon: "selection-difference" },
+      { id: "xor", label: "切换", hint: "点 / 框到的里面，选着的去掉、没选的加上", icon: "selection-xor" },
+    ], def: "replace", scope: "session", onBar: true },   // 工具仪表盘条上常驻（只露图标的下拉）；点 / 线 / 面三个也常驻（user 12-02「点线面必须常驻」）
     /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
     drag: SELECT_DRAG,
     ...PICK,

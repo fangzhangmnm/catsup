@@ -189,16 +189,22 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: rea
 
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
-export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract"): readonly Call[] {
+export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[] {
   const C = "areaCalls";
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
   // 框选（替换）：清空（Blender 先全不选，选择清单跟着清）；框掉 Active Selection 那一个：清空；框选（加）：不动
   const act = activeSelectionOf(reader, layer);
-  if (act && (mode === "replace" || (mode === "subtract" && rows[act.domain].includes(act.row)))) clearActive(reader, layer, out);
+  if (act && (mode === "replace" || ((mode === "subtract" || mode === "xor") && rows[act.domain].includes(act.row) && selectedElements(reader, layer, act.domain).includes(act.row)))) clearActive(reader, layer, out);
   for (const d of DOMAINS) {
     if (!reader.table(layer, d)) continue;
     const want = new Set(rows[d]), have = selectedElements(reader, layer, d);
     if (mode === "subtract") { const off = have.filter((r) => want.has(r)); if (off.length) out.push(setSelect(layer, d, off, false)); continue; }
+    if (mode === "xor") {   // 切换（2026-12-02，Blender 的 Difference）：框到的里面，选着的去掉、没选的加上
+      const had = new Set(have), off = [...want].filter((r) => had.has(r)), on = [...want].filter((r) => !had.has(r));
+      if (off.length) out.push(setSelect(layer, d, off, false));
+      if (on.length) { ensureColumn(reader, layer, d, out); out.push(setSelect(layer, d, on, true)); }
+      continue;
+    }
     if (mode === "replace") { const off = have.filter((r) => !want.has(r)); if (off.length) out.push(setSelect(layer, d, off, false)); }
     const had = new Set(have), on = [...want].filter((r) => !had.has(r));
     if (on.length) { ensureColumn(reader, layer, d, out); out.push(setSelect(layer, d, on, true)); }

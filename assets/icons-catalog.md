@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-128 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+130 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`select-linked`、`select-loop`、`select-ring`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -106,15 +106,17 @@
 
 | name | 说明 |
 |------|------|
+| `select-freehand` | 自由套索选区:虚线不规则闭合圈 |
 | `select-linked` 👁待过目 | 选连着的一整块(Blender Select Linked, L):2×2 四格网格整块淡填 + 外圈实线 = 连在一起的那一块全选上；与 select-loop / select-ring 成一组【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `select-loop` 👁待过目 | 选一圈(Blender 边环 Loop Select, Alt 点):细线圆柱(上下椭圆 + 两侧竖线) + 中间一道加粗的横椭圆 = 绕一圈的那一环边；与 select-ring(横着的一圈竖短边)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-rectangle` | 矩形选区:虚线矩形 |
 | `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):细线圆柱 + 中段一圈加粗的竖短边(横档) = 一圈并排的边；与 select-loop(一道横椭圆)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `selection-expand` | 编辑选区:虚线外框 + 内部实线小方框 |
 | `selection-invert` | 反选:圆角方框沿对角线切开, 一半填实一半留空 —— 选区与非选区对调 |
-| `select-rectangle` | 矩形选区:虚线矩形 |
-| `select-freehand` | 自由套索选区:虚线不规则闭合圈 |
-| `selection-new` | 虚线方框+加号 |
 | `selection-union` | 并集:后框被前框 mask 遮挡(留 gap)+加号 |
+| `selection-replace` 👁待过目 | 替换选区(Blender 工具头 Set):后框淡淡一道虚线(旧的,不填) + 前框虚线淡填(新的) = 新选的换掉原来的；与 selection-union(加选)/ selection-difference(减选)/ selection-xor(切换)同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「替换」档（user 2026-12-02「图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
+| `selection-xor` 👁待过目 | 切换选区(异或, Blender 工具头 Difference):两框都虚线,各自淡填、重叠的那一块空着 = 框到的里面选着的去掉、没选的加上；与 selection-union / selection-difference / selection-replace 同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「切换」档（user 2026-12-02「偶尔会有人用xor选。图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
+| `selection-difference` | 差集:后框被前框 mask 遮挡(留 gap)+减号 |
 
 ## edit
 
@@ -181,6 +183,7 @@
 | `chevron-right` 👁待过目 | › chevron-left 的精确镜像【WeebPaint 参考窗翻页 chip；fable 自画未过目】 |
 | `forward` 👁待过目 | 前进:back 的精确镜像(右向整箭头带杆;与 chevron-right 裸 chevron 分工)【WebXiaoHeiWu 侧栏页头「回退」右邻的「前进」钮（回退之后再回去）；2026-09-10 fable 自画未过目】 |
 | `x` | 叉 |
+| `chevron-up` | 上移:竖线 + 顶端 ∧ 箭头 |
 
 ## cloud
 
@@ -222,4 +225,3 @@
 | `more` | 溢出菜单:横向三点(原 ⋯ 字符跨平台字形不一) |
 | `settings` 👁待过目 | 设置:齿轮=内圆+外圆+8 根短齿(圆帽)；家族里 sliders 是「调整」别撞【WebXiaoHeiWu 抽屉底栏「设置」入口；fable 自画未过目】 |
 | `wrench` | 扳手:斜置组合扳手轮廓(feather:wrench 衍生), 20260724 候选 1 号入库 |
-| `device` | 这台设备(WeebPaint P5 设置项 scope 微章, 答「这设置跟谁走」):横屏 18x12.4 rx1.6 **屏内留空** + 细颈 + 宽底脚连成一笔 T。与 image(这幅画)/gallery(这个图库) 组成 scope 三件套 —— 三者在 13px 下靠**轮廓**分辨, 故此件与 image 的区别全在屏下那个 T, **屏内不许再放东西**(image 已是「框里有画」, 再来一个「框里放东西」就分不出了)。⚠ 用量硬约束 = 13px + opacity .5 + --ink-soft(WeebPaint styles.css .menu-scope-badge), 实渲结论: 1x 非 retina 下**任何内部细节都会糊掉**, 能站住的只有轮廓 —— 改动时别往屏里加细节。20260827 甲方拍板候选 1 号入库; 落选: 2(梯形实脚)/3(平板竖+底部指示条)/4(平板竖纯轮廓)/5(平板竖+home 圆点)/6(笔记本), 考古回 git 2a9d559 |

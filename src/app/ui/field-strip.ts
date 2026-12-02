@@ -98,7 +98,7 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
   const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
   if (d.more.length) {
     const m = document.createElement("button"); m.type = "button"; m.className = `fstrip-more${d.open ? " on" : ""}`;
-    m.innerHTML = iconHtml("more"); m.title = d.open ? "收起" : `还有 ${d.more.length} 项`; m.setAttribute("aria-expanded", d.open ? "true" : "false");
+    m.innerHTML = iconHtml(d.open ? "chevron-down" : "chevron-up"); m.title = d.open ? "收起" : `还有 ${d.more.length} 项`; m.setAttribute("aria-expanded", d.open ? "true" : "false");
     m.addEventListener("click", () => cb.onToggle(!d.open));
     tail.appendChild(m);
   }

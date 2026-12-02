@@ -14,7 +14,7 @@ import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
-import { deviceOf, multiSelectNow } from "../../controller/stance.ts";
+import { clickModeNow } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 胶囊、「…」上给人看的键从键表查，不手抄（UX 表第 42 件）
 
@@ -77,11 +77,13 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
  *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定），点中的那一个成为 Active Selection（user 12-02）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 defaultSelectionContext）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (at.motion === "drag") return areaSelectGesture(ctx, at);
-  const multi = multiSelectNow(deviceOf(at.device), String(ctx.config.options.mode));
-  const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt;
-  const onSel = plain && !hit.selectLocked && alreadySelected(ctx, hit);
+  const how = clickModeNow(String(ctx.config.options.mode), at.mods);   // 选区方式 × Shift / Ctrl（立场表；2026-12-02 四档）
+  const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt, was = alreadySelected(ctx, hit);
+  const onSel = plain && (how === "replace" || how === "add") && !hit.selectLocked && was;   // 点中已经选着的：替换、加选 = 选区不变、成为 Active Selection
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
-  const click = onSel ? activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit) : path ?? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
+  const toggle = (): readonly Call[] => clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle");
+  const click = onSel ? activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit) : path ?? (how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")
+    : how === "toggle" ? toggle() : how === "add" ? (was ? [] : toggle()) : (was ? toggle() : []));   // 加选：没选的才加；减选：选着的才去掉
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
 /** Ctrl+点 = 最短路径（mesh.selectShortestPath），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
