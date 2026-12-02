@@ -3,7 +3,7 @@
 // 谁走到这里由底座照每把工具声明的「和选区的关系」判（base.ts pressGoesTo）；各把工具不 import 这个文件。
 // 规矩（照 Blender，user 11-30 定；双击、三击照 SketchUp）：
 //   点图元 = 换成它（点中已经选着的、不按修饰键 = 选区不变，点中的那一个成为 Active Selection，user 12-02）；Shift 点 = 切换；Ctrl 点 = 最短路径（从 Active Selection 起）；
-//   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 它和周围，三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
+//   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
 //   双击一个部件 = 进去，双击空处 = 退一层（写视图，不是命令）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环：命令 mesh.selectLoop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
@@ -22,7 +22,7 @@ const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: 
 /** 点那一格后面插上双击（双击按图元分：点 / 边 / 面各一样）。 */
 const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, ...el.slice(1)];
 export const DEFAULT_SELECTION_KEYS: ToolKeys = {
-  point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选这一片（到 sharp 边为止）"),
+  point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选面环"),
   part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到部件里" }, { keys: "拖", does: "框选" }],
   none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
 };
@@ -54,20 +54,20 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
 }
 
 /** 双击、三击这一层自己的图元（user 11-30「各种工具选择的时候恢复双击和三击的功能，双击是选择它和周围。三击是 L」；「周围」= SketchUp 那种，user 随后纠正）：
- *  双击：边 = 选环（同 Alt 点）；点 = 它 + 有边相连的点；面 = 这一片（越过没标 sharp 的边连过去）+ 这些面的边（mesh.selectAround）；三击 = 只选它、再选连着的一整块（mesh.selectLinked，同 L）。
+ *  双击：边 = 选环（同 Alt 点）；面 = 选面环（同 Alt 点面，方向照光标最近的那条边；user 2026-12-02「面双击的时候可以选面环吗」）；点 = 它 + 有边相连的点（mesh.selectAround）；三击 = 只选它、再选连着的一整块（mesh.selectLinked，同 L）。
  *  按着 Shift / Ctrl = 不先清选区，加进来。锁了选择的 = 不做。 */
 function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (hit.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
   const keep = at.mods.shift || at.mods.ctrl, g = ctx.layer!, linked = at.clicks >= 3;
   const first = keep ? (alreadySelected(ctx, hit) ? [] : clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle")) : clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
-  if (!linked && hit.domain === "edge") {   // 双击边 = 选环（user 11-30「边双击选环」），同 Alt 点；按着 Shift / Ctrl = 翻那一圈（同 Shift Alt 点）
+  if (!linked && hit.domain !== "point") {   // 双击边 = 选边环（user 11-30「边双击选环」）、双击面 = 选面环（user 12-02），同 Alt 点；按着 Shift / Ctrl = 翻那一圈（同 Shift Alt 点）
     const r = loopCalls(ctx, at, hit, keep ? "toggle" : "replace", false);
     if (typeof r === "string") { ctx.hint(r); return null; }
     ctx.hint(r.label);
     return { label: r.label, frame: () => r.calls };
   }
   const grow: Call = linked ? { name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } } : { name: "mesh.selectAround", args: { guid: g, [hit.domain]: hit.row } };
-  const label = linked ? "选连着的一整块" : hit.domain === "point" ? "选它和相邻的点" : "选这一片（到 sharp 边为止）";
+  const label = linked ? "选连着的一整块" : "选它和相邻的点";
   ctx.hint(label);
   return { label, frame: () => [...first, grow] };
 }
