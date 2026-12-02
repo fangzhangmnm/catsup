@@ -1,0 +1,64 @@
+// src/interface/interaction/assembly.ts —— 交互的组装：只做「把交互的几块装起来」，不写规则、不写功能。
+// created 2026-12-02 by Claude Fable 5.2（UX 表第 37 件；user 12-02：「交互内核应该只管规则的干净表达。各种功能能踢外围就外围，组装分出一个文件专门干」）。
+// 装的几块：工具的清单（底座的工具 + 各家引擎交的工具，右键弹出拼上各家挂的命令）→ 吸附的世界 → 工具的底座 → 交互内核 → 交互外围（画面上的标记的翻译）。
+// app 壳只叫 assembleInteraction 一次，拿回三个口：
+//   · ui     交互内核和界面之间的抽象接口（给适配器）
+//   · input  输入那一侧唯一的口（给输入抽象层的 attachInput）
+//   · marks  画面的口：画面上的标记，辅助几何的清单（给画风；UX 表第 37 件）
+// 交互内核（kernel.ts、actions.ts、command-say.ts、ui-interface.ts）和交互外围（periphery/）都不 import 这个文件。
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import { openSnapCache } from "../../systems/snap/cache.ts";
+import { openToolBase, type ToolDoc } from "../tools/base.ts";
+import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
+import { SELECT_TOOL } from "../tools/select.ts";
+import type { ContextPopup, Tool } from "../tools/tool.ts";
+import type { InputReceiver } from "../input-abstraction/index.ts";
+import type { Workbench } from "../workbench/index.ts";
+import { ACTIVE_PATH, TOOL } from "../workbench/keys.ts";
+import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
+import { toolRow } from "../../controller/tool-config.ts";
+import type { OrbitCamera, Viewport } from "../../view/camera.ts";
+import { openInteractionKernel, type InteractionKernelDeps } from "./kernel.ts";
+import type { InteractionUiInterface } from "./ui-interface.ts";
+import { openInteractionMarks, type InteractionMarks } from "./periphery/marks.ts";
+
+type ToolContext = NonNullable<Tool["context"]>;
+export interface Interaction {
+  readonly ui: InteractionUiInterface;
+  readonly input: InputReceiver;
+  readonly marks: InteractionMarks;
+  /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
+  layerChanged(): void;
+  close(): void;
+}
+export interface InteractionParts {
+  readonly doc: ToolDoc & InteractionKernelDeps["doc"] & Parameters<typeof openSnapCache>[0];
+  readonly scene: Guid;
+  readonly wb: Workbench;
+  /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
+  readonly tools: readonly Tool[];
+  /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
+  readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], where: ContextPopup["where"]) => ContextPopup["menu"];
+  /** 吸附对象在文档的名单上叫什么。 */
+  readonly snapName: string;
+  readonly camAct: (f: (c: OrbitCamera) => void) => void;
+  /** 现在的相机（只读）。 */
+  readonly camera: () => OrbitCamera;
+  readonly vp: Viewport;
+}
+
+export function assembleInteraction(p: InteractionParts): Interaction {
+  const { doc, scene, wb } = p;
+  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
+  /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 「选」的那一份）；下面的上下文菜单拼上各家挂的命令。 */
+  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, menu: [...pop.menu, ...p.contextCommands(ctx, at, pop.where)] } : null; };
+  const tools = [...BASE_TOOLS, ...p.tools].map((t): Tool => (t.context ? { ...t, context: withCommands(t.context) } : t));
+  const snap = openSnapCache(doc, p.snapName);
+  // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
+  const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(SELECT_TOOL.context!),
+    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });
+  base.setTool(wb.appState.get(TOOL, scene));
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp });
+  const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
+  return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); } };
+}

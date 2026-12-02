@@ -366,16 +366,16 @@ describe("工具的底座（第三十八刀）", () => {
     base.setTool("select"); tap(top.x, top.y);   // 先选顶面
     base.setTool("move");
     const before = look(d), s0 = steps(d);
-    eq(base.state.handles, null, "没开 = 没有手柄");
+    eq(base.marks.handles, null, "没开 = 没有手柄");
     tap(top.x, top.y);
     eq(opts.get("handles", "show"), true, "点选区 = 出手柄（写的是工作台那一格）");
-    assert(base.state.handles !== null && base.state.handles.family === "move", "出来的是移动那一家");
+    assert(base.marks.handles !== null && base.marks.handles.family === "move", "出来的是移动那一家");
     tap(top.x, top.y);
     eq(opts.get("handles", "orient"), "world", "再点选区 = 换朝向（物体 → 世界）");
     eq(look(d), before, "出手柄、换朝向：工件一个字节不变");
     tap(g.x, g.y);
     eq(opts.get("handles", "show"), false, "点空处 = 收起");
-    eq(base.state.handles, null, "收起了 = 没有手柄");
+    eq(base.marks.handles, null, "收起了 = 没有手柄");
     // 2026-11-29（立场表 selectsFirst）：键鼠在移动工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
     assert(!look(d).includes('[\\"select\\",[\\"0\\",\\"1\\"') && look(d) !== before, "键鼠点空处 = 照「选」清掉选区");
     void s0;

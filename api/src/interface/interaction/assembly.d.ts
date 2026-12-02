@@ -1,0 +1,36 @@
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import { openSnapCache } from "../../systems/snap/cache.ts";
+import { type ToolDoc } from "../tools/base.ts";
+import type { ContextPopup, Tool } from "../tools/tool.ts";
+import type { InputReceiver } from "../input-abstraction/index.ts";
+import type { Workbench } from "../workbench/index.ts";
+import type { OrbitCamera, Viewport } from "../../view/camera.ts";
+import { type InteractionKernelDeps } from "./kernel.ts";
+import type { InteractionUiInterface } from "./ui-interface.ts";
+import { type InteractionMarks } from "./periphery/marks.ts";
+type ToolContext = NonNullable<Tool["context"]>;
+export interface Interaction {
+    readonly ui: InteractionUiInterface;
+    readonly input: InputReceiver;
+    readonly marks: InteractionMarks;
+    /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
+    layerChanged(): void;
+    close(): void;
+}
+export interface InteractionParts {
+    readonly doc: ToolDoc & InteractionKernelDeps["doc"] & Parameters<typeof openSnapCache>[0];
+    readonly scene: Guid;
+    readonly wb: Workbench;
+    /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
+    readonly tools: readonly Tool[];
+    /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
+    readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], where: ContextPopup["where"]) => ContextPopup["menu"];
+    /** 吸附对象在文档的名单上叫什么。 */
+    readonly snapName: string;
+    readonly camAct: (f: (c: OrbitCamera) => void) => void;
+    /** 现在的相机（只读）。 */
+    readonly camera: () => OrbitCamera;
+    readonly vp: Viewport;
+}
+export declare function assembleInteraction(p: InteractionParts): Interaction;
+export {};

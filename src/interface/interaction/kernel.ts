@@ -21,7 +21,8 @@
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
 //     键表的上下文在这里拼。排在这之前的三样（输入法、文本框、开着的面）归输入抽象层和输入闸，到不了这里。
 //   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
-// 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个口：壳照旧读底座的状态交给画风（画面的口是另一件）。
+// 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
+// 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";

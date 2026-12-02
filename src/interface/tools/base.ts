@@ -92,6 +92,12 @@ export interface ToolState {
   /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
   readonly once: null | { readonly snap: boolean | null; readonly options: Readonly<Record<string, OptionValue>> };
 }
+/** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/interface/interaction/periphery/marks.ts），从 base.marks 读。 */
+export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
+/** 画面上的标记是哪几栏（取账的人照它分：这几栏变了 = 画面要重画）。 */
+export const MARK_FIELDS: readonly (keyof ToolMarks)[] = ["snap", "guides", "handles", "area", "preselect"];
+/** 给界面那一侧的：底座的状态去掉画面上的标记那五栏。 */
+export type ToolUiState = Omit<ToolState, keyof ToolMarks>;
 export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
 export interface ToolBase {
@@ -119,7 +125,10 @@ export interface ToolBase {
   gestureKey(e: KeyInput): boolean;
   /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
   layerChanged(): void;
-  readonly state: ToolState;
+  /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */
+  readonly state: ToolUiState;
+  /** 画面上的标记（和 state 同一刻的）。 */
+  readonly marks: ToolMarks;
   cursor(): ToolCursor;
   close(): void;
 }
@@ -412,6 +421,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
 
   return {
     get state() { pullHandles(); return st; },
+    get marks() { pullHandles(); return st; },
     setTool(id) {
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);

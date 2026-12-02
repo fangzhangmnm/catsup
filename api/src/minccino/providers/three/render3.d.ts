@@ -152,6 +152,8 @@ export declare class Renderer3 implements RenderProvider {
      * 以前远平面 = 眼距×40 + 100 m、正交窗口下限 500 m、参考线 ±200 m——100 m / 500 m / 200 m 在毫米零件和公里场景两头都不对）。
      */
     private viewReach;
+    /** 屏幕上的一点 → 过视野中心、正对相机的那张平面上的点（视野中心在画布正中；那张平面上一像素多长处处一样）。XR 里没有屏幕。 */
+    private atScreen;
     /** 无限长直线（过 p、方向 dir 单位）的可画两端：从离视野中心最近的那点往两边各 viewReach + 那点到中心的距离。 */
     private infLine;
     /** 画无限长线的缓存键：视野范围按对数分档、中心按范围量化（相机大挪才重建）。 */
