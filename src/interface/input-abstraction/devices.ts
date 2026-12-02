@@ -4,7 +4,7 @@
 //   这里只推「可能是哪几种」，键鼠快捷和键鼠直观从设备上分不出来，两个都报。推出来的只许改呈现（提示写什么、把手多大、出不出把手），不许改规则（手势基座图第一节，倾向）。
 //   眼下还没有哪一处读它（读的人跟着 UX 表第 6、9 件来）。
 // 名字（user 11-30 定的官方术语）：键鼠快捷输入范式、键鼠直观输入范式、平板和笔输入范式、虚拟鼠标输入范式、VR 手柄输入范式、指令接口输入范式（MCP）。
-//   VR 手柄、指令接口这里还认不出来（新程序没接 VR，UX 表第 58 件；MCP 没有）。
+//   VR 手柄、指令接口这里还认不出来（新程序没接 VR，UX 表第 60 件；MCP 没有）。
 import type { Device } from "./press.ts";
 
 export type Paradigm = "keyMouseShortcut" | "keyMouseDirect" | "tabletPen" | "virtualMouse" | "vrController" | "mcp";
