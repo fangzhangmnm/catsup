@@ -1,4 +1,4 @@
-// src/interface/tools/area-select.ts —— 框选 / 套索的手势（选择工具空处拖；自由建模的移动 / 旋转 / 缩放没选区时空处拖）。
+// src/interface/tools/area-select.ts —— 框选 / 套索的手势：默认选择行为的一部分（default-selection.ts 在空处、在图元上拖时叫；UX 表第 38 件起各把工具不再自己叫）。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 15 件：配置表「空处拖」那一格接上；user 11-28「做彻底」）。照老的 src/editor/marquee.ts、tools/selecting.ts 的意思，代码没抄。
 // 框 / 套索 = 这把工具那一行的 drag（配置表 SELECT_DRAG，几把工具共用）；怎么合进已有选区 = 立场表 areaModeNow（设备 × 选区那一档 × Shift / Ctrl）。
 // 点（at.motion = "tap"，输入抽象层分的）= 点空处：清掉这一层的选区（和选择工具点空处一样）。拖 = 每一帧照框里的样子重算选区（预演就是真的选上），松手落定 = 一步。

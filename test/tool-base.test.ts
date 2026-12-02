@@ -47,10 +47,11 @@ function camera(): OrbitCamera {
   const c = new OrbitCamera(); c.projection = "persp"; c.target = { x: 0, y: 0, z: 0 }; c.halfH = Math.tan(c.fovY / 2) * 3; c.yaw = -0.8; c.pitch = 0.5;
   return c;
 }
-/** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。 */
+/** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。
+ *  UX 表第 38 件起归默认选择行为的那一下不经工具的 begin：那一份调用由 recordingDoc 在底座往文档里跑的时候记。 */
 function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }, d?: Document): Tool[] {
   return tools.map((t) => ({
-    id: t.id,
+    id: t.id, selection: t.selection, ...(t.actsOn ? { actsOn: t.actsOn } : {}),
     begin(ctx, at) {
       const at0 = d ? look(d) : "";
       const g = t.begin(ctx, at);
@@ -64,6 +65,16 @@ function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }
       return w;
     },
   }));
+}
+/** 底座看到的文档：每一帧（退回记号之后）往里跑的那串调用记进 log.last（底座自己交给默认选择行为的那一下也记得到）。 */
+function recordingDoc(d: Document, log: { last: readonly Call[] | null }): Document {
+  let cur: Call[] = [];
+  return new Proxy(d, { get(t, k) {
+    if (k === "rollbackToMark") return (m: number) => { cur = []; log.last = null; t.rollbackToMark(m); };
+    if (k === "appendCommand") return (name: string, args?: Call["args"]) => { const out = t.appendCommand(name, args); cur.push({ name, args } as Call); log.last = cur.slice(); return out; };
+    const v = Reflect.get(t, k, t) as unknown;
+    return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+  } });
 }
 /** 文档的样子：JSON（jsonLook）+ 每张表的活行和每一格（挪点、选区都在表里，只比 JSON 看不出来）。 */
 function look(d: Document): string {
@@ -90,8 +101,8 @@ function feeder(base: ToolBase): (e: Evt) => void {
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */
 const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath: () => p, setLayerPath: (q: readonly string[]) => { p = q; } }; };
-function rig(d: Document, tools: readonly Tool[] = ALL, opts?: Config) {
-  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
+function rig(d: Document, tools: readonly Tool[] = ALL, opts?: Config, log?: { last: readonly Call[] | null }) {
+  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: log ? recordingDoc(d, log) : d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: RawKind, x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
@@ -114,7 +125,7 @@ describe("工具的底座（第三十八刀）", () => {
     let totalWaited = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
       const A = makeDoc(), B = makeDoc(), log = { last: null as readonly Call[] | null };
-      const r = rig(A, recording(ALL, log, A)), R = rnd(seed);
+      const r = rig(A, recording(ALL, log, A), undefined, log), R = rnd(seed);
       let committed = 0, waited = 0;
       for (let g = 0; g < 24; g++) {
         r.base.setTool(ALL[Math.floor(R() * ALL.length)].id);

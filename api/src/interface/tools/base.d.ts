@@ -166,6 +166,6 @@ export declare function openToolBase(deps: {
     readonly tools: readonly Tool[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
-    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */
+    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
     readonly context?: Tool["context"];
 }): ToolBase;

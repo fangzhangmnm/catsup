@@ -1,5 +1,6 @@
 // src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.insetFaces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（user 11-28「为新页面做，都接上」）。手感照老页面的 src/editor/tools/mesh-inset.ts，只重写碰数据的那一半：
+//   · 和选区的关系 = ②b 立即选择指令式，只对面做（actsOn；UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
 //   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。对真的中心量，没有虚中心（2026-11-30 Claude Opus 5.5 对标 Blender editmesh_inset.cc：原来起点离中心不到 40 px 时另立虚中心，Blender 没有；代价同 Blender：起点贴着中心就插不深）。
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
@@ -16,7 +17,7 @@ import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { selectFirstGesture, preselectHit } from "../../interface/tools/select.ts";
+import { preselectHit } from "../../interface/tools/preselect.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
@@ -31,14 +32,16 @@ const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags 
 /** 拖着时按键换的开关（只管这一下）。 */
 const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
 
-/** 提示表（UX 表第 6 件；规矩照 start：按在面上 = 插它；没选面时选了边 = 倒边、只有点 = 倒点；按在面以外 / Shift / Ctrl = 交给「选」）。 */
+/** 提示表（UX 表第 6 件；规矩照 start：按在面上 = 插它；没选面时选了边 = 倒边、只有点 = 倒点）。归默认选择行为的那几格由底座拼。 */
 const INSET_KEYS: ToolKeys = {
-  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }, { keys: "Shift 点", does: "加选 / 去掉" }],
+  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }],
 };
 export const INSET_TOOL: Tool = {
   id: "offset",
+  selection: "immediate-selection-command",
+  actsOn: ["face"],
   keys: INSET_KEYS,
-  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 交给「选」，都照「选」亮
+  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
   begin(ctx, at) { return start(ctx, at, false); },
   beginAtCursor(ctx, at, variant) {
     if (variant === "bevel") return startBevel(ctx, at, "edges", true);
@@ -53,7 +56,6 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
   const hit = keyboard ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
-  if (!keyboard) { const s = selectFirstGesture(ctx, at, !own); if (s !== undefined) return s; }   // 键鼠：按在面以外 / Shift / Ctrl = 交给「选」（立场表 selectsFirst，2026-11-29）
   let faces: number[], adopt: readonly Call[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];

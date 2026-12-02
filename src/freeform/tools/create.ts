@@ -192,6 +192,7 @@ const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
 const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
 export const CREATE_TOOL: Tool = {
   id: "create",
+  selection: "no-selection-command",
   keys: CREATE_KEYS,
   begin(ctx, at) {
     const layer = ctx.layer;

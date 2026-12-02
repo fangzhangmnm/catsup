@@ -1,6 +1,6 @@
 // src/interface/tools/select-extra.ts —— 选相似的菜单表：每种图元能比的、叫什么、跑哪条命令（Shift+G 用）。
-// created 2026-11-30 by Claude Opus 5.5（命令 = select-commands 分支合进来的，参数见 api/commands.md）。入口 = Shift+G 和右键菜单（select.ts context）。
-// 这里只认命令的名字和参数，不 import 自由建模（模块的边，同 select.ts）。名字照 Blender 的菜单，中文是这边先起的说法。
+// created 2026-11-30 by Claude Opus 5.5（命令 = select-commands 分支合进来的，参数见 api/commands.md）。入口 = Shift+G 和右键菜单（default-selection.ts defaultSelectionContext）。
+// 这里只认命令的名字和参数，不 import 自由建模（模块的边，同 default-selection.ts）。名字照 Blender 的菜单，中文是这边先起的说法。
 import type { Call } from "../../document-model/undo/index.ts";
 
 type Dom = "point" | "edge" | "face";

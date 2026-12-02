@@ -133,6 +133,7 @@ const KNIFE_KEYS: ToolKeys = {
 };
 export const KNIFE_TOOL: Tool = {
   id: "knife",
+  selection: "no-selection-command",
   keys: KNIFE_KEYS,
   begin(ctx, at) { return startKnife(ctx, at); },
   beginAtCursor(ctx, at, variant) {
