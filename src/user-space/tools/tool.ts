@@ -40,7 +40,11 @@ export interface Mods { readonly shift: boolean; readonly ctrl: boolean; readonl
 export interface RawPointerSample {
   readonly x: number; readonly y: number;
   readonly pf: PointerFrame; readonly vp: Viewport;
-  readonly device: Device; readonly pressure: number; readonly t: number;
+  readonly device: Device;
+  /** 笔的压力 0..1。留给画笔和以后在 3D 里新发明的、要按压力连续变化的手势。
+   *  **不许拿它判重按**：重按是输入抽象层判好交出来的笔的手势（按下、「重按」这一下；判法只在 controller/hard-press.ts），工具和底座只认那几个事件（user 2026-12-02）。 */
+  readonly pressure: number;
+  readonly t: number;
   readonly mods: Mods;
 }
 /**
