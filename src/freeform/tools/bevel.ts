@@ -20,8 +20,8 @@ import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
 import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
-import type { OptionDef } from "../../controller/tool-config.ts";
-import { centerLine, type LastStepEdit, type PointerSample, type ToolCtx, type ToolGesture } from "../../interface/tools/tool.ts";
+import type { OptionDef } from "../../controller/tool-options.ts";
+import { centerLine, type LastStepEdit, type PointerSample, type ToolCtx, type ToolGesture } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { unitPx } from "../../controller/feel.ts";
 

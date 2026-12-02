@@ -1,0 +1,54 @@
+// src/user-space/workbench/keys.ts —— 工作台登记的键（大刀第三十九刀登记了三个；施工单「第三十九刀」先做的第 2 条）。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。都是 home = file、按编辑器场景分开记（scope = 编辑器场景的 GUID；user 1.717）。
+// 第四个 tool_options（工具的选项）和 snap_lock（吸附锁钮）2026-12-02 拆进配置的配置组（UX 表第 35 件，./config-groups.ts）。
+// 加键要先报统筹（施工单「停下来问」那一条）。
+import type { WorkbenchKey } from "./index.ts";
+import { CONFIG_GROUPS } from "./config-groups.ts";
+import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
+
+/** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
+export interface EditorCamera {
+  readonly target: readonly [number, number, number];
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly halfH: number;
+  readonly projection: "persp" | "ortho";
+  readonly fovY: number;
+}
+const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const isCamera = (v: unknown): v is EditorCamera => {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const c = v as Record<string, unknown>, t = c.target;
+  return Array.isArray(t) && t.length === 3 && t.every(finite) && finite(c.yaw) && finite(c.pitch) && finite(c.halfH) && (c.halfH as number) > 0
+    && (c.projection === "persp" || c.projection === "ortho") && finite(c.fovY) && (c.fovY as number) > 0 && (c.fovY as number) < Math.PI;
+};
+/** 一开始的相机：从 (+x, −y, +z) 那一侧斜看原点（方向、视场角同开发页 scripts/engine-view/main.ts）；Z 朝上。 */
+const DIR = { x: 0.9, y: -1.4, z: 1.0 }, FOV = (45 * Math.PI) / 180;
+export const EDITOR_CAMERA: WorkbenchKey<EditorCamera> = Object.freeze({
+  name: "editor_camera", home: "file",
+  initial: Object.freeze({ target: Object.freeze([0, 0, 0]) as readonly [number, number, number], yaw: atan2(DIR.y, DIR.x), pitch: asin(DIR.z / hypot(DIR.x, DIR.y, DIR.z)), halfH: tan(FOV / 2) * 4, projection: "persp", fovY: FOV }),
+  check: isCamera,
+});
+/** 当前工具（工具的 id；认不认识归底座：底座不认识的 id，装配的那一处不递过去）。 */
+export const TOOL: WorkbenchKey<string> = Object.freeze({
+  name: "tool", home: "file", initial: "select",
+  check: (v: unknown): v is string => typeof v === "string" && v.length > 0,
+});
+/** 编辑模式：这一刀只有 freeform 一个值，工具栏照它挑格子。 */
+export type EditMode = "freeform";
+export const MODE: WorkbenchKey<EditMode> = Object.freeze({
+  name: "mode", home: "file", initial: "freeform",
+  check: (v: unknown): v is EditMode => v === "freeform",
+});
+/** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
+ *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
+export const ACTIVE_PATH: WorkbenchKey<readonly string[]> = Object.freeze({
+  name: "active_path", home: "file", initial: Object.freeze([]) as readonly string[],
+  check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== ""),
+});
+/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+export const WORKBENCH_KEYS = Object.freeze({
+  config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
+  view: [EDITOR_CAMERA, ACTIVE_PATH] as const,
+  appState: [TOOL, MODE] as const,
+});

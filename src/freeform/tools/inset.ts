@@ -17,10 +17,10 @@ import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { preselectHit } from "../../interface/tools/preselect.ts";
+import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
-import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
 import { startBevel } from "./bevel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 

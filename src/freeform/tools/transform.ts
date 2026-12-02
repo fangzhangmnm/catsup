@@ -1,4 +1,4 @@
-// src/freeform/tools/transform.ts —— 自由建模图元的移动、旋转、缩放（大刀第三十八刀；第四十七刀从 src/interface/tools/ 搬进模块，手柄的原点和轴照「甲」由这里交）。交出去的命令 = mesh.transformPoints（一步撤销）。
+// src/freeform/tools/transform.ts —— 自由建模图元的移动、旋转、缩放（大刀第三十八刀；第四十七刀从 src/user-space/tools/ 搬进模块，手柄的原点和轴照「甲」由这里交）。交出去的命令 = mesh.transformPoints（一步撤销）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-transform.ts、selecting.ts 搬，一条不改；只重写碰数据的那一半：
 //   · 不推断：过变换中心（抓住的点）、垂直于按下那条视线的平面上相对拖（controller/lock-drag.ts dragDelta，原样）；
 //   · 锁：底座给的 AxisConstraint，移动 / 旋转 / 缩放各自的读法（controller/axis-apply.ts moveLock / rotateLock / scaleLock，原样）；
@@ -29,7 +29,7 @@ import type { Call } from "../../document-model/undo/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
-import { preselectHit } from "../../interface/tools/preselect.ts";
+import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -39,7 +39,7 @@ import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, centerLine, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
+import { axisNameOf, centerLine, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */

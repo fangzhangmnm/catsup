@@ -29,8 +29,8 @@ import type { Vec3 } from "../../src/minccino/contract/geometry.ts";
 import { openSnapCache } from "../../src/systems/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND, SNAP_PX } from "../../src/systems/snap/align/index.ts";
 import { freeformSnap } from "../../src/systems/snap/freeform.ts";
-import { openToolBase, type ToolBase, type PointerInput } from "../../src/interface/tools/base.ts";
-import { SELECT_TOOL } from "../../src/interface/tools/select.ts";
+import { openToolBase, type ToolBase, type PointerInput } from "../../src/user-space/tools/base.ts";
+import { SELECT_TOOL } from "../../src/user-space/tools/select.ts";
 
 export const ROOT = "00000000-0000-4000-8000-000000000001";
 export const BOX = "00000000-0000-4000-8000-000000000002";

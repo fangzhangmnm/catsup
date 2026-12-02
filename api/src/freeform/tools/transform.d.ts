@@ -1,3 +1,3 @@
-import { type ToolClass } from "../../interface/tools/tool.ts";
+import { type ToolClass } from "../../user-space/tools/tool.ts";
 export declare const TRANSFORM_TOOL: ToolClass;
 export declare const MOVE_TOOL: ToolClass, ROTATE_TOOL: ToolClass, SCALE_TOOL: ToolClass;

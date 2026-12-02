@@ -1,7 +1,7 @@
 // src/freeform/tools/context-menu.ts —— 自由建模在右键弹出下半截（上下文菜单）里挂的命令（UX 表第 5 件，含原上岸表第 119 件）。
 // created 2026-11-30 by Claude Opus 5.5。
 // UX 表第 42 件（2026-12-02，Claude Opus 5.5）：右键菜单照点中的是什么分三份（ContextTarget），这里只交「这一层自己的点、边、面」那一份；
-//   孩子、空处那两份不分引擎，在 src/interface/tools/context-menu.ts。user 11-30「右键=快捷工具+即时命令」：这一份分两节——
+//   孩子、空处那两份不分引擎，在 src/user-space/tools/context-menu.ts。user 11-30「右键=快捷工具+即时命令」：这一份分两节——
 //   快捷工具（和键表里键盘起手的同一个动作名 modal:…，进来照那个工具类型的快捷工具的变体办：移动这一类马上起手，刀、环切等下一下按下）；
 //   即时命令（造面、删除、溶解，和下面的合并一组）。
 // 先挂白模要用的合并那一组（UX 表第 5 件：「白模要用的至少是合并点」）：合并 › 到中心 / 到点中的这一个 / 塌缩 / 按距离 / 按距离（也并到没选中的点上）。
@@ -13,8 +13,8 @@
 // 选区 → 点 / 边：点 = 选着的点 + 选着的边的两头 + 选着的面的一圈点（同移动，layer-points.ts pointsOf）；边 = 选着的边 + 选着的面的一圈边。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../interface/tools/tool.ts";
-import type { ShelfEntry } from "../../interface/command-shelf.ts";
+import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
+import type { ShelfEntry } from "../../user-space/command-shelf.ts";
 import { keyTextOf } from "../../controller/keymap.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";

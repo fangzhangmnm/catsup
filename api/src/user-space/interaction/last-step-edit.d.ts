@@ -1,0 +1,34 @@
+import type { Call } from "../../document-model/undo/index.ts";
+import type { OptionValue } from "../../controller/tool-options.ts";
+import type { LastStepEdit } from "../tools/tool.ts";
+/** 马后炮用到的文档的四个口（都是文档现成的）。 */
+export interface LastStepEditDoc {
+    readonly gestureOpen: boolean;
+    topHistoryStep(): number | null;
+    /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
+    adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+    lastComments(): readonly unknown[];
+}
+/** 马后炮这一刻的样子（交互内核照它拼 display.lastStepEdit）。 */
+export interface LastStepEditNow {
+    readonly title: string;
+    readonly fields: LastStepEdit["fields"];
+    readonly values: Readonly<Record<string, OptionValue>>;
+    /** 「…」展开着没有。 */
+    readonly open: boolean;
+}
+export interface LastStepEditModule {
+    /** 现在的样子；没有 = null。 */
+    now(): LastStepEditNow | null;
+    /** 刚落定了一步，来路交了这一份：换成它（折叠着）。 */
+    offer(step: number, edit: LastStepEdit): void;
+    /** 人做了别的事 / 点了关：收起。 */
+    dismiss(): void;
+    /** 文档变了：最上面不是记下的那一步了 = 收起。交回 true = 收了。 */
+    check(): boolean;
+    /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
+    setOpen(open: boolean): void;
+    /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
+    change(key: string, value: OptionValue): string | null;
+}
+export declare function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule;

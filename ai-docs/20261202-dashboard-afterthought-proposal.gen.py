@@ -92,7 +92,7 @@ lines(1080, 150, [
 band(420, 640, "二、谁和谁接")
 
 # 适配器
-box(40, 450, 1420, 110, "适配器 src/interface/ui-adapter/（界面那一侧）", [
+box(40, 450, 1420, 110, "适配器 src/user-space/ui-adapter/（界面那一侧）", [
     "新加两个零件：ui-adapter/tool-config.ts（工具仪表盘）、ui-adapter/last-step-edit.ts（马后炮）。只照 display 的两栏换样子；人改了一格 → set，点了 ▴ / ✕ / 「…」里的项 → act。",
     "不读文档、不读配置、不知道一格值是配置还是刚才那一步的参数、不判断能不能改；「…」展没展开这类纯排版的可以记。",
 ], tag="新：两个零件")
@@ -121,9 +121,9 @@ box(440, 760, 520, 280, "交互内核 kernel.ts（只写规则）", [
 
 # 配置
 box(40, 760, 320, 280, "配置", [
-    "src/interface/workbench/",
+    "src/user-space/workbench/",
     "工具在配置表里的声明",
-    "（src/controller/tool-config.ts）",
+    "（src/controller/tool-options.ts）",
     "每格多一个可选的记号",
     "「上仪表盘」——和现有的",
     "滚轮记号 wheel 一样，是",

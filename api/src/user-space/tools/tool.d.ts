@@ -1,0 +1,278 @@
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { EditorScene } from "../../../lib/editor-scene/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
+import type { ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
+import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
+import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
+import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import type { AxisConstraint } from "../../controller/axis-constraint.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { Grip, ToolHandles } from "./handles.ts";
+import type { Device, Motion } from "../input-abstraction/index.ts";
+export type { Device, Motion } from "../input-abstraction/index.ts";
+export interface Mods {
+    readonly shift: boolean;
+    readonly ctrl: boolean;
+    readonly alt: boolean;
+}
+/** 输入抽象层要的那几栏 + 工具要的度量（原样事件就是这个形状；src/user-space/input-abstraction 分好之后加上 clicks / motion = PointerSample）。 */
+export interface RawPointerSample {
+    readonly x: number;
+    readonly y: number;
+    readonly pf: PointerFrame;
+    readonly vp: Viewport;
+    readonly device: Device;
+    readonly pressure: number;
+    readonly t: number;
+    readonly mods: Mods;
+}
+/**
+ * 一个指针样本：屏幕坐标、这一刻的度量和视口、设备、压力、按着的修饰键、连着点了几下（双击 = 2）、这一下是点还是拖。
+ * motion（UX 表第 2 件，2026-11-30）：输入抽象层分好的——"tap" = 没走出点按容差就抬起（位置是按下那一点），"drag" = 走出了；悬停、移出、键盘起手 = null。
+ *   底座只在分清之后才起手势，所以 begin 拿到的 at.motion 已经是定了的：工具照它分点和拖，不自己量容差。
+ */
+export interface PointerSample extends RawPointerSample {
+    readonly clicks: number;
+    readonly motion: Motion;
+}
+/** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
+export interface SnapMark {
+    readonly at: Pt3;
+    readonly kind: string;
+    readonly on?: ElementRef | null;
+}
+/**
+ * 提示行上的一格（UX 表第 6 件，2026-11-30；手势基座讨论收束第 5 条：状态栏提示跟着光标下面是什么变、显示按键）：keys = 按什么（「点」「拖」「Shift 点」「G」「X Y Z」），
+ * does = 做什么。按什么用这几个词：点 / 拖 / 双击 / 三击 / 右键（壳在没有右键的设备上不写右键那几格）+ 修饰键 + 键名；键名照键表（src/controller/keymap.ts）写。
+ */
+export interface KeyHint {
+    readonly keys: string;
+    readonly does: string;
+}
+/** 光标下是什么（提示行查工具的表用）：这一层自己的点 / 边 / 面，别的部件，什么都没有。 */
+export type Under = "point" | "edge" | "face" | "part" | "none";
+/** 一把工具的提示表：光标停在什么上面时，按什么做什么。any = 不管光标下是什么都有的那几格（排在后面）。底座照这一刻的预选（没有就照拾取）挑一行，再拼上全局的键。 */
+export type ToolKeys = Readonly<Partial<Record<Under | "any", readonly KeyHint[]>>>;
+export interface Guide {
+    readonly a: Pt3;
+    readonly b: Pt3;
+    readonly axis: "x" | "y" | "z" | null;
+}
+/** 从中心到光标的那条线（缩放、旋转、倒角这类「离中心多远 / 绕中心转多少」的量法用；Blender 同样画）：光标那一点取在过中心、垂直于光标视线的平面上。
+ *  2026-11-30 Claude Opus 5.5（user 11-30「对齐中心不对」：原来看不见量法用的中心在哪）。 */
+export declare function centerLine(s: PointerSample, center: Pt3): Guide;
+/** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
+export declare function axisNameOf(d: Pt3, F: {
+    readonly x: Pt3;
+    readonly y: Pt3;
+    readonly z: Pt3;
+}): "x" | "y" | "z" | null;
+/** 工具能问到的全部（做窄：老的 ToolCtx 六十来个口不照列；要加先报统筹）。 */
+export interface ToolCtx {
+    readonly reader: AssetReader;
+    readonly sceneGuid: Guid;
+    /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
+    readonly scene: EditorScene | null;
+    /** 现在在哪一层（工作台的视图里那一格；上岸表第 125 件）：从根下来的一串部件的 guid，[] = 根。 */
+    readonly layerPath: readonly string[];
+    /** 进到 / 退到 path 那一层 = 写视图（不是命令、不进撤销）。 */
+    setLayerPath(path: readonly string[]): void;
+    /** 现在这一层是哪一样东西；走不通 = null。 */
+    readonly layer: Guid | null;
+    /** 这一层自己的图元选区（行号）。 */
+    readonly selection: {
+        readonly point: readonly number[];
+        readonly edge: readonly number[];
+        readonly face: readonly number[];
+    };
+    /** 现在这一层摆在世界里的矩阵（3 × 4，实例化物体的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。
+     *  这条路上没有这一行 = null（不编一个单位阵）。第五十三刀加（统筹 11-26：工具要这一层的矩阵就问表，不走一遍文件）。 */
+    activeMatrix(): Float64Array | null;
+    /** 拾取和吸附读的那一份世界 + 这台相机下的屏幕索引。 */
+    world(): SnapWorld;
+    index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;
+    /** 拾取（src/systems/pick）：容差按手感表。 */
+    pick(at: PointerSample): PickHit | null;
+    /** 带上工具自己的吸附对象（extraSnapTargets；user 2026-12-02 定的名字）：这一下手势里还没落进网格的点、线段、三角形（现在只有刀的刀点）。
+     *  它们和世界里的一起参赛，规矩全在拾取里（src/systems/pick 的 ExtraSnapTargets）；点中了交哪一种、第几个。 */
+    pick(at: PointerSample, extraSnapTargets: ExtraSnapTargets): PickHit | ExtraSnapTargetHit | null;
+    /** 自由建模的吸附（src/systems/snap/freeform）：moving 里的点不算。 */
+    snapFreeform(at: PointerSample, moving: {
+        has(p: ElementRef): boolean;
+    }): {
+        p: Pt3;
+        kind: string;
+        on?: ElementRef;
+    } | null;
+    /** 锁（底座管：X / Y / Z 键）。 */
+    readonly lock: AxisConstraint;
+    /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
+    readonly grip: Grip | null;
+    /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出问）：规矩在立场表 controller/stance.ts snapsNow（只看右上角吸附锁钮；2026-11-30 起 Shift 不再管吸附），工具不自己算。 */
+    snaps(at: PointerSample): boolean;
+    /** 这把工具在配置表里的那几项：options = 配置表（src/controller/tool-options.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
+    readonly config: {
+        readonly options: Readonly<Record<string, string | number | boolean>>;
+    };
+    hint(text: string): void;
+    mark(m: SnapMark | null): void;
+    /** 框选 / 套索这一刻在屏幕上的样子（画布本地 CSS 像素，一圈折线；页面画虚线）。不叫 = 这一帧没有。 */
+    area(pts: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[] | null): void;
+    /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
+    pickArea(area: ScreenArea, at: PointerSample): {
+        readonly point: readonly number[];
+        readonly edge: readonly number[];
+        readonly face: readonly number[];
+    };
+    guides(g: readonly Guide[]): void;
+    /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
+    preselect(hit: PickHit | null): void;
+}
+/** 右键弹出的一项（上面胶囊里的图标钮，「…」里的一行，或下面上下文菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
+ *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
+ *  children = 点开一组：胶囊里的一颗 = 带变体的钮（角上小三角，点开弹出菜单），菜单里的一行 = 一层子菜单（选相似）。只认一层：children 里的 children 不看。
+ *  pin / foldPriority 只对胶囊里的钮有意义：pin = 钉在哪一头、永远不折；foldPriority = 放不下时谁先折进「…」（大的先，缺省按位置靠右的先）。怎么折归胶囊（src/app/ui/capsule.ts）。 */
+export interface SelectionWindowItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon?: string;
+    readonly hint?: string;
+    readonly disabled?: boolean;
+    readonly action?: string;
+    calls?(): readonly Call[];
+    readonly children?: readonly SelectionWindowItem[];
+    readonly pin?: "start" | "end";
+    readonly foldPriority?: number; /** 只对下面的上下文菜单有意义：这一行前面起一节，写节名（快捷工具、即时命令……；UX 表第 42 件）。 */
+    readonly sectionBefore?: string;
+}
+/** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
+ *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
+export type ContextWhere = "selection" | "unselected" | "empty";
+/** 右键点中的是什么（UX 表第 42 件；user 11-30「点击不同图元，孩子，或者空地（=自己）的context menu应该分开来」）：下面的上下文菜单照它分三份。
+ *  element = 这一层自己的点、边、面；child = 这一层的孩子（部件）；self = 空处，也就是这一层自己。和 ContextWhere 是两件事：那一个管弹之前先不先选上，这一个管菜单装什么。 */
+export type ContextTarget = "element" | "child" | "self";
+/** 右键弹出的东西（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：capsule = 胶囊里的钮；more = 胶囊自带的「…」里固定放的几行（「…」那颗不用自己交）；menu = 下面的上下文菜单。
+ *  on = 点中的是什么（上下文菜单照它分三份）；first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
+export interface ContextPopup {
+    readonly where: ContextWhere;
+    readonly on: ContextTarget;
+    readonly first?: readonly Call[];
+    readonly capsule: readonly SelectionWindowItem[];
+    readonly more: readonly SelectionWindowItem[];
+    readonly menu: readonly SelectionWindowItem[];
+}
+/**
+ * 工具类型（tool class）和工具类型变体（tool class variant）。名字 user 2026-12-02 定；结构 user 同日「可以」。
+ *   · 工具类型：一种叫得出名字的操作在界面上的做法（挤出、刀、环切、移动）。配置组、图标、名字都跟着工具类型的 id。
+ *   · 工具类型变体：同一个工具类型在某一种进法下的那一份。同一个工具类型的变体做同一件事、用同一行工具选项，不同的只是从哪进、对象从哪来。
+ *     一个工具类型有一到两个变体：模式工具的变体（mode，左栏上拿的，常驻）、快捷工具的变体（shortcut，快捷键、空格搜索、右键进来，做完或取消就退出）。
+ *     每个变体明写自己是哪一种（kind）：模式工具五种、快捷工具两种（手势基座图第二节）。底座只照 kind 办事，不从变体写了哪几个口去推。
+ *   · 基于选区的即时命令（F、M、X）不是工具，是命令的入口，不在这里。
+ *
+ * 模式工具的种类 = 它和选区的关系（UX 表第 38 件，2026-12-02；五种的名字和分法 user 2026-11-30 定，英文的写法是做的人照中文名译的）。
+ * 底座照它判一下按下归这把工具还是归默认选择行为（base.ts pressGoesTo；default-selection.ts）。按在手柄的把手上一律归工具。
+ *   · "select-and-gizmos"           ①a 选择和 Gizmos 模式工具（选、变换）：把手以外的每一下都归默认选择行为。
+ *   · "locked-selection-gizmos"     ①b 锁定选区的 Gizmos 模式工具（带框缩放，待定）：把手以外的不改选区、也不归工具。
+ *   · "locked-selection-command"    ②a 锁定选区指令式模式工具（定轴移动、定轴旋转）：有选区 = 每一下都归工具；没选区 = 先问工具，工具不认的归默认选择行为。
+ *   · "immediate-selection-command" ②b 立即选择指令式模式工具（挤出、插入、倒角、环切……）：点到选区 = 对选区、点到别的能做的 = 只对它，由工具自己认；工具不认的归默认选择行为。
+ *                                   键鼠按在这把工具做不了的地方、按着 Shift / Ctrl 按下（立场表 selectsFirst），双击、三击 = 不问工具，直接归默认选择行为。
+ *   · "no-selection-command"        ②c 无需选区的直接指令式模式工具（刀、橡皮）：每一下都归工具，不归默认选择行为；工具不看、不改选区。
+ * ①b、②a 现在没有工具（2026-12-02），那两行规矩是照手势基座图的表写的，没被走到过。
+ */
+export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "locked-selection-command" | "immediate-selection-command" | "no-selection-command";
+/**
+ * 快捷工具的种类（手势基座图第二节 ③ ④；名字 user 2026-11-30 定）：
+ *   · "selection-based" ③ 基于选区的快捷工具（G R S E I Ctrl+B）：对象 = 选区。没有选区 = 进不去，提示行说一句；有 = 在光标处马上起手（start），
+ *                       手势直接进「等着」：不按着也跟着指针走，按下 = 落定，Esc / 右键 = 取消。
+ *   · "direct-command"  ④ 直接指令式快捷工具（K、Ctrl+R）：对象 = 下一下按下的图元。进来不起手；悬停、按下都用同一个工具类型的模式工具的变体
+ *                       （user 11-30：「其实就是【直接指令式模式工具】，只不过是快捷工具的逻辑罢了」），那一下它不认 = 接着等。所以它必须有模式工具的变体。
+ */
+export type ShortcutToolKind = "selection-based" | "direct-command";
+/** 模式工具的变体：左栏上拿的那一份。 */
+export interface ModeToolVariant {
+    /** 模式工具五种里的哪一种（见 ModeToolKind）。 */
+    readonly kind: ModeToolKind;
+    /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
+    readonly actsOn?: readonly ("point" | "edge" | "face")[];
+    /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
+    readonly handles?: ToolHandles;
+    /** 按下的那一刻（底座判过这一下归这把工具才问）：这把工具认不认这一下。不认 = null；②b（②a 没选区时）不认的那一下底座接着交给默认选择行为。 */
+    begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
+    /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
+    hover?(ctx: ToolCtx, at: PointerSample): void;
+    /** 提示行的表（UX 表第 6 件）：光标停在什么上面时按什么做什么。不写 = 只有全局的那几格。 */
+    readonly keys?: ToolKeys;
+    /** 不在手势里按了右键（2026-11-30）：在这里弹什么（上面胶囊、下面菜单）。没有这个口 = 底座问装配时递进来的默认那一份（default-selection.ts defaultSelectionContext）；交回 null = 不弹。 */
+    context?(ctx: ToolCtx, at: PointerSample): ContextPopup | null;
+}
+/** 快捷工具的变体：快捷键、空格搜索、右键进来的那一份。 */
+export type ShortcutToolVariant = {
+    readonly kind: "selection-based";
+    /** 在光标处对选区起手（底座查过这一层有选区才问）：不按着键、跟着指针走；按下 = 落定，Esc / 右键 = 取消。
+     *  how = 同一个工具类型下的几种起法（插入那一格：inset / bevel / bevelVerts；倒角和插入分家之后没有）。交回 null = 现在起不了，提示里说为什么。 */
+    start(ctx: ToolCtx, at: PointerSample, how?: string): ToolGesture | null;
+    /** 助残 gizmo 挂哪一家把手（gizmo 范式进的：笔、手指，UX 表第 41 件）。不写 = 用同一个工具类型的模式工具的变体挂的那一家；都没有 = 不出把手，
+     *  下一下按下拖 = 在按下那一点起手（同 start），松手落定。工具不写两遍：拖把手时 start 照常从 ctx.grip 读锁。 */
+    readonly handles?: ToolHandles;
+} | {
+    readonly kind: "direct-command";
+};
+/** 工具类型（见上面那一大段）。至少有一个变体；"direct-command" 的快捷工具的变体必须配着模式工具的变体（底座开的时候查）。 */
+export interface ToolClass {
+    readonly id: string;
+    readonly mode?: ModeToolVariant;
+    readonly shortcut?: ShortcutToolVariant;
+}
+export interface ToolGesture {
+    readonly label: string;
+    /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
+     *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
+    readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
+    /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
+    frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+    /** 打了数：照这个数交命令调用。不收打数的工具不写。 */
+    typed?(ctx: ToolCtx, text: string): readonly Call[] | null;
+    /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */
+    lift?(ctx: ToolCtx, at: PointerSample): boolean;
+    /** 还没完的时候又按下了（笔是重按那一刻）。之后照常递 frame。 */
+    press?(ctx: ToolCtx, at: PointerSample): void;
+    /** 手势里按下了一个键（2026-11-29，照 Blender 插入那种拖着时按 I / B / O 换开关）：key = 小写的键名。交回 true = 这把工具认了这个键，底座照最后的位置补一帧、
+     *  键不再往下走（不当锁轴、打数、键表里的动作）；false / 没有这个口 = 照旧。打数打到一半时不问。 */
+    key?(ctx: ToolCtx, key: string, mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    }): boolean;
+    /** 手势里滚了一下滚轮（2026-12-02，照 Blender 环切的几刀、倒角的段数）：notches = 这一下凑够了几格（往上滚为正、整数；触控板的一小下可以是 0），
+     *  mods = 按着的修饰键。交回 true = 这把工具认这一下滚轮——不拿去缩放；notches 不是 0 时底座照最后的位置补一帧。
+     *  false / 没有这个口 = 照旧缩放（触控板的捏合在浏览器里是按着 Ctrl 的滚轮，所以按着 Ctrl 的一般交 false）。认不认只看这把工具，不看格数。 */
+    wheel?(ctx: ToolCtx, notches: number, mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    }): boolean;
+    /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
+    secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+    /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
+    settled?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
+    /** 落定之后叫一次：马后炮（lastStepEdit；名字 user 2026-12-02 定，以前叫 afterthought）——这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用
+     *  （同一条命令，换参数）；交回 null = 按这组值做不成（不动数据、提示行说一句）。没有这个口 / 交回 null = 不出马后炮。
+     *  改参数的规矩不在底座：底座只把「落定的这一步 + 这一份」放进 state.lastStepEdit，交互内核转交马后炮模块（src/user-space/interaction/last-step-edit.ts；UX 表第 43 件）。 */
+    lastStepEdit?(ctx: ToolCtx): LastStepEdit | null;
+}
+/** 马后炮的一份：这一步的名字、能改的参数（带键名，键 = values 的键）、现在的值、换参数之后交哪串调用。
+ *  参数的声明和工具选项同一种（OptionDef）：onBar = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
+export interface LastStepEdit {
+    readonly title: string;
+    readonly fields: readonly {
+        readonly key: string;
+        readonly def: OptionDef;
+    }[];
+    readonly values: Readonly<Record<string, OptionValue>>;
+    changed(values: Readonly<Record<string, OptionValue>>): readonly Call[] | null;
+}

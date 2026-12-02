@@ -1,13 +1,13 @@
 // src/freeform/tools/handle-gizmo.ts —— 自由建模的手柄原点和三根轴（读网格的那一半）。
-// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀 ④ 后一半；统筹定「甲」）：从 src/interface/tools/handles.ts 原样搬来（gizmoOf / axesOf），
-//   底座那一半（画、抓把手）留在 src/interface/tools/handles.ts，不再读网格。挪 / 转 / 缩三把工具的 handles.gizmo 就是这里的 freeformGizmo。
+// created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十七刀 ④ 后一半；统筹定「甲」）：从 src/user-space/tools/handles.ts 原样搬来（gizmoOf / axesOf），
+//   底座那一半（画、抓把手）留在 src/user-space/tools/handles.ts，不再读网格。挪 / 转 / 缩三把工具的 handles.gizmo 就是这里的 freeformGizmo。
 // 第六十一刀丙（edited 2026-11-27 by Claude Opus 5.5）：读网格经底座的读（meshViewOf），面的法向问中层的 faceNormal，点连着哪些面问 facesOfPoint（不再扫整张面表）。
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
 import type { AxisName } from "../../view/transform-gizmo.ts";
-import type { HandleGizmo, Orient } from "../../interface/tools/handles.ts";
-import type { ToolCtx } from "../../interface/tools/tool.ts";
+import type { HandleGizmo, Orient } from "../../user-space/tools/handles.ts";
+import type { ToolCtx } from "../../user-space/tools/tool.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 

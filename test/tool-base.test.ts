@@ -15,15 +15,15 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { snapTargetsOf } from "../src/derived-data/of-document.ts";
-import { openLastStepEdit } from "../src/interface/interaction/last-step-edit.ts";
-import { openToolBase, type ToolBase } from "../src/interface/tools/base.ts";
-import { openToolChannel, type RawKind } from "../src/interface/input-abstraction/index.ts";
-import type { RawPointerSample } from "../src/interface/tools/tool.ts";
-import { TOOLS } from "../src/interface/tools/index.ts";
-import type { ToolClass, ToolGesture } from "../src/interface/tools/tool.ts";
-import { toolRow, optionGroup, TOOL_OPTIONS, type OptionDef } from "../src/controller/tool-config.ts";
-import { openConfig, type Config } from "../src/interface/workbench/config.ts";
-import { CONFIG_GROUPS } from "../src/interface/workbench/config-groups.ts";
+import { openLastStepEdit } from "../src/user-space/interaction/last-step-edit.ts";
+import { openToolBase, type ToolBase } from "../src/user-space/tools/base.ts";
+import { openToolChannel, type RawKind } from "../src/user-space/input-abstraction/index.ts";
+import type { RawPointerSample } from "../src/user-space/tools/tool.ts";
+import { TOOLS } from "../src/user-space/tools/index.ts";
+import type { ToolClass, ToolGesture } from "../src/user-space/tools/tool.ts";
+import { toolRow, optionGroup, TOOL_OPTIONS, type OptionDef } from "../src/controller/tool-options.ts";
+import { openConfig, type Config } from "../src/user-space/workbench/config.ts";
+import { CONFIG_GROUPS } from "../src/user-space/workbench/config-groups.ts";
 /** 一份配置（UX 表第 35 件）：照 [工具, 选项, 值] 改过几格。 */
 const cfgWith = (...sets: readonly (readonly [string, string, unknown])[]): Config => { const c = openConfig(CONFIG_GROUPS); for (const [t, k, v] of sets) assert(c.set(optionGroup(t, k)!, k, v), `${t}.${k} 设得上`); return c; };
 import { look as jsonLook } from "./document-walk-kit.ts";
@@ -95,7 +95,7 @@ function look(d: Document): string {
 const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/interface/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
+const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 /** 指针的原样一下（鼠标）：经输入抽象层（UX 表第 2 件）分成点 / 拖再递给底座，和页面上一样。 */
 interface Evt { readonly kind: RawKind; readonly s: RawPointerSample }
@@ -405,7 +405,7 @@ describe("工具的底座（第三十八刀）", () => {
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。
-// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：元婴的行号反查被问到就建、建了就留着；哪一样还用得着由壳来说（src/interface/tools/follow-edit-layer.ts）。
+// 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：元婴的行号反查被问到就建、建了就留着；哪一样还用得着由壳来说（src/user-space/tools/follow-edit-layer.ts）。
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
   const prim = (g: string): Call[] => [

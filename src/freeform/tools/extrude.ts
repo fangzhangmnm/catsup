@@ -21,13 +21,13 @@ import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
-import { preselectHit } from "../../interface/tools/preselect.ts";
+import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import { fineCursor } from "../../controller/fine-cursor.ts";
-import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { axisNameOf, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import { axisNameOf, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };

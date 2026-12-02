@@ -13,8 +13,8 @@
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { PointerSample, ToolClass, ToolCtx, ToolKeys } from "../../interface/tools/tool.ts";
-import { preselectHit } from "../../interface/tools/preselect.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolKeys } from "../../user-space/tools/tool.ts";
+import { preselectHit } from "../../user-space/tools/preselect.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 

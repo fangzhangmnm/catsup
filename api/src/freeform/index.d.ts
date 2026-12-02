@@ -1,9 +1,9 @@
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
-import type { ToolClass } from "../interface/tools/tool.ts";
+import type { ToolClass } from "../user-space/tools/tool.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { freeformContextMenu } from "./tools/context-menu.ts";
-import type { ShelfEntry } from "../interface/command-shelf.ts";
+import type { ShelfEntry } from "../user-space/command-shelf.ts";
 export interface FreeformRegistration {
     readonly name: string;
     commands(reg: CommandRegistry<AssetWriter>): void;

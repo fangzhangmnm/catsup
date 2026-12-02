@@ -1,0 +1,23 @@
+// src/user-space/workbench/config-groups.ts —— CatsUp 登记进配置的配置组（UX 表第 35 件）。
+// created 2026-12-02 by Claude Opus 5.5。
+//   · 每把工具一个配置组、几把工具共用的（软选择 proportional、拾取范围 pick、空处拖 selectDrag）各一个配置组：照配置表 src/controller/tool-options.ts 的 OPTION_GROUPS 生成，
+//     种类、默认、范围照表里每一行；工具读的那一行照 toolRow 拼（工具不知道一个值住哪一组）。
+//   · 吸附 snap：键 lock = 右上角的吸附锁钮（原来工作台的 snap_lock 键）。
+//   · 家：表里写 device 的住本机，别的住文件（原来工具选项、锁钮两格都是 home = file，照原样；配置表里 scope 写的 session 新程序从来没人读，没照它改成「不存」）。
+//     哪些键跟文件、哪些跟本机，一组一组过（提案第十二节 12.7 第 3 条），现在没有一个键住本机。
+//   · 版本拍子都是 1。
+import { OPTION_GROUPS, coerceOption } from "../../controller/tool-options.ts";
+import type { ConfigGroupDecl, ConfigKeyDecl } from "./config.ts";
+
+/** 吸附那一组：锁钮。新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）。 */
+export const SNAP_GROUP = "snap";
+export const SNAP_LOCK = "lock";
+const bool = (def: boolean): ConfigKeyDecl => ({ def, home: "file", coerce: (v) => (typeof v === "boolean" ? v : undefined) });
+
+export const CONFIG_GROUPS: readonly ConfigGroupDecl[] = Object.freeze([
+  ...Object.entries(OPTION_GROUPS).map(([name, opts]): ConfigGroupDecl => ({
+    name, beat: 1,
+    keys: Object.fromEntries(Object.entries(opts).map(([k, def]): [string, ConfigKeyDecl] => [k, { def: def.def, home: def.scope === "device" ? "device" : "file", coerce: (v) => coerceOption(def, v) }])),
+  })),
+  { name: SNAP_GROUP, beat: 1, keys: { [SNAP_LOCK]: bool(false) } },
+]);

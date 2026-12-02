@@ -1,0 +1,178 @@
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import { type PickHit } from "../../systems/pick/index.ts";
+import type { SnapCache } from "../../systems/snap/cache.ts";
+import type { Classified } from "../input-abstraction/index.ts";
+import { type OptionValue } from "../../controller/tool-options.ts";
+import { type HandleFrame } from "./handles.ts";
+import { type ContextPopup, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass } from "./tool.ts";
+import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import { type EntryDevice } from "../input-abstraction/index.ts";
+/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
+ *  不在手势里 = 什么都不做（菜单归壳）。 */
+export type PointerInput = Classified<RawPointerSample>;
+export interface KeyInput {
+    readonly kind: "down" | "up";
+    readonly key: string;
+    readonly mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    };
+}
+export interface ToolState {
+    readonly tool: string;
+    readonly gesture: null | {
+        readonly tool: string;
+        readonly phase: string;
+    };
+    readonly locks: {
+        readonly axis: "x" | "y" | "z" | null;
+        readonly plane: "xy" | "yz" | "xz" | null;
+    };
+    readonly typing: string | null;
+    readonly hint: string;
+    /** 吸附 / 拾取的标记；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮，UX 表第 6 件）。 */
+    readonly snap: null | {
+        readonly at: Pt3;
+        readonly kind: string;
+        readonly on: ElementRef | null;
+    };
+    /** 提示行上「按什么做什么」那一排（UX 表第 6 件；怎么拼在 key-hints.ts）。 */
+    readonly keys: readonly KeyHint[];
+    readonly guides: readonly {
+        readonly a: Pt3;
+        readonly b: Pt3;
+        readonly axis: "x" | "y" | "z" | null;
+    }[];
+    /** 马后炮（lastStepEdit，UX 表第 43 件）：刚落定的那一步（文档的 HistoryStepId）+ 工具交回的那一份；n 每交一次加一。底座只交出去，不改参数、不判断什么时候收：
+     *  这些归马后炮模块（src/user-space/interaction/last-step-edit.ts），交互内核转交。起新手势、换工具、进快捷工具 = null（人做了别的事）。 */
+    readonly lastStepEdit: null | {
+        readonly n: number;
+        readonly step: number;
+        readonly edit: LastStepEdit;
+    };
+    /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
+    readonly handles: HandleFrame | null;
+    /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
+    readonly area: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[] | null;
+    /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
+    readonly preselect: PickHit | null;
+    /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
+    readonly selectionWindow: null | ({
+        readonly n: number;
+        readonly x: number;
+        readonly y: number;
+    } & ContextPopup);
+    /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
+    readonly once: null | {
+        readonly snap: boolean | null;
+        readonly options: Readonly<Record<string, OptionValue>>;
+    };
+    /** 进着的快捷工具（工具类型的 id；UX 表第 40 件）：从进到退出；没有 = null。③ 一进就有手势；④ 等下一下按下时没有手势。 */
+    readonly shortcutTool: string | null;
+}
+/** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/user-space/interaction/periphery/marks.ts），从 base.marks 读。 */
+export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
+/** 画面上的标记是哪几栏（取账的人照它分：这几栏变了 = 画面要重画）。 */
+export declare const MARK_FIELDS: readonly (keyof ToolMarks)[];
+/** 给界面那一侧的：底座的状态去掉画面上的标记那五栏。 */
+export type ToolUiState = Omit<ToolState, keyof ToolMarks>;
+export type ToolField = keyof ToolState;
+export interface ToolCursor {
+    take(): ReadonlySet<ToolField> | null;
+    close(): void;
+}
+export interface ToolBase {
+    setTool(id: string): void;
+    pointer(e: PointerInput): void;
+    /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
+     *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种范式（文件头「两种范式」）。
+     *  怎么进照它快捷工具的变体的 kind（文件头「模式工具和快捷工具」）。手势里进不了；这个工具类型没有快捷工具的变体 = 提示行说一句。 */
+    enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
+    /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
+    exitShortcutTool(): void;
+    key(e: KeyInput): void;
+    /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
+     *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
+    setOption(group: string, key: string, value: OptionValue): boolean;
+    /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧，交回 true；不然 false（常驻的由交互内核写）。 */
+    setSnap(on: boolean): boolean;
+    /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
+    snapNow(): boolean;
+    /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
+    context(at: PointerSample): void;
+    /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
+    gestureKey(e: KeyInput): boolean;
+    /** 手势里滚了一下滚轮（ToolGesture.wheel；交互内核在拿去缩放之前问）：工具认了 = true（凑够了格就补过一帧）。没有手势、工具不认 = false。 */
+    gestureWheel(notches: number, mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    }): boolean;
+    /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
+    layerChanged(): void;
+    /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */
+    readonly state: ToolUiState;
+    /** 画面上的标记（和 state 同一刻的）。 */
+    readonly marks: ToolMarks;
+    cursor(): ToolCursor;
+    close(): void;
+}
+/** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
+export interface ToolDoc {
+    readonly reader: AssetReader;
+    /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
+    instances(root: Guid): InstancedObjects;
+    readonly gestureOpen: boolean;
+    beginGesture(label: string): void;
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    appendCommand(name: string, args?: Call["args"]): unknown;
+    publishFrame(): void;
+    commitGesture(): "committed" | "nothing";
+    cancelGesture(): void;
+    /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
+    lastComments(): readonly CommandComment[];
+    /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
+    topHistoryStep(): number | null;
+    /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
+    runGesture(commands: readonly Call[], opts: {
+        readonly label?: string;
+        readonly joinTopHistoryStep: true;
+    }): unknown[] | {
+        readonly refused: "notAtHistoryTop" | "historyEmpty";
+    };
+    readonly writeLocked: boolean;
+    /** 行号反查的放法（文档现成的两个口 + 订阅；上岸表第 95 件）：底座自己不碰，只递给 followEditLayer（只给当前编辑到的这一层留着）。 */
+    thingsWithRowReferrers(): Guid[];
+    releaseRowReferrers(guid: Guid): void;
+    onChanges(fn: (c: {
+        readonly why: string;
+    }) => void): () => void;
+    /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
+    subscribeChanges(want: {
+        json: true;
+        tables: true;
+    }): {
+        take(): unknown;
+        close(): void;
+    };
+}
+export declare function openToolBase(deps: {
+    readonly doc: ToolDoc;
+    readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */
+    readonly layerPath: () => readonly string[];
+    readonly setLayerPath: (path: readonly string[]) => void;
+    readonly snap: SnapCache;
+    readonly tools: readonly ToolClass[];
+    readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
+    readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
+    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
+    readonly context?: ModeToolVariant["context"];
+}): ToolBase;

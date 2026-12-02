@@ -99,7 +99,7 @@ export const BOOLEAN_DEFAULT: Readonly<Record<Device, Readonly<Record<"click" | 
  *  规律一句话：吸 = 底 XOR Shift，没有第三种状态；硬表面的底一直是锁钮（stance "infer"），不在此列。读它的只有 snapsNow（下面）。 */
 export const SNAP_BASE: Readonly<Record<Device, "lock" | "off">> = { mouse: "off", pen: "lock", finger: "lock" };   // 只剩老程序（src/editor/）读；新程序的规矩见下面 snapsNow
 /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出）：只看右上角吸附锁钮（工作台 snap_lock 键），鼠标、笔、手指一样。规矩只在这里。
- *  手势中改的（点锁钮、按住 Ctrl）是空心、只管这一下，由工具的底座在这个值上面盖一层（src/interface/tools/base.ts 文件头「全局规则」；UX 表第 3 件，2026-11-30）。
+ *  手势中改的（点锁钮、按住 Ctrl）是空心、只管这一下，由工具的底座在这个值上面盖一层（src/user-space/tools/base.ts 文件头「全局规则」；UX 表第 3 件，2026-11-30）。
  *  2026-11-28 Claude Opus 5.5（上岸表第 15 件；user 11-28「规矩放进现有的立场表，输入层保持无知，新加的只有锁钮那一个键」）。
  *  2026-11-30 Claude Opus 5.5 改：user 11-30「要不要shift变成微调，然后吸附是之前有一个手动开关的？」「这么说是因为吸附有不同语义，还会吸grid。我建议默认关吧」——
  *  手势里 Shift 一律是微调（照 Blender），10-29 那条「shift是反转吸附」（周账 F-128，上面 SNAP_BASE 的出处）在新程序里作废；锁钮新文件默认关（workbench/keys.ts SNAP_LOCK）。 */
@@ -215,7 +215,7 @@ export function stanceOf(mode: ModeId, tool: Tool): Stance | undefined { return 
  */
 export type PenPress = "seek" | "grab";
 /**
- * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/interface/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
+ * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/user-space/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
  * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
  */
 export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", pp: "grab", offset: "grab" } };   // 变换 2026-11-30 出表：点 = 选、拖 = 框选、拖手柄，和「选」一样笔尖碰到就算

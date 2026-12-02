@@ -1,6 +1,6 @@
 // 交互内核和界面之间的抽象接口的守卫（UX 表第 33 件）。created 2026-12-01 by Claude Fable 5.2。
 // ① 接口上的三种东西和 display 只有普通数据，没有函数；函数只在接口本身和账上。
-// ②（UX 表第 34 件，2026-12-02）适配器 src/interface/ui-adapter/ 和它用到的界面小部件的 import 只许指向名单里的几处；交互内核不 import 适配器和 app 壳；只有总接线 import 适配器。
+// ②（UX 表第 34 件，2026-12-02）适配器 src/user-space/ui-adapter/ 和它用到的界面小部件的 import 只许指向名单里的几处；交互内核不 import 适配器和 app 壳；只有总接线 import 适配器。
 import { describe, it, assert } from "./runner.mjs";
 
 const read = async (p: string): Promise<string> => { const fs = await import("node:fs" as string) as { readFileSync(p: string | URL, e: string): string }; return fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8"); };
@@ -8,17 +8,17 @@ const body = (src: string, name: string): string => { const m = new RegExp(`expo
 
 describe("interaction-ui-interface: 交互内核和界面之间的抽象接口", () => {
   it("接口上过的东西只有数据，没有函数", async () => {
-    const src = await read("src/interface/interaction/ui-interface.ts");
+    const src = await read("src/user-space/interaction/ui-interface.ts");
     for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "DragControl", "ViewCube", "ViewNavigationDisplay", "InteractionDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
     const members = [...body(src, "InteractionUiInterface").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "display,cursor,set,act,drag", `接口是五个成员 display / cursor / set / act / drag（drag = user 2026-12-02 定加的），现在是 ${members.join(",")}（改形状要先报 user）`);
   });
-  // UX 表第 34 件（2026-12-02 Claude Fable 5.2）：适配器 src/interface/ui-adapter/ 和它用到的界面小部件够不着文档、工作台、系统层、数据基座、交互内核的内部。
+  // UX 表第 34 件（2026-12-02 Claude Fable 5.2）：适配器 src/user-space/ui-adapter/ 和它用到的界面小部件够不着文档、工作台、系统层、数据基座、交互内核的内部。
   it("适配器和它用到的界面小部件只 import 接口的类型文件、界面小部件、手感和配置表的常数、小库", async () => {
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[]; readFileSync(p: string | URL, e: string): string };
     const path = await import("node:path" as string) as { posix: { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string } };
-    const ADAPTER = "src/interface/ui-adapter";
-    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/interface/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
+    const ADAPTER = "src/user-space/ui-adapter";
+    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/user-space/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
     /** 这两类文件的 import 都要查：适配器自己的、从适配器够得着的界面小部件（src/app/ui/、src/app/input-dom.ts）。 */
     const checked = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts";
     const queue = fs.readdirSync(new URL(`../${ADAPTER}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${ADAPTER}/${n}`), seen = new Set(queue);
@@ -37,32 +37,32 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     const all = fs.readdirSync(new URL("../src", import.meta.url), { recursive: true }).map((n) => `src/${String(n).replace(/\\/g, "/")}`).filter((n) => n.endsWith(".ts"));
     for (const file of all) {
       const src = await read(file), from = [...src.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map((m) => m[1]);
-      if (file.startsWith("src/interface/interaction/")) for (const f of from) assert(!f.includes("/ui-adapter/") && !f.includes("/app/"), `${file} 不该 import ${f}`);
-      if (!file.startsWith("src/interface/ui-adapter/") && file !== "src/app/boot.ts") for (const f of from) assert(!f.includes("ui-adapter/"), `${file} 不该 import 适配器（${f}）`);
+      if (file.startsWith("src/user-space/interaction/")) for (const f of from) assert(!f.includes("/ui-adapter/") && !f.includes("/app/"), `${file} 不该 import ${f}`);
+      if (!file.startsWith("src/user-space/ui-adapter/") && file !== "src/app/boot.ts") for (const f of from) assert(!f.includes("ui-adapter/"), `${file} 不该 import 适配器（${f}）`);
     }
   });
   // UX 表第 37 件（2026-12-02 Claude Fable 5.2）：交互内核只管规则；翻译这类功能在交互外围，组装单独一个文件；画面上的标记只从 interaction.marks 出去。
   it("交互内核不 import 交互外围和组装；交互外围不 import 交互内核和组装；总接线不读底座、不自己翻标记", async () => {
     const imports = async (f: string) => [...(await read(f)).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map((m) => m[1]);
-    for (const f of ["kernel.ts", "actions.ts", "command-say.ts", "ui-interface.ts"]) for (const to of await imports(`src/interface/interaction/${f}`)) assert(!to.includes("periphery/") && !to.includes("assembly"), `交互内核的 ${f} 不该 import ${to}`);
-    for (const to of await imports("src/interface/interaction/periphery/marks.ts")) assert(!/\/(kernel|actions|command-say|assembly)\.ts$/.test(to), `交互外围不该 import ${to}`);
+    for (const f of ["kernel.ts", "actions.ts", "command-say.ts", "ui-interface.ts"]) for (const to of await imports(`src/user-space/interaction/${f}`)) assert(!to.includes("periphery/") && !to.includes("assembly"), `交互内核的 ${f} 不该 import ${to}`);
+    for (const to of await imports("src/user-space/interaction/periphery/marks.ts")) assert(!/\/(kernel|actions|command-say|assembly)\.ts$/.test(to), `交互外围不该 import ${to}`);
     const boot = await read("src/app/boot.ts");
-    assert(!/openToolBase|openInteractionKernel|\bbase\./.test(boot.replace(/^\s*\/\/.*$/gm, "")), "boot.ts 不直接装底座和交互内核、不读底座（组装在 src/interface/interaction/assembly.ts）");
-    assert(!/handleAux|highlightAux|getElementById\("lasso"\)/.test(boot), "boot.ts 里不翻画面上的标记（翻译在 src/interface/interaction/periphery/marks.ts）");
-    const marks = (await read("src/interface/interaction/periphery/marks.ts")).replace(/^\s*\/\/.*$/gm, "");
+    assert(!/openToolBase|openInteractionKernel|\bbase\./.test(boot.replace(/^\s*\/\/.*$/gm, "")), "boot.ts 不直接装底座和交互内核、不读底座（组装在 src/user-space/interaction/assembly.ts）");
+    assert(!/handleAux|highlightAux|getElementById\("lasso"\)/.test(boot), "boot.ts 里不翻画面上的标记（翻译在 src/user-space/interaction/periphery/marks.ts）");
+    const marks = (await read("src/user-space/interaction/periphery/marks.ts")).replace(/^\s*\/\/.*$/gm, "");
     assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风 src/look/aux.ts）");
   });
   // UX 表第 36 件（2026-12-02 Claude Fable 5.2）：整页只在输入抽象层听键盘；输入只进交互内核的 kernel.input。
   it("键盘只在输入抽象层听：总接线、适配器、交互内核里没有键盘的监听", async () => {
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[] };
-    const files = ["src/app/boot.ts", ...["src/interface/ui-adapter", "src/interface/interaction"].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${d}/${n}`))];
-    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/interface/input-abstraction/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
+    const files = ["src/app/boot.ts", ...["src/user-space/ui-adapter", "src/user-space/interaction"].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${d}/${n}`))];
+    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/user-space/input-abstraction/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
   });
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十个成员（2026-12-02 加 wheel，user「同意」）", async () => {
     const boot = await read("src/app/boot.ts");
     assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack|gestureWheel)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
     assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboardInputRouter/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
-    const members = [...body(await read("src/interface/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
+    const members = [...body(await read("src/user-space/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "key,pointer,cursor,context,camera,wheel,multiFingerTap,gestureInProgress,penPress,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
   });
   // UX 表第 38 件（2026-12-02 Claude Fable 5.2）：默认选择行为只有一份，一下按下归不归它只由底座照工具声明的「和选区的关系」判。
@@ -77,12 +77,12 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
       if (!n.endsWith(".ts") || /^(editor|kernel|mesh|scene|format|paint|player)\//.test(n)) continue;
       if (/from "[^"]*\/default-selection\.ts"/.test(await read(`src/${n}`))) users.push(n);
     }
-    assert(users.sort().join(",") === "interface/interaction/assembly.ts,interface/tools/base.ts", `import 默认选择行为的是 ${users.join(",")}`);
-    assert(!/selecting\??: true/.test(await read("src/interface/tools/tool.ts")), "手势上又有 selecting 标记了（归不归默认选择行为由底座记，工具不说）");
+    assert(users.sort().join(",") === "user-space/interaction/assembly.ts,user-space/tools/base.ts", `import 默认选择行为的是 ${users.join(",")}`);
+    assert(!/selecting\??: true/.test(await read("src/user-space/tools/tool.ts")), "手势上又有 selecting 标记了（归不归默认选择行为由底座记，工具不说）");
   });
   it("壳里不再有界面零件：boot.ts 不 import 界面小部件里画零件的那几样", async () => {
     const src = await read("src/app/boot.ts");
-    for (const w of ["popup-menu", "capsule", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/interface/ui-adapter/）`);
+    for (const w of ["popup-menu", "capsule", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/user-space/ui-adapter/）`);
     assert(/mountUiAdapter\(/.test(src), "boot.ts 里没有 mountUiAdapter");
   });
 });

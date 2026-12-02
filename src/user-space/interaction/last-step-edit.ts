@@ -1,0 +1,79 @@
+// src/user-space/interaction/last-step-edit.ts —— 马后炮模块（lastStepEdit；名字 user 2026-12-02 定，以前代码里叫 afterthought）。UX 表第 43 件。
+// created 2026-12-02 by Claude Opus 5.5。改参数的做法从工具的底座（src/user-space/tools/base.ts 的 changeAfterthought，第四十一、五十刀）原样搬来，行为不变。
+// 只认三样：刚落定的那一步（文档的 HistoryStepId）、能改哪些参数（LastStepEdit：声明、现在的值）、换了参数之后交哪串调用（LastStepEdit.changed）。
+// 不认识这一步是从哪条路来的：现在只有工具的底座落定时交（state.lastStepEdit，交互内核转交）；以后基于选区的即时命令（位置调整、合并……）上架时也往这里交。
+// 交互内核拿着它；底座、界面零件都不认识它。
+// 规矩：
+//   · 人改一个值 = 历史最上面那一步还是记下的那一步 → 文档把它换成 changed 交回的那串重做（历史条数不变）；命令拒了 = 原来那一步原样回来、说一句为什么。
+//   · 最上面不是记下的那一步了（撤销、重做、别人落定了一步）= 收起。交互内核在文档变了的时候叫 check()。
+//   · 开没开（展开「…」）住这里：马后炮的参数是 transient 的（user 12-01），不进配置。以后打数（UX 表第 44 件）问它开着没有，定数字键归谁。
+import type { Call } from "../../document-model/undo/index.ts";
+import type { OptionValue } from "../../controller/tool-options.ts";
+import type { LastStepEdit } from "../tools/tool.ts";
+
+/** 马后炮用到的文档的四个口（都是文档现成的）。 */
+export interface LastStepEditDoc {
+  readonly gestureOpen: boolean;
+  topHistoryStep(): number | null;
+  /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
+  adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+  lastComments(): readonly unknown[];
+}
+/** 马后炮这一刻的样子（交互内核照它拼 display.lastStepEdit）。 */
+export interface LastStepEditNow {
+  readonly title: string;
+  readonly fields: LastStepEdit["fields"];
+  readonly values: Readonly<Record<string, OptionValue>>;
+  /** 「…」展开着没有。 */
+  readonly open: boolean;
+}
+export interface LastStepEditModule {
+  /** 现在的样子；没有 = null。 */
+  now(): LastStepEditNow | null;
+  /** 刚落定了一步，来路交了这一份：换成它（折叠着）。 */
+  offer(step: number, edit: LastStepEdit): void;
+  /** 人做了别的事 / 点了关：收起。 */
+  dismiss(): void;
+  /** 文档变了：最上面不是记下的那一步了 = 收起。交回 true = 收了。 */
+  check(): boolean;
+  /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
+  setOpen(open: boolean): void;
+  /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
+  change(key: string, value: OptionValue): string | null;
+}
+
+export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
+  let cur: { edit: LastStepEdit; step: number; values: Record<string, OptionValue>; open: boolean } | null = null;
+  let shown: LastStepEditNow | null = null;
+  const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open }) : null; };
+  const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+  return {
+    now: () => shown,
+    offer(step, edit) { cur = { edit, step, values: { ...edit.values }, open: false }; reshow(); },
+    dismiss() { if (cur) { cur = null; reshow(); } },
+    check() {
+      if (!cur || doc.gestureOpen || doc.topHistoryStep() === cur.step) return false;
+      cur = null; reshow(); return true;
+    },
+    setOpen(open) { if (cur && cur.open !== open) { cur.open = open; reshow(); } },
+    change(key, value) {
+      if (!cur || doc.gestureOpen) return null;
+      const c = cur, title = c.edit.title;
+      if (!c.edit.fields.some((f) => f.key === key)) throw new Error(`lastStepEdit.change: no field ${key}`);
+      if (c.values[key] === value) return null;
+      const next = { ...c.values, [key]: value };
+      let calls: readonly Call[] | null;
+      try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
+      if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
+      if (doc.topHistoryStep() !== c.step) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
+      let r: number | null;
+      try { r = doc.adjustLastGesture(c.step, calls); }
+      catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
+      if (r === c.step) { c.values = next; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
+      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串最后跑的那条说的
+      if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
+      c.step = r; c.values = next; reshow();
+      return "";
+    },
+  };
+}

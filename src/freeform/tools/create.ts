@@ -25,10 +25,10 @@ import { rayPlane } from "../../utilities/exact-math/vec3.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
 import { SNAP_PX, unitPx } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
-import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import type { ElementRef, SnapTarget } from "../../derived-data/snap-target/index.ts";
-import type { Guide, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
+import type { Guide, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------

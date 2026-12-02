@@ -3,7 +3,7 @@
 <!-- 生成物：scripts/gen-command-shelf.mts 照命令登记册和上架登记写的，不手改；重跑 node scripts/gen-command-shelf.mts。不是测试，缺入口不拦。 -->
 
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
-上架登记 = `src/interface/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
+上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
 一共 60 条命令：上架了 21 条，没上架 20 条，不上架 19 条。
 

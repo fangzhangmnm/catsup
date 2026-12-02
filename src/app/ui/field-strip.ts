@@ -6,7 +6,7 @@
 //   ③ 别的（几选一、数）一格一行：名字在左、控件在右（控件 = field-control.ts，和以前的选项条同一份）。
 //   ④ 空心（只管这一下的值）的那一格加 .once。
 // 条上那几格照先后一字排开，同 ③ 的控件。
-import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
+import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
 

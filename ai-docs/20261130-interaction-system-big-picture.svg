@@ -12,10 +12,10 @@
 <text x="52" y="156" font-size="12" fill="#333" font-weight="normal" text-anchor="start">设备事件进来：鼠标、笔、手指、VR 手柄、键盘。交出去：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 长按；</text>
 <text x="52" y="173" font-size="12" fill="#333" font-weight="normal" text-anchor="start">键、打的字；哪种设备；光标；每个事件带时间戳。连击、长按、点和拖的门槛归它；交互里不 import 钟（user 11-30</text>
 <text x="52" y="190" font-size="12" fill="#333" font-weight="normal" text-anchor="start">）。</text>
-<text x="52" y="211" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：新程序里钟只在 src/interface/input-abstraction/dom.ts 里叫（src/app/gestures.ts 是老程序的，新程序不</text>
-<text x="52" y="228" font-size="12" fill="#333" font-weight="normal" text-anchor="start">打它）；画画以后要多交压力和倾斜。2026-12-02（UX 表第 36 件）：键盘也在这里听（keyboard.ts，整页一处；给不</text>
-<text x="52" y="245" font-size="12" fill="#333" font-weight="normal" text-anchor="start">给浏览器只看键盘归谁）；接到网页上只有 attachInput 一个入口，交出去的全部是 InputReceiver，交互内核的 kern</text>
-<text x="52" y="262" font-size="12" fill="#333" font-weight="normal" text-anchor="start">el.input 实现它；面的名册 = 输入闸 src/controller/input-gate.ts。</text>
+<text x="52" y="211" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：新程序里钟只在 src/user-space/input-abstraction/dom.ts 里叫（src/app/gestures.ts 是老程序的，新程序</text>
+<text x="52" y="228" font-size="12" fill="#333" font-weight="normal" text-anchor="start">不打它）；画画以后要多交压力和倾斜。2026-12-02（UX 表第 36 件）：键盘也在这里听（keyboard.ts，整页一处；给</text>
+<text x="52" y="245" font-size="12" fill="#333" font-weight="normal" text-anchor="start">不给浏览器只看键盘归谁）；接到网页上只有 attachInput 一个入口，交出去的全部是 InputReceiver，交互内核的 ke</text>
+<text x="52" y="262" font-size="12" fill="#333" font-weight="normal" text-anchor="start">rnel.input 实现它；面的名册 = 输入闸 src/controller/input-gate.ts。</text>
 <text x="52" y="285" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：窗口层把系统事件翻成统一的事件（wmEvent：类型、按下 / 松开、修饰键、坐标、时间、平板的压力和倾斜）。</text>
 <rect x="780" y="112" width="680" height="190" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="792" y="134" font-size="15" fill="#111" font-weight="bold" text-anchor="start">界面零件（经一个薄的适配器）</text>
@@ -48,9 +48,9 @@
 <text x="1132" y="430" font-size="12" fill="#333" font-weight="normal" text-anchor="start">个设置组。</text>
 <text x="1132" y="451" font-size="12" fill="#333" font-weight="normal" text-anchor="start">放在哪个家（文件 / 本机 / 库也就是账号）、什么时候</text>
 <text x="1132" y="468" font-size="12" fill="#333" font-weight="normal" text-anchor="start">存归配置自己管，交互内核不管。</text>
-<text x="1132" y="489" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：工作台的登记表（src/interface/workbench/）有</text>
-<text x="1132" y="506" font-size="12" fill="#333" font-weight="normal" text-anchor="start">三个家，只接了文件、只在内存里；不进撤销、不标脏；</text>
-<text x="1132" y="523" font-size="12" fill="#333" font-weight="normal" text-anchor="start">存进文件的口没人调。</text>
+<text x="1132" y="489" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：工作台的登记表（src/user-space/workbench/）</text>
+<text x="1132" y="506" font-size="12" fill="#333" font-weight="normal" text-anchor="start">有三个家，只接了文件、只在内存里；不进撤销、不标脏</text>
+<text x="1132" y="523" font-size="12" fill="#333" font-weight="normal" text-anchor="start">；存进文件的口没人调。</text>
 <text x="1132" y="546" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：分在四处：场景里的工具设置、每把工具自己的属</text>
 <text x="1132" y="562" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">性、每个操作上一次的参数、用户偏好；前三处存进 .blend</text>
 <text x="1132" y="578" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">。</text>
@@ -72,8 +72,8 @@
 <text x="52" y="744" font-size="12" fill="#333" font-weight="normal" text-anchor="start">形状、按没按中、画法；可以像 Blender 写几样共用的</text>
 <text x="52" y="761" font-size="12" fill="#333" font-weight="normal" text-anchor="start">控件（user：不是特别关键）。</text>
 <text x="52" y="782" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状：src/view/transform-gizmo.ts、handle-pick.ts</text>
-<text x="52" y="799" font-size="12" fill="#333" font-weight="normal" text-anchor="start">、handle-aux.ts；表和文案在 src/interface/tools/ha</text>
-<text x="52" y="816" font-size="12" fill="#333" font-weight="normal" text-anchor="start">ndles.ts。</text>
+<text x="52" y="799" font-size="12" fill="#333" font-weight="normal" text-anchor="start">、handle-aux.ts；表和文案在 src/user-space/tools/h</text>
+<text x="52" y="816" font-size="12" fill="#333" font-weight="normal" text-anchor="start">andles.ts。</text>
 <text x="52" y="839" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">Blender：每个视口一份 gizmo 图，按 gizmo 组登记；一个 </text>
 <text x="52" y="855" font-size="11" fill="#7a5c00" font-weight="normal" text-anchor="start">gizmo 自己判鼠标在不在它上面。</text>
 <rect x="400" y="700" width="340" height="216" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
@@ -90,12 +90,12 @@
 <text x="772" y="761" font-size="12" fill="#333" font-weight="normal" text-anchor="start">zmo 的样子）由交互内核交出，长什么样归画风（user 1</text>
 <text x="772" y="778" font-size="12" fill="#333" font-weight="normal" text-anchor="start">1-30）。</text>
 <text x="772" y="799" font-size="12" fill="#333" font-weight="normal" text-anchor="start">现状（2026-12-02，UX 表第 37 件）：底座的状态分成</text>
-<text x="772" y="816" font-size="12" fill="#333" font-weight="normal" text-anchor="start">给界面的和给画面的两份；交互外围的翻译（src/interf</text>
-<text x="772" y="833" font-size="12" fill="#333" font-weight="normal" text-anchor="start">ace/interaction/periphery/marks.ts）把给画面的那一</text>
-<text x="772" y="850" font-size="12" fill="#333" font-weight="normal" text-anchor="start">份翻成辅助几何，有哪几种颜色类型归交互，什么颜色、</text>
-<text x="772" y="867" font-size="12" fill="#333" font-weight="normal" text-anchor="start">多少像素归画风。框选的框是屏幕坐标的辅助几何，渲染</text>
-<text x="772" y="884" font-size="12" fill="#333" font-weight="normal" text-anchor="start">引擎画。交互的组装单独一个文件（assembly.ts）。选</text>
-<text x="772" y="901" font-size="12" fill="#333" font-weight="normal" text-anchor="start">中的标记是派生数据，外框的画法在画风，不在这里。</text>
+<text x="772" y="816" font-size="12" fill="#333" font-weight="normal" text-anchor="start">给界面的和给画面的两份；交互外围的翻译（src/user-s</text>
+<text x="772" y="833" font-size="12" fill="#333" font-weight="normal" text-anchor="start">pace/interaction/periphery/marks.ts）把给画面的那</text>
+<text x="772" y="850" font-size="12" fill="#333" font-weight="normal" text-anchor="start">一份翻成辅助几何，有哪几种颜色类型归交互，什么颜色</text>
+<text x="772" y="867" font-size="12" fill="#333" font-weight="normal" text-anchor="start">、多少像素归画风。框选的框是屏幕坐标的辅助几何，渲</text>
+<text x="772" y="884" font-size="12" fill="#333" font-weight="normal" text-anchor="start">染引擎画。交互的组装单独一个文件（assembly.ts）。</text>
+<text x="772" y="901" font-size="12" fill="#333" font-weight="normal" text-anchor="start">选中的标记是派生数据，外框的画法在画风，不在这里。</text>
 <rect x="1120" y="700" width="340" height="216" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1132" y="722" font-size="15" fill="#111" font-weight="bold" text-anchor="start">内核（命令 → 系统层 → 元婴）</text>
 <text x="1132" y="744" font-size="12" fill="#333" font-weight="normal" text-anchor="start">往下只有指令：预演、落定、取消；改选区、换正在编辑</text>

@@ -9,7 +9,7 @@
 // 全仓只有 boot（和测试的夹具、开发页）import 这里。
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
-import type { ToolClass } from "../interface/tools/tool.ts";
+import type { ToolClass } from "../user-space/tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL } from "./tools/transform.ts";
@@ -19,7 +19,7 @@ import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
 import { KNIFE_TOOL, LOOP_CUT_TOOL } from "./tools/knife.ts";
 import { freeformContextMenu, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
-import type { ShelfEntry } from "../interface/command-shelf.ts";
+import type { ShelfEntry } from "../user-space/command-shelf.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）。
 export interface FreeformRegistration {

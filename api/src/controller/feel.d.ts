@@ -88,7 +88,7 @@ export declare const SINGLE_TAP_MS = 250;
 export declare const FINGER_DOUBLE_TAP_MS = 380, FINGER_DOUBLE_TAP_PX = 32;
 /** 大动作解锁：笔按住拖的中途凑成的双指先当手掌，质心 / 指距累计动过这么多才解锁成相机（CSS px；user 2026-10-24「要不要大动作解锁」）。 */
 export declare const UNLOCK_PX = 28;
-/** 滚轮没给手势时缩放：滚一下视野乘（除）多少（原来写死在 src/interface/input-abstraction/dom.ts 里，值没改）。 */
+/** 滚轮没给手势时缩放：滚一下视野乘（除）多少（原来写死在 src/user-space/input-abstraction/dom.ts 里，值没改）。 */
 export declare const WHEEL_ZOOM_STEP = 1.1;
 /** 滚轮一格折多少 CSS px（Windows 上的 Chrome / Edge 一格报 100；按行报的（Firefox，一格 3 行）照 WHEEL_LINE_PX 折）。一下报到这么多的一半以上 = 鼠标的格子，按格数算。 */
 export declare const WHEEL_NOTCH_PX = 100, WHEEL_LINE_PX: number;

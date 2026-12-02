@@ -91,6 +91,9 @@ export declare const LAYER_DOCS: Readonly<Record<string, {
     when: string;
 }>>;
 export declare const ALL_LAYERS: readonly Layer[];
+/** 菜单、胶囊上给人看的键（UX 表第 42 件，2026-12-02 Claude Opus 5.5：键的主人只有这张键表，界面上不手抄）：这个动作在自由建模层、全局层绑的键里取最短的那个。
+ *  一个都没绑 = undefined（菜单上就不写键）。 */
+export declare function keyTextOf(action: string): string | undefined;
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。
