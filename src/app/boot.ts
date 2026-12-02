@@ -18,11 +18,14 @@
 //   · 绑在一份文档上的整套：工作台、显示入口、选中的标记、交互（底座、交互内核、交互外围）、输入抽象层的接线、适配器、财政部、同步点。
 //     openDocument(doc) 照一份文档装起整套；closeDocument() 把整套收掉。换一份 = 先关再开。同一时间最多开着一份。
 //   开机走「新建」（newDocument）：一份内存里的新文档 = 一个编辑器场景 + 一个根 + 根里一个方块（user 2026-12-02 夜：新建放一个方块），
-//   建的这一步不进撤销历史。这一件不碰存储：不碰同步库、图库、IDB；新建、打开、保存在界面上的入口是上岸表第 132 件。
-//   一份文档里现在只有一个编辑器场景，打开就进那一个。
+//   建的这一步不进撤销历史。一份文档里现在只有一个编辑器场景，打开就进那一个。
+// 新建、打开、保存（无地；上岸表第 132 件，2026-12-02 Claude Fable 5.2）：什么时候开哪一份、关哪一份不在这个文件里定——
+//   文档的生命周期（src/app/document-lifecycle.ts，经 src/app/document-page.ts 接到网页上）拿着开着的那一份和它的家，
+//   这个文件只交给它四样：建文档的选项（documentOptions）、新文档里放什么（seedNewDocument）、一份文档能不能装（fits）、怎么装和怎么收（openDocument / closeDocument）。
+//   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
+import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
@@ -43,6 +46,8 @@ import { openWorkbench } from "../user-space/workbench/index.ts";
 import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
+import { mountDocumentPage } from "./document-page.ts";
+import { documentBuild } from "./document-file.ts";
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -71,11 +76,15 @@ const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
 const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, halfH: c.halfH, projection: c.projection, fovY: c.fovY });
 
 // ---------- 新建：一份新文档里有什么（一个编辑器场景、一个根、根里一个方块） ----------
-const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
-/** 建一份新文档。交回文档和「一开始站在哪一层」（方块那一层）。建的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。 */
-function buildNewDocument(): { doc: Document; activePath: readonly string[] } {
+/** 建文档的选项。每份文档一份（各自的戳的来源）。 */
+function documentOptions(): DocumentOptions {
   let n = 0;
-  const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED };
+}
+/** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（方块那一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
+ *  四样东西的 GUID 每份新文档现铸（上岸表第 132 件：存成文件之后，两份文件里的东西不该是同一个身份）。 */
+function seedNewDocument(doc: Document): { activePath: readonly string[] } {
+  const ROOT = crypto.randomUUID(), BOX = crypto.randomUUID(), SCENE = crypto.randomUUID(), PART = crypto.randomUUID();
   doc.runGesture([
     { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
     { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
@@ -83,18 +92,24 @@ function buildNewDocument(): { doc: Document; activePath: readonly string[] } {
     { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never, { label: "新的文档" });
   doc.clearHistory();
-  return { doc, activePath: [PART] };
+  return { activePath: [PART] };
 }
 
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
 let opened: { close(): void } | null = null;
 
-/** 文档里的那一个编辑器场景。一份文档里现在只有一个；不是正好一个 = 抛（多场景到时候再定进哪一个）。 */
+const editorScenes = (doc: Document): string[] => [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
+/** 这一份能不能装到页面上：一份文档里现在只许正好一个编辑器场景（多场景到时候再定进哪一个）。不能 = 一句为什么。 */
+function fits(doc: Document): string | null {
+  const n = editorScenes(doc).length;
+  return n === 1 ? null : `this program opens documents that hold exactly one editor scene, this one holds ${n}`;
+}
+/** 文档里的那一个编辑器场景。不是正好一个 = 抛（打开文件的那条路先问过 fits）。 */
 function onlyEditorScene(doc: Document): string {
-  const scenes = [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
+  const scenes = editorScenes(doc);
   if (scenes.length !== 1) throw new Error(`boot: a document is expected to hold exactly one editor scene, this one holds ${scenes.length}`);
-  return scenes[0];
+  return scenes[0]!;
 }
 
 /** 开一份文档：照这一份装起绑在文档上的整套。start.activePath = 一开始站在哪一层（不给 = 工作台的默认）。已经开着一份 = 抛（先关）。 */
@@ -127,7 +142,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
@@ -190,11 +205,6 @@ function closeDocument(): void {
   o?.close();
 }
 
-/** 新建：关掉开着的那一份，开一份新的。 */
-function newDocument(): void {
-  closeDocument();
-  const { doc, activePath } = buildNewDocument();
-  openDocument(doc, { activePath });
-}
-
-newDocument();   // 开机走「新建」
+// ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
+const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument });
+lifecycle.start();   // 开机 = 一份新文档

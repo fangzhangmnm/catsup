@@ -8,9 +8,11 @@
 // 不许有的：读文档、跑命令、写工作台、判断手势在不在、判断能不能做、拼提示行的话、拼右键菜单的内容。
 // 守卫 test/interaction-ui-interface.test.ts：这个目录和它用到的界面小部件只 import 接口那一个类型文件、界面小部件、手感和配置表的常数、小库；
 //   够不着文档、工作台、系统层、数据基座、交互内核的内部。只有 src/app/boot.ts import 这个目录。
-// 页面上常驻、新程序还没接的钮（☰、保存、层级、物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
+// 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
+// 页面上常驻、新程序还没接的钮（层级、物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
+import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
 import { contextPopupPart } from "./context-popup.ts";
@@ -33,7 +35,7 @@ export interface UiAdapterPlaces {
   readonly viewColumn: HTMLElement;
   /** 画布：右键弹出的位置是画布本地坐标。 */
   readonly canvas: HTMLElement;
-  /** 左上：☰、保存、工作台下拉（新程序还没接，灰着）。 */
+  /** 左上：☰、保存（上岸表第 132 件接上了）、工作台下拉（新程序还没接，灰着）。 */
   readonly menu: HTMLButtonElement;
   readonly save: HTMLButtonElement;
   readonly modeSelect: HTMLButtonElement;
@@ -83,12 +85,32 @@ function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLEleme
     close() { tc.close(); },
   };
 }
-/** 老页面上常驻、新程序还没接的钮摆回原位（左上：☰ / 保存 / 层级 / 物件 / 工作台下拉），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
+/** 左上的 ☰ 和保存钮（display.document）。保存钮的样子照页面样式里现成的三种：none = 没什么可存、dirty = 改过没存、synced = 存着的就是现在的样子。 */
+const SAVE_LOOK = { blank: "none", dirty: "dirty", saved: "synced" } as const;
+function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButtonElement; readonly save: HTMLButtonElement }): AdapterPart {
+  const off = new AbortController(), tc = ui.cursor();
+  btn.menu.disabled = false; btn.save.disabled = false; btn.menu.title = "菜单";
+  btn.save.addEventListener("click", () => ui.act(ui.display.document.save.id), { signal: off.signal });
+  btn.menu.addEventListener("click", () => togglePopupMenu<string>({
+    anchor: btn.menu,
+    items: () => ui.display.document.menu.map((x) => ({ id: x.id, label: x.label, ...(x.icon ? { icon: x.icon } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(x.disabled ? { disabled: true } : {}), ...(x.sectionBefore ? { sectionBefore: x.sectionBefore } : {}) })),
+    onPick: (id) => ui.act(id),
+  }), { signal: off.signal });
+  return {
+    sync() {
+      const f = tc.take();
+      if (f && !f.has("document")) return;
+      const d = ui.display.document;
+      btn.save.dataset.state = SAVE_LOOK[d.state];
+      btn.save.title = `${d.save.label}${d.save.hint ? `（${d.save.hint}）` : ""}`;
+    },
+    close() { tc.close(); off.abort(); },
+  };
+}
+/** 老页面上常驻、新程序还没接的钮摆回原位（左上：层级 / 物件 / 工作台下拉），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
 function notYetPart(p: UiAdapterPlaces): AdapterPart {
   const added: HTMLElement[] = [];
   const grey = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
-  grey(p.menu, "菜单");
-  grey(p.save, "保存（Ctrl+S）");
   const topBtn = (icon: string, cls: string, title: string): void => {
     const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); grey(b, title); p.modeSelect.before(b); added.push(b);
   };
@@ -105,6 +127,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
   const { ui, places: p } = d;
   return [
     notYetPart(p),
+    documentPart(ui, { menu: p.menu, save: p.save }),
     toolbarPart(ui, p.toolbar),
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),

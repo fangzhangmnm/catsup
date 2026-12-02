@@ -26,6 +26,7 @@ import "./freeform-extrude.test.ts";   // 挤出（区域）：照 Blender 的 b
 import "./freeform-bevel.test.ts";   // 倒边 / 倒点：全量照 Blender bmesh_bevel.cc，个数和位置手算（2026-11-28 Opus，上岸表第 12 / 51 件）
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
+import "./document-lifecycle.test.ts";   // 上岸表第 132 件：文档的生命周期，存了再开，从 app 壳这一层走（2026-12-02 Fable）
 import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 src/utilities/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 src/utilities/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）

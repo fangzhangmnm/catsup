@@ -33,6 +33,10 @@
 //     条上 = 标了 onBar 的，别的进「…」；值 = 配置，手势里改过的照空心那一份。
 //   · 马后炮模块（./last-step-edit.ts）住这里：底座落定时交出 state.lastStepEdit → offer；底座收回（起新手势、换工具）→ dismiss；文档变了 → check（最上面不是那一步了 = 收起）。
 //     展开、折叠、关掉 = act 的三个保留 id；改值 = set(LAST_STEP_EDIT_GROUP, …)，说的话进提示行。
+// 文档的口（上岸表第 132 件，2026-12-02）：新建、打开、保存、导出一份副本、改名不在这里做——一份文档的生命周期住 app 壳（src/app/document-lifecycle.ts），
+//   比这个内核活得长（换一份文档 = 这个内核关掉、照新的一份再开一个）。壳递进来一个口 deps.document：state() = 名字、家、改过没存、刚才那件事说的一句；
+//   这里把它算成 display.document 那一栏（保存钮上的话、☰ 里的几项），把 doc.* 这几个动作（界面点的、键表认出的 Ctrl+S / Ctrl+O）原样交回 act。
+//   那边说的一句经这里进提示行（提示行只有这里一个说话的）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
 // 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -47,14 +51,14 @@ import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../co
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
-import { resolveKey, type KeyContext } from "../../controller/keymap.ts";
+import { keyTextOf, resolveKey, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -63,6 +67,25 @@ export interface InteractionKernel {
   readonly input: InputReceiver;
   close(): void;
 }
+/** 文档的口：app 壳里文档的生命周期交给交互内核的三样（上岸表第 132 件）。 */
+export interface DocumentPort {
+  state(): {
+    /** 带后缀的文件名。 */
+    readonly name: string;
+    readonly home: "file" | "none";
+    readonly dirty: boolean;
+    /** 新建之后一笔没动。 */
+    readonly blank: boolean;
+    /** 刚才那件事说的一句（n 每说一句换一个数）。 */
+    readonly note: { readonly n: number; readonly text: string } | null;
+  };
+  /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
+  cursor(): { take(): boolean; close(): void };
+  /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
+  act(id: string): void;
+}
+/** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename"]);
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc;
   readonly scene: Guid;
@@ -77,9 +100,11 @@ export interface InteractionKernelDeps {
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
   readonly vp: Viewport;
+  /** 文档的口。 */
+  readonly document: DocumentPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -99,6 +124,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   let open = true;
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), cc = wb.config.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); cc.take(); dc.take();
+  /** 文档的口的账；noteSeen = 已经进过提示行的那一句的号（这个内核开起来之前说的不再说）。 */
+  const pc = deps.document.cursor();
+  let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
   const lastStep = openLastStepEdit(doc);
   /** 这里刚说的那一句；底座又说话了 = null。 */
@@ -171,6 +199,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
 
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
+    if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
     const done = actions.run(action, label, entry);
     if (done) stale = true;
     return done;
@@ -203,6 +232,22 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open };
   };
+  /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
+  const documentDisplay = (): DocumentDisplay => {
+    const s = deps.document.state(), key = (a: string) => { const k = keyTextOf(a); return k ? { hint: k } : {}; };
+    const says = s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了") : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
+    return {
+      name: s.name, state: s.blank ? "blank" : s.dirty ? "dirty" : "saved",
+      save: { id: "doc.save", label: `${s.name} · ${says}`, icon: "floppy-disk", ...key("doc.save") },
+      menu: [
+        { id: "doc.new", label: "新建", sectionBefore: s.name },
+        { id: "doc.open", label: "打开…", ...key("doc.open") },
+        { id: "doc.save", label: "保存", ...key("doc.save") },
+        { id: "doc.exportCopy", label: "导出一份副本" },
+        { id: "doc.rename", label: "改名…" },
+      ],
+    };
+  };
   const compute = (): InteractionDisplay => {
     const st = base.state, mode = modeNow(), shortcut = st.shortcutTool;
     const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, shortcut));
@@ -225,6 +270,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       viewNavigation: viewNavigation(),
       toolConfig: toolConfig(),
       lastStepEdit: lastStepEdit(),
+      document: documentDisplay(),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -237,7 +283,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) note = null;   // 底座又说话了 = 这里那句让位
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
-    if (!stale && !(f && f.size) && !w && !v && !k && d === null) return;
+    const p = pc.take();
+    if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
+    if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
     const next = compute();
     for (const c of COLUMNS) if (JSON.stringify(next[c]) !== JSON.stringify(display[c])) for (const k of cursors) k.changed?.add(c);
@@ -354,6 +402,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); cursors.clear(); },
+    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); cursors.clear(); },
   };
 }

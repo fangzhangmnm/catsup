@@ -3,7 +3,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase, ToolDoc } from "../tools/base.ts";
-import type { PointerSample } from "../tools/tool.ts";
+import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { type SelectionShape } from "../../controller/tool-options.ts";
@@ -51,13 +51,16 @@ export interface ActionDeps {
     /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
     readonly chromeHidden: () => boolean;
     readonly setChrome: (hidden: boolean) => void;
+    /** 一步落定了、那一步交了马后炮：交给马后炮模块（交互内核拿着；UX 表第 43 件）。 */
+    readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
 }
 export interface Actions {
     /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。
      *  entry = 起手那一下的设备（键表认出的 = 键盘；右键弹出里点的 = 打开它的那一下的设备）：进快捷工具（modal:…）时照它定范式（UX 表第 41 件）。 */
     run(action: string, label: string, entry: EntryDevice): boolean;
     /** 跑一串调用 = 一步（右键弹出的项用）。 */
-    step(calls: readonly Call[], label: string): void;
+    /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
+    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): void;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
     anySelected(): boolean;
     /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */

@@ -8,6 +8,10 @@ export interface LastStepEditDoc {
     /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
     adjustLastGesture(step: number, commands: readonly Call[]): number | null;
     lastComments(): readonly unknown[];
+    /** 接一步新的（马后炮还没有那一步时用：按距离合并第一次什么都没并上）。 */
+    runGesture(commands: readonly Call[], opts: {
+        readonly label: string;
+    }): unknown;
 }
 /** 马后炮这一刻的样子（交互内核照它拼 display.lastStepEdit）。 */
 export interface LastStepEditNow {
@@ -20,8 +24,9 @@ export interface LastStepEditNow {
 export interface LastStepEditModule {
     /** 现在的样子；没有 = null。 */
     now(): LastStepEditNow | null;
-    /** 刚落定了一步，来路交了这一份：换成它（折叠着）。 */
-    offer(step: number, edit: LastStepEdit): void;
+    /** 刚落定了一步，来路交了这一份：换成它（折叠着）。step = null = 这一下什么都没变、没有那一步（按距离合并一个都没并上）：
+     *  马后炮照样出，第一次改值 = 接一步新的；在那之前别人落定了一步 = 收起。 */
+    offer(step: number | null, edit: LastStepEdit): void;
     /** 人做了别的事 / 点了关：收起。 */
     dismiss(): void;
     /** 文档变了：最上面不是记下的那一步了 = 收起。交回 true = 收了。 */

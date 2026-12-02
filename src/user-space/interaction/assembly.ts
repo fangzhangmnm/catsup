@@ -48,6 +48,8 @@ export interface InteractionParts {
   /** 现在的相机（只读）。 */
   readonly camera: () => OrbitCamera;
   readonly vp: Viewport;
+  /** 文档的口（app 壳里文档的生命周期；上岸表第 132 件）。 */
+  readonly document: InteractionKernelDeps["document"];
 }
 
 export function assembleInteraction(p: InteractionParts): Interaction {
@@ -63,7 +65,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, camAct: p.camAct, camera: p.camera, vp: p.vp });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
 }

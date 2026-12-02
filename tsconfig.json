@@ -35,6 +35,8 @@
     // 上岸表第 130 件「外壳文件转正」（2026-12-02）：名单 = test/workpiece-view-imports-guard.test.ts 的 LINE 里同一批
     "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
     "src/crypto-state.ts", "src/password-verifier.ts", "src/remember-password.ts", "src/app/pwa-shell.ts", "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts",
+    // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02）：同一张名单里的七个
+    "src/deployment.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-file.ts", "src/app/document-page.ts", "src/app/share-or-download.ts",
     "src/types/*.d.ts", "test/**/*.ts"],
   // src/paint/kernel/test = 从画画仓原样拷来的内核测试：画画仓自己不做类型检查（它的 include 只列源码），这里照它的样子不查；内核源码照常查（贴图主线 0-1，2026-11-10 Opus）
   "exclude": [

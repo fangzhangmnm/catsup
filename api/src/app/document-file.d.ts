@@ -1,8 +1,12 @@
-import { type AssetSource, type FileSource, type Json, type Problem, type Snapshot } from "../catsup-file/index.ts";
+import { type AssetSource, type FileSource, type Json, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
 import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
-export type { Problem, Snapshot };
+export type { FileSource, Json, Problem, Snapshot, ZipCodec };
+/** 一份要写的（Snapshot，整份的）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。不是整份的 = 抛（硬盘上的文件每次都整份写）。 */
+export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
+/** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
+export declare function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource>;
 /** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
 export interface FileSide {
     readonly reader: AssetReader;
@@ -67,6 +71,10 @@ export declare class DocumentFile<D extends FileSide> {
      *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
     freeze(opts?: {
         readonly full?: boolean;
+        readonly writtenBy?: string;
+    }): Snapshot;
+    /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
+    copy(opts?: {
         readonly writtenBy?: string;
     }): Snapshot;
     /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */

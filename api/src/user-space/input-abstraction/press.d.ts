@@ -14,7 +14,7 @@ export interface RawSample {
     };
 }
 export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
-export type InputKind = "hover" | "press" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
+export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 export type Classified<S extends RawSample> = S & {
     readonly kind: InputKind;
     readonly clicks: number;
@@ -41,5 +41,6 @@ export declare class PressClassifier<S extends RawSample> {
     private flush;
     private press;
     private moved;
+    private dragTo;
     private finish;
 }

@@ -65,7 +65,7 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 新程序还没做的：说一句。 */
-const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "doc.save", "doc.open", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "view.xray"]);
+const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "view.xray"]);
 const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
 /** 右上角视图方块的六个轴球：点哪个球切到哪个视图；已经在那个视图 = 翻到对面。 */
 const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;

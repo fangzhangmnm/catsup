@@ -15,7 +15,8 @@
 //     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP（同 POPUP_DISMISS 是 act 的保留 id），交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
 //     user 12-02 回「做」，没单独拍走 set 还是另开一个口）。物体面板以后另说。
 // 现在 display 里有的栏：rail、shortcutTool、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
-//   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）。
+//   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
+//   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -148,6 +149,17 @@ export interface LastStepEditDisplay {
   readonly more: readonly LastStepEditField[];
   readonly open: boolean;
 }
+/** 开着的这一份文档（左上的保存钮和 ☰；上岸表第 132 件）。 */
+export interface DocumentDisplay {
+  /** 带后缀的文件名。 */
+  readonly name: string;
+  /** blank = 新建之后一笔没动；dirty = 改过没存；saved = 存着的就是现在的样子。 */
+  readonly state: "blank" | "dirty" | "saved";
+  /** 保存钮：label = 钮上的话（存在哪、存没存）。 */
+  readonly save: InteractionActionItem;
+  /** ☰ 里文档的那几项：新建、打开、保存、导出一份副本、改名。 */
+  readonly menu: readonly InteractionActionItem[];
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -165,6 +177,8 @@ export interface InteractionDisplay {
   readonly toolConfig: ToolConfigDisplay;
   /** 马后炮；没有 = null。 */
   readonly lastStepEdit: LastStepEditDisplay | null;
+  /** 开着的这一份文档。 */
+  readonly document: DocumentDisplay;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

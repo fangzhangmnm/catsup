@@ -53,16 +53,26 @@ export interface RailGroup {
     readonly budget: number;
     readonly fill: boolean;
 }
-/** 弹出的东西：上面一排钮（capsule，带固定收在「…」里的 more），下面菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
+/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
 export interface InteractionPopup {
     readonly n: number;
     readonly x: number;
     readonly y: number;
     /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
     readonly where: string;
-    readonly capsule: readonly InteractionActionItem[];
-    readonly more: readonly InteractionActionItem[];
+    readonly bands: readonly InteractionPopupBand[];
     readonly menu: readonly InteractionActionItem[];
+}
+/** 右键弹出的一栏（编辑 / 选择 / 这一层）：格子一行四格，按顺序往下排。null = 空位（界面画成看不见的占位，后面的格子不挪位置）。 */
+export interface InteractionPopupBand {
+    readonly title: string;
+    readonly cells: readonly (InteractionPopupCell | null)[];
+}
+/** 一格：一个交互操作项（带 children = 点开弹出菜单）；recommended = 照选区换的推荐格；childrenAsGrid = 点开的是同样的格子，不是文字菜单（「更多编辑」）。 */
+export interface InteractionPopupCell {
+    readonly item: InteractionActionItem;
+    readonly recommended: boolean;
+    readonly childrenAsGrid: boolean;
 }
 /** 可以拖动的控件：按住拖的东西，不是命令。每挪一下，界面交回 drag(id, 这一下挪了多少)。按下没拖就松手不算拖。 */
 export interface DragControl {
@@ -125,6 +135,17 @@ export interface LastStepEditDisplay {
     readonly more: readonly LastStepEditField[];
     readonly open: boolean;
 }
+/** 开着的这一份文档（左上的保存钮和 ☰；上岸表第 132 件）。 */
+export interface DocumentDisplay {
+    /** 带后缀的文件名。 */
+    readonly name: string;
+    /** blank = 新建之后一笔没动；dirty = 改过没存；saved = 存着的就是现在的样子。 */
+    readonly state: "blank" | "dirty" | "saved";
+    /** 保存钮：label = 钮上的话（存在哪、存没存）。 */
+    readonly save: InteractionActionItem;
+    /** ☰ 里文档的那几项：新建、打开、保存、导出一份副本、改名。 */
+    readonly menu: readonly InteractionActionItem[];
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
@@ -142,6 +163,8 @@ export interface InteractionDisplay {
     readonly toolConfig: ToolConfigDisplay;
     /** 马后炮；没有 = null。 */
     readonly lastStepEdit: LastStepEditDisplay | null;
+    /** 开着的这一份文档。 */
+    readonly document: DocumentDisplay;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

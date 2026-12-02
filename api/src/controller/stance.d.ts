@@ -62,13 +62,24 @@ export declare const SNAP_BASE: Readonly<Record<Device, "lock" | "off">>;
  *  2026-11-30 Claude Opus 5.5 改：user 11-30「要不要shift变成微调，然后吸附是之前有一个手动开关的？」「这么说是因为吸附有不同语义，还会吸grid。我建议默认关吧」——
  *  手势里 Shift 一律是微调（照 Blender），10-29 那条「shift是反转吸附」（周账 F-128，上面 SNAP_BASE 的出处）在新程序里作废；锁钮新文件默认关（workbench/keys.ts SNAP_LOCK）。 */
 export declare function snapsNow(lockOn: boolean): boolean;
-/** 选区那一档（配置表 select.mode）在这一下是不是「多选」：auto = 照设备查 BOOLEAN_DEFAULT（鼠标替换、笔 / 手指多选）。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
-export declare function multiSelectNow(device: Device, mode: string): boolean;
-/** 框选 / 套索这一下怎么合进已有选区：Ctrl = 减；Shift = 加；选区那一档是多选 = 加、替换 = 换；自动 = 照设备 × 框 / 套索查 BOOLEAN_DEFAULT。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
-export declare function areaModeNow(device: Device, mode: string, drag: "box" | "lasso", mods: {
+/** 选区方式（配置表 select.mode 的四档，照 Blender 工具头：替换 / 加选 / 减选 / 切换）。2026-12-02 UX 表第 43 件第四版：「自动」「多选」退了，不再照设备猜（上面 BOOLEAN_DEFAULT 只剩老程序读）。 */
+export type SelectionMode = "replace" | "add" | "subtract" | "xor";
+/** 点选这一下怎么合进已有选区：按住 Shift / Ctrl = 切换（键鼠照旧；Ctrl 点在有 Active Selection 时是最短路径，那一条在默认选择行为里先判）；不然照选区方式，切换 = toggle。 */
+export declare function clickModeNow(mode: string, mods: {
     readonly shift: boolean;
     readonly ctrl: boolean;
-}): "replace" | "add" | "subtract";
+}): "replace" | "add" | "subtract" | "toggle";
+/** 双击、三击这一下怎么合进已有选区（2026-12-02，user「shift的时候双击的逻辑有点乱，理一下」）：双击、三击 = 把点中的这一个长大（它和周围 / 一圈 / 连着的一整块），
+ *  结果只看这一次，不管前面那一下单击做了什么。Shift = 加上（只加不减）、Ctrl = 去掉（同 Ctrl 拖）；不按修饰键照选区方式：替换 = 换成长大的那一块，加选、切换 = 加上，减选 = 去掉。 */
+export declare function multiClickModeNow(mode: string, mods: {
+    readonly shift: boolean;
+    readonly ctrl: boolean;
+}): "replace" | "add" | "remove";
+/** 框选 / 套索这一下怎么合进已有选区：Ctrl = 减；Shift = 加；不然照选区方式。框和套索一样（以前鼠标的套索默认加，2026-12-02 照 Blender 改成跟着选区方式）。 */
+export declare function areaModeNow(mode: string, mods: {
+    readonly shift: boolean;
+    readonly ctrl: boolean;
+}): SelectionMode;
 /** 点第二下弹操纵手柄（自由建模的移动 / 旋转 / 缩放 / 挤出；tools/mesh-handles.ts；v0.17.61 起 = 选中以后再点它，不是双击）。按设备一行。
  *  10-29 早些时候记的是「只针对触屏自由建模」（gizmo 设计稿 §8）；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos……这个是mesh的行为，和brep没关系」
  *  → 三种指针都开（硬表面不走这里）。要回到只给触屏 = 鼠标那格改 false（右下「手柄」开关照样能手动开）。2026-10-30 Claude Opus 5.5 */

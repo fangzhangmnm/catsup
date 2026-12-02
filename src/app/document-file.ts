@@ -10,12 +10,22 @@
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
-import { TYPES, folderOf, hasType, readPackage, snapshot, type AssetSource, type FileSource, type Json, type MainDoc, type Problem, type ReadAsset, type Snapshot } from "../catsup-file/index.ts";
+import { TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type FileSource, type Json, type MainDoc, type Problem, type ReadAsset, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
 import { isGuid, type AssetDoc, type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { DocumentLoadError, createDocument, type CheckpointPin, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
 
-export type { Problem, Snapshot };
+export type { FileSource, Json, Problem, Snapshot, ZipCodec };
+
+/** 一份要写的（Snapshot，整份的）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。不是整份的 = 抛（硬盘上的文件每次都整份写）。 */
+export async function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array> {
+  if (!snap.full) throw new Error("packageBytes: the snapshot is not a full one");
+  const sink = memorySink();
+  await writeZip(await snap.files(), sink, codec);
+  return sink.bytes();
+}
+/** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
+export function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource> { return zipFiles(memorySource(bytes), codec); }
 
 /** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
 export interface FileSide {
@@ -210,6 +220,12 @@ export class DocumentFile<D extends FileSide> {
       this.#pending = snap;
       return snap;
     } catch (e) { cp.discard(pin); throw e; }
+  }
+
+  /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
+  copy(opts: { readonly writtenBy?: string } = {}): Snapshot {
+    const r = this.document.reader;
+    return snapshot(sourceOf(r), { full: true, write: [...r.guids()], remove: [], manifest: { conventions: this.#conventions, writtenBy: opts.writtenBy ?? this.#writtenBy } });
   }
 
   /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */

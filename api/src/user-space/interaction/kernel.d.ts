@@ -14,6 +14,29 @@ export interface InteractionKernel {
     readonly input: InputReceiver;
     close(): void;
 }
+/** 文档的口：app 壳里文档的生命周期交给交互内核的三样（上岸表第 132 件）。 */
+export interface DocumentPort {
+    state(): {
+        /** 带后缀的文件名。 */
+        readonly name: string;
+        readonly home: "file" | "none";
+        readonly dirty: boolean;
+        /** 新建之后一笔没动。 */
+        readonly blank: boolean;
+        /** 刚才那件事说的一句（n 每说一句换一个数）。 */
+        readonly note: {
+            readonly n: number;
+            readonly text: string;
+        } | null;
+    };
+    /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
+    cursor(): {
+        take(): boolean;
+        close(): void;
+    };
+    /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
+    act(id: string): void;
+}
 export interface InteractionKernelDeps {
     readonly doc: InteractionDoc & LastStepEditDoc;
     readonly scene: Guid;
@@ -28,5 +51,7 @@ export interface InteractionKernelDeps {
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;
     readonly vp: Viewport;
+    /** 文档的口。 */
+    readonly document: DocumentPort;
 }
 export declare function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel;

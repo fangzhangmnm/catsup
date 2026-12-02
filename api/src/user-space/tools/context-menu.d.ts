@@ -1,3 +1,20 @@
-import type { ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
-/** 不分引擎的那几份。element 交空（归这一层的引擎）。 */
-export declare function baseContextMenu(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[];
+import type { ContextBand, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
+type Band = "edit" | "select" | "layer";
+/** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
+type Tier = "fixed" | "cell" | "more";
+interface Row {
+    readonly id: string;
+    readonly band: Band;
+    readonly tier: Tier;
+    /** 共享图标库（assets/icons.svg）里的名字；库里没有的 = 虚线占位，等画。 */
+    readonly icon?: string;
+    /** 推荐：选区的指纹 → 排名（小的先）。没写 = 不推荐。 */
+    readonly rec?: Partial<Record<ContextFingerprint, number>>;
+}
+/** 中心表。先后 = 格子和「更多 ›」里的先后。id 和交项的那一家写的一样。 */
+export declare const CONTEXT_TABLE: readonly Row[];
+/** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
+export declare function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[];
+/** 照中心表把各家交的项排成几栏。表里没有的 id = 放进「更多编辑」并在控制台说一声（新加一项忘了登记）。 */
+export declare function layoutContextMenu(pop: ContextPopup): ContextBand[];
+export {};

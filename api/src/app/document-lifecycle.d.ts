@@ -1,0 +1,99 @@
+import { type Build, type FileSide, type Json, type Problem, type ZipCodec } from "./document-file.ts";
+import { type HomePorts, type SaveOutcome } from "./home.ts";
+import type { Picked } from "./local-file.ts";
+export type OpenOutcome = {
+    readonly k: "opened";
+    readonly name: string;
+    readonly dropped: readonly string[];
+} | {
+    readonly k: "refused";
+    readonly name: string;
+    readonly problems: readonly Problem[];
+} | {
+    readonly k: "cancelled";
+};
+/** 给交互内核的：这一刻文档的状态。 */
+export interface DocumentState {
+    /** 带后缀的文件名。 */
+    readonly name: string;
+    readonly home: "file" | "none";
+    /** 改过没存。 */
+    readonly dirty: boolean;
+    /** 新建之后一笔没动。 */
+    readonly blank: boolean;
+    /** 刚才那一件事的结果（n 每说一句换一个数）；还没说过 = null。 */
+    readonly note: {
+        readonly n: number;
+        readonly text: string;
+    } | null;
+}
+/** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」。Document 满足它。 */
+export type LifecycleDocument = FileSide & {
+    readonly gestureOpen: boolean;
+};
+export interface LifecycleDeps<Document extends LifecycleDocument> {
+    readonly codec: ZipCodec;
+    /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
+    build(): Build<Document>;
+    /** 新文件的「约定」和「谁写的」。 */
+    readonly manifest: {
+        readonly conventions: Json;
+        readonly writtenBy: string;
+    };
+    /** 新建：往一份空的文档里放开局的东西（一个编辑器场景、一个根、根里一个方块），交回一开始站在哪一层。放的这一步不进撤销历史。 */
+    seed(doc: Document): {
+        readonly activePath: readonly string[];
+    };
+    /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
+    fits(doc: Document): string | null;
+    /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。 */
+    show(doc: Document, start: {
+        readonly activePath?: readonly string[];
+    }): void;
+    hide(): void;
+    readonly file: HomePorts["file"] & {
+        pickOpen(): Promise<Picked | null>;
+    };
+    readonly ask: HomePorts["ask"] & {
+        /** 包里有丢掉就能开的：列给人看。true = 丢掉这些、打开。 */
+        droppable(fileName: string, problems: readonly Problem[]): Promise<boolean>;
+        /** 整份拒开：说为什么（why = 给人的一段话，problems = 每一条）。 */
+        refused(fileName: string, why: string, problems: readonly Problem[]): Promise<void>;
+        /** 改名：问新的名字（now = 现在不带后缀的名字）。null = 取消。 */
+        rename(now: string): Promise<string | null>;
+    };
+    /** 导出一份副本：把这份字节交给人（下载或者分享）。交回要说的一句；人取消了 = null。 */
+    deliver(bytes: Uint8Array, fileName: string): Promise<string | null>;
+    /** 新文档的默认名（不带后缀）。 */
+    defaultName(): string;
+    /** 导出的名字里的时刻。 */
+    stamp(): string;
+    readonly suffix: string;
+    /** 报错的入口（不给 = console.error）。 */
+    report?(what: string, e: unknown): void;
+}
+export interface DocumentLifecycle {
+    state(): DocumentState;
+    /** 开一本账：take() = 上次取过以后 state 变过没有（改过没存那一格跟着文档变的不算，读的人自己听文档）。 */
+    cursor(): {
+        take(): boolean;
+        close(): void;
+    };
+    /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename。不认识的 = 抛。 */
+    act(id: string): void;
+    /** 开机：一份新文档。 */
+    start(): void;
+    newDocument(): Promise<void>;
+    /** 选一个文件打开。要在人的手势里叫。 */
+    open(): Promise<OpenOutcome | null>;
+    /** 打开拿到手的一个文件（拖进来的、双击的）。 */
+    openPicked(p: Picked): Promise<OpenOutcome | null>;
+    /** 存 = 回家。要在人的手势里叫。null = 没轮到做（上一件没做完、一步开着、出错）。 */
+    save(): Promise<SaveOutcome | null>;
+    exportCopy(): Promise<void>;
+    rename(): Promise<void>;
+}
+export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename"];
+/** 整份拒开时给人的一段话：为什么打不开。 */
+export declare function explainRefusal(problems: readonly Problem[]): string;
+export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;
