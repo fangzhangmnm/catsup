@@ -92,7 +92,7 @@ export const FREEFORM: Layer = {
   bindings: [
     B("g", "modal:move", "移动（键盘起手）"), B("r", "modal:rotate", "旋转（键盘起手）"), B("s", "modal:scale", "缩放（键盘起手）"), B("e", "modal:pp", "挤出（键盘起手）"), B("i", "modal:offset", "插入（键盘起手）"),
     B("a", "select.all", "全选"), B("j", "mesh.connect", "连线（同一张面上选着的点之间切开这张面；两点同面 = Blender J，跨面的没做）", (c) => !c.gesture), B("m", "merge.menu", "合并（光标处弹小菜单；Blender M）", (c) => !c.gesture), B("f", "mesh.makeFace", "造面（Blender F：一圈边 = 补洞，一条链 / 两条边 / 几个点 = 一张面，两个点 = 一条边）"),   // 压过全局的 F（偏移 / 插入；插入留 I）；user 11-13 重做小屋子卡在 F
-    B("shift+a", "create.menu", "添加（光标处弹形状菜单，选了进一次创建的快捷工具；Blender Shift+A）", (c) => !c.gesture), B("shift+d", "mesh.duplicateMove", "复制并接着挪（Blender Shift+D）", (c) => !c.gesture && c.actableSelection),
+    B("shift+a", "create.menu", "添加（光标处弹形状菜单，选了进一次创建的快捷工具；Blender Shift+A）", (c) => !c.gesture), B("shift+d", "modal:copy", "复制并接着挪（键盘起手；Blender Shift+D = Duplicate）", (c) => !c.gesture && c.actableSelection),
     B("ctrl+numpadplus", "select.more", "扩选一圈（Blender Ctrl+小键盘加）", (c) => !c.gesture), B("ctrl+=", "select.more", "扩选一圈（没有小键盘时）", (c) => !c.gesture), B("ctrl+shift++", "select.more", "扩选一圈（大键盘按着 Shift 按出的 +；2026-11-30 user「我没有小键盘」）", (c) => !c.gesture),   // 2026-11-28 Claude Opus 5.5，上岸表第 14 件
     B("ctrl+numpadminus", "select.less", "缩选一圈（Blender Ctrl+小键盘减）", (c) => !c.gesture), B("ctrl+-", "select.less", "缩选一圈（没有小键盘时）", (c) => !c.gesture),
     B("shift+g", "select.similar", "选相似（光标处弹菜单；Blender Shift+G）", (c) => !c.gesture),   // 2026-11-30 Claude Opus 5.5：选择那一类的命令（select-commands 分支）接上发起键，照 Blender

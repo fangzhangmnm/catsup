@@ -230,7 +230,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!n) return null;
     const fields = n.fields.map((f): LastStepEditField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
-    return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open };
+    return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing };
   };
   /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
   const documentDisplay = (): DocumentDisplay => {
@@ -369,6 +369,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
       // ②½ PageUp / PageDown = 手上那把工具标着 wheel 的那一格（同滚轮一格；环切的几刀，照 Blender）
       if ((e.key === "PageUp" || e.key === "PageDown") && !e.mods.ctrl && !e.mods.alt && !popup && stepWheelOption(e.key === "PageUp" ? 1 : -1)) return;
+      // ②¾ 没有手势、马后炮亮着时的回车 = 打开马后炮第一格打字（UX 表第 44 件；user 11-30「只有马中和回车马后才会override键盘」）
+      if (e.key === "Enter" && !e.repeat && !base.state.gesture && !popup && !e.mods.ctrl && !e.mods.alt && !e.mods.shift && lastStep.typeInto()) { stale = true; return; }
       // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
       const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
       if (r && r !== "swallow" && !(popup && popup.fromBase === null) && runAction(r.action, r.label)) return;

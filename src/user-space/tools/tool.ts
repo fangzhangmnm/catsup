@@ -218,8 +218,9 @@ export interface ToolGesture {
   readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
   /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
   frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
-  /** 打了数：照这个数交命令调用。不收打数的工具不写。 */
-  typed?(ctx: ToolCtx, text: string): readonly Call[] | null;
+  /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
+   *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
+  typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
   /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */
   lift?(ctx: ToolCtx, at: PointerSample): boolean;
   /** 这时候抬起的话还有没有下一步（= 现在问 lift 会交什么），只问、不改工具自己的状态。写了 lift 就要写它；不写 = 没有下一步（同不写 lift = 抬起就落定）。

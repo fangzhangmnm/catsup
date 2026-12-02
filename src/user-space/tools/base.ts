@@ -387,7 +387,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!g) return;
     try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
-    const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing) : g.gesture.frame(ctx, g.last);
+    const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
     const comments: CommandComment[] = [];
     try {
       if (calls) for (const c of calls) { doc.appendCommand(c.name, c.args); comments.push(...doc.lastComments()); }

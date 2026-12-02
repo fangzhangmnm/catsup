@@ -1503,3 +1503,22 @@ user 11-29：「淡线归画风」「以后显示相关的都尽量归画风」�
 | 新建 `newDocument()`（开机走它） | 关掉开着的那一份 → 建文档（一个编辑器场景、一个根、根里一个方块；清空撤销历史）→ 开这一份 | 新文档的大小是固定的 |
 | 开一份文档 `openDocument(doc)` | 找文档里的那一个编辑器场景 → 工作台 → 显示入口交给渲染引擎 → 选中的标记 → 交互的组装 → 输入抽象层接到交互内核 → 适配器 → 同步点开始转 | 装的这一步不随文档的大小涨；装好之后第一帧渲染引擎整份取一遍（随文档的大小涨） |
 | 关掉这一份 `closeDocument()` | 同步点停（每个界面零件、画面的账、财政部的账各自关）→ 输入抽象层摘掉 → 交互关（开着的手势取消）→ 渲染引擎不再拿这一份的源、显示入口关 | 不随文档的大小涨；文档本身没有别处拿着，由垃圾回收收走 |
+
+## 追记 2026-12-02（Claude Fable 5.2）：新程序里的复制（Blender 的 Duplicate / Add Duplicate）
+
+user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的设计？应该就是自由建模引擎的事情啊。这个做好做干净，参考blender，命令名字接口也参考blender」。同一份网格里复制点、边、面是自由建模自己的命令，和跨物体、跨文件的复制粘贴（口岸、表怎么合并）不是一件事，不等那边的设计。
+
+- **Shift+D** → 键表 `modal:copy` → 交互内核进快捷工具（工具类型 `copy`，基于选区的快捷工具）→ `src/freeform/tools/transform.ts` 的 `startXform("move", …, duplicate = true)`：和 G 移动同一份量法（锁轴、吸附、打数、Shift 微调），不带软选择、不沿边滑。
+- 每一帧交一条命令 **`mesh.duplicateMove`**（选着的点、边、面 + `value` = 这份几何自己的空间里挪多少，米）；底座照旧每帧先退回记号再跑，落定 = 一步撤销。右键 = 抄出来的叠在原处留下；落定后马后炮改 X Y Z。
+- 命令（`src/freeform/commands.ts`）：`mesh.duplicate` = Blender 的 `MESH_OT_duplicate`；`mesh.duplicateMove` = Blender 的 `MESH_OT_duplicate_move`（那个宏：复制接平移）。两条共用一份：开几何引擎 → 算法 → 胶水写选区（先全不选整份网格，再选上抄出来的）→ Active Selection 跟到抄出来的那一个 → 挪抄出来的点。
+- 算法（`src/freeform/ops/duplicate.ts`，照 `bmo_dupe.cc` 的 `bmo_mesh_copy`）：给的点 → 给的边（带两头）→ 给的面（带一圈点和边），各抄一份；点、边、面、角上的列照抄；只有一张面的边照 `use_edge_flip_from_face` 定两头写的先后。
+- 碰多少东西：算法只随给的图元涨；「先全不选」那一下读选中那一列，随整份网格的行数涨（Blender 的 `EDBM_flag_disable_all` 也是整份）。
+- 没接的：左栏「复制」那一格的模式工具的变体（UX 表第 46 件）；移动里打 `*N`、`/N` 的阵列（UX 表第 44 件）；右键菜单和搜索里的入口（上架清单里这两条命令在「没上架」）。
+
+## 追记 2026-12-02（Claude Opus 5.5）：打数里的份数「量 /N」「量 *N」；落定后回车打开马后炮（UX 表第 44 件）
+
+- **拆字**：底座照旧把打的字攒在 `state.typing`，每一帧问手势的 `typed(ctx, 字, 这一刻的光标)`（第三个参数这次加的：只打份数时量照鼠标）。各把工具先叫 `src/user-space/tools/typed-repeat.ts` 的 `splitTypedRepeat` 拆成「量」「份数」，份数是什么意思各自定。
+- **挤出** → 一条 `mesh.extrudeRegion` / `mesh.extrudeFaces`，多带 `steps`（照 Blender 的 Extrude Repeat：命令里连挤 steps 次，每次从上一次长出来的那份接着挤、挪同样的量）。/N = 每节 = 量 ÷ N。碰多少东西：随 steps × 挤的图元涨。
+- **插入** → 同一组面连交 N 条 `mesh.insetFaces`（插完原来的面还在里面、行号不变）。**倒角** → 一条命令，`segments` = N。
+- **移动 / 旋转 / 缩放 / 复制** → N 次「`mesh.movePoints` 把原来的点摆到第 i 份的位置（绝对坐标）→ `mesh.duplicate`」，最后一条 `mesh.movePoints` 摆回读到的原坐标。挪的是原来的、留下的是抄出来的（抄出来的行号交命令时不知道）；最后一份在选区里。碰多少东西：随 N × 动的点涨，外加每次复制「先全不选」那一下随整份网格涨（见上一节），所以是 N × 整份。
+- **回车打开马后炮**：没有手势、马后炮亮着时按回车 → 交互内核 `kernel.input.key` 的 ②¾ → `last-step-edit.ts` 的 `typeInto()` 换一个更大的序号 → `display.lastStepEdit.typing` → 适配器 `ui-adapter/last-step-edit.ts` 看到序号变大，打开条上第一格的打字框（和人点那一格一样）；框里的键归浏览器，回车照常 `set`。

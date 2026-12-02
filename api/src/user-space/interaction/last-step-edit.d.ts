@@ -20,6 +20,8 @@ export interface LastStepEditNow {
     readonly values: Readonly<Record<string, OptionValue>>;
     /** 「…」展开着没有。 */
     readonly open: boolean;
+    /** 要界面打开第一格打字的记号：每要一次换一个更大的序号；0 = 这一份马后炮还没要过。 */
+    readonly typing: number;
 }
 export interface LastStepEditModule {
     /** 现在的样子；没有 = null。 */
@@ -33,6 +35,8 @@ export interface LastStepEditModule {
     check(): boolean;
     /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
     setOpen(open: boolean): void;
+    /** 回车：要界面打开条上第一格打字。没有马后炮 = false。 */
+    typeInto(): boolean;
     /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
     change(key: string, value: OptionValue): string | null;
 }

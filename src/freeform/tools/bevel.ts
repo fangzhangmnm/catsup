@@ -5,7 +5,8 @@
 //     2026-11-30（Claude Opus 5.5；user 11-30「ctrl B……对齐中心不对，很多时候鼠标移动了没反应」）：原来起点离中心不到 40 px 时在起点后面另立一个虚中心量，
 //     往虚中心那边挪 = 一直是 0、什么都不动；拿掉虚中心，一律对真的中心量（Blender editmesh_bevel.cc 也是对中心量）。起点压在中心上 = 往哪边挪都是变宽。
 //     同日对标 Blender editmesh_bevel.cc：先减 5 px 的边再量；百分比量法 = 鼠标走一英寸 100%（原来是按量宽那条边的长度换算）；Shift = 微调（变化 × 0.1）。
-//   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）；倒点没有段数。
+//   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）。
+//     「量 /N」「量 *N」= 宽这么多、N 段（两种写法一样；UX 表第 44 件，user 12-02「倒角 *N 也认」）；只打「/N」「*N」= 宽照鼠标、N 段。
 //   · 拖的时候滚轮 = 段数（2026-12-02，Claude Opus 5.5；照 Blender：「While the tool is active, this setting can be changed with Wheel」）：往上 = 多一段，1 到 1000（同小窗）；
 //     起头是工具条上设的段数，改了只管这一下（落定后的小窗从改过的数起头）。按着 Ctrl / Alt 的滚轮不认（照旧缩放）。
 // 2026-11-28（上岸表第 51 件，算法换成全量照 Blender）：落定后的小窗照 Blender 倒角那个操作的调整面板，全套参数都在（倒点也有段数了）；
@@ -23,6 +24,7 @@ import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
 import { centerLine, type LastStepEdit, type PointerSample, type ToolCtx, type ToolGesture } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
+import { splitTypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { unitPx } from "../../controller/feel.ts";
 
 /** 起手后要先往外挪这么多才开始倒（Blender MVAL_PIXEL_MARGIN = 5 px）。单位 = fovY 的 1/800（家里的桌面度量，feel.ts unitPx；2026-11-30 收到这条规矩上）。 */
@@ -71,6 +73,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   let shiftAt: number | null = null, cur = 0;
   const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
   let width = 0, typed: number | null = null, last = at, done: number | null = null;
+  let segKeep: string | number | boolean | null = null;   // 打了 /N、*N 之前的段数（份数删掉时回到它）
   /** 宽度以外的那些（Blender 调整面板的全套）：起头 = 工具条上设好的（配置表 offset 那一行的 bevel* 几格；user 11-28「选了边或点就露倒角的选项」），落定后的小窗里再改。 */
   type Extra = Readonly<Record<string, string | number | boolean>>;
   const tb = ctx.config.options;
@@ -116,9 +119,15 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
       extra = { ...extra, segments: Math.min(BEVEL_SEGMENTS_MAX, Math.max(1, seg + n)) };
       return true;
     },
-    typed(c, text) {
-      const v = pctMode ? (Number.isFinite(Number(text)) && text.trim() !== "" ? Math.min(100, Number(text)) : { error: `${text} 不是百分数` }) : parseQuantity(text, { q: "length" });
-      if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return run(c, last); }
+    typed(c, text, s) {
+      const sp = splitTypedRepeat(text);
+      if ("error" in sp) { const r = run(c, s); c.hint(sp.error); return r; }
+      if (sp.repeat) { segKeep ??= extra.segments ?? 1; extra = { ...extra, segments: Math.min(BEVEL_SEGMENTS_MAX, sp.repeat.n) }; }   // /N、*N = N 段
+      else if (segKeep !== null) { extra = { ...extra, segments: segKeep }; segKeep = null; }   // 份数删掉了：段数回到打之前
+      if (sp.amount === null) { typed = null; return run(c, s); }   // 只打了份数：宽照鼠标
+      const t = sp.amount;
+      const v = pctMode ? (Number.isFinite(Number(t)) && t.trim() !== "" ? Math.min(100, Number(t)) : { error: `${t} 不是百分数` }) : parseQuantity(t, { q: "length" });
+      if (typeof v !== "number") { const r = run(c, last); c.hint(`打的数读不懂：${v.error}`); return r; }
       typed = Math.max(0, v);
       return run(c, last);
     },

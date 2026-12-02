@@ -55,7 +55,7 @@ function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | n
   const wrap = (id: string, g: ToolGesture, at0: string): ToolGesture => {
     const same = (how: string) => { if (d) eq(look(d), at0, `${id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
     const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
-    if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
+    if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x, s) => { same("typed"); return (log.last = ty(c, x, s)); }; }
     if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
     if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
     if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份
@@ -337,6 +337,39 @@ describe("工具的底座（第三十八刀）", () => {
     const dd = (i: number, k: number) => pos1[3 * i + k] - pos0[3 * i + k];   // 微米；同一个平移作用在不同坐标上，浮点最后几位可以不同
     for (const i of moved) for (let k = 0; k < 3; k++) assert(Math.abs(dd(i, k) - dd(moved[0], k)) < 1e-6, `四个点挪的一样多（第 ${i} 个点第 ${k} 维差 ${dd(i, k) - dd(moved[0], k)} µm）`);
     assert(Math.hypot(dd(moved[0], 0), dd(moved[0], 1), dd(moved[0], 2)) > 1, "真挪了");
+    r.base.close(); r.snap.close();
+  });
+
+  it("⑦½ 复制（Shift+D；2026-12-02）：键盘起手跟着走，按下落定一步 = 多一份顶面、原来的点不动、抄出来的挪开了；右键 = 抄出来的叠在原处留下（也是一步）；Esc = 一个字节不变", () => {
+    const d = makeDoc(), r = rig(d), none = { shift: false, ctrl: false, alt: false };
+    r.base.setTool("select");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 先选顶面
+    const T = (k: string) => d.reader.table(BOX, k)!, n0 = { p: T("point").count, e: T("edge").count, f: T("face").count }, s0 = steps(d), before = look(d);
+    const pos0 = Array.from(T("point").column("position")).slice(0, 3 * T("point").end), to = { x: r.top.x + 30, y: r.top.y - 20 };
+    const enter = () => r.base.enterShortcutTool("copy", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    enter();
+    eq(r.base.state.gesture?.tool, "copy", "这一个手势用的是快捷工具「复制」");
+    r.pointer(r.P("move", to.x, to.y));
+    r.base.key({ kind: "down", key: "Escape", mods: none });
+    eq(look(d), before, "Esc：工件一个字节不变"); eq(steps(d), s0, "Esc：历史不多一步");
+    enter(); r.pointer(r.P("move", to.x, to.y)); r.pointer(r.P("down", to.x, to.y)); r.pointer(r.P("up", to.x, to.y));
+    eq(steps(d), s0 + 1, "按下落定：一步");
+    eq(`${T("point").count - n0.p}/${T("edge").count - n0.e}/${T("face").count - n0.f}`, "4/4/1", "多 4 个点、4 条边、1 张面");
+    const pos1 = Array.from(T("point").column("position"));
+    eq(JSON.stringify(pos1.slice(0, pos0.length)), JSON.stringify(pos0), "原来的点一个没动");
+    const sel = (k: string) => { const t = T(k), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i) && c[i] === 1) out.push(i); return out; };
+    const newPts = sel("point");
+    eq(newPts.length, 4, "选区 = 抄出来的 4 个点"); eq(sel("face").length, 1, "和抄出来的那张面");
+    assert(newPts.every((p) => p >= pos0.length / 3), "选着的点都是新长的");
+    const src = pos0.length / 3 - 0, dist = (p: number) => { let best = Infinity; for (let q = 0; q < src; q++) best = Math.min(best, Math.hypot(pos1[3 * p] - pos0[3 * q], pos1[3 * p + 1] - pos0[3 * q + 1], pos1[3 * p + 2] - pos0[3 * q + 2])); return best; };
+    assert(newPts.every((p) => dist(p) > 1), "抄出来的点挪开了（不叠在任何一个原来的点上）");
+    // 右键 = 叠在原处留下
+    const s1 = steps(d), n1 = T("point").count;
+    enter(); r.pointer(r.P("move", to.x + 10, to.y)); r.pointer(r.P("secondary", to.x + 10, to.y));
+    eq(r.base.state.gesture, null, "右键：手势收了");
+    eq(steps(d), s1 + 1, "右键：留下了一步"); eq(T("point").count - n1, 4, "右键：又多 4 个点");
+    const pos2 = Array.from(T("point").column("position")), again = sel("point");
+    assert(again.every((p) => newPts.some((q) => pos2[3 * p] === pos2[3 * q] && pos2[3 * p + 1] === pos2[3 * q + 1] && pos2[3 * p + 2] === pos2[3 * q + 2])), "右键：新抄出来的叠在被抄的那 4 个点上");
     r.base.close(); r.snap.close();
   });
 

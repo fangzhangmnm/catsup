@@ -23,6 +23,7 @@ import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、�
 import "./freeform-select.test.ts";   // 选成环、扩选 / 缩选、软选择的距离和衰减（2026-11-28 Fable，上岸表第 14 件剩下的）
 import "./freeform-triangulate.test.ts";   // 新的线自己的凹面切三角：耳切 + 翻边（2026-11-28 Fable，上岸表第 54 件）
 import "./freeform-extrude.test.ts";   // 挤出（区域）：照 Blender 的 bmo_extrude_face_region，手算的数（2026-11-28 Opus）
+import "./freeform-duplicate.test.ts";   // 复制：照 Blender 的 bmo_duplicate / MESH_OT_duplicate(_move)，手算的数（2026-12-02 Fable）
 import "./freeform-bevel.test.ts";   // 倒边 / 倒点：全量照 Blender bmesh_bevel.cc，个数和位置手算（2026-11-28 Opus，上岸表第 12 / 51 件）
 import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进公共随机走（2026-11-26 Opus）
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
