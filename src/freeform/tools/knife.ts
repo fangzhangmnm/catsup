@@ -204,6 +204,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
+    more: () => true,   // 刀点下完才算完：按住当中的重按不落刀（下一个刀点是笔的语法的下一步，没做）
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
       const V = view(c);
@@ -312,6 +313,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       if (text.trim() === "" || !(v >= -1 && v <= 1)) { c.hint(`打的「${text}」不是 −1 到 1 之间的数（滑多少）`); return callsFor(edge, { cuts: cutsOf(c), factor, smoothness: 0 }); }
       return emit(c, v);
     },
+    more: () => tapped && !waited,   // = lift 会交什么，只问不改
     lift() { if (tapped && !waited) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
     secondary: (c) => emit(c, 0),
     settled() { return done ? `环切了 ${done.cuts} 刀${done.factor ? `，滑了 ${done.factor}` : ""}；小窗里能改几刀、滑多少、平滑度` : undefined; },

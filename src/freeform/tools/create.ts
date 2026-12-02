@@ -365,6 +365,7 @@ export const CREATE_TOOL: ToolClass = {
           typedAng = v;
           return orientCalls(c, v);
         },
+        more: (_c, s) => phase !== "orient" && dragging && !!dragDims(s),   // = lift 会交什么，只问不改
         lift(_c, s) {
           if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
           if (!dragging) { tapped = true; return false; }   // 点一下 = 马前炮

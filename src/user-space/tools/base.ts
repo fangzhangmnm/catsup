@@ -36,6 +36,8 @@
 //   · 拖的手势：松手 / 抬笔落定；Esc 取消。多步手势（lift 交 true）：回车完成（空格不是确认）；Esc 取消；
 //     再点一下最后那个点（等着的时候点在上一下按下那一点的点按容差以内）= 完成，不再问工具的 press（user 11-30「再点一下最后那个点，就完成 可以」）；
 //     笔抬起 = 全部落定：笔的抬起不管工具的 lift 交什么都落定（笔的设计稿：抬笔是 commit all）。
+//     笔按住当中又重按了一下（输入抽象层的「重按」，2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）：问工具的 more，
+//     没有下一步 = 在重按那一点落定，这一笔余下的拖、抬笔不再起新手势；还有下一步（刀的下一个刀点、拉出的第二步）= 不管。
 //   · 对齐和工具选项按什么时候改分（user 11-30「可以」）：手势外改 = 实心，写工作台、常驻；手势中改 = 空心，只记在这一个手势上（state.once），手势落定或取消就复原。
 //     改的口只有 setOption / setSnap，「这一下算哪一种」只在这里判；不收成空心 = 交回 false，常驻的值由交互内核写配置（UX 表第 35 件）；手势中按住 Ctrl = 这一下吸附反过来，松开复原（键鼠快捷那一行）。G G（这一次沿边滑）走 setOption。
 // 提示行（UX 表第 6 件，2026-11-30）：state.keys = 「按什么做什么」那一排，照这一刻的工具、光标下是什么（工具亮了预选照预选，不然照拾取）、手势的阶段、设备拼（key-hints.ts）；
@@ -506,6 +508,19 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     endGesture("commit");
   };
 
+  /** 笔按住当中又重按了一下：最后一步 = 在这一点落定（和抬笔一样不问 lift），之后这一笔余下的都不算。 */
+  const repress = (at: PointerSample): void => {
+    if (!g) return;
+    const gs = g.gesture;
+    let more = false;
+    if (gs.more && !atMark(() => { more = gs.more!(ctxOf(), at); })) return;
+    if (more) return;
+    g.last = at;
+    rerun();
+    if (g) endGesture("commit");
+    spent = true;
+  };
+
   /** 悬停：问这一刻用的工具类型（④ 等着 = 快捷工具）的模式工具的变体的 hover，再看光标下是什么。 */
   const hoverAt = (at: PointerSample): void => {
     if (assist) {   // gizmo 范式进的 ③（笔悬停）：只亮光标下的把手
@@ -603,6 +618,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         case "dragStart": if (spent) return; if (g) { if (g.waiting) pressAgain(e); return; } begin(e); return;
         case "drag": if (spent) return; if (g) { if (!g.waiting) { g.last = e; rerun(); } return; } hover(); return;   // 起不了手势的那一下拖 = 照旧悬停
         case "release": if (spent) return; if (g && !g.waiting) lift(e); return;
+        case "repress": if (spent || !g || g.waiting || g.keyed) return; repress(e); return;
       }
     },
     key(e) {

@@ -1,5 +1,5 @@
 // src/user-space/input-abstraction/press.ts —— 输入抽象层的核心：一个工具指针（鼠标左键 / 笔 / 画画开关下的手指）进来的按下、移动、抬起，翻成工具读得懂的
-//   悬停 / 按下 / 点 / 开始拖 / 拖 / 松手（外加原样转手的右键、移出、取消）。
+//   悬停 / 按下 / 点 / 开始拖 / 拖 / 松手（外加原样转手的右键、移出、取消；笔按住当中又重按了一下 = 重按）。
 // created 2026-11-30 by Claude Opus 5.5（UX 表第 2 件；user 11-30「我们的输入抽象层必须非常好的区分点击和拖动，特别是笔的误滑」「对了，不支持压感的笔我们也需要兜住」）。
 //
 // 点和拖（手势基座图第三节「定」：点击和拖动要分得非常清楚，归输入抽象层）：
@@ -15,7 +15,8 @@
 //     这一次落笔看不出报不报（落笔那个数正好是 0.5）就先按不报处理；这一下里压力变过 = 记住「这支笔报压感」，下一次落笔起照重按。
 //   · 抬笔宽限（feel.ts LIFT_GRACE_MS，设计稿第三节，user 同意要有、嫌 0.2 秒长）：只在要重按的工具里、报压感的笔：抬起先等这么久，期间笔又落下 = 当没断过。
 //     等的时候要调用方定个闹钟叫 wake（wakeAt 说什么时候）。
-//   · 按住之后再来的重按眼下不管（底座原来就不管）：「重按是 commit」在一下按住当中的那半（刀接着切、移动再重按落定）是笔的语法的下一步，这里没做。
+//   · 按住之后再来的重按（要重按的工具里、已经按下了、压力退下去又猛地变重；判法 hard-press.ts ④）= 发「重按」，位置 = 这一次压力开始猛升之前那一刻。
+//     这里只报，算不算落定归底座（是最后一步才落定，2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）。
 // 纯状态机：不认识 DOM、工具、底座；样本形状由调用方定（只要有下面 RawSample 那几栏），原样带出去，只改 x / y 和加 clicks / motion。
 import { LIFT_GRACE_MS, tapRulePx } from "../../controller/feel.ts";
 import { pressDown, pressMove, pressureKnown, type PressState } from "../../controller/hard-press.ts";
@@ -28,7 +29,7 @@ export type Motion = "tap" | "drag" | null;
 /** 输入抽象层要的那几栏：画布本地 CSS px、事件时间 ms、设备、压力 0..1、视口高（换算点按容差）。 */
 export interface RawSample { readonly x: number; readonly y: number; readonly t: number; readonly device: Device; readonly pressure: number; readonly vp: { readonly h: number } }
 export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
-export type InputKind = "hover" | "press" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
+export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion };
 /** 这一下按下时调用方说的：笔在这把工具里是不是要重按才算按下。 */
 export interface PressEnv { readonly penPress: "contact" | "hard" }
@@ -117,7 +118,16 @@ export class PressClassifier<S extends RawSample> {
       c.pen = st.state;
       if (pressureKnown(st.state)) this.penPressure = true;
       if (c.hard && !c.down) { if (st.hit) this.press({ ...s, x: st.hit.x, y: st.hit.y }, emit); else { emit("hover", s, 1, null); return; } }
+      else if (c.hard && st.hit) {   // 按住当中又重按了一下：先把挪到猛升之前那一刻的位置交掉，再报「重按」
+        const at = { ...s, x: st.hit.x, y: st.hit.y };
+        this.dragTo(c, at, emit);
+        emit("repress", at, c.clicks, c.dragging ? "drag" : "tap");
+        return;
+      }
     }
+    this.dragTo(c, s, emit);
+  }
+  private dragTo(c: Contact<S>, s: S, emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
     const d = c.down!;
     if (!c.dragging) {
       if (hypot(s.x - d.x, s.y - d.y) <= tapRulePx(s.device, s.vp).slop) return;   // 还在容差里：不发东西
