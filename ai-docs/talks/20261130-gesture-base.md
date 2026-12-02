@@ -807,3 +807,13 @@ user：「现在我们收束整理一下我们讨论了哪些东西」。整理�
 **状态**
 - 定了：马后炮 = lastStepEdit；工具仪表盘 = toolConfig。进词典第〇节。
 - AI 的回答（没拍）：模块归交互内核那一侧，接口里只放 `display` 那一栏的类型。目录 AI 改了一处：上一轮说放 `src/interface/tools/` 旁边，查了 import 的方向（工具那一层不 import 交互那一层，交互内核 import 底座）之后改成 `src/interface/interaction/last-step-edit.ts`，底座不认识它，只把「落定的这一步 + 工具交的马后炮声明」放进自己的状态，由交互内核转交。目录方案见对话。
+
+## 第五十一轮（12-02）：interface、interaction、ui-interface 三个词；收清单
+
+**user 原话**
+- 「ui-interface为什么在interaction里面，然后interaction是什么意思，和interface有什么区别」
+- 「整理一下讨论，还有什么问题和决策吗」
+
+**AI 的回答**：`src/interface/` = 用户态整层（user 11-28 定）；`src/interface/interaction/` = 交互内核、交互外围、组装和抽象接口（11-30 AI 默认的目录方案，user 「收束一下」照默认走）；`ui-interface.ts` 放在交互内核旁边是做 UX 表第 33 件时 AI 定的（接口的名字和形状 user 12-01 定，文件和目录 user 没单独说）。英文 interface 在路径里一会儿是「用户态那一层」、一会儿是「接口」，读起来混；改不改名、改成什么归 user。
+
+**状态**：第 43 件的设计没拍；清单见对话这一轮。
