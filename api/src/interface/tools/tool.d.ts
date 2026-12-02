@@ -147,15 +147,20 @@ export interface SelectionWindowItem {
     calls?(): readonly Call[];
     readonly children?: readonly SelectionWindowItem[];
     readonly pin?: "start" | "end";
-    readonly foldPriority?: number;
+    readonly foldPriority?: number; /** 只对下面的上下文菜单有意义：这一行前面起一节，写节名（快捷工具、即时命令……；UX 表第 42 件）。 */
+    readonly sectionBefore?: string;
 }
 /** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
  *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
 export type ContextWhere = "selection" | "unselected" | "empty";
+/** 右键点中的是什么（UX 表第 42 件；user 11-30「点击不同图元，孩子，或者空地（=自己）的context menu应该分开来」）：下面的上下文菜单照它分三份。
+ *  element = 这一层自己的点、边、面；child = 这一层的孩子（部件）；self = 空处，也就是这一层自己。和 ContextWhere 是两件事：那一个管弹之前先不先选上，这一个管菜单装什么。 */
+export type ContextTarget = "element" | "child" | "self";
 /** 右键弹出的东西（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：capsule = 胶囊里的钮；more = 胶囊自带的「…」里固定放的几行（「…」那颗不用自己交）；menu = 下面的上下文菜单。
- *  first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
+ *  on = 点中的是什么（上下文菜单照它分三份）；first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
 export interface ContextPopup {
     readonly where: ContextWhere;
+    readonly on: ContextTarget;
     readonly first?: readonly Call[];
     readonly capsule: readonly SelectionWindowItem[];
     readonly more: readonly SelectionWindowItem[];

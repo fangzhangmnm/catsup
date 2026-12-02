@@ -15,6 +15,7 @@ import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/i
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase, ToolDoc } from "../tools/base.ts";
 import type { PointerSample } from "../tools/tool.ts";
+import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
@@ -68,8 +69,9 @@ const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as co
 const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;
 
 export interface Actions {
-  /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。 */
-  run(action: string, label: string): boolean;
+  /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。
+   *  entry = 起手那一下的设备（键表认出的 = 键盘；右键弹出里点的 = 打开它的那一下的设备）：进快捷工具（modal:…）时照它定范式（UX 表第 41 件）。 */
+  run(action: string, label: string, entry: EntryDevice): boolean;
   /** 跑一串调用 = 一步（右键弹出的项用）。 */
   step(calls: readonly Call[], label: string): void;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
@@ -268,7 +270,7 @@ export function openActions(d: ActionDeps): Actions {
 
   return {
     step: (calls, label) => step(calls, label),
-    run(action, label) {
+    run(action, label, entry) {
       const a = action, gesture = base.state.gesture !== null;
       if (a === "undo" || a === "redo") { undoRedo(a === "redo"); return true; }
       if (a === "select.more" || a === "select.less") { selectStep(a === "select.more"); return true; }
@@ -279,7 +281,7 @@ export function openActions(d: ActionDeps): Actions {
       const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a);
       if (modal) {
         const at = d.cursorAt();
-        if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2], "keyboard"); return true; }   // 快捷键 = 起手那一下是键盘：键鼠快捷范式（UX 表第 41 件）
+        if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2], entry); return true; }   // 快捷键 = 键盘；右键 / 长按弹出里点的 = 打开它的那一下的设备（UX 表第 41 件）
       }
       const tool = /^tool\.key:[^:]+:(.+)$/.exec(a);
       if (tool) { if (gesture) return false; d.pickTool(tool[1]); return true; }
@@ -300,9 +302,18 @@ export function openActions(d: ActionDeps): Actions {
       }
       if (a === "view.toggleProjection") { d.camAct((c) => { c.projection = c.projection === "persp" ? "ortho" : "persp"; }); return true; }
       if (gesture) return false;   // 下面的都是动作外的
+      // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：layer.enter:<这一层里那个孩子的 guid>；同双击部件，写视图，不是命令、不占撤销步
+      const enter = /^layer\.enter:(.+)$/.exec(a);
+      if (enter) { wb.view.set(ACTIVE_PATH, [...layerPath(), enter[1]], scene); d.say("进到这个部件里"); return true; }
       switch (a) {
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
+        case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
+        case "layer.up": {   // 右键空处「退一层」（UX 表第 42 件）= 写视图，不是命令、不占撤销步（同 Esc）
+          const lp = layerPath();
+          if (!lp.length) { d.say("已经在最外面一层"); return true; }
+          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene); d.say("退了一层"); return true;
+        }
         case "mesh.makeFace": makeFace(); return true;
         case "select.linked": linked(false); return true;
         case "select.linked:remove": linked(true); return true;

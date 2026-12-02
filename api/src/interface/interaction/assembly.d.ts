@@ -24,7 +24,7 @@ export interface InteractionParts {
     /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
     readonly tools: readonly ToolClass[];
     /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
-    readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], where: ContextPopup["where"]) => ContextPopup["menu"];
+    readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["menu"];
     /** 吸附对象在文档的名单上叫什么。 */
     readonly snapName: string;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;

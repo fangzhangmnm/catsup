@@ -4,6 +4,7 @@ import { placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase, ToolDoc } from "../tools/base.ts";
 import type { PointerSample } from "../tools/tool.ts";
+import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type Said } from "./command-say.ts";
@@ -51,8 +52,9 @@ export interface ActionDeps {
     readonly setChrome: (hidden: boolean) => void;
 }
 export interface Actions {
-    /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。 */
-    run(action: string, label: string): boolean;
+    /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。
+     *  entry = 起手那一下的设备（键表认出的 = 键盘；右键弹出里点的 = 打开它的那一下的设备）：进快捷工具（modal:…）时照它定范式（UX 表第 41 件）。 */
+    run(action: string, label: string, entry: EntryDevice): boolean;
     /** 跑一串调用 = 一步（右键弹出的项用）。 */
     step(calls: readonly Call[], label: string): void;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */

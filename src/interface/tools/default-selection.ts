@@ -12,7 +12,7 @@ import { activeCalls, clickCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextPopup, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
+import type { ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { deviceOf, multiSelectNow } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
@@ -106,12 +106,13 @@ const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; re
 const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, hit: PickHit | null) => ContextPopup> = {
   selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", []),
   unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")),
-  empty: (ctx, at) => ({ where: "empty", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
+  empty: (ctx, at) => ({ where: "empty", on: "self", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
 };
 /** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 胶囊和「…」里对它的那几条都出；是部件 = 同空处的那几颗（部件上没有一圈、一环可选）。 */
 function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: ContextWhere, first: readonly Call[]): ContextPopup {
   const mine = hit && own(ctx, hit) ? hit : null;
-  return { where, first, capsule: capsuleItems(ctx, at, mine), more: selectMenu(ctx, mine), menu: [] };
+  const on: ContextTarget = mine ? "element" : "child";   // 点中的不是这一层自己的图元 = 这一层的孩子（拾取只交这一层和它下面的）
+  return { where, on, first, capsule: capsuleItems(ctx, at, mine), more: selectMenu(ctx, mine), menu: [] };
 }
 /** 选择胶囊（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」「胶囊最左边最右边是-+」）：
  *  缩一圈（钉在头）、连着的一整块、一圈、一环、扩一圈（钉在尾）；「…」是胶囊自带的，不在这里。每一颗的调用在点它的那一刻才算。
