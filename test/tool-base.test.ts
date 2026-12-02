@@ -50,21 +50,24 @@ function camera(): OrbitCamera {
 /** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。
  *  UX 表第 38 件起归默认选择行为的那一下不经工具的 begin：那一份调用由 recordingDoc 在底座往文档里跑的时候记。 */
 function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | null }, d?: Document): ToolClass[] {
-  return tools.map((t) => ({
-    id: t.id, mode: { kind: t.mode!.kind, ...(t.mode!.actsOn ? { actsOn: t.mode!.actsOn } : {}),
-    begin(ctx, at) {
-      const at0 = d ? look(d) : "";
-      const g = t.mode!.begin(ctx, at);
-      if (!g) return null;
-      const same = (how: string) => { if (d) eq(look(d), at0, `${t.id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
-      const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
-      if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
-      if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
-      if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
-      if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份
-      return w;
-    } },
-  }));
+  /** 包一层：每个口问工具时比一下文档的样子，frame / typed / secondary 交的那一份记下来。 */
+  const wrap = (id: string, g: ToolGesture, at0: string): ToolGesture => {
+    const same = (how: string) => { if (d) eq(look(d), at0, `${id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
+    const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
+    if (g.typed) { const ty = g.typed; (w as { typed?: ToolGesture["typed"] }).typed = (c, x) => { same("typed"); return (log.last = ty(c, x)); }; }
+    if (g.lift) { const li = g.lift; (w as { lift?: ToolGesture["lift"] }).lift = (c, s) => { same("lift"); return li(c, s); }; }   // 两步的工具：抬起 / 再按下也先退回记号再问
+    if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
+    if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份
+    return w;
+  };
+  return tools.map((t): ToolClass => {
+    const m = t.mode, sc = t.shortcut;
+    return {
+      id: t.id,
+      ...(m ? { mode: { kind: m.kind, ...(m.actsOn ? { actsOn: m.actsOn } : {}), begin(ctx, at) { const at0 = d ? look(d) : "", g = m.begin(ctx, at); return g ? wrap(t.id, g, at0) : null; } } } : {}),
+      ...(sc ? { shortcut: sc.kind === "selection-based" ? { kind: sc.kind, start(ctx, at, how) { const at0 = d ? look(d) : "", g = sc.start(ctx, at, how); return g ? wrap(t.id, g, at0) : null; } } : sc } : {}),
+    };
+  });
 }
 /** 底座看到的文档：每一帧（退回记号之后）往里跑的那串调用记进 log.last（底座自己交给默认选择行为的那一下也记得到）。 */
 function recordingDoc(d: Document, log: { last: readonly Call[] | null }): Document {
@@ -128,12 +131,14 @@ describe("工具的底座（第三十八刀）", () => {
       const r = rig(A, recording(ALL, log, A), undefined, log), R = rnd(seed);
       let committed = 0, waited = 0;
       for (let g = 0; g < 24; g++) {
-        r.base.setTool(ALL[Math.floor(R() * ALL.length)].id);
+        const cls = ALL[Math.floor(R() * ALL.length)];
         const x0 = r.c.x + (R() - 0.5) * 120, y0 = (r.c.y + r.top.y) / 2 + (R() - 0.5) * 120;
         const mods = { shift: R() < 0.3, ctrl: false, alt: false };
         log.last = null;
         const before = steps(A);
-        r.pointer(r.P("down", x0, y0, mods));
+        // 有模式工具的变体 = 拿起来按下；只有快捷工具的变体（移动 / 旋转 / 缩放）= 进快捷工具（有选区才起得了手，手势直接是「等着」，下面等着的那一段收尾）
+        if (cls.mode) { r.base.setTool(cls.id); r.pointer(r.P("down", x0, y0, mods)); }
+        else r.base.enterShortcutTool(cls.id, { ...r.P("move", x0, y0, mods).s, clicks: 1, motion: null });
         let x = x0, y = y0;
         for (let k = 0; k < 4; k++) {
           x += (R() - 0.5) * 60; y += (R() - 0.5) * 60;
@@ -143,7 +148,7 @@ describe("工具的底座（第三十八刀）", () => {
         if (R() < 0.2) for (const ch of String(Math.round(R() * 30) / 10)) r.key(ch);
         const end = R();
         if (end < 0.15) r.key("Escape"); else if (end < 0.3) r.key("Enter"); else if (end < 0.4) r.pointer(r.P("secondary", x, y, mods)); else r.pointer(r.P("up", x, y, mods));   // 右键（第四十一刀）：有 secondary 的照它落定，没有的取消
-        if (r.base.state.gesture) r.pointer(r.P("up", x, y, mods));
+        if (r.base.state.gesture && cls.mode) r.pointer(r.P("up", x, y, mods));
         if (r.base.state.gesture?.phase === "wait") {   // 两步的工具（拉出）等着：不按着挪几下（转朝向），再随机收——点一下 / 回车 / Esc / 移出画布（接着等，回车落定）
           waited++;
           for (let k = 0; k < 2; k++) { x += (R() - 0.5) * 60; y += (R() - 0.5) * 60; r.pointer(r.P("move", x, y, mods)); }
@@ -169,8 +174,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.setTool("select"); r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 顶面的正中（盒子底面中心是原点，原点是一条竖边的投影附近）
     for (const [tool, how] of [["move", "esc"], ["rotate", "cancel"], ["scale", "switch"], ["move", "leave-typed"]] as const) {
       const s0 = steps(d), l0 = look(d);
-      r.base.setTool(tool);
-      r.pointer(r.P("down", r.top.x, r.top.y));
+      r.base.enterShortcutTool(tool, { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });   // 移动 / 旋转 / 缩放只有快捷工具的变体（G / R / S）
       r.pointer(r.P("move", r.top.x + 40, r.top.y + 30));
       r.key("x");
       assert(r.base.state.gesture !== null && d.gestureOpen, `${tool}：手势应该开着`);
@@ -184,6 +188,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(steps(d), s0, `${tool} ${how}：历史不多一步`);
       eq(r.base.state.gesture, null, `${tool} ${how}：底座的状态里没有手势`);
       eq(r.base.state.locks.axis, null, `${tool} ${how}：锁跟着手势丢`);
+      eq(r.base.state.shortcutTool, null, `${tool} ${how}：退出了快捷工具`);
     }
   });
 
@@ -198,8 +203,9 @@ describe("工具的底座（第三十八刀）", () => {
     eq(selectedElements(d.reader, BOX, "face").length, 1, "选中一张面");
     for (const tool of ["move", "rotate", "scale"]) {
       const l0 = look(d), s1 = steps(d, gate);
-      r.base.setTool(tool);
-      r.pointer(r.P("down", mid.x, mid.y)); r.pointer(r.P("move", mid.x + 50, mid.y - 40)); r.pointer(r.P("up", mid.x + 50, mid.y - 40));
+      r.base.enterShortcutTool(tool, { ...r.P("move", mid.x, mid.y).s, clicks: 1, motion: null });   // G / R / S
+      r.pointer(r.P("move", mid.x + 50, mid.y - 40));   // 锁着：第一帧就被拒，手势取消、快捷工具退出；不再按下（那一下会落到模式工具「选」上）
+      eq(r.base.state.shortcutTool, null, `${tool}：被拒之后退出了快捷工具`);
       eq(look(d), l0, `${tool}：锁着时一个字不变`);
       eq(steps(d, gate), s1, `${tool}：锁着时历史不多一步`);
       eq(d.gestureOpen, false, `${tool}：手势没留着`);
@@ -375,19 +381,19 @@ describe("工具的底座（第三十八刀）", () => {
     const pointer = feeder(base);
     const tap = (x: number, y: number): void => { pointer(P("down", x, y)); pointer(P("up", x, y)); };
     base.setTool("select"); tap(top.x, top.y);   // 先选顶面
-    base.setTool("move");
+    base.setTool("pp");   // 挤出：点选区出手柄的那一套（移动 / 旋转 / 缩放 2026-12-02 起没有模式工具的变体）
     const before = look(d), s0 = steps(d);
     eq(base.marks.handles, null, "没开 = 没有手柄");
     tap(top.x, top.y);
     eq(opts.get("handles", "show"), true, "点选区 = 出手柄（写的是工作台那一格）");
-    assert(base.marks.handles !== null && base.marks.handles.family === "move", "出来的是移动那一家");
+    assert(base.marks.handles !== null && base.marks.handles.family === "pull", "出来的是挤出那一家");
     tap(top.x, top.y);
     eq(opts.get("handles", "orient"), "world", "再点选区 = 换朝向（物体 → 世界）");
     eq(look(d), before, "出手柄、换朝向：工件一个字节不变");
     tap(g.x, g.y);
     eq(opts.get("handles", "show"), false, "点空处 = 收起");
     eq(base.marks.handles, null, "收起了 = 没有手柄");
-    // 2026-11-29（立场表 selectsFirst）：键鼠在移动工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
+    // 2026-11-29（立场表 selectsFirst）：键鼠在挤出工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
     assert(!look(d).includes('[\\"select\\",[\\"0\\",\\"1\\"') && look(d) !== before, "键鼠点空处 = 照「选」清掉选区");
     void s0;
     base.close(); snap.close();

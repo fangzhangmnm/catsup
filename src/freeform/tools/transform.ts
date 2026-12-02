@@ -23,7 +23,7 @@
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
 //   · 变换（2026-11-30，Claude Opus 5.5；user 11-30「把移动旋转缩放三个按钮sunset，换成一个transform，然后这个不应该是双击才弹gizmos, 而是有选择的时候就弹」；
 //     手势基座讨论 11-30 拍的「选变换是框，变换本来就没法挪，tweak是挪」）：工具栏上只有变换这一格，三家把手合租（handles.ts「变换」那一家），有选区就挂着；
-//     按在把手上 = 照把手的 op 做移动 / 旋转 / 缩放（同一份 startXform）；别的按法底座交给默认选择行为，问不到这里。移动 / 旋转 / 缩放三个工具类型留着：G / R / S 用的是它们快捷工具的变体；它们模式工具的变体现在左栏上拿不到（只有测试在用）。
+//     按在把手上 = 照把手的 op 做移动 / 旋转 / 缩放（同一份 startXform）；别的按法底座交给默认选择行为，问不到这里。移动 / 旋转 / 缩放三个工具类型只有快捷工具的变体（G / R / S）；没有模式工具的变体（2026-12-02 user 定，删了）。
 //   · 打数里的阵列（user 11-30「*3 /3 sketchup阵列 xyz走blender」）：认出 *N、N*、/N，复制图元的命令还没有，提示一句、照没打数做（上岸表 / UX 表记账）。X / Y / Z 照旧是锁轴。
 import type { Call } from "../../document-model/undo/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -71,28 +71,12 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
   return I.map((x) => x * f);
 };
 
-const VERB: Readonly<Record<Kind, string>> = { move: "移动", rotate: "旋转", scale: "缩放" };
-/** 提示表（UX 表第 6 件；规矩照 start：按在选区外的东西上 = 动它、选区换成它；按在选区上 / 空处 = 动选区）。归默认选择行为的那几格由底座拼。 */
-function keysOf(kind: Kind): ToolKeys {
-  const v = VERB[kind], el = [{ keys: "拖", does: `${v}它（选着的 = ${v}选区）` }];
-  return { point: el, edge: el, face: el, none: [{ keys: "拖", does: `有选区 = ${v}选区` }] };
-}
-
 /** 阵列的写法（SketchUp：*3、3*、/3）：认出来 = 交回 true（复制图元的命令还没有）。 */
 const ARRAY_TYPED = /^\s*(?:[*×]\s*\d+|\d+\s*[*×]|\/\s*\d+)\s*$/;
 
+/** 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S，基于选区的快捷工具）。没有模式工具的变体：左栏上是「变换」（user 2026-12-02）。 */
 function makeTool(kind: Kind): ToolClass {
-  return {
-    id: kind,
-    mode: {
-      kind: "immediate-selection-command",
-      keys: keysOf(kind),
-      handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
-      hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者归默认选择行为的那一样（别的部件），都亮
-      begin(ctx, at) { return startXform(kind, ctx, at, false); },
-    },
-    shortcut: { kind: "selection-based", start(ctx, at) { return startXform(kind, ctx, at, true); } },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
-  };
+  return { id: kind, shortcut: { kind: "selection-based", start(ctx, at) { return startXform(kind, ctx, at, true); } } };
 }
 
 /** 变换（见文件头）：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为，提示行上那几格也由底座拼。 */

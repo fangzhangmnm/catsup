@@ -21,6 +21,8 @@ export interface InteractionKernelDeps {
     readonly snap: ReturnType<typeof openSnapCache>;
     /** 底座里登记了的工具。 */
     readonly registered: ReadonlySet<string>;
+    /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
+    readonly modeTools: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;

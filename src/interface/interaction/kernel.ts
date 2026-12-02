@@ -62,6 +62,8 @@ export interface InteractionKernelDeps {
   readonly snap: ReturnType<typeof openSnapCache>;
   /** 底座里登记了的工具。 */
   readonly registered: ReadonlySet<string>;
+  /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
+  readonly modeTools: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
@@ -82,7 +84,7 @@ const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
 const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
-  const { doc, scene, base, wb, registered } = deps;
+  const { doc, scene, base, wb, registered, modeTools } = deps;
   let open = true;
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); dc.take();
@@ -101,6 +103,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const pickTool = (t: string): void => {
     if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
+    if (!modeTools.has(t)) { say(`${labelOf(modeNow(), t)}：只有快捷工具，左栏上拿不了`); return; }   // 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S）
     wb.appState.set(TOOL, t, scene);
     if (t !== base.state.tool) base.setTool(t);
     stale = true;
@@ -162,7 +165,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const toolItem = (mode: ModeId, t: string, held: string, shortcut: string | null): InteractionActionItem => ({
     id: `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,
     ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
-    ...(registered.has(t) ? {} : { disabled: "还没做" }),
+    ...(modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
   });
   const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
     const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
