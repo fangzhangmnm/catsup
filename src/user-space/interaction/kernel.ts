@@ -150,7 +150,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
-    say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; } });
+    say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
+    offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; } });
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   const popupFromBase = (): void => {
     const w = base.state.selectionWindow;
@@ -160,7 +161,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const conv = (it: SelectionWindowItem, closes: boolean): InteractionActionItem => {
       const id = `popup:${n}:${it.id}`;
       // action = 动作的名字（全选这几样），进同一个门；不然跑它的调用（点的那一刻才算：选区可能已经被前一下改过）
-      if (!it.children) run.set(id, { closes, go: () => { if (it.action) { runAction(it.action, it.label, entry); return; } let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`popup item ${it.id} refused:`, err); return; } actions.step(calls, it.label); } });
+      if (!it.children) run.set(id, { closes, go: () => { if (it.action) { runAction(it.action, it.label, entry); return; } let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`popup item ${it.id} refused:`, err); return; } actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined); } });
       return { id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: DISABLED_NO_REASON } : {}),
         ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };

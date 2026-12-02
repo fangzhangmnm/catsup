@@ -23,7 +23,8 @@
 //      落到 mesh.knife（刀网的刀点都在老点上，刀线说它在哪张面里），不加新命令。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
+import type { ContextTarget, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
+import type { OptionDef } from "../../controller/tool-options.ts";
 import type { ShelfEntry } from "../../user-space/command-shelf.ts";
 import { keyTextOf } from "../../controller/keymap.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -38,7 +39,23 @@ interface MenuDef {
   /** 点中的是这一层自己的点才出。 */
   readonly needsPointHit?: true;
   calls(g: Guid, ctx: ToolCtx, sel: Sel, hitPoint: number | null): readonly Call[];
+  /** 马后炮（UX 表第 43 件，2026-12-02）：照刚跑过的那串调用交能回头改的参数；没有 = 不出。 */
+  edit?(g: Guid, ran: readonly Call[]): LastStepEdit | null;
 }
+/** 按距离合并的马后炮：距离（Blender Merge by Distance 的 Merge Distance）、也并到没选中的点上（Unselected）。点 = 跑的时候那一组，不变。 */
+const mergeDistanceEdit = (g: Guid, ran: readonly Call[]): LastStepEdit | null => {
+  const a = ran.find((c) => c.name === "mesh.mergeByDistance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
+  if (!a) return null;
+  const S = "session" as const;
+  const fields: { key: string; def: OptionDef }[] = [
+    { key: "distance", def: { kind: "number", label: "距离", def: MERGE_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S, onBar: true } },
+    { key: "unselected", def: { kind: "bool", label: "也并到没选中的点上", def: false, scope: S } },
+  ];
+  return { title: "按距离合并", fields, values: { distance: a.distance ?? MERGE_DISTANCE, unselected: a.unselected === true },
+    changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.mergeByDistance", args: { guid: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
+};
+/** 按距离合并的出厂距离 = 命令的默认（mesh.mergeByDistance：0.0001 m，同 Blender）。 */
+const MERGE_DISTANCE = 0.0001;
 
 /** 合并那一组（Blender 的 Merge 菜单 M）。 */
 const MERGE: readonly MenuDef[] = [
@@ -46,8 +63,8 @@ const MERGE: readonly MenuDef[] = [
   { id: "merge:here", label: "到点中的这一个", command: "mesh.mergePoints", needsPointHit: true,
     calls: (g, ctx, s, h) => [{ name: "mesh.mergePoints", args: { guid: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
   { id: "merge:collapse", label: "塌缩", command: "mesh.collapseEdges", calls: (g, ctx, s) => [{ name: "mesh.collapseEdges", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
-  { id: "merge:distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }] },
-  { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }] },
+  { id: "merge:distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
+  { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
 ];
 const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
 /** 连线（两点同面 = Blender J；三个以上 = Connect Vertex Pairs 的连法，细节没对齐，见文件头 ②）。 */
@@ -106,7 +123,10 @@ const liveSel = (ctx: ToolCtx, g: Guid): Sel => ({ point: selectedElements(ctx.r
 function mergeItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowItem[] {
   const hit = ctx.pick(at);
   const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
-  return MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => ({ id: m.id, label: m.label, calls: () => m.calls(g, ctx, liveSel(ctx, g), hitPoint) }));
+  return MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => {
+    let ran: readonly Call[] = [];   // 点的那一刻算出来的调用（马后炮照它起头）
+    return { id: m.id, label: m.label, calls: () => (ran = m.calls(g, ctx, liveSel(ctx, g), hitPoint)), ...(m.edit ? { lastStepEdit: () => m.edit!(g, ran) } : {}) };
+  });
 }
 /** 连线那一项：现在的选区连不出一刀 = 灰着。 */
 function connectItem(ctx: ToolCtx, g: Guid): SelectionWindowItem {

@@ -18,6 +18,8 @@ export interface LastStepEditDoc {
   /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
   adjustLastGesture(step: number, commands: readonly Call[]): number | null;
   lastComments(): readonly unknown[];
+  /** 接一步新的（马后炮还没有那一步时用：按距离合并第一次什么都没并上）。 */
+  runGesture(commands: readonly Call[], opts: { readonly label: string }): unknown;
 }
 /** 马后炮这一刻的样子（交互内核照它拼 display.lastStepEdit）。 */
 export interface LastStepEditNow {
@@ -30,8 +32,9 @@ export interface LastStepEditNow {
 export interface LastStepEditModule {
   /** 现在的样子；没有 = null。 */
   now(): LastStepEditNow | null;
-  /** 刚落定了一步，来路交了这一份：换成它（折叠着）。 */
-  offer(step: number, edit: LastStepEdit): void;
+  /** 刚落定了一步，来路交了这一份：换成它（折叠着）。step = null = 这一下什么都没变、没有那一步（按距离合并一个都没并上）：
+   *  马后炮照样出，第一次改值 = 接一步新的；在那之前别人落定了一步 = 收起。 */
+  offer(step: number | null, edit: LastStepEdit): void;
   /** 人做了别的事 / 点了关：收起。 */
   dismiss(): void;
   /** 文档变了：最上面不是记下的那一步了 = 收起。交回 true = 收了。 */
@@ -43,16 +46,17 @@ export interface LastStepEditModule {
 }
 
 export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
-  let cur: { edit: LastStepEdit; step: number; values: Record<string, OptionValue>; open: boolean } | null = null;
+  /** step = null 时 anchor = 交来那一刻历史最上面是哪一步（它变了 = 别人落定了一步）。 */
+  let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean } | null = null;
   let shown: LastStepEditNow | null = null;
   const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   return {
     now: () => shown,
-    offer(step, edit) { cur = { edit, step, values: { ...edit.values }, open: false }; reshow(); },
+    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false }; reshow(); },
     dismiss() { if (cur) { cur = null; reshow(); } },
     check() {
-      if (!cur || doc.gestureOpen || doc.topHistoryStep() === cur.step) return false;
+      if (!cur || doc.gestureOpen || doc.topHistoryStep() === (cur.step ?? cur.anchor)) return false;
       cur = null; reshow(); return true;
     },
     setOpen(open) { if (cur && cur.open !== open) { cur.open = open; reshow(); } },
@@ -65,11 +69,19 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       let calls: readonly Call[] | null;
       try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
       if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
-      if (doc.topHistoryStep() !== c.step) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
+      if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
+      if (c.step === null) {   // 还没有那一步：接一步新的
+        try { doc.runGesture(calls, { label: title }); } catch (e) { return `${title}：没改成（${why(e)}）`; }
+        const top = doc.topHistoryStep();
+        c.values = next;
+        if (top === c.anchor) { reshow(); return `${title}：按这个值做出来还是什么都没变`; }
+        c.step = top; reshow(); return "";
+      }
       let r: number | null;
-      try { r = doc.adjustLastGesture(c.step, calls); }
+      const step = c.step;
+      try { r = doc.adjustLastGesture(step, calls); }
       catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
-      if (r === c.step) { c.values = next; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
+      if (r === step) { c.values = next; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
       // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串最后跑的那条说的
       if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
       c.step = r; c.values = next; reshow();

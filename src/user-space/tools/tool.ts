@@ -126,7 +126,7 @@ export interface ToolCtx {
  *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
  *  children = 点开一组：胶囊里的一颗 = 带变体的钮（角上小三角，点开弹出菜单），菜单里的一行 = 一层子菜单（选相似）。只认一层：children 里的 children 不看。
  *  pin / foldPriority 只对胶囊里的钮有意义：pin = 钉在哪一头、永远不折；foldPriority = 放不下时谁先折进「…」（大的先，缺省按位置靠右的先）。怎么折归胶囊（src/app/ui/capsule.ts）。 */
-export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: boolean; readonly action?: string; calls?(): readonly Call[]; readonly children?: readonly SelectionWindowItem[]; readonly pin?: "start" | "end"; readonly foldPriority?: number; /** 只对下面的上下文菜单有意义：这一行前面起一节，写节名（快捷工具、即时命令……；UX 表第 42 件）。 */ readonly sectionBefore?: string }
+export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: boolean; readonly action?: string; calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */ lastStepEdit?(): LastStepEdit | null; readonly children?: readonly SelectionWindowItem[]; readonly pin?: "start" | "end"; readonly foldPriority?: number; /** 只对下面的上下文菜单有意义：这一行前面起一节，写节名（快捷工具、即时命令……；UX 表第 42 件）。 */ readonly sectionBefore?: string }
 /** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
  *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
 export type ContextWhere = "selection" | "unselected" | "empty";

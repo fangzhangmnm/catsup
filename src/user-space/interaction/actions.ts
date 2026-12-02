@@ -14,7 +14,7 @@ import { pickAt } from "../../systems/pick/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase, ToolDoc } from "../tools/base.ts";
-import type { PointerSample } from "../tools/tool.ts";
+import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH } from "../workbench/keys.ts";
@@ -56,6 +56,8 @@ export interface ActionDeps {
   /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
   readonly chromeHidden: () => boolean;
   readonly setChrome: (hidden: boolean) => void;
+  /** 一步落定了、那一步交了马后炮：交给马后炮模块（交互内核拿着；UX 表第 43 件）。 */
+  readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
 }
 
 type Sel = NonNullable<ReturnType<typeof selectionView>>;
@@ -73,7 +75,8 @@ export interface Actions {
    *  entry = 起手那一下的设备（键表认出的 = 键盘；右键弹出里点的 = 打开它的那一下的设备）：进快捷工具（modal:…）时照它定范式（UX 表第 41 件）。 */
   run(action: string, label: string, entry: EntryDevice): boolean;
   /** 跑一串调用 = 一步（右键弹出的项用）。 */
-  step(calls: readonly Call[], label: string): void;
+  /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
+  step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): void;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
   /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
@@ -90,9 +93,12 @@ export function openActions(d: ActionDeps): Actions {
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
-  const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}): void => {
+  const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): void => {
+    const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
     catch (err) { d.say(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return; }
+    const after = doc.topHistoryStep();
+    if (edit) { const e = edit(); if (e) d.offerLastStep(after !== before ? after : null, e); }   // 没多一步也出（按距离合并一个都没并上 = 正好要调大距离）：第一次改值接一步新的
     d.say(sayAfterCommands(label, calls.length ? doc.lastComments() : [], { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) }));
   };
   const rowsOf = (s: Sel) => ({ points: s.point, edges: s.edge, faces: s.face });
@@ -228,7 +234,7 @@ export function openActions(d: ActionDeps): Actions {
     const go = (it: (typeof items)[number]) => (): void => {
       let calls: readonly Call[];
       try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
-      step(calls, it.label);
+      step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined);
     };
     if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
     const it = items[0];
@@ -290,7 +296,7 @@ export function openActions(d: ActionDeps): Actions {
   const anySelected = (): boolean => { const v = selectionView(doc.reader, scene, layerPath()); return !!v && (hasRows(v) || (sceneNow()?.selected.length ?? 0) > 0); };
 
   return {
-    step: (calls, label) => step(calls, label),
+    step: (calls, label, edit) => step(calls, label, {}, edit),
     run(action, label, entry) {
       const a = action, gesture = base.state.gesture !== null;
       if (a === "undo" || a === "redo") { undoRedo(a === "redo"); return true; }
