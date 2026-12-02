@@ -6,7 +6,7 @@
 //        输入法正在组字        一下都不碰
 //        焦点在能打字的控件上  默认给（打字、方向键、退格、全选都是浏览器的默认行为，拦了字就打不进去）；只拦 ALWAYS_BLOCKED 那张表
 //        面开着（输入闸的名册）默认给（面上的钮靠回车、空格、Tab 的默认行为才能用键盘点）；只拦 ALWAYS_BLOCKED 那张表
-//        画布                  默认不给；只放 RETURNED 那张白名单（刷新、开发者工具、全屏）
+//        画布                  默认不给；只放 returnedToBrowser 那张白名单（刷新、开发者工具、全屏；不和键表撞）
 //   ② 交给谁 —— 输入法、文本框、面：不交给收的那一方（事件照常走到元素自己）；画布：交给 sink（交互内核）。
 //      面的先后归输入闸（src/controller/input-gate.ts）：Esc 给最上面肯接的那个面；面的地盘外面的键在这里吞掉。
 // 这里不认识键表、工具、交互内核；交互内核不认识 preventDefault。
@@ -46,10 +46,12 @@ export function alwaysBlocked(e: Chordish): boolean {
   if (!e.mods.ctrl || e.mods.alt) return false;
   return ZOOM_KEYS.has(e.key) || BROWSER_LETTERS.has(e.key.toLowerCase());
 }
-/** 键盘归画布时放回浏览器的白名单（user 2026-12-02 定）：刷新（F5、Ctrl+R、Ctrl+Shift+R）、开发者工具（F12）、全屏（F11）。加一个 = 先报 user。 */
+/** 键盘归画布时放回浏览器的白名单（user 2026-12-02 定）：刷新（F5、Ctrl+Shift+R）、开发者工具（F12）、全屏（F11）。加一个 = 先报 user。
+ *  不许和键表（src/controller/keymap.ts）撞，守卫 test/keyboard-whitelist-vs-keymap.test.ts。Ctrl+R 是环切，v0.19.168 误放过一次、刷掉了页面，
+ *  user 12-02 晚：「只是把冲突的给拿掉吧」。 */
 export function returnedToBrowser(e: Chordish): boolean {
   if (e.key === "F5" || e.key === "F11" || e.key === "F12") return true;
-  return e.mods.ctrl && !e.mods.alt && e.key.toLowerCase() === "r";
+  return e.mods.ctrl && e.mods.shift && !e.mods.alt && e.key.toLowerCase() === "r";
 }
 /** 这一下给不给浏览器。 */
 export function givenToBrowser(owner: KeyOwner, e: Chordish): boolean {
