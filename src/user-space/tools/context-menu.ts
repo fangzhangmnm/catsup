@@ -1,32 +1,142 @@
-// src/user-space/tools/context-menu.ts —— 右键弹出下半截（上下文菜单）里不分引擎的那几份（UX 表第 42 件；created 2026-12-02 by Claude Opus 5.5）。
-// user 11-30：「点击不同图元，孩子，或者空地（=自己）的context menu应该分开来」「右键=快捷工具+即时命令」。
-// 菜单照点中的是什么（ContextTarget）分三份：
-//   element = 这一层自己的点、边、面：装什么由这一层的引擎定（自由建模 = src/freeform/tools/context-menu.ts），这里不交；
-//   child   = 这一层的孩子（部件）：进到它里面、藏起、删除；
-//   self    = 空处，也就是这一层自己：添加、退一层、全部显示、缩放到全部。
-// 键只从键表查（keyTextOf），不手抄；双击这类鼠标的做法照写。每一行只写动作的名字（交互内核的同一个门 actions.ts 照名字做），这里不跑命令、不读文档；做不成由那个门说一句。
-// 选区那一类（全选、反选、选相似……）在胶囊的「…」里（default-selection.ts），不在这里。右键点在没选着的孩子上，弹之前已经先只选了它（ContextWhere 的 unselected）。
+// src/user-space/tools/context-menu.ts —— 右键弹出的中心表和排版（2026-12-02 胶囊退役，Claude Opus 5.5）。
+// created 2026-12-02 by Claude Opus 5.5（UX 表第 42 件立的时候只放孩子、空处那两份；同日改成中心表）。
+// user 12-02：「可以合成中心化的表」「选择是一栏，有常用选择和高级选择，然后编辑是一栏，包括常用命令和高级命令，不分哪一种」「编辑一栏不分部件和点线面、靠出现条件过滤」
+//   「图标下面小字，右上快捷键」「根据选区意图推断，抽象一个规则出来」「灰色的可以不要」。版面草图 ai-docs/20261202-context-menu-layout.svg。
+// 分工：
+//   · 各家只交项（SelectionWindowItem：名字、键、做什么）：选择那一类 = default-selection.ts；不分引擎的（删除、孩子、这一层）= 这里的 baseContextItems；
+//     这一层的图元 = 这一层的引擎（自由建模 src/freeform/tools/context-menu.ts）。交不交一项 = 那一项此刻能不能做。
+//   · 排在哪一栏、哪一档、什么选区下推荐、用什么图标，只在 CONTEXT_TABLE 写（照 id 查）。新加一项 = 交项的那一家写项 + 这里加一行。
+//   · 排版（layoutContextMenu）：一行四格。
+//       编辑：第一行 = 固定段（移动 旋转 缩放 删除，照表里的先后，交了才出）；第二行 = 推荐格（最多三格，照选区的指纹在表里的排名）+ 第四格「更多编辑 ›」
+//         （所有交了的、不在固定段的编辑项，照表的先后；推荐格里的也在）。推荐格不满三格 = 空位（null，界面画成看不见的占位），「更多编辑」照样在第四格。
+//       选择：表里 cell 档的照先后排格子，最后一格「更多选择 ›」（more 档的）。
+//       这一层：只在空处出。
+//   · 灰着的（disabled）不出（user 12-02「灰色的可以不要」）。
+// 键只从键表查（keyTextOf），不手抄。这里不跑命令、不读文档；做不成由交互内核的同一个门说一句。
 import { keyTextOf } from "../../controller/keymap.ts";
-import type { ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
+import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
-/** 不分引擎的那几份。element 交空（归这一层的引擎）。 */
-export function baseContextMenu(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
-  const lp = ctx.layerPath;
+type Band = "edit" | "select" | "layer";
+/** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
+type Tier = "fixed" | "cell" | "more";
+interface Row {
+  readonly id: string;
+  readonly band: Band;
+  readonly tier: Tier;
+  /** 共享图标库（assets/icons.svg）里的名字；库里没有的 = 虚线占位，等画。 */
+  readonly icon?: string;
+  /** 推荐：选区的指纹 → 排名（小的先）。没写 = 不推荐。 */
+  readonly rec?: Partial<Record<ContextFingerprint, number>>;
+}
+
+/** 中心表。先后 = 格子和「更多 ›」里的先后。id 和交项的那一家写的一样。 */
+export const CONTEXT_TABLE: readonly Row[] = [
+  // ---- 编辑：固定段（对什么都成立的动词，永远在这几格）
+  { id: "move", band: "edit", tier: "fixed", icon: "move" },
+  { id: "rotate", band: "edit", tier: "fixed", icon: "rotate" },
+  { id: "scale", band: "edit", tier: "fixed", icon: "scale-uniform" },
+  { id: "delete", band: "edit", tier: "fixed", icon: "trash-can" },
+  // ---- 编辑：推荐的候选（也都进「更多编辑」）
+  { id: "extrude", band: "edit", tier: "cell", icon: "extrude", rec: { face: 1 } },
+  { id: "inset", band: "edit", tier: "cell", icon: "inset", rec: { face: 2 } },
+  { id: "bevel", band: "edit", tier: "cell", icon: "bevel", rec: { face: 3, edge: 1 } },
+  { id: "loopCut", band: "edit", tier: "cell", icon: "loop-cut", rec: { edge: 2 } },
+  { id: "merge", band: "edit", tier: "cell", icon: "merge", rec: { point: 1 } },
+  { id: "connect", band: "edit", tier: "cell", icon: "connect", rec: { point: 2 } },
+  { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 3, edge: 3 } },
+  { id: "enter", band: "edit", tier: "cell", icon: "hierarchy-tree", rec: { part: 1 } },
+  { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 2 } },
+  // ---- 编辑：只在「更多编辑」里
+  { id: "shrink", band: "edit", tier: "more", icon: "brush-inflate" },
+  { id: "knife", band: "edit", tier: "more", icon: "knife" },
+  { id: "dissolve", band: "edit", tier: "more", icon: "dissolve" },
+  // ---- 选择：常用（格子）
+  { id: "sel.less", band: "select", tier: "cell", icon: "minus" },
+  { id: "sel.more", band: "select", tier: "cell", icon: "selection-expand" },
+  { id: "sel.linked", band: "select", tier: "cell", icon: "select-linked" },
+  { id: "sel.loop", band: "select", tier: "cell", icon: "select-loop" },
+  { id: "sel.ring", band: "select", tier: "cell", icon: "select-ring" },
+  { id: "sel.all", band: "select", tier: "cell", icon: "select" },
+  { id: "sel.invert", band: "select", tier: "cell", icon: "selection-invert" },
+  // ---- 选择：高级（「更多选择」里）
+  { id: "sel.drop", band: "select", tier: "more" },
+  { id: "sel.similar", band: "select", tier: "more" },
+  { id: "sel.nth", band: "select", tier: "more" },
+  { id: "sel.none", band: "select", tier: "more" },
+  { id: "sel.sharp", band: "select", tier: "more" },
+  { id: "sel.nonManifold", band: "select", tier: "more" },
+  { id: "sel.mirror", band: "select", tier: "more" },
+  { id: "sel.random", band: "select", tier: "more" },
+  // ---- 这一层（只在空处出）
+  { id: "add", band: "layer", tier: "cell", icon: "new" },
+  { id: "up", band: "layer", tier: "cell", icon: "back" },
+  { id: "showAll", band: "layer", tier: "cell", icon: "visibility-show" },
+  { id: "zoomAll", band: "layer", tier: "cell", icon: "maximize-viewport" },
+];
+const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
+const TITLE: Record<Band, string> = { edit: "编辑", select: "选择", layer: "这一层" };
+const COLS = 4;
+const REC_SLOTS = COLS - 1;
+
+/** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
+export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
+  const lp = ctx.layerPath, sel = ctx.selection;
+  const any = on !== "self" || sel.point.length + sel.edge.length + sel.face.length > 0 || (ctx.scene?.selected.length ?? 0) > 0;
+  const out: SelectionWindowItem[] = any ? [{ id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" }] : [];
   if (on === "child") {
-    // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到这个部件里」进的就是它，动作名里不带参数
-    return [
-      { id: "enter", label: "进到这个部件里", hint: "双击", action: "layer.enterActive", sectionBefore: "这个部件" },
-      { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" },
-      { id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" },
-    ];
+    // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数
+    out.push({ id: "enter", label: "进到里面", hint: "双击", action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
   }
   if (on === "self") {
-    return [
-      { id: "add", label: "添加…", hint: keyTextOf("create.menu"), action: "create.menu", sectionBefore: "这一层" },
-      ...(lp.length ? [{ id: "up", label: "退一层", hint: keyTextOf("escape"), action: "layer.up" }] : []),
-      { id: "showAll", label: "全部显示", hint: keyTextOf("show.all"), action: "show.all" },
-      { id: "zoomAll", label: "缩放到全部", hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" },
-    ];
+    out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });
+    if (lp.length) out.push({ id: "up", label: "退一层", hint: keyTextOf("escape"), action: "layer.up" });
+    out.push({ id: "showAll", label: "全部显示", hint: keyTextOf("show.all"), action: "show.all" }, { id: "zoomAll", label: "缩放到全部", hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" });
   }
-  return [];
+  return out;
+}
+
+/** 照中心表把各家交的项排成几栏。表里没有的 id = 放进「更多编辑」并在控制台说一声（新加一项忘了登记）。 */
+export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
+  const items = pop.items.filter((it) => !it.disabled);
+  const of = (band: Band, tier?: Tier): SelectionWindowItem[] =>
+    CONTEXT_TABLE.filter((r) => r.band === band && (!tier || r.tier === tier)).flatMap((r) => items.filter((it) => it.id === r.id).slice(0, 1)).map(withIcon);
+  const stray = items.filter((it) => !ROW.has(it.id));
+  for (const it of stray) console.warn(`右键中心表里没有 ${it.id}：先放进「更多编辑」`);
+  const cell = (item: SelectionWindowItem, recommended = false): ContextCell => (recommended ? { item, recommended: true } : { item });
+  const more = (id: string, label: string, children: readonly SelectionWindowItem[]): SelectionWindowItem => ({ id, label, icon: "more", children });
+  const bands: ContextBand[] = [];
+
+  // 编辑
+  const rankOf = (it: SelectionWindowItem): number | undefined => ROW.get(it.id)?.rec?.[pop.fp];
+  const fixed = of("edit", "fixed");
+  const rest = [...of("edit").filter((it) => ROW.get(it.id)!.tier !== "fixed"), ...stray];
+  const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, REC_SLOTS);
+  const edit: (ContextCell | null)[] = fixed.map((it) => cell(it));
+  if (rec.length || rest.length) {
+    while (edit.length % COLS) edit.push(null);
+    const second: (ContextCell | null)[] = rec.map((it) => cell(it, true));
+    while (second.length < REC_SLOTS) second.push(null);
+    second.push(rest.length ? cell(more("more:edit", "更多编辑", rest)) : null);
+    edit.push(...second);
+  }
+  if (edit.some((c) => c)) bands.push({ title: TITLE.edit, cells: edit });
+
+  // 选择
+  const selCells: (ContextCell | null)[] = of("select", "cell").map((it) => cell(it));
+  const selMore = of("select", "more");
+  if (selMore.length) selCells.push(cell(more("more:select", "更多选择", selMore)));
+  if (selCells.length) bands.push({ title: TITLE.select, cells: selCells });
+
+  // 这一层
+  if (pop.on === "self") {
+    const layer = of("layer").map((it) => cell(it));
+    if (layer.length) bands.push({ title: TITLE.layer, cells: layer });
+  }
+  return bands;
+}
+/** 图标只从中心表来（项上写了的不看）。 */
+function withIcon(it: SelectionWindowItem): SelectionWindowItem {
+  const icon = ROW.get(it.id)?.icon;
+  const { icon: _drop, ...rest } = it;
+  return icon ? { ...rest, icon } : rest;
 }

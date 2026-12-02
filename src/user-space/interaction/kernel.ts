@@ -132,7 +132,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       run.set(id, { go: r.run, closes: true });
       return { id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
     });
-    setPopup({ shown: { n, x: at ? at.x : deps.vp.w / 2, y: at ? at.y : deps.vp.h / 2, where: "menu", capsule: [], more: [], menu: items }, run, fromBase: null });
+    setPopup({ shown: { n, x: at ? at.x : deps.vp.w / 2, y: at ? at.y : deps.vp.h / 2, where: "menu", bands: [], menu: items }, run, fromBase: null });
   };
   // ---------- 光标最后的位置（输入那一侧递进来的最后一下：工具指针、右键、整个窗口上的挪动） ----------
   let last: InputSample | null = null;
@@ -163,10 +163,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       // action = 动作的名字（全选这几样），进同一个门；不然跑它的调用（点的那一刻才算：选区可能已经被前一下改过）
       if (!it.children) run.set(id, { closes, go: () => { if (it.action) { runAction(it.action, it.label, entry); return; } let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`popup item ${it.id} refused:`, err); return; } actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined); } });
       return { id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: DISABLED_NO_REASON } : {}),
-        ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
+        ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };
-    const menu = w.menu.map((i) => conv(i, true));
-    setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, capsule: w.capsule.map((i) => conv(i, false)), more: w.more.map((i) => conv(i, false)), menu }, run, fromBase: w.n });
+    const bands = w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? { item: conv(c.item, !c.item.keepOpen), recommended: c.recommended === true } : null)) }));
+    setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, bands, menu: [] }, run, fromBase: w.n });
   };
 
   // ---------- 同一个门 ----------

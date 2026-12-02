@@ -9,7 +9,7 @@ const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "transform-3d", "变换"],
   ["pp", "extrude", "推拉"], ["offset", "inset", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["erase", "eraser", "橡皮"],
   ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
-  ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "沿法线"],
+  ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "膨胀/收缩"],
   ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
   ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
   // 自由建模左栏的占位格（2026-11-30，工具还没做）：图标（duplicate-3d / poly-build / loop-cut / bevel / edge-mark / bridge / loft）在图标库的待过目层，未过目

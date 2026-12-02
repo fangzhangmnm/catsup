@@ -9,7 +9,9 @@
 //   Blender 的「到第一个 / 到最后一个」没上架：那两样按选的先后，我们的选区不记先后，交给命令的就只是行号的先后，名字会骗人。
 //   改成「到点中的这一个」：右键点在一个点上时，合到那个点的位置（命令的 target "first"，点中的那一个排在最前面）。
 // 菜单的每一项照 FREEFORM_MENU_SHELF 生成，同一张表交给上架清单（scripts/gen-command-shelf.mts），界面和清单不会对不上。
-// 选区在点的那一刻从文档现读（胶囊里扩一圈、缩一圈点完弹出不关，弹出那一刻的选区会旧）。
+// 选区在点的那一刻从文档现读（扩一圈、缩一圈点完弹出不关，弹出那一刻的选区会旧）。
+// 2026-12-02（胶囊退役，Claude Opus 5.5；user「不分哪一种」「点线面编辑合租」）：不再分「快捷工具 / 即时命令」两节，只交项；排在编辑那一栏的哪一格、
+//   什么选区下推荐，照 id 查中心表 src/user-space/tools/context-menu.ts。删除不分引擎，挪到那边。「沿法线」改名「膨胀/收缩」（user 12-02；Blender 叫 Shrink/Fatten）。
 // 选区 → 点 / 边：点 = 选着的点 + 选着的边的两头 + 选着的面的一圈点（同移动，layer-points.ts pointsOf）；边 = 选着的边 + 选着的面的一圈边。
 // 2026-12-02（Claude Opus 5.5，user「合并相关的快捷键好像没做，然后选两个点切线的快捷键和选项也没做」）：
 //   ① M = 光标处弹合并那一组（Blender M），J = 连线（键和 Blender 的 J 一样，连法只对齐了一部分，见 ②），键在 src/controller/keymap.ts 自由建模层；键表认出的动作经交互内核问 freeformKeyItems 要项。
@@ -76,7 +78,7 @@ export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = [
   ...MERGE.map((m) => ({ command: m.command, surface: "右键菜单" as const, path: `右键点在这一层的点、边、面上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" })),
 ];
 
-/** 快捷工具那一节：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 键表里那个键（keyTextOf，不手抄）。 */
+/** 快捷工具：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 键表里那个键（keyTextOf，不手抄）。 */
 const SHORTCUT_TOOLS: readonly SelectionWindowItem[] = [
   { id: "move", label: "移动", hint: keyTextOf("modal:move"), action: "modal:move" },
   { id: "rotate", label: "旋转", hint: keyTextOf("modal:rotate"), action: "modal:rotate" },
@@ -84,25 +86,24 @@ const SHORTCUT_TOOLS: readonly SelectionWindowItem[] = [
   { id: "extrude", label: "挤出", hint: keyTextOf("modal:pp"), action: "modal:pp" },
   { id: "inset", label: "插入", hint: keyTextOf("modal:offset"), action: "modal:offset" },
   { id: "bevel", label: "倒角", hint: keyTextOf("modal:offset:bevel"), action: "modal:offset:bevel" },
-  { id: "shrink", label: "沿法线", hint: keyTextOf("modal:shrink"), action: "modal:shrink" },
+  { id: "shrink", label: "膨胀/收缩", hint: keyTextOf("modal:shrink"), action: "modal:shrink" },
   { id: "knife", label: "切割", hint: keyTextOf("modal:knife"), action: "modal:knife" },
   { id: "loopCut", label: "环切", hint: keyTextOf("modal:loopCut"), action: "modal:loopCut" },
 ];
-/** 即时命令那一节里合并之前的几行（动作名进交互内核的同一个门 actions.ts）。 */
+/** 即时命令（动作名进交互内核的同一个门 actions.ts）。删除不分引擎，在 src/user-space/tools/context-menu.ts。 */
 const INSTANT: readonly SelectionWindowItem[] = [
   { id: "makeFace", label: "造面", hint: keyTextOf("mesh.makeFace"), action: "mesh.makeFace" },
-  { id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" },
   { id: "dissolve", label: "溶解", action: "dissolve" },
 ];
 
-/** 这一层是自由建模的几何、右键点在这一层自己的点、边、面上：下面的上下文菜单里加的那几行。别的情况 = 空。 */
+/** 这一层是自由建模的几何、右键点在这一层自己的点、边、面上：交的那几项。排在哪一栏、什么选区下推荐，照 id 查中心表（src/user-space/tools/context-menu.ts，2026-12-02）。别的情况 = 空。 */
 export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, on: ContextTarget): SelectionWindowItem[] {
   if (on !== "element") return [];
   const G = layerGeom(ctx);
   if (!G) return [];
   return [
-    ...SHORTCUT_TOOLS.map((t, i) => (i === 0 ? { ...t, sectionBefore: "快捷工具" } : t)),
-    ...INSTANT.map((t, i) => (i === 0 ? { ...t, sectionBefore: "即时命令" } : t)),
+    ...SHORTCUT_TOOLS,
+    ...INSTANT,
     connectItem(ctx, G.layer),
     { ...GROUP, children: mergeItems(ctx, G.layer, at) },
   ];

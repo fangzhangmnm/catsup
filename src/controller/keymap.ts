@@ -102,7 +102,7 @@ export const FREEFORM: Layer = {
     // 动作外按 X = 在光标处弹小菜单「删除 / 溶解」（拿着什么工具都一样；统筹 11-13 按 user「动作里外」那条线定，原来的「X = 立刻删除」和操作工具里的「先锁」同一刀换掉）。
     // 动作外 Y / Z 不响应（Shift+Z 落到全局层 = 缩放到全部）；动作里 X / Y / Z / N / T 归手势层 = 轴。
     B("x", "delete.menu", "删除 / 溶解（光标处弹小菜单）"),
-    B("alt+s", "modal:shrink", "沿法线（键盘起手）"), B("alt+w", "modal:shrink", "沿法线（键盘起手）"),
+    B("alt+s", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"), B("alt+w", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"),
     B("k", "modal:knife", "切割（快捷工具，下一下点第一个刀点）"),
     B("ctrl+r", "modal:loopCut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
   ],
@@ -208,7 +208,7 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "workbench:freeform": { title: "自由建模", when: "在网格体里" },
   gesture: { title: "建模 · 手势进行中（硬表面 / 自由建模）", when: "按下了还没落定（轴键只管这一下：落定 / 取消就没了；同一个键再按 = 取消它）" },
   "freeform:pick": { title: "自由建模 · 拾取范围", when: "在网格体里、没在打数时（Blender 的 1 / 2 / 3）" },
-  typing: { title: "打数", when: "手势进行中直接打（移动 / 旋转 / 缩放 / 挤出 / 插入 / 沿法线；S Z 0 = 沿 Z 压平；回车 / 点一下 = 定，退格改，Esc 取消）；或刚做完一步、右下角小窗亮着时打数字按精确值重做" },
+  typing: { title: "打数", when: "手势进行中直接打（移动 / 旋转 / 缩放 / 挤出 / 插入 / 膨胀收缩；S Z 0 = 沿 Z 压平；回车 / 点一下 = 定，退格改，Esc 取消）；或刚做完一步、右下角小窗亮着时打数字按精确值重做" },
   "mirror-session": { title: "镜像会话", when: "硬表面「镜像…」把手出来时" },
   "walk:edit": { title: "步行 · 原地编辑", when: "" },
   "walk:place": { title: "步行 · 放置", when: "点地面落人之前" },

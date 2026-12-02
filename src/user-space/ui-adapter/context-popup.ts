@@ -1,16 +1,18 @@
-// src/user-space/ui-adapter/context-popup.ts —— 右键弹出的东西：上面一排胶囊（图标钮），下面上下文菜单（user 11-30「胶囊改到右键，以后右键就是上面是胶囊下面是上下文菜单」）。
+// src/user-space/ui-adapter/context-popup.ts —— 右键弹出的东西：几栏图标格子（2026-12-02 胶囊退役；以前是上面一排胶囊、下面上下文菜单）；键叫出来的小菜单是一列菜单。
 // created 2026-11-30 by Claude Opus 5.5（同日先是双击弹的选择胶囊 src/app/selection-window.ts，改到右键后换成这一个）。
 // 2026-12-01（UX 表第 33 件，Claude Fable 5.2）：只认识交互内核和界面之间的抽象接口（src/user-space/interaction/ui-interface.ts）。弹什么 = display.popup（项只有数据）；
 //   点了一项 = act(项的 id)，做什么、做完说什么都在交互内核里；这里不跑命令、不往提示行说话。键叫出来的小菜单（删除的小菜单、选相似）也从这里出。
-//   上面的胶囊 = ui/capsule.ts（UX 表第 4 件：一张表生成一排钮、自带「…」、放不下的折进「…」、带 children 的钮 = 带变体的钮）；胶囊里的钮点完留着（扩一圈可以连按）。
+//   （以前上面的胶囊 = ui/capsule.ts，2026-12-02 退役删掉；胶囊里的钮点完留着那条换成格子的 keepOpen。）
 //   下面的上下文菜单 = ui/popup-menu.ts 的 mountMenuPanel。菜单和子菜单只走 popup-menu 这一套（user 11-30「子菜单系统我们系统的设计一下，但先看有没有做」）。
 // 2026-12-02（UX 表第 34 件，Claude Fable 5.2）：从 src/app/context-popup.ts 搬进适配器，内容没改。
+// 2026-12-02（Claude Opus 5.5，胶囊退役）：右键 = display.popup.bands，交给界面小部件 ui/icon-grid.ts 画（一栏一行四格，图标 + 小字 + 右上角键）；排成哪几栏归中心表
+//   src/user-space/tools/context-menu.ts。格子里点完关不关由交互内核定（扩一圈、缩一圈点完不关）。
 // 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关；按在画布上的那一下只关它、不往下走（user 11-30「退出菜单的点击不应该清空选区」；
 //   src/app/input-dom.ts dismissPress）；Esc = 只关它（键盘不在这里听：Esc 经输入那一侧进交互内核，交互内核把这一份作废，UX 表第 36 件）；按在外面关了告诉交互内核一声（POPUP_DISMISS）；交互内核那边作废了（起新手势、换工具、点了菜单里的一项）→ 这里也关。
-import { POPUP_DISMISS, type InteractionActionItem, type InteractionUiInterface } from "../interaction/ui-interface.ts";
+import { POPUP_DISMISS, type InteractionActionItem, type InteractionPopupCell, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 import { closePopupMenu, mountMenuPanel, type MenuPanelHandle, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
-import { mountCapsule, type CapsuleItem } from "../../app/ui/capsule.ts";
+import { mountIconGrid, type IconGridCell } from "../../app/ui/icon-grid.ts";
 import { dismissPress } from "../../app/input-dom.ts";
 
 /** 弹出的东西和光标之间留多少（CSS 像素）。 */
@@ -18,9 +20,9 @@ const GAP_PX = 10;
 /** 一项 → 弹出菜单的一行（带 children = 一层子菜单；弹出菜单只认一层）。 */
 const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
   ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
-/** 一项 → 胶囊里的一颗钮（带 children = 带变体的钮）。 */
-const capsuleButton = (it: InteractionActionItem): CapsuleItem => ({ kind: "button", id: it.id, label: it.label, icon: it.icon ?? "icon-missing", ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}),
-  ...(it.pin ? { pin: it.pin } : {}), ...(it.foldPriority !== undefined ? { foldPriority: it.foldPriority } : {}), ...(it.children ? { variants: it.children.map(row) } : {}) });
+/** 一格 → 格子里的一格（带 children = 点开弹出菜单）。 */
+const gridCell = (c: InteractionPopupCell): IconGridCell => ({ id: c.item.id, label: c.item.label, ...(c.item.icon ? { icon: c.item.icon } : {}), ...(c.item.hint ? { hint: c.item.hint } : {}),
+  ...(c.recommended ? { recommended: true } : {}), ...(c.item.children ? { children: c.item.children.map(row) } : {}) });
 
 export function contextPopupPart(d: { readonly ui: InteractionUiInterface; readonly canvas: HTMLElement }): AdapterPart {
   const tc = d.ui.cursor();
@@ -53,8 +55,8 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
       const box = document.createElement("div");
       box.className = "ctx-pop";
       box.dataset.where = w.where;
-      document.body.appendChild(box);   // 先挂上：胶囊要量宽度才知道折不折
-      if (w.capsule.length || w.more.length) mountCapsule(box, { items: w.capsule.map(capsuleButton), more: w.more.map(row), moreLabel: "更多选择", onPick: (id) => d.ui.act(id) });
+      document.body.appendChild(box);
+      if (w.bands.length) mountIconGrid(box, { bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })), onPick: (id) => d.ui.act(id) });
       if (w.menu.length) {
         const host = document.createElement("div");
         host.className = "ctx-menu";

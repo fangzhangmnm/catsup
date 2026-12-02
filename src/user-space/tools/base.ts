@@ -74,10 +74,11 @@ import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selec
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type ContextPopup, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
+import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
+import { layoutContextMenu } from "./context-menu.ts";
 
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
@@ -104,7 +105,7 @@ export interface ToolState {
   /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
   readonly preselect: PickHit | null;
   /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
-  readonly selectionWindow: null | ({ readonly n: number; readonly x: number; readonly y: number } & ContextPopup);
+  readonly selectionWindow: null | { readonly n: number; readonly x: number; readonly y: number; readonly where: ContextPopup["where"]; readonly on: ContextPopup["on"]; readonly bands: readonly ContextBand[] };
   /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
   readonly once: null | { readonly snap: boolean | null; readonly options: Readonly<Record<string, OptionValue>> };
   /** 进着的快捷工具（工具类型的 id；UX 表第 40 件）：从进到退出；没有 = null。③ 一进就有手势；④ 等下一下按下时没有手势。 */
@@ -638,7 +639,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }
         catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
       }
-      set({ selectionWindow: r && (r.capsule.length || r.more.length || r.menu.length) ? { n: ++windowN, x: at.x, y: at.y, where: r.where, on: r.on, capsule: r.capsule, more: r.more, menu: r.menu } : null });
+      const bands = r ? layoutContextMenu(r) : [];   // 排成几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）
+      set({ selectionWindow: r && bands.length ? { n: ++windowN, x: at.x, y: at.y, where: r.where, on: r.on, bands } : null });
     },
     keyItems(at, action) {
       if (!open) throw new Error("ToolBase: closed");

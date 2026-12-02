@@ -82,7 +82,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
   });
   it("壳里不再有界面零件：boot.ts 不 import 界面小部件里画零件的那几样", async () => {
     const src = await read("src/app/boot.ts");
-    for (const w of ["popup-menu", "capsule", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/user-space/ui-adapter/）`);
+    for (const w of ["popup-menu", "icon-grid", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/user-space/ui-adapter/）`);
     assert(/mountUiAdapter\(/.test(src), "boot.ts 里没有 mountUiAdapter");
   });
 });

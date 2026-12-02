@@ -7,16 +7,16 @@
 //   双击一个部件 = 进去，双击空处 = 退一层（写视图，不是命令）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环：命令 mesh.selectLoop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
-// 右键弹出里选择那一类（胶囊、「…」）也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）。
+// 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
 import { activeCalls, clickCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
+import type { ContextFingerprint, ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { clickModeNow, multiClickModeNow } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
-import { keyTextOf } from "../../controller/keymap.ts";   // 胶囊、「…」上给人看的键从键表查，不手抄（UX 表第 42 件）
+import { keyTextOf } from "../../controller/keymap.ts";   // 右键格子上给人看的键从键表查，不手抄（UX 表第 42 件）
 
 /** 默认选择行为的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 defaultSelectionGesture / clickOrBox）。底座照工具和选区的关系拼进提示行。 */
 const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 换 Active / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
@@ -28,8 +28,7 @@ export const DEFAULT_SELECTION_KEYS: ToolKeys = {
   none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
 };
 
-/** 右键（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」「选择相关的变成...放在胶囊里面」）：先看点在哪（ContextWhere），再照 CONTEXT_BY_WHERE 那一行弹。
- *  选择那一类全在胶囊里（− 连着的 一圈 一环 … +），下面的菜单留给别的事（命令上架 = UX 表第 5 件）。 */
+/** 右键：先看点在哪（ContextWhere），再照 CONTEXT_BY_WHERE 那一行交选择那一类的项和选区的指纹。排成哪几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）。 */
 export function defaultSelectionContext(ctx: ToolCtx, at: PointerSample): ContextPopup | null {
   if (!ctx.scene || !ctx.layer) return null;
   const h = ctx.pick(at), hit = h && !h.selectLocked ? h : null;
@@ -116,39 +115,50 @@ function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
 }
 const own = (ctx: ToolCtx, hit: PickHit): boolean => { const sc = ctx.scene!; return ctx.layer !== null && hit.asset === ctx.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]); };
 /** 右键按点在哪分（UX 表第 4 件；手势基座讨论第三节「倾向」，unselected 那一行 user 11-30 定「甲」，empty 选区不动是 AI 定的）：
- *  selection  = 点在选着的东西上：对选区；弹之前点中的那一个成为 Active Selection（同左键，UX 表第 42 件）；胶囊、「…」里对点中的那一个的几条拿它当起点。
+ *  selection  = 点在选着的东西上：对选区；弹之前点中的那一个成为 Active Selection（同左键，UX 表第 42 件）；对点中的那一个的几项拿它当起点。
  *  unselected = 点在没选着的图元 / 部件上：先只选它（一步，能撤销），然后同 selection。
- *  empty      = 点在空处：对这一层；胶囊只剩 − … +（要点中一个图元才有意思的几颗不出），「…」里只有对整份的几条。
+ *  empty      = 点在空处：对这一层；要点中一个图元才有意思的几项不出，只有对整份的几项。
  *  加东西、粘贴（讨论里写在 empty 那一行）新程序里还没有命令，等命令上架（UX 表第 5 件）。 */
 const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, hit: PickHit | null) => ContextPopup> = {
   selection: (ctx, at, hit) => onElement(ctx, at, hit, "selection", activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit!)),   // 点中的那一个成为 Active Selection（同左键点已经选着的；UX 表第 42 件）
   unselected: (ctx, at, hit) => onElement(ctx, at, hit, "unselected", clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")),
-  empty: (ctx, at) => ({ where: "empty", on: "self", capsule: capsuleItems(ctx, at, null), more: selectMenu(ctx, null), menu: [] }),
+  empty: (ctx, at) => ({ where: "empty", on: "self", fp: "none", items: [...selectCells(ctx, at, null), ...selectMenu(ctx, null)] }),
 };
-/** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 胶囊和「…」里对它的那几条都出；是部件 = 同空处的那几颗（部件上没有一圈、一环可选）。 */
+/** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 对它的那几项都出；是部件 = 只有对整份的（部件上没有一圈、一环、扩一圈可选）。 */
 function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: ContextWhere, first: readonly Call[]): ContextPopup {
   const mine = hit && own(ctx, hit) ? hit : null;
   const on: ContextTarget = mine ? "element" : "child";   // 点中的不是这一层自己的图元 = 这一层的孩子（拾取只交这一层和它下面的）
-  return { where, on, first, capsule: capsuleItems(ctx, at, mine), more: selectMenu(ctx, mine), menu: [] };
+  const fp: ContextFingerprint = !mine ? "part" : where === "unselected" ? mine.domain : fingerprintOf(ctx, mine);
+  return { where, on, fp, first, items: [...(mine ? selectCells(ctx, at, mine) : selectPlain()), ...selectMenu(ctx, mine)] };
 }
-/** 选择胶囊（user 11-30「- connected loop ring +」「扩一圈、缩一圈 就用+-」「胶囊最左边最右边是-+」）：
- *  缩一圈（钉在头）、连着的一整块、一圈、一环、扩一圈（钉在尾）；「…」是胶囊自带的，不在这里。每一颗的调用在点它的那一刻才算。
- *  hit = 点中的这一层自己的图元；没有 = 要点中一个图元的那三颗不出。一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
-function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
-  const g = ctx.layer!, none = (): readonly Call[] => [];
-  const less: SelectionWindowItem = { id: "less", label: "缩一圈", icon: "minus", hint: keyTextOf("select.less"), pin: "start", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
-  const more: SelectionWindowItem = { id: "more", label: "扩一圈", icon: "new", hint: keyTextOf("select.more"), pin: "end", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
-  if (!hit) return [less, more];
+/** 选区的指纹（user 12-02「根据选区意图推断，抽象一个规则出来」）：选区里只有一种图元 = 那一种；几种混着 = 点中的那一种。 */
+function fingerprintOf(ctx: ToolCtx, hit: PickHit): ContextFingerprint {
+  const s = ctx.selection, kinds = (["point", "edge", "face"] as const).filter((k) => s[k].length > 0);
+  return kinds.length === 1 ? kinds[0] : hit.domain;
+}
+/** 选择的常用那几格（user 11-30「- connected loop ring +」；12-02 胶囊退役后照中心表排成格子）：缩一圈、扩一圈、连着的一整块、一圈、一环 + 全选、反选。
+ *  hit = 点中的这一层自己的图元；没有（空处）= 只有缩一圈、扩一圈（这一层有选着的图元才出）+ 全选、反选。一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上不出。
+ *  每一项的调用在点它的那一刻才算。 */
+function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
+  const g = ctx.layer!, s = ctx.selection;
+  const less: SelectionWindowItem = { id: "sel.less", label: "缩一圈", hint: keyTextOf("select.less"), keepOpen: true, calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
+  const more: SelectionWindowItem = { id: "sel.more", label: "扩一圈", hint: keyTextOf("select.more"), keepOpen: true, calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
+  if (!hit) return [...(s.point.length + s.edge.length + s.face.length > 0 ? [less, more] : []), ...selectPlain()];
   const loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
   return [
-    less,
-    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
-    { id: "loop", label: "一圈", icon: "select-loop", hint: "Alt 点", disabled: typeof loop === "string", calls: typeof loop === "string" ? none : () => loop.calls },
-    { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
-    more,
+    less, more,
+    { id: "sel.linked", label: "连着的", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
+    ...(typeof loop === "string" ? [] : [{ id: "sel.loop", label: "一圈", hint: "Alt 点", calls: () => loop.calls }]),
+    ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: "Ctrl Alt 点", calls: () => ring.calls }]),
+    ...selectPlain(),
   ];
 }
-/** 胶囊「…」里的选择那一类：点在图元上时先是对它的几条，再是对整份的。 */
+/** 对整份的两格：全选、反选（部件上、空处、图元上都有）。 */
+const selectPlain = (): SelectionWindowItem[] => [
+  { id: "sel.all", label: "全选", hint: keyTextOf("select.all"), action: "select.all" },
+  { id: "sel.invert", label: "反选", hint: keyTextOf("select.invert"), action: "select.invert" },
+];
+/** 高级选择（「更多选择 ›」里）：点在图元上时先是对它的几条，再是对整份的。 */
 function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
   const { reader, sceneGuid } = ctx, g = ctx.layer!;
   const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;   // seed 在点的那一刻定（每点一次换一个；只取种子，照 exact-math/random.ts 头注释用 crypto）
@@ -156,19 +166,17 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
   if (hit) {
     const d = hit.domain;
     out.push(
-      { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
-      { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: keyTextOf("select.similar"), children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
-      { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
+      { id: "sel.drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
+      { id: "sel.similar", label: `选相似的${DOM_LABEL[d]}`, hint: keyTextOf("select.similar"), children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
+      { id: "sel.nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
     );
   }
   out.push(
-    { id: "all", label: "全选", hint: keyTextOf("select.all"), action: "select.all" },
-    { id: "none", label: "全不选", hint: keyTextOf("select.none"), action: "select.none" },
-    { id: "invert", label: "反选", hint: keyTextOf("select.invert"), action: "select.invert" },
-    { id: "sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
-    { id: "nonManifold", label: "非流形", hint: keyTextOf("select.nonManifold"), calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
-    { id: "mirror", label: "镜像（X）", hint: keyTextOf("select.mirror"), calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
-    { id: "random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: k, seed: seed() } }] })) },
+    { id: "sel.none", label: "全不选", hint: keyTextOf("select.none"), action: "select.none" },
+    { id: "sel.sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
+    { id: "sel.nonManifold", label: "非流形", hint: keyTextOf("select.nonManifold"), calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
+    { id: "sel.mirror", label: "镜像（X）", hint: keyTextOf("select.mirror"), calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
+    { id: "sel.random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: k, seed: seed() } }] })) },
   );
   return out;
 }

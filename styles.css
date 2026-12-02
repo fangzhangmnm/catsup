@@ -673,12 +673,18 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .ctx-pop { position: fixed; z-index: var(--z-menu); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ctx-menu { min-width: 200px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.14); }
 .ctx-menu .menu-item { min-height: 34px; }
-.capsule { display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }   /* src/app/ui/capsule.ts */
-.capsule .tb-btn { position: relative; width: 32px; height: 32px; border-radius: 999px; }
-.capsule .tb-btn .ico { width: 20px; height: 20px; }
-.capsule .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
-.capsule .tb-btn.has-variants::after { content: ""; position: absolute; right: 5px; bottom: 5px; border: 3px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: .7; }   /* 带变体的钮：角上小三角 */
-.capsule-sep { width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
+/* 右键的图标格子（src/app/ui/icon-grid.ts；2026-12-02 胶囊退役）：一栏一行四格（56 × 50），图标 + 下面小字 + 右上角键；字放不下由 icon-grid.ts 缩字号、收字距。 */
+.icon-grid { padding: 6px 8px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
+.icon-grid-title { font-size: 11px; color: var(--muted, #777); margin: 4px 2px 3px; }
+.icon-grid-cells { display: grid; grid-template-columns: repeat(4, 56px); gap: 3px; }
+.icon-grid-cell { position: relative; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 2px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.icon-grid-cell:hover { background: var(--accent-soft); }
+.icon-grid-cell.is-rec { background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+.icon-grid-cell .ico { width: 20px; height: 20px; }
+.icon-grid-label { font-size: 10.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; max-width: 52px; }
+.icon-grid-key { position: absolute; top: 1px; right: 3px; font-size: 8px; color: var(--muted, #888); white-space: nowrap; }
+.icon-grid-missing { width: 20px; height: 20px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
+.icon-grid-gap { height: 50px; }
 /* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。
    条上一排；「…」展开的小窗在条的上方、能滚动；小窗里分节、连着的开关并一排、别的一格一行。马后炮整格画空心框（transient）。 */
 .hud-dash { position: absolute; z-index: 6; right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(520px, calc(100vw - 96px)); pointer-events: none; }
