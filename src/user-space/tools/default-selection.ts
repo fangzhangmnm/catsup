@@ -2,7 +2,7 @@
 // 由「选」那把工具的文件（select.ts，created 2026-11-26 by Claude Opus 5.5）改名、收窄而来；edited by Claude Fable 5.2 2026-12-02。
 // 谁走到这里由底座照每把工具声明的「和选区的关系」判（base.ts pressGoesTo）；各把工具不 import 这个文件。
 // 规矩（照 Blender，user 11-30 定；双击、三击照 SketchUp）：
-//   点图元 = 换成它（点中已经选着的、不按修饰键 = 选区不变，点中的那一个成为 Active Selection，user 12-02）；Shift 点 = 切换；Ctrl 点 = 最短路径（从 Active Selection 起）；
+//   点图元 = 换成它（选区方式是替换时，点中已经选着的也只选它；user 12-02 改）；Shift 点 = 加选、点中选着的换成 Active、再点 Active 去掉（照 Blender）；Ctrl 点 = 最短路径（从 Active Selection 起）；
 //   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
 //   双击一个部件 = 进去，双击空处 = 退一层（写视图，不是命令）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环：命令 mesh.selectLoop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
@@ -19,7 +19,7 @@ import { areaSelectGesture } from "./area-select.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 胶囊、「…」上给人看的键从键表查，不手抄（UX 表第 42 件）
 
 /** 默认选择行为的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 defaultSelectionGesture / clickOrBox）。底座照工具和选区的关系拼进提示行。 */
-const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
+const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 换 Active / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
 /** 点那一格后面插上双击（双击按图元分：点 / 边 / 面各一样）。 */
 const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, ...el.slice(1)];
 export const DEFAULT_SELECTION_KEYS: ToolKeys = {
@@ -74,12 +74,16 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
 }
 
 /** 按在图元 / 部件上：点 = 点选（选区那一档照旧）；拖 = 框选 / 套索（user 11-30「选变换是框」：「选」里按在图元上拖也是框）。
- *  点中已经选着的、不按修饰键 = 选区不变（user 11-30 定），点中的那一个成为 Active Selection（user 12-02）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 defaultSelectionContext）。 */
+ *  点中已经选着的：替换 = 只选它；加选 = 选区不变、成为 Active Selection；Shift 点 = 换 Active（照 Blender；user 12-02 改，取代 11-30「选区不变」那条）。点和拖由输入抽象层分（at.motion；UX 表第 2 件）。胶囊同日先改双击、又改到右键（见 defaultSelectionContext）。 */
 function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (at.motion === "drag") return areaSelectGesture(ctx, at);
   const how = clickModeNow(String(ctx.config.options.mode), at.mods);   // 选区方式 × Shift / Ctrl（立场表；2026-12-02 四档）
   const plain = !at.mods.shift && !at.mods.ctrl && !at.mods.alt, was = alreadySelected(ctx, hit);
-  const onSel = plain && (how === "replace" || how === "add") && !hit.selectLocked && was;   // 点中已经选着的：替换、加选 = 选区不变、成为 Active Selection
+  // 点中已经选着的（2026-12-02 改，user「替换的时候单击应该是只选这个，shift单击才是换active」；照 Blender）：
+  //   替换 + 单击 = 只选它（照常替换）；加选 + 单击 = 选区不变、它成为 Active Selection；
+  //   Shift + 单击 = 它不是 Active Selection 就变成 Active、是就去掉它（切换）。没选的 Shift + 单击 = 加上、成为 Active（clickCalls toggle）。
+  const shiftOnly = at.mods.shift && !at.mods.ctrl && !at.mods.alt;
+  const onSel = !hit.selectLocked && was && ((plain && how === "add") || (shiftOnly && !isActiveHit(ctx, hit)));
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
   const toggle = (): readonly Call[] => clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle");
   const click = onSel ? activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit) : path ?? (how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")
@@ -92,6 +96,13 @@ function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] | null {
   const act = activeSelectionOf(ctx.reader, ctx.layer!);
   if (!act || act.domain !== hit.domain) return null;
   return [{ name: "mesh.selectShortestPath", args: { guid: ctx.layer!, kind: hit.domain, to: hit.row } }];
+}
+/** 点中的是不是 Active Selection：这一层自己的图元 = 图元的那一个；这一层的直接部件 = view_layer.active。 */
+function isActiveHit(ctx: ToolCtx, hit: PickHit): boolean {
+  const lp = ctx.layerPath;
+  if (own(ctx, hit)) { const a = activeSelectionOf(ctx.reader, ctx.layer!); return !!a && a.domain === hit.domain && a.row === hit.row; }
+  if (hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x)) { const part = hit.path.slice(0, lp.length + 1), act = ctx.scene!.active; return !!act && act.length === part.length && act.every((x, i) => x === part[i]); }
+  return false;
 }
 /** 点中的是不是已经选着：这一层自己的图元 = 选中那一列有它；这一层的直接部件 = view_layer.selected 里有它。 */
 function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
