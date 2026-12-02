@@ -104,3 +104,22 @@
 - 和上岸表第 127 件（拿掉空格）要排先后：「可以空着」不拿掉，每个 bool 实际占两位。
 
 **状态**：方向是 user 提的，没拍板；程序没动。要 user 定的：Active Selection 是点、边、面各一个还是一份网格一个；`yuanying-surgery` 的 worktree 和分支删不删。
+
+## 第六轮（12-02）：Blender 的 Active 一份网格一个；不加列；合租进愿望单
+
+记的人：Claude Fable 5.2。
+
+**user 原话**
+- 「active selection，blender应该是网络只有一个？核实一下 以及这样的话确实加一列也亏。合租的想法先记账wishlist，不值得现在做 然后你想一下不用列的话有什么别的办法？」
+
+**AI 核的 Blender 4.5 源码**（`bmesh_marking.cc`、`bmesh_class.hh`、`DNA_mesh_types.h`、`DNA_meshdata_types.h`）
+- 一份网格一个：`BM_mesh_active_elem_get` 返回选择清单 `bm->selected` 的最后一项，这一项可以是点、边或者面。
+- 另外单独记一个 active 的面 `act_face`（清掉选择时也留着，给贴图用）。
+- 存进文件的是 `Mesh.mselect`（一排「行号 + 种类」）和 `Mesh.act_face`（一个行号）。
+
+**AI 提的不加列的办法**（没批）
+- 甲：定义上加一张只有一行的表，三列行号列（指着点、边、面），最多一格有值。
+- 乙：select 那一列从 bool 改成 enum，2 = active。
+- AI 倾向甲。
+
+**状态**：合租成位 = 愿望单第 12 件，现在不做。Active Selection 的住处 = 没定。
