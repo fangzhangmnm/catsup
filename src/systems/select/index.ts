@@ -9,13 +9,17 @@
 //   路径 == active_path → 这一层自己的图元：写那份几何的 select 列；
 //   路径比 active_path 长、以它开头 → 这一层的一个直接部件：写 view_layer.selected，路径 = active_path + 一段，active 跟着；
 //   别的（不在这一层下面）或者没点中 → 空处。
+// Active Selection（上岸表第 126 件，2026-12-02；住处 = 那份几何的内置的表 active，声明问几何类型）：照 Blender 4.5（editmesh_select.cc 的 EDBM_select_pick、
+//   bmesh_marking.cc 的 BM_mesh_elem_hflag_disable_test / BM_select_history_validate）——
+//   点选（替换）、加选一个：选中的那一个成为 Active Selection；把 Active Selection 那一个点掉、全不选、反选、框选（替换）、框掉它：清空；全选、框选（加）：不动。
+//   规矩每条命令之后查「Active Selection 指着的行是选中的」，所以这一串的先后是：先清那一格 → 取消选中 → 选中 → 再设。
 // replace：先清这一层的（那份几何三张表里选着的行、selected 里这一层的直接部件），再选点中的；空处 = 只清。
 // toggle：翻点中的那一个；空处 = 什么都不做。别的层的选区一律不碰。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../../lib/editor-scene/index.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";
-import { builtinColumnOf, standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
+import { activeSelectionOf, builtinColumnOf, builtinTableOf, standardGeometryTypes, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import type { PickHit } from "../pick/index.ts";
 
 export type SelectMode = "replace" | "toggle";
@@ -47,6 +51,31 @@ function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Cal
   if (!spec) throw new Error(`select: ${asset} ${domain} has no built-in select column in its geometry type`);
   out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inherit: { ...spec.inherit! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
 }
+const ACTIVE = "active";
+/** 清 Active Selection 那一格（有才清）。排在取消选中的前面。 */
+function clearActive(reader: AssetReader, asset: Guid, out: Call[]): void {
+  const now = activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
+  if (!now || !t) return;
+  let row = 0;
+  while (row < t.end && !t.alive(row)) row++;
+  out.push({ name: "asset.deleteAttributeValues", args: { guid: asset, domain: ACTIVE, name: now.domain, rows: [row] } });
+}
+/** 设 Active Selection（排在选中的后面）。cleared = 这一串里前面已经清过那一格。这种几何类型没有 active 这张内置的表 = 不设。
+ *  表和那一行在建定义时就有；定义上没有的（别处来的文件）这里补建（声明问几何类型）。 */
+function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleared: boolean, out: Call[]): void {
+  const type = GEOMETRY_TYPES.of(reader, asset), decl = type && type !== "unknown" ? builtinTableOf(type, ACTIVE) : null;
+  if (!decl) return;
+  const now = cleared ? null : activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
+  if (now && now.domain === to.domain && now.row === to.row) return;
+  if (now && now.domain !== to.domain) clearActive(reader, asset, out);
+  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "asset.addAttribute", args: { guid: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of!, optional: true } } });
+  let row = 0;
+  if (t) while (row < t.end && !t.alive(row)) row++;
+  if (!t || row >= t.end) { row = t ? t.end : 0; out.push({ name: "asset.addElements", args: { guid: asset, domain: ACTIVE, count: 1 } }); }
+  out.push({ name: "asset.setAttributeValues", args: { guid: asset, domain: ACTIVE, name: to.domain, rows: [row], values: [to.row] } });
+}
+const isActive = (reader: AssetReader, asset: Guid, domain: string, row: number): boolean => { const a = activeSelectionOf(reader, asset); return !!a && a.domain === domain && a.row === row; };
+
 /** 这一行选着没有：有 select 列、这一格有值、是 1。 */
 function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {
   const t = reader.table(asset, domain)!;
@@ -80,8 +109,10 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
   if (mode === "toggle") {
     if (own) {
       const was = selectedAt(reader, layer, hit.domain, hit.row);
+      if (was && isActive(reader, layer, hit.domain, hit.row)) clearActive(reader, layer, out);   // 把 Active Selection 那一个点掉 = 清空
       ensureColumn(reader, layer, hit.domain, out);
       out.push(setSelect(layer, hit.domain, [hit.row], !was));
+      if (!was) setActive(reader, layer, { domain: hit.domain, row: hit.row }, false, out);         // 加选的那一个成为 Active Selection
     } else if (part) {
       const on = sc.selected.some((p) => same(p, part));
       const selected = on ? sc.selected.filter((p) => !same(p, part)) : [...sc.selected, part];
@@ -91,6 +122,8 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
     return out;
   }
   // replace：先清这一层的
+  const keepActive = own && isActive(reader, layer, hit.domain, hit.row);   // 点中的就是 Active Selection = 那一格不用动
+  if (!keepActive) clearActive(reader, layer, out);
   for (const d of DOMAINS) {
     const rows = selectedElements(reader, layer, d).filter((r) => !(own && d === hit!.domain && r === hit!.row));
     if (rows.length) out.push(setSelect(layer, d, rows, false));
@@ -99,6 +132,7 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
     const was = selectedAt(reader, layer, hit.domain, hit.row);
     ensureColumn(reader, layer, hit.domain, out);
     if (!was) out.push(setSelect(layer, hit.domain, [hit.row], true));
+    if (!keepActive) setActive(reader, layer, { domain: hit.domain as ActiveSelection["domain"], row: hit.row }, true, out);   // 点选的那一个成为 Active Selection
   }
   const kept = sc.selected.filter((p) => !directPart(p, lp));
   const selected = part ? [...kept, part] : kept;
@@ -117,6 +151,7 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: rea
   if (op !== "all" && op !== "none" && op !== "invert") throw new Error(`${C}: op is "all", "none" or "invert"`);
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
   const rowsOk = op !== "none" && canSelect(lp);
+  if (op !== "all") clearActive(reader, layer, out);   // 全不选、反选：Active Selection 指着的那一行要被取消选中，先清；全选不动它
   for (const d of DOMAINS) {
     const t = reader.table(layer, d);
     if (!t) continue;
@@ -144,6 +179,9 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: rea
 export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract"): readonly Call[] {
   const C = "areaCalls";
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
+  // 框选（替换）：清空（Blender 先全不选，选择清单跟着清）；框掉 Active Selection 那一个：清空；框选（加）：不动
+  const act = activeSelectionOf(reader, layer);
+  if (act && (mode === "replace" || (mode === "subtract" && rows[act.domain].includes(act.row)))) clearActive(reader, layer, out);
   for (const d of DOMAINS) {
     if (!reader.table(layer, d)) continue;
     const want = new Set(rows[d]), have = selectedElements(reader, layer, d);

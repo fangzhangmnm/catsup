@@ -10,6 +10,11 @@
 //     「一张面里同一条边出现两次」不另立：有了「同一个点不出现两次」和「一对点只有一行边」就不可能。
 //   列的继承规则（上岸表第 114 件，user 2026-11-30：「只对自由建模」）：四张表上除了真相六列，每一列的声明都带 inherit（并成一行、凭空长出来时怎么取）；
 //     没带 = 毛病。整份查过一遍四张表的列；只查碰过的行时只看这一步新加的列（列的声明建了就不改）。别的几何类型不要求。
+//   Active Selection（上岸表第 126 件，user 2026-12-02 定的住处：「定义上加一张只有一行的表，三列行号列（各指着点、边、面），最多一格有值」）：
+//     表 active，三列 point / edge / face（行号列，可以空着）。没有这张表、有一行而三格都空着 = 没有 Active Selection。
+//     建定义时就带着这张表和那一行（格都空着）：之后设、清都只是写格，不算改过、修改锁放行得了；加表、加行做不到这两样（tool-base 测试 ③「锁着时能选」照出来的）。
+//     三条：这张表最多一行活着；那一行最多一格有值；有值的那一格指着的行是选中的（照 Blender：BKE_mesh_mselect_validate，选择清单里的每一项都是选中的）。
+//     「指着活着的行」归工件自带的规矩 index。只在 active 表动过、或者点、边、面三张表的 select 列动过时查；查的是一行一格。
 // 不管：面积是零、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
 // 两种查法：
 //   整份查（change = null）：过一遍四张表，不问行号反查。
@@ -59,6 +64,65 @@ const BUILTIN = Object.freeze([
   ...[B.sharp_edge, B.smooth, B.soft, B.hide_edge, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
   ...[B.hide_poly, B.material_slot].map((spec) => ({ domains: ["face"], spec })),
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));
+
+/** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */
+const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of, optional: true });
+export const MESH_ACTIVE_TABLE = Object.freeze({ domain: "active", columns: Object.freeze([activeColumn("point"), activeColumn("edge"), activeColumn("face")]), rows: 1 });
+const ACTIVE = MESH_ACTIVE_TABLE.domain, ACTIVE_KINDS = ["point", "edge", "face"] as const;
+/** Active Selection 指着的那一个：哪一种图元、哪一行。 */
+export interface ActiveSelection { readonly domain: "point" | "edge" | "face"; readonly row: number }
+/** 读这个定义的 Active Selection；没有（没有这张表、没有行、三格都空着）= null。不查规矩（规矩在每条命令之后查过）；一条命令当中两格有值时交回头一格。 */
+export function activeSelectionOf(r: AssetReader, g: Guid): ActiveSelection | null {
+  const t = r.table(g, ACTIVE);
+  if (!t) return null;
+  for (let row = 0; row < t.end; row++) {
+    if (!t.alive(row)) continue;
+    for (const spec of t.columns()) {
+      const d = ACTIVE_KINDS.find((k) => k === spec.name);
+      if (!d) continue;
+      const h = t.has(d);
+      if (!h || h[row] !== 0) return { domain: d, row: t.column(d)[row] };
+    }
+    return null;
+  }
+  return null;
+}
+/** 这一步动没动过会让 Active Selection 的三条不成立的地方：active 表、点 / 边 / 面的 select 列。 */
+function activeTouched(a: AssetChange): boolean {
+  if (a.tables.has(ACTIVE) || a.tablesAdded.includes(ACTIVE)) return true;
+  for (const d of ACTIVE_KINDS) {
+    if (a.tablesAdded.includes(d)) return true;
+    const tc = a.tables.get(d);
+    if (tc && (tc.columns.includes("select") || tc.columnsAdded.includes("select") || tc.columnsRemoved.includes("select"))) return true;
+  }
+  return false;
+}
+/** Active Selection 的三条。a = null 整份查（也只是一行一格）。 */
+function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+  const t = r.table(g, ACTIVE);
+  if (!t || (a !== null && !activeTouched(a))) return null;
+  for (const spec of t.columns()) {
+    const d = ACTIVE_KINDS.find((k) => k === spec.name);
+    if (d && (spec.type !== "index" || spec.of !== d || (spec.width ?? 1) !== 1 || !spec.optional)) return `${ACTIVE}.${d} is not an optional row-number column of ${d}`;
+  }
+  if (t.count > 1) return `${ACTIVE} has ${t.count} rows, it holds at most one`;
+  let at: string | null = null;
+  for (let row = 0; row < t.end; row++) {
+    if (!t.alive(row)) continue;
+    for (const d of ACTIVE_KINDS) {
+      if (!t.columns().some((c) => c.name === d)) continue;
+      const h = t.has(d);
+      if (h && h[row] === 0) continue;
+      if (at !== null) return `${ACTIVE} points at ${at} and at a ${d}, it points at one element at most`;
+      const x = t.column(d)[row], T = r.table(g, d);
+      at = `${d} ${x}`;
+      if (!T || !live(T, T.end, x)) continue;   // 指着不在的行归工件自带的规矩 index
+      const sh = T.columns().some((c) => c.name === "select") ? T.has("select") : undefined;
+      if (sh === undefined || (sh && sh[x] === 0) || T.column("select")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
+    }
+  }
+  return null;
+}
 
 /** 四张表和要读的几列，读一次。 */
 interface M {
@@ -259,9 +323,12 @@ export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
+  builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),
   check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
     const inh = inheritProblem(r, g, a);
     if (inh) return inh;
+    const act = activeProblem(r, g, a);
+    if (act) return act;
     const m = open(r, g);
     if (a === null || DOMAINS.some((d) => a.tablesAdded.includes(d) || a.tablesRemoved.includes(d))) return checkAll(m);
     return checkTouched(r, g, m, a, before);

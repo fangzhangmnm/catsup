@@ -14,6 +14,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   const said = comments.map((c) => c.code);
   if (o.ran === false || said.includes("selectionUnchanged")) return o.unchanged ?? `${label}：选区没有变`;
   if (said.includes("startNotSelected")) return `${label}：这一个没有选着`;
+  if (said.includes("noActiveSelection")) return `${label}：没做，没有 Active Selection（先点选一个当起点）`;
   const few = comments.find((c) => c.code === "tooFewElements") as (Said & { readonly need?: unknown; readonly kind?: unknown }) | undefined;
   if (few) return `${label}：没做，要选至少 ${String(few.need)} 个${KIND_TEXT[String(few.kind)] ?? String(few.kind)}`;
   if (said.includes("nothingToMerge")) return `${label}：没有能合并的点，什么都没变`;

@@ -191,6 +191,8 @@
 
 > **上岸表第 99 件之后（2026-11-29，Claude Fable 5.2）**：上一段末尾那句「认不认得出是一份网格不在这张表里」不再成立。元婴里的几何类型（`src/document-model/geometry-type`，规矩 `geometry-type`）在落定前只查这一步碰过的行、打开文件时整份查，守这几条：定义的 property `geometry_type` 不能直接改写；登记过的几何类型的真相列都在、列的种类都对；mesh：每张面从第一个角顺着 next 走回起点、每个活着的角正好在一张面的圈上；每个活着的角指着一条活着的边、边的两头正是这个角的点和下一个角的点；每条活着的边有两头、两头是两个不同的活着的点、一对点最多一行边。unknown-type（没写或者写的不是登记过的名字）的表、列、表的说明不能写。`lib/mesh` 的 `readMesh` 里重复的检查拿掉是上岸表第 100 件（2026-11-29 做了，Claude Opus 5.5：下游的三角形的缓存、吸附对象、交给显示的三角形和线、编辑引擎的底座都不再查这几条，只留读圈时的防死循环，等第 109 件定规矩查的时机）。
 
+> **上岸表第 126 件之后（2026-12-02，Claude Fable 5.2；住处 user 12-02 定，计划书 `ai-docs/20261202-active-selection-plan.md`）**：mesh 的规矩（`src/document-model/geometry-type/mesh.ts`）多三条，守 Active Selection 的住处（定义上内置的表 `active`）：① 这张表最多一行活着；② 那一行的三格（`point` / `edge` / `face`）最多一格有值；③ 有值的那一格指着的行是选中的（那张表的 `select` 是 1；照 Blender 的 `BKE_mesh_mselect_validate`）。「指着活着的行」归工件自带的规矩 `index`。什么时候查：每条命令之后，只在 `active` 表动过、或者点、边、面三张表的 `select` 列动过时查，查的是一行一格；打开文件时照查。后果：一条命令取消了 Active Selection 指着的那一行的选中、或者删了那一行，而没有在同一条命令里清那一格 = 这条命令被拒。谁负责清：自由建模的命令在命令收尾的一处清（`src/freeform/commands.ts` 的 `def`，叫胶水的 `active.settle`）；选择系统排命令时先清那一格、再取消选中（`src/systems/select/index.ts`）。
+
 ## 九、不算不变量的：认不出
 
 部件清单不是清单、某一项缺东西、身份是空的，这些都写得进去，叫「认不出」。这是有意留的余地，不拦，由人自己修。

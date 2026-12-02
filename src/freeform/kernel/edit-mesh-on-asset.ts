@@ -23,7 +23,7 @@ import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from ".
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
-import { MESH_GEOMETRY_TYPE, geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import { MESH_ACTIVE_TABLE, MESH_GEOMETRY_TYPE, activeSelectionOf, geometryTypeName, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格（上岸表第 97 件）
 import { POINT_POSITION_UNIT, unitEntry } from "../../utilities/units/index.ts";
 
@@ -66,6 +66,10 @@ export interface MeshGlue {
      *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写数时照它加；列不在时写 null = 本来就空着，什么都不加。 */
     write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly (number | null)[]): void;
   };
+  /** Active Selection（上岸表第 126 件，2026-12-02；住处 = 定义上内置的表 active，声明在元婴的几何类型里）。
+   *  get = 现在指着谁，没有 = null。set = 指过去（null = 清空）；表和那一行在建定义时就有，没有的这里补建；指着的行得是选中的（mesh 的规矩在这条命令之后查）。
+   *  settle = 命令收尾（commands.ts 的 def 每条命令跑完叫一次，命令里不各写一遍）：指着的行这一条命令里没了、或者不再是选中的 → 清空。 */
+  readonly active: { get(): ActiveSelection | null; set(to: ActiveSelection | null): void; settle(): void };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
 }
@@ -399,8 +403,32 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     const col = tb.column(column), h = tb.has(column);
     return rows.map((r) => (h && h[r] === 0 ? null : col[r]));
   };
+  const ACTIVE = MESH_ACTIVE_TABLE.domain;
+  const activeRow = (): { readonly tb: ArrayTable; readonly row: number } | null => {
+    const tb = w.table(g, ACTIVE);
+    if (tb) for (let r = 0; r < tb.end; r++) if (tb.alive(r)) return { tb, row: r };
+    return null;
+  };
+  const setActive = (to: ActiveSelection | null): void => {
+    const now = activeSelectionOf(w, g);
+    if (to === null) { if (now) { const a = activeRow()!; a.tb.setHas(pass, now.domain, [a.row], false); } return; }
+    if (now && now.domain === to.domain && now.row === to.row) return;
+    let tb = w.table(g, ACTIVE);
+    if (!tb) tb = w.addTable(pass, g, ACTIVE, 0, MESH_ACTIVE_TABLE.columns.map((spec) => ({ spec, data: [] })));
+    else for (const spec of MESH_ACTIVE_TABLE.columns) if (!tb.columns().some((c) => c.name === spec.name)) tb.addColumn(pass, spec);
+    const a = activeRow() ?? { tb, row: tb.addRows(pass, 1)[0] };
+    if (now && now.domain !== to.domain) a.tb.setHas(pass, now.domain, [a.row], false);
+    a.tb.set(pass, to.domain, [a.row], [to.row]);
+  };
+  const settleActive = (): void => {
+    const now = activeSelectionOf(w, g);
+    if (!now) return;
+    const tb = t(now.domain), alive = !!tb && now.row >= 0 && now.row < tb.end && tb.alive(now.row);
+    if (!alive || read(now.domain, "select", [now.row])[0] !== 1) setActive(null);
+  };
   const glue: MeshGlue = {
     columns: { read, write },
+    active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
     book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments },
   };
   return { kind: "ok", mesh, glue };

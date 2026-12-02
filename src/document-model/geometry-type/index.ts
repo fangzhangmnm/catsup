@@ -2,6 +2,7 @@
 // created 2026-11-29 by Claude Fable 5.2。设计稿 ai-docs/20261129-geometry-type-layer-proposal.md；讨论 ai-docs/talks/20261129-geometry-type-layer-in-yuanying.md。
 // 位置（user 11-29）：元婴里，文档的口的下面，和部件和展开（src/document-model/expansion）并排。
 // 它知道：有哪几种几何类型；每一种的真相列是哪几列、每列是哪一种（列的种类、宽、行号指着谁、哪一类量）；每一种「表和表之间怎么连」的规矩。
+// 还知道（上岸表第 126 件，2026-12-02）：每一种的内置的表（mesh 的 active：Active Selection 的住处）的声明。
 // 还知道（上岸表第 114 件，user 2026-11-30 选的放法）：每一种的内置列（真相之外、软件认得的列：mesh 的选中、棱、接缝、藏、材质槽……）的完整声明，含继承规则。
 //   加这些列的人（自由建模的命令、选择系统）都来这里拿，声明只有这一个主人；用户自己挂的列由挂的人写声明。
 // 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
@@ -36,19 +37,29 @@ export interface TruthColumn {
 }
 /** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
 export interface BuiltinColumn { readonly domains: readonly string[]; readonly spec: ColumnSpec }
-/** 一种几何类型的登记：名字、真相列、内置列、规矩。 */
+/** 一张内置的表（上岸表第 126 件，2026-12-02）：真相四张表之外、软件认得的表——表名（domain）和它每一列完整的声明。
+ *  和内置列不同：整张表是这种类型自己的，没有「并成一行、凭空长出来」，所以列不带继承规则。建定义时和真相列一起建（addTruthColumns）；
+ *  定义上没有这张表的（别处来的文件）= 用到的人第一次写的时候照这份声明补建。 */
+export interface BuiltinTable {
+  readonly domain: string; readonly columns: readonly ColumnSpec[];
+  /** 建定义时这张表建几行（格都空着；列都得是可以空着的）。建定义时就建好，之后写那几格只是写格——加表、加行算改过、写入的门不放行，写格可以登记成不算改过。 */
+  readonly rows: number;
+}
+/** 一种几何类型的登记：名字、真相列、内置列、内置的表、规矩。 */
 export interface GeometryTypeEntry {
   readonly name: string;
   readonly truthColumns: readonly TruthColumn[];
   /** 内置列的声明（上岸表第 114 件）。没有 = 这种类型没有内置列。 */
   readonly builtinColumns?: readonly BuiltinColumn[];
+  /** 内置的表的声明（上岸表第 126 件）。没有 = 这种类型没有内置的表。 */
+  readonly builtinTables?: readonly BuiltinTable[];
   /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
    *  before = 读这样东西的一张表的一列里被动过的格原来的值（上岸表第 112 件；change 是 null 时没有）。
    *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
   check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
 export type { MeshDomain } from "./mesh.ts";
-export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, type MeshBuiltinName } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
 /** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
 export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", truthColumns: Object.freeze([]) });
 /** empty：算一种。没有真相列。 */
@@ -57,6 +68,11 @@ export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "emp
 /** 这种类型在这张表上叫这个名字的内置列的声明；没有 = null。 */
 export function builtinColumnOf(entry: GeometryTypeEntry, domain: string, name: string): ColumnSpec | null {
   return entry.builtinColumns?.find((c) => c.spec.name === name && c.domains.includes(domain))?.spec ?? null;
+}
+
+/** 这种类型叫这个名字的内置的表的声明；没有 = null。 */
+export function builtinTableOf(entry: GeometryTypeEntry, domain: string): BuiltinTable | null {
+  return entry.builtinTables?.find((t) => t.domain === domain) ?? null;
 }
 
 /** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
@@ -95,7 +111,7 @@ export class GeometryTypes {
     const name = geometryTypeName(reader, guid);
     return (name !== null && this.#byName.get(name)) || "unknown";
   }
-  /** 给一个定义建它那种几何类型的真相列（一行都没有）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+  /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都空着）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
    *  行号列建成可以空着的；带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
    *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
   addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void {
@@ -106,6 +122,12 @@ export class GeometryTypes {
       const t = w.table(guid, c.domain);
       if (!t) w.addTable(pass, guid, c.domain, 0, [{ spec, data: [] }]);
       else if (!t.columns().some((x) => x.name === c.column)) t.addColumn(pass, spec);
+    }
+    // 内置的表（上岸表第 126 件）：和真相列同一条命令里建好，带登记的那几行空着的格；已经在的表不动
+    for (const b of type.builtinTables ?? []) {
+      if (w.table(guid, b.domain)) continue;
+      const t = w.addTable(pass, guid, b.domain, 0, b.columns.map((spec) => ({ spec, data: [] })));
+      if (b.rows > 0) t.addRows(pass, b.rows);
     }
   }
 }

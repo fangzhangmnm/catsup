@@ -158,6 +158,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       opened = [];
       try {
         const out = run(w, p, a as Args, name);
+        for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
         return out;
       } finally { opened = outerOpened; }
@@ -269,6 +270,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const wanted = new Set(target === "face" ? faces : target === "edge" ? edges : edges.flatMap((x) => mesh.edgePoints(x)));   // 点模式：选边 = 选它的两头（Blender 冲刷）
     if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.guid as Guid, d).filter((x) => !(d === target && wanted.has(x))), false);
     put(target, [...wanted], select);
+    // Blender（mouse_mesh_loop 末尾「Sets as active, useful for other tools」）：选上的时候点中的那一个成为 Active Selection；替换时先全不选，选择清单跟着清
+    if (clear) glue.active.set(null);
+    if (select && on(target, row)) glue.active.set({ domain: target, row });
     if (!edges.length && !faces.length) mesh.comment({ code: "noLoopHere", edge: e });
     else if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
@@ -355,7 +359,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
 
   def("mesh.selectShortestPath", "Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.", {
     guid: GUID, kind: KIND_PARAM,
-    from: { shape: NUM, doc: "Row of the element the path starts at (Blender's active element)." },
+    from: { shape: NUM, optional: true, doc: "Row of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing." },
     to: { shape: NUM, doc: "Row of the element the path ends at (the clicked one)." },
     faceStep: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false." },
     topologyDistance: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Topology Distance: count steps instead of measuring length. Default false." },
@@ -365,7 +369,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     offset: { shape: NUM, optional: true, doc: "Checker along the path: shift of the repeat (whole number; default 0)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid, d = kindOf(C, "kind", a.kind);
-    const [from] = rowsOf(C, mesh, d, [a.from], "from"), [to] = rowsOf(C, mesh, d, [a.to], "to");
+    const [to] = rowsOf(C, mesh, d, [a.to], "to");
+    let from: number;
+    if (has(a, "from")) [from] = rowsOf(C, mesh, d, [a.from], "from");
+    else { const act = glue.active.get(); if (!act || act.domain !== d) { mesh.comment({ code: "noActiveSelection", kind: d }); return NONE; } from = act.row; }
     const params = { faceStep: flagArg(C, a, "faceStep", false), topologyDistance: flagArg(C, a, "topologyDistance", false) }, fill = flagArg(C, a, "fill", false);
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 0, 1e6) : 0, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
     let path: number[] | null = null;
@@ -380,6 +387,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       if (from !== to) mesh.comment({ code: "noPathHere", kind: d, from, to });
       changed = putSel(glue, w, g, d, [to], !now.has(to));
     }
+    // Blender（editmesh_path.cc，track_active）：做完之后终点选着 = 它成为 Active Selection；没选着的由收尾清
+    if (glue.columns.read(d, "select", [to])[0] === 1) glue.active.set({ domain: d, row: to });
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
@@ -420,6 +429,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const r = selectNonManifold(mesh, o);
     let changed = 0;
     if (!flagArg(C, a, "extend", true)) {
+      glue.active.set(null);   // Blender：先全不选，选择清单跟着清
       const keep = { point: new Set(r.points), edge: new Set(r.edges), face: new Set<number>() };
       for (const d of ["point", "edge", "face"] as const) changed += putSel(glue, w, g, d, selectedElements(w, g, d).filter((x) => !keep[d].has(x)), false);
     }
@@ -428,7 +438,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     return NONE;
   });
 
-  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give exactly one start as point, edge or face (Blender's active element; this file does not keep one yet, so the caller says which). A start that is not selected = says so and changes nothing.", {
+  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.", {
     guid: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the start point." },
     edge: { shape: NUM, optional: true, doc: "Row of the start edge." },
@@ -439,10 +449,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
-    if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
+    if (given.length > 1) fail(C, "give at most one of point, edge, face");
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
-    // 2026-11-30（user：「行号最小完全是随机的」）：不再退到行号最小的那个；起点由叫的人给。「活动的那一个」住在哪 = 上岸表第 126 件（要动地基）。
-    const d: Dom = given[0], [start] = rowsOf(C, mesh, d, [a[d]], d);
+    // 2026-11-30（user：「行号最小完全是随机的」）：不再退到行号最小的那个。2026-12-02（上岸表第 126 件）：起点没给 = 读 Active Selection；没有 = 说一句、什么都不改。
+    const act = given.length ? null : glue.active.get();
+    if (!given.length && !act) { mesh.comment({ code: "noActiveSelection" }); return NONE; }
+    const d: Dom = given.length ? given[0] : act!.domain, start = given.length ? rowsOf(C, mesh, d, [a[d]], d)[0] : act!.row;
     const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
     if (!sel.has(start)) { mesh.comment({ code: "startNotSelected", kind: d, row: start }); return NONE; }
     if (!putSel(glue, w, g, d, checkerDeselect(mesh, d, start, sel, interval), false)) mesh.comment({ code: "selectionUnchanged" });
@@ -483,6 +495,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     const axesStr = has(a, "axes") ? String(a.axes) : "x";
     if (!/^[xyz]+$/.test(axesStr) || new Set(axesStr).size !== axesStr.length) fail(C, `axes: ${axesStr} must be letters from x, y, z, each at most once`);
     const extend = flagArg(C, a, "extend", false);
+    if (!extend) glue.active.set(null);   // Blender：不是加选时先全不选（EDBM_flag_disable_all），选择清单跟着清
     let changed = 0, failed = 0;
     for (const axis of [0, 1, 2] as const) {
       if (!axesStr.includes("xyz"[axis])) continue;

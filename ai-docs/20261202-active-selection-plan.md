@@ -2,6 +2,7 @@
 
 > created 2026-12-02 by Claude Fable 5.2
 > as-of 2026-12-02，本地 main `481251a9`，v0.19.166
+> **状态（2026-12-02 晚，Claude Fable 5.2）：做了，本地 main，没推开发版。做出来的样子、和这份计划不一样的地方、每条选择命令之后 Active Selection 变成什么 = 第八节。**
 > 给接手施工的会话。讨论的经过和原话 = `ai-docs/talks/20261201-selection-as-table.md` 第五、六轮。
 
 ## 一、这一件要做成什么
@@ -116,3 +117,60 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 - `act_face`。
 - bool 的 attribute 合租成位（愿望单第 12 件）。
 - 把 Active Selection 画出来、以它为轴的变换（用户态，另记）。
+
+## 八、做出来的样子（2026-12-02 晚，Claude Fable 5.2）
+
+> as-of 2026-12-02，本地 main，v0.19.166（没升补丁号、没推开发版）。全套测试 610 过、0 红。
+
+### 8.1 住在哪、谁声明
+
+- 表 `active`，三列 `point` / `edge` / `face`（行号列，宽 1，可以空着）。名字是这份计划第 4.1 节的提案，等 user 批。
+- 声明在 `src/document-model/geometry-type/mesh.ts`（`MESH_ACTIVE_TABLE`）；读法 `activeSelectionOf(reader, guid)`。
+- 几何类型的登记多一栏「内置的表」（`GeometryTypeEntry.builtinTables`：表名、每一列的声明、建定义时建几行）。等 user 批。
+- 三条规矩在 mesh 的规矩里（`activeProblem`），登记在不变量登记处「上岸表第 126 件之后」那一段。
+
+### 8.2 和这份计划不一样的两处
+
+1. **表和那一行在建定义时就建好**（第 4.1 节写的是第一次设的时候才加表、加行）。原因：加表、加行一律算改过，写入的门不让时也放行不了；只有写格可以登记成「不算改过」、让修改锁放行。`test/tool-base.test.ts` 的「锁着时能选」在照计划做的那一版上是红的。定义上没有这张表的（别处来的文件），第一次设的时候补建，那一下算改过。
+2. **点选、全选、全不选、反选、框选不是自由建模的命令**，是选择系统（`src/systems/select/index.ts`）排出来的一串底层命令，每条之后都查规矩。第 4.4 节说的「写回时清」只管得到自由建模的命令（落在 `src/freeform/commands.ts` 的 `def` 里，每条命令跑完叫一次胶水的 `active.settle`）。选择系统这边靠排先后：先清 Active Selection 那一格 → 取消选中 → 选中 → 再设。
+
+后果：别的人直接用底层命令取消 Active Selection 指着的那一行的选中、或者删那一行，而没有先清那一格，那条命令被拒（说法：`active points at face 1, which is not selected`）。
+
+### 8.3 每条选择命令之后 Active Selection 变成什么
+
+核的是 Blender 4.5.0 的 `editmesh_select.cc`、`editmesh_path.cc`、`bmesh_marking.cc`。Blender 留着一排选择的先后，Active 是最后一项；这里只记一个，所以 Blender 里「退到前一个」的地方这里都是清空。
+
+| 操作 | 做完之后 Active Selection | 和 Blender |
+|---|---|---|
+| 点选一个（替换） | 点中的那一个 | 一样 |
+| 加选一个（Shift 点没选着的） | 新加的那一个 | 一样 |
+| 把 Active Selection 那一个点掉 | 清空 | Blender 退到前一个选的；这里没有先后，清空 |
+| 点掉别的 | 不变 | 一样 |
+| 点在已经选着的图元上、不按修饰键 | 不变（这一下选区也不变，user 11-30 定的） | 不一样：Blender 里点中的那一个成为 Active。记在 UX 表第 60 件 |
+| 点空处（替换） | 清空 | 一样 |
+| 全选 | 不变 | 一样（`EDBM_flag_enable_all` 不动选择清单） |
+| 全不选 | 清空 | 一样 |
+| 反选 | 清空 | 一样（它被取消选中，`BM_select_history_validate` 拿掉） |
+| 框选、套索（替换） | 清空 | 一样（先全不选，选择清单跟着清；框进来的不进清单） |
+| 框选（加） | 不变 | 一样 |
+| 框选（减） | 框掉了它 = 清空；没框到 = 不变 | 一样 |
+| `mesh.selectLoop`（选成环，选上的时候） | 点中的那条边、那个点、那张面 | 边一样；点：Blender 取那条边上离鼠标近的一头，这里是点中的点；面：Blender 取那条边旁边选着的面里离鼠标近的，这里是点中的面 |
+| `mesh.selectLoop`（翻掉一圈） | 它在那一圈里 = 清空；不在 = 不变 | 一样 |
+| `mesh.selectShortestPath` | 终点做完之后是选中的 = 终点；不是 = 照下面一行 | 一样（`track_active`） |
+| `mesh.selectMirror`、`mesh.selectNonManifold`（不加选） | 清空 | 一样（先全不选） |
+| 别的选择命令（`selectLinked`、`selectAround`、`selectMore`、`selectLess`、`selectSimilar`、`selectNth`、`selectSharpEdges`、`selectRandom`，加选的镜像和非流形）和别的自由建模命令（删、溶解、挤出、插入……） | 不设；它指着的行没了、或者不再是选中的 = 清空；不然不变 | 选择命令一样；挤出、插入这类 Blender 有的会另设 Active，这里没有逐条核 |
+| 撤销、重做 | 跟着回去 | 一样 |
+
+### 8.4 谁读
+
+- `mesh.selectShortestPath`：`from` 没给 = 读 Active Selection（要和 `kind` 是同一种）；没有 = 说一句 `noActiveSelection`、什么都不改。
+- `mesh.selectNth`：点、边、面一个都没给 = 读 Active Selection；没有 = 同上。右键菜单里的「隔一个取消（从这一个起）」照旧给起点。
+- 「选」工具的 Ctrl+点：有同一种图元的 Active Selection = 从它连到点中的那一个；没有 = 当普通的点（照 Blender）。原来是从选区里离得最近的那一个连，这一条改了手感。
+
+### 8.5 没做的
+
+- 画出来、在选着的图元里换 Active Selection = UX 表第 60 件。
+- 修改锁放行这三列 = 上岸表第 130 件（接修改锁的时候把 `STANDARD_UNSTAMPED` 交给门就带上了）。
+- 挤出、插入这类命令做完之后 Blender 设不设 Active，没有逐条核。
+- 大局图、代码流程图没动：层与层的接法没变。
+

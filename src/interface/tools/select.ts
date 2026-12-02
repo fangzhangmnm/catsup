@@ -11,6 +11,7 @@
 //   替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下（clickCalls 空处 replace 那一条里的部件那一半）。
 import { clickCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
+import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextPopup, ContextWhere, KeyHint, Tool, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
@@ -95,22 +96,12 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
   const click = onSel ? [] : path ?? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, multi || at.mods.shift || at.mods.ctrl ? "toggle" : "replace");
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
-/** Ctrl+点 = 最短路径（mesh.selectShortestPath）。Blender 从「活动的那一个」连过来；我们没有活动元素，工具也不留跨两次手势的东西，
- *  所以起点 = 选区里同一种图元中离点中的那一个最近的（这份几何自己的空间里比位置）；那一种没有选着的 = 起点就是它自己（命令只翻它）。 */
-function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] {
-  const d = hit.domain, rows = d === "point" ? ctx.selection.point : d === "edge" ? ctx.selection.edge : ctx.selection.face;
-  let from = hit.row;
-  const k = ctx.world().find(hit.path);
-  if (rows.length && k >= 0) {
-    const sh = ctx.world().shape(k), P = sh.points.position, centre = new Map<number, number[]>();
-    const avg = (idx: number[]) => { const c = [0, 0, 0]; for (const i of idx) for (let j = 0; j < 3; j++) c[j] += P[3 * i + j] / idx.length; return c; };
-    if (d === "point") for (let i = 0; i < sh.points.count; i++) centre.set(sh.points.row[i], avg([i]));
-    else if (d === "edge") for (let s = 0; s < sh.segments.count; s++) centre.set(sh.segments.row[s], avg([sh.segments.ends[2 * s], sh.segments.ends[2 * s + 1]]));
-    else for (let f = 0; f < sh.faces.count; f++) { const idx: number[] = []; for (let j = sh.faces.loopStart[f]; j < sh.faces.loopStart[f + 1]; j++) idx.push(sh.faces.loop[j]); centre.set(sh.faces.row[f], avg(idx)); }
-    const c0 = centre.get(hit.row);
-    if (c0) { let bd = Infinity; for (const r of rows) { const c = centre.get(r); if (!c || r === hit.row) continue; const dx = c[0] - c0[0], dy = c[1] - c0[1], dz = c[2] - c0[2], dd = dx * dx + dy * dy + dz * dz; if (dd < bd) { bd = dd; from = r; } } }
-  }
-  return [{ name: "mesh.selectShortestPath", args: { guid: ctx.layer!, kind: d, from, to: hit.row } }];
+/** Ctrl+点 = 最短路径（mesh.selectShortestPath），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
+ *  没有 Active Selection、或者它和点中的不是同一种图元 = null：这一下当普通的点（Blender 的 edbm_shortest_path_pick_invoke 这时放过去给点选）。 */
+function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] | null {
+  const act = activeSelectionOf(ctx.reader, ctx.layer!);
+  if (!act || act.domain !== hit.domain) return null;
+  return [{ name: "mesh.selectShortestPath", args: { guid: ctx.layer!, kind: hit.domain, to: hit.row } }];
 }
 /** 点中的是不是已经选着：这一层自己的图元 = 选中那一列有它；这一层的直接部件 = view_layer.selected 里有它。 */
 function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {

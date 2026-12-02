@@ -559,7 +559,7 @@ Selects the non-manifold parts the way Blender's Select All by Trait > Non Manif
 
 ### mesh.selectNth
 
-Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give exactly one start as point, edge or face (Blender's active element; this file does not keep one yet, so the caller says which). A start that is not selected = says so and changes nothing.
+Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.
 
 - 组：mesh
 - 参数：
@@ -600,7 +600,7 @@ Selects the shortest path between two points, edges or faces, the way Blender's 
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `kind`（必有）：string — point, edge or face.
-  - `from`（必有）：number — Row of the element the path starts at (Blender's active element).
+  - `from`（可省）：number — Row of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing.
   - `to`（必有）：number — Row of the element the path ends at (the clicked one).
   - `faceStep`（可省）：boolean — Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false.
   - `topologyDistance`（可省）：boolean — Blender's Topology Distance: count steps instead of measuring length. Default false.
