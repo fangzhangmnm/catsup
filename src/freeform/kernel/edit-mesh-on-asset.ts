@@ -4,7 +4,7 @@
 //   拆成三层——这里只剩底座（base.ts 的 MeshBase）：直接读写表，不拍快照（原来开的时候把环平铺一份、四列各拷一份、最多五张对照表，
 //   这一条命令里新长的另记一份，「开始时的样子」也另记一份）。规则和来历归中层（edit-mesh-core.ts），算法照旧只对着 edit-mesh.ts。
 // 规矩：
-//   · 直接经工件的写的面（AssetWriter）读写表；列的柄现拿现用（表的 column() / has() 只保到这张表下一次加行）。
+//   · 直接经工件的写的面（AssetWriter）读写表；列的柄现拿现用（表的 column() 只保到这张表下一次加行）。
 //   · 反过来查（点上的边、边上的角、点上的角、角属于哪张面）问元婴的反查（AssetReader.referrers；2026-11-28 九列变一列，edited by Claude Opus 5.5）。
 //   · 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：corner.edge（这个角起头的那条边）是真相的第六列，进文件、进撤销记录；这里每个动作顺手写好。
 //     读只有一条路：直接读表里的列，反查一律问元婴（原来「不在编辑态的只读 = 现算一份挂在这一次读上」那条路没有了；元婴不再有编辑态）。
@@ -13,12 +13,12 @@
 //   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
 //       行活不活 = 外面递进来的命令层查、写和删由元婴的容器查、读不查；同一行给了两遍 = 命令层和容器（删行）；写进表的数是不是有限数 = 容器；
 //       改完之后的拓扑（圈、角的边、边、一圈不少于三个点、一圈不经过同一个点两次、一对点一行边）= 每条命令之后的行号规矩和 mesh 规矩。
-//     这里只留：个数对不上（每个点三个数、值和行数一样多）、列的规矩（六列只许底座写、不许空着的列不许写空、列不在）、
+//     这里只留：个数对不上（每个点三个数、值和行数一样多）、列的规矩（六列只许底座写、列不在）、
 //     交进来的边两头对不对得上、角是不是在这张面上 / 这条边上（叫的人给错了会把别处写乱）、防死循环。不满足就抛；命令里抛了，这一步跟着撤。
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { ArrayTable, ColumnSpec, WritePass } from "../../document-model/undo/index.ts";
+import { defaultOf, type ArrayTable, type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -60,11 +60,12 @@ type Domain3 = "point" | "edge" | "face";
 /** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
 export interface MeshGlue {
   readonly columns: {
-    /** 读值：这几行这一列现在的值；空着（列不在 / 「有没有」说没有）= null。不是活的行 = 抛。 */
+    /** 读值：这几行这一列现在的值；列不在 = null（上岸表第 127 件：格没有空着的，null 只剩这一种意思）。 */
     read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
-    /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
-     *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写数时照它加；列不在时写 null = 本来就空着，什么都不加。 */
-    write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly (number | null)[]): void;
+    /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。
+     *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写的数里有不是默认值的 = 照它加（别的行填默认值）；
+     *  列不在、要写的都是这一列的默认值 = 什么都不加（照 Blender：属性用到才建，没有 = 都是默认值）。 */
+    write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly number[]): void;
   };
   /** Active Selection（上岸表第 126 件，2026-12-02；住处 = 定义上内置的表 active，声明在元婴的几何类型里）。
    *  get = 现在指着谁，没有 = null。set = 指过去（null = 清空）；表和那一行在建定义时就有，没有的这里补建；指着的行得是选中的（mesh 的规矩在这条命令之后查）。
@@ -104,8 +105,9 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   // 第 65 刀（加二，照 BMesh 最底下那一层）：建面、换圈时边一起交进来，底座不找、不等。
   //   一条命令当中可以暂时对不上的两种（不记单子，开发时名单每一下比）：角的那对点和它挂的边的两头不一致（挪了边的一头、还没换圈）；一对点两行边（点并完、边还没并）。
   const ED = () => must("edge"), CO = () => must("corner");
-  const opt = (t: ArrayTable, name: string, x: number): number | null => { const h = t.has(name); return h && h[x] === 0 ? null : t.column(name)[x]; };
-  const put = (t: ArrayTable, name: string, x: number, v: number | null): void => { const { pass } = W("loops"); if (v === null) t.setHas(pass, name, [x], false); else t.set(pass, name, [x], [v]); };
+  /** 行号列的一格：−1（不指着任何一行）= null。 */
+  const opt = (t: ArrayTable, name: string, x: number): number | null => { const v = t.column(name)[x]; return v === -1 ? null : v; };
+  const put = (t: ArrayTable, name: string, x: number, v: number | null): void => { const { pass } = W("loops"); t.set(pass, name, [x], [v ?? -1]); };
   const ends = (e: number): [number, number] => { const q = ED().column("point"); return [q[2 * e], q[2 * e + 1]]; };
   /** 和 e 走同一对点的别的活着的边行（except 里的不算）。 */
   const partners = (e: number, except?: ReadonlySet<number>): number[] => {
@@ -148,26 +150,23 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   // 继承规则读这一列自己的声明（上岸表第 114 件）；没带 = 这一列是这条命令里刚加、还没过规矩的（mesh 的规矩会拒），这里先抛。
   const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => {
     if (!c.inherit) throw new Error(`atoms: ${d}.${c.name} has no inherit, so nothing says how its values are inherited`);
-    return { name: c.name, width: c.width ?? 1, optional: !!c.optional, inherit: c.inherit };
+    return { name: c.name, width: c.width ?? 1, default: defaultOf(c), inherit: c.inherit };
   }) : []; };
-  /** 加行：六列由底座给，别的列照中层给的值；值里空着的格在可以空着的列上标成空着。先查完再写。 */
+  /** 加行：六列由底座给（没给的行号列 = −1），别的列照中层给的值，没给的列 = 默认值。先查完再写。 */
   const addRows = (d: BaseDomain, count: number, structural: Record<string, number[]>, cells: Cells | undefined, who: string): number[] => {
     if (!count) return [];
-    const { pass } = W(who), t = must(d), values: Record<string, number[]> = {}, clear: [string, number[]][] = [];
+    const { pass } = W(who), t = must(d), values: Record<string, number[]> = {};
     for (const c of t.columns()) {
-      if (ownCol(d, c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; else if (!c.optional) values[c.name] = new Array<number>(count * (c.width ?? 1)).fill(0); continue; }
+      if (ownCol(d, c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; continue; }
       const given = cells?.[c.name], w = c.width ?? 1;
-      if (!given) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty, and no value came for the new rows`); continue; }
+      if (!given) continue;
       if (given.length !== count) throw new Error(`atoms.${who}: ${given.length} values of ${d}.${c.name} for ${count} new rows`);
-      const flat = new Array<number>(count * w).fill(0), empty: number[] = [];
-      given.forEach((v, i) => { if (v === null) { if (!c.optional) throw new Error(`atoms.${who}: ${d}.${c.name} cannot be empty`); empty.push(i); } else for (let k = 0; k < w; k++) flat[i * w + k] = v[k]; });
+      const flat = new Array<number>(count * w);
+      given.forEach((v, i) => { for (let k = 0; k < w; k++) flat[i * w + k] = v[k]; });
       values[c.name] = flat;
-      if (empty.length) clear.push([c.name, empty]);
     }
     for (const name of Object.keys(cells ?? {})) { if (!t.columns().some((c) => c.name === name)) throw new Error(`atoms.${who}: ${d} has no column ${name}`); if (ownCol(d, name)) throw new Error(`atoms.${who}: ${d}.${name} is written by the base itself`); }
-    const rows = t.addRows(pass, count, values);
-    for (const [name, idx] of clear) t.setHas(pass, name, idx.map((i) => rows[i]), false);
-    return rows;
+    return t.addRows(pass, count, values);
   };
 
   const base: MeshBase = {
@@ -340,24 +339,22 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     columnsOf: others,
     readCells(d, column, rows) {
       const t = tab(d), spec = t?.columns().find((c) => c.name === column);
-      if (!t || !spec) return rows.map(() => null);
-      const w = spec.width ?? 1, data = t.column(column), h = t.has(column);
-      return rows.map((r): Cell => (!Number.isInteger(r) || r < 0 || r >= t.end || (h && h[r] === 0) ? null : Array.from({ length: w }, (_, k) => data[r * w + k])));
+      if (!t || !spec) throw new Error(`atoms.readCells: ${d} has no column ${column}`);
+      const w = spec.width ?? 1, data = t.column(column), dflt = defaultOf(spec);
+      return rows.map((r): Cell => Array.from({ length: w }, (_, k) => (Number.isInteger(r) && r >= 0 && r < t.end ? data[r * w + k] : dflt)));
     },
     writeCells(d, column, rows, cells) {
       if (ownCol(d, column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
       if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
       const t = must(d), spec = t.columns().find((c) => c.name === column);
       if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
-      const w = spec.width ?? 1, setR: number[] = [], setV: number[] = [], clear: number[] = [];
+      const w = spec.width ?? 1, setR: number[] = [], setV: number[] = [];
       cells.forEach((v, i) => {
-        if (v === null) { if (!spec.optional) throw new Error(`atoms.writeCells: ${d}.${column} cannot be empty`); clear.push(rows[i]); return; }
         if (v.length !== w) throw new Error(`atoms.writeCells: ${v.length} numbers for a column ${w} wide`);
         setR.push(rows[i]); setV.push(...v);
       });
       const { pass } = W("writeCells");
       if (setR.length) t.set(pass, column, setR, setV);
-      if (clear.length) t.setHas(pass, column, clear, false);
     },
   };
   return { base, tab };
@@ -385,23 +382,21 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
     const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
-    if (spec && !spec.optional && values.includes(null)) throw new Error(`atoms.writeValues: ${domain}.${column} cannot be empty`);
-    const col = spec ? tb.column(column) : null, has = spec ? tb.has(column) : null;
-    const setR: number[] = [], setV: number[] = [], clear: number[] = [];
+    const col = spec ? tb.column(column) : null, dflt = defaultOf(declared);
+    const setR: number[] = [], setV: number[] = [];
     rows.forEach((r, i) => {
-      const v = values[i], now = !spec || (has && has[r] === 0) ? null : col![r];   // null = 空着（列不在 = 都空着）
+      const v = values[i], now = col ? col[r] : dflt;   // 列不在 = 都是默认值
       if (now === v) return;
-      if (v === null) clear.push(r); else { setR.push(r); setV.push(v); }
+      setR.push(r); setV.push(v);
     });
     if (setR.length && !spec) tb.addColumn(pass, declared);
     if (setR.length) tb.set(pass, column, setR, setV);
-    if (clear.length) tb.setHas(pass, column, clear, false);
   };
   const read: MeshGlue["columns"]["read"] = (domain, column, rows) => {
     const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
     if (!spec) return rows.map(() => null);
-    const col = tb.column(column), h = tb.has(column);
-    return rows.map((r) => (h && h[r] === 0 ? null : col[r]));
+    const col = tb.column(column);
+    return rows.map((r) => col[r]);
   };
   const ACTIVE = MESH_ACTIVE_TABLE.domain;
   const activeRow = (): { readonly tb: ArrayTable; readonly row: number } | null => {
@@ -411,13 +406,13 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   };
   const setActive = (to: ActiveSelection | null): void => {
     const now = activeSelectionOf(w, g);
-    if (to === null) { if (now) { const a = activeRow()!; a.tb.setHas(pass, now.domain, [a.row], false); } return; }
+    if (to === null) { if (now) { const a = activeRow()!; a.tb.set(pass, now.domain, [a.row], [-1]); } return; }
     if (now && now.domain === to.domain && now.row === to.row) return;
     let tb = w.table(g, ACTIVE);
     if (!tb) tb = w.addTable(pass, g, ACTIVE, 0, MESH_ACTIVE_TABLE.columns.map((spec) => ({ spec, data: [] })));
     else for (const spec of MESH_ACTIVE_TABLE.columns) if (!tb.columns().some((c) => c.name === spec.name)) tb.addColumn(pass, spec);
     const a = activeRow() ?? { tb, row: tb.addRows(pass, 1)[0] };
-    if (now && now.domain !== to.domain) a.tb.setHas(pass, now.domain, [a.row], false);
+    if (now && now.domain !== to.domain) a.tb.set(pass, now.domain, [a.row], [-1]);
     a.tb.set(pass, to.domain, [a.row], [to.row]);
   };
   const settleActive = (): void => {

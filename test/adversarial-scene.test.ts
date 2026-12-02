@@ -56,7 +56,7 @@ const OPENING: readonly (readonly Call[])[] = [
   ],
   [
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { selected: [], active: null } } } },
-    { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "bool", optional: true, inherit: { merge: "any", grown: "empty", differ: "quiet" } } } },
+    { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "bool", inherit: { merge: "any", grown: "empty", differ: "quiet" } } } },
     { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 2], values: [1, 1] } },
   ],
 ];

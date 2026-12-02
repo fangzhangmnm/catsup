@@ -1,9 +1,9 @@
 // src/systems/select/index.ts —— 一下点击 → 要跑的命令（大刀第三十五刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十五刀」第 3 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
 // 纯函数：只读 reader，交回一串调用；不开手势、不写。调的人把这一串放进一步里跑（一下点击 = 一步，进撤销）。
-// 只用现成的四条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列：可以空着、不给值）、asset.setAttributeValues（选中 = 写 1）、
-//   asset.deleteAttributeValues（取消 = 那一格空着）、asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
-// select 列：空着 = 没选，选中 = 有并且是 1；「没选」只有空着这一种写法，不写 0（表里没有默认数；统筹 11-26 审地基 A 改的，第三十五刀定成不可以空着是定错了）。
+// 只用现成的三条底层命令：asset.addAttribute（第一次选的时候给那张表加 select 列：不给值 = 都是 0）、asset.setAttributeValues（选中 = 写 1，取消 = 写 0）、
+//   asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
+// select 列：普通的布尔，0 = 没选，1 = 选了（上岸表第 127 件，2026-12-02：每一格永远有值，清空一格的命令 asset.deleteAttributeValues 退役）。
 // 现在在哪一层（active_path）住在工作台的视图里（上岸表第 125 件，2026-12-01）：这里每个函数由叫的人递进来（layerPath），进一层 / 退一层不是命令、不在这里。
 // 点中的是什么（对着现在在哪一层 = active_path）：
 //   路径 == active_path → 这一层自己的图元：写那份几何的 select 列；
@@ -40,10 +40,9 @@ function need(reader: AssetReader, scene: Guid, layerPath: readonly string[], wh
 const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
   ({ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
 const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
-  on ? { name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => 1) } }
-    : { name: "asset.deleteAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice() } };
+  ({ name: "asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
 const GEOMETRY_TYPES = standardGeometryTypes();
-/** 那张表还没有 select 列 = 先加一列（可以空着，都空着 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
+/** 那张表还没有 select 列 = 先加一列（不给值 = 都是 0 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
   const t = reader.table(asset, domain)!;
   if (t.columns().some((c) => c.name === "select")) return;
@@ -52,13 +51,13 @@ function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Cal
   out.push({ name: "asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inherit: { ...spec.inherit! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
 }
 const ACTIVE = "active";
-/** 清 Active Selection 那一格（有才清）。排在取消选中的前面。 */
+/** 清 Active Selection 那一格（有才清；清 = 写 −1）。排在取消选中的前面。 */
 function clearActive(reader: AssetReader, asset: Guid, out: Call[]): void {
   const now = activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
   if (!now || !t) return;
   let row = 0;
   while (row < t.end && !t.alive(row)) row++;
-  out.push({ name: "asset.deleteAttributeValues", args: { guid: asset, domain: ACTIVE, name: now.domain, rows: [row] } });
+  out.push({ name: "asset.setAttributeValues", args: { guid: asset, domain: ACTIVE, name: now.domain, rows: [row], values: [-1] } });
 }
 /** 设 Active Selection（排在选中的后面）。cleared = 这一串里前面已经清过那一格。这种几何类型没有 active 这张内置的表 = 不设。
  *  表和那一行在建定义时就有；定义上没有的（别处来的文件）这里补建（声明问几何类型）。 */
@@ -68,7 +67,7 @@ function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleare
   const now = cleared ? null : activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
   if (now && now.domain === to.domain && now.row === to.row) return;
   if (now && now.domain !== to.domain) clearActive(reader, asset, out);
-  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "asset.addAttribute", args: { guid: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of!, optional: true } } });
+  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "asset.addAttribute", args: { guid: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of! } } });
   let row = 0;
   if (t) while (row < t.end && !t.alive(row)) row++;
   if (!t || row >= t.end) { row = t ? t.end : 0; out.push({ name: "asset.addElements", args: { guid: asset, domain: ACTIVE, count: 1 } }); }
@@ -76,12 +75,11 @@ function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleare
 }
 const isActive = (reader: AssetReader, asset: Guid, domain: string, row: number): boolean => { const a = activeSelectionOf(reader, asset); return !!a && a.domain === domain && a.row === row; };
 
-/** 这一行选着没有：有 select 列、这一格有值、是 1。 */
+/** 这一行选着没有：有 select 列、这一格是 1。 */
 function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {
   const t = reader.table(asset, domain)!;
   if (!t.columns().some((c) => c.name === "select")) return false;
-  const h = t.has("select");
-  return (!h || h[row] !== 0) && t.column("select")[row] === 1;
+  return t.column("select")[row] === 1;
 }
 
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。

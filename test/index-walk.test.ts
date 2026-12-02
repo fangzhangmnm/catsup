@@ -94,7 +94,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums(), FREEFORM.registration], devChecks: true });
     const G = gid(1), H = gid(2);
-    const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) ? Array.from(t.has(c.name)!) : null])] : null; }));
+    const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : null; }));
     d.runGesture([
       { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },

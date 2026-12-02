@@ -2,11 +2,11 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 61 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 60 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
-## 底层命令（18 条）
+## 底层命令（17 条）
 
 照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
 
@@ -28,19 +28,18 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `spec`（必有）：record { name, type, width?, of?, unit?, names?, optional?, inherit? } — The attribute.
+  - `spec`（必有）：record { name, type, width?, of?, unit?, names?, inherit? } — The attribute.
     - `name`（必有）：string
     - `type`（必有）：string — bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt.
     - `width`（可省）：number — Numbers per element (default 1).
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
     - `unit`（可省）：string — For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says "1").
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
-    - `optional`（可省）：boolean — Cells may be empty.
     - `inherit`（可省）：record { merge, grown, differ } — How its values are inherited (on a mesh every column but the truth columns must say it).
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
       - `grown`（必有）：string — When an element grows next to another out of nothing: empty or neighbour.
       - `differ`（必有）：string — When the merged values differ: say or quiet.
-  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); may be left out only when there are none or it is optional.
+  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 
 ### asset.addElements
 
@@ -51,7 +50,7 @@ Adds elements (rows) to one table of an asset; gives back their row numbers. The
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `count`（必有）：number — How many elements to add.
-  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new rows (count x that attribute's width); every attribute that is not optional must be given.
+  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute).
 
 ### asset.copy
 
@@ -79,17 +78,6 @@ Removes an attribute (column) from one table of an asset. Removing the last one 
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `name`（必有）：string — The attribute (column) name.
-
-### asset.deleteAttributeValues
-
-Empties one optional attribute's cells on the given elements.
-
-- 组：asset
-- 参数：
-  - `guid`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `name`（必有）：string — The attribute (column) name.
-  - `rows`（必有）：numbers<i32> — Row numbers in that table.
 
 ### asset.deleteBlob
 

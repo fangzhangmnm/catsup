@@ -42,7 +42,7 @@ export interface BuiltinColumn { readonly domains: readonly string[]; readonly s
  *  定义上没有这张表的（别处来的文件）= 用到的人第一次写的时候照这份声明补建。 */
 export interface BuiltinTable {
   readonly domain: string; readonly columns: readonly ColumnSpec[];
-  /** 建定义时这张表建几行（格都空着；列都得是可以空着的）。建定义时就建好，之后写那几格只是写格——加表、加行算改过、写入的门不放行，写格可以登记成不算改过。 */
+  /** 建定义时这张表建几行（格都是那一列的默认值：行号列 −1）。建定义时就建好，之后写那几格只是写格——加表、加行算改过、写入的门不放行，写格可以登记成不算改过。 */
   readonly rows: number;
 }
 /** 一种几何类型的登记：名字、真相列、内置列、内置的表、规矩。 */
@@ -111,19 +111,19 @@ export class GeometryTypes {
     const name = geometryTypeName(reader, guid);
     return (name !== null && this.#byName.get(name)) || "unknown";
   }
-  /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都空着）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
-   *  行号列建成可以空着的；带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
+  /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+   *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
    *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
   addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void {
     const type = this.of(w, guid);
     if (type === undefined || type === "unknown") return;
     for (const c of type.truthColumns) {
-      const spec = { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of, optional: true } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec;
+      const spec = { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec;
       const t = w.table(guid, c.domain);
       if (!t) w.addTable(pass, guid, c.domain, 0, [{ spec, data: [] }]);
       else if (!t.columns().some((x) => x.name === c.column)) t.addColumn(pass, spec);
     }
-    // 内置的表（上岸表第 126 件）：和真相列同一条命令里建好，带登记的那几行空着的格；已经在的表不动
+    // 内置的表（上岸表第 126 件）：和真相列同一条命令里建好，带登记的那几行（格是默认值）；已经在的表不动
     for (const b of type.builtinTables ?? []) {
       if (w.table(guid, b.domain)) continue;
       const t = w.addTable(pass, guid, b.domain, 0, b.columns.map((spec) => ({ spec, data: [] })));

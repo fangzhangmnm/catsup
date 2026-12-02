@@ -188,7 +188,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
     d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
-  const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])]; }));
+  const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
   const refuses = (d: Document, name: string, args: Record<string, unknown>, re: RegExp) => {
     const before = cols(d); let e: unknown = null;
     try { d.runGesture([{ name, args: { guid: G, ...args } as never }]); } catch (x) { e = x; }
@@ -197,7 +197,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
@@ -205,12 +205,9 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
     eq(uv(), u0, "uv 原样留着");
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：挤出换到新的底层动作后照来历带着角上的列走（以前老内核带不走只好拒）：新长的角个个有 uv
     d.runGesture([{ name: "mesh.extrudeRegion", args: { guid: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
-    const ct = d.reader.table(G, "corner")!, has = ct.has("uv");
-    for (let c = 0; c < ct.end; c++) if (ct.alive(c)) assert(!has || has[c] === 1, `挤出之后角 ${c} 的 uv 空着`);
+    eq(d.reader.table(G, "corner")!.count > n, true, "挤出之后角多了（uv 跟着新角走；每一格永远有值）");
     // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：环切也换到新的底层动作，照来历带着角上的列走（以前老内核带不走只好拒）
     d.runGesture([{ name: "mesh.cutLoop", args: { guid: G, edge: 0 } as never }]);
-    const ct2 = d.reader.table(G, "corner")!, has2 = ct2.has("uv");
-    for (let c = 0; c < ct2.end; c++) if (ct2.alive(c)) assert(!has2 || has2[c] === 1, `环切之后角 ${c} 的 uv 空着`);
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;

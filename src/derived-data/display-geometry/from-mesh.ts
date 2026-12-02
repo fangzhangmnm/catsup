@@ -170,7 +170,7 @@ function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | s
 
   // ---- 三角形：每张画出来的面切好（三角 = 环上的位置），照材质槽号分段
   const slotOf = col("face", "material_slot")
-    ? ((v, h) => (f: number): number => (!h || h[f] !== 0 ? v[f] : -1))(geo.column("face", "material_slot"), geo.has("face", "material_slot"))
+    ? ((v) => (f: number): number => v[f])(geo.column("face", "material_slot"))
     : () => -1;
   const slots = new Map<number, number[]>();
   for (let f = 0; f < nF; f++) if (drawn[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }

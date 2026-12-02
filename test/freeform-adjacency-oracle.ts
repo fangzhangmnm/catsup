@@ -53,11 +53,11 @@ export function adjacencyOf(r: AssetReader, g: Guid): { readonly kind: "ok"; rea
   let rings: FaceRings;
   try { rings = readMesh(t); } catch (e) { return { kind: "unreadable", detail: e instanceof Error ? e.message : String(e) }; }   // 只防死循环（上岸表第 100 件）
   const { start, corners } = rings, nF = start.length - 1;
-  // 留着的拷一份：表的 column() / has() 只保到下一次加行（src/document-model/undo arrays 的有效期），原子在同一条命令里会加行、删行
+  // 留着的拷一份：表的 column() 只保到下一次加行（src/document-model/undo arrays 的有效期），原子在同一条命令里会加行、删行
   const cp = t.domains().includes("corner") ? Int32Array.from(t.column("corner", "point")) : new Int32Array(0);
   const nE = t.domains().includes("edge") ? t.rows("edge") : 0, ep = nE ? Int32Array.from(t.column("edge", "point")) : new Int32Array(0);
-  const edgeLive = new Uint8Array(nE), eh = nE ? t.has("edge", "point") : null;
-  for (let e = 0; e < nE; e++) edgeLive[e] = t.alive("edge", e) && (!eh || eh[e] !== 0) ? 1 : 0;   // 「有没有」一行一个
+  const edgeLive = new Uint8Array(nE);
+  for (let e = 0; e < nE; e++) edgeLive[e] = t.alive("edge", e) && ep[2 * e] !== -1 ? 1 : 0;   // 两头是 −1 = 没有两头
   // 角这一组：头一回问才建
   let cornerMaps: { readonly byPoint: Map<number, number[]>; readonly facesByPoint: Map<number, number[]>; readonly facesByPair: Map<number, number[]> } | null = null;
   const C = () => {

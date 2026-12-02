@@ -29,7 +29,7 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
 /** 测试自己加的一列（用户以后自己加的那一类）：声明照「一样才留」。 */
-const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } };
+const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inherit: { merge: "same", grown: "empty", differ: "say" } };
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
@@ -37,7 +37,7 @@ const sorted = (xs: readonly number[]) => [...xs].sort((a, b) => a - b);
 const mulberry = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
 const liveRows = (r: AssetReader, g: Guid, d: string): number[] => { const t = r.table(g, d), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
 /** 表的全部内容（含 has），比「一格没动」「翻两次一样」用。 */
-const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().map((c) => [c.name, Array.from(t.column(c.name)), t.has(c.name) && Array.from(t.has(c.name)!)])] : [d]; }));
+const snap = (r: AssetReader, g: Guid) => J(GEO.map((d) => { const t = r.table(g, d); return t ? [d, t.end, Array.from({ length: t.end }, (_, i) => t.alive(i) ? 1 : 0), t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : [d]; }));
 
 /** 行号列指的都是活的行（照 has 一行一个）。交回不对的地方。 */
 function indexProblems(r: AssetReader, g: Guid): string[] {
@@ -46,10 +46,10 @@ function indexProblems(r: AssetReader, g: Guid): string[] {
     const t = r.table(g, d); if (!t) continue;
     for (const c of t.columns()) {
       if (c.type !== "index" || !c.of) continue;
-      const to = r.table(g, c.of), col = t.column(c.name), h = t.has(c.name), w = c.width ?? 1;
+      const to = r.table(g, c.of), col = t.column(c.name), w = c.width ?? 1;
       for (let i = 0; i < t.end; i++) {
-        if (!t.alive(i) || (h && h[i] === 0)) continue;
-        for (let k = 0; k < w; k++) { const v = col[i * w + k]; if (!to || !to.alive(v)) out.push(`${d}.${c.name}[${i}] = ${v}: not a live ${c.of}`); }
+        if (!t.alive(i)) continue;
+        for (let k = 0; k < w; k++) { const v = col[i * w + k]; if (v !== -1 && (!to || !to.alive(v))) out.push(`${d}.${c.name}[${i}] = ${v}: not a live ${c.of}`); }
       }
     }
   }
@@ -71,7 +71,7 @@ function overlayProblems(r: AssetReader, g: Guid, A: EditMesh): string[] {
   }
   const pairs: [number, number][] = [];
   for (const f of liveRows(r, g, "face")) { const p = F.ringPoints(f); same(`face ${f} ring`, A.ringPoints(f), p); p.forEach((a, i) => pairs.push([a, p[(i + 1) % p.length]])); }
-  for (const e of liveRows(r, g, "edge")) { const h = r.table(g, "edge")!.has("point"); if (h && h[e] === 0) continue; const ep = F.edgePoints(e); same(`edge ${e} points`, [...A.edgePoints(e)], [...ep]); pairs.push([ep[0], ep[1]]); }
+  for (const e of liveRows(r, g, "edge")) { if (r.table(g, "edge")!.column("point")[2 * e] === -1) continue; const ep = F.edgePoints(e); same(`edge ${e} points`, [...A.edgePoints(e)], [...ep]); pairs.push([ep[0], ep[1]]); }
   for (const [a, b] of pairs) { same(`faces on ${a}-${b}`, sorted(A.facesOnPair(a, b)), [...F.facesOfPair(a, b)]); same(`edges of ${a}-${b}`, sorted(A.edgeRowsOfPair(a, b)), [...F.edgeRows(a, b)]); }
   for (const p of liveRows(r, g, "point")) {
     same(`faces at ${p}`, sorted(A.facesOfPoint(p)), [...F.facesOfPoint(p)]);
@@ -103,9 +103,9 @@ function bothWays(r: AssetReader, g: Guid, F: Adjacency): string[] {
     for (const c of F.cornersOfPoint(p)) if (F.cornerPoint[c] !== p) bad(`cornersOfPoint ${p} has ${c}, which is at ${F.cornerPoint[c]}`);
     for (const e of F.edgesOfPoint(p)) if (!F.edgePoints(e).includes(p)) bad(`edgesOfPoint ${p} has ${e}, which is ${J(F.edgePoints(e))}`);
   }
-  const et = r.table(g, "edge"), eh = et?.has("point");
+  const et = r.table(g, "edge");
   for (const e of liveRows(r, g, "edge")) {
-    if (eh && eh[e] === 0) continue;
+    if (et!.column("point")[2 * e] === -1) continue;
     const [a, b] = F.edgePoints(e);
     if (!F.edgeRows(a, b).includes(e)) bad(`edge ${e} (${a}-${b}) missing from edgeRows`);
     for (const x of F.edgeRows(a, b)) { const q = F.edgePoints(x); if (!((q[0] === a && q[1] === b) || (q[0] === b && q[1] === a))) bad(`edgeRows ${a}-${b} has ${x} = ${J(q)}`); }
@@ -251,7 +251,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
-  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.runGesture([{ name: "asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);

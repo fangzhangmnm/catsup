@@ -233,7 +233,7 @@ export function openInMemory(s: MeshSnapshot): { readonly mesh: EditMesh; readon
       for (const p of rows) pos[p] = null;
     },
     columnsOf: () => [],
-    readCells: (_d, _c, rows) => rows.map(() => null),
+    readCells(d, column) { throw new Error(`inMemory.readCells: ${d} has no column ${column} (the in-memory base keeps only the six columns)`); },
     writeCells(d, column) { throw new Error(`inMemory.writeCells: ${d} has no column ${column} (the in-memory base keeps only the six columns)`); },
   };
   const { mesh, comments } = editMeshOver(base, "inMemory");

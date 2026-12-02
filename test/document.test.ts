@@ -381,9 +381,9 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     return d;
   }
   const stamps = (d: Document) => J([B, S].map((g) => { const x = d.reader.find(g, []) as AssetDoc; return [x._etag, x._timestamp]; }));
-  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "bool", optional: true } } });
+  const addSel = (dom: string): Call => ({ name: "asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "select", type: "bool" } } });
   /** 选着的行：select 这一格有值并且是 1（空着 = 没选；第四十刀地基 A：「没选」只有空着这一种写法）。 */
-  const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, h = t.has("select"), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if ((!h || h[i] !== 0) && c[i] === 1) out.push(i); return J(out); };
+  const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if (c[i] === 1) out.push(i); return J(out); };
   const writeSel = (dom: string, rows: number[]): Call => ({ name: "asset.setAttributeValues", args: { guid: B, domain: dom, name: "select", rows, values: rows.map(() => 1) } });
   const view = (path: string[]): Call => ({ name: "asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["selected", "active"], values: [[path], path] } });
   const selectAll: Call[] = ["point", "edge", "face"].flatMap((dom) => [addSel(dom), writeSel(dom, [0, 2])]);

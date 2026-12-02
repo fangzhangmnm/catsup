@@ -13,12 +13,12 @@
 
 import type { ColumnInheritance } from "../../document-model/undo/index.ts";
 
-/** 一格值：这一列这一行的数（宽度个）；空着 = null。 */
-export type Cell = readonly number[] | null;
-/** 加行时别的列给什么：列名 → 每一新行一格（和新行一一对上）。不给的列 = 空着（不许空着的列不给 = 抛）。 */
+/** 一格值：这一列这一行的数（宽度个）。每一格永远有值（上岸表第 127 件）。 */
+export type Cell = readonly number[];
+/** 加行时别的列给什么：列名 → 每一新行一格（和新行一一对上）。不给的列 = 那一列的默认值。 */
 export type Cells = Readonly<Record<string, readonly Cell[]>>;
-/** 六列之外的一列。inherit = 这一列自己声明的继承规则（上岸表第 114 件；中层照它取值，不认识列名）。 */
-export interface OtherColumn { readonly name: string; readonly width: number; readonly optional: boolean; readonly inherit: ColumnInheritance }
+/** 六列之外的一列。inherit = 这一列自己声明的继承规则（上岸表第 114 件；中层照它取值，不认识列名）。default = 这一列没给值的格填的数（元婴的 defaultOf：行号列 −1，别的 0）。 */
+export interface OtherColumn { readonly name: string; readonly width: number; readonly default: number; readonly inherit: ColumnInheritance }
 export type BaseDomain = "point" | "edge" | "face" | "corner";
 
 /** 给面换一圈时，新圈每个位置的角从哪来。 */
@@ -99,8 +99,8 @@ export interface MeshBase {
   // ---- 列（给中层算值用，底座不解释）
   /** 一种图元六列之外的列。内存里那一份没有别的列，交回空的。 */
   columnsOf(d: BaseDomain): readonly OtherColumn[];
-  /** 按行读值。死的行也读得到（一步之内删掉的行，格还在）。列不在 = 全空着。 */
+  /** 按行读值。死的行也读得到（一步之内删掉的行，格还在）。列不在 = 抛。 */
   readCells(d: BaseDomain, column: string, rows: readonly number[]): Cell[];
-  /** 按行写值（列要已经在）。null = 空着（不许空着的列 = 抛）。 */
+  /** 按行写值（列要已经在）。 */
   writeCells(d: BaseDomain, column: string, rows: readonly number[], cells: readonly Cell[]): void;
 }

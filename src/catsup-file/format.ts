@@ -4,16 +4,17 @@
 // 实现照着老的 lib/workpiece/codec.ts 搬了一份（不 import 它）；对不对看施工单那一页，不看老的写出来什么。
 // JSON：两格缩进；一个值连着它前面的缩进、键、后面的逗号，放得进 160 个 UTF-16 码元就写成一行（对象 `{ "k": v }`、数组 `[a, b]`，
 //   空的是 `{}`、`[]`），放不下就一项一行；数用 JS 的最短写法；没有结尾换行。
-// 几何（契约 17，上岸表第 117 件，edited 2026-11-30 by Claude Fable 5.2；user 11-30：列名要放得进 Blender 的全量命名，「读的时候只照声明认，不从数组的名字里拆任何东西 同意」）：
+// 几何（契约 18，上岸表第 127 件，edited 2026-12-02 by Claude Fable 5.2：每一格永远有值，一列只有一个数组，原来「可以空着的列多一栏 has」拿掉了；
+//   契约 17，上岸表第 117 件，edited 2026-11-30 by Claude Fable 5.2；user 11-30：列名要放得进 Blender 的全量命名，「读的时候只照声明认，不从数组的名字里拆任何东西 同意」）：
 //   文件头里保留的键 attributes = JSON 清单，一列一条声明（照图元种类、列名排好）：
 //     { "domain": 图元种类, "name": 列名, "type": 列的种类, 这一种带的那一栏（index 带 "of"、floatWithUnit / intWithUnit 带 "unit"、enum 带 "names"）,
 //       可以有 "inherit": { "merge", "grown", "differ" }（上岸表第 114 件；文件库只查是一本三栏都是字符串的字典，三栏各许哪几个词由元婴放进去的时候查）,
-//       "array": 这一列的数在哪个数组, 可以空着的列多一栏 "has": 「写了没有」那一排在哪个数组 }
-//   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……，「写了没有」那一排叫 "<号>.has"。
+//       "array": 这一列的数在哪个数组 }
+//   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……。
 //   每个数组都得被正好一条声明点到，没被点到 = 读不懂；同一种图元里列名不许重。一种图元在不在只看有没有它的声明（元婴的规矩：一张表至少有一列）。
 //   一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / intWithUnit / genericInt = I32，floatWithUnit / genericFloat = F64），对不上 = 读不懂。
 //   写：每一列都写（不算改过的列也照写）；说明原样进文件头；说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
-//   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一律可以空着，所以必须带 has，没有 = 读不懂；写的时候查每个号都指着活着的行。
+//   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一格 = −1（不指着任何一行）或者一个行号，小于 −1 = 读不懂；写的时候查每个不是 −1 的号都指着活着的行。
 import type { AssetSource, ColumnDeclaration, ColumnType, Json, MainDoc, ReadColumn } from "./shapes.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
 
@@ -90,9 +91,9 @@ const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。契约 17 起是一张清单（一列一条，图元种类和列名各一栏）。 */
 export const ATTRIBUTES_KEY = "attributes";
-/** 文件头里一列的声明：图元种类、列名、种类和这一种带的那几栏、数在哪个数组、「写了没有」在哪个数组。 */
-interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inherit?: ColumnDeclaration["inherit"]; readonly array: string; readonly has?: string }
-const DECLARED_FIELDS: ReadonlySet<string> = new Set(["domain", "name", "type", "inherit", "array", "has"]);
+/** 文件头里一列的声明：图元种类、列名、种类和这一种带的那几栏、数在哪个数组。 */
+interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inherit?: ColumnDeclaration["inherit"]; readonly array: string }
+const DECLARED_FIELDS: ReadonlySet<string> = new Set(["domain", "name", "type", "inherit", "array"]);
 /** 文件头里的 attributes → 一列一条声明（照文件里的先后）。没有这个键 = 空的；样子不对 = 原因。哪种带哪几栏在这里查（多了、少了 = 读不懂）；单位登记没登记过由 attribute-unit 的规矩查。 */
 function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | string {
   const out: Declared[] = [];
@@ -117,8 +118,7 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | s
     const want = type === "index" ? "of" : type === "floatWithUnit" || type === "intWithUnit" ? "unit" : type === "enum" ? "names" : null;
     for (const f of Object.keys(x)) if (f !== want && !DECLARED_FIELDS.has(f)) return `${at}: a ${type} column has no ${JSON.stringify(f)}`;
     if (typeof x.array !== "string" || !x.array) return `${at}: array ${JSON.stringify(x.array ?? null)} is not the name of an array`;
-    if (Object.prototype.hasOwnProperty.call(x, "has") && (typeof x.has !== "string" || !x.has)) return `${at}: has ${JSON.stringify(x.has)} is not the name of an array`;
-    const where = { array: x.array, ...(typeof x.has === "string" ? { has: x.has } : {}) };
+    const where = { array: x.array };
     // inherit：文件库只查「是一本字典、三栏都是字符串」，原样带着；三栏各许哪几个词由元婴放进去的时候查
     let inherit: { inherit?: ColumnDeclaration["inherit"] } = {};
     if (Object.prototype.hasOwnProperty.call(x, "inherit")) {
@@ -166,17 +166,16 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
   const used = new Set<string>(), kinds = new Set(declared.map((d) => d.domain));
   for (const dec of declared) {
     const full = fullName(dec.domain, dec.name);
-    for (const a of dec.has !== undefined ? [dec.array, dec.has] : [dec.array]) {
-      if (!tensors.has(a)) return `the header key ${ATTRIBUTES_KEY}: column ${full} names array ${JSON.stringify(a)}, which is not in this geometry`;
-      if (used.has(a)) return `the header key ${ATTRIBUTES_KEY}: array ${JSON.stringify(a)} is named more than once`;
-      used.add(a);
-    }
+    const a = dec.array;
+    if (!tensors.has(a)) return `the header key ${ATTRIBUTES_KEY}: column ${full} names array ${JSON.stringify(a)}, which is not in this geometry`;
+    if (used.has(a)) return `the header key ${ATTRIBUTES_KEY}: array ${JSON.stringify(a)} is named more than once`;
+    used.add(a);
     if (dec.type === "index" && !kinds.has(dec.of!)) return `column ${full}: of ${JSON.stringify(dec.of)} is not a domain in this geometry`;
   }
   for (const n of tensors.keys()) if (!used.has(n)) return `array ${JSON.stringify(n)} is not named by any declaration in the header key ${ATTRIBUTES_KEY} (every column says which array holds it)`;
   const domains = new Map<string, { rows: number; columns: ReadColumn[] }>();
   for (const dec of declared) {
-    const full = fullName(dec.domain, dec.name), type = dec.type, t = tensors.get(dec.array)!, has = dec.has !== undefined ? tensors.get(dec.has)! : null;
+    const full = fullName(dec.domain, dec.name), type = dec.type, t = tensors.get(dec.array)!;
     let e = domains.get(dec.domain);
     if (!e) domains.set(dec.domain, (e = { rows: -1, columns: [] }));
     if (t.dtype !== DT[type].dtype) return `column ${full} is declared ${type} (${ATTRIBUTES_KEY}) but is ${t.dtype}, not ${DT[type].dtype}`;
@@ -186,22 +185,13 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     if (w < 1 || w > DT[type].maxWidth) return `column ${full}: width ${w} is not 1..${DT[type].maxWidth} for ${type}`;
     if (e.rows >= 0 && n !== e.rows) return `${dec.domain} columns differ in length (${e.rows} vs ${n} at ${dec.name})`;
     e.rows = n;
-    if (has && (has.dtype !== "BOOL" || has.shape.length !== 1 || has.shape[0] !== n)) return `the has of ${full} does not match it (it must be BOOL [${n}], is ${has.dtype} [${has.shape.join(", ")}])`;
     const d = t.data as ArrayLike<number>;
     if (t.dtype === "F64") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
     if (type === "bool") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
     if (type === "enum") { const m = dec.names!.length; for (let i = 0; i < d.length; i++) if (d[i] >= m) return `column ${full}: [${i}] ${d[i]} is not one of its ${m} enum values`; }
-    if (has) {
-      const h = has.data as Uint8Array;
-      for (let r = 0; r < n; r++) {
-        if (h[r] !== 0 && h[r] !== 1) return `the has of ${full}: [${r}] ${h[r]} is not 0 or 1`;
-        if (h[r] === 0) for (let j = 0; j < w; j++) if (d[r * w + j] !== 0) return `column ${full} row ${r}: marked none but holds ${d[r * w + j]} (a none cell is 0)`;
-      }
-    }
-    if (type === "index" && !has) return `column ${full}: it is a row-number column, so it must come with a has (row-number columns can be empty; there is no default row)`;
-    if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < 0) return `column ${full}: [${i}] ${d[i]} is not a row number`;
-    const spec: ColumnDeclaration = { name: dec.name, type, ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inherit !== undefined ? { inherit: dec.inherit } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(has ? { optional: true } : {}) };
-    e.columns.push(has ? { spec, data: d, has: has.data as Uint8Array } : { spec, data: d });
+    if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < -1) return `column ${full}: [${i}] ${d[i]} is not a row number (or -1 for none)`;
+    const spec: ColumnDeclaration = { name: dec.name, type, ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inherit !== undefined ? { inherit: dec.inherit } : {}), ...(t.shape.length === 2 ? { width: w } : {}) };
+    e.columns.push({ spec, data: d });
   }
   return { notes: Object.keys(notes).length ? notes : null, domains };
 }
@@ -243,19 +233,17 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
       if (e === undefined) throw new CannotWriteError(`${guid}: column ${full}: of ${JSON.stringify(of)} is not a domain it has`);
       limit = e;
     }
-    const src = t.column(spec.name), has = t.has(spec.name);
-    declared.push({ domain: k, name: spec.name, type: spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}), array, ...(has ? { has: `${array}.has` } : {}) });
+    const src = t.column(spec.name);
+    declared.push({ domain: k, name: spec.name, type: spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}), array });
     const data = DT[spec.type].make(n * w);
     for (let row = 0; row < n; row++) {
-      const on = !has || has[row] === 1;
       for (let j = 0; j < w; j++) {
         const v = src[row * w + j];
-        if (limit >= 0 && on && !(v >= 0 && v < limit)) throw new CannotWriteError(`${guid}: column ${full} row ${row}: ${v} is not a live row of ${spec.of}`);
+        if (limit >= 0 && v !== -1 && !(v >= 0 && v < limit)) throw new CannotWriteError(`${guid}: column ${full} row ${row}: ${v} is not a live row of ${spec.of}`);
         data[row * w + j] = v;
       }
     }
     out.set(array, { dtype: DT[spec.type].dtype, shape: spec.width === undefined ? [n] : [n, w], data });
-    if (has) { const h = new Uint8Array(n); for (let x = 0; x < n; x++) h[x] = has[x]; out.set(`${array}.has`, { dtype: "BOOL", shape: [n], data: h }); }
   });
   const meta: Record<string, string> = { ...(notes ?? {}) };
   if (declared.length) meta[ATTRIBUTES_KEY] = JSON.stringify(declared);

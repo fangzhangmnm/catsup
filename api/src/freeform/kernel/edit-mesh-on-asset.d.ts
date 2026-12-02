@@ -1,5 +1,5 @@
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { ColumnSpec, WritePass } from "../../document-model/undo/index.ts";
+import { type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 import { type ActiveSelection } from "../../document-model/geometry-type/index.ts";
@@ -13,11 +13,12 @@ type Domain3 = "point" | "edge" | "face";
 /** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
 export interface MeshGlue {
     readonly columns: {
-        /** 读值：这几行这一列现在的值；空着（列不在 / 「有没有」说没有）= null。不是活的行 = 抛。 */
+        /** 读值：这几行这一列现在的值；列不在 = null（上岸表第 127 件：格没有空着的，null 只剩这一种意思）。 */
         read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
-        /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。null = 空着（「没有」；不可以空着的列 = 抛）。
-         *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写数时照它加；列不在时写 null = 本来就空着，什么都不加。 */
-        write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly (number | null)[]): void;
+        /** 写值：点名写某一列（不走来历，照写）。六列不许走这里。
+         *  spec = 这一列完整的声明（内置的列拿 lib/mesh/columns.ts 的；上岸表第 114 件），列不在、又要写的数里有不是默认值的 = 照它加（别的行填默认值）；
+         *  列不在、要写的都是这一列的默认值 = 什么都不加（照 Blender：属性用到才建，没有 = 都是默认值）。 */
+        write(domain: BaseDomain, spec: ColumnSpec, rows: readonly number[], values: readonly number[]): void;
     };
     /** Active Selection（上岸表第 126 件，2026-12-02；住处 = 定义上内置的表 active，声明在元婴的几何类型里）。
      *  get = 现在指着谁，没有 = null。set = 指过去（null = 清空）；表和那一行在建定义时就有，没有的这里补建；指着的行得是选中的（mesh 的规矩在这条命令之后查）。

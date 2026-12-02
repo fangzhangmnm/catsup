@@ -11,8 +11,8 @@
 //   列的继承规则（上岸表第 114 件，user 2026-11-30：「只对自由建模」）：四张表上除了真相六列，每一列的声明都带 inherit（并成一行、凭空长出来时怎么取）；
 //     没带 = 毛病。整份查过一遍四张表的列；只查碰过的行时只看这一步新加的列（列的声明建了就不改）。别的几何类型不要求。
 //   Active Selection（上岸表第 126 件，user 2026-12-02 定的住处：「定义上加一张只有一行的表，三列行号列（各指着点、边、面），最多一格有值」）：
-//     表 active，三列 point / edge / face（行号列，可以空着）。没有这张表、有一行而三格都空着 = 没有 Active Selection。
-//     建定义时就带着这张表和那一行（格都空着）：之后设、清都只是写格，不算改过、修改锁放行得了；加表、加行做不到这两样（tool-base 测试 ③「锁着时能选」照出来的）。
+//     表 active，三列 point / edge / face（行号列）。没有这张表、有一行而三格都是 −1 = 没有 Active Selection。
+//     建定义时就带着这张表和那一行（格都是 −1）：之后设、清都只是写格，不算改过、修改锁放行得了；加表、加行做不到这两样（tool-base 测试 ③「锁着时能选」照出来的）。
 //     三条：这张表最多一行活着；那一行最多一格有值；有值的那一格指着的行是选中的（照 Blender：BKE_mesh_mselect_validate，选择清单里的每一项都是选中的）。
 //     「指着活着的行」归工件自带的规矩 index。只在 active 表动过、或者点、边、面三张表的 select 列动过时查；查的是一行一格。
 // 不管：面积是零、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
@@ -45,7 +45,7 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
 //   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、不画线是本仓自己的列。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
 const builtin = (name: string, type: "bool" | "genericInt", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
-  Object.freeze({ name, type, optional: true, inherit: Object.freeze({ merge, grown, differ }) });
+  Object.freeze({ name, type, inherit: Object.freeze({ merge, grown, differ }) });
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
   select: builtin("select", "bool", "any", "empty", "quiet"),                         // 选中（点、边、面）
@@ -66,12 +66,12 @@ const BUILTIN = Object.freeze([
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));
 
 /** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */
-const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of, optional: true });
+const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of });
 export const MESH_ACTIVE_TABLE = Object.freeze({ domain: "active", columns: Object.freeze([activeColumn("point"), activeColumn("edge"), activeColumn("face")]), rows: 1 });
 const ACTIVE = MESH_ACTIVE_TABLE.domain, ACTIVE_KINDS = ["point", "edge", "face"] as const;
 /** Active Selection 指着的那一个：哪一种图元、哪一行。 */
 export interface ActiveSelection { readonly domain: "point" | "edge" | "face"; readonly row: number }
-/** 读这个定义的 Active Selection；没有（没有这张表、没有行、三格都空着）= null。不查规矩（规矩在每条命令之后查过）；一条命令当中两格有值时交回头一格。 */
+/** 读这个定义的 Active Selection；没有（没有这张表、没有行、三格都是 −1）= null。不查规矩（规矩在每条命令之后查过）；一条命令当中两格有值时交回头一格。 */
 export function activeSelectionOf(r: AssetReader, g: Guid): ActiveSelection | null {
   const t = r.table(g, ACTIVE);
   if (!t) return null;
@@ -80,8 +80,8 @@ export function activeSelectionOf(r: AssetReader, g: Guid): ActiveSelection | nu
     for (const spec of t.columns()) {
       const d = ACTIVE_KINDS.find((k) => k === spec.name);
       if (!d) continue;
-      const h = t.has(d);
-      if (!h || h[row] !== 0) return { domain: d, row: t.column(d)[row] };
+      const x = t.column(d)[row];
+      if (x !== -1) return { domain: d, row: x };
     }
     return null;
   }
@@ -103,7 +103,7 @@ function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string |
   if (!t || (a !== null && !activeTouched(a))) return null;
   for (const spec of t.columns()) {
     const d = ACTIVE_KINDS.find((k) => k === spec.name);
-    if (d && (spec.type !== "index" || spec.of !== d || (spec.width ?? 1) !== 1 || !spec.optional)) return `${ACTIVE}.${d} is not an optional row-number column of ${d}`;
+    if (d && (spec.type !== "index" || spec.of !== d || (spec.width ?? 1) !== 1)) return `${ACTIVE}.${d} is not a row-number column of ${d}`;
   }
   if (t.count > 1) return `${ACTIVE} has ${t.count} rows, it holds at most one`;
   let at: string | null = null;
@@ -111,14 +111,12 @@ function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string |
     if (!t.alive(row)) continue;
     for (const d of ACTIVE_KINDS) {
       if (!t.columns().some((c) => c.name === d)) continue;
-      const h = t.has(d);
-      if (h && h[row] === 0) continue;
-      if (at !== null) return `${ACTIVE} points at ${at} and at a ${d}, it points at one element at most`;
       const x = t.column(d)[row], T = r.table(g, d);
+      if (x === -1) continue;
+      if (at !== null) return `${ACTIVE} points at ${at} and at a ${d}, it points at one element at most`;
       at = `${d} ${x}`;
       if (!T || !live(T, T.end, x)) continue;   // 指着不在的行归工件自带的规矩 index
-      const sh = T.columns().some((c) => c.name === "select") ? T.has("select") : undefined;
-      if (sh === undefined || (sh && sh[x] === 0) || T.column("select")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
+      if (!T.columns().some((c) => c.name === "select") || T.column("select")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
     }
   }
   return null;
@@ -129,21 +127,18 @@ interface M {
   readonly P: ArrayTable; readonly C: ArrayTable; readonly F: ArrayTable; readonly E: ArrayTable;
   readonly nP: number; readonly nC: number; readonly nF: number; readonly nE: number;
   readonly cp: ReadonlyNumbers; readonly cn: ReadonlyNumbers; readonly ce: ReadonlyNumbers; readonly fc: ReadonlyNumbers; readonly ep: ReadonlyNumbers;
-  readonly cph: ReadonlyNumbers | null; readonly cnh: ReadonlyNumbers | null; readonly ceh: ReadonlyNumbers | null; readonly fch: ReadonlyNumbers | null; readonly eph: ReadonlyNumbers | null;
 }
 function open(r: AssetReader, g: Guid): M {
   const P = r.table(g, "point")!, C = r.table(g, "corner")!, F = r.table(g, "face")!, E = r.table(g, "edge")!;
   return {
     P, C, F, E, nP: P.end, nC: C.end, nF: F.end, nE: E.end,
     cp: C.column("point"), cn: C.column("next"), ce: C.column("edge"), fc: F.column("corner"), ep: E.column("point"),
-    cph: C.has("point"), cnh: C.has("next"), ceh: C.has("edge"), fch: F.has("corner"), eph: E.has("point"),
   };
 }
 const live = (t: ArrayTable, n: number, row: number): boolean => Number.isInteger(row) && row >= 0 && row < n && t.alive(row);
 
-/** 一条活着的边自己：有两头、两头是两个不同的活着的点。 */
+/** 一条活着的边自己：有两头、两头是两个不同的活着的点（−1 不是活着的点）。 */
 function edgeProblem(m: M, e: number): string | null {
-  if (m.eph && m.eph[e] === 0) return `edge ${e} has no endpoints`;
   const a = m.ep[2 * e], b = m.ep[2 * e + 1];
   if (!live(m.P, m.nP, a) || !live(m.P, m.nP, b)) return `edge ${e} has an endpoint that is not a live point`;
   if (a === b) return `edge ${e} goes from point ${a} to itself`;
@@ -151,15 +146,10 @@ function edgeProblem(m: M, e: number): string | null {
 }
 /** 一个活着的角自己：三格都有，点、下一个角、边都活着；边的两头正是这个角的点和下一个角的点。 */
 function cornerProblem(m: M, c: number): string | null {
-  if (m.cph && m.cph[c] === 0) return `corner ${c} has no point`;
-  if (m.cnh && m.cnh[c] === 0) return `corner ${c} has no next`;
-  if (m.ceh && m.ceh[c] === 0) return `corner ${c} has no edge`;
   const p = m.cp[c], n = m.cn[c], e = m.ce[c];
   if (!live(m.P, m.nP, p)) return `corner ${c} points at point ${p}, which is not a live point`;
   if (!live(m.C, m.nC, n)) return `corner ${c}: its next ${n} is not a live corner`;
   if (!live(m.E, m.nE, e)) return `corner ${c}: its edge ${e} is not a live edge`;
-  if (m.cph && m.cph[n] === 0) return `corner ${n} has no point`;
-  if (m.eph && m.eph[e] === 0) return `edge ${e} has no endpoints`;
   const q = m.cp[n], a = m.ep[2 * e], b = m.ep[2 * e + 1];
   if (!((a === p && b === q) || (a === q && b === p))) return `corner ${c}: its edge ${e} goes between points ${a} and ${b}, not ${p} and ${q}`;
   return null;
@@ -183,7 +173,7 @@ function checkAll(m: M): string | null {
   // 圈：每张活着的面从第一个角照 next 走回起点；一个角只许一张面走到；圈上每个角自己对
   const onFace = new Int32Array(m.nC).fill(-1), pointOnFace = new Int32Array(m.nP).fill(-1);
   for (let f = 0; f < m.nF; f++) {
-    if (!m.F.alive(f) || (m.fch && m.fch[f] === 0)) continue;
+    if (!m.F.alive(f) || m.fc[f] === -1) continue;   // 第一个角是 −1 = 没有角的面
     const c0 = m.fc[f];
     if (!live(m.C, m.nC, c0)) return `face ${f}: its first corner ${c0} is not a live corner`;
     let n = 0;
@@ -261,19 +251,18 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((d
   for (const c of [...cornerCheck].sort((x, y) => x - y)) { const d = cornerProblem(m, c); if (d) return d; }
   // 面：加的、写过的面从第一个角查那一圈；删掉的面原来的第一个角还活着 = 那一圈也要查
   for (const f of faces) {
-    if (m.fch && m.fch[f] === 0) continue;
     const c0 = m.fc[f];
+    if (c0 === -1) continue;
     if (!live(m.C, m.nC, c0)) return `face ${f}: its first corner ${c0} is not a live corner`;
     ringStart.add(c0);
   }
   for (const f of removedFaces) {
-    if (!(f >= 0 && f < m.nF) || m.F.alive(f) || (m.fch && m.fch[f] === 0)) continue;
+    if (!(f >= 0 && f < m.nF) || m.F.alive(f)) continue;
     const c0 = m.fc[f];
     if (live(m.C, m.nC, c0)) ringStart.add(c0);
   }
   // 已有的面原来的第一个角还活着 = 原来那一圈也要查（它可能成了没有面的圈）
   if (oldFirst) for (let i = 0; i < oldFirst.rows.length; i++) {
-    if (oldFirst.has && oldFirst.has[i] === 0) continue;
     const c0 = oldFirst.values[i];
     if (live(m.C, m.nC, c0)) ringStart.add(c0);
   }

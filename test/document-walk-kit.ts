@@ -190,11 +190,11 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", optional: true, inherit: { merge: "any", grown: "empty", differ: "quiet" } } } });
+  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", inherit: { merge: "any", grown: "empty", differ: "quiet" } } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
   if (on.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: on, values: on.map(() => 1) } });
-  if (off.length) out.push({ name: "asset.deleteAttributeValues", args: { guid: g, domain: dom, name: "select", rows: off } });
+  if (off.length) out.push({ name: "asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: off, values: off.map(() => 0) } });
   if (r() < 0.05) out.push({ name: "asset.deleteAttribute", args: { guid: g, domain: dom, name: "select" } });   // 拿掉 = 都没选
   return out;
 }
@@ -269,7 +269,7 @@ export function deepLook(d: Document, withHistory = true): string {
     for (const k of r.domains(g)) {
       const t = r.table(g, k)!, alive: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) alive.push(i);
-      out.push([g, k, t.end, alive, t.columns().map((c) => [c, Array.from(t.column(c.name), String), t.has(c.name) ? Array.from(t.has(c.name)!) : null])]);
+      out.push([g, k, t.end, alive, t.columns().map((c) => [c, Array.from(t.column(c.name), String)])]);
     }
     const b = r.blob(g) as unknown as { format: string; bytes?: Uint8Array; length?: number; read?: (o: number, n: number) => Uint8Array; memoryBytes(): number } | undefined;
     if (b) out.push([g, b.format, b.bytes ? Array.from(b.bytes) : b.read && typeof b.length === "number" ? Array.from(b.read(0, b.length)) : b.memoryBytes()]);

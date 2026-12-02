@@ -9,11 +9,12 @@
 import * as U from "../src/document-model/undo/index.ts";
 import type { Subject } from "./undo-contract.ts";
 
-interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]>; has: Map<number, number> }
+interface SCol { uid: number; spec: U.ColumnSpec; vals: Map<number, number[]> }
+/** 没给值的格（上岸表第 127 件）：行号列 −1，别的 0。影子自己算，不问容器。 */
+const DFLT = (spec: U.ColumnSpec): number => (spec.type === "index" ? -1 : 0);
 interface STab { uid: number; alive: Set<number>; end: number; cols: SCol[] }
 export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number }
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
-const NONE = "∅";
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
 const W = (s: U.ColumnSpec) => s.width ?? 1;
 const TYPES = ["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt"] as const;   // 列的种类七种（上岸表第 97 件）
@@ -26,13 +27,13 @@ function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
     case "intWithUnit": case "genericInt": return Math.floor(rnd() * 7) - 3;
     case "enum": return Math.floor(rnd() * 4);
     case "bool": return rnd() < 0.5 ? 0 : 1;
-    case "index": return Math.floor(rnd() * 7);
+    case "index": return Math.floor(rnd() * 8) - 1;   // −1 = 不指着任何一行
   }
 }
-const BAD: Record<U.ColumnSpec["type"], number[]> = { floatWithUnit: [Number.NaN, Infinity], genericFloat: [Number.NaN, Infinity], intWithUnit: [1.5, 2 ** 31], genericInt: [1.5, 2 ** 31], enum: [4, -1], bool: [2, 0.5], index: [-1, 1.5] };
+const BAD: Record<U.ColumnSpec["type"], number[]> = { floatWithUnit: [Number.NaN, Infinity], genericFloat: [Number.NaN, Infinity], intWithUnit: [1.5, 2 ** 31], genericInt: [1.5, 2 ** 31], enum: [4, -1], bool: [2, 0.5], index: [-2, 1.5] };
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}), ...(type === "index" || rnd() < 0.3 ? { optional: true } : {}) };   // 第二十六刀：行号列必须 optional
+  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}) };
 }
 const endOf = (t: STab) => t.end;
 
@@ -42,8 +43,8 @@ function photoA(h: ArraysH): string {
     const t = h.a.table(name)!;
     const rows: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) rows.push(r);
     const cols = t.columns().map((spec): [number, U.ColumnSpec, (number[] | string)[]] => {
-      const d = t.column(spec.name), hs = t.has(spec.name), w = W(spec);
-      return [h.colUid.get(spec) ?? -1, spec, rows.map((r) => (hs && !hs[r] ? NONE : Array.from({ length: w }, (_, j) => d[r * w + j])))];
+      const d = t.column(spec.name), w = W(spec);
+      return [h.colUid.get(spec) ?? -1, spec, rows.map((r) => Array.from({ length: w }, (_, j) => d[r * w + j]))];
     });
     out.push([name, h.tabUid.get(t) ?? -1, t.end, t.count, rows, cols]);
   }
@@ -53,7 +54,7 @@ function photoS(h: ArraysH): string {
   const out: Snap = [];
   for (const [name, t] of h.shadow) {
     const rows = [...t.alive].sort((x, y) => x - y);
-    out.push([name, t.uid, endOf(t), t.alive.size, rows, t.cols.map((c): [number, U.ColumnSpec, (number[] | string)[]] => [c.uid, c.spec, rows.map((r) => (c.spec.optional && !c.has.get(r) ? NONE : c.vals.get(r)!))])]);
+    out.push([name, t.uid, endOf(t), t.alive.size, rows, t.cols.map((c): [number, U.ColumnSpec, (number[] | string)[]] => [c.uid, c.spec, rows.map((r) => c.vals.get(r)!)])]);
   }
   return JSON.stringify(out);
 }
@@ -61,9 +62,9 @@ function restoreS(h: ArraysH, s: string): void {
   const m = new Map<string, STab>();
   for (const [name, uid, end, , rows, cols] of JSON.parse(s) as Snap) {
     m.set(name, { uid, alive: new Set(rows), end, cols: cols.map(([cu, spec, cells]) => {
-      const vals = new Map<number, number[]>(), has = new Map<number, number>();
-      rows.forEach((r, i) => { const c = cells[i]; if (c === NONE) { vals.set(r, new Array(W(spec)).fill(0)); has.set(r, 0); } else { vals.set(r, c as number[]); has.set(r, 1); } });
-      return { uid: cu, spec, vals, has };
+      const vals = new Map<number, number[]>();
+      rows.forEach((r, i) => { vals.set(r, cells[i] as number[]); });
+      return { uid: cu, spec, vals };
     }) });
   }
   h.shadow = m;
@@ -106,12 +107,10 @@ function makeTable(h: ArraysH, name: string, rnd: () => number): { rows: number;
   for (const cn of names) {
     const spec = randSpec(cn, rnd), w = W(spec);
     const data = Array.from({ length: rows * w }, () => randVal(spec.type, rnd));
-    const has = spec.optional && rnd() < 0.7 ? Array.from({ length: rows }, () => (rnd() < 0.6 ? 1 : 0)) : undefined;
-    if (has) for (let r = 0; r < rows; r++) if (!has[r]) data.fill(0, r * w, r * w + w);   // 「没有」的格是 0
-    cols.push({ spec, data, ...(has ? { has } : {}) });
-    const vals = new Map<number, number[]>(), hm = new Map<number, number>();
-    for (let r = 0; r < rows; r++) { vals.set(r, data.slice(r * w, r * w + w)); hm.set(r, has ? has[r] : 1); }
-    st.cols.push({ uid: -1, spec, vals, has: hm });
+    cols.push({ spec, data });
+    const vals = new Map<number, number[]>();
+    for (let r = 0; r < rows; r++) vals.set(r, data.slice(r * w, r * w + w));
+    st.cols.push({ uid: -1, spec, vals });
   }
   return { rows, cols, st };
 }
@@ -149,9 +148,9 @@ function compactShadow(h: ArraysH): void {
     const movers = [...t.alive].filter((r) => r >= L).sort((x, y) => y - x);
     holes.forEach((hole, i) => {
       const m = movers[i];
-      for (const c of t.cols) { c.vals.set(hole, c.vals.get(m)!); c.has.set(hole, c.has.get(m)!); c.vals.delete(m); c.has.delete(m); }
+      for (const c of t.cols) { c.vals.set(hole, c.vals.get(m)!); c.vals.delete(m); }
       t.alive.add(hole); t.alive.delete(m);
-      for (const u of h.shadow.values()) for (const c of u.cols) if (c.spec.type === "index" && c.spec.of === name) for (const r of u.alive) if (c.has.get(r) === 1) c.vals.set(r, c.vals.get(r)!.map((v) => (v === m ? hole : v)));
+      for (const u of h.shadow.values()) for (const c of u.cols) if (c.spec.type === "index" && c.spec.of === name) for (const r of u.alive) c.vals.set(r, c.vals.get(r)!.map((v) => (v === m ? hole : v)));
     });
     t.end = L;
   }
@@ -182,15 +181,13 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     const k = Math.floor(rnd() * 4);
     // 先照影子算给哪几行：从 end 往后发，不找洞（第五十七刀）
     const want = Array.from({ length: k }, (_, i) => st.end + i);
-    // 第二十六刀：不可空的列一律跟着新行给值；可空的列随机给（给 = 有值）或不给（= 空着）；偶尔故意漏一列不可空的 = 当场抛、什么都没变
+    // 上岸表第 127 件：每一列随机给或不给；不给 = 新行那一格是默认值（行号列 −1，别的 0）
     const values: Record<string, number[]> = {};
-    for (const c of st.cols) if (!c.spec.optional || rnd() < 0.5) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec.type, rnd));
-    const must = st.cols.filter((c) => !c.spec.optional);
-    if (k > 0 && must.length && rnd() < 0.08) { const drop = pick(must, rnd).spec.name; const v2 = { ...values }; delete v2[drop]; return expectThrow(() => t.addRows(pass, k, v2), "addRows without a column that is not optional"); }
+    for (const c of st.cols) if (rnd() < 0.6) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec.type, rnd));
     const got = t.addRows(pass, k, values);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
     st.end += got.length;
-    got.forEach((x, i) => { st.alive.add(x); for (const c of st.cols) { const w = W(c.spec), v = values[c.spec.name]; c.vals.set(x, v ? v.slice(i * w, i * w + w) : new Array(w).fill(0)); c.has.set(x, v ? 1 : 0); } });
+    got.forEach((x, i) => { st.alive.add(x); for (const c of st.cols) { const w = W(c.spec), v = values[c.spec.name]; c.vals.set(x, v ? v.slice(i * w, i * w + w) : new Array(w).fill(DFLT(c.spec))); } });
     return "ok";
   }
   if (q < 0.32) {
@@ -206,12 +203,11 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", width: 2 }), "bool width 2");
     const spec = randSpec(cn, rnd), w = W(spec), end = t.end;
     const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec.type, rnd)) : undefined;
-    if (!data && !spec.optional && end > 0) return expectThrow(() => t.addColumn(pass, spec), "addColumn without data on a table with rows");   // 第二十六刀：没有默认数
     t.addColumn(pass, spec, data);
     const real = t.columns().find((s) => s.name === cn)!;
-    const c: SCol = { uid: ++h.next, spec: real, vals: new Map(), has: new Map() };
+    const c: SCol = { uid: ++h.next, spec: real, vals: new Map() };
     h.colUid.set(real, c.uid);
-    for (const x of st.alive) { c.vals.set(x, data ? data.slice(x * w, x * w + w) : new Array(w).fill(0)); c.has.set(x, spec.optional ? (data ? 1 : 0) : 1); }
+    for (const x of st.alive) { c.vals.set(x, data ? data.slice(x * w, x * w + w) : new Array(w).fill(DFLT(spec))); }
     st.cols.push(c);
     return "ok";
   }
@@ -220,8 +216,8 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   const c = pick(st.cols, rnd), w = W(c.spec);
   // 成批直接改（大刀第四刀第 1 节）：声明几行、直接写进整列；有时声明了不改，有时写回原值
   if (q < 0.54 && isFloat(c.spec.type)) {
-    const ok = alive.filter((x) => c.has.get(x) === 1);
-    if (!ok.length || rnd() < 0.1) return expectThrow(() => t.touch(pass, c.spec.name, alive.length ? [alive.find((x) => c.has.get(x) !== 1) ?? endOf(st) + 3] : [0]), "touch a dead / none row");
+    const ok = alive;
+    if (!ok.length || rnd() < 0.1) return expectThrow(() => t.touch(pass, c.spec.name, [endOf(st) + 3]), "touch a dead row");
     const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(ok, rnd));
     const v = t.touch(pass, c.spec.name, rs);
     for (const x of v.rows) {
@@ -233,26 +229,23 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     return "ok";
   }
   if (q < 0.54 && !isFloat(c.spec.type)) return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
-  if (q < 0.6 && c.spec.optional) {
-    const rs = alive.filter(() => rnd() < 0.5), on = rnd() < 0.5;
-    // 第二十六刀：setHas 只许 false；从「没有」变成「有」只有 set 写值这一条路（这里照影子写回原来的数：没有的是 0、有的不动）
-    if (on && rnd() < 0.2) return expectThrow(() => t.setHas(pass, c.spec.name, rs, true), "setHas true");
-    if (on) t.set(pass, c.spec.name, rs, rs.flatMap((x) => c.vals.get(x)!));
-    else t.setHas(pass, c.spec.name, rs, false);
-    for (const x of rs) { c.has.set(x, on ? 1 : 0); if (!on) c.vals.set(x, new Array(w).fill(0)); }
+  if (q < 0.6) {
+    // 一批格写回原来的数 / 写成默认值（原来的 setHas 那一格；上岸表第 127 件之后都是普通的写）
+    const rs = alive.filter(() => rnd() < 0.5), same = rnd() < 0.5;
+    if (same) t.set(pass, c.spec.name, rs, rs.flatMap((x) => c.vals.get(x)!));
+    else { t.set(pass, c.spec.name, rs, rs.flatMap(() => new Array<number>(w).fill(DFLT(c.spec)))); for (const x of rs) c.vals.set(x, new Array(w).fill(DFLT(c.spec))); }
     return "ok";
   }
   if (q < 0.64) {
     const pickBad = rnd();
     if (pickBad < 0.3) return expectThrow(() => t.set(pass, c.spec.name, [endOf(st) + 2], new Array(w).fill(0)), "set on a dead row");
     if (pickBad < 0.6) return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], [pick(BAD[c.spec.type], rnd), ...new Array(w - 1).fill(0)]), "set a bad value");
-    if (!c.spec.optional) return expectThrow(() => t.setHas(pass, c.spec.name, [alive[0]], false), "setHas on a column that is not optional");
     return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], new Array(w + 1).fill(0)), "set with the wrong number of values");
   }
   // 换一批格子（同一行可以出现两次，后面的算数）
   const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(alive, rnd));
   const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec.type, rnd)));
   t.set(pass, c.spec.name, rs, vals);
-  rs.forEach((x, i) => { c.vals.set(x, vals.slice(i * w, i * w + w)); c.has.set(x, 1); });
+  rs.forEach((x, i) => { c.vals.set(x, vals.slice(i * w, i * w + w)); });
   return "ok";
 }

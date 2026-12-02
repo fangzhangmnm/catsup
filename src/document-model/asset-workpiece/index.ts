@@ -172,21 +172,21 @@ export class RuleRefusedError extends Error {
 const ATTRIBUTES_NOTE = "attributes";
 /** 自带的那条规矩的名字（第二十四刀第 2 节）。递进来的规矩不许叫这个。 */
 const INDEX_RULE_NAME = "index";
-/** 一张表里这一列有没有活着的、有值的格。 */
-function anyLiveValue(t: ArrayTable, column: string): boolean {
-  const has = t.has(column), end = t.end;
-  for (let r = 0; r < end; r++) if (t.alive(r) && (!has || has[r] === 1)) return true;
+/** 一张表里这一列有没有活着的行里指着某一行的格（不是 −1）。 */
+function anyLiveValue(t: ArrayTable, column: string, w: number): boolean {
+  const data = t.column(column), end = t.end;
+  for (let r = 0; r < end; r++) if (t.alive(r)) for (let j = 0; j < w; j++) if (data[r * w + j] !== -1) return true;
   return false;
 }
-/** 一列里这些行（null = 全部活着的行）的每一格都指着 T 里活着的一行；不是 = 第一处的说法。 */
+/** 一列里这些行（null = 全部活着的行）的每一格要么是 −1（不指着任何一行；上岸表第 127 件），要么指着 T 里活着的一行；不是 = 第一处的说法。 */
 /** 乙 5（第五十八刀）：「这一列指着同一样东西里的哪张表」只在这一处说——行号列（type index）交回它声明的那种图元（of），别的列交回 null。
  *  落定前的规矩、写成字节的那一头、填洞都问它。 */
 export function rowNumberTarget(spec: ColumnSpec): string | null { return spec.type === "index" ? spec.of! : null; }
 function scanIndex(t: ArrayTable, column: string, w: number, target: ArrayTable, to: string, rows: Iterable<number> | null): string | null {
-  const data = t.column(column), has = t.has(column);
+  const data = t.column(column);
   const one = (row: number): string | null => {
-    if (!t.alive(row) || (has && has[row] !== 1)) return null;
-    for (let j = 0; j < w; j++) { const x = data[row * w + j]; if (!target.alive(x)) return `row ${row}: ${x} is not a live row of ${to}`; }
+    if (!t.alive(row)) return null;
+    for (let j = 0; j < w; j++) { const x = data[row * w + j]; if (x !== -1 && !target.alive(x)) return `row ${row}: ${x} is not a live row of ${to}`; }
     return null;
   };
   if (rows === null) { for (let r = 0, end = t.end; r < end; r++) { const d = one(r); if (d) return d; } return null; }
@@ -210,7 +210,7 @@ function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): strin
           if (!tc || (!tc.columns.includes(spec.name) && !tc.added.length)) continue;   // 这一列没写过、没加行、目标的死活没动过：不扫
           rows = new Set([...tc.rows, ...tc.added]);
         }
-        if (target && replaced && !colNew && anyLiveValue(t, spec.name)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
+        if (target && replaced && !colNew && anyLiveValue(t, spec.name, spec.width ?? 1)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
       }
       if (!target) return `${full}: of ${show(to)} is not a domain it has`;
       const d = scanIndex(t, spec.name, spec.width ?? 1, target, to, rows);
@@ -578,10 +578,9 @@ class Writer extends Reader implements AssetWriter {
       for (let r = 0; r < end; r++) if (!t.alive(r)) dead.push(r);
       const cols: ColumnInit[] = [];
       for (const spec of t.columns()) {
-        const w = spec.width ?? 1, data = Float64Array.from(t.column(spec.name)), h = t.has(spec.name);
-        const has = h ? Uint8Array.from(h) : undefined;
-        for (const r of dead) { data.fill(0, r * w, r * w + w); if (has) has[r] = 0; }
-        cols.push(has ? { spec, data, has } : { spec, data });
+        const w = spec.width ?? 1, data = Float64Array.from(t.column(spec.name));
+        for (const r of dead) data.fill(0, r * w, r * w + w);
+        cols.push({ spec, data });
       }
       tables.push({ name: `${to}/${domain}`, rows: end, cols, dead });
     }

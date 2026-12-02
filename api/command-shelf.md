@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/interface/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 61 条命令：上架了 21 条，没上架 20 条，不上架 20 条。
+一共 60 条命令：上架了 21 条，没上架 20 条，不上架 19 条。
 
 ## 上架了（21 条）
 
@@ -58,9 +58,9 @@
 | `part.setOwner` | Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. |
 | `part.setProperty` | Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. |
 
-## 不上架（20 条）
+## 不上架（19 条）
 
-`asset.add`、`asset.addAttribute`、`asset.addElements`、`asset.copy`、`asset.delete`、`asset.deleteAttribute`、`asset.deleteAttributeValues`、`asset.deleteBlob`、`asset.deleteElements`、`asset.deleteGeometryNote`、`asset.deletePropertyValues`、`asset.insertPropertyItems`、`asset.remapUsers`、`asset.setAttributeValues`、`asset.setBlob`、`asset.setBlobLength`、`asset.setBlobRange`、`asset.setGeometryNote`、`asset.setPropertyValues`、`asset.shallowCopy`
+`asset.add`、`asset.addAttribute`、`asset.addElements`、`asset.copy`、`asset.delete`、`asset.deleteAttribute`、`asset.deleteBlob`、`asset.deleteElements`、`asset.deleteGeometryNote`、`asset.deletePropertyValues`、`asset.insertPropertyItems`、`asset.remapUsers`、`asset.setAttributeValues`、`asset.setBlob`、`asset.setBlobLength`、`asset.setBlobRange`、`asset.setGeometryNote`、`asset.setPropertyValues`、`asset.shallowCopy`
 
 ## 历史（2 个动作，不是命令）
 

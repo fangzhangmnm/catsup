@@ -43,7 +43,7 @@ const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now
 //   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。
 const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
   { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: "mesh" } } },
-  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "asset.addAttribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of, optional: true } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "asset.addAttribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
 ];
 doc.runGesture([
   ...emptyMesh(BOX, { name: "box" }),

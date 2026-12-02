@@ -29,11 +29,11 @@ export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null =>
 
 type A = Record<string, U.Json>;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : d);
-interface ColArg { name: string; type: "genericFloat" | "genericInt" | "bool"; width?: number; optional?: boolean; fill?: number }
+interface ColArg { name: string; type: "genericFloat" | "genericInt" | "bool"; width?: number; fill?: number }
 const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
-  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}), ...(c.optional ? { optional: true } : {}) };
-  const data = new Array<number>(rows * w).fill(c.optional ? 0 : (c.fill ?? 0));
-  return c.optional ? { spec, data, has: new Array<number>(rows).fill(0) } : { spec, data };
+  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}) };
+  const data = new Array<number>(rows * w).fill(c.fill ?? 0);
+  return { spec, data };
 });
 
 /** 例子命令表：十几条。 */
@@ -87,8 +87,8 @@ export function lookOf(r: AssetReader, stamps = true): string {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       return [k, live, t.columns().map((c) => {
-        const w = c.width ?? 1, col = t.column(c.name), has = t.has(c.name);
-        return [c.name, c.type, w, !!c.optional, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j])), has ? live.map((i) => has[i]) : null];
+        const w = c.width ?? 1, col = t.column(c.name);
+        return [c.name, c.type, w, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j]))];
       })];
     });
     assets.push([g, doc, tables, tagOf(r.blob(g))]);
@@ -116,7 +116,7 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   L.table(gid(1), "pt", 4, [
     { spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
     { spec: { name: "sel", type: "genericFloat" }, data: [1, 0, 1, 0] },
-    { spec: { name: "o", type: "genericFloat", optional: true }, data: [5, 0, 7, 0], has: [1, 0, 1, 0] },
+    { spec: { name: "o", type: "genericFloat" }, data: [5, 0, 7, 0] },
   ]);
   L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "genericInt" }, data: [10, 20] }]);
   L.asset(gid(2), { _type: "pic", _etag: "e0", _timestamp: "t0", name: "img" });
@@ -158,9 +158,9 @@ export function mentioned(r: AssetReader): string[] {
   return [...out];
 }
 
-/** 加 n 行时递给 addRows 的值：不可空的列一律给（named 那一列 = v，别的 = 0），named 是可空列也给。第二十六刀。 */
-function valuesFor(tab: { columns(): readonly { name: string; width?: number; optional?: boolean }[] }, n: number, named: string | null, v: number): Record<string, number[]> {
+/** 加 n 行时递给 addRows 的值：每一列都给（named 那一列 = v，别的 = 0）。 */
+function valuesFor(tab: { columns(): readonly { name: string; width?: number }[] }, n: number, named: string | null, v: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
-  for (const c of tab.columns()) if (!c.optional || c.name === named) out[c.name] = new Array(n * (c.width ?? 1)).fill(c.name === named ? v : 0);
+  for (const c of tab.columns()) out[c.name] = new Array(n * (c.width ?? 1)).fill(c.name === named ? v : 0);
   return out;
 }

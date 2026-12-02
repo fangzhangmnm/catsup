@@ -74,9 +74,7 @@ function boxGeometry(): { bytes: Uint8Array; notes: Record<string, string> } {
     "pt.flag": T("BOOL", [4], [1, 0, 1, 0]),
     "pt.c": T("U8", [4, 2], [0, 1, 2, 0, 1, 1, 2, 2]),   // 枚举列（上岸表第 97 件）：U8，数是 names 里的第几个
     "ed.v": T("I32", [3, 2], [0, 1, 1, 2, 2, 3]),
-    "ed.v.has": T("BOOL", [3], [1, 1, 1]),   // 第二十六刀：行号列一律可以空着，带 .has
-    "ed.o": T("I32", [3], [3, 0, 2]),
-    "ed.o.has": T("BOOL", [3], [1, 0, 1]),
+    "ed.o": T("I32", [3], [3, -1, 2]),   // −1 = 不指着任何一行（契约 18）
   }, notes, { "ed.v": "pt", "ed.o": "pt", "pt.c": { type: "enum", names: ["red", "green", "blue"] }, "pt.p": { type: "floatWithUnit", unit: "1e-6 m" } });
   return { bytes, notes };
 }
@@ -111,9 +109,9 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(JSON.stringify(pt.columns().find((c) => c.name === "p")), '{"name":"p","type":"floatWithUnit","unit":"1e-6 m","width":3}', "带量纲的列：单位那句话在声明里");
     eq(JSON.stringify(pt.columns().find((c) => c.name === "c")), '{"name":"c","type":"enum","names":["red","green","blue"],"width":2}', "枚举列：名字表在声明里");
     eq(Array.from(pt.column("p")).join(","), "0,0,0,1,0,0,1,1,0,0,1,0");
-    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"index","of":"pt","optional":true}', "声明是 index 的列 = 行号列");
-    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","width":2,"optional":true}');
-    eq(Array.from(r.table(gid(1), "ed")!.has("o")!).join(","), "1,0,1");
+    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"index","of":"pt"}', "声明是 index 的列 = 行号列");
+    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","width":2}');
+    eq(Array.from(r.table(gid(1), "ed")!.column("o")).join(","), "3,-1,2", "−1 原样读进来");
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；attributes 不进说明）");
     assert(sameBytes(writeGeometry(sourceOf(r), gid(1)), bytes), "写回去逐字节一样");
   });
@@ -137,7 +135,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     let e = refused("删一个点（边还指着它）", [["asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
     assert(/refused by rules: index/.test(String(e)) && /1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
     e = refused("越界", [["asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
-    e = refused("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope", optional: true } }]]);   // 同上：这一条当条被 index 拒
+    e = refused("说的种类没有", [["asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope" } }]]);   // 同上：这一条当条被 index 拒
     assert(/refused by rules: index/.test(String(e)) && /ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
     // 说明的键叫 attributes：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { attributes: '{"ed.v":{"type":"index","of":"pt"}}' });
@@ -155,14 +153,13 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     if (typeof g === "string") throw new Error(g);
     eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "sel 照写");
     eq(g.domains.get("ed")!.columns.map((c) => c.spec.name).join(","), "o");
-    eq(JSON.stringify(g.domains.get("ed")!.columns[0].spec), '{"name":"o","type":"index","of":"pt","optional":true}', "剩下的那一列照旧是行号列");
+    eq(JSON.stringify(g.domains.get("ed")!.columns[0].spec), '{"name":"o","type":"index","of":"pt"}', "剩下的那一列照旧是行号列");
     eq(g.notes!["ed.v"], '{"index_of":"pt"}', "和删掉的列同名的那条说明还在");
   });
   it("读不懂的几何交回原因（每一种一条）", () => {
     const cases: [string, Uint8Array, RegExp][] = [
       ["safetensors 本身坏", Uint8Array.of(1, 2, 3), /shorter than 8 bytes/],
       ["有一个数组没有声明点到", st({ p: T("F64", [1], [0]) }), /array "p" is not named by any declaration/],
-      [".has 对不上", st({ "pt.p": T("F64", [2], [0, 0]), "pt.p.has": T("BOOL", [3], [1, 1, 1]) }), /the has of pt\.p does not match it/],
       ["维数是三", st({ "pt.p": T("F64", [1, 1, 1], [0]) }), /rank 3/],
       ["宽度超过上限", st({ "pt.p": T("F64", [1, 65], new Array(65).fill(0)) }), /width 65 is not 1\.\.64/],
       ["BOOL 是二维", st({ "pt.f": T("BOOL", [1, 1], [1]) }), /BOOL with two dimensions/],
@@ -179,8 +176,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       ["数组的类型和种类对不上（行号列不是 I32）", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": "pt" }), /pt\.p is declared index \(attributes\) but is F64, not I32/],
       ["数组的类型和种类对不上（浮点数声明成 genericInt）", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": { type: "genericInt" } }), /pt\.p is declared genericInt \(attributes\) but is F64, not I32/],
       ["of 说的种类没有", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.p": "ed" }), /of "ed" is not a domain in this geometry/],
-      ["行号列不带 .has（第二十六刀：行号列一律可以空着）", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.p": "pt" }), /column pt\.p: it is a row-number column, so it must come with a has/],
-      ["行号列里有负的号", st({ "pt.p": T("I32", [1], [-1]), "pt.p.has": T("BOOL", [1], [1]) }, {}, { "pt.p": "pt" }), /column pt\.p: \[0\] -1 is not a row number/],
+      ["行号列里有比 −1 小的号", st({ "pt.p": T("I32", [1], [-2]) }, {}, { "pt.p": "pt" }), /column pt\.p: \[0\] -2 is not a row number/],
       ["带量纲的列没写单位", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": { type: "floatWithUnit" } }), /a floatWithUnit column needs unit/],
       ["不带单位的种类写了单位", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": { type: "genericFloat", unit: "1" } }), /a genericFloat column has no "unit"/],
       ["行号列没写 of", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.p": { type: "index" } }), /index column needs of/],
@@ -201,9 +197,9 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     if (typeof g === "string") throw new Error(g);
     eq(JSON.stringify(g.domains.get("pt")!.columns[0].spec), '{"name":"p","type":"genericInt"}', "不是行号列");
     eq(g.notes!["pt.p"], '{"index_of":"pt"}', "说明原样");
-    const k = loadInto(st({ "a.x": T("I32", [1], [0]), "a.x.has": T("BOOL", [1], [1]), "b.y": T("I32", [1], [0]), "b.y.has": T("BOOL", [1], [1]), "b.z": T("F64", [1], [0]) }, {}, { "b.y": "a", "a.x": "b", "b.z": { type: "floatWithUnit", unit: "1" } }));
+    const k = loadInto(st({ "a.x": T("I32", [1], [0]), "b.y": T("I32", [1], [0]), "b.z": T("F64", [1], [0]) }, {}, { "b.y": "a", "a.x": "b", "b.z": { type: "floatWithUnit", unit: "1" } }));
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
-    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '[{"domain":"a","name":"x","type":"index","of":"b","array":"0","has":"0.has"},{"domain":"b","name":"y","type":"index","of":"a","array":"1","has":"1.has"},{"domain":"b","name":"z","type":"floatWithUnit","unit":"1","array":"2"}]', "照图元种类、列名排；种类、of、unit 原样；数在哪个数组写明");
+    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '[{"domain":"a","name":"x","type":"index","of":"b","array":"0"},{"domain":"b","name":"y","type":"index","of":"a","array":"1"},{"domain":"b","name":"z","type":"floatWithUnit","unit":"1","array":"2"}]', "照图元种类、列名排；种类、of、unit 原样；数在哪个数组写明");
     eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：先删行再删列
     cmds(k, "拿掉全部的列", [["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }], ["asset.deleteElements", { guid: gid(1), domain: "b", rows: [0] }], ["asset.deleteAttribute", { guid: gid(1), domain: "b", name: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）

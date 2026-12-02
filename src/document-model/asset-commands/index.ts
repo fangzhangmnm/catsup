@@ -119,7 +119,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
     params: {
       guid: GUID, domain: DOMAIN,
       count: { shape: { kind: "number" }, doc: "How many elements to add." },
-      values: { shape: { kind: "map", keys: "string", of: { kind: "numbers", allowEmpty: true } }, optional: true, doc: "Attribute name to values for the new rows (count x that attribute's width); every attribute that is not optional must be given." },
+      values: { shape: { kind: "map", keys: "string", of: { kind: "numbers", allowEmpty: true } }, optional: true, doc: "Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute)." },
     },
     run(w, p, a): number[] {
       const t = tableOf(w, "asset.addElements", a);
@@ -140,14 +140,13 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
         of: { shape: { kind: "string" }, optional: true, doc: "For type index: the kind of element the numbers point at." },
         unit: { shape: { kind: "string" }, optional: true, doc: "For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says \"1\")." },
         names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "For type enum: the name of each value (value i is names[i])." },
-        optional: { shape: { kind: "boolean" }, optional: true, doc: "Cells may be empty." },
         inherit: { shape: { kind: "record", fields: {
           merge: { shape: { kind: "string" }, doc: "When several elements merge into one: all, any, first or same." },
           grown: { shape: { kind: "string" }, doc: "When an element grows next to another out of nothing: empty or neighbour." },
           differ: { shape: { kind: "string" }, doc: "When the merged values differ: say or quiet." },
         } }, optional: true, doc: "How its values are inherited (on a mesh every column but the truth columns must say it)." },
       } }, doc: "The attribute." },
-      values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); may be left out only when there are none or it is optional." },
+      values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute)." },
     },
     run(w, p, a) {
       const C = "asset.addAttribute", g = a.guid as Guid, d = a.domain as string, spec = a.spec as unknown as ColumnSpec;
@@ -170,10 +169,6 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
   reg.define({ name: "asset.setAttributeValues", tier: "low", doc: "Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).",
     params: { guid: GUID, domain: DOMAIN, name: ATTR, rows: ROWS, values: { shape: { kind: "numbers" }, doc: "rows x width numbers." } },
     run(w, p, a) { tableOf(w, "asset.setAttributeValues", a).set(p, a.name as string, nums(a.rows), nums(a.values)); } });
-
-  reg.define({ name: "asset.deleteAttributeValues", tier: "low", doc: "Empties one optional attribute's cells on the given elements.",
-    params: { guid: GUID, domain: DOMAIN, name: ATTR, rows: ROWS },
-    run(w, p, a) { tableOf(w, "asset.deleteAttributeValues", a).setHas(p, a.name as string, nums(a.rows), false); } });
 
   reg.define({ name: "asset.setGeometryNote", tier: "low", doc: "Sets one note on an asset's tables (key to text).",
     params: { guid: GUID, key: { shape: { kind: "string" } }, value: { shape: { kind: "string" } } },

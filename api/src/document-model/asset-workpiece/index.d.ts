@@ -133,7 +133,7 @@ export declare class RuleRefusedError extends Error {
     readonly problems: readonly RuleProblem[];
     constructor(problems: readonly RuleProblem[]);
 }
-/** 一列里这些行（null = 全部活着的行）的每一格都指着 T 里活着的一行；不是 = 第一处的说法。 */
+/** 一列里这些行（null = 全部活着的行）的每一格要么是 −1（不指着任何一行；上岸表第 127 件），要么指着 T 里活着的一行；不是 = 第一处的说法。 */
 /** 乙 5（第五十八刀）：「这一列指着同一样东西里的哪张表」只在这一处说——行号列（type index）交回它声明的那种图元（of），别的列交回 null。
  *  落定前的规矩、写成字节的那一头、填洞都问它。 */
 export declare function rowNumberTarget(spec: ColumnSpec): string | null;

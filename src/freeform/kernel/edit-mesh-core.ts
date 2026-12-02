@@ -6,7 +6,7 @@
 //   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照这一列自己声明的继承规则（ColumnSpec.inherit）算。
 //     这里不认识任何列名（上岸表第 114 件，user 2026-11-30；原来按列名的那张表 provenance.ts 删了，内置列的声明在 lib/mesh/columns.ts）。
 //   · 底座只给结构的读写和「反过来查」；老的问法（一对点上的边、一对点上的面、一个点上的面……）在这里从底座的问法拼出来，不另存。
-//   · 值先算好、不许空着的列拿不到值先抛，再交给底座写：抛之前一格不写。
+//   · 值先算好，再交给底座写：抛之前一格不写。
 //   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
 //       这里不查行活不活（外面递进来的命令层查过；读不查）、不查个数（底座留一处）、不查有限数（容器）、不查改完之后的拓扑（每条命令之后的规矩）。
 //       这里只留「一次叫里同一样东西处理两遍」（同一条边切两刀、同一张面分两次、同一个点并两次……：重复来自操作自己算出来的清单，边境和规矩都看不到），
@@ -63,8 +63,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
 
   // ---- 值：照列属性继承规则算（底座不解释）
-  /** 新行的别的列：每一新行一个「从哪一行抄」（−1 = 凭空）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个，别的空着。
-   *  不许空着的列拿不到值 = 抛（一格还没写）。 */
+  /** 新行的别的列：每一新行一个「从哪一行抄」（−1 = 凭空）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个，别的填那一列的默认值。 */
   const cellsFor = (d: BaseDomain, from: readonly number[], near: readonly number[]): Cells | undefined => {
     const cols = b.columnsOf(d);
     if (!cols.length || !from.length) return undefined;
@@ -73,9 +72,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const rule = col.inherit, src = from.map((s, i) => (s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
       const want = [...new Set(src.filter((s) => s >= 0))], got = new Map<number, Cell>();
       if (want.length) b.readCells(d, col.name, want).forEach((v, i) => got.set(want[i], v));
-      const cells = src.map((s) => (s >= 0 ? got.get(s) ?? null : null));
-      if (!col.optional && cells.some((v) => v === null)) err(`${d}.${col.name} cannot be empty, so a new ${d} that is not a copy of anything has nothing to take`);
-      if (cells.some((v) => v !== null)) out[col.name] = cells;
+      const dflt: Cell = new Array<number>(col.width).fill(col.default);
+      const cells = src.map((s) => (s >= 0 ? got.get(s) ?? dflt : dflt));
+      if (cells.some((v) => v !== dflt)) out[col.name] = cells;
     }
     return out;
   };
@@ -102,7 +101,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     return want;
   };
   /** 一圈新点上每个点的角从哪个老角抄（设计第二节第 3 条前两种）：先办第 1 条（点本来就在那一圈上），再办第 2 条（是圈上某个点的拷贝，那个点不在新圈里）。
-   *  交回每个位置的老角（−1 = 都不是：第 3 条「按位置取值」——新的线现在没有连续的列，新角空着；等第一列来时照设计第七节第 3 条对标 Blender 的多边形内插再写）。
+   *  交回每个位置的老角（−1 = 都不是：第 3 条「按位置取值」——新的线现在没有连续的列，新角是默认值；等第一列来时照设计第七节第 3 条对标 Blender 的多边形内插再写）。
    *  moved[i] = 第 2 条里头一个接走老角的（换圈时那个角的行留着改指，照着建时也只是抄）。 */
   const cornerSources = (oldRing: readonly Was[], ring: readonly number[]): { readonly src: number[]; readonly first2: boolean[] } => {
     const at = new Map<number, number>();
@@ -166,22 +165,21 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
 
   // ---- 现成动作用的（第六十一刀乙；中层自己的，不给上层）
-  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x !== null && y !== null && x.length === y.length && x.every((v, i) => v === y[i]));
-  const truthy = (x: Cell): boolean => x !== null && x.some((v) => v !== 0);
+  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x.length === y.length && x.every((v, i) => v === y[i]));
+  const truthy = (x: Cell): boolean => x.some((v) => v !== 0);
   interface Write { readonly d: BaseDomain; readonly row: number; readonly col: string; readonly cell: Cell }
   /** 几行的值并进一行：rows 照调用的人给的先后（「取第一个」取的就是 rows[0]；并面 = 留下的在前，并边 = 现有的那条在前、别的照行号，焊点 = 行号升序）；
-   *  每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。都有才算、不是都有 = 空着（关 = 空着，不存 0）；只有不许空着的列留那一格。
-   *  交回要写的格（只列和 into 现在不一样的）和抱怨（来源不一样、规则说要说的列各一句）；这里一格不写、不记。不许空着的列并出来是空 = 抛。 */
+   *  每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。都有才算、不是都有 = 取头一个是 0 的那一格（关 = 0）；一样才留、不一样 = 那一列的默认值。
+   *  交回要写的格（只列和 into 现在不一样的）和抱怨（来源不一样、规则说要说的列各一句）；这里一格不写、不记。 */
   const mergeValues = (d: BaseDomain, into: number, rows: readonly number[]): { writes: Write[]; notes: MeshComment[] } => {
     const writes: Write[] = [], notes: MeshComment[] = [];
     for (const col of b.columnsOf(d)) {
       const rule = col.inherit, cells = b.readCells(d, col.name, rows);
       const differ = cells.some((x) => !sameCell(x, cells[0]));
-      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : col.optional ? null : cells.find((x) => !truthy(x)) ?? null)
+      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x))!)
         : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
         : rule.merge === "first" ? cells[0]
-        : differ ? null : cells[0];
-      if (v === null && !col.optional) err(`${d}.${col.name} cannot be empty, and the ${d}s merged into ${d} ${into} do not agree on it`);
+        : differ ? new Array<number>(col.width).fill(col.default) : cells[0];
       if (differ && rule.differ === "say") notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) writes.push({ d, row: into, col: col.name, cell: v });
     }
@@ -483,7 +481,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const pointCells = cellsFor("point", plan.map((x) => x.near), []);
       const edgeSrc = plan.map((x) => x.edge);
       const allIns = plan.flatMap((x) => x.ins), cornerCells = cellsFor("corner", allIns.map((x) => x.src), allIns.map(() => -1));
-      cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 不许空着的边列拿不到值，现在就抛
+      cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
       // 写
       const ps = b.addPoints(plan.flatMap((x) => x.at), pointCells);
       let k = 0;

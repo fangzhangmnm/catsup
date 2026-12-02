@@ -24,8 +24,6 @@ export interface MeshTables {
   columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): MeshNumbers;
-  /** 可以没有值的列的「有没有」；不是这种列 = null（当全都有）。 */
-  has(domain: string, name: string): MeshNumbers | null;
 }
 /** 每张面的角，照环的先后。 */
 export interface FaceRings {
@@ -45,14 +43,14 @@ export function pointPositionPerMeter(t: MeshTables): number {
 /** 同上，直接从 asset 那一层问。 */
 export function pointPositionPerMeterOf(r: AssetReader, g: Guid): number { return pointPositionPerMeter(meshTablesOf(r, g)); }
 
-/** 每张面的角，照圈的先后。几何必须是几何类型 mesh 的规矩查过的样子（见文件头）。没有第一个角的面 = 没有角的面（空的一段）。 */
+/** 每张面的角，照圈的先后。几何必须是几何类型 mesh 的规矩查过的样子（见文件头）。第一个角是 −1 的面 = 没有角的面（空的一段）。 */
 export function readMesh(t: MeshTables): FaceRings {
   const nF = t.rows("face");
-  const cn = t.column("corner", "next"), fc = t.column("face", "corner"), fch = t.has("face", "corner");
+  const cn = t.column("corner", "next"), fc = t.column("face", "corner");
   const start = new Int32Array(nF + 1), ring: number[] = [];
   for (let f = 0; f < nF; f++) {
     start[f] = ring.length;
-    if (!t.alive("face", f) || (fch && fch[f] === 0)) continue;
+    if (!t.alive("face", f) || fc[f] === -1) continue;
     const c0 = fc[f];
     for (let cur = c0; ; ) {
       ring.push(cur); cur = cn[cur];
@@ -73,14 +71,13 @@ export function meshTablesOf(r: AssetReader, g: Guid): MeshTables {
     alive: (k, row) => tab(k)?.alive(row) ?? false,
     columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`meshTablesOf: ${g} has no ${k} table`); return t.column(n); },
-    has: (k, n) => tab(k)?.has(n) ?? null,
   };
 }
 
 /** 标记列（bool 这类）标没标（显示、吸附对象都用：藏着的面 / 边、锐边……；上岸表第 64 件从显示搬来，edited 2026-11-28 by Claude Fable 5.2）：
- *  不是零就算标着；可以没有值的列，没有值当没标；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */
+ *  不是零就算标着；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */
 export function markerOf(geo: MeshTables, domain: string, name: string, rows: number): (r: number) => boolean {
   if (!geo.domains().includes(domain) || !geo.columns(domain).some((c) => c.name === name)) return () => false;
-  const v = geo.column(domain, name), h = geo.has(domain, name);
-  return (r) => r < rows && (!h || h[r] !== 0) && v[r] !== 0;
+  const v = geo.column(domain, name);
+  return (r) => r < rows && v[r] !== 0;
 }

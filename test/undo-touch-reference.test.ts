@@ -3,7 +3,7 @@
 // 参照 = 纯 JS 的影子：每张表每一行活不活、每一列每一格的数和「有没有」，整份拍照。
 //   视图的 rows = 照给的先后、留第一次出现的；changes() = 两张照片逐格比（两边都活着、有一格不一样 = rows；活不活换了 = added / removed）；
 //   回到记号 / 取消 / 撤销 / 重做 = 换回那一张照片。不经表的账、不经 diff，所以表那边怎么写紧都不会两边一起错。
-// 随机写：touch 的行号有升序的、乱序的、带重复的、稀疏的、整张活行（连着的段被死行隔开）、空的；夹着 set、setHas、加行、删行、
+// 随机写：touch 的行号有升序的、乱序的、带重复的、稀疏的、整张活行（连着的段被死行隔开）、空的；夹着 set、整批写成 0、加行、删行、
 //   立记号、回到记号、发布、落定、取消、撤销、重做；拿着的视图在 set / 删行之后接着写。每一下之后整张表的样子也和影子比。
 // 第五十七刀（edited 2026-11-27 by Claude Opus 5.5）：影子的活不活改成三种值（0 没发过 / 1 活 / 2 死），end = 最后一个不是 0 的之后；
 //   删行 = 2、号不让；这一步什么都没留下就落定 = 这一步发的号收回（开头 0、现在 2 的回到 0）。
@@ -85,8 +85,8 @@ function lookReal(a: U.Arrays): string {
     const t = a.table(name)!, rows: number[] = [];
     for (let r = 0; r < t.end; r++) if (t.alive(r)) rows.push(r);
     return [name, t.end, rows, [...t.columns()].map((s) => s.name).sort().map((cn) => {
-      const spec = t.columns().find((s) => s.name === cn)!, w = spec.width ?? 1, d = t.column(cn), h = t.has(cn);
-      return [cn, rows.map((r) => [h ? h[r] : 1, ...Array.from({ length: w }, (_, j) => d[r * w + j])])];
+      const spec = t.columns().find((s) => s.name === cn)!, w = spec.width ?? 1, d = t.column(cn);
+      return [cn, rows.map((r) => [1, ...Array.from({ length: w }, (_, j) => d[r * w + j])])];
     })];
   }));
 }
@@ -98,12 +98,12 @@ interface Stats { touch: Record<string, number>; held: number; compares: number;
 function walk(seed: number, steps: number, st: Stats): void {
   const rnd = rng(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-  // t：p = f64 宽 3（touch），o = f64 optional（touch 有值的行），q = i32 宽 2（只 set）；u：p = f64
+  // t：p = f64 宽 3（touch），o = f64（touch；有的格一开始是 0），q = i32 宽 2（只 set）；u：p = f64
   const T0 = 30 + Math.floor(rnd() * 30), U0 = 8 + Math.floor(rnd() * 8);
   const model: MS = {
     t: { alive: Array(T0).fill(1), cols: {
       p: { w: 3, opt: false, i32: false, d: Array.from({ length: T0 * 3 }, () => quarter(rnd)), h: Array(T0).fill(1) },
-      o: { w: 1, opt: true, i32: false, d: [], h: [] },
+      o: { w: 1, opt: false, i32: false, d: [], h: [] },
       q: { w: 2, opt: false, i32: true, d: Array.from({ length: T0 * 2 }, () => Math.floor(rnd() * 9) - 4), h: Array(T0).fill(1) },
     } },
     u: { alive: Array(U0).fill(1), cols: { p: { w: 1, opt: false, i32: false, d: Array.from({ length: U0 }, () => quarter(rnd)), h: Array(U0).fill(1) } } },
@@ -112,7 +112,7 @@ function walk(seed: number, steps: number, st: Stats): void {
   for (let r = 0; r < T0; r++) { o.h.push(rnd() < 0.7 ? 1 : 0); o.d.push(o.h[r] ? quarter(rnd) : 0); }
   a.loadTable("t", T0, [
     { spec: { name: "p", type: "genericFloat", width: 3 }, data: model.t.cols.p.d },
-    { spec: { name: "o", type: "genericFloat", optional: true }, data: o.d, has: o.h },
+    { spec: { name: "o", type: "genericFloat" }, data: o.d },
     { spec: { name: "q", type: "genericInt", width: 2 }, data: model.t.cols.q.d },
   ]);
   a.loadTable("u", U0, [{ spec: { name: "p", type: "genericFloat" }, data: model.u.cols.p.d }]);
@@ -155,7 +155,7 @@ function walk(seed: number, steps: number, st: Stats): void {
       if (held && held.tab !== tab) { /* 别的表的视图照旧有效 */ }
       held = rnd() < 0.5 ? h : held;
     } else if (q < 0.36 && held) {
-      // 拿着的视图接着写（中间夹着 set / setHas / 删行都不让它失效）
+      // 拿着的视图接着写（中间夹着 set / 删行都不让它失效）
       assert(held.view.valid, `种子 ${seed}：拿着的视图该还有效`);
       st.held++;
       writeView(held);
@@ -168,15 +168,13 @@ function walk(seed: number, steps: number, st: Stats): void {
       for (const r of rows) c.h[r] = 1;
       a.table(tab)!.set(s.pass, col, rows, vals);
     } else if (q < 0.53) {
-      // setHas
+      // 一批格写回原来的数 / 写成 0（原来的 setHas 那一格；上岸表第 127 件之后都是普通的写）
       const c = cur.t.cols.o, al = aliveRows(cur.t);
       if (!al.length) continue;
       const rows = al.filter(() => rnd() < 0.2), on = rnd() < 0.5;
       if (held && held.tab === "t" && held.col === "o" && !on) held = null;   // 关掉了还拿着的那几行不再写
       for (const r of rows) { if (!on) c.d[r] = 0; c.h[r] = on ? 1 : 0; }
-      // 第二十六刀：setHas 只许 false；打开 = set 当前的数（「没有」的格是 0，和以前打开之后是 0 一样）
-      if (on) a.table("t")!.set(s.pass, "o", rows, rows.map((r) => c.d[r]));
-      else a.table("t")!.setHas(s.pass, "o", rows, false);
+      a.table("t")!.set(s.pass, "o", rows, rows.map((r) => c.d[r]));
     } else if (q < 0.59) {
       // 加行
       const tab = rnd() < 0.8 ? "t" : "u", n = 1 + Math.floor(rnd() * 3), mt = cur[tab], vals: Record<string, number[]> = {};

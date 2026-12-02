@@ -27,7 +27,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     if (x < 0.12) { const g = gid(50 + Math.floor(R() * 12)); if (!r.has(g)) ok = run("add", { guid: g, type: pick(TYPES), props: { n: i } }); }
     else if (x < 0.2 && have.length) ok = run("remove", { guid: pick(have) });
     else if (x < 0.36 && have.length) ok = run("setProp", { guid: pick(have), name: pick(["a", "b", "名字"]), value: R() < 0.2 ? [i, { k: "v" }] : i });
-    else if (x < 0.44) { const ds = ofType("definitions").filter((g) => !r.domains(g).includes("k")); if (ds.length) ok = run("addGeo", { guid: pick(ds), kind: "k", rows: 1 + Math.floor(R() * 3), cols: [{ name: "v", type: "genericFloat", width: 2, fill: i }, { name: "o", type: "genericInt", optional: true }, { name: "s", type: "genericFloat" }] }); }   // k.s 在夹具的 unstamped 清单里（第八刀：原来是 view: true）
+    else if (x < 0.44) { const ds = ofType("definitions").filter((g) => !r.domains(g).includes("k")); if (ds.length) ok = run("addGeo", { guid: pick(ds), kind: "k", rows: 1 + Math.floor(R() * 3), cols: [{ name: "v", type: "genericFloat", width: 2, fill: i }, { name: "o", type: "genericInt" }, { name: "s", type: "genericFloat" }] }); }   // k.s 在夹具的 unstamped 清单里（第八刀：原来是 view: true）
     else if (x < 0.54) { const ds = ofType("definitions").filter((g) => r.domains(g).includes("k")); if (ds.length) ok = run("addRows", { guid: pick(ds), kind: "k", n: 1 + Math.floor(R() * 2), column: "v", value: i }); }
     else if (x < 0.6) {
       const ds = ofType("definitions").filter((g) => r.domains(g).includes("k"));

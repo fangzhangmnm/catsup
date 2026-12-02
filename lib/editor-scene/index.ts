@@ -56,7 +56,7 @@ export function assetAtPath(reader: AssetReader, root: Guid, path: readonly stri
 export function selectedElements(reader: AssetReader, asset: Guid, domain: "point" | "edge" | "face"): number[] {
   const t = reader.table(asset, domain);
   if (!t || !t.columns().some((c) => c.name === "select")) return [];
-  const col = t.column("select"), has = t.has("select"), out: number[] = [];
-  for (let i = 0; i < t.end; i++) if (t.alive(i) && (!has || has[i] !== 0) && col[i] === 1) out.push(i);
+  const col = t.column("select"), out: number[] = [];
+  for (let i = 0; i < t.end; i++) if (t.alive(i) && col[i] === 1) out.push(i);
   return out;
 }

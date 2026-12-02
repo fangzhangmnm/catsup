@@ -27,7 +27,7 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     const lo = now.search(/\n## 底层命令（\d+ 条）\n/), hi = now.search(/\n## 上层命令（\d+ 条）\n/);   // 第三十刀：条数不写死（mesh.* 十二条进来了）
     assert(lo > 0 && hi > lo, "两段都在，底层在前");
     // 第二十八刀乙：几何和字节十二条也在底层那一段
-    const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.deleteAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
+    const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
     for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > 0, `清单里有 ${n}`); const low = at < hi; eq(low, ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
     // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 src/document-model/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
     const hs = now.indexOf("\n## 历史（2 条）\n");

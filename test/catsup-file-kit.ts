@@ -65,26 +65,24 @@ export const T = (dtype: Tensor["dtype"], shape: number[], xs: number[]): Tensor
   ({ dtype, shape, data: dtype === "F64" ? Float64Array.from(xs) : dtype === "I32" ? Int32Array.from(xs) : Uint8Array.from(xs) });
 /** 文件头里一列的声明（契约 15，上岸表第 97 件）：只写一个字符串 = 行号列、指着那种图元；写全 = 原样。 */
 export type Declare = Record<string, string | { type: string; of?: string; unit?: string; names?: string[] }>;
-/** 造一份几何的字节（契约 17，上岸表第 117 件）。ts 的键照旧写成「图元种类.列名」（在第一个点断开）、「图元种类.列名.has」= 那一列的「写了没有」；
+/** 造一份几何的字节（契约 18，上岸表第 127 件：一列一个数组）。ts 的键照旧写成「图元种类.列名」（在第一个点断开）；
  *  这里把它们翻成文件里的样子：数组照图元种类、列名排好叫 "0"、"1"……，文件头的 attributes = 一列一条声明的清单（和文件库写出去的一样）。
  *  列的种类照数组自己造：F64 = genericFloat、I32 = genericInt、BOOL = bool；declare 里点到的列照 declare（U8 的列要自己写成 enum）。
  *  键里没有点的数组、declare 点到却不在的列：原样带着（造坏的文件用）。meta 里自己带了 attributes = 数组和文件头都原样用，不翻（造坏的文件头用）。 */
 export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}, declare: Declare = {}): Uint8Array => {
   if (Object.prototype.hasOwnProperty.call(meta, "attributes")) return writeSafetensors(new Map(Object.entries(ts)), meta);
   const cut = (k: string): [string, string] | null => { const i = k.indexOf("."); return i < 0 ? null : [k.slice(0, i), k.slice(i + 1)]; };
-  const isHas = (k: string) => k.endsWith(".has") && Object.prototype.hasOwnProperty.call(ts, k.slice(0, -4));
-  const cols = Object.keys(ts).filter((k) => cut(k) && !isHas(k)).map((k) => ({ key: k, domain: cut(k)![0], name: cut(k)![1] }));
+  const cols = Object.keys(ts).filter((k) => cut(k)).map((k) => ({ key: k, domain: cut(k)![0], name: cut(k)![1] }));
   const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   cols.sort((a, b) => by(a.domain, b.domain) || by(a.name, b.name));
   const out = new Map<string, Tensor>(), list: unknown[] = [];
   cols.forEach((c, i) => {
-    const t = ts[c.key], d = declare[c.key], has = Object.prototype.hasOwnProperty.call(ts, `${c.key}.has`);
+    const t = ts[c.key], d = declare[c.key];
     const dec = typeof d === "string" ? { type: "index", of: d } : d ?? { type: t.dtype === "F64" ? "genericFloat" : t.dtype === "I32" ? "genericInt" : t.dtype === "BOOL" ? "bool" : "enum" };
-    list.push({ domain: c.domain, name: c.name, ...dec, array: String(i), ...(has ? { has: `${i}.has` } : {}) });
+    list.push({ domain: c.domain, name: c.name, ...dec, array: String(i) });
     out.set(String(i), t);
-    if (has) out.set(`${i}.has`, ts[`${c.key}.has`]);
   });
-  for (const k of Object.keys(ts)) if (!cut(k) || (k.endsWith(".has") && !isHas(k))) out.set(k, ts[k]);   // 没人点到的数组：原样（造坏的用）
+  for (const k of Object.keys(ts)) if (!cut(k)) out.set(k, ts[k]);   // 没人点到的数组：原样（造坏的用）
   for (const [k, d] of Object.entries(declare)) if (!cols.some((c) => c.key === k)) { const c = cut(k) ?? [k, ""]; list.push({ domain: c[0], name: c[1], ...(typeof d === "string" ? { type: "index", of: d } : d), array: `missing:${k}` }); }   // 点到不在的列：照写（造坏的用）
   return writeSafetensors(out, list.length ? { ...meta, attributes: JSON.stringify(list) } : meta);
 };
@@ -98,14 +96,14 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-export const MANIFEST = '{"contract":17,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
+export const MANIFEST = '{"contract":18,"written_by":"hand","conventions":{"unit":"m","up":"+z"}}';
 export function pack(entries: Record<string, Uint8Array | string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([p, v]) => [p, typeof v === "string" ? enc(v) : v]));
 }
 const D = (n: number) => `workpiece/definitions/${gid(n)}/`;
 
 // 行号列（大刀第二十四刀）：契约 15 起（上岸表第 97 件）每一列的声明都在文件头保留的键 attributes 里，行号列 = { type: "index", of }；这里经 st 的第三个参数写。
-// 第二十六刀（契约 10）：行号列一律可以空着，都带 .has（edited 2026-11-26 by Claude Opus 5.5）。
+// 契约 18（上岸表第 127 件）：行号列一格 = −1（不指着任何一行）或者一个行号，没有「写了没有」那一排。
 /** 一个盒子：八个点、六张面（四个号一张，行号列指着 pt）、一列二维宽 1 的权重；说明里还有一条不是备注的。 */
 export function boxPack(): Map<string, Uint8Array> {
   const p = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1];
@@ -115,21 +113,21 @@ export function boxPack(): Map<string, Uint8Array> {
     [D(1) + "properties.json"]: `{ "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": "box", "size": [1, 1, 1] }`,
     [D(1) + "geometry.safetensors"]: st({
       "pt.p": T("F64", [8, 3], p), "pt.w": T("F64", [8, 1], [1, 1, 1, 1, 0.5, 0.5, 0.5, 0.5]),
-      "fc.v": T("I32", [6, 4], f), "fc.v.has": T("BOOL", [6], [1, 1, 1, 1, 1, 1]),
+      "fc.v": T("I32", [6, 4], f),
     }, { about: "a unit box" }, { "fc.v": "pt" }),
   });
 }
 
-/** 一张带洞的面：外圈四个点、洞四个点；环上的点（lp，行号列指着 pt）、每个环从哪起（rg，指着 lp）；面的「洞是第几个环」是 optional 的行号列（指着 rg）。 */
+/** 一张带洞的面：外圈四个点、洞四个点；环上的点（lp，行号列指着 pt）、每个环从哪起（rg，指着 lp）；面的「洞是第几个环」是行号列（指着 rg）。 */
 export function holePack(): Map<string, Uint8Array> {
   return pack({
     "manifest.json": MANIFEST,
     [D(2) + "properties.json"]: `{ "_etag": "e-hole", "_timestamp": "2026-11-22T10:01:00Z", "name": "face with a hole" }`,
     [D(2) + "geometry.safetensors"]: st({
       "pt.p": T("F64", [8, 2], [0, 0, 4, 0, 4, 4, 0, 4, 1, 1, 1, 3, 3, 3, 3, 1]),
-      "lp.v": T("I32", [8], [0, 1, 2, 3, 4, 5, 6, 7]), "lp.v.has": T("BOOL", [8], [1, 1, 1, 1, 1, 1, 1, 1]),
-      "rg.start": T("I32", [2], [0, 4]), "rg.start.has": T("BOOL", [2], [1, 1]),
-      "fc.hole": T("I32", [1], [1]), "fc.hole.has": T("BOOL", [1], [1]),
+      "lp.v": T("I32", [8], [0, 1, 2, 3, 4, 5, 6, 7]),
+      "rg.start": T("I32", [2], [0, 4]),
+      "fc.hole": T("I32", [1], [1]),
       "fc.smooth": T("BOOL", [1], [0]),
     }, {}, { "fc.hole": "rg", "lp.v": "pt", "rg.start": "lp" }),
   });
@@ -196,8 +194,8 @@ export async function lookOf(r: import("../src/document-model/asset-workpiece/in
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       for (const c of [...t.columns()].sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))) {   // 文件里列的先后按对齐和名字排，不是内存里的先后：照名字比
-        const w = c.width ?? 1, d = t.column(c.name), h = t.has(c.name);
-        out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => (h && h[i] !== 1 ? "-" : Array.from(d).slice(i * w, i * w + w).join(" "))).join(",")}`);
+        const w = c.width ?? 1, d = t.column(c.name);
+        out.push(`  ${k}.${c.name} ${c.type}${c.width === undefined ? "" : `x${w}`} ${live.map((i) => Array.from(d).slice(i * w, i * w + w).join(" ")).join(",")}`);
       }
     }
     const n = r.tableNotes(g); if (n) out.push(`  notes ${JSON.stringify(n)}`);

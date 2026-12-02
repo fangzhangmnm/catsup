@@ -1,7 +1,7 @@
 // test/column-sums-kit.ts —— 大刀第二十三刀第 3 节：一张跟着表和字节走的假表 TestColumnSums + 几条只在测试里用的底层命令 + 掺进公共随机走的动作。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十三刀」第 3 节。created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十三刀第 3 段）。
 // 只经 document 的口和工件的读写面。不承重；命令的名字（testCols.*）是测试自己的，不进 api/commands.md。
-// 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（optional 的列只加有值的、另记有值的行数）；每样东西的字节——格式、多长、加起来是多少。
+// 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（另记活着的行数）；每样东西的字节——格式、多长、加起来是多少。
 // 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
 import { TestTable } from "./derived-kit.ts";
@@ -11,15 +11,15 @@ import type { Document, Registration, DerivedSource } from "../src/document-mode
 import { look, type WalkAction } from "./document-walk-kit.ts";
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-type ColSum = readonly [number, number];   // [活着的行上的和, 有值的行数]
+type ColSum = readonly [number, number];   // [活着的行上的和, 活着的行数]
 interface TabSum { rows: number; cols: Map<string, ColSum> }
 interface Own { tables: Map<string, TabSum>; blob: Json | null }
 
 function colSum(t: ArrayTable, spec: ColumnSpec): ColSum {
-  const w = spec.width ?? 1, data = t.column(spec.name), has = t.has(spec.name);
+  const w = spec.width ?? 1, data = t.column(spec.name);
   let sum = 0, n = 0;
   for (let r = 0; r < t.end; r++) {
-    if (!t.alive(r) || (has && !has[r])) continue;
+    if (!t.alive(r)) continue;
     n++;
     for (let k = 0; k < w; k++) sum += data[r * w + k];
   }
@@ -101,26 +101,25 @@ type A = Record<string, Json>;
 const J_ = { shape: { kind: "json" } } as const;
 const G_ = { shape: { kind: "guid" } } as const;
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.map((x) => Number(x)) : []);
-/** 新表的三列：p（f64 宽 2）、o（optional f64）、i（i32）。 */
+/** 新表的三列：p（f64 宽 2）、o（f64）、i（i32）。 */
 function initCols(rows: number) {
   return [
     { spec: { name: "p", type: "genericFloat" as const, width: 2 }, data: new Array<number>(rows * 2).fill(1) },
-    { spec: { name: "o", type: "genericFloat" as const, optional: true as const }, data: new Array<number>(rows).fill(2), has: new Array<number>(rows).fill(1) },
+    { spec: { name: "o", type: "genericFloat" as const }, data: new Array<number>(rows).fill(2) },
     { spec: { name: "i", type: "genericInt" as const }, data: new Array<number>(rows).fill(3) },
   ];
 }
-/** 第二十六刀（表里没有默认数）：加 n 行时不可空的列一律递值；测试的底座递 0（和改前新行的样子一样），可空的列空着。 */
+/** 加 n 行时递的值：行号列不递（= −1，不指着任何一行），别的列递 0。 */
 function mustValues(t: ArrayTable, n: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
-  for (const c of t.columns()) if (!c.optional) out[c.name] = new Array<number>(n * (c.width ?? 1)).fill(0);
+  for (const c of t.columns()) if (c.type !== "index") out[c.name] = new Array<number>(n * (c.width ?? 1)).fill(0);
   return out;
 }
-/** 第二十六刀：setHas 只许 false；打开 = 把那几格现在的数照原样 set 回去（没有的格是 0）。列不在 / 不可空 = 照旧递给 setHas，底下抛。 */
+/** 原来的 setHas 那一格（上岸表第 127 件之后都是普通的写）：off = 那几格写成默认值（行号列 −1，别的 0）；on = 把那几格现在的数照原样 set 回去。列不在 = 底下抛。 */
 function hasOnOff(t: ArrayTable, p: Parameters<ArrayTable["set"]>[0], column: string, rows: number[], on: boolean): void {
   const c = t.columns().find((x) => x.name === column);
-  if (!on || !c?.optional) { t.setHas(p, column, rows, on); return; }
-  const w = c.width ?? 1, d = t.column(column);
-  t.set(p, column, rows, rows.flatMap((r) => (r >= 0 && r < t.end ? Array.from({ length: w }, (_, j) => d[r * w + j]) : [Number.NaN])));
+  const w = c?.width ?? 1, d = c ? t.column(column) : [], z = c?.type === "index" ? -1 : 0;
+  t.set(p, column, rows, rows.flatMap((r) => (r >= 0 && r < t.end ? Array.from({ length: w }, (_, j) => (on ? d[r * w + j] : z)) : [Number.NaN])));
 }
 /** 只在测试里用的底层命令：直接叫写的面。参数乱写 = 底下抛。 */
 function lowCommands(freshNow: () => void) {
@@ -136,7 +135,7 @@ function lowCommands(freshNow: () => void) {
     return b;
   };
   const cs: W[] = [
-    { name: "testCols.addTable", tier: "low", doc: "Test only: adds a table (p f64×2, o optional f64, i i32).", params: { guid: G_, kind: J_, rows: J_ },
+    { name: "testCols.addTable", tier: "low", doc: "Test only: adds a table (p f64×2, o f64, i i32).", params: { guid: G_, kind: J_, rows: J_ },
       run(w, p, a) { w.addTable(p, a.guid as string, a.kind as string, Number(a.rows), initCols(Number(a.rows))); } },
     { name: "testCols.removeTable", tier: "low", doc: "Test only: removes a table.", params: { guid: G_, kind: J_ },
       run(w, p, a) { w.removeTable(p, a.guid as string, a.kind as string); } },
@@ -146,7 +145,7 @@ function lowCommands(freshNow: () => void) {
       run(w, p, a) { tab(w, a as A).removeRows(p, nums(a.rows)); } },
     { name: "testCols.set", tier: "low", doc: "Test only: sets cells.", params: { guid: G_, kind: J_, column: J_, rows: J_, values: J_ },
       run(w, p, a) { tab(w, a as A).set(p, a.column as string, nums(a.rows), nums(a.values)); } },
-    { name: "testCols.setHas", tier: "low", doc: "Test only: turns cells of an optional column off (has false), or on by writing back the value they hold (set).", params: { guid: G_, kind: J_, column: J_, rows: J_, has: J_ },
+    { name: "testCols.setHas", tier: "low", doc: "Test only: writes cells back to the default (has false), or writes back the value they hold (has true).", params: { guid: G_, kind: J_, column: J_, rows: J_, has: J_ },
       run(w, p, a) { hasOnOff(tab(w, a as A), p, a.column as string, nums(a.rows), a.has === true); } },
     { name: "testCols.touch", tier: "low", doc: "Test only: touches a column, lets the tables catch up, then writes through the view.", params: { guid: G_, kind: J_, column: J_, rows: J_, value: J_ },
       run(w, p, a) {
@@ -171,7 +170,7 @@ function lowCommands(freshNow: () => void) {
       run(w, p, a) { w.copy(p, a.from as string, a.to as string); } },
     // 第二十四刀第 3 节：行号（写 = 照给的写，对不对交给工件自带的规矩 index 落定时拦）
     { name: "testCols.addIndex", tier: "low", doc: "Test only: adds a row-number column (width 1) pointing at a kind.", params: { guid: G_, kind: J_, column: J_, of: J_, values: J_ },
-      run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string, optional: true }, nums(a.values)); } },
+      run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string }, nums(a.values)); } },
     { name: "testCols.deleteThenAdd", tier: "low", doc: "Test only: removes a row and adds one in the same step; point = [kind, column, row, stale] writes the dead row (stale) or the new row into a row-number cell.", params: { guid: G_, kind: J_, row: J_, point: J_ },
       run(w, p, a) {
         const t = tab(w, a as A), dead = Number(a.row);
@@ -227,7 +226,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
       case 3: { const c = pick(cols.length ? cols : ["p"]), w = t.columns().find((x) => x.name === c)?.width ?? 1;
         return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
       case 4: { const rs = [row(), row()];
-        if (rnd() < 0.5) return { name: "asset.deleteAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs } };
+        if (rnd() < 0.5) return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map(() => 0) } };
         const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
         return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "testCols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
@@ -319,7 +318,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
   switch (Math.floor(rnd() * 7)) {
     case 0: case 1: {
       const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
-      return { name: "asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, optional: true, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+      return { name: "asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
     }
     case 2: {
       const mine = ixHere.filter((x) => x[0] === kind);
@@ -350,7 +349,7 @@ export function tablesLook(d: Document): string {
     for (const k of [...d.reader.domains(g)].sort(byStr)) {
       const t = d.reader.table(g, k)!, live: number[] = [];
       for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
-      ts.push([k, live, t.columns().map((c) => { const w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name); return [c, live.map((r) => [has ? has[r] : 1, Array.from({ length: w }, (_, j) => data[r * w + j])])]; })]);
+      ts.push([k, live, t.columns().map((c) => { const w = c.width ?? 1, data = t.column(c.name); return [c, live.map((r) => Array.from({ length: w }, (_, j) => data[r * w + j]))]; })]);
     }
     out.push([g, ts, d.reader.tableNotes(g) ?? null]);
   }
@@ -362,10 +361,10 @@ export function deadIndexCell(d: Document): string | null {
     const t = d.reader.table(g, k)!;
     for (const c of t.columns()) {
       if (c.type !== "index") continue;
-      const to = d.reader.table(g, c.of!), w = c.width ?? 1, data = t.column(c.name), has = t.has(c.name);
+      const to = d.reader.table(g, c.of!), w = c.width ?? 1, data = t.column(c.name);
       for (let r = 0; r < t.end; r++) {
-        if (!t.alive(r) || (has && !has[r])) continue;
-        for (let j = 0; j < w; j++) { const x = data[r * w + j]; if (!to || !to.alive(x)) return `${g} ${k}.${c.name} row ${r}: ${x} (${c.of} ${to ? "has no such live row" : "is not there"})`; }
+        if (!t.alive(r)) continue;
+        for (let j = 0; j < w; j++) { const x = data[r * w + j]; if (x !== -1 && (!to || !to.alive(x))) return `${g} ${k}.${c.name} row ${r}: ${x} (${c.of} ${to ? "has no such live row" : "is not there"})`; }
       }
     }
   }
