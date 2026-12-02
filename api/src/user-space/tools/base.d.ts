@@ -7,7 +7,7 @@ import type { SnapCache } from "../../systems/snap/cache.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-options.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type ContextPopup, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass } from "./tool.ts";
+import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { type EntryDevice } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
@@ -64,11 +64,14 @@ export interface ToolState {
     /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
     readonly preselect: PickHit | null;
     /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
-    readonly selectionWindow: null | ({
+    readonly selectionWindow: null | {
         readonly n: number;
         readonly x: number;
         readonly y: number;
-    } & ContextPopup);
+        readonly where: ContextPopup["where"];
+        readonly on: ContextPopup["on"];
+        readonly bands: readonly ContextBand[];
+    };
     /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
     readonly once: null | {
         readonly snap: boolean | null;
@@ -107,6 +110,9 @@ export interface ToolBase {
     snapNow(): boolean;
     /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
     context(at: PointerSample): void;
+    /** 键表认出的动作里归引擎的那几个（自由建模的 M 合并、J 连线；2026-12-02）：问装配时递的 keyItems，交回那几项（项里的调用点的那一刻才算）。
+     *  手势里、没递、引擎不认 = null。 */
+    keyItems(at: PointerSample, action: string): readonly SelectionWindowItem[] | null;
     /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
     gestureKey(e: KeyInput): boolean;
     /** 手势里滚了一下滚轮（ToolGesture.wheel；交互内核在拿去缩放之前问）：工具认了 = true（凑够了格就补过一帧）。没有手势、工具不认 = false。 */
@@ -174,5 +180,6 @@ export declare function openToolBase(deps: {
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
     readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
-    readonly context?: ModeToolVariant["context"];
+    readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */
+    readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null;
 }): ToolBase;

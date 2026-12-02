@@ -2,7 +2,7 @@ import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
-import { freeformContextMenu } from "./tools/context-menu.ts";
+import { freeformContextMenu, freeformKeyItems } from "./tools/context-menu.ts";
 import type { ShelfEntry } from "../user-space/command-shelf.ts";
 export interface FreeformRegistration {
     readonly name: string;
@@ -14,5 +14,6 @@ export declare const FREEFORM: {
     readonly registration: FreeformRegistration;
     readonly tools: readonly ToolClass[];
     readonly contextMenu: typeof freeformContextMenu;
+    readonly keyItems: typeof freeformKeyItems;
     readonly shelf: readonly ShelfEntry[];
 };

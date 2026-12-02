@@ -38,10 +38,12 @@ export declare const selectionShape: (sel: {
 export interface EnumOption extends OptionShown {
     readonly kind: "enum";
     readonly label: string;
+    /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
     readonly values: readonly {
         readonly id: string;
         readonly label: string;
         readonly hint?: string;
+        readonly icon?: string;
     }[];
     readonly def: string;
     readonly scope: OptionScope;
@@ -420,6 +422,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -430,6 +433,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -440,25 +444,35 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly mode: {
             readonly kind: "enum";
             readonly label: "选区";
             readonly values: readonly [{
-                readonly id: "auto";
-                readonly label: "自动";
-                readonly hint: "鼠标 = 替换，笔 / 手指 = 多选（照这一下用的是什么）";
-            }, {
                 readonly id: "replace";
                 readonly label: "替换";
-                readonly hint: "新选的换掉原来的（键鼠：按住 Shift = 多选、Ctrl = 减选）";
+                readonly hint: "新选的换掉原来的（键鼠：按住 Shift = 加上 / 去掉点中的、Ctrl = 减）";
+                readonly icon: "selection-replace";
             }, {
-                readonly id: "multi";
-                readonly label: "多选";
-                readonly hint: "拖 = 加选；点 = 没选的加上、选了的去掉；点空处 = 清空（键鼠：按住 Ctrl = 减选）";
+                readonly id: "add";
+                readonly label: "加选";
+                readonly hint: "点 / 框到的加进选区";
+                readonly icon: "selection-union";
+            }, {
+                readonly id: "subtract";
+                readonly label: "减选";
+                readonly hint: "点 / 框到的从选区里去掉";
+                readonly icon: "selection-difference";
+            }, {
+                readonly id: "xor";
+                readonly label: "切换";
+                readonly hint: "点 / 框到的里面，选着的去掉、没选的加上";
+                readonly icon: "selection-xor";
             }];
-            readonly def: "auto";
+            readonly def: "replace";
             readonly scope: "session";
+            readonly onBar: true;
         };
         /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
         readonly drag: {
@@ -468,10 +482,12 @@ export declare const TOOL_OPTIONS: {
                 readonly id: "box";
                 readonly label: "框";
                 readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
+                readonly icon: "select-freehand";
             }];
             readonly def: "box";
             readonly scope: "session";
@@ -486,10 +502,12 @@ export declare const TOOL_OPTIONS: {
                 readonly id: "box";
                 readonly label: "框";
                 readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
+                readonly icon: "select-freehand";
             }];
             readonly def: "box";
             readonly scope: "session";
@@ -520,6 +538,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -530,6 +549,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -540,6 +560,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly proportional: {
             readonly kind: "bool";
@@ -637,10 +658,12 @@ export declare const TOOL_OPTIONS: {
                 readonly id: "box";
                 readonly label: "框";
                 readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
+                readonly icon: "select-freehand";
             }];
             readonly def: "box";
             readonly scope: "session";
@@ -663,6 +686,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -673,6 +697,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -683,6 +708,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly proportional: {
             readonly kind: "bool";
@@ -780,10 +806,12 @@ export declare const TOOL_OPTIONS: {
                 readonly id: "box";
                 readonly label: "框";
                 readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
+                readonly icon: "select-freehand";
             }];
             readonly def: "box";
             readonly scope: "session";
@@ -798,6 +826,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -808,6 +837,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -818,6 +848,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly proportional: {
             readonly kind: "bool";
@@ -973,6 +1004,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -983,6 +1015,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -993,6 +1026,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
     };
     /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
@@ -1104,10 +1138,12 @@ export declare const TOOL_OPTIONS: {
                 readonly id: "box";
                 readonly label: "框";
                 readonly hint: "拉一个矩形，整个框进来的才算";
+                readonly icon: "select-rectangle";
             }, {
                 readonly id: "lasso";
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
+                readonly icon: "select-freehand";
             }];
             readonly def: "box";
             readonly scope: "session";
@@ -1152,6 +1188,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickEdges: {
             readonly kind: "bool";
@@ -1162,6 +1199,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly pickFaces: {
             readonly kind: "bool";
@@ -1172,6 +1210,7 @@ export declare const TOOL_OPTIONS: {
             readonly share: "pick";
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
+            readonly onBar: true;
         };
         readonly proportional: {
             readonly kind: "bool";

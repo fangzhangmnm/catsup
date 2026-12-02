@@ -50,6 +50,9 @@ export declare function unitSystem(u?: LengthUnit): "metric" | "imperial";
 export declare function speedUnitFor(mover?: Mover): SpeedUnit;
 /** 显示（精确，不带 ~）：长度按当前显示单位（米 3 位小数、英尺英寸到 1/16″）；速度按 speedUnitFor。 */
 export declare function formatQuantity(si: number, tag: QuantityTag): string;
+/** 读数（看的字，不是打字框）：取整过的前面带「~」，照 SketchUp 的数值框（2026-12-02 UX 表第 43 件，user「用sketchup的那种无理数就用~，不要一堆小数点」）。
+ *  长度 = fmtLen（按当前单位制，一位小数）；角度到 0.1°；倍数到 0.001；速度照 formatQuantity。要精确值（打字框、提示里的原值）用 formatQuantity。 */
+export declare function readoutQuantity(si: number, tag: QuantityTag): string;
 /** 读输入：什么单位都接（长度 = parseLength 那一套，速度 = 配速 / km/h / mph / 节 / m/s）；裸数 = 当前显示单位。 */
 export declare function parseQuantity(text: string, tag: QuantityTag): number | {
     error: string;

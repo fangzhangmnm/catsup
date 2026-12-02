@@ -21,7 +21,8 @@ export interface UiAdapterPlaces {
     /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
     readonly dashboard: HTMLElement;
 }
-/** 装好全部界面零件。交回的一排零件由壳挂到同步点上。 */
+/** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
+ *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
 export declare function mountUiAdapter(d: {
     readonly ui: InteractionUiInterface;
     readonly places: UiAdapterPlaces;

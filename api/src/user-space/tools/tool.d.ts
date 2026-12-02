@@ -24,6 +24,8 @@ export interface RawPointerSample {
     readonly pf: PointerFrame;
     readonly vp: Viewport;
     readonly device: Device;
+    /** 笔的压力 0..1。留给画笔和以后在 3D 里新发明的、要按压力连续变化的手势。
+     *  **不许拿它判重按**：重按是输入抽象层判好交出来的笔的手势（按下、「重按」这一下；判法只在 controller/hard-press.ts），工具和底座只认那几个事件（user 2026-12-02）。 */
     readonly pressure: number;
     readonly t: number;
     readonly mods: Mods;
@@ -133,10 +135,10 @@ export interface ToolCtx {
     /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
     preselect(hit: PickHit | null): void;
 }
-/** 右键弹出的一项（上面胶囊里的图标钮，「…」里的一行，或下面上下文菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
+/** 右键弹出的一项（格子里的一格，或「更多 ›」点开的菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
  *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
- *  children = 点开一组：胶囊里的一颗 = 带变体的钮（角上小三角，点开弹出菜单），菜单里的一行 = 一层子菜单（选相似）。只认一层：children 里的 children 不看。
- *  pin / foldPriority 只对胶囊里的钮有意义：pin = 钉在哪一头、永远不折；foldPriority = 放不下时谁先折进「…」（大的先，缺省按位置靠右的先）。怎么折归胶囊（src/app/ui/capsule.ts）。 */
+ *  children = 点开一组（格子里的一格 = 点开弹出菜单；菜单里的一行 = 一层子菜单）。只认一层：children 里的 children 不看。
+ *  排在哪一栏、哪一档、什么选区下推荐，不写在项上，照 id 查中心表（src/user-space/tools/context-menu.ts CONTEXT_TABLE；2026-12-02 胶囊退役）。 */
 export interface SelectionWindowItem {
     readonly id: string;
     readonly label: string;
@@ -144,11 +146,10 @@ export interface SelectionWindowItem {
     readonly hint?: string;
     readonly disabled?: boolean;
     readonly action?: string;
-    calls?(): readonly Call[];
-    readonly children?: readonly SelectionWindowItem[];
-    readonly pin?: "start" | "end";
-    readonly foldPriority?: number; /** 只对下面的上下文菜单有意义：这一行前面起一节，写节名（快捷工具、即时命令……；UX 表第 42 件）。 */
-    readonly sectionBefore?: string;
+    calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */
+    lastStepEdit?(): LastStepEdit | null;
+    readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */
+    readonly keepOpen?: true;
 }
 /** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
  *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
@@ -156,15 +157,27 @@ export type ContextWhere = "selection" | "unselected" | "empty";
 /** 右键点中的是什么（UX 表第 42 件；user 11-30「点击不同图元，孩子，或者空地（=自己）的context menu应该分开来」）：下面的上下文菜单照它分三份。
  *  element = 这一层自己的点、边、面；child = 这一层的孩子（部件）；self = 空处，也就是这一层自己。和 ContextWhere 是两件事：那一个管弹之前先不先选上，这一个管菜单装什么。 */
 export type ContextTarget = "element" | "child" | "self";
-/** 右键弹出的东西（user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：capsule = 胶囊里的钮；more = 胶囊自带的「…」里固定放的几行（「…」那颗不用自己交）；menu = 下面的上下文菜单。
- *  on = 点中的是什么（上下文菜单照它分三份）；first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
+/** 选区的指纹（2026-12-02，user「根据选区意图推断，抽象一个规则出来」）：右键这一下作用在哪一种东西上。中心表照它挑编辑那一栏的推荐格。
+ *  只有一种图元选着 = 那一种；几种混着 = 点中的那一种；点在部件上 = part；空处 = none。 */
+export type ContextFingerprint = "point" | "edge" | "face" | "part" | "none";
+/** 右键弹出的东西（2026-12-02 胶囊退役）：items = 各家交的项（选择那一类、不分引擎的、这一层的引擎挂的），排成哪几栏由中心表定（context-menu.ts layoutContextMenu）。
+ *  on = 点中的是什么；fp = 选区的指纹；first = 弹之前先跑的一步（where = unselected 时先只选点中的那一个）。 */
 export interface ContextPopup {
     readonly where: ContextWhere;
     readonly on: ContextTarget;
+    readonly fp: ContextFingerprint;
     readonly first?: readonly Call[];
-    readonly capsule: readonly SelectionWindowItem[];
-    readonly more: readonly SelectionWindowItem[];
-    readonly menu: readonly SelectionWindowItem[];
+    readonly items: readonly SelectionWindowItem[];
+}
+/** 排好的一栏（编辑 / 选择 / 这一层）：格子一行四格，按顺序往下排；null = 空着的格（推荐格不够时留着位置）。recommended = 推荐格（照选区换的那几格）。 */
+export interface ContextBand {
+    readonly title: string;
+    readonly cells: readonly (ContextCell | null)[];
+}
+export interface ContextCell {
+    readonly item: SelectionWindowItem;
+    readonly recommended?: true; /** 带 children 时点开是同样的格子（不是文字菜单；「更多编辑」）。 */
+    readonly childrenAsGrid?: true;
 }
 /**
  * 工具类型（tool class）和工具类型变体（tool class variant）。名字 user 2026-12-02 定；结构 user 同日「可以」。
@@ -235,10 +248,14 @@ export interface ToolGesture {
     readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
     /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
     frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
-    /** 打了数：照这个数交命令调用。不收打数的工具不写。 */
-    typed?(ctx: ToolCtx, text: string): readonly Call[] | null;
+    /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
+     *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
+    typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
     /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */
     lift?(ctx: ToolCtx, at: PointerSample): boolean;
+    /** 这时候抬起的话还有没有下一步（= 现在问 lift 会交什么），只问、不改工具自己的状态。写了 lift 就要写它；不写 = 没有下一步（同不写 lift = 抬起就落定）。
+     *  底座拿它判笔按住当中的重按：没有下一步 = 这是最后一步，重按就落定（2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）。 */
+    more?(ctx: ToolCtx, at: PointerSample): boolean;
     /** 还没完的时候又按下了（笔是重按那一刻）。之后照常递 frame。 */
     press?(ctx: ToolCtx, at: PointerSample): void;
     /** 手势里按下了一个键（2026-11-29，照 Blender 插入那种拖着时按 I / B / O 换开关）：key = 小写的键名。交回 true = 这把工具认了这个键，底座照最后的位置补一帧、

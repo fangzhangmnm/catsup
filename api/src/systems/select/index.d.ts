@@ -29,4 +29,4 @@ export declare function areaCalls(reader: AssetReader, scene: Guid, layerPath: r
     readonly point: readonly number[];
     readonly edge: readonly number[];
     readonly face: readonly number[];
-}, mode: "replace" | "add" | "subtract"): readonly Call[];
+}, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[];

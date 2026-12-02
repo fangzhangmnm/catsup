@@ -46,7 +46,7 @@ export function composeKeys(s: KeyHintInput): readonly KeyHint[] {
   if (g.phase === "drag" || g.keyed) out.push(...g.own);
   if (g.usesLock) out.push({ keys: "X Y Z", does: "锁轴（Shift = 锁面）" });
   if (g.usesSnap && !pen) out.push({ keys: "按住 Ctrl", does: "这一下吸附反过来" });
-  if (g.typed) out.push({ keys: "打数", does: "照数做" });
+  if (g.typed) out.push({ keys: "打数", does: "照数做（量 /N、量 *N = 分成 N 份 / 重复 N 次）" });
   out.push({ keys: mouse && !g.secondary ? "Esc / 右键" : "Esc", does: "取消" });
   return out.filter((k) => mouse || !/右键/.test(k.keys));
 }

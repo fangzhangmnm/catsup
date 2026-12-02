@@ -53,16 +53,26 @@ export interface RailGroup {
     readonly budget: number;
     readonly fill: boolean;
 }
-/** 弹出的东西：上面一排钮（capsule，带固定收在「…」里的 more），下面菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
+/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
 export interface InteractionPopup {
     readonly n: number;
     readonly x: number;
     readonly y: number;
     /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
     readonly where: string;
-    readonly capsule: readonly InteractionActionItem[];
-    readonly more: readonly InteractionActionItem[];
+    readonly bands: readonly InteractionPopupBand[];
     readonly menu: readonly InteractionActionItem[];
+}
+/** 右键弹出的一栏（编辑 / 选择 / 这一层）：格子一行四格，按顺序往下排。null = 空位（界面画成看不见的占位，后面的格子不挪位置）。 */
+export interface InteractionPopupBand {
+    readonly title: string;
+    readonly cells: readonly (InteractionPopupCell | null)[];
+}
+/** 一格：一个交互操作项（带 children = 点开弹出菜单）；recommended = 照选区换的推荐格；childrenAsGrid = 点开的是同样的格子，不是文字菜单（「更多编辑」）。 */
+export interface InteractionPopupCell {
+    readonly item: InteractionActionItem;
+    readonly recommended: boolean;
+    readonly childrenAsGrid: boolean;
 }
 /** 可以拖动的控件：按住拖的东西，不是命令。每挪一下，界面交回 drag(id, 这一下挪了多少)。按下没拖就松手不算拖。 */
 export interface DragControl {
@@ -124,6 +134,8 @@ export interface LastStepEditDisplay {
     readonly bar: readonly LastStepEditField[];
     readonly more: readonly LastStepEditField[];
     readonly open: boolean;
+    /** 回车要打开条上第一格打字（UX 表第 44 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
+    readonly typing: number;
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
