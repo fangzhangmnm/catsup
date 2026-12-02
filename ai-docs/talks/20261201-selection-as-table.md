@@ -81,3 +81,26 @@
 - `yuanying-surgery` 分支接到 main 上、合回 main；没推远端。worktree 和分支留着没删。
 
 **状态**：Selection 改成单独的表 = 不做（定了）。物体这一级照 k≈N 设计 = 定了。场景这一级 = 没定，user 说以后好好想。attribute 的概念契约的大更新 = 以后做（愿望单第 11 件）。程序从头到尾没动。
+
+## 第五轮（12-02）：元婴手术取消；Active Selection 的三条路；bool 的 attribute 合租成位
+
+记的人：Claude Fable 5.2。
+
+**user 原话**
+- 「catsup 元婴手术取消了。现在收拾一下残局」
+- 「然后关于active，有三条路 1是元婴手术讨论的，加三个只有一行的小表，这样元婴内核可以保证行号跟着变 2放properties里面，非常不优雅，我真的讨厌，而且容易被删 3 其实我有一个想法，现在selection是一个bool 1 字节对吧，那么要不改成uint8的enum，然后active也算。甚至我想select和hidden能不能合租。我真的抠」
+- 「其他flag能合租的也合租，我们可以设计一下合租的attribute如何抽象，比如边的flag。能不能自动进行合租管理？就是对用户来说还是bool的attribute，但是存的时候是合租的」
+- 「内存和硬盘都合租」
+- 「合租的意思就是变成bit，select和active两列」
+
+**AI 核的代码现状**
+- 内置的 bool 列（`src/document-model/geometry-type/mesh.ts`）：点上 select；边上 select、sharp_edge、smooth、soft、hide_edge、uv_seam；面上 select、hide_poly。都是「可以空着」的列。
+- 列的种类里已经有 `enum`（内存里一格一字节）；`bool` 也是一格一字节（`src/document-model/undo/arrays.ts`）。
+- 继承规则（并成一条时怎么算）、「不算改过的地方」、订阅变动，都是照列名登记的。
+
+**AI 的说法**
+- 合租放在表的容器这一层：容器以上照旧是一列一列的 bool，照列名登记的三样不用改；容器以下和文件里是位。文件头里每一列写明住在哪个数组的哪一位。
+- active 做成一列 bool，和 select 同住；「最多一行为真」是要加的不变量；抄行、拆行时 active 不跟着抄。
+- 和上岸表第 127 件（拿掉空格）要排先后：「可以空着」不拿掉，每个 bool 实际占两位。
+
+**状态**：方向是 user 提的，没拍板；程序没动。要 user 定的：Active Selection 是点、边、面各一个还是一份网格一个；`yuanying-surgery` 的 worktree 和分支删不删。
