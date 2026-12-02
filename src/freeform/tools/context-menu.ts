@@ -15,6 +15,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../interface/tools/tool.ts";
 import type { ShelfEntry } from "../../interface/command-shelf.ts";
+import { keyTextOf } from "../../controller/keymap.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { layerGeom, pointsOf } from "./layer-points.ts";
@@ -43,22 +44,22 @@ const GROUP = { id: "merge", label: "合并" };
 /** 交给上架清单的（菜单就是照这张表生成的）。 */
 export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = MERGE.map((m) => ({ command: m.command, surface: "右键菜单", path: `右键点在这一层的点、边、面上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" }));
 
-/** 快捷工具那一节：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 那个键。 */
+/** 快捷工具那一节：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 键表里那个键（keyTextOf，不手抄）。 */
 const SHORTCUT_TOOLS: readonly SelectionWindowItem[] = [
-  { id: "move", label: "移动", hint: "G", action: "modal:move" },
-  { id: "rotate", label: "旋转", hint: "R", action: "modal:rotate" },
-  { id: "scale", label: "缩放", hint: "S", action: "modal:scale" },
-  { id: "extrude", label: "挤出", hint: "E", action: "modal:pp" },
-  { id: "inset", label: "插入", hint: "I", action: "modal:offset" },
-  { id: "bevel", label: "倒角", hint: "Ctrl B", action: "modal:offset:bevel" },
-  { id: "shrink", label: "沿法线", hint: "Alt S", action: "modal:shrink" },
-  { id: "knife", label: "切割", hint: "K", action: "modal:knife" },
-  { id: "loopCut", label: "环切", hint: "Ctrl R", action: "modal:loopCut" },
+  { id: "move", label: "移动", hint: keyTextOf("modal:move"), action: "modal:move" },
+  { id: "rotate", label: "旋转", hint: keyTextOf("modal:rotate"), action: "modal:rotate" },
+  { id: "scale", label: "缩放", hint: keyTextOf("modal:scale"), action: "modal:scale" },
+  { id: "extrude", label: "挤出", hint: keyTextOf("modal:pp"), action: "modal:pp" },
+  { id: "inset", label: "插入", hint: keyTextOf("modal:offset"), action: "modal:offset" },
+  { id: "bevel", label: "倒角", hint: keyTextOf("modal:offset:bevel"), action: "modal:offset:bevel" },
+  { id: "shrink", label: "沿法线", hint: keyTextOf("modal:shrink"), action: "modal:shrink" },
+  { id: "knife", label: "切割", hint: keyTextOf("modal:knife"), action: "modal:knife" },
+  { id: "loopCut", label: "环切", hint: keyTextOf("modal:loopCut"), action: "modal:loopCut" },
 ];
 /** 即时命令那一节里合并之前的几行（动作名进交互内核的同一个门 actions.ts）。 */
 const INSTANT: readonly SelectionWindowItem[] = [
-  { id: "makeFace", label: "造面", hint: "F", action: "mesh.makeFace" },
-  { id: "delete", label: "删除", hint: "Delete", action: "delete" },
+  { id: "makeFace", label: "造面", hint: keyTextOf("mesh.makeFace"), action: "mesh.makeFace" },
+  { id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" },
   { id: "dissolve", label: "溶解", action: "dissolve" },
 ];
 

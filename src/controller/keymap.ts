@@ -197,7 +197,8 @@ export function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "alt"): { 
 /** 和弦给人看：shift+z → Shift+Z；ctrl+shift+b → Ctrl+Shift+B；arrowright → →。 */
 export function chordLabel(ch: Chord): string {
   const ARROWS: Record<string, string> = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓" };
-  return ch.split("+").map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
+  const parts = ch.endsWith("++") ? [...ch.slice(0, -2).split("+"), "+"] : ch.split("+");   // 末尾是加号键本身（ctrl+shift++）：按「+」拆会拆出空串（UX 表第 42 件查出，2026-12-02）
+  return parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
 }
 
 // ---------- 快捷键表（帮助页从这里生成，不手抄；账本 UX40 / 接线清单第 11 条，user 10-28「快捷键用数据生成，然后使用手册到时候得好好写归，和快捷键分开来是两个东西宣发纪元」）----------
@@ -214,6 +215,13 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "walk:fps": { title: "步行", when: "键盘归走路：WASD 走、空格跳，别的只认下面这几个" },
 };
 export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, GESTURE, TYPING, PICK, MIRROR, WALK_EDIT, WALK_PLACE, WALK_FPS];
+/** 菜单、胶囊上给人看的键（UX 表第 42 件，2026-12-02 Claude Opus 5.5：键的主人只有这张键表，界面上不手抄）：这个动作在自由建模层、全局层绑的键里取最短的那个。
+ *  一个都没绑 = undefined（菜单上就不写键）。 */
+export function keyTextOf(action: string): string | undefined {
+  let best: string | undefined;
+  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*") { const t = chordLabel(b.chord); if (best === undefined || t.length < best.length) best = t; }
+  return best;
+}
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。

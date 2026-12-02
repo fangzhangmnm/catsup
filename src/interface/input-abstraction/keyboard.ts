@@ -1,7 +1,7 @@
 // src/interface/input-abstraction/keyboard.ts —— 输入抽象层的键盘那一半：整页只在这一处听键盘（UX 表第 36 件）。
 // created 2026-12-02 by Claude Fable 5.2。user 12-02：「拦截的技术是每个element都要手动挂吗，有没有统一的拦法，不然的话加新东西总会漏出来吧」
 //   「我建议是白名单制度，只有我们确定要放回的再放回」「先这几个。加收藏应该意义不大，可以留着给快捷键用」。
-// 一个 window 上捕获阶段的监听，排在页面里所有元素前面。每一下键答两个互相独立的问题：
+// 一个 window 上捕获阶段的监听，排在页面里所有元素前面。键盘现在归谁问 owner.ts（右键那一半问同一处）。每一下键答两个互相独立的问题：
 //   ① 给不给浏览器（叫不叫 preventDefault）—— 只看「键盘现在归谁」，不看键表，所以新加一个快捷键、新加一个元素都漏不出去：
 //        输入法正在组字        一下都不碰
 //        焦点在能打字的控件上  默认给（打字、方向键、退格、全选都是浏览器的默认行为，拦了字就打不进去）；只拦 ALWAYS_BLOCKED 那张表
@@ -13,6 +13,7 @@
 // 程序造的键盘事件浏览器不认（打不出字、不触发快捷键），所以没有「拦下来过一会儿再放」：给不给浏览器在这一下里当场定。
 // 拦不住的：普通标签页里的 Ctrl+W / Ctrl+T / Ctrl+N / Ctrl+Tab 和系统的键，网页收不到。
 import type { Devices } from "./devices.ts";
+import { inputOwner, type InputOwner } from "./owner.ts";
 
 /** 交出去的一下键。ctrl = Ctrl 或者 Mac 的 ⌘。t = 事件自己的时间（ms）。 */
 export interface KeyEvent {
@@ -24,8 +25,6 @@ export interface KeyEvent {
   readonly repeat: boolean;
   readonly t: number;
 }
-/** 键盘现在归谁。 */
-export type KeyOwner = "composing" | "text" | "face" | "canvas";
 /** 输入闸里键盘要问的三个口（src/controller/input-gate.ts 的 InputGate 满足；这里不 import 它，装配时递进来）。 */
 export interface KeyGate {
   admits(source: "key"): boolean;
@@ -54,19 +53,10 @@ export function returnedToBrowser(e: Chordish): boolean {
   return e.mods.ctrl && e.mods.shift && !e.mods.alt && e.key.toLowerCase() === "r";
 }
 /** 这一下给不给浏览器。 */
-export function givenToBrowser(owner: KeyOwner, e: Chordish): boolean {
+export function givenToBrowser(owner: InputOwner, e: Chordish): boolean {
   if (owner === "composing") return true;
   if (owner === "canvas") return returnedToBrowser(e);
   return !alwaysBlocked(e);
-}
-
-/** input 里不是打字用的那几种（钮、勾选、滑杆……）：焦点在它们上面，键盘照旧归画布。 */
-const NOT_TEXT_INPUTS = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"]);
-/** 焦点在能打字的控件上（文本框、多行文本框、可以编辑的元素）。下拉框不算：选完焦点留在上面，键盘要照旧归画布。 */
-function isTextElement(el: Element | null): boolean {
-  if (!el) return false;
-  if (el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable === true) return true;
-  return el.tagName === "INPUT" && !NOT_TEXT_INPUTS.has(((el as HTMLInputElement).type || "text").toLowerCase());
 }
 
 /**
@@ -79,9 +69,12 @@ export function attachKeyboard(win: Window, opts: { readonly gate?: KeyGate; rea
   const swallow = (ev: Event): void => { ev.stopImmediatePropagation(); ev.preventDefault(); };
   const onDown = (ev: KeyboardEvent): void => {
     opts.devices?.noteKey(ev);   // 认设备：按过实体键盘（输入框里打的、输入法组字的不算，devices.ts 判）
-    if (composing(ev)) return;
-    const e = keyOf("down", ev), gate = opts.gate;
-    if (isTextElement(win.document.activeElement)) { if (!givenToBrowser("text", e)) ev.preventDefault(); return; }
+    const gate = opts.gate;
+    // 归谁问 owner.ts（和右键那一半同一处判）：键盘看焦点所在的元素
+    const owner = inputOwner({ composing: composing(ev), el: win.document.activeElement, faceOpen: gate ? !gate.admits("key") : false });
+    if (owner === "composing") return;
+    const e = keyOf("down", ev);
+    if (owner === "text") { if (!givenToBrowser("text", e)) ev.preventDefault(); return; }
     if (gate) {
       if (ev.key === "Escape" && gate.escape() !== "none") { swallow(ev); return; }   // Esc 只给最上面那个面，不往下传
       const target = ev.target as { closest?: (sel: string) => unknown } | null;
@@ -89,7 +82,7 @@ export function attachKeyboard(win: Window, opts: { readonly gate?: KeyGate; rea
         if (ev.key !== "Tab" && !returnedToBrowser(e)) swallow(ev);
         return;
       }
-      if (!gate.admits("key")) { if (!givenToBrowser("face", e)) ev.preventDefault(); return; }
+      if (owner === "face") { if (!givenToBrowser("face", e)) ev.preventDefault(); return; }
     }
     if (!givenToBrowser("canvas", e)) ev.preventDefault();
     opts.sink(e);

@@ -16,6 +16,7 @@ import type { ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolG
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { deviceOf, multiSelectNow } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
+import { keyTextOf } from "../../controller/keymap.ts";   // 胶囊、「…」上给人看的键从键表查，不手抄（UX 表第 42 件）
 
 /** 默认选择行为的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 defaultSelectionGesture / clickOrBox）。底座照工具和选区的关系拼进提示行。 */
 const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 去掉" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
@@ -119,13 +120,13 @@ function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: 
  *  hit = 点中的这一层自己的图元；没有 = 要点中一个图元的那三颗不出。一环对面不起作用（命令那一头照 Blender 不管面）= 点在面上时灰着。 */
 function capsuleItems(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
   const g = ctx.layer!, none = (): readonly Call[] => [];
-  const less: SelectionWindowItem = { id: "less", label: "缩一圈", icon: "minus", hint: "Ctrl −", pin: "start", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
-  const more: SelectionWindowItem = { id: "more", label: "扩一圈", icon: "new", hint: "Ctrl +", pin: "end", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
+  const less: SelectionWindowItem = { id: "less", label: "缩一圈", icon: "minus", hint: keyTextOf("select.less"), pin: "start", calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
+  const more: SelectionWindowItem = { id: "more", label: "扩一圈", icon: "new", hint: keyTextOf("select.more"), pin: "end", calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
   if (!hit) return [less, more];
   const loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
   return [
     less,
-    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: "L", calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
+    { id: "linked", label: "连着的一整块", icon: "select-linked", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
     { id: "loop", label: "一圈", icon: "select-loop", hint: "Alt 点", disabled: typeof loop === "string", calls: typeof loop === "string" ? none : () => loop.calls },
     { id: "ring", label: "一环", icon: "select-ring", hint: "Ctrl Alt 点", disabled: typeof ring === "string" || hit.domain === "face", calls: typeof ring === "string" ? none : () => ring.calls },
     more,
@@ -140,17 +141,17 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
     const d = hit.domain;
     out.push(
       { id: "drop", label: "取消这一个", hint: "Shift 点", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
-      { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: "Shift G", children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
+      { id: "similar", label: `选相似的${DOM_LABEL[d]}`, hint: keyTextOf("select.similar"), children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
       { id: "nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
     );
   }
   out.push(
-    { id: "all", label: "全选", hint: "A", action: "select.all" },
-    { id: "none", label: "全不选", hint: "Alt A", action: "select.none" },
-    { id: "invert", label: "反选", hint: "Ctrl I", action: "select.invert" },
+    { id: "all", label: "全选", hint: keyTextOf("select.all"), action: "select.all" },
+    { id: "none", label: "全不选", hint: keyTextOf("select.none"), action: "select.none" },
+    { id: "invert", label: "反选", hint: keyTextOf("select.invert"), action: "select.invert" },
     { id: "sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
-    { id: "nonManifold", label: "非流形", hint: "Ctrl Shift Alt M", calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
-    { id: "mirror", label: "镜像（X）", hint: "Ctrl Shift M", calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
+    { id: "nonManifold", label: "非流形", hint: keyTextOf("select.nonManifold"), calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
+    { id: "mirror", label: "镜像（X）", hint: keyTextOf("select.mirror"), calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
     { id: "random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: k, seed: seed() } }] })) },
   );
   return out;
