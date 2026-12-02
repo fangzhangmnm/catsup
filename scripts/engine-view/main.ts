@@ -141,9 +141,9 @@ function showTool(): void {
   if (!base) return;
   const st = base.state;
   svg.replaceChildren(); ring.style.display = "none"; tag.style.display = "none";
-  const q = st.snap ? cam.project(st.snap.at, vp) : null;
+  const q = base.marks.snap ? cam.project(base.marks.snap.at, vp) : null;
   if (q) { hitDot.style.left = `${q.x}px`; hitDot.style.top = `${q.y}px`; hitDot.style.display = "block"; } else hitDot.style.display = "none";
-  for (const g of st.guides) {
+  for (const g of base.marks.guides) {
     const a = cam.project(g.a, vp), b = cam.project(g.b, vp);
     if (!a || !b) continue;
     const l = document.createElementNS("http://www.w3.org/2000/svg", "line");

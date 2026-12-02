@@ -44,6 +44,7 @@ declare const STANDARD_PALETTE: {
     readonly snapStep: 14251782;
     readonly snapGuide: 7041664;
     readonly snapGrid: 10265519;
+    readonly areaSelect: 6710886;
     readonly labelInk: 8025967;
     readonly paper: 15921386;
 };
@@ -162,6 +163,7 @@ declare const MARKER_LOOKS: {
     readonly snap: {
         readonly geom: "sphere";
         readonly depth: "visible";
+        readonly sizePx: 5;
     };
     readonly landing: {
         readonly geom: "ring";
@@ -227,6 +229,16 @@ declare const TRI_LOOKS: {
         readonly layer: 2.9;
     };
 };
+declare const SCREEN_LOOKS: {
+    /** 框选 / 套索那一圈（UX 表第 37 件；以前页面上的 SVG：1 px、虚线 4 3）。排在后处理之后、画布原分辨率：像素化的画风里也是一条细线。 */
+    readonly areaSelect: {
+        readonly widthPx: 1;
+        readonly dashPx: readonly [4, 3];
+        readonly layer: 20;
+        readonly stage: 1;
+        readonly resolution: "native";
+    };
+};
 declare const TEXT_LOOKS: {
     /** 空场景 X 轴上一格处的「1 m」（以前的位图字样式 scale：11 px、#7a776f、底色 = 背景、留白 3 / 1）。 */
     readonly unitLabel: {
@@ -243,6 +255,7 @@ export type PointRole = keyof typeof POINT_LOOKS;
 export type MarkerRole = keyof typeof MARKER_LOOKS;
 export type TriRole = keyof typeof TRI_LOOKS;
 export type TextRole = keyof typeof TEXT_LOOKS;
+export type ScreenRole = keyof typeof SCREEN_LOOKS;
 /** 一组线段（世界坐标，a b 成对）：colors = 每段一个颜色角色；没给 = 整组 color。 */
 export interface AuxLines {
     readonly kind: "lines";
@@ -267,8 +280,8 @@ export interface AuxMarker {
     readonly kind: "marker";
     readonly role: MarkerRole;
     readonly id: string;
-    readonly at: OverlayMarker["at"];
-    readonly scale: OverlayMarker["scale"];
+    readonly at: OverlayMarker["at"]; /** 不给 = 多大由画风表那一行的 sizePx 定。 */
+    readonly scale?: OverlayMarker["scale"];
     readonly color: AuxColor;
     readonly orient?: OverlayMarker["orient"];
 }
@@ -290,7 +303,19 @@ export interface AuxText {
     readonly anchor: "below" | "above" | "left" | "right" | "center";
     readonly gapPx?: number;
 }
-export type AuxItem = AuxLines | AuxPoints | AuxMarker | AuxTris | AuxText;
+/** 屏幕坐标的一条折线（UX 表第 37 件）：点 = 画布本地 CSS 像素（左上角是原点，y 朝下）；closed = 末点连回首点。不在世界里，不跟相机动；没有屏幕的视图（XR）里不画。 */
+export interface AuxScreenPath {
+    readonly kind: "screenPath";
+    readonly role: ScreenRole;
+    readonly id: string;
+    readonly points: readonly {
+        readonly x: number;
+        readonly y: number;
+    }[];
+    readonly closed: boolean;
+    readonly color: AuxColor;
+}
+export type AuxItem = AuxLines | AuxPoints | AuxMarker | AuxTris | AuxText | AuxScreenPath;
 /** 这个画风里一个颜色角色的值（底板色没被覆盖时跟画风的背景色走）。选中 / 将删 / 检查不在这：引擎每帧算好放在 ctx.status（视口设置 > 画风 > 全局默认、闪已换好），translateAux 直接用。 */
 export declare function auxColor(style: string, c: AuxColor): number;
 /** 编辑器的语义项 → 小栗鼠的辅助几何项（按 ctx.style 这个画风查表；字按 ctx 的量尺排）。键带上画风：换画风 = 颜色可能变了，后端重建。 */

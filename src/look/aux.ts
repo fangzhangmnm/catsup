@@ -45,6 +45,7 @@ const STANDARD_PALETTE = {
   // 吸附（SU 的老规矩：端点绿、中点青、在边上红、在面上蓝、推断紫）
   snapEndpoint: 0x2e8b57, snapMid: 0x00a5a5, snapEdge: 0xcc3333, snapFace: 0x2b6cb0, snapInfer: 0x8b5cf6,
   snapIntersect: 0x111111, snapStep: 0xd97706, snapGuide: 0x6b7280, snapGrid: 0x9ca3af,
+  areaSelect: 0x666666,     // 框选 / 套索那一圈（以前页面上的 SVG 的 #666；UX 表第 37 件）
   labelInk: 0x7a776f,       // 世界里的小字（空场景的「1 m」）
   paper: PALETTE.background,   // 字的底板 = 画布背景（「背景颜色的小字」盖住后面的网格线）；画风有自己的背景色时自动跟它（col()）
 } as const;
@@ -54,7 +55,10 @@ export type AuxColor = keyof typeof STANDARD_PALETTE;
 /** 每行 = 小栗鼠认的 GL 量；stage / resolution 缺省（= 跟内容一起、主分辨率）就不写——写了就是白名单上的一行（守卫测试逐行打印）。 */
 type LineLook = Pick<OverlayLines, "widthPx" | "depth" | "alpha" | "layer" | "depthWrite" | "shared" | "stage" | "resolution">;
 type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution">;
-type MarkerLook = Pick<OverlayMarker, "geom" | "depth" | "depthWrite" | "alpha" | "doubleSide" | "layer" | "stage" | "resolution">;
+/** sizePx = 提交方没给大小时这个标记多大（CSS px；按它所在那一点处一像素多长换成世界长度）。 */
+type MarkerLook = Pick<OverlayMarker, "geom" | "depth" | "depthWrite" | "alpha" | "doubleSide" | "layer" | "stage" | "resolution"> & { readonly sizePx?: number };
+/** 屏幕坐标的线：线宽、虚线（画几个 CSS px、空几个；null = 实线）、叠放次序……都是 GL 量；永远压在最上。 */
+type ScreenLook = Pick<OverlayLines, "widthPx" | "alpha" | "layer" | "stage" | "resolution"> & { readonly dashPx: readonly [number, number] | null };
 type TriLook = Pick<OverlayTris, "alpha" | "doubleSide" | "depth" | "layer" | "stage" | "resolution">;
 /** 字：字号（CSS px；主分辨率被下采样时至少 minMainPx 格高）、底板留白（CSS px）、墨色 / 底板色角色。 */
 interface TextLook { readonly emPx: number; readonly minMainPx: number; readonly padX: number; readonly padY: number; readonly ink: AuxColor; readonly plate: AuxColor | null }
@@ -104,7 +108,7 @@ const POINT_LOOKS = {
   pick: { sizePx: 14, shape: "round", pull: 0.992, depth: "visible", layer: 4.7, stage: 1 },
 } as const satisfies Record<string, PointLook>;
 const MARKER_LOOKS = {
-  snap: { geom: "sphere", depth: "visible" },
+  snap: { geom: "sphere", depth: "visible", sizePx: 5 },   // 吸附小球 5 px（老的 src/editor/overlay.ts SNAP_MARKER_PX 原样；UX 表第 37 件从壳搬来）
   landing: { geom: "ring", depth: "through", depthWrite: true, alpha: 0.85, doubleSide: true, layer: 9 },
   handle: { geom: "box", depth: "through", layer: 10 },
   xgCube: { geom: "box", depth: "through", layer: 12 },
@@ -121,6 +125,10 @@ const TRI_LOOKS = {
   /** 字的底板。 */
   textPlate: { doubleSide: true, depth: "visible", layer: 2.9 },
 } as const satisfies Record<string, TriLook>;
+const SCREEN_LOOKS = {
+  /** 框选 / 套索那一圈（UX 表第 37 件；以前页面上的 SVG：1 px、虚线 4 3）。排在后处理之后、画布原分辨率：像素化的画风里也是一条细线。 */
+  areaSelect: { widthPx: 1, dashPx: [4, 3], layer: 20, stage: 1, resolution: "native" },
+} as const satisfies Record<string, ScreenLook>;
 const TEXT_LOOKS = {
   /** 空场景 X 轴上一格处的「1 m」（以前的位图字样式 scale：11 px、#7a776f、底色 = 背景、留白 3 / 1）。 */
   unitLabel: { emPx: 11, minMainPx: 8, padX: 3, padY: 1, ink: "labelInk", plate: "paper" },
@@ -130,17 +138,20 @@ export type PointRole = keyof typeof POINT_LOOKS;
 export type MarkerRole = keyof typeof MARKER_LOOKS;
 export type TriRole = keyof typeof TRI_LOOKS;
 export type TextRole = keyof typeof TEXT_LOOKS;
+export type ScreenRole = keyof typeof SCREEN_LOOKS;
 
 // ---------------- 编辑器交过来的语义项 ----------------
 /** 一组线段（世界坐标，a b 成对）：colors = 每段一个颜色角色；没给 = 整组 color。 */
 export interface AuxLines { readonly kind: "lines"; readonly role: LineRole; readonly id: string; readonly key: string; readonly positions: readonly number[]; readonly colors?: readonly AuxColor[]; readonly color?: AuxColor }
 /** 一组点：colors = 每点一个颜色角色；没给 = 整组 color。 */
 export interface AuxPoints { readonly kind: "points"; readonly role: PointRole; readonly id: string; readonly key: string; readonly positions: readonly number[]; readonly colors?: readonly AuxColor[]; readonly color?: AuxColor }
-export interface AuxMarker { readonly kind: "marker"; readonly role: MarkerRole; readonly id: string; readonly at: OverlayMarker["at"]; readonly scale: OverlayMarker["scale"]; readonly color: AuxColor; readonly orient?: OverlayMarker["orient"] }
+export interface AuxMarker { readonly kind: "marker"; readonly role: MarkerRole; readonly id: string; readonly at: OverlayMarker["at"]; /** 不给 = 多大由画风表那一行的 sizePx 定。 */ readonly scale?: OverlayMarker["scale"]; readonly color: AuxColor; readonly orient?: OverlayMarker["orient"] }
 export interface AuxTris { readonly kind: "tris"; readonly role: TriRole; readonly id: string; readonly key: string; readonly positions: readonly number[]; readonly color: AuxColor }
 /** 世界里的一行字：挂在 at、面朝相机、固定屏幕大小；anchor = 字在点的哪一侧，gapPx = 和点之间留几 CSS px。 */
 export interface AuxText { readonly kind: "text"; readonly role: TextRole; readonly id: string; readonly text: string; readonly at: Vec3; readonly anchor: "below" | "above" | "left" | "right" | "center"; readonly gapPx?: number }
-export type AuxItem = AuxLines | AuxPoints | AuxMarker | AuxTris | AuxText;
+/** 屏幕坐标的一条折线（UX 表第 37 件）：点 = 画布本地 CSS 像素（左上角是原点，y 朝下）；closed = 末点连回首点。不在世界里，不跟相机动；没有屏幕的视图（XR）里不画。 */
+export interface AuxScreenPath { readonly kind: "screenPath"; readonly role: ScreenRole; readonly id: string; readonly points: readonly { readonly x: number; readonly y: number }[]; readonly closed: boolean; readonly color: AuxColor }
+export type AuxItem = AuxLines | AuxPoints | AuxMarker | AuxTris | AuxText | AuxScreenPath;
 
 // ---------------- 画风覆盖 ----------------
 interface StyleAux {
@@ -149,6 +160,7 @@ interface StyleAux {
   readonly points?: Partial<Record<PointRole, Partial<PointLook>>>;
   readonly markers?: Partial<Record<MarkerRole, Partial<MarkerLook>>>;
   readonly tris?: Partial<Record<TriRole, Partial<TriLook>>>;
+  readonly screen?: Partial<Record<ScreenRole, Partial<ScreenLook>>>;
 }
 /** 画风 id（小栗鼠的预设 id）→ 覆盖。没有的画风 = 标准表原样。 */
 const STYLE_AUX: Readonly<Record<string, StyleAux>> = {
@@ -188,6 +200,30 @@ function layoutText(it: AuxText, ctx: OverlayCtx, col: (c: AuxColor) => number, 
   return out;
 }
 
+/** 屏幕坐标的折线 → 一组线段：虚线在屏幕像素里切好，每个端点用引擎的量尺换成世界里的点（ctx.atScreen）。这个视图没有屏幕 = 不画。 */
+function layoutScreenPath(it: AuxScreenPath, ctx: OverlayCtx, look: ScreenLook, color: number): OverlayItem[] {
+  const pts = it.closed && it.points.length > 2 ? [...it.points, it.points[0]] : it.points;
+  if (pts.length < 2 || !ctx.atScreen(0, 0)) return [];
+  const positions: number[] = [];
+  const seg = (ax: number, ay: number, bx: number, by: number): void => { const a = ctx.atScreen(ax, ay)!, b = ctx.atScreen(bx, by)!; positions.push(a.x, a.y, a.z, b.x, b.y, b.z); };
+  const on = look.dashPx ? look.dashPx[0] : Infinity, period = look.dashPx ? look.dashPx[0] + look.dashPx[1] : Infinity;
+  let s = 0;   // 沿着折线走过的长度（虚线的相位跨过拐角接着数）
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], L = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+    if (L === 0) continue;
+    if (!look.dashPx) { seg(a.x, a.y, b.x, b.y); continue; }
+    const at = (t: number): [number, number] => [a.x + ((b.x - a.x) * t) / L, a.y + ((b.y - a.y) * t) / L];
+    for (let t = 0; t < L;) {
+      const ph = (s + t) % period, step = ph < on ? on - ph : period - ph, e = Math.min(L, t + step);
+      if (ph < on) { const [x0, y0] = at(t), [x1, y1] = at(e); seg(x0, y0, x1, y1); }
+      t = e;
+    }
+    s += L;
+  }
+  const { dashPx: _dash, ...gl } = look;
+  return [{ kind: "lines", id: it.id, key: `${positions.join(",")}|${ctx.style}`, positions, colors: null, color, depth: "through", ...gl } as OverlayLines];
+}
+
 /** 编辑器的语义项 → 小栗鼠的辅助几何项（按 ctx.style 这个画风查表；字按 ctx 的量尺排）。键带上画风：换画风 = 颜色可能变了，后端重建。 */
 export function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): OverlayItem[] {
   const style = ctx.style, S = STYLE_AUX[style] ?? NONE, st = ctx.status;
@@ -211,7 +247,7 @@ export function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): Overla
       }
       case "marker": {
         const look = { ...MARKER_LOOKS[it.role], ...S.markers?.[it.role] };
-        out.push({ kind: "marker", id: it.id, at: it.at, scale: it.scale, color: col(it.color), ...(it.orient ? { orient: it.orient } : {}), ...look } as OverlayMarker);
+        out.push({ kind: "marker", id: it.id, at: it.at, scale: it.scale ?? (look as MarkerLook).sizePx! * ctx.worldPerPx(it.at), color: col(it.color), ...(it.orient ? { orient: it.orient } : {}), ...look } as OverlayMarker);
         break;
       }
       case "tris": {
@@ -220,6 +256,7 @@ export function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): Overla
         break;
       }
       case "text": out.push(...layoutText(it, ctx, col, style)); break;
+      case "screenPath": out.push(...layoutScreenPath(it, ctx, { ...SCREEN_LOOKS[it.role], ...S.screen?.[it.role] }, col(it.color))); break;
     }
   }
   return out;

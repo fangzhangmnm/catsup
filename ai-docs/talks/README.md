@@ -55,3 +55,4 @@
 - `20261202-selection-modes-and-selection-cohomology.md` —— 上岸表第 128 件：选择模式和 selection cohomology（user 12-02 定名；说现有的都能选的样子舒服、不需要）；Blender 为什么这么设计；三维现状的弊病和 AI 提的三条（没拍）
 - `20261202-keyboard-dispatch-and-browser-shortcuts.md` —— UX 表第 36 件：键盘的分派归谁（输入抽象层、交互内核、键表、app 壳四个职责）；浏览器的快捷键怎么拦（整页一处听、白名单按键盘归谁分；user 12-02 定白名单 = 刷新、开发者工具、全屏）；做了（v0.19.168）
 - `20261202-persistence-no-library-first.md` —— 上岸表第 129–139 件：接持久化先无地、后接库（user 12-02 定：无地模式的接口先想好、itch 和备用版跟无地一起、加密单独一件、封面以后做）；考古 = 工作台的视图和 AppState 归文件；外壳文件 import 进来带什么、AI 建议分三类（没拍）
+- `20261202-marks-port-and-interaction-periphery.md` —— UX 表第 37 件：画面的口；标记 = 辅助几何，翻译归交互外围、颜色和像素归画风；屏幕坐标的辅助几何；交互的组装单独一个文件（user 12-02 定，已落地）

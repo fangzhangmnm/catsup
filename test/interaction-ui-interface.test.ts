@@ -41,6 +41,17 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
       if (!file.startsWith("src/interface/ui-adapter/") && file !== "src/app/boot.ts") for (const f of from) assert(!f.includes("ui-adapter/"), `${file} 不该 import 适配器（${f}）`);
     }
   });
+  // UX 表第 37 件（2026-12-02 Claude Fable 5.2）：交互内核只管规则；翻译这类功能在交互外围，组装单独一个文件；画面上的标记只从 interaction.marks 出去。
+  it("交互内核不 import 交互外围和组装；交互外围不 import 交互内核和组装；总接线不读底座、不自己翻标记", async () => {
+    const imports = async (f: string) => [...(await read(f)).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map((m) => m[1]);
+    for (const f of ["kernel.ts", "actions.ts", "command-say.ts", "ui-interface.ts"]) for (const to of await imports(`src/interface/interaction/${f}`)) assert(!to.includes("periphery/") && !to.includes("assembly"), `交互内核的 ${f} 不该 import ${to}`);
+    for (const to of await imports("src/interface/interaction/periphery/marks.ts")) assert(!/\/(kernel|actions|command-say|assembly)\.ts$/.test(to), `交互外围不该 import ${to}`);
+    const boot = await read("src/app/boot.ts");
+    assert(!/openToolBase|openInteractionKernel|\bbase\./.test(boot.replace(/^\s*\/\/.*$/gm, "")), "boot.ts 不直接装底座和交互内核、不读底座（组装在 src/interface/interaction/assembly.ts）");
+    assert(!/handleAux|highlightAux|getElementById\("lasso"\)/.test(boot), "boot.ts 里不翻画面上的标记（翻译在 src/interface/interaction/periphery/marks.ts）");
+    const marks = (await read("src/interface/interaction/periphery/marks.ts")).replace(/^\s*\/\/.*$/gm, "");
+    assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风 src/look/aux.ts）");
+  });
   // UX 表第 36 件（2026-12-02 Claude Fable 5.2）：整页只在输入抽象层听键盘；输入只进交互内核的 kernel.input。
   it("键盘只在输入抽象层听：总接线、适配器、交互内核里没有键盘的监听", async () => {
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[] };

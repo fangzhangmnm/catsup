@@ -9,8 +9,8 @@
 //   · 工具栏、撤销 / 重做钮、提示行、右键弹出、右上角那一列、没接的灰钮：都在适配器 src/interface/ui-adapter/（2026-12-02，UX 表第 34 件），
 //     只用交互内核和界面之间的抽象接口（src/interface/interaction/ui-interface.ts）；这个文件只把接口和页面上的位置递进去。
 //     底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行）。
-//   · 工具选项：值住工作台的 tool_options 键，底座的 ToolCtx.config.options 从这一格读（下面 openToolBase 的 options）；页面上没有改它的那一条（UX 表第 19 件拆线，2026-12-01：工具照默认做，工具仪表盘以后接）。
-//   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
+//   · 工具选项：值住工作台的配置，底座的 ToolCtx.config.options 从那里读（组装在 src/interface/interaction/assembly.ts）；页面上没有改它的那一条（UX 表第 19 件拆线，2026-12-01：工具照默认做，工具仪表盘以后接）。
+//   · 画：文档的 cursor、摆放的 cursor、工作台相机键、画面上的标记（interaction.marks 的账）、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：相机手势经交互内核算出新值写进工作台（camAct）；
 //   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
 // 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
@@ -27,28 +27,18 @@ import { openResourceManagement } from "../systems/resource-management/index.ts"
 import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
-import { translateAux, type AuxColor, type AuxItem } from "../look/aux.ts";
+import { translateAux } from "../look/aux.ts";
+import { selectionBoxAux } from "../look/selection-box.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
-import { handleAux } from "../view/handle-aux.ts";
-import { highlightAux } from "../view/highlight-aux.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
-import { SELECT_TOOL } from "../interface/tools/select.ts";
-import type { Tool } from "../interface/tools/tool.ts";
-import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { openSnapCache } from "../systems/snap/cache.ts";
-import { openToolBase } from "../interface/tools/base.ts";
 import { Devices, attachInput } from "../interface/input-abstraction/index.ts";
 import { inputGate } from "./input-dom.ts";
-import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
-import { SNAP_GROUP, SNAP_LOCK } from "../interface/workbench/config-groups.ts";
-import { openInteractionKernel } from "../interface/interaction/kernel.ts";
-import type { InteractionUiInterface } from "../interface/interaction/ui-interface.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
+import { assembleInteraction } from "../interface/interaction/assembly.ts";
 import { mountUiAdapter } from "../interface/ui-adapter/index.ts";
-import { toolRow } from "../controller/tool-config.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -69,15 +59,6 @@ const wb = openWorkbench(WORKBENCH_KEYS);
 wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 开机站在方块那一层里（临时，和开机内容一起；原来写在编辑器场景里）
 /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
 const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, SCENE);
-
-// ---------- 工具底座 ----------
-/** 右键弹出（UX 表第 5 件）：上面胶囊、「…」照工具交的（没有右键口的工具 = 「选」的那一份）；下面的上下文菜单拼上自由建模挂的命令（合并那一组）。 */
-const withCommands = (f: NonNullable<Tool["context"]>): NonNullable<Tool["context"]> => (ctx, at) => { const p = f(ctx, at); return p ? { ...p, menu: [...p.menu, ...FREEFORM.contextMenu(ctx, at, p.where)] } : null; };
-const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools].map((t): Tool => (t.context ? { ...t, context: withCommands(t.context) } : t));   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
-const REGISTERED = new Set(TOOLS.map((t) => t.id));
-const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, layerPath, setLayerPath: (p) => wb.view.set(ACTIVE_PATH, [...p], SCENE), snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
-base.setTool(wb.appState.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
@@ -112,38 +93,10 @@ resize();
 // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
 const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
 selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
-/** 外框的十二条边（角的先后 = boxCorners：第 i 个角 x、y、z 各取 i 的一位）。 */
-const BOX_EDGES = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
-// 第四十七刀 ⑤（第四十二刀留下的）：锁轴线、吸附点改走辅助几何 → 画风表 translateAux（老画风表里的角色：线 lock、标记 snap、颜色按吸附的种类），
-//   这里不留线宽和颜色的数，只留「哪个名字叫哪个颜色角色」（照老的 src/editor/overlay-lines.ts SNAP_COLORS 里新的线用到的那几种）。
-const AXIS_ROLE: Readonly<Record<"x" | "y" | "z", AuxColor>> = { x: "axisX", y: "axisY", z: "axisZ" };
-const SNAP_ROLE: Readonly<Record<string, AuxColor>> = { endpoint: "snapEndpoint", "on-edge": "snapEdge", "on-face": "snapFace", origin: "snapInfer" };
-/** 吸附小球的大小：屏幕像素（老的 src/editor/overlay.ts SNAP_MARKER_PX 原样）。 */
-const SNAP_MARKER_PX = 5;
-/** 吸附点 + 锁轴线 + 操纵手柄（经渲染器的叠加层；数据只从底座的状态来；三样都是辅助几何经画风那一层 translateAux）。 */
-const overlay = (ctx: OverlayCtx): OverlayItem[] => {
-  const st = base.state, aux: AuxItem[] = [];
-  for (const [i, g] of st.guides.entries()) {
-    aux.push({ kind: "lines", role: "lock", id: `guide-${i}`, key: `${g.a.x},${g.a.y},${g.a.z},${g.b.x},${g.b.y},${g.b.z}`, positions: [g.a.x, g.a.y, g.a.z, g.b.x, g.b.y, g.b.z], color: g.axis ? AXIS_ROLE[g.axis] : "snapGuide" });
-  }
-  for (const [i, b] of selMarks.current().boxes.entries()) {
-    const positions: number[] = [];
-    for (const k of BOX_EDGES) positions.push(b[3 * k], b[3 * k + 1], b[3 * k + 2]);
-    aux.push({ kind: "lines", role: "selectionBox", id: `selbox-${i}`, key: b.join(","), positions, color: "selected" });
-  }
-  if (st.preselect || st.snap?.on) {   // 预选（2026-11-30）+ 拾取高亮（UX 表第 6 件：这一下吸到 / 拾到的，只会是这一层自己的）
-    const sc = readEditorScene(doc.reader, SCENE), ap = layerPath();
-    if (sc) {
-      const w = snap.world(sc.root, ap);
-      if (st.preselect) aux.push(...highlightAux(w, st.preselect, ap, "preselect"));
-      if (st.snap?.on) aux.push(...highlightAux(w, { path: ap, domain: st.snap.on.domain, row: st.snap.on.row }, ap, "pick"));
-    }
-  }
-  if (st.snap) aux.push({ kind: "marker", role: "snap", id: "snap", at: st.snap.at, scale: SNAP_MARKER_PX * ctx.worldPerPx(st.snap.at), color: SNAP_ROLE[st.snap.kind] ?? "snapFace" });
-  const out = translateAux(aux, ctx);
-  if (st.handles) out.push(...translateAux(handleAux(handleDraw(st.handles, liveCam(), vp)), ctx));
-  return out;
-};
+// 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
+//   · 选中的部件的外框：派生数据「选中的标记」→ 画风的 selectionBoxAux；
+//   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
+const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
 const draw = (): void => {
   if (!dirty) return;
   dirty = false;
@@ -151,49 +104,31 @@ const draw = (): void => {
   renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
 };
 
-// ---------- 交互内核，和输入抽象层接到它上面（UX 表第 36 件）：键盘、工具指针、相机手势、右键都只进 kernel.input 这一个口，这里不直接叫底座 ----------
-/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这五个成员。 */
-const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, camera: liveCam, vp });
-const ui: InteractionUiInterface = kernel.ui;
+// ---------- 交互：组装在 src/interface/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口 ----------
+//   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（上面的 overlay 读）。
+const interaction = assembleInteraction({ doc, scene: SCENE, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
 // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
-attachInput(canvas, window, kernel.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
+attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
 // ---------- 界面零件：全部在适配器里（src/interface/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------
 // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const uiParts = mountUiAdapter({ ui,
+const uiParts = mountUiAdapter({ ui: interaction.ui,
   places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect") } });
 
-// ---------- 画面那一侧和财政部的同步（不经适配器：画面上的标记是另一个口，UX 表第 37 件） ----------
-/** 框选 / 套索那一圈（底座的 area）：页面上现成的 #lasso SVG 盖在画布上，坐标 = 画布本地 CSS 像素。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
-function areaPart(): UiPart {
-  const el = document.getElementById("lasso")!, poly = el.querySelector("polygon")!, tc = base.cursor();
-  return {
-    sync() {
-      const f = tc.take();
-      if (f && !f.has("area")) return;
-      const pts = base.state.area;
-      if (!pts) { el.setAttribute("hidden", ""); return; }   // SVG 元素没有 hidden 这个属性（只有 HTML 元素有），只能写标记
-      const b = canvas.getBoundingClientRect();
-      el.removeAttribute("hidden");
-      Object.assign((el as unknown as HTMLElement).style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
-      poly.setAttribute("points", pts.map((p) => `${p.x},${p.y}`).join(" "));
-    },
-    close() { tc.close(); },
-  };
-}
-/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、底座的吸附 / 提示线变了。
- *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉底座一声（行号反查、手柄跟着）。 */
+// ---------- 画面那一侧和财政部的同步 ----------
+/** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
+ *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
 function drawPart(): UiPart {
-  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), tc = base.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+  const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
   return {
     sync() {
       const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${SCENE}`);
-      if (moved) base.layerChanged();
+      if (moved) interaction.layerChanged();
       if (d || moved) selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath()));
-      const m = selMarksSub.take(), p = ic.take(), t = tc.take();
-      if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || (t && (t.has("snap") || t.has("guides") || t.has("handles") || t.has("preselect")))) dirty = true;
+      const m = selMarksSub.take(), p = ic.take(), t = mc.take();
+      if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${SCENE}`) || t) dirty = true;
     },
-    close() { dc.close(); ic.close(); wc.close(); tc.close(); selMarksSub.close(); },
+    close() { dc.close(); ic.close(); wc.close(); mc.close(); selMarksSub.close(); },
   };
 }
 
@@ -211,4 +146,4 @@ function resourcePart(): UiPart {
     close() { dc.close(); },
   };
 }
-startUiLoop([...uiParts, areaPart(), resourcePart(), drawPart()], draw);
+startUiLoop([...uiParts, resourcePart(), drawPart()], draw);

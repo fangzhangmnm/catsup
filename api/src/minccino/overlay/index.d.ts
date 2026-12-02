@@ -90,6 +90,9 @@ export type OverlayItem = OverlayLines | OverlayPoints | OverlayMarker | Overlay
 export interface OverlayCtx {
     /** 这一点处一个 CSS 像素多长（世界米）。 */
     worldPerPx(p: Vec3): number;
+    /** 屏幕上的一点（画布本地 CSS 像素，左上角是原点，y 朝下）在世界里的位置：落在过视野中心 target、正对相机的那张平面上（那一处的精度和模型一样）。
+     *  屏幕坐标的辅助几何（框选的圈）用它换成世界里的线，压在最上画。这个视图没有屏幕（XR）= null。 */
+    atScreen(xPx: number, yPx: number): Vec3 | null;
     /** 无限长直线能画多远（过 p、方向 dir）：从离视野中心最近的那点往两边各「视野范围 + 到中心的距离」。 */
     infLine(p: Vec3, dir: Vec3): readonly [Vec3, Vec3];
     /** 无限长线的缓存键（视野范围按对数分档、中心按范围量化）。 */
