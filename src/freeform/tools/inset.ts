@@ -20,7 +20,7 @@ import { clickCalls } from "../../systems/select/index.ts";
 import { preselectHit } from "../../interface/tools/preselect.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import { startBevel } from "./bevel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -36,17 +36,22 @@ const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = 
 const INSET_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }],
 };
-export const INSET_TOOL: Tool = {
+export const INSET_TOOL: ToolClass = {
   id: "offset",
-  selection: "immediate-selection-command",
-  actsOn: ["face"],
-  keys: INSET_KEYS,
-  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
-  begin(ctx, at) { return start(ctx, at, false); },
-  beginAtCursor(ctx, at, variant) {
-    if (variant === "bevel") return startBevel(ctx, at, "edges", true);
-    if (variant === "bevelVerts") return startBevel(ctx, at, "points", false);
-    return start(ctx, at, true);
+  mode: {
+    kind: "immediate-selection-command",
+    actsOn: ["face"],
+    keys: INSET_KEYS,
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
+    begin(ctx, at) { return start(ctx, at, false); },
+  },
+  shortcut: {
+    kind: "selection-based",
+    start(ctx, at, how) {
+      if (how === "bevel") return startBevel(ctx, at, "edges", true);
+      if (how === "bevelVerts") return startBevel(ctx, at, "points", false);
+      return start(ctx, at, true);
+    },
   },
 };
 

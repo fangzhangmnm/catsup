@@ -28,7 +28,7 @@ import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
-import type { Guide, PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
+import type { Guide, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
@@ -194,177 +194,179 @@ const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
 
 /** 提示表（UX 表第 6 件）：按在点 / 面 / 原点 / 地面上拖 = 拉出大小，点一下 = 用工具条上的尺寸。 */
 const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
-export const CREATE_TOOL: Tool = {
+export const CREATE_TOOL: ToolClass = {
   id: "create",
-  selection: "no-selection-command",
-  keys: CREATE_KEYS,
-  begin(ctx, at) {
-    const layer = ctx.layer;
-    if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
-    if (!meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件；自由建模的命令只改 mesh 的定义）
-    ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
-    const A = anchorAt(ctx, at);
-    const wpp0 = A ? worldPerPx(at.pf, at.vp, A.p) : null;
-    if (!A || !wpp0) { ctx.hint("拉出：按在点 / 面 / 原点 / 地面上"); return null; }
-    const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
-    if (!P) { ctx.hint(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return null; }
-    const tapSize = Number(ctx.config.options.size), lockAspect = !!ctx.config.options.lockAspect;
-    const LM = ctx.activeMatrix();   // 这一层摆在世界里的矩阵：问表（第五十三刀；以前这里走一遍文件）
-    if (!LM) { ctx.hint("拉出：当前这一层已经不在了"); return null; }
-    const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
-    const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
-    const down = { x: at.x, y: at.y };
+  mode: {
+    kind: "no-selection-command",
+    keys: CREATE_KEYS,
+    begin(ctx, at) {
+      const layer = ctx.layer;
+      if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
+      if (!meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件；自由建模的命令只改 mesh 的定义）
+      ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
+      const A = anchorAt(ctx, at);
+      const wpp0 = A ? worldPerPx(at.pf, at.vp, A.p) : null;
+      if (!A || !wpp0) { ctx.hint("拉出：按在点 / 面 / 原点 / 地面上"); return null; }
+      const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
+      if (!P) { ctx.hint(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return null; }
+      const tapSize = Number(ctx.config.options.size), lockAspect = !!ctx.config.options.lockAspect;
+      const LM = ctx.activeMatrix();   // 这一层摆在世界里的矩阵：问表（第五十三刀；以前这里走一遍文件）
+      if (!LM) { ctx.hint("拉出：当前这一层已经不在了"); return null; }
+      const CF = ctx.world().frame;   // 上下文坐标架（老的 contextFrame）：按下那一刻的
+      const { world: f, plan } = planOf(kind, A, LM, CF);   // f = 底面的坐标架（还没转）：拖长宽比量在它的两根轴上，第二步的环也画在它上面
+      const down = { x: at.x, y: at.y };
 
-    // 第一步。点还是拖由输入抽象层分（at.motion；UX 表第 2 件，2026-11-30）：这里不再自己量容差
-    const dragging = at.motion === "drag";
-    let tapped = false;
-    // 第二步：拖出来的尺寸、朝向 = base + (指针现在绕法向的角 − refAng)
-    let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
-    let pressAt: { x: number; y: number } | null = null, turning = false;
-    let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
-    let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
+      // 第一步。点还是拖由输入抽象层分（at.motion；UX 表第 2 件，2026-11-30）：这里不再自己量容差
+      const dragging = at.motion === "drag";
+      let tapped = false;
+      // 第二步：拖出来的尺寸、朝向 = base + (指针现在绕法向的角 − refAng)
+      let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
+      let pressAt: { x: number; y: number } | null = null, turning = false;
+      let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
+      let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
 
-    const align0 = alignOf(A);
-    /** 圆的段数：手势里滚轮改（只管这一下）。 */
-    let seg = SEGMENTS;
-    const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
-      const { frame, size: sz } = plan(sizeW, sp, asp, align);
-      return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
-    };
-    let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
-    const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };
-    const say = (sizeW: number, sp: number, asp: number): string =>
-      `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}${P.round ? ` · ${seg} 段` : ""}）`;
-    /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
-    const dragSize = (s: PointerSample): number | null => {
-      if (!dragging) return null;
-      const wpp = worldPerPx(s.pf, s.vp, A.p), d = wpp ? hypot(s.x - down.x, s.y - down.y) * wpp : null;
-      return d !== null && d > 1e-9 ? 2 * d : null;
-    };
-    /** 拖出来的尺寸 + 长宽比：平的几种、没锁比例（Shift 反过来）= 指针落在底面上那一点在坐标架两根轴上各多远 × 2；别的 = 正方 / 正圆。 */
-    const dragDims = (s: PointerSample): { size: number; aspect: number } | null => {
-      const sz = dragSize(s);
-      if (sz === null) return null;
-      const lock = lockAspect !== s.mods.shift;
-      if (!isFlatPrimitive(kind) || lock) return { size: sz, aspect: 1 };
-      const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
-      if (!q) return { size: sz, aspect: 1 };   // 看底面看到侧边：退回正方
-      const d = sub3(q, f.o), w = 2 * Math.abs(dot3(d, f.x)), h = 2 * Math.abs(dot3(d, f.y)), big = Math.max(w, h);
-      if (big < 1e-9) return null;
-      const W = Math.max(w, 0.01 * big), H = Math.max(h, 0.01 * big);   // 贴着一根轴拖：另一边留 1%，不长零面积的东西
-      return { size: W, aspect: H / W };
-    };
-    /** 指针打在底面那个平面上、绕法向的角（相对没转时的 x）；看平面看到侧边 / 打不到 = null。 */
-    const angleAt = (s: PointerSample): number | null => {
-      const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
-      if (!q || hypot(q.x - f.o.x, q.y - f.o.y, q.z - f.o.z) < 1e-9) return null;
-      return angleAbout(f.o, f.z, add3(f.o, f.x), q);
-    };
-    const orientTo = (s: PointerSample): void => {
-      const a = angleAt(s);
-      if (a === null) return;
-      if (refAng === null) { refAng = a; base = spin; return; }
-      const d = a - refAng;
-      let ang = base + atan2(sin(d), cos(d));
-      if (s.mods.shift) { const step = SHIFT_STEP_DEG * Math.PI / 180; ang = Math.round(ang / step) * step; }
-      else {
-        const q = Math.PI / 2, near = Math.round(ang / q) * q;   // 先吸起始朝向（看的那条边）的 0 / 90 / 180 / 270°，再吸上下文的轴
-        if (Math.abs(ang - near) <= AXIS_SNAP_DEG * Math.PI / 180) ang = near;
-        else { const hit = axisAlignAngle(f.o, f.z, add3(f.o, f.x), CF, ang, AXIS_SNAP_DEG); if (hit) ang = hit.ang; }
-      }
-      spin = atan2(sin(ang), cos(ang));
-    };
-    /** 定朝向的环（量角器那一圈）：套在基本体外面（方的半对角 ≈ 0.71 × 边长，圆的半径 = 0.5 × 直径）。 */
-    const ring = (c: ToolCtx, sp: number): void => {
-      const R = 0.8 * size * Math.max(1, aspect), on = (t: number): Pt3 => add3(f.o, add3(scale3(f.x, R * cos(t)), scale3(f.y, R * sin(t))));
-      const gs: Guide[] = [];
-      for (let i = 0; i < RING_SEGMENTS; i++) gs.push({ a: on(2 * Math.PI * i / RING_SEGMENTS), b: on(2 * Math.PI * (i + 1) / RING_SEGMENTS), axis: null });
-      gs.push({ a: f.o, b: on(0), axis: null }, { a: f.o, b: on(sp), axis: null });   // 没转时的 x 方向 + 现在的朝向
-      c.guides(gs);
-    };
-    /** 第二步的一帧：环 + 提示（还没转 = 怎么用；转了 = 现在多大、朝哪）+ 调用。 */
-    const orientCalls = (c: ToolCtx, sp: number): readonly Call[] => {
-      ring(c, sp);
-      c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸）");
-      return [callFor(size, sp, aspect)];
-    };
-
-    const gesture: ToolGesture = {
-      label: "拉出",
-      keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }, ...(P.round ? [{ keys: "滚轮", does: "段数" }] : [])],
-      wheel(_c, n, mods) {
-        if (!P.round || mods.ctrl || mods.alt) return false;
-        seg = Math.min(SEGMENTS_MAX, Math.max(SEGMENTS_MIN, seg + n));
-        return true;
-      },
-      frame(c, s) {
-        typedAng = null;
-        if (phase === "orient") {
-          if (pressAt && !turning) return orientCalls(c, spin);   // 再按下是点（笔点一下手抖 ≠ 转）
-          orientTo(s);
-          return orientCalls(c, spin);
+      const align0 = alignOf(A);
+      /** 圆的段数：手势里滚轮改（只管这一下）。 */
+      let seg = SEGMENTS;
+      const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
+        const { frame, size: sz } = plan(sizeW, sp, asp, align);
+        return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
+      };
+      let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
+      const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };
+      const say = (sizeW: number, sp: number, asp: number): string =>
+        `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}${P.round ? ` · ${seg} 段` : ""}）`;
+      /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
+      const dragSize = (s: PointerSample): number | null => {
+        if (!dragging) return null;
+        const wpp = worldPerPx(s.pf, s.vp, A.p), d = wpp ? hypot(s.x - down.x, s.y - down.y) * wpp : null;
+        return d !== null && d > 1e-9 ? 2 * d : null;
+      };
+      /** 拖出来的尺寸 + 长宽比：平的几种、没锁比例（Shift 反过来）= 指针落在底面上那一点在坐标架两根轴上各多远 × 2；别的 = 正方 / 正圆。 */
+      const dragDims = (s: PointerSample): { size: number; aspect: number } | null => {
+        const sz = dragSize(s);
+        if (sz === null) return null;
+        const lock = lockAspect !== s.mods.shift;
+        if (!isFlatPrimitive(kind) || lock) return { size: sz, aspect: 1 };
+        const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
+        if (!q) return { size: sz, aspect: 1 };   // 看底面看到侧边：退回正方
+        const d = sub3(q, f.o), w = 2 * Math.abs(dot3(d, f.x)), h = 2 * Math.abs(dot3(d, f.y)), big = Math.max(w, h);
+        if (big < 1e-9) return null;
+        const W = Math.max(w, 0.01 * big), H = Math.max(h, 0.01 * big);   // 贴着一根轴拖：另一边留 1%，不长零面积的东西
+        return { size: W, aspect: H / W };
+      };
+      /** 指针打在底面那个平面上、绕法向的角（相对没转时的 x）；看平面看到侧边 / 打不到 = null。 */
+      const angleAt = (s: PointerSample): number | null => {
+        const r = s.pf.ray(s.x, s.y, s.vp), q = rayPlane(r.origin, r.dir, f.z, dot3(f.z, f.o));
+        if (!q || hypot(q.x - f.o.x, q.y - f.o.y, q.z - f.o.z) < 1e-9) return null;
+        return angleAbout(f.o, f.z, add3(f.o, f.x), q);
+      };
+      const orientTo = (s: PointerSample): void => {
+        const a = angleAt(s);
+        if (a === null) return;
+        if (refAng === null) { refAng = a; base = spin; return; }
+        const d = a - refAng;
+        let ang = base + atan2(sin(d), cos(d));
+        if (s.mods.shift) { const step = SHIFT_STEP_DEG * Math.PI / 180; ang = Math.round(ang / step) * step; }
+        else {
+          const q = Math.PI / 2, near = Math.round(ang / q) * q;   // 先吸起始朝向（看的那条边）的 0 / 90 / 180 / 270°，再吸上下文的轴
+          if (Math.abs(ang - near) <= AXIS_SNAP_DEG * Math.PI / 180) ang = near;
+          else { const hit = axisAlignAngle(f.o, f.z, add3(f.o, f.x), CF, ang, AXIS_SNAP_DEG); if (hit) ang = hit.ang; }
         }
-        if (tapped) { c.hint(say(tapSize, 0, 1)); return (lastCalls = [callFor(tapSize, 0, 1)]); }
-        if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向"); return (lastCalls = null); }
-        const dims = dragDims(s);
-        if (!dims) { c.hint("拉出：拖得太短，没建；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
-        c.hint(say(dims.size, 0, dims.aspect));
-        return (lastCalls = [callFor(dims.size, 0, dims.aspect)]);
-      },
-      typed(c, text) {
-        if (phase !== "orient") return lastCalls;   // 第一步不收数（老的也只在第二步打角度）
-        const v = parseQuantity(text, { q: "angle" });
-        if (typeof v !== "number") { typedAng = null; c.hint(`拉出：${v.error}`); return orientCalls(c, spin); }
-        typedAng = v;
-        return orientCalls(c, v);
-      },
-      lift(_c, s) {
-        if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
-        if (!dragging) { tapped = true; return false; }   // 点一下 = 马前炮
-        const dims = dragDims(s);
-        if (!dims) return false;   // 拖得太短：最后一帧交的是空的，什么都不建
-        // 进第二步：从松手那一点的方向起算（不转），环出来
-        phase = "orient"; size = dims.size; aspect = dims.aspect; spin = base = 0; pressAt = null; turning = false;
-        refAng = angleAt(s);
-        return true;
-      },
-      /** 右键 = 不要环（老的 commitInPlace 原样）：拖着定大小时 / 第二步里，都按起始朝向落定，打了角度就按打的；还没拖出大小 = 取消。 */
-      secondary(c, s) {
-        if (phase === "orient") return orientCalls(c, typedAng ?? 0);
-        const dims = dragDims(s);
-        if (!dims) return null;
-        c.hint(say(dims.size, 0, dims.aspect));
-        return [callFor(dims.size, 0, dims.aspect)];
-      },
-      press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；是拖才转（输入抽象层分的），松手落定
-        pressAt = { x: s.x, y: s.y }; turning = s.motion === "drag"; base = spin; refAng = angleAt(s);
-      },
-      /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
-       *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
-      afterthought() {
-        if (!last) return null;
-        const flat = isFlatPrimitive(kind), done = last;
-        const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
-        const fields: { key: string; def: OptionDef }[] = [
-          { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
-          { key: "size", def: len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW) },
-          ...(flat ? [{ key: "depth", def: len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp) }] : []),
-          ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
-          { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
-        ];
-        const values: Record<string, OptionValue> = { align: align0, size: done.sizeW, spin: done.sp };
-        if (flat) values.depth = done.sizeW * done.asp;
-        if (P.round) values.segments = seg;
-        return {
-          title: `拉出${P.label}`, fields, values,
-          changed(v) {
-            const w = Number(v.size), d = Number(v.depth), al = String(v.align) as Align;
-            if (!(w > 0) || (flat && !(d > 0)) || !(al === "normal" || al === "world" || al === "object")) return null;
-            return [callOf(w, Number(v.spin) || 0, flat ? d / w : 1, al, P.round ? Math.round(Number(v.segments)) : seg)];
-          },
-        };
-      },
-    };
-    return gesture;
+        spin = atan2(sin(ang), cos(ang));
+      };
+      /** 定朝向的环（量角器那一圈）：套在基本体外面（方的半对角 ≈ 0.71 × 边长，圆的半径 = 0.5 × 直径）。 */
+      const ring = (c: ToolCtx, sp: number): void => {
+        const R = 0.8 * size * Math.max(1, aspect), on = (t: number): Pt3 => add3(f.o, add3(scale3(f.x, R * cos(t)), scale3(f.y, R * sin(t))));
+        const gs: Guide[] = [];
+        for (let i = 0; i < RING_SEGMENTS; i++) gs.push({ a: on(2 * Math.PI * i / RING_SEGMENTS), b: on(2 * Math.PI * (i + 1) / RING_SEGMENTS), axis: null });
+        gs.push({ a: f.o, b: on(0), axis: null }, { a: f.o, b: on(sp), axis: null });   // 没转时的 x 方向 + 现在的朝向
+        c.guides(gs);
+      };
+      /** 第二步的一帧：环 + 提示（还没转 = 怎么用；转了 = 现在多大、朝哪）+ 调用。 */
+      const orientCalls = (c: ToolCtx, sp: number): readonly Call[] => {
+        ring(c, sp);
+        c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸）");
+        return [callFor(size, sp, aspect)];
+      };
+
+      const gesture: ToolGesture = {
+        label: "拉出",
+        keys: (phase) => [...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "按住 Shift", does: "比例锁反过来（转的时候 15° 一档）" }, { keys: "右键", does: "不转、直接落定" }, ...(P.round ? [{ keys: "滚轮", does: "段数" }] : [])],
+        wheel(_c, n, mods) {
+          if (!P.round || mods.ctrl || mods.alt) return false;
+          seg = Math.min(SEGMENTS_MAX, Math.max(SEGMENTS_MIN, seg + n));
+          return true;
+        },
+        frame(c, s) {
+          typedAng = null;
+          if (phase === "orient") {
+            if (pressAt && !turning) return orientCalls(c, spin);   // 再按下是点（笔点一下手抖 ≠ 转）
+            orientTo(s);
+            return orientCalls(c, spin);
+          }
+          if (tapped) { c.hint(say(tapSize, 0, 1)); return (lastCalls = [callFor(tapSize, 0, 1)]); }
+          if (!dragging) { c.hint("拉出 ①/②：拖出来定大小，松手后转朝向"); return (lastCalls = null); }
+          const dims = dragDims(s);
+          if (!dims) { c.hint("拉出：拖得太短，没建；点一下 = 用工具条上的尺寸"); return (lastCalls = null); }
+          c.hint(say(dims.size, 0, dims.aspect));
+          return (lastCalls = [callFor(dims.size, 0, dims.aspect)]);
+        },
+        typed(c, text) {
+          if (phase !== "orient") return lastCalls;   // 第一步不收数（老的也只在第二步打角度）
+          const v = parseQuantity(text, { q: "angle" });
+          if (typeof v !== "number") { typedAng = null; c.hint(`拉出：${v.error}`); return orientCalls(c, spin); }
+          typedAng = v;
+          return orientCalls(c, v);
+        },
+        lift(_c, s) {
+          if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）
+          if (!dragging) { tapped = true; return false; }   // 点一下 = 马前炮
+          const dims = dragDims(s);
+          if (!dims) return false;   // 拖得太短：最后一帧交的是空的，什么都不建
+          // 进第二步：从松手那一点的方向起算（不转），环出来
+          phase = "orient"; size = dims.size; aspect = dims.aspect; spin = base = 0; pressAt = null; turning = false;
+          refAng = angleAt(s);
+          return true;
+        },
+        /** 右键 = 不要环（老的 commitInPlace 原样）：拖着定大小时 / 第二步里，都按起始朝向落定，打了角度就按打的；还没拖出大小 = 取消。 */
+        secondary(c, s) {
+          if (phase === "orient") return orientCalls(c, typedAng ?? 0);
+          const dims = dragDims(s);
+          if (!dims) return null;
+          c.hint(say(dims.size, 0, dims.aspect));
+          return [callFor(dims.size, 0, dims.aspect)];
+        },
+        press(_c, s) {   // 第二步再按下：从现在的朝向接着转（不跳）；是拖才转（输入抽象层分的），松手落定
+          pressAt = { x: s.x, y: s.y }; turning = s.motion === "drag"; base = spin; refAng = angleAt(s);
+        },
+        /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
+         *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
+        afterthought() {
+          if (!last) return null;
+          const flat = isFlatPrimitive(kind), done = last;
+          const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
+          const fields: { key: string; def: OptionDef }[] = [
+            { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
+            { key: "size", def: len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW) },
+            ...(flat ? [{ key: "depth", def: len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp) }] : []),
+            ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
+            { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
+          ];
+          const values: Record<string, OptionValue> = { align: align0, size: done.sizeW, spin: done.sp };
+          if (flat) values.depth = done.sizeW * done.asp;
+          if (P.round) values.segments = seg;
+          return {
+            title: `拉出${P.label}`, fields, values,
+            changed(v) {
+              const w = Number(v.size), d = Number(v.depth), al = String(v.align) as Align;
+              if (!(w > 0) || (flat && !(d > 0)) || !(al === "normal" || al === "world" || al === "object")) return null;
+              return [callOf(w, Number(v.spin) || 0, flat ? d / w : 1, al, P.round ? Math.round(Number(v.segments)) : seg)];
+            },
+          };
+        },
+      };
+      return gesture;
+    },
   },
 };

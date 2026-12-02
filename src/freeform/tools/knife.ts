@@ -9,17 +9,17 @@
 //   · 这一刀已经有的刀点（点下的和穿过边时落下的）吸得到：拾取时把它们交给底座（ctx.pick 带的 extraSnapTargets，只交点），点中了 = 用原来那个刀点，所以刀线能回到自己的刀点、能在面里围一圈。
 //     「够不够近、挡没挡」归拾取，这里不量（2026-12-02，Claude Fable 5.2；讨论 ai-docs/talks/20261202-knife-cannot-pick-its-own-points.md）。吸到已经画出的刀线没做。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
-// 环切（左栏「环切」，id = loopCut；Ctrl+R 借它）：②b 立即选择指令式模式工具，和挤出、倒角一样（user 2026-12-02：「改成【立即选择指令式建模工具】」「我记得blender你还可以调整环切的位置的。做对」）。
+// 环切（左栏「环切」，id = loopCut；Ctrl+R = 它的快捷工具的变体）：②b 立即选择指令式模式工具，和挤出、倒角一样（user 2026-12-02：「改成【立即选择指令式建模工具】」「我记得blender你还可以调整环切的位置的。做对」）。
 //   按下的那一下定对象，之后定量（照 Blender 的环切 + 边滑两步）：
 //   · 悬停 = 预选：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈、按现在的几刀画成引导线。引导线是单独画的预选，不是预演
 //     （Blender 同：editmesh_preselect_edgering.cc）；哪条边、哪一圈、相邻边的方向问的都是命令那边的同一份（edgeUnder / edgeRing / ringSides），自己只算「每条边 k/(n+1) 处」。
 //   · 按下 = 这一圈定了，之后不换边。量 = 沿边滑多少（命令的 factor，−1 到 1）：光标沿按下的那条边（屏幕上）离按下那一点走了多远，正 = 往这条边写的第二个点那边；
 //     离正中不到 CENTER_DETENT = 算正中。按住拖 = 滑，松手落定；点一下 = 切在正中、不落定，接着不按着挪 = 滑，再点一下 = 落定（Blender 的两步）；
 //     右键 = 回正中落定（Blender 滑的时候右键 = 不滑）；手势里打数 = 滑多少；Esc 取消。笔抬起 = 落定（底座的全局规则），所以笔点一下 = 切在正中。
-//   · 切几刀：配置表 loopCut 那一行的「几刀」，标着 wheel——悬停、借着、手势里滚轮 / PageUp / PageDown 改它，规矩在交互内核；这里每一帧照 ctx.config 读。
+//   · 切几刀：配置表 loopCut 那一行的「几刀」，标着 wheel——悬停、进着快捷工具、手势里滚轮 / PageUp / PageDown 改它，规矩在交互内核；这里每一帧照 ctx.config 读。
 //   · 切完小窗里改几刀、滑多少、平滑度。没搬的：Blender 滑的时候的 E 等宽、F 翻边、C 夹住、Shift 微调。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
-//   Ctrl+R 借来是「先借、等下一下按下」（UX 表第 40 件）：这把工具不写 beginAtCursor。
+//   Ctrl+R = 这个工具类型的快捷工具的变体，直接指令式快捷工具：进来不起手，等下一下按下（UX 表第 40 件）。
 import type { Call } from "../../document-model/undo/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -28,7 +28,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
-import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { edgeRing, ringSides } from "../ops/loop-cut.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -139,7 +139,7 @@ function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { ver
 /** 提示表（UX 表第 6 件）：在这一层的模型上点 = 第一个刀点；Ctrl+R = 环切。 */
 const KNIFE_KEYS: ToolKeys = {
   point: [{ keys: "点", does: "第一个刀点" }], edge: [{ keys: "点", does: "第一个刀点" }], face: [{ keys: "点", does: "第一个刀点" }],
-  any: [{ keys: "Ctrl R", does: "借环切" }],
+  any: [{ keys: "Ctrl R", does: "环切" }],
 };
 /** 环切的提示表：点在边上 / 面上 = 切那一圈。 */
 const LOOP_CUT_KEYS: ToolKeys = {
@@ -153,18 +153,21 @@ const CENTER_DETENT = 0.03;
 const LOOP_CUTS_MIN = 1, LOOP_CUTS_MAX = 64;
 /** 配置里的几刀（读不懂 = 1）。 */
 const cutsOf = (c: ToolCtx): number => { const n = Math.round(Number(c.config.options.cuts)); return n >= LOOP_CUTS_MIN && n <= LOOP_CUTS_MAX ? n : LOOP_CUTS_MIN; };
-export const KNIFE_TOOL: Tool = {
+export const KNIFE_TOOL: ToolClass = {
   id: "knife",
-  selection: "no-selection-command",
-  keys: KNIFE_KEYS,
-  begin(ctx, at) { return startKnife(ctx, at); },
-  hover(ctx, at) {
-    const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
-    if (!G || !V) return;
-    const h = ctx.pick(at), s = stopOfHit(ctx, V, invM(G.M), h);
-    ctx.mark(s && h ? { at: applyM(G.M, toPt(s.local)), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
-    ctx.hint(s ? "切割" : "切割：在这一层的模型上点");
+  mode: {
+    kind: "no-selection-command",
+    keys: KNIFE_KEYS,
+    begin(ctx, at) { return startKnife(ctx, at); },
+    hover(ctx, at) {
+      const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
+      if (!G || !V) return;
+      const h = ctx.pick(at), s = stopOfHit(ctx, V, invM(G.M), h);
+      ctx.mark(s && h ? { at: applyM(G.M, toPt(s.local)), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
+      ctx.hint(s ? "切割" : "切割：在这一层的模型上点");
+    },
   },
+  shortcut: { kind: "direct-command" },   // K
 };
 
 function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
@@ -247,20 +250,23 @@ function ringGuides(V: MeshView, M: M34, e: number, n: number): { a: Pt3; b: Pt3
   if (ends.length > 2 && share(ends[ends.length - 1], ends[0])) span(ends[ends.length - 1], ends[0]);
   return out;
 }
-export const LOOP_CUT_TOOL: Tool = {
+export const LOOP_CUT_TOOL: ToolClass = {
   id: "loopCut",
-  selection: "immediate-selection-command",
-  actsOn: ["edge", "face"],
-  keys: LOOP_CUT_KEYS,
-  hover(ctx, at) {
-    const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
-    if (!G || !V) return;
-    const e = edgeUnder(ctx, V, G.M, at);
-    ctx.guides(e === null ? [] : ringGuides(V, G.M, e, cutsOf(ctx)));
-    const n = cutsOf(ctx);
-    ctx.hint(e === null ? `环切 ${n} 刀：把光标放到一条边上（四边形带上的）；滚轮改几刀` : `环切 ${n} 刀：点一下 = 切在正中、接着挪 = 沿边滑；按住拖 = 切并滑；滚轮改几刀`);
+  mode: {
+    kind: "immediate-selection-command",
+    actsOn: ["edge", "face"],
+    keys: LOOP_CUT_KEYS,
+    hover(ctx, at) {
+      const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
+      if (!G || !V) return;
+      const e = edgeUnder(ctx, V, G.M, at);
+      ctx.guides(e === null ? [] : ringGuides(V, G.M, e, cutsOf(ctx)));
+      const n = cutsOf(ctx);
+      ctx.hint(e === null ? `环切 ${n} 刀：把光标放到一条边上（四边形带上的）；滚轮改几刀` : `环切 ${n} 刀：点一下 = 切在正中、接着挪 = 沿边滑；按住拖 = 切并滑；滚轮改几刀`);
+    },
+    begin(ctx, at) { return startLoopCut(ctx, at); },
   },
-  begin(ctx, at) { return startLoopCut(ctx, at); },
+  shortcut: { kind: "direct-command" },   // Ctrl+R
 };
 
 type LoopArgs = { cuts: number; factor: number; smoothness: number };
@@ -269,7 +275,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
   const edge = edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
-  if (edge === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；借着 = 接着借着
+  if (edge === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；快捷工具进着 = 接着等
   const [ea, eb] = V0.edgePoints(edge), A = applyM(M, toPt([...V0.pointAt(ea)])), B = applyM(M, toPt([...V0.pointAt(eb)]));
   /** 光标沿按下的那条边（屏幕上）在哪：0 = 这条边写的第一个点，1 = 第二个点，不夹；这条边在屏幕上缩成一点 / 投不出来 = null。 */
   const along = (s: PointerSample): number | null => {

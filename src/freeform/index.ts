@@ -9,7 +9,7 @@
 // 全仓只有 boot（和测试的夹具、开发页）import 这里。
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
-import type { Tool } from "../interface/tools/tool.ts";
+import type { ToolClass } from "../interface/tools/tool.ts";
 import { FREEFORM_REGISTRATION } from "./commands.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL } from "./tools/transform.ts";
@@ -29,13 +29,13 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly Tool[]; readonly contextMenu: typeof freeformContextMenu; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
-  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as Tool[]),
+  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   shelf: FREEFORM_MENU_SHELF,
 });

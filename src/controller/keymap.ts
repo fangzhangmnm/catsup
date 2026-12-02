@@ -107,8 +107,8 @@ export const FREEFORM: Layer = {
     // 动作外 Y / Z 不响应（Shift+Z 落到全局层 = 缩放到全部）；动作里 X / Y / Z / N / T 归手势层 = 轴。
     B("x", "delete.menu", "删除 / 溶解（光标处弹小菜单）"),
     B("alt+s", "modal:shrink", "沿法线（键盘起手）"), B("alt+w", "modal:shrink", "沿法线（键盘起手）"),
-    B("k", "modal:knife", "切割（借来，下一下点第一个刀点）"),
-    B("ctrl+r", "modal:loopCut", "环切（借来，下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
+    B("k", "modal:knife", "切割（快捷工具，下一下点第一个刀点）"),
+    B("ctrl+r", "modal:loopCut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
   ],
 };
 

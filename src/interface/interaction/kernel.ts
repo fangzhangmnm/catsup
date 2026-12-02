@@ -14,15 +14,15 @@
 //   · drag(id, dx, dy)：拖了一个可以拖动的控件，这一下挪了多少（不是命令，不进动作的门）。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
 // 藏在后面的规矩：
 //   · 提示行只有这里一个说话的：status.text = 这里刚说的那一句，底座又说话了（提示、锁、打数、手势起止变了）就让位给底座的提示。
-//   · 「借着哪把」明写在项的 state 和 lent 里（底座的 state.lent）；lent 那一格的 id = lent.putBack，点了 = 放下。点左栏任何一格也先放下（UX 表第 40 件）。
+//   · 进着哪把快捷工具明写在项的 state 和 shortcutTool 那一栏里（底座的 state.shortcutTool）；那一格的 id = shortcutTool.exit，点了 = 退出快捷工具。点左栏任何一格也先退出（UX 表第 40 件）。
 //     撤销钮灰不灰 = fixed 里那两项的 disabled。
 //   · 右键弹出：底座问工具交的那一份（项带着函数）留在这里，交出去的项只有数据。点菜单里的一项 = 这一份作废；点上面一排钮里的一项 = 留着（扩一圈可以连按）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
 // 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
 //     键表的上下文在这里拼。排在这之前的三样（输入法、文本框、开着的面）归输入抽象层和输入闸，到不了这里。
-//   · 滚轮（2026-12-02）：一下滚轮归谁，先后：手势里的工具（ToolGesture.wheel：倒角和创建圆的段数）→ 手上那把工具（手势的、借着的、常驻的）在配置表里标着 wheel 的那一格
-//     （环切的几刀：切之前悬停、Ctrl+R 借着时也改得到；照 ui.set 的规矩，手势外 = 常驻、手势里 = 只管这一下；PageUp / PageDown 同，排在键表前面）→ 软选择的半径（手势那把工具读软选择、软选择开着、
+//   · 滚轮（2026-12-02）：一下滚轮归谁，先后：手势里的工具（ToolGesture.wheel：倒角和创建圆的段数）→ 手上那把工具（手势的、快捷工具、模式工具）在配置表里标着 wheel 的那一格
+//     （环切的几刀：切之前悬停、Ctrl+R 进着快捷工具时也改得到；照 ui.set 的规矩，手势外 = 常驻、手势里 = 只管这一下；PageUp / PageDown 同，排在键表前面）→ 软选择的半径（手势那把工具读软选择、软选择开着、
 //     没按 Ctrl / Alt；照 Blender，user 12-02「要」；一格 = 一下 ] / [，和键表的动作进同一个门）→ 朝光标缩放（滚一下 × WHEEL_ZOOM_STEP）。
 //   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
@@ -68,7 +68,7 @@ export interface InteractionKernelDeps {
   readonly vp: Viewport;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome", "viewNavigation"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "status", "chrome", "viewNavigation"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -76,8 +76,8 @@ const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
   { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
 ] as const;
-/** 左栏底部借来的那一格交回的 id：点了 = 放下借来的那把（UX 表第 40 件）。 */
-const LENT_PUT_BACK = "lent.putBack";
+/** 左栏底部快捷工具那一格交回的 id：点了 = 退出快捷工具（UX 表第 40 件）。 */
+const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
@@ -99,7 +99,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const modeNow = (): ModeId => wb.appState.get(MODE, scene) as ModeId;
   const labelOf = (mode: ModeId, t: string): string => RAIL_LABELS[mode]?.[t as ToolId] ?? toolFace(t).label;
   const pickTool = (t: string): void => {
-    if (base.state.lent) base.putBack();   // 点左栏任何一格 = 放下借来的那把（点的是别的工具就同时换过去；UX 表第 40 件）
+    if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
     wb.appState.set(TOOL, t, scene);
     if (t !== base.state.tool) base.setTool(t);
@@ -159,9 +159,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   }
 
   // ---------- 界面要显示的状态 ----------
-  const toolItem = (mode: ModeId, t: string, held: string, lent: string | null): InteractionActionItem => ({
+  const toolItem = (mode: ModeId, t: string, held: string, shortcut: string | null): InteractionActionItem => ({
     id: `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,
-    ...(t === held ? { state: "held" as const } : t === lent ? { state: "lent" as const } : {}),
+    ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
     ...(registered.has(t) ? {} : { disabled: "还没做" }),
   });
   const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
@@ -170,8 +170,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
   const compute = (): InteractionDisplay => {
-    const st = base.state, mode = modeNow(), lent = st.lent;
-    const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, lent));
+    const st = base.state, mode = modeNow(), shortcut = st.shortcutTool;
+    const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, shortcut));
     const grouped = RAIL_GROUPED[mode];
     // 没分组的工作台：定死的一列 + 下面的折叠组，全部平铺成一组
     const fold = (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool);
@@ -180,7 +180,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, fill: true }];
     return {
       rail,
-      lent: lent ? { ...toolItem(mode, lent, st.tool, lent), id: LENT_PUT_BACK, hint: "借着；点一下 = 放下" } : null,   // 左栏底部那一格（UX 表第 40 件）
+      shortcutTool: shortcut ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）
       fixed: [
         { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
@@ -233,7 +233,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         it.go(); stale = true; return;
       }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
-      if (id === LENT_PUT_BACK) { base.putBack(); stale = true; return; }
+      if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
     },
     drag(id, dxPx, dyPx) {
@@ -248,13 +248,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 键表的上下文（新程序没有的几样写死：步行、镜像会话）。 */
   const keyContext = (): KeyContext => {
     const st = base.state, any = actions.anySelected();
-    return { mode: modeNow(), tool: (st.gesture?.tool ?? st.lent ?? st.tool) as ToolId, gesture: st.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis",
+    return { mode: modeNow(), tool: (st.gesture?.tool ?? st.shortcutTool ?? st.tool) as ToolId, gesture: st.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis",
       typingWants: () => base.state.gesture !== null, typing: st.typing !== null };
   };
   /** 这一刻手势那把工具读软选择、软选择开着（手势里改过的空心值优先）：滚轮改半径。 */
-  /** 手上那把工具（手势的、借着的、常驻的）标着 wheel 的那一格往上挪 n 格（夹在范围里）：没有这一格 = false。 */
+  /** 手上那把工具（手势的、快捷工具、模式工具）标着 wheel 的那一格往上挪 n 格（夹在范围里）：没有这一格 = false。 */
   const stepWheelOption = (n: number): boolean => {
-    const st = base.state, tool = st.gesture?.tool ?? st.lent ?? st.tool, w = wheelOption(tool), G = w ? optionGroup(tool, w.key) : null;
+    const st = base.state, tool = st.gesture?.tool ?? st.shortcutTool ?? st.tool, w = wheelOption(tool), G = w ? optionGroup(tool, w.key) : null;
     if (!w || !G) return false;
     if (n === 0) return true;
     const cur = Number((st.gesture ? st.once?.options[w.key] : undefined) ?? wb.config.get(G, w.key));
@@ -307,7 +307,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
-    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.lent ?? base.state.tool) as ToolId) ? "hard" : "contact"),
+    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.shortcutTool ?? base.state.tool) as ToolId) ? "hard" : "contact"),
     viewport: () => deps.vp,
   };
   return {

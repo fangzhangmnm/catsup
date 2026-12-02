@@ -27,7 +27,7 @@ import { moveLock } from "../../controller/axis-apply.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import { fineCursor } from "../../controller/fine-cursor.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
-import { axisNameOf, type Afterthought, type PointerSample, type Tool, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
+import { axisNameOf, type Afterthought, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
@@ -38,15 +38,20 @@ type Motion = { readonly along: number } | { readonly off: Pt3 };
 const EXTRUDE_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "挤出它（选着的 = 挤出选区）" }], point: [{ keys: "拖", does: "有选区 = 挤它" }], edge: [{ keys: "拖", does: "有选区 = 挤它" }],
 };
-export const EXTRUDE_TOOL: Tool = {
+export const EXTRUDE_TOOL: ToolClass = {
   id: "pp",
-  selection: "immediate-selection-command",
-  keys: EXTRUDE_KEYS,
-  handles: { family: "pull", gizmo: freeformGizmo },
-  /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */
-  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-  begin(ctx, at) { return start(ctx, at, false); },
-  beginAtCursor(ctx, at) { return start(ctx, at, true); },
+  mode: {
+    kind: "immediate-selection-command",
+    keys: EXTRUDE_KEYS,
+    handles: { family: "pull", gizmo: freeformGizmo },
+    /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+    begin(ctx, at) { return start(ctx, at, false); },
+  },
+  shortcut: {
+    kind: "selection-based",
+    start(ctx, at) { return start(ctx, at, true); },
+  },
 };
 
 function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {

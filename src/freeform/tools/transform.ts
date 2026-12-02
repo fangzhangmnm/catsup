@@ -7,7 +7,7 @@
 //   · 和选区的关系（UX 表第 38 件，2026-12-02）：移动 / 旋转 / 缩放 = ②b 立即选择指令式，变换 = ①a 选择和 Gizmos。哪一下归默认选择行为由底座判（base.ts pressGoesTo），这里没有选的代码：
 //     键鼠按在空白 / 别的部件上、按着 Shift / Ctrl 按下，不会问到这里；问到这里又不认的（没选区、按在空处）交回 null，底座接着交给默认选择行为。
 //   · 按下的三分法（问到这里的：笔、手指，和键鼠按在这一层的图元上）：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它（clickCalls replace）；
-//   · 键盘起手（第四十一刀，beginAtCursor = 老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
+//   · 键盘起手（第四十一刀；2026-12-02 起 = 快捷工具的变体的 start，基于选区的快捷工具；老的 startModal）：不拾取，只动选区（没选区 = 起不了），抓的点 = 选区中心，起点 = 光标最后的位置；
 //   · 缩放：倍数 = 光标离变换中心（屏幕）多远 ÷ 起点离它多远，照 Blender（transform_input.cc InputSpring / calcSpringFactor：起点压在中心上按 1 px 算）。
 //     旋转：角度一帧一帧累加光标绕中心转过的角（照 Blender InputAngle），能转过 180°、转几圈。旋转、缩放都画一条中心到光标的线。沿边滑、拖框不在这一刀。
 //     和 Blender 不一样的（2026-11-30 对标时记下）：Blender 缩放光标越过中心 = 倍数变负（INPUT_SPRING_FLIP，镜像）；这里不翻——mesh.transformPoints 只写点的位置、不翻面的朝向，
@@ -23,7 +23,7 @@
 //     三把都接上（第 4 步移动、第 5 步旋转 / 缩放）；量法和不按把手时一样，只是锁换成了把手给的那根轴 / 那个面。
 //   · 变换（2026-11-30，Claude Opus 5.5；user 11-30「把移动旋转缩放三个按钮sunset，换成一个transform，然后这个不应该是双击才弹gizmos, 而是有选择的时候就弹」；
 //     手势基座讨论 11-30 拍的「选变换是框，变换本来就没法挪，tweak是挪」）：工具栏上只有变换这一格，三家把手合租（handles.ts「变换」那一家），有选区就挂着；
-//     按在把手上 = 照把手的 op 做移动 / 旋转 / 缩放（同一份 startXform）；别的按法底座交给默认选择行为，问不到这里。移动 / 旋转 / 缩放三把工具留着，只给 G / R / S 键盘起手借。
+//     按在把手上 = 照把手的 op 做移动 / 旋转 / 缩放（同一份 startXform）；别的按法底座交给默认选择行为，问不到这里。移动 / 旋转 / 缩放三个工具类型留着：G / R / S 用的是它们快捷工具的变体；它们模式工具的变体现在左栏上拿不到（只有测试在用）。
 //   · 打数里的阵列（user 11-30「*3 /3 sketchup阵列 xyz走blender」）：认出 *N、N*、/N，复制图元的命令还没有，提示一句、照没打数做（上岸表 / UX 表记账）。X / Y / Z 照旧是锁轴。
 import type { Call } from "../../document-model/undo/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -39,7 +39,7 @@ import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
-import { axisNameOf, centerLine, type Guide, type PointerSample, type Tool, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
+import { axisNameOf, centerLine, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
@@ -81,29 +81,33 @@ function keysOf(kind: Kind): ToolKeys {
 /** 阵列的写法（SketchUp：*3、3*、/3）：认出来 = 交回 true（复制图元的命令还没有）。 */
 const ARRAY_TYPED = /^\s*(?:[*×]\s*\d+|\d+\s*[*×]|\/\s*\d+)\s*$/;
 
-function makeTool(kind: Kind): Tool {
+function makeTool(kind: Kind): ToolClass {
   return {
     id: kind,
-    selection: "immediate-selection-command",
-    keys: keysOf(kind),
-    handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
-    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者归默认选择行为的那一样（别的部件），都亮
-    begin(ctx, at) { return startXform(kind, ctx, at, false); },
-    beginAtCursor(ctx, at) { return startXform(kind, ctx, at, true); },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
+    mode: {
+      kind: "immediate-selection-command",
+      keys: keysOf(kind),
+      handles: { family: kind, gizmo: freeformGizmo },   // 第四十七刀「甲」：原点和三根轴由工具交（读网格那一半在 handle-gizmo.ts）
+      hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：按下去会动的那一样（这一层的图元）或者归默认选择行为的那一样（别的部件），都亮
+      begin(ctx, at) { return startXform(kind, ctx, at, false); },
+    },
+    shortcut: { kind: "selection-based", start(ctx, at) { return startXform(kind, ctx, at, true); } },   // 键盘起手（第四十一刀）：只动选区（老的 startModal：没选区 = 起不了），起点 = 光标
   };
 }
 
 /** 变换（见文件头）：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为，提示行上那几格也由底座拼。 */
 const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪 / 转 / 缩" }]; return { point: h, edge: h, face: h, none: h }; })();
-export const TRANSFORM_TOOL: Tool = {
+export const TRANSFORM_TOOL: ToolClass = {
   id: "transform",
-  selection: "select-and-gizmos",
-  keys: TRANSFORM_KEYS,
-  handles: { family: "transform", gizmo: freeformGizmo },
-  hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-  begin(ctx, at) {
-    const op = ctx.grip?.op;
-    return op ? startXform(op, ctx, at, false) : null;
+  mode: {
+    kind: "select-and-gizmos",
+    keys: TRANSFORM_KEYS,
+    handles: { family: "transform", gizmo: freeformGizmo },
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+    begin(ctx, at) {
+      const op = ctx.grip?.op;
+      return op ? startXform(op, ctx, at, false) : null;
+    },
   },
 };
 
