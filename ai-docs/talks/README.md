@@ -53,3 +53,4 @@
 - `20261201-selection-as-table.md` —— 上岸表第 126 件：Selection 改成单独的表（性能估计、三种落法）→ user 12-02 定了不做；自定义图元的现状；教训「单个物体上最坏情况的想法（整批）可能比 linear 的想法好」（物体这一级定了，场景这一级没定）
 - `20261202-knife-cannot-pick-its-own-points.md` —— 刀吸不到自己刚切的点：工具手里还没落进网格的点怎么参加拾取（口在 3d 的拾取基座：拾取多带调的人带来的吸附对象 extraSnapTargets；user 12-02 定，v0.19.166）
 - `20261202-selection-modes-and-selection-cohomology.md` —— 上岸表第 128 件：选择模式和 selection cohomology（user 12-02 定名；说现有的都能选的样子舒服、不需要）；Blender 为什么这么设计；三维现状的弊病和 AI 提的三条（没拍）
+- `20261202-keyboard-dispatch-and-browser-shortcuts.md` —— UX 表第 36 件：键盘的分派归谁（输入抽象层、交互内核、键表、app 壳四个职责）；浏览器的快捷键怎么拦（整页一处听、白名单按键盘归谁分；user 12-02 定白名单 = 刷新、开发者工具、全屏）；做了（v0.19.168）

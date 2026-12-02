@@ -2,6 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
 // 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
 // 别的零件（界面的同步点 ui-sync.ts、适配器 src/interface/ui-adapter、输入抽象层 src/interface/input-abstraction、工作台 src/interface/workbench）都只吃这里递进去的东西。
+// 输入（UX 表第 36 件，2026-12-02）：这个文件里没有键盘和指针的监听、不直接叫底座收输入的口；输入抽象层（attachInput）交出来的全部进交互内核的 kernel.input。
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
@@ -10,7 +11,7 @@
 //     底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行）。
 //   · 工具选项：值住工作台的 tool_options 键，底座的 ToolCtx.config.options 从这一格读（下面 openToolBase 的 options）；页面上没有改它的那一条（UX 表第 19 件拆线，2026-12-01：工具照默认做，工具仪表盘以后接）。
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
-// 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
+// 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：相机手势经交互内核算出新值写进工作台（camAct）；
 //   画和指针用的 OrbitCamera 是从工作台的值照出来的（值换了才重照）。
 // 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
 // 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
@@ -36,16 +37,13 @@ import type { Tool } from "../interface/tools/tool.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { openSnapCache } from "../systems/snap/cache.ts";
-import { openToolBase, type PointerInput } from "../interface/tools/base.ts";
-import type { RawPointerSample } from "../interface/tools/tool.ts";
-import { Devices, attachGestures, openToolChannel, type InputKind, type RouteTarget, type ToolPointer } from "../interface/input-abstraction/index.ts";
-import { penPressOf } from "../controller/stance.ts";
+import { openToolBase } from "../interface/tools/base.ts";
+import { Devices, attachInput } from "../interface/input-abstraction/index.ts";
+import { inputGate } from "./input-dom.ts";
 import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
-import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
-import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, MODE, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../interface/workbench/config-groups.ts";
 import { openInteractionKernel } from "../interface/interaction/kernel.ts";
 import type { InteractionUiInterface } from "../interface/interaction/ui-interface.ts";
@@ -153,76 +151,12 @@ const draw = (): void => {
   renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
 };
 
-// ---------- 手势路由：相机 → 工作台；工具指针 → 底座 ----------
-let lastPtr: ToolPointer | null = null;
-/** 一下指针的原样样本（画布本地坐标 + 这一刻的相机和视口）。点和拖、连击、笔的轻重归输入抽象层（src/interface/input-abstraction；UX 表第 2 件，2026-11-30），这里不判。 */
-const rawOf = (p: ToolPointer): RawPointerSample => {
-  lastPtr = p;
-  const device = p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse";
-  const ctrl = p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey;   // 2026-11-28：Ctrl 单独一位（按着 Alt 也分得出）
-  return { x: p.x, y: p.y, pf: liveCam(), vp, device, pressure: p.pressure ?? 0.5, t: p.at ?? performance.now(), mods: { shift: p.shiftKey, ctrl, alt: !!p.altKey } };
-};
-/** 不经输入抽象层直接递给底座的一下（键盘起手的起点、右键菜单的位置、手势里照最后的位置补一帧）：不是点也不是拖。 */
-const asInput = (kind: InputKind, p: ToolPointer) => ({ ...rawOf(p), kind, clicks: 1, motion: kind === "drag" ? "drag" as const : null });
-const sample = (p: ToolPointer) => ({ ...rawOf(p), clicks: 1, motion: null });
-/** 手势里照最后的位置补一帧（软选择半径、小窗改值之后）：拖着 = 一下「拖」，等着 = 一下「悬停」。 */
-const refreshTool = (): void => { if (base.state.gesture && lastPtr) base.pointer(asInput(base.state.gesture.phase === "wait" ? "hover" : "drag", lastPtr)); };
-/** 认设备（推可能的输入范式；眼下没有哪一处读它）。 */
-const devices = new Devices();
-/** 工具指针的通道：笔在这把工具里要不要重按 = 立场表（有手势问手势的那把，借来的也算）。 */
-const toolChannel = openToolChannel<RawPointerSample>({
-  env: () => ({ penPress: penPressOf(wb.appState.get(MODE, SCENE) as ModeId, (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact" }),
-  sink: (e) => base.pointer(e),
-});
-const cancelTool = (): void => { if (lastPtr && (base.state.gesture || toolChannel.contact)) toolChannel.feed("cancel", rawOf(lastPtr)); };
-const target: RouteTarget = {
-  pointerDown: (p) => toolChannel.feed("down", rawOf(p)),
-  pointerMove: (p) => toolChannel.feed("move", rawOf(p)),
-  pointerUp: (p) => toolChannel.feed("up", rawOf(p)),
-  pointerLeave: () => { if (lastPtr) toolChannel.feed("leave", rawOf(lastPtr)); },
-  cancel: cancelTool,
-  abortGesture: cancelTool,
-  gestureInProgress: () => base.state.gesture !== null,
-  rightClickInGesture: () => { if (!base.state.gesture || !lastPtr) return false; toolChannel.feed("secondary", rawOf(lastPtr)); return true; },   // 手势中右键归底座：工具有 secondary 就照它落定，没有 = 取消这一下（第四十一刀）
-  fingerTap: () => false,                // 单指轻点 = 取消（没有工具认手指轻点）
-  hierarchyTapAt: () => {},              // 手指双击进出一层：这一刀没接（见报告）
-  draw: () => { dirty = true; },
-  cam: {
-    orbit: (dx, dy) => camAct((c) => c.orbit(dx, dy)),
-    pan: (dx, dy, v) => camAct((c) => c.pan(dx, dy, v)),
-    zoomAt: (f, sx, sy, v) => camAct((c) => c.zoomAt(f, sx, sy, v)),
-  },
-  vp: () => vp,
-};
-/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这五个成员；键表认出的动作经 kernel.keyAction 进同一个门。 */
-const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, camera: liveCam, vp,
-  cursorAt: () => { const p = route.lastPointer() ?? lastPtr; return p ? sample(p) : null; },   // 光标在整个窗口上的最后位置（input-abstraction/dom.ts lastPointer；2026-11-30）
-  refresh: refreshTool });
+// ---------- 交互内核，和输入抽象层接到它上面（UX 表第 36 件）：键盘、工具指针、相机手势、右键都只进 kernel.input 这一个口，这里不直接叫底座 ----------
+/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这五个成员。 */
+const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, camera: liveCam, vp });
 const ui: InteractionUiInterface = kernel.ui;
-// 不在手势里的右键（2026-11-30，user 11-30「以后右键就是上面是胶囊下面是上下文菜单」）：问底座，底座问手上的工具（没写的照「选」）
-const route = attachGestures(canvas, target, { fingerDraws: () => false, onUndo: () => ui.act("undo"), onRedo: () => ui.act("redo"), devices,
-  onContext: (x, y) => { if (!lastPtr || base.state.gesture) return; base.context(sample({ ...lastPtr, x, y })); } });
-
-// ---------- 键盘：键表认出的动作交给交互内核（和界面的 act 同一个门）；它不接的交给底座（锁轴、打数、回车、Esc） ----------
-const anySelected = (): boolean => { const v = selectionView(doc.reader, SCENE, layerPath()); return !!v && (v.point.length + v.edge.length + v.face.length > 0 || (readEditorScene(doc.reader, SCENE)?.selected.length ?? 0) > 0); };
-const keyCtx = (): KeyContext => { const any = anySelected(); return { mode: wb.appState.get(MODE, SCENE), tool: (base.state.gesture?.tool ?? base.state.tool) as ToolId, gesture: base.state.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis", typingWants: () => base.state.gesture !== null, typing: base.state.typing !== null }; };
-const mods = (e: KeyboardEvent) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
-window.addEventListener("keydown", (e) => {
-  devices.noteKey(e);   // 认设备：按过实体键盘（输入框里打的不算，devices.ts 判）
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  // 2026-11-30（user 11-30「ctrl plus有时候会变成zoom」）：Ctrl / ⌘ + = + - _ 0 是浏览器缩放整页的键，这一页一律不交给浏览器——
-  //   原来只有键表认出来、条件也满足（比如没在手势里）才拦，条件不满足时键漏给浏览器，整页就缩放了。
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && ["=", "+", "-", "_", "0"].includes(e.key)) e.preventDefault();
-  // 2026-11-29：手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
-  if (base.state.gesture && !e.repeat && base.gestureKey({ kind: "down", key: e.key, mods: mods(e) })) { e.preventDefault(); return; }
-  const ke: KeyEvt = { key: e.key, code: e.code, ...mods(e) };
-  const r = resolveKey(keyCtx(), ke);
-  // 键表认出的动作（撤销 / 重做、扩缩选、全选、软选择、键盘起手、换工具、删除、造面……）= 交互内核（src/interface/interaction/actions.ts）；
-  //   新程序还没做的在那里说一句。它不要的照旧交给底座（锁轴、打数、回车、Esc 取消）。
-  if (r && r !== "swallow" && kernel.keyAction(r)) { e.preventDefault(); return; }
-  base.key({ kind: "down", key: e.key, mods: mods(e) });
-});
-window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
+// 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
+attachInput(canvas, window, kernel.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
 // ---------- 界面零件：全部在适配器里（src/interface/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------
 // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;

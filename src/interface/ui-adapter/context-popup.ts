@@ -6,7 +6,7 @@
 //   下面的上下文菜单 = ui/popup-menu.ts 的 mountMenuPanel。菜单和子菜单只走 popup-menu 这一套（user 11-30「子菜单系统我们系统的设计一下，但先看有没有做」）。
 // 2026-12-02（UX 表第 34 件，Claude Fable 5.2）：从 src/app/context-popup.ts 搬进适配器，内容没改。
 // 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关；按在画布上的那一下只关它、不往下走（user 11-30「退出菜单的点击不应该清空选区」；
-//   src/app/input-dom.ts dismissPress）；Esc = 只关它；自己关了告诉交互内核一声（POPUP_DISMISS）；交互内核那边作废了（起新手势、换工具、点了菜单里的一项）→ 这里也关。
+//   src/app/input-dom.ts dismissPress）；Esc = 只关它（键盘不在这里听：Esc 经输入那一侧进交互内核，交互内核把这一份作废，UX 表第 36 件）；按在外面关了告诉交互内核一声（POPUP_DISMISS）；交互内核那边作废了（起新手势、换工具、点了菜单里的一项）→ 这里也关。
 import { POPUP_DISMISS, type InteractionActionItem, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 import { closePopupMenu, mountMenuPanel, type MenuPanelHandle, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
@@ -26,7 +26,7 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
   const tc = d.ui.cursor();
   let shown = 0, el: HTMLDivElement | null = null, panel: MenuPanelHandle | null = null, anchor = { x: 0, y: 0 };
   const close = (): void => { if (!el) return; closePopupMenu(); panel?.dispose(); panel = null; el.remove(); el = null; };
-  /** 人自己关的（点在外面、Esc）：关了再告诉交互内核。 */
+  /** 人按在外面关的：关了再告诉交互内核。 */
   const dismiss = (): void => { close(); d.ui.act(POPUP_DISMISS); };
   const outside = (e: PointerEvent): void => {
     if (!el) return;
@@ -34,9 +34,7 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
     if (path.includes(el) || path.some((n) => n instanceof HTMLElement && (n.classList.contains("popup-menu") || n.dataset.popupChild === "1"))) return;
     dismiss(); dismissPress(e);   // 按在画布上的这一下只关它（不清选区、不起手势）；按在别处（工具栏……）照常
   };
-  const esc = (e: KeyboardEvent): void => { if (el && e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); dismiss(); } };
   document.addEventListener("pointerdown", outside, true);
-  window.addEventListener("keydown", esc, true);
   const place = (): void => {
     if (!el) return;
     const w = el.offsetWidth, h = el.offsetHeight;
@@ -68,6 +66,6 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
       anchor = { x: r.left + w.x, y: r.top + w.y };
       el = box; place();
     },
-    close() { close(); tc.close(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("keydown", esc, true); },
+    close() { close(); tc.close(); document.removeEventListener("pointerdown", outside, true); },
   };
 }

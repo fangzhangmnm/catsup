@@ -17,12 +17,16 @@
 //   · 「借着哪把」明写在项的 state 和 lent 里；撤销钮灰不灰 = fixed 里那两项的 disabled。
 //   · 右键弹出：底座问工具交的那一份（项带着函数）留在这里，交出去的项只有数据。点菜单里的一项 = 这一份作废；点上面一排钮里的一项 = 留着（扩一圈可以连按）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
-// 输入那一侧（键盘）现在还在 app 壳里分派：壳查过键表之后叫 keyAction，和 act 进同一个门。指针、手势里的键照旧直接进底座（输入的口是另一件）。
+// 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
+//   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
+//     键表的上下文在这里拼。排在这之前的三样（输入法、文本框、开着的面）归输入抽象层和输入闸，到不了这里。
+//   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个口：壳照旧读底座的状态交给画风（画面的口是另一件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
-import type { PointerSample, SelectionWindowItem } from "../tools/tool.ts";
+import type { PointerSample, RawPointerSample, SelectionWindowItem } from "../tools/tool.ts";
+import type { InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
@@ -30,7 +34,8 @@ import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../co
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import type { OptionValue } from "../../controller/tool-config.ts";
-import type { Resolved } from "../../controller/keymap.ts";
+import { resolveKey, type KeyContext } from "../../controller/keymap.ts";
+import { penPressOf } from "../../controller/stance.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
@@ -39,8 +44,8 @@ import { POPUP_DISMISS, type InteractionActionItem, type InteractionDisplay, typ
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
   readonly ui: InteractionUiInterface;
-  /** 输入那一侧：键表认出的动作。交回 false = 这里不接，键交给底座（锁轴、打数、回车、Esc）。 */
-  keyAction(r: Resolved): boolean;
+  /** 输入那一侧唯一的口：输入抽象层交出来的全部（src/interface/input-abstraction 的 InputReceiver）。 */
+  readonly input: InputReceiver;
   close(): void;
 }
 export interface InteractionKernelDeps {
@@ -55,10 +60,6 @@ export interface InteractionKernelDeps {
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
   readonly vp: Viewport;
-  /** 光标最后的位置；还没进过画布 = null。 */
-  readonly cursorAt: () => PointerSample | null;
-  /** 手势里照光标最后的位置补一帧。 */
-  readonly refresh: () => void;
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome", "viewNavigation"];
@@ -100,7 +101,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const setPopup = (p: typeof popup): void => { popup = p; stale = true; };
   /** 键叫出来的小菜单：弹在光标最后的位置，没有 = 画布中间。 */
   const menu = (rows: readonly MenuRow[]): void => {
-    const n = ++popupN, at = deps.cursorAt(), run = new Map<string, { go(): void; closes: boolean }>();
+    const n = ++popupN, at = cursorAt(), run = new Map<string, { go(): void; closes: boolean }>();
     const items = rows.map((r): InteractionActionItem => {
       const id = `popup:${n}:${r.id}`;
       run.set(id, { go: r.run, closes: true });
@@ -108,7 +109,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     });
     setPopup({ shown: { n, x: at ? at.x : deps.vp.w / 2, y: at ? at.y : deps.vp.h / 2, where: "menu", capsule: [], more: [], menu: items }, run, fromBase: null });
   };
-  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt: deps.cursorAt, refresh: deps.refresh,
+  // ---------- 光标最后的位置（输入那一侧递进来的最后一下：工具指针、右键、整个窗口上的挪动） ----------
+  let last: InputSample | null = null;
+  /** 补上这一刻的相机和视口。 */
+  const raw = (s: InputSample): RawPointerSample => ({ x: s.x, y: s.y, pf: deps.camera(), vp: deps.vp, device: s.device, pressure: s.pressure, t: s.t, mods: s.mods });
+  /** 不是点也不是拖的一下（键盘起手的起点、右键菜单的位置）。 */
+  const still = (s: InputSample): PointerSample => ({ ...raw(s), clicks: 1, motion: null });
+  const cursorAt = (): PointerSample | null => (last ? still(last) : null);
+  /** 手势里照光标最后的位置补一帧（软选择半径改了之后）：拖着 = 一下「拖」，等着 = 一下「悬停」。 */
+  const refresh = (): void => {
+    const g = base.state.gesture;
+    if (!g || !last) return;
+    if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
+  };
+  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; } });
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   const popupFromBase = (): void => {
@@ -218,15 +232,45 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       else throw new Error(`drag: no drag control "${id}"`);
     },
   };
+  // ---------- 输入那一侧 ----------
+  /** 键表的上下文（新程序没有的几样写死：步行、镜像会话）。 */
+  const keyContext = (): KeyContext => {
+    const st = base.state, any = actions.anySelected();
+    return { mode: modeNow(), tool: (st.gesture?.tool ?? st.tool) as ToolId, gesture: st.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis",
+      typingWants: () => base.state.gesture !== null, typing: st.typing !== null };
+  };
+  const input: InputReceiver = {
+    key(e) {
+      if (!open) throw new Error("InteractionKernel: closed");
+      const ki = { kind: e.kind, key: e.key, mods: e.mods };
+      if (e.kind === "up") { base.key(ki); return; }
+      pull();
+      // ① 弹出的东西开着：Esc 只关它
+      if (e.key === "Escape" && popup) { setPopup(null); return; }
+      // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
+      if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
+      // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
+      const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
+      if (r && r !== "swallow" && !(popup && popup.fromBase === null) && runAction(r.action, r.label)) return;
+      // ④ 都不接的交给底座：锁轴、打数、回车、Esc 取消
+      base.key(ki);
+    },
+    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
+    cursor(at) { last = at; },
+    context(at) { if (!open) return; last = at; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
+    camera: {
+      orbit: (dx, dy) => deps.camAct((c) => c.orbit(dx, dy)),
+      pan: (dx, dy) => deps.camAct((c) => c.pan(dx, dy, deps.vp)),
+      zoomAt: (f, x, y) => deps.camAct((c) => c.zoomAt(f, x, y, deps.vp)),
+    },
+    multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
+    gestureInProgress: () => base.state.gesture !== null,
+    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact"),
+    viewport: () => deps.vp,
+  };
   return {
     ui,
-    keyAction(r) {
-      if (!open) throw new Error("InteractionKernel: closed");
-      pull();
-      // 键叫出来的小菜单开着：Esc 只关它；别的键这里不接
-      if (popup && popup.fromBase === null) { if (r.action === "escape") { setPopup(null); return true; } return false; }
-      return runAction(r.action, r.label);
-    },
+    input,
     close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); dc.close(); cursors.clear(); },
   };
 }

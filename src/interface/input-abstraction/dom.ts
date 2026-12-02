@@ -87,6 +87,8 @@ export interface GestureOpts {
   longPressEnabled?(): boolean;
   /** 认设备（devices.ts）：每一下指针记一笔。 */
   devices?: Devices;
+  /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
+  onCursor?(p: ToolPointer): void;
 }
 
 
@@ -322,6 +324,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const onWindowMove = (ev: PointerEvent): void => {
     if (ev.pointerType === "touch") return;
     lastSeen = tp(ev);
+    opts.onCursor?.(lastSeen);
     if (ev.target === canvas || pointers.size > 0 || !editor.gestureInProgress() || opts.toolBlocked?.()) return;
     lastTool = lastSeen;
     editor.pointerMove(lastSeen);

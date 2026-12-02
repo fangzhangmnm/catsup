@@ -72,6 +72,8 @@ export interface Actions {
   run(action: string, label: string): boolean;
   /** 跑一串调用 = 一步（右键弹出的项用）。 */
   step(calls: readonly Call[], label: string): void;
+  /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
+  anySelected(): boolean;
 }
 
 export function openActions(d: ActionDeps): Actions {
@@ -309,5 +311,6 @@ export function openActions(d: ActionDeps): Actions {
       if (NOT_YET.has(a)) { d.say(`「${label}」新程序里还没做`); return true; }
       return false;
     },
+    anySelected,
   };
 }
