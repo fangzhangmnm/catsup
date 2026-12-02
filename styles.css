@@ -55,7 +55,7 @@ svg.ico use { color: inherit; }
 /* 左柱：☰ 叠在工具上、撤销/重做叠在工具下，整柱左居中（user 2026-09-07 终形：「工具居中，三条杠 stack 在工具上面不分离，undo redo stack 在工具下面」）*/
 .hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc((100% - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 38px - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚 */
 .hud-rail-tools::-webkit-scrollbar { display: none; }
-.hud-rail-tools > .tb-btn { width: 48px; }
+.hud-rail-tools > .tb-btn { width: 40px; }   /* 和工具格一样宽（2026-12-02 user「这里多了一点padding」：48 把整列撑宽，工具格右边空出 8px） */
 .rail-tools { display: flex; flex-direction: column; gap: 2px; }
 /* 右柱已撤（2026-10-21 user：全部在一侧，像 WeebPaint）；视图 = 右上角导航 gizmo（Blender / Unity 式） */
 .hud-gizmo { position: absolute; z-index: 5; right: calc(8px + var(--safe-right)); top: calc(8px + var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 0; }   /* ☰ / gizmo / 手 + 放大镜 贴着（user 2026-10-25「贴着」） */
@@ -242,7 +242,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .tool { position: relative; }
 .tool-badge { position: absolute; right: 2px; top: 2px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 4px; font: 700 9px/13px system-ui, sans-serif; color: #fff; background: #d9822b; pointer-events: none; }   /* 在另一种做法上（controller/second-mode.ts；user 10-30「也许icon上面要有区分披露」） */
 .tool-flyout { position: absolute; right: 3px; bottom: 3px; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--ink); }   /* SU 小三角：点角 / 长按 / 右键 = 弹出整组 */
-.rail-more { width: 48px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }   /* 矮的「…」展开条：弹整组（黑色，不用小箭头） */
+.rail-more { width: 40px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }   /* 矮的「…」展开条：弹整组（黑色，不用小箭头） */
 .rail-more .ico { width: 16px; height: 16px; }
 .rail-more:hover { background: var(--hover); }
 
