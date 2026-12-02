@@ -85,7 +85,7 @@ export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = [
  *  点一下就用默认的量做完，量在马后炮里改（照 Blender 的「调整上一步」面板）。默认的量（user 12-02「可以，不过可以和blender对标」）：
  *    环切 = 1 刀、在正中（同 Blender Loop Cut 的 number_cuts 1、edge slide 0）；倒角 = 百分比 10%、1 段、形状 0.5（Blender 的 Percent 量法，段数、形状同它的缺省）；
  *    插入、挤出 = 选区里最短那条边的 10%（Blender 菜单里点这两样会进拖动、缺省量是 0；我们不进拖动，0 等于没做，所以取一个看得见的量，user 12-02 同意）。
- *  键：只有按下去效果一样的才写（user 12-02「只有真正和快捷键效果一样的才写快捷键」）——E、I、Ctrl+B、Ctrl+R 是跟着光标拖的快捷工具，和这里不一样，不写。
+ *  键：写同一个工具类型的快捷键，哪怕按键进来是跟着光标拖、这里是点了就做（user 12-02 改口：「同一个class还是显示快捷键吧，快捷键发现还是做，即使交互的模态不一样」）。
  *  移动、旋转、缩放、切割、膨胀 / 收缩不在右键里（user 12-02「GRS可以拿掉」「刀也拿掉」；膨胀 / 收缩新程序还没有这把工具）。 */
 function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowItem[] {
   const view = meshViewOf(ctx.reader, g);
@@ -104,13 +104,13 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
     let geo: Record<string, number[]> | null = null;
     const geom = (s: Sel): Record<string, number[]> => ({ ...(s.face.length ? { faces: s.face } : {}), ...(s.edge.length ? { edges: s.edge } : {}), ...(s.point.length ? { points: s.point } : {}) });
     const call = (along: number): Call => ({ name: "mesh.extrudeRegion", args: { guid: g, ...geo!, along } });
-    out.push({ id: "extrude", label: "挤出", calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
+    out.push({ id: "extrude", label: "挤出", hint: keyTextOf("modal:pp"), calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
       lastStepEdit: () => (geo ? editOf("挤出", [len("along", "距离", d0)], (v) => [call(Number(v.along))]) : null) });
   }
   if (sel.face.length) {
     let faces: number[] | null = null;
     const bo = (key: string, label: string, def: boolean) => ({ key, def: { kind: "bool", label, def, scope: S } as OptionDef });
-    out.push({ id: "inset", label: "插入", calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.insetFaces", args: { guid: g, faces, distance: d0 } }]; },
+    out.push({ id: "inset", label: "插入", hint: keyTextOf("modal:offset"), calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.insetFaces", args: { guid: g, faces, distance: d0 } }]; },
       lastStepEdit: () => faces && editOf("插入", [len("distance", "厚度", d0), len("depth", "高度", 0), bo("individual", "各自插", false), bo("even", "等宽", true)],
         (v) => Number(v.distance) >= 0 ? [{ name: "mesh.insetFaces", args: { guid: g, faces: faces!, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null) });
   }
@@ -119,7 +119,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
     let edges: number[] | null = null;
     const num = (key: string, label: string, def: number, min: number, max: number, step: number, unit?: string) => ({ key, def: { kind: "number", label, def, min, max, step, ...(unit ? { unit } : {}), scope: S } as OptionDef });
     const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevelEdges", args: { guid: g, edges: [...edges], width: pct, offsetType: "percent", segments: seg, profile: pf } });
-    out.push({ id: "bevel", label: "倒角", calls: () => { edges = edgesOf(ctx, g, liveSel(ctx, g)); return [call(edges, 10, 1, 0.5)]; },
+    out.push({ id: "bevel", label: "倒角", hint: keyTextOf("modal:offset:bevel"), calls: () => { edges = edgesOf(ctx, g, liveSel(ctx, g)); return [call(edges, 10, 1, 0.5)]; },
       lastStepEdit: () => edges && editOf("倒角", [num("percent", "百分比", 10, 0.1, 100, 1, "%"), num("segments", "段数", 1, 1, 100, 1), num("profile", "形状", 0.5, 0, 1, 0.05)],
         (v) => { const pc = Number(v.percent), sg = Math.round(Number(v.segments)), pf = Number(v.profile); return pc > 0 && pc <= 100 && sg >= 1 && pf >= 0 && pf <= 1 ? [call(edges!, pc, sg, pf)] : null; }) });
   }
@@ -127,7 +127,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (hitEdge !== null) {
     const clear = (): readonly Call[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
     const call = (cuts: number, factor: number): Call => ({ name: "mesh.cutLoop", args: { guid: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
-    out.push({ id: "loopCut", label: "环切", calls: () => [...clear(), call(1, 0)],
+    out.push({ id: "loopCut", label: "环切", hint: keyTextOf("modal:loopCut"), calls: () => [...clear(), call(1, 0)],
       lastStepEdit: () => editOf("环切", [{ key: "cuts", def: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: S } }, { key: "factor", def: { kind: "number", label: "滑到", def: 0, min: -1, max: 1, step: 0.05, scope: S } }],
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
   }
