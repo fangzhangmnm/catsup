@@ -263,12 +263,12 @@ export function openActions(d: ActionDeps): Actions {
       if (a === "select.more" || a === "select.less") { selectStep(a === "select.more"); return true; }
       if (a === "select.all" || a === "select.none" || a === "select.invert") { selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); return true; }
       if (a === "soft.toggle" || a === "soft.smaller" || a === "soft.bigger") { softKey(a); return true; }
-      // 借一把工具：键表那一行 modal:<工具>[:<起法>]（G 移动、E 挤出、K 刀、Ctrl+R 环切……）。常驻的那把不动（UX 表第 1 件）；
-      //   借来马上起手还是等下一下按下由底座照那把工具推（UX 表第 40 件，base.ts 文件头「借来的那把分两种起法」）。
+      // 进一把快捷工具：键表那一行 modal:<工具类型>[:<起法>]（G 移动、E 挤出、K 刀、Ctrl+R 环切……）。模式工具不动（UX 表第 1 件）；
+      //   马上起手还是等下一下按下，照那个工具类型的快捷工具的变体明写的种类（UX 表第 40 件，base.ts 文件头「模式工具和快捷工具」）。
       const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a);
       if (modal) {
         const at = d.cursorAt();
-        if (d.registered.has(modal[1]) && at && !gesture) { base.borrow(modal[1], at, modal[2]); return true; }
+        if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2]); return true; }
       }
       const tool = /^tool\.key:[^:]+:(.+)$/.exec(a);
       if (tool) { if (gesture) return false; d.pickTool(tool[1]); return true; }
@@ -308,7 +308,7 @@ export function openActions(d: ActionDeps): Actions {
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
-          if (base.state.lent) return false;   // 借着一把工具（还没按下）= 交给底座放下（UX 表第 40 件）
+          if (base.state.shortcutTool) return false;   // 进着快捷工具（还没按下）= 交给底座退出（UX 表第 40 件）
           const lp = layerPath();
           if (!sceneNow() || lp.length === 0) return false;
           wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）

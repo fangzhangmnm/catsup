@@ -19,7 +19,7 @@ import { openToolBase, type ToolBase } from "../src/interface/tools/base.ts";
 import { openToolChannel, type RawKind } from "../src/interface/input-abstraction/index.ts";
 import type { RawPointerSample } from "../src/interface/tools/tool.ts";
 import { TOOLS } from "../src/interface/tools/index.ts";
-import type { Tool, ToolGesture } from "../src/interface/tools/tool.ts";
+import type { ToolClass, ToolGesture } from "../src/interface/tools/tool.ts";
 import { toolRow, optionGroup, TOOL_OPTIONS, type OptionDef } from "../src/controller/tool-config.ts";
 import { openConfig, type Config } from "../src/interface/workbench/config.ts";
 import { CONFIG_GROUPS } from "../src/interface/workbench/config-groups.ts";
@@ -49,12 +49,12 @@ function camera(): OrbitCamera {
 }
 /** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。
  *  UX 表第 38 件起归默认选择行为的那一下不经工具的 begin：那一份调用由 recordingDoc 在底座往文档里跑的时候记。 */
-function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }, d?: Document): Tool[] {
+function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | null }, d?: Document): ToolClass[] {
   return tools.map((t) => ({
-    id: t.id, selection: t.selection, ...(t.actsOn ? { actsOn: t.actsOn } : {}),
+    id: t.id, mode: { kind: t.mode!.kind, ...(t.mode!.actsOn ? { actsOn: t.mode!.actsOn } : {}),
     begin(ctx, at) {
       const at0 = d ? look(d) : "";
-      const g = t.begin(ctx, at);
+      const g = t.mode!.begin(ctx, at);
       if (!g) return null;
       const same = (how: string) => { if (d) eq(look(d), at0, `${t.id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
       const w: ToolGesture = { label: g.label, frame: (c, s) => { same("frame"); return (log.last = g.frame(c, s)); } };
@@ -63,7 +63,7 @@ function recording(tools: readonly Tool[], log: { last: readonly Call[] | null }
       if (g.press) { const pr = g.press; (w as { press?: ToolGesture["press"] }).press = (c, s) => { same("press"); pr(c, s); }; }
       if (g.secondary) { const se = g.secondary; (w as { secondary?: ToolGesture["secondary"] }).secondary = (c, s) => { same("secondary"); const out = se(c, s); if (out) log.last = out; return out; }; }   // 第四十一刀：右键交回的调用 = 落定的那一份
       return w;
-    },
+    } },
   }));
 }
 /** 底座看到的文档：每一帧（退回记号之后）往里跑的那串调用记进 log.last（底座自己交给默认选择行为的那一下也记得到）。 */
@@ -101,7 +101,7 @@ function feeder(base: ToolBase): (e: Evt) => void {
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */
 const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath: () => p, setLayerPath: (q: readonly string[]) => { p = q; } }; };
-function rig(d: Document, tools: readonly Tool[] = ALL, opts?: Config, log?: { last: readonly Call[] | null }) {
+function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?: { last: readonly Call[] | null }) {
   const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: log ? recordingDoc(d, log) : d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
@@ -305,23 +305,23 @@ describe("工具的底座（第三十八刀）", () => {
     const before = look(d), s0 = steps(d), pos0 = Array.from(d.reader.table(BOX, "point")!.column("position"));
     const to = { x: r.top.x + 30, y: r.top.y - 20 };
     for (const how of ["Esc", "右键"] as const) {
-      r.base.borrow("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
-      eq(r.base.state.tool, "select", `${how}：常驻的那把还是选（借来的不写 state.tool）`);
-      eq(r.base.state.gesture?.tool, "move", `${how}：这一个手势用的是借来的移动`);
+      r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+      eq(r.base.state.tool, "select", `${how}：模式工具还是选（快捷工具不写 state.tool）`);
+      eq(r.base.state.gesture?.tool, "move", `${how}：这一个手势用的是快捷工具「移动」`);
       eq(r.base.state.gesture?.phase, "wait", `${how}：起手就是「等着」`);
       r.pointer(r.P("move", to.x, to.y));
       assert(look(d) !== before, `${how}：不按着挪 = 跟着走（这一帧的样子变了）`);
       if (how === "Esc") r.base.key({ kind: "down", key: "Escape", mods: none }); else r.pointer(r.P("secondary", to.x, to.y));
       eq(r.base.state.gesture, null, `${how}：取消了`);
-      eq(r.base.state.tool, "select", `${how}：取消之后回到常驻的选`);
+      eq(r.base.state.tool, "select", `${how}：取消之后还是模式工具「选」`);
       eq(look(d), before, `${how}：工件一个字节不变`);
       eq(steps(d), s0, `${how}：历史不多一步`);
     }
-    r.base.borrow("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null });
     r.pointer(r.P("move", to.x, to.y));
     r.pointer(r.P("down", to.x, to.y));
     eq(r.base.state.gesture, null, "按下就落定（不等抬起）");
-    eq(r.base.state.tool, "select", "落定之后回到常驻的选");
+    eq(r.base.state.tool, "select", "落定之后还是模式工具「选」");
     r.pointer(r.P("up", to.x, to.y));
     eq(steps(d), s0 + 1, "一步（抬起不再多）");
     const pos1 = Array.from(d.reader.table(BOX, "point")!.column("position")), moved: number[] = [];

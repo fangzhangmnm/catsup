@@ -13,54 +13,56 @@
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../document-model/undo/index.ts";
-import type { PointerSample, Tool, ToolCtx, ToolKeys } from "../../interface/tools/tool.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolKeys } from "../../interface/tools/tool.ts";
 import { preselectHit } from "../../interface/tools/preselect.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 
 /** 提示表（UX 表第 6 件）：点到的、按住刮过去的都算，松手一次删掉；Shift = 溶解（面不收）。 */
 const ERASE_KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "删除" }, { keys: "Shift 点 / 刮过去", does: "溶解（只收点、边）" }] };
-export const ERASE_TOOL: Tool = {
+export const ERASE_TOOL: ToolClass = {
   id: "erase",
-  selection: "no-selection-command",
-  keys: ERASE_KEYS,
-  hover(ctx, at) {
-    const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
-    const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
-    ctx.preselect(ok ? h : null);
-  },
-  begin(ctx, at) {
-    const layer = ctx.layer, sc = ctx.scene;
-    if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
-    ctx.hint("这一层不是自由建模的几何"); return null; }
-    const path = ctx.layerPath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
-    const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
-    const collect = (c: ToolCtx, s: PointerSample): void => {
-      const h = c.pick(s);
-      if (!h || h.locked || h.asset !== layer || h.path.length !== path.length || !h.path.every((x, i) => x === path[i])) return;
-      if (h.domain === "point") got.point.add(h.row);
-      else if (h.domain === "edge") got.edge.add(h.row);
-      else if (h.domain === "face" && !dissolve) got.face.add(h.row);
-    };
-    return {
-      label: verb,
-      frame(c, s) {
-        collect(c, s);
-        const n = got.point.size + got.edge.size + got.face.size;
-        if (!n) { c.hint(dissolve ? "溶解：刮过要溶解的边 / 点" : "删除：刮过要删的点 / 边 / 面"); return null; }
-        c.hint(`${verb} ${n} 处`);
-        const args: Record<string, unknown> = { guid: layer };
-        if (got.point.size) args.points = sorted(got.point);
-        if (got.edge.size) args.edges = sorted(got.edge);
-        if (got.face.size) args.faces = sorted(got.face);
-        return [{ name: dissolve ? "mesh.dissolve" : "mesh.deleteElements", args } as Call];
-      },
-      settled() {
-        if (dissolve) return;
-        // 这句凭的是「删除不会跳过」：mesh.deleteElements 要么全删、要么整条被拒，落定成了 = 刮到的 N 处都删了（命令不交回数）。
-        //   哪天删除会跳过了，这句必须改成读命令说的话（comments，第四十九刀起 settled 拿的是它）——「命令交回删了几处、跳过几处」是改契约，统筹去问 user（11-26）。
-        return `删除了 ${got.point.size + got.edge.size + got.face.size} 处`;
-      },
-    };
+  mode: {
+    kind: "no-selection-command",
+    keys: ERASE_KEYS,
+    hover(ctx, at) {
+      const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
+      const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
+      ctx.preselect(ok ? h : null);
+    },
+    begin(ctx, at) {
+      const layer = ctx.layer, sc = ctx.scene;
+      if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
+      ctx.hint("这一层不是自由建模的几何"); return null; }
+      const path = ctx.layerPath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
+      const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
+      const collect = (c: ToolCtx, s: PointerSample): void => {
+        const h = c.pick(s);
+        if (!h || h.locked || h.asset !== layer || h.path.length !== path.length || !h.path.every((x, i) => x === path[i])) return;
+        if (h.domain === "point") got.point.add(h.row);
+        else if (h.domain === "edge") got.edge.add(h.row);
+        else if (h.domain === "face" && !dissolve) got.face.add(h.row);
+      };
+      return {
+        label: verb,
+        frame(c, s) {
+          collect(c, s);
+          const n = got.point.size + got.edge.size + got.face.size;
+          if (!n) { c.hint(dissolve ? "溶解：刮过要溶解的边 / 点" : "删除：刮过要删的点 / 边 / 面"); return null; }
+          c.hint(`${verb} ${n} 处`);
+          const args: Record<string, unknown> = { guid: layer };
+          if (got.point.size) args.points = sorted(got.point);
+          if (got.edge.size) args.edges = sorted(got.edge);
+          if (got.face.size) args.faces = sorted(got.face);
+          return [{ name: dissolve ? "mesh.dissolve" : "mesh.deleteElements", args } as Call];
+        },
+        settled() {
+          if (dissolve) return;
+          // 这句凭的是「删除不会跳过」：mesh.deleteElements 要么全删、要么整条被拒，落定成了 = 刮到的 N 处都删了（命令不交回数）。
+          //   哪天删除会跳过了，这句必须改成读命令说的话（comments，第四十九刀起 settled 拿的是它）——「命令交回删了几处、跳过几处」是改契约，统筹去问 user（11-26）。
+          return `删除了 ${got.point.size + got.edge.size + got.face.size} 处`;
+        },
+      };
+    },
   },
 };

@@ -12,7 +12,7 @@
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
 //   · 五个成员和四种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
 //   · 落定后改的参数、物体面板上的 property 不是用户配置字段（user 12-01），不走 set；以后各有各的路。
-// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
+// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -33,8 +33,8 @@ export interface InteractionActionItem {
   readonly label: string;
   readonly icon?: string;
   readonly hint?: string;
-  /** held = 常驻的那把（实心）；lent = 借来的那把（空心）；on = 开着。 */
-  readonly state?: "held" | "lent" | "on";
+  /** held = 手上的模式工具（实心）；shortcut = 进着的快捷工具（空心）；on = 开着。 */
+  readonly state?: "held" | "shortcut" | "on";
   /** 灰着，写明为什么。灰着的项照样可以交回 act：交互内核在提示行说为什么。 */
   readonly disabled?: string;
   /** 点开一组，只认一层。 */
@@ -105,8 +105,8 @@ export interface ViewNavigationDisplay {
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
-  /** 借来的那把（键盘起手借的）；没有 = null。 */
-  readonly lent: InteractionActionItem | null;
+  /** 进着的快捷工具（左栏底部那一格；点它 = act(它的 id) = 退出快捷工具）；没有 = null。 */
+  readonly shortcutTool: InteractionActionItem | null;
   /** 常驻的钮：撤销、重做。 */
   readonly fixed: readonly InteractionActionItem[];
   readonly popup: InteractionPopup | null;
