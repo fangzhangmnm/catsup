@@ -16,8 +16,9 @@ import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase, ToolDoc } from "../tools/base.ts";
 import type { PointerSample } from "../tools/tool.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ACTIVE_PATH, SNAP_LOCK, TOOL_OPTIONS_KEY } from "../workbench/keys.ts";
-import { optionRow, pickKindsOf, withOption } from "../../controller/tool-config.ts";
+import { ACTIVE_PATH } from "../workbench/keys.ts";
+import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
+import { optionGroup, pickKindsOf, toolRow } from "../../controller/tool-config.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -131,12 +132,11 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 软选择：O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。值 = 移动 / 旋转 / 缩放共用的那一行 ----------
   function softKey(action: string): void {
-    const all = wb.config.get(TOOL_OPTIONS_KEY, scene), row = optionRow("move", all), R = Number(row.proportionalSize);
-    const next = action === "soft.toggle" ? withOption(all, "move", "proportional", !row.proportional)
-      : withOption(all, "move", "proportionalSize", action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
-    if (!next) return;
-    wb.config.set(TOOL_OPTIONS_KEY, next, scene);
-    const now = optionRow("move", next);
+    const G = optionGroup("move", "proportional")!, on = wb.config.get(G, "proportional"), R = Number(wb.config.get(G, "proportionalSize"));
+    const ok = action === "soft.toggle" ? wb.config.set(G, "proportional", !on)
+      : wb.config.set(G, "proportionalSize", action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
+    if (!ok) return;
+    const now = { proportional: wb.config.get(G, "proportional"), proportionalSize: wb.config.get(G, "proportionalSize") };
     if (action !== "soft.toggle") d.refresh();   // 手势里：照最后的位置补一帧，新半径马上看得到
     d.say(action === "soft.toggle" ? (now.proportional ? "软选择 开" : "软选择 关") : `软选择半径 ${now.proportionalSize} m`);
   }
@@ -174,7 +174,7 @@ export function openActions(d: ActionDeps): Actions {
   function linked(off: boolean): void {
     const at = d.cursorAt(), sc = sceneNow(), layer = layerNow();
     if (!at || !sc || !layer) { d.say("选连着的：先把光标放到画布上"); return; }
-    const w = world(), kinds = pickKindsOf(optionRow(base.state.tool, wb.config.get(TOOL_OPTIONS_KEY, scene)));
+    const w = world(), kinds = pickKindsOf(toolRow(base.state.tool, wb.config.get));
     const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds } : {}) });
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return; }
     const label = off ? "拿掉连着的" : "选连着的";
@@ -196,11 +196,9 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): void {
-    let all = wb.config.get(TOOL_OPTIONS_KEY, scene);
-    const row = optionRow("select", all), cur = { verts: row.pickVerts === true, edges: row.pickEdges === true, faces: row.pickFaces === true };
+    const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, "pickVerts") === true, edges: wb.config.get(G, "pickEdges") === true, faces: wb.config.get(G, "pickFaces") === true };
     const next = pickAfter(cur, kind, how);
-    for (const [k, v] of [["pickVerts", next.verts], ["pickEdges", next.edges], ["pickFaces", next.faces]] as const) { const n = withOption(all, "select", k, v); if (n) all = n; }
-    wb.config.set(TOOL_OPTIONS_KEY, all, scene);
+    for (const [k, v] of [["pickVerts", next.verts], ["pickEdges", next.edges], ["pickFaces", next.faces]] as const) wb.config.set(G, k, v);
     d.say(pickSay(next));
   }
 
@@ -269,8 +267,8 @@ export function openActions(d: ActionDeps): Actions {
       const pk = /^pick\.(solo|toggle):(verts|edges|faces)$/.exec(a);
       if (pk) { pick(pk[2] as PickKind, pk[1] as "solo" | "toggle"); return true; }
       if (a === "move.slideToggle") {   // 手势里按 G（Blender G G）= 这一下沿边滑：空心，只管这一下，手势完了复原（底座 setOption 判；UX 表第 3 件）
-        const on = (base.state.once?.options.slide ?? optionRow("move", wb.config.get(TOOL_OPTIONS_KEY, scene)).slide) === true;
-        base.setOption("move", "slide", !on);
+        const G = optionGroup("move", "slide")!, on = (base.state.once?.options.slide ?? wb.config.get(G, "slide")) === true;
+        if (!base.setOption(G, "slide", !on)) wb.config.set(G, "slide", !on);
         d.say(on ? "这一下不沿边滑" : "这一下沿边滑");
         return true;
       }
@@ -298,7 +296,7 @@ export function openActions(d: ActionDeps): Actions {
         case "view.zoomExtents": zoom(false); return true;
         case "view.zoomTo": zoom(true); return true;
         case "view.zoomTap": zoom(anySelected()); return true;   // 右上角放大镜点一下：有选区缩放到选区，没有缩放到全部
-        case "grid.toggle": { const on = !wb.config.get(SNAP_LOCK, scene); wb.config.set(SNAP_LOCK, on, scene); d.say(on ? "格点吸附 开" : "格点吸附 关"); return true; }
+        case "grid.toggle": { const on = !wb.config.get(SNAP_GROUP, SNAP_LOCK); wb.config.set(SNAP_GROUP, SNAP_LOCK, on); d.say(on ? "格点吸附 开" : "格点吸附 关"); return true; }
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座

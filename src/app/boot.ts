@@ -45,11 +45,12 @@ import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.t
 import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, MODE, TOOL, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
+import { SNAP_GROUP, SNAP_LOCK } from "../interface/workbench/config-groups.ts";
 import { openInteractionKernel } from "../interface/interaction/kernel.ts";
 import type { InteractionUiInterface } from "../interface/interaction/ui-interface.ts";
 import { mountUiAdapter } from "../interface/ui-adapter/index.ts";
-import { optionRow, withOption } from "../controller/tool-config.ts";
+import { toolRow } from "../controller/tool-config.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -64,7 +65,8 @@ doc.runGesture([
 doc.clearHistory();   // 建场景那一步不进历史：开机之后按撤销什么都不做（第五十一刀）
 const root = readEditorScene(doc.reader, SCENE)!.root;
 
-// ---------- 工作台（这一刀只有「文件」那一家、只在内存里）：三个顶层对象 config / view / appState（上岸表第 125 件） ----------
+// ---------- 工作台：三个顶层对象 config / view / appState（上岸表第 125 件）。配置的文件那一家还没人存（上岸表第 129 件）；
+//   本机那一家的口在配置里留着（openWorkbench 的 device），这里没递：后面要接的 src/app/device-kv.ts 是老程序的文件，新程序 import 它要先进翻译层名单（UX 表第 35 件，等 user） ----------
 const wb = openWorkbench(WORKBENCH_KEYS);
 wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 开机站在方块那一层里（临时，和开机内容一起；原来写在编辑器场景里）
 /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
@@ -76,7 +78,7 @@ const withCommands = (f: NonNullable<Tool["context"]>): NonNullable<Tool["contex
 const TOOLS = [...BASE_TOOLS, ...FREEFORM.tools].map((t): Tool => (t.context ? { ...t, context: withCommands(t.context) } : t));   // 底座的工具 + 自由建模模块交出来的（大刀第四十七刀第 ④ 步）
 const REGISTERED = new Set(TOOLS.map((t) => t.id));
 const snap = openSnapCache(doc, "Snap");   // 吸附对象照名字拿（自由建模的注册单登的；大刀第四十七刀）
-const base = openToolBase({ doc, scene: SCENE, layerPath, setLayerPath: (p) => wb.view.set(ACTIVE_PATH, [...p], SCENE), snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.config.get(SNAP_LOCK, SCENE), setSnapLock: (on) => wb.config.set(SNAP_LOCK, on, SCENE), options: (t) => optionRow(t, wb.config.get(TOOL_OPTIONS_KEY, SCENE)), setOption: (t, k, v) => { const next = withOption(wb.config.get(TOOL_OPTIONS_KEY, SCENE), t, k, v); if (next) wb.config.set(TOOL_OPTIONS_KEY, next, SCENE); } });   // 工具的选项 = 工作台那一格（没写的 = 表里的默认）
+const base = openToolBase({ doc, scene: SCENE, layerPath, setLayerPath: (p) => wb.view.set(ACTIVE_PATH, [...p], SCENE), snap, tools: TOOLS, context: withCommands(SELECT_TOOL.context!), snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
 base.setTool(wb.appState.get(TOOL, SCENE));
 
 // ---------- 相机：工作台的值 → 照出来的 OrbitCamera ----------

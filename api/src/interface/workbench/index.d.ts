@@ -1,3 +1,4 @@
+import { type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
 export type Json = null | boolean | number | string | readonly Json[] | {
     readonly [k: string]: Json;
@@ -20,15 +21,18 @@ export interface KeyStore {
     exportFile(): Json;
     importFile(j: Json): void;
 }
-/** 工作台：三个顶层对象，各是一张键的表。 */
+/** 工作台：三个顶层对象。配置 = 配置组 + 键 + 值；视图、AppState 各是一张键的表。 */
 export interface Workbench {
-    readonly config: KeyStore;
+    readonly config: Config;
     readonly view: KeyStore;
     readonly appState: KeyStore;
 }
 export declare function openWorkbench(keys: {
-    readonly config: readonly WorkbenchKey<unknown>[];
+    readonly config: readonly ConfigGroupDecl[];
     readonly view: readonly WorkbenchKey<unknown>[];
     readonly appState: readonly WorkbenchKey<unknown>[];
+}, opts?: {
+    readonly device?: ConfigDevicePort;
+    readonly onDeviceDropped?: (dropped: readonly ConfigDropped[]) => void;
 }): Workbench;
 export declare function openKeyStore(keys: readonly WorkbenchKey<unknown>[]): KeyStore;

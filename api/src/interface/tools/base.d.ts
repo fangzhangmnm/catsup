@@ -90,10 +90,11 @@ export interface ToolBase {
     /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
     closeAfterthought(): void;
     key(e: KeyInput): void;
-    /** 改一把工具的一个选项（UX 表第 3 件）：手势开着、改的是手势那把工具 = 空心，只管这一下（state.once.options），补一帧；不然 = 实心，写工作台（deps.setOption）。 */
-    setOption(tool: string, key: string, value: OptionValue): void;
-    /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧；不然 = 实心，写工作台（deps.setSnapLock）。 */
-    setSnap(on: boolean): void;
+    /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
+     *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
+    setOption(group: string, key: string, value: OptionValue): boolean;
+    /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧，交回 true；不然 false（常驻的由交互内核写）。 */
+    setSnap(on: boolean): boolean;
     /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
     snapNow(): boolean;
     /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
@@ -154,9 +155,8 @@ export declare function openToolBase(deps: {
     readonly setLayerPath: (path: readonly string[]) => void;
     readonly snap: SnapCache;
     readonly tools: readonly Tool[];
-    readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */
-    readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
-    readonly snapLock: () => boolean; /** 写锁钮（手势外改 = 实心）；不递 = 写不了。 */
-    readonly setSnapLock?: (on: boolean) => void; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */
+    readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
+    readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
+    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */
     readonly context?: Tool["context"];
 }): ToolBase;

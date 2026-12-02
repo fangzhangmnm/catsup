@@ -20,7 +20,11 @@ import { openToolChannel, type RawKind } from "../src/interface/input-abstractio
 import type { RawPointerSample } from "../src/interface/tools/tool.ts";
 import { TOOLS } from "../src/interface/tools/index.ts";
 import type { Tool, ToolGesture } from "../src/interface/tools/tool.ts";
-import { optionRow, withOption, isToolOptionValues, TOOL_OPTIONS, type OptionDef, type ToolOptionValues } from "../src/controller/tool-config.ts";
+import { toolRow, optionGroup, TOOL_OPTIONS, type OptionDef } from "../src/controller/tool-config.ts";
+import { openConfig, type Config } from "../src/interface/workbench/config.ts";
+import { CONFIG_GROUPS } from "../src/interface/workbench/config-groups.ts";
+/** 一份配置（UX 表第 35 件）：照 [工具, 选项, 值] 改过几格。 */
+const cfgWith = (...sets: readonly (readonly [string, string, unknown])[]): Config => { const c = openConfig(CONFIG_GROUPS); for (const [t, k, v] of sets) assert(c.set(optionGroup(t, k)!, k, v), `${t}.${k} 设得上`); return c; };
 import { look as jsonLook } from "./document-walk-kit.ts";
 import { snapsNow } from "../src/controller/stance.ts";
 
@@ -86,8 +90,8 @@ function feeder(base: ToolBase): (e: Evt) => void {
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */
 const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath: () => p, setLayerPath: (q: readonly string[]) => { p = q; } }; };
-function rig(d: Document, tools: readonly Tool[] = ALL, opts?: ToolOptionValues) {
-  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => optionRow(t, opts) } : {}) });
+function rig(d: Document, tools: readonly Tool[] = ALL, opts?: Config) {
+  const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: RawKind, x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
@@ -192,14 +196,13 @@ describe("工具的底座（第三十八刀）", () => {
     }
   });
   it("④ 拉出：点一下 = 配置里的尺寸；删除落定后提示行 = 删除了 N 处", () => {
-    const d = makeDoc(), cfg = withOption(withOption({}, "create", "kind", "box")!, "create", "size", 0.5);
-    assert(cfg, "选项设得上");
-    const r = rig(d, ALL, cfg!), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    const d = makeDoc(), cfg = cfgWith(["create", "kind", "box"], ["create", "size", 0.5]);
+    const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
     r.base.setTool("create");
     r.pointer(r.P("down", at.x, at.y)); r.pointer(r.P("up", at.x, at.y));
     eq(r.base.state.gesture, null, "点一下就落定，不等第二步");
     eq(steps(d), s0 + 1, "一步");
-    const ps = pointsFrom(d, n0), size = Number(optionRow("create", cfg!).size);
+    const ps = pointsFrom(d, n0), size = Number(cfg.get("create", "size"));
     const ext = (k: "x" | "y" | "z") => Math.max(...ps.map((p) => p[k])) - Math.min(...ps.map((p) => p[k]));
     for (const k of ["x", "y", "z"] as const) assert(Math.abs(ext(k) - size) < 1e-9, `${k} 方向 ${ext(k)} = 配置的 ${size}`);
     const bottom = ps.filter((p) => Math.abs(p.z - GROUND.z) < 1e-9);
@@ -219,9 +222,8 @@ describe("工具的底座（第三十八刀）", () => {
   });
 
   it("⑤ 拉出两步：松手等着、移出画布不落定、不按着挪 = 转朝向、再点一下落定；转过了按右键 = 不转直接落定", () => {
-    const d = makeDoc(), cfg = withOption({}, "create", "kind", "box");
-    assert(cfg, "选项设得上");
-    const r = rig(d, ALL, cfg!), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
+    const d = makeDoc(), cfg = cfgWith(["create", "kind", "box"]);
+    const r = rig(d, ALL, cfg), n0 = d.reader.table(BOX, "point")!.end, s0 = steps(d);
     const R0 = 0.3, turn = 40 * Math.PI / 180;   // 离 0 / 90° 和贴轴都远（3° 以内才吸）
     const on = (a: number) => r.cam.project({ x: GROUND.x + R0 * Math.cos(a), y: GROUND.y + R0 * Math.sin(a), z: GROUND.z }, VP)!;
     const g0 = r.cam.project(GROUND, VP)!, s1 = on(0), s2 = on(turn);
@@ -321,9 +323,8 @@ describe("工具的底座（第三十八刀）", () => {
   });
 
   it("⑧ 落定后的小窗（第四十一刀）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
-    const d = makeDoc(), cfg = withOption(withOption({}, "create", "kind", "cylinder")!, "create", "size", 0.5);
-    assert(cfg, "选项设得上");
-    const r = rig(d, ALL, cfg!), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);
+    const d = makeDoc(), cfg = cfgWith(["create", "kind", "cylinder"], ["create", "size", 0.5]);
+    const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);
     const alive = (): number => { const T = d.reader.table(BOX, "point")!; let k = 0; for (let i = 0; i < T.end; i++) if (T.alive(i)) k++; return k; };
     const p0 = alive();
     r.base.setTool("create");
@@ -355,8 +356,8 @@ describe("工具的底座（第三十八刀）", () => {
   });
   it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
     const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
-    let opts: ToolOptionValues = {} as ToolOptionValues;
-    const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => true, options: (t: string) => optionRow(t, opts), setOption: (t, k, v) => { const n = withOption(opts, t, k, v); if (n) opts = n; } });
+    const opts = openConfig(CONFIG_GROUPS);
+    const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => true, options: (t: string) => toolRow(t, opts.get), setHandleSetting: (g, k, v) => { opts.set(g, k, v); } });
     const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!, g = cam.project(GROUND, VP)!;
     let t = 0;
     const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false } } });   // 每一下隔一秒 = 隔过连击窗口
@@ -367,13 +368,13 @@ describe("工具的底座（第三十八刀）", () => {
     const before = look(d), s0 = steps(d);
     eq(base.state.handles, null, "没开 = 没有手柄");
     tap(top.x, top.y);
-    eq(optionRow("handles", opts).show, true, "点选区 = 出手柄（写的是工作台那一格）");
+    eq(opts.get("handles", "show"), true, "点选区 = 出手柄（写的是工作台那一格）");
     assert(base.state.handles !== null && base.state.handles.family === "move", "出来的是移动那一家");
     tap(top.x, top.y);
-    eq(optionRow("handles", opts).orient, "world", "再点选区 = 换朝向（物体 → 世界）");
+    eq(opts.get("handles", "orient"), "world", "再点选区 = 换朝向（物体 → 世界）");
     eq(look(d), before, "出手柄、换朝向：工件一个字节不变");
     tap(g.x, g.y);
-    eq(optionRow("handles", opts).show, false, "点空处 = 收起");
+    eq(opts.get("handles", "show"), false, "点空处 = 收起");
     eq(base.state.handles, null, "收起了 = 没有手柄");
     // 2026-11-29（立场表 selectsFirst）：键鼠在移动工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
     assert(!look(d).includes('[\\"select\\",[\\"0\\",\\"1\\"') && look(d) !== before, "键鼠点空处 = 照「选」清掉选区");
@@ -408,15 +409,15 @@ describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 
 });
 
 describe("工具选项：几把工具共用的值（share）", () => {
-  it("移动里开软选择、旋转缩放跟着开；值只存在共用的那一行；同名的定义各工具写成一样", () => {
-    const s1 = withOption({}, "move", "proportional", true)!;
-    eq(optionRow("rotate", s1).proportional, true, "旋转读到");
-    eq(optionRow("scale", s1).proportional, true, "缩放读到");
-    eq(JSON.stringify(Object.keys(s1)), JSON.stringify(["proportional"]), "只写了共用的那一行，工具那一行不写");
-    const s2 = withOption(s1, "scale", "proportionalSize", 2.5)!;
-    eq(optionRow("move", s2).proportionalSize, 2.5, "缩放改的半径移动读到");
-    assert(isToolOptionValues(s2), "这样写着合法");
-    assert(!isToolOptionValues({ move: { proportional: true } }), "工具那一行里写共用的选项 = 不合法");
+  it("移动里开软选择、旋转缩放跟着开；值只存在共用的那个配置组、只存改过的；同名的定义各工具写成一样", () => {
+    const c = cfgWith(["move", "proportional", true]);
+    eq(toolRow("rotate", c.get).proportional, true, "旋转读到");
+    eq(toolRow("scale", c.get).proportional, true, "缩放读到");
+    eq(JSON.stringify(c.exportFile()), JSON.stringify({ proportional: { beat: 1, values: { proportional: true } } }), "只写了共用的那一组、只写改过的那一个键");
+    c.set(optionGroup("scale", "proportionalSize")!, "proportionalSize", 2.5);
+    eq(toolRow("move", c.get).proportionalSize, 2.5, "缩放改的半径移动读到");
+    c.set("proportional", "proportional", false);
+    eq(JSON.stringify(c.exportFile()), JSON.stringify({ proportional: { beat: 1, values: { proportionalSize: 2.5 } } }), "改回默认 = 从改过的里拿掉");
     const seen = new Map<string, string>();
     for (const opts of Object.values(TOOL_OPTIONS as Record<string, Record<string, OptionDef>>)) for (const [k, d] of Object.entries(opts)) if (d.share) {
       const key = `${d.share}.${k}`, j = JSON.stringify(d), was = seen.get(key);

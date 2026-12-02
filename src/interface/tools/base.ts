@@ -26,14 +26,14 @@
 //     再点一下最后那个点（等着的时候点在上一下按下那一点的点按容差以内）= 完成，不再问工具的 press（user 11-30「再点一下最后那个点，就完成 可以」）；
 //     笔抬起 = 全部落定：笔的抬起不管工具的 lift 交什么都落定（笔的设计稿：抬笔是 commit all）。
 //   · 对齐和工具选项按什么时候改分（user 11-30「可以」）：手势外改 = 实心，写工作台、常驻；手势中改 = 空心，只记在这一个手势上（state.once），手势落定或取消就复原。
-//     改的口只有 setOption / setSnap，「这一下算哪一种」只在这里判；手势中按住 Ctrl = 这一下吸附反过来，松开复原（键鼠快捷那一行）。G G（这一次沿边滑）走 setOption。
+//     改的口只有 setOption / setSnap，「这一下算哪一种」只在这里判；不收成空心 = 交回 false，常驻的值由交互内核写配置（UX 表第 35 件）；手势中按住 Ctrl = 这一下吸附反过来，松开复原（键鼠快捷那一行）。G G（这一次沿边滑）走 setOption。
 // 提示行（UX 表第 6 件，2026-11-30）：state.keys = 「按什么做什么」那一排，照这一刻的工具、光标下是什么（工具亮了预选照预选，不然照拾取）、手势的阶段、设备拼（key-hints.ts）；
 //   锁轴、Ctrl 反吸附那两格只在这一下工具真读过锁、问过吸不吸时写（ctx.lock / ctx.snaps 记下来）。state.snap.on = 这一下吸到 / 拾到的图元（拾取高亮）。
 // 手势里的右键（第四十一刀）：pointer({ kind: "secondary" }) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。
-// 配置：ToolCtx.config.options = 这把工具那一行现在的值。值的主人是工作台（tool_options 键）：装配的那一处递 deps.options 进来（从工作台读）；
+// 配置：ToolCtx.config.options = 这把工具那一行现在的值。值住工作台的配置（每把工具一个配置组、共用的各一组；UX 表第 35 件）：装配的那一处递 deps.options 进来（照 toolRow 拼）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 // 操纵手柄（大刀第四十二刀，规矩 = 施工单第四十一刀「一、操纵手柄」，接口统筹 11-26 定；handles.ts）：工具写了 handles = 挂哪一家。底座管
-//   什么时候出、朝哪、按在哪个把手上、这一帧画什么；开没开、朝向住工作台 tool_options 的 handles 组（读 = deps.options("handles")，写 = deps.setOption），不进工件。
+//   什么时候出、朝哪、按在哪个把手上、这一帧画什么；开没开、朝向住配置的 handles 组（读 = deps.options("handles")，写 = deps.setHandleSetting：画布上的点不经交互内核，这是底座唯一写配置的地方），不进工件。
 //   · 点和拖：输入抽象层分好的（at.motion）。键盘起手的不算。
 //   · 点在把手上，或者手柄开着时点在选区上 = 取消这一下、换朝向；没开时点在选区上（隔过连击窗口，紧跟着的第二下不算 = 要和双击分开，user 10-30）、
 //     HANDLES_ON_TAP 那台设备是真 = 取消这一下、出手柄；别的点 = 照常落定、收起手柄。拖 = 照常；按在把手上拖 = ctx.grip 带着那根轴 / 那个面。
@@ -57,7 +57,7 @@ import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { HANDLES_ON_TAP, deviceOf, snapsNow } from "../../controller/stance.ts";
 import { pickKindsOf } from "../../controller/tool-config.ts";
-import { optionRow, type OptionValue } from "../../controller/tool-config.ts";
+import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-config.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type ContextPopup, type Afterthought, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type Tool, type ToolCtx, type ToolGesture, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
@@ -106,10 +106,11 @@ export interface ToolBase {
   /** 小窗收起（页面在撤销 / 重做时叫；底座自己在起新手势、换工具时收）。 */
   closeAfterthought(): void;
   key(e: KeyInput): void;
-  /** 改一把工具的一个选项（UX 表第 3 件）：手势开着、改的是手势那把工具 = 空心，只管这一下（state.once.options），补一帧；不然 = 实心，写工作台（deps.setOption）。 */
-  setOption(tool: string, key: string, value: OptionValue): void;
-  /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧；不然 = 实心，写工作台（deps.setSnapLock）。 */
-  setSnap(on: boolean): void;
+  /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
+   *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
+  setOption(group: string, key: string, value: OptionValue): boolean;
+  /** 改吸附（右上角锁钮）：手势开着 = 空心，只管这一下（state.once.snap），补一帧，交回 true；不然 false（常驻的由交互内核写）。 */
+  setSnap(on: boolean): boolean;
   /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
   snapNow(): boolean;
   /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
@@ -160,9 +161,9 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写工作台 tool_options 那一格（手柄的 show / orient）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（工作台 snap_lock 键；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 写锁钮（手势外改 = 实心）；不递 = 写不了。 */ readonly setSnapLock?: (on: boolean) => void; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */ readonly context?: Tool["context"]; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly Tool[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（boot 递「选」的那一份）。 */ readonly context?: Tool["context"]; }): ToolBase {
   const { doc, scene, snap } = deps;
-  const optionsOf = deps.options ?? ((tool: string): Readonly<Record<string, OptionValue>> => optionRow(tool, {}));
+  const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, Tool>();
   for (const t of deps.tools) { if (tools.has(t.id)) throw new Error(`openToolBase: two tools are called ${t.id}`); tools.set(t.id, t); }
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
@@ -183,7 +184,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 键盘起手的手势在「按下」那一刻落定了：这一下后面的点 / 拖 / 松手不再起新手势（下一次按下清掉）。 */
   let spent = false;
   const handleOpts = (): Readonly<Record<string, OptionValue>> => optionsOf("handles");
-  const setHandle = (key: "show" | "orient", v: OptionValue): void => { if (handleOpts()[key] !== v) deps.setOption?.("handles", key, v); };
+  const setHandle = (key: "show" | "orient", v: OptionValue): void => { if (handleOpts()[key] !== v) deps.setHandleSetting?.(optionGroup("handles", key)!, key, v); };
 
   const set = (patch: Partial<ToolState>): void => {
     const next = { ...st, ...patch } as ToolState;
@@ -454,15 +455,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       set({ after: { ...shown, values: next }, hint: "" });
     },
     closeAfterthought() { if (!open) throw new Error("ToolBase: closed"); closeAfter(); },
-    setOption(tool, key, value) {
+    setOption(group, key, value) {
       if (!open) throw new Error("ToolBase: closed");
-      if (g && tool === g.tool) { set({ once: { snap: st.once?.snap ?? null, options: { ...(st.once?.options ?? {}), [key]: value } } }); rerun(); return; }   // 空心：只管这一下
-      deps.setOption?.(tool, key, value);   // 实心：常驻
+      if (!g || optionGroup(g.tool, key) !== group) return false;   // 实心：常驻，交互内核写配置
+      set({ once: { snap: st.once?.snap ?? null, options: { ...(st.once?.options ?? {}), [key]: value } } }); rerun(); return true;   // 空心：只管这一下
     },
     setSnap(on) {
       if (!open) throw new Error("ToolBase: closed");
-      if (g) { set({ once: { snap: on, options: st.once?.options ?? {} } }); rerun(); return; }   // 空心：只管这一下
-      deps.setSnapLock?.(on);   // 实心：常驻
+      if (!g) return false;   // 实心：常驻，交互内核写配置
+      set({ once: { snap: on, options: st.once?.options ?? {} } }); rerun(); return true;   // 空心：只管这一下
     },
     snapNow() { return snapNow(); },
     pointer(e) {

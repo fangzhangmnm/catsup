@@ -72,13 +72,16 @@
 <text x="1017.6" y="410.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（有守卫）。界面小部件：弹出菜单、胶囊、拖动手柄</text>
 <text x="1017.6" y="429.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、字段、图标，只吃自己的输入和回调。工具仪表盘、</text>
 <text x="1017.6" y="448.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">马后炮新页面上还没有。</text>
-<rect x="1003.6" y="490.0" width="352.2" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="1003.6" y="490.0" width="352.2" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1017.6" y="510.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1017.6" y="543.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">工作台</text>
 <text x="1017.6" y="561.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/interface/workbench</text>
-<text x="1017.6" y="588.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三个顶层对象，各是一张键的表：配置（工具选项、吸</text>
-<text x="1017.6" y="607.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">附锁）、视图（相机、现在在哪一层）、AppState（手</text>
-<text x="1017.6" y="626.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上的工具、模式）。不在工件里、不走核心撤销。</text>
+<text x="1017.6" y="588.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三个顶层对象。配置 = 配置组 + 键 + 值（每把工具</text>
+<text x="1017.6" y="607.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一组、几把工具共用的各一组、吸附一组；每组一个版</text>
+<text x="1017.6" y="626.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">本拍子、只存改过的；家 = 文件或本机），只有交互内</text>
+<text x="1017.6" y="645.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">核写。视图（相机、现在在哪一层）、AppState（手上</text>
+<text x="1017.6" y="664.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的工具、模式）各是一张键的表。不在工件里、不走核</text>
+<text x="1017.6" y="683.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">心撤销。</text>
 <rect x="1383.8" y="216" width="376.2" height="532" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1395.8" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">画风、相机、VR</text>
 <rect x="1395.8" y="256.0" width="352.2" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

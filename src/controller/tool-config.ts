@@ -2,8 +2,8 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。从老的 src/editor/tool-config.ts（created 2026-10-21 by Claude Fable 5.1，规范 = ai-docs/20261021-tool-config-spec.md）原样拷来：
 //   选项的类型和 ToolConfig 这个类一字不改；老文件一个字不动、老程序照旧用它，老程序清掉时删老的那一份。
 // 表 2026-11-28 搬全了（上岸表第 15 件，Claude Opus 5.5）：老表每一行都在这里，不再引老东西；怎么搬的写在 TOOL_OPTIONS 开头。
-// 值住工作台（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）：工作台的 tool_options 键（src/interface/workbench/keys.ts）= 工具 → 选项 → 值，
-//   底座的 ToolCtx.config.options 和底下那一条界面都只经文件末尾那几个纯函数读写它（optionRow / withOption / optionEntries / isToolOptionValues）。
+// 值住工作台的配置（UX 表第 35 件，2026-12-02 Claude Opus 5.5；原来是工作台的 tool_options 一整格）：每把工具一个配置组、每个 share 一个配置组（OPTION_GROUPS），
+//   工具读的那一行照 toolRow 从各组拼出来；配置组的登记在 src/interface/workbench/config-groups.ts。
 //   ToolConfig 这个类自己存值，新的线里不用它（值只有工作台一个家）；类原样留着，coerce 搬成了 coerceOption，类照旧调它，行为不变。
 // 删除的「默认溶解」（老表的 erase.action）以后也是这张表里的一项，删除工具进表时跟着搬。
 //
@@ -371,53 +371,39 @@ export const TOOL_OPTIONS = {
 
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 
-// ---------------- 值住工作台：读写那一格的几个纯函数（小刀「改工具选项的那一条界面」）----------------
+// ---------------- 值住工作台的配置（UX 表第 35 件）：每把工具一个配置组，几把工具共用的（share）各是一个配置组 ----------------
+// 2026-12-02 Claude Opus 5.5：原来这里是「tool_options 一整格」的几个纯函数（optionRow / withOption / isToolOptionValues），整格拆成配置组之后删了。
+//   这张表照旧是选项的声明（种类、默认、范围）；配置组怎么排 = 下面两样，值住工作台的配置（src/interface/workbench/config.ts）。
 export type OptionValue = string | number | boolean;
-/** 工作台 tool_options 那一格的值：工具 → 选项 → 值。只写着改过的那几把工具；写着的那把工具整行都明写（withOption 写的时候补齐）。 */
-export type ToolOptionValues = Readonly<Record<string, Readonly<Record<string, OptionValue>>>>;
-const rowDefs = (tool: string): Readonly<Record<string, OptionDef>> | undefined => (TOOL_OPTIONS as Readonly<Record<string, Readonly<Record<string, OptionDef>>>>)[tool];
+type Table = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
+const rowDefs = (tool: string): Readonly<Record<string, OptionDef>> | undefined => (TOOL_OPTIONS as Table)[tool];
 
-/** 共用的那几行（share）：名字 → 选项 → 定义（从各工具的表里收；同名的取第一次见到的）。 */
-const SHARED: Readonly<Record<string, Readonly<Record<string, OptionDef>>>> = (() => {
+/** 这把工具的这个选项存在哪个配置组：共用的 = share 的名字，不然 = 工具自己。表里没有 = null。 */
+export function optionGroup(tool: string, key: string): string | null {
+  const def = rowDefs(tool)?.[key];
+  return def ? (def.share ?? tool) : null;
+}
+/** 配置组 → 键 → 声明：每把工具一组（不含共用的选项），每个 share 一组（从各工具的表里收；同名的取第一次见到的，各工具写成一样由测试守）。工具名和 share 名不许重。 */
+export const OPTION_GROUPS: Readonly<Record<string, Readonly<Record<string, OptionDef>>>> = (() => {
   const out: Record<string, Record<string, OptionDef>> = {};
-  for (const opts of Object.values(TOOL_OPTIONS as Readonly<Record<string, Readonly<Record<string, OptionDef>>>>)) for (const [key, def] of Object.entries(opts)) if (def.share) (out[def.share] ??= {})[key] ??= def;
+  for (const [tool, opts] of Object.entries(TOOL_OPTIONS as Table)) {
+    out[tool] = {};
+    for (const [key, def] of Object.entries(opts)) if (!def.share) out[tool][key] = def;
+  }
+  for (const opts of Object.values(TOOL_OPTIONS as Table)) for (const [key, def] of Object.entries(opts)) if (def.share) {
+    if (def.share in (TOOL_OPTIONS as Table)) throw new Error(`tool-config: share "${def.share}" collides with a tool name`);
+    (out[def.share] ??= {})[key] ??= def;
+  }
   return out;
 })();
-/** 存的时候用哪一行的定义：工具那一行，或者共用的那一行（工具和共用行不重名：守卫查）。 */
-const storedDefs = (name: string): Readonly<Record<string, OptionDef>> | undefined => rowDefs(name) ?? SHARED[name];
-
-/** 这一格写得对不对：每把工具（或共用的那一行）、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。
- *  工具那一行里不许写着共用的选项（那种只存在共用的那一行）。 */
-export function isToolOptionValues(v: unknown): v is ToolOptionValues {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
-  for (const [tool, row] of Object.entries(v as Record<string, unknown>)) {
-    const defs = rowDefs(tool) ? Object.fromEntries(Object.entries(rowDefs(tool)!).filter(([, d]) => !d.share)) : storedDefs(tool);
-    if (!defs || row === null || typeof row !== "object" || Array.isArray(row)) return false;
-    for (const [key, x] of Object.entries(row as Record<string, unknown>)) { const def = defs[key]; if (!def || coerceOption(def, x) !== x) return false; }
-  }
-  return true;
-}
-/** 这把工具那一行现在的值（表里声明的顺序）：写着的照写着的，没写的 = 表里的默认。表里没有这把工具 = {}。 */
-export function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue> {
+/** 这把工具那一行，照 get 读每个选项（get = 读配置组里的一个键）；表里没有这把工具 = {}。工具拿到的就是这一行，不知道哪个值住哪个组。 */
+export function toolRow(tool: string, get: (group: string, key: string) => OptionValue): Record<string, OptionValue> {
   const defs = rowDefs(tool), out: Record<string, OptionValue> = {};
-  if (defs) for (const [key, def] of Object.entries(defs)) { const have = stored[def.share ?? tool]; out[key] = have && key in have ? have[key] : def.def; }   // 共用的选项读共用的那一行
+  if (defs) for (const [key, def] of Object.entries(defs)) out[key] = get(def.share ?? tool, key);
   return out;
 }
-/** 一行明写（只含存在这一行的选项：工具那一行不含共用的，共用的那一行只含它自己的）。 */
-function ownRow(name: string, stored: ToolOptionValues): Record<string, OptionValue> {
-  const defs = storedDefs(name), have = stored[name], out: Record<string, OptionValue> = {}, isTool = !!rowDefs(name);
-  if (defs) for (const [key, def] of Object.entries(defs)) if (!(isTool && def.share)) out[key] = have && key in have ? have[key] : def.def;
-  return out;
-}
-/** 改一格：交回新的整份（改到的那一行全部明写：这把工具那一行，或者这个选项共用的那一行），别的原样；表里没有这个选项、值不合法 = null（不改）。 */
-export function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null {
-  const def = rowDefs(tool)?.[key];
-  if (!def) return null;
-  const v = coerceOption(def, value);
-  if (v === undefined) return null;
-  const where = def.share ?? tool;
-  return { ...stored, [where]: { ...ownRow(where, stored), [key]: v } };
-}
+/** 全是默认值的一行（没有配置的时候用：测试、没递配置的底座）。 */
+export const defaultRow = (tool: string): Record<string, OptionValue> => toolRow(tool, (g, k) => OPTION_GROUPS[g]![k]!.def);
 /** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
 export function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[] {
   const defs = rowDefs(tool);

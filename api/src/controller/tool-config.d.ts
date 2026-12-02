@@ -1398,15 +1398,14 @@ export declare const TOOL_OPTIONS: {
 };
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 export type OptionValue = string | number | boolean;
-/** 工作台 tool_options 那一格的值：工具 → 选项 → 值。只写着改过的那几把工具；写着的那把工具整行都明写（withOption 写的时候补齐）。 */
-export type ToolOptionValues = Readonly<Record<string, Readonly<Record<string, OptionValue>>>>;
-/** 这一格写得对不对：每把工具（或共用的那一行）、每个选项都是表里有的，每个值都已经是合法的样子（coerceOption 交回的就是它自己）。不对 = 工作台读文件时整格回到起始值（不修）。
- *  工具那一行里不许写着共用的选项（那种只存在共用的那一行）。 */
-export declare function isToolOptionValues(v: unknown): v is ToolOptionValues;
-/** 这把工具那一行现在的值（表里声明的顺序）：写着的照写着的，没写的 = 表里的默认。表里没有这把工具 = {}。 */
-export declare function optionRow(tool: string, stored: ToolOptionValues): Record<string, OptionValue>;
-/** 改一格：交回新的整份（改到的那一行全部明写：这把工具那一行，或者这个选项共用的那一行），别的原样；表里没有这个选项、值不合法 = null（不改）。 */
-export declare function withOption(stored: ToolOptionValues, tool: string, key: string, value: unknown): ToolOptionValues | null;
+/** 这把工具的这个选项存在哪个配置组：共用的 = share 的名字，不然 = 工具自己。表里没有 = null。 */
+export declare function optionGroup(tool: string, key: string): string | null;
+/** 配置组 → 键 → 声明：每把工具一组（不含共用的选项），每个 share 一组（从各工具的表里收；同名的取第一次见到的，各工具写成一样由测试守）。工具名和 share 名不许重。 */
+export declare const OPTION_GROUPS: Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
+/** 这把工具那一行，照 get 读每个选项（get = 读配置组里的一个键）；表里没有这把工具 = {}。工具拿到的就是这一行，不知道哪个值住哪个组。 */
+export declare function toolRow(tool: string, get: (group: string, key: string) => OptionValue): Record<string, OptionValue>;
+/** 全是默认值的一行（没有配置的时候用：测试、没递配置的底座）。 */
+export declare const defaultRow: (tool: string) => Record<string, OptionValue>;
 /** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
 export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[];
 export {};

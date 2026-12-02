@@ -12,6 +12,9 @@
 //   工作台 = 三个顶层对象 config（配置）/ view（视图）/ appState（AppState），每个是一张自己的键的表（KeyStore，形状就是原来的整张表）。
 //   「在哪个层次」从这一天起住在视图里（键 active_path），不在编辑器场景里；上面第 7 行那一句是 11-26 的样子。
 //   配置那一张的形状（配置组、版本拍子）归 UX 表第 35 件，这里原样放着。
+// 2026-12-02（UX 表第 35 件，Claude Opus 5.5）：配置换成 ./config.ts（配置组 + 键 + 值、只存改过的、每组一个版本拍子、文件和本机两家）；
+//   视图、AppState 照旧是下面这张键的表（KeyStore）。
+import { openConfig, type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [k: string]: Json };
@@ -34,12 +37,13 @@ export interface KeyStore {
 const NO_SCOPE = "";
 const tag = (name: string, scope: string): string => (scope === NO_SCOPE ? name : `${name}@${scope}`);
 
-/** 工作台：三个顶层对象，各是一张键的表。 */
-export interface Workbench { readonly config: KeyStore; readonly view: KeyStore; readonly appState: KeyStore }
-export function openWorkbench(keys: { readonly config: readonly WorkbenchKey<unknown>[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] }): Workbench {
-  const names = [...keys.config, ...keys.view, ...keys.appState].map((k) => k.name);
+/** 工作台：三个顶层对象。配置 = 配置组 + 键 + 值；视图、AppState 各是一张键的表。 */
+export interface Workbench { readonly config: Config; readonly view: KeyStore; readonly appState: KeyStore }
+export function openWorkbench(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] },
+  opts: { readonly device?: ConfigDevicePort; readonly onDeviceDropped?: (dropped: readonly ConfigDropped[]) => void } = {}): Workbench {
+  const names = [...keys.view, ...keys.appState].map((k) => k.name);
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) throw new Error(`workbench: key "${n}" registered twice`);
-  return Object.freeze({ config: openKeyStore(keys.config), view: openKeyStore(keys.view), appState: openKeyStore(keys.appState) });
+  return Object.freeze({ config: openConfig(keys.config, opts), view: openKeyStore(keys.view), appState: openKeyStore(keys.appState) });
 }
 export function openKeyStore(keys: readonly WorkbenchKey<unknown>[]): KeyStore {
   const byName = new Map<string, WorkbenchKey<unknown>>();

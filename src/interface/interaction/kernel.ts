@@ -5,7 +5,8 @@
 //     右上角那一栏（viewNavigation）= 视图方块（壳递进来的相机这一刻的朝向）和两个拖柄；工作台的视图那张表变了才重算。
 //     算的时机 = 有人读 display 或者取账的时候（同底座的手柄那一栏）：三本账里有变的才重算，逐栏比过、变了的记进每个取账的人的账里。
 //   · cursor()：开一本账。
-//   · set(配置组, 键, 值)：改一个用户配置字段。配置组 snap、键 lock = 吸附锁钮；别的配置组 = 配置表里的一行。写到哪由底座判（手势中改手势那把 = 空心，不然常驻）。
+//   · set(配置组, 键, 值)：改一个用户配置字段（配置组 = 工作台配置里登记的，config-groups.ts）。先问底座收不收成空心（手势中、手势那把工具读这个键）；
+//     不收 = 常驻，这里写工作台的配置（UX 表第 35 件：只有交互内核写配置；底座只在画布上点手柄时写手柄那一组）。
 //   · act(id)：点了一个交互操作项。三种 id：
 //       tool:<工具>           拿起一把工具（常驻）
 //       popup:<n>:<项>        弹出的东西里的一项（要跑的调用留在这里，照 id 找；n 对不上 = 那一份已经作废，不做）
@@ -24,6 +25,7 @@ import type { ToolBase } from "../tools/base.ts";
 import type { PointerSample, SelectionWindowItem } from "../tools/tool.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL } from "../workbench/keys.ts";
+import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
@@ -191,8 +193,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     set(group, key, value: OptionValue) {
       if (!open) throw new Error("InteractionKernel: closed");
-      if (group === "snap" && key === "lock") { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); base.setSnap(value); }
-      else base.setOption(group, key, value);
+      if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
+      else if (!base.setOption(group, key, value)) wb.config.set(group, key, value);   // 不合法 = 配置不收，什么都不变
       stale = true;
     },
     act(id) {
