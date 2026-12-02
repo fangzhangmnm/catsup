@@ -79,7 +79,7 @@ export function edgeRing(A: MeshView, start: number): number[] {
 }
 
 /** 每条环上的边哪一头算「A 边」：相邻两条在同一张四边形里相对，A 头和 A 头之间有一条边；起头那条边的 A 头 = 它写的第一个点。 */
-function ringSides(A: EditMesh, ring: readonly number[], start: number): Map<number, number> {
+export function ringSides(A: MeshView, ring: readonly number[], start: number): Map<number, number> {   // 2026-12-02：环切工具悬停的引导线也问这一处（方向只有这一份判法）
   const side = new Map<number, number>();
   if (!ring.length) return side;
   side.set(ring[0], A.edgePoints(ring[0])[0]);
