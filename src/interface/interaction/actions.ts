@@ -18,7 +18,7 @@ import type { PointerSample } from "../tools/tool.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { optionGroup, pickKindsOf, toolRow } from "../../controller/tool-config.ts";
+import { TOOL_OPTIONS, optionGroup, pickKindsOf, toolRow } from "../../controller/tool-config.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -202,6 +202,17 @@ export function openActions(d: ActionDeps): Actions {
     d.menu(doms.flatMap((k) => SIMILAR_MENU[k].map((m, i): MenuRow => ({ id: m.type, label: m.label, ...(i === 0 && doms.length > 1 ? { sectionBefore: `相似的${DOM_LABEL[k]}` } : {}), run: () => selectOp([similarCall(layer, m.type)], "选相似") }))));
   }
 
+  // ---------- 添加（Shift+A，照 Blender；user 2026-12-02） ----------
+  /** 在光标处弹形状菜单；选了 = 写创建工具那一行的「形状」（模式工具的变体和快捷工具的变体读同一行），进一次创建的快捷工具（④：下一下按下才放，按之前悬停有预演）。
+   *  进的位置 = 按 Shift+A 那一刻光标的位置（点菜单时光标在菜单上）。 */
+  function createMenu(): void {
+    const at = d.cursorAt();
+    if (!at || !d.registered.has("create")) { d.say("添加：现在用不了"); return; }
+    const G = optionGroup("create", "kind")!, now = wb.config.get(G, "kind");
+    d.menu(TOOL_OPTIONS.create.kind.values.map((v, i): MenuRow => ({ id: v.id, label: v.label, ...(i === 0 ? { sectionBefore: "添加" } : {}), ...(v.id === now ? { hint: "上次用的" } : {}),
+      run: () => { wb.config.set(G, "kind", v.id); base.enterShortcutTool("create", at); } })));
+  }
+
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): void {
     const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, "pickVerts") === true, edges: wb.config.get(G, "pickEdges") === true, faces: wb.config.get(G, "pickFaces") === true };
@@ -296,6 +307,7 @@ export function openActions(d: ActionDeps): Actions {
         case "select.linked": linked(false); return true;
         case "select.linked:remove": linked(true); return true;
         case "select.similar": similarMenu(); return true;
+        case "create.menu": createMenu(); return true;
         case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
         case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
         case "hide": hide("selected"); return true;

@@ -27,7 +27,7 @@ import { SNAP_PX, unitPx } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
-import type { SnapTarget } from "../../derived-data/snap-target/index.ts";
+import type { ElementRef, SnapTarget } from "../../derived-data/snap-target/index.ts";
 import type { Guide, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
@@ -66,7 +66,8 @@ const SEGMENTS_MIN = 3, SEGMENTS_MAX = 128;
 
 type M34 = ArrayLike<number>;
 type Frame = { readonly o: Pt3; readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 };
-interface Anchor { readonly p: Pt3; readonly n: Pt3 | null; readonly on: string; readonly e?: Pt3 }
+/** 落点。ref = 落在哪个点 / 边 / 面上（拾取高亮用）；原点、地面没有。 */
+interface Anchor { readonly p: Pt3; readonly n: Pt3 | null; readonly on: string; readonly e?: Pt3; readonly ref?: ElementRef }
 
 const applyPt = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });
 const applyDir = (m: M34, d: Pt3): Pt3 => ({ x: m[0] * d.x + m[1] * d.y + m[2] * d.z, y: m[4] * d.x + m[5] * d.y + m[6] * d.z, z: m[8] * d.x + m[9] * d.y + m[10] * d.z });
@@ -126,7 +127,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
           const d = sub3(ptW(wp, a === i ? b : a), p0), L = len3(d);
           if (L > best) { best = L; e = scale3(d, 1 / L); }
         }
-        return { p: p0, n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "点", ...(e ? { e } : {}) };
+        return { p: p0, n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "点", ref: hit, ...(e ? { e } : {}) };
       }
     }
     if (hit.domain === "edge") {   // 边：落在光标下边上的那一点（不是边的中点）
@@ -137,7 +138,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
         const t = den > 1e-12 ? Math.max(0, Math.min(1, (B * Ee - C * D) / den)) : 0.5;
         let acc = { x: 0, y: 0, z: 0 };
         for (const f of facesOfPair(sh, ia, ib)) { const r = facePlaneW(sh, wp, f); if (r) acc = add3(acc, toward(r.n)); }
-        return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
+        return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ref: hit, ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
       }
     }
     if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
@@ -156,8 +157,8 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
         // 起始朝向：这张面外环最长的那条边
         let e: Pt3 | undefined;
         { let bl = 1e-12; const a = sh.faces.loopStart[fi], b = sh.faces.loopStart[fi + 1]; for (let k = a; k < b; k++) { const u = sub3(ptW(wp, sh.faces.loop[k + 1 < b ? k + 1 : a]), ptW(wp, sh.faces.loop[k])), L = len3(u); if (L > bl) { bl = L; e = scale3(u, 1 / L); } } }
-        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(best.n), on: "面", ...(e ? { e } : {}) };
-        const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: "面", ...(e ? { e } : {}) };
+        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(best.n), on: "面", ref: hit, ...(e ? { e } : {}) };
+        const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: "面", ref: hit, ...(e ? { e } : {}) };
       }
     }
   }
@@ -192,6 +193,36 @@ function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; re
 
 const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
 
+/** 预演的线框（2026-12-02，user：「需要做成那种支持对齐和拾取的…会有一个虚框或者预演。而不是盲点」）：按下之前，点一下会放出来的那个形状的轮廓，
+ *  世界坐标，坐标架 f、尺寸 dims 和 mesh.addPrimitive 同一个意思（原点在底面中心 / 球心）。画法走引导线（不沿哪根轴的那种颜色）。 */
+const GHOST_SEGMENTS = 32;
+function ghostOf(kind: PrimitiveKind, f: Frame, dims: readonly [number, number, number]): Guide[] {
+  const P = (a: number, b: number, c: number): Pt3 => add3(f.o, add3(add3(scale3(f.x, a), scale3(f.y, b)), scale3(f.z, c)));
+  const out: Guide[] = [], seg = (a: Pt3, b: Pt3): void => { out.push({ a, b, axis: null }); };
+  const loop = (pts: Pt3[]): void => { for (let i = 0; i < pts.length; i++) seg(pts[i], pts[(i + 1) % pts.length]); };
+  const ring = (rx: number, ry: number, z: number): Pt3[] => Array.from({ length: GHOST_SEGMENTS }, (_, i) => P(rx * cos(2 * Math.PI * i / GHOST_SEGMENTS), ry * sin(2 * Math.PI * i / GHOST_SEGMENTS), z));
+  const [s0, s1, s2] = dims;
+  if (kind === "circleLoop") loop(ring(s0, s1, 0));
+  else if (kind === "squareLoop" || kind === "plane") { const w = s0 / 2, d = s1 / 2; loop([P(-w, -d, 0), P(w, -d, 0), P(w, d, 0), P(-w, d, 0)]); }
+  else if (kind === "box") {
+    const w = s0 / 2, d = s1 / 2, h = s2, b = [P(-w, -d, 0), P(w, -d, 0), P(w, d, 0), P(-w, d, 0)], t = [P(-w, -d, h), P(w, -d, h), P(w, d, h), P(-w, d, h)];
+    loop(b); loop(t); for (let i = 0; i < 4; i++) seg(b[i], t[i]);
+  } else if (kind === "cylinder" || kind === "cone") {
+    const r = s0, h = s2, b = ring(r, r, 0), side = [0, 1, 2, 3].map((k) => (k * GHOST_SEGMENTS) / 4);
+    loop(b);
+    if (kind === "cylinder") { const t = ring(r, r, h); loop(t); for (const k of side) seg(b[k], t[k]); }
+    else { const apex = P(0, 0, h); for (const k of side) seg(b[k], apex); }
+  } else {   // 球：三个大圆
+    const r = s0, xy = ring(r, r, 0);
+    loop(xy);
+    loop(Array.from({ length: GHOST_SEGMENTS }, (_, i) => P(r * cos(2 * Math.PI * i / GHOST_SEGMENTS), 0, r * sin(2 * Math.PI * i / GHOST_SEGMENTS))));
+    loop(Array.from({ length: GHOST_SEGMENTS }, (_, i) => P(0, r * cos(2 * Math.PI * i / GHOST_SEGMENTS), r * sin(2 * Math.PI * i / GHOST_SEGMENTS))));
+  }
+  return out;
+}
+/** 落点 → 吸附标记的种类（画面上的颜色归交互外围的表）。地面不出标记，只画预演。 */
+const ANCHOR_MARK: Readonly<Record<string, string>> = { "点": "endpoint", "边": "on-edge", "面": "on-face", "原点": "origin" };
+
 /** 提示表（UX 表第 6 件）：按在点 / 面 / 原点 / 地面上拖 = 拉出大小，点一下 = 用工具条上的尺寸。 */
 const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
 export const CREATE_TOOL: ToolClass = {
@@ -199,6 +230,21 @@ export const CREATE_TOOL: ToolClass = {
   mode: {
     kind: "no-selection-command",
     keys: CREATE_KEYS,
+    /** 按下之前（2026-12-02）：落点的吸附标记 + 拾取高亮（落在哪个点 / 边 / 面上）+ 点一下会放出来的那个形状的线框 + 提示行一句。落点和朝向和按下时同一份（anchorAt、planOf）。 */
+    hover(ctx, at) {
+      const clear = (why: string): void => { ctx.mark(null); ctx.guides([]); ctx.hint(why); };
+      const layer = ctx.layer;
+      if (!layer || !ctx.scene || !meshViewOf(ctx.reader, layer)) { clear("拉出：只在自由建模（网格体）里"); return; }
+      const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
+      if (!P) { clear(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return; }
+      const A = anchorAt(ctx, at), LM = ctx.activeMatrix();
+      if (!A || !LM) { clear(`拉出${P.label}：移到点 / 边 / 面 / 原点 / 地面上`); return; }
+      const tapSize = Number(ctx.config.options.size), f = planOf(kind, A, LM, ctx.world().frame).world;
+      const mk = ANCHOR_MARK[A.on];
+      ctx.mark(mk ? { at: A.p, kind: mk, on: A.ref ?? null } : null);
+      ctx.guides(tapSize > 0 ? ghostOf(kind, f, primitiveDims(kind, tapSize)) : []);
+      ctx.hint(`拉出${P.label}：落在${A.on}上 · 点 = ${P.measure} ${fmtLen(tapSize)} · 拖 = 拉出大小`);
+    },
     begin(ctx, at) {
       const layer = ctx.layer;
       if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
@@ -369,4 +415,6 @@ export const CREATE_TOOL: ToolClass = {
       return gesture;
     },
   },
+  /** 快捷工具的变体（2026-12-02）：Shift+A 菜单选了形状之后进一次，④ 直接指令式——悬停、按下用上面那一份，放完退回原来的模式工具。 */
+  shortcut: { kind: "direct-command" },
 };
