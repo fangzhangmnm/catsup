@@ -14,7 +14,8 @@
 //   · drag(id, dx, dy)：拖了一个可以拖动的控件，这一下挪了多少（不是命令，不进动作的门）。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
 // 藏在后面的规矩：
 //   · 提示行只有这里一个说话的：status.text = 这里刚说的那一句，底座又说话了（提示、锁、打数、手势起止变了）就让位给底座的提示。
-//   · 「借着哪把」明写在项的 state 和 lent 里；撤销钮灰不灰 = fixed 里那两项的 disabled。
+//   · 「借着哪把」明写在项的 state 和 lent 里（底座的 state.lent）；lent 那一格的 id = lent.putBack，点了 = 放下。点左栏任何一格也先放下（UX 表第 40 件）。
+//     撤销钮灰不灰 = fixed 里那两项的 disabled。
 //   · 右键弹出：底座问工具交的那一份（项带着函数）留在这里，交出去的项只有数据。点菜单里的一项 = 这一份作废；点上面一排钮里的一项 = 留着（扩一圈可以连按）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
 // 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
@@ -71,6 +72,8 @@ const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
   { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
 ] as const;
+/** 左栏底部借来的那一格交回的 id：点了 = 放下借来的那把（UX 表第 40 件）。 */
+const LENT_PUT_BACK = "lent.putBack";
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
@@ -92,6 +95,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const modeNow = (): ModeId => wb.appState.get(MODE, scene) as ModeId;
   const labelOf = (mode: ModeId, t: string): string => RAIL_LABELS[mode]?.[t as ToolId] ?? toolFace(t).label;
   const pickTool = (t: string): void => {
+    if (base.state.lent) base.putBack();   // 点左栏任何一格 = 放下借来的那把（点的是别的工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
     wb.appState.set(TOOL, t, scene);
     if (t !== base.state.tool) base.setTool(t);
@@ -160,7 +164,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
   const compute = (): InteractionDisplay => {
-    const st = base.state, mode = modeNow(), lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null;
+    const st = base.state, mode = modeNow(), lent = st.lent;
     const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, lent));
     const grouped = RAIL_GROUPED[mode];
     // 没分组的工作台：定死的一列 + 下面的折叠组，全部平铺成一组
@@ -170,7 +174,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, fill: true }];
     return {
       rail,
-      lent: lent ? toolItem(mode, lent, st.tool, lent) : null,
+      lent: lent ? { ...toolItem(mode, lent, st.tool, lent), id: LENT_PUT_BACK, hint: "借着；点一下 = 放下" } : null,   // 左栏底部那一格（UX 表第 40 件）
       fixed: [
         { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
@@ -223,6 +227,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         it.go(); stale = true; return;
       }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
+      if (id === LENT_PUT_BACK) { base.putBack(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
     },
     drag(id, dxPx, dyPx) {
@@ -237,7 +242,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 键表的上下文（新程序没有的几样写死：步行、镜像会话）。 */
   const keyContext = (): KeyContext => {
     const st = base.state, any = actions.anySelected();
-    return { mode: modeNow(), tool: (st.gesture?.tool ?? st.tool) as ToolId, gesture: st.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis",
+    return { mode: modeNow(), tool: (st.gesture?.tool ?? st.lent ?? st.tool) as ToolId, gesture: st.gesture !== null, anySelection: any, actableSelection: any, walk: "off", walking: false, mirrorSession: false, lockStyle: "axis",
       typingWants: () => base.state.gesture !== null, typing: st.typing !== null };
   };
   const input: InputReceiver = {
@@ -266,7 +271,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
-    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.tool) as ToolId) ? "hard" : "contact"),
+    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.lent ?? base.state.tool) as ToolId) ? "hard" : "contact"),
     viewport: () => deps.vp,
   };
   return {

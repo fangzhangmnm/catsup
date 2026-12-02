@@ -169,7 +169,13 @@ export function openActions(d: ActionDeps): Actions {
     const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer || !hasRows(s)) { d.say("造面：先选几个点、边"); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
-    step([{ name: "mesh.fillFaces", args: { guid: layer, ...rowsOf(s) } }], "造面", { done: "造了面" });
+    // 做不成时造面的算法自己带了人话原因（make-face.ts 的 why）：照实说那一句，不只报代号（UX 表第 40 件查 F「时灵时不灵」：
+    //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
+    const calls: readonly Call[] = [{ name: "mesh.fillFaces", args: { guid: layer, ...rowsOf(s) } }];
+    try { doc.runGesture(calls, { label: "造面" }); }
+    catch (err) { d.say("造面：做不成"); console.warn("造面 refused:", err); return; }
+    const said = doc.lastComments(), why = said.map((c) => (c as { why?: unknown }).why).filter((w): w is string => typeof w === "string");
+    d.say(why.length ? `造面：没做，${why.join("；")}` : sayAfterCommands("造面", said, { done: "造了面" }));
   }
 
   // ---------- 选连着的一块（L / Shift+L） ----------
@@ -257,12 +263,12 @@ export function openActions(d: ActionDeps): Actions {
       if (a === "select.more" || a === "select.less") { selectStep(a === "select.more"); return true; }
       if (a === "select.all" || a === "select.none" || a === "select.invert") { selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); return true; }
       if (a === "soft.toggle" || a === "soft.smaller" || a === "soft.bigger") { softKey(a); return true; }
-      // 键盘起手：键表那一行 modal:<工具>[:<起法>]（G 移动、R 旋转、S 缩放……）。在光标最后的位置起手；借来的那把只挂在这一个手势上，常驻的那把不动（UX 表第 1 件）。
-      //   Ctrl+R（键表那一行 mesh.loopCutArm）= 切割工具的环切起法（上岸表第 13 件）。
-      const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a === "mesh.loopCutArm" ? "modal:knife:loop" : a);
+      // 借一把工具：键表那一行 modal:<工具>[:<起法>]（G 移动、E 挤出、K 刀、Ctrl+R 环切……）。常驻的那把不动（UX 表第 1 件）；
+      //   借来马上起手还是等下一下按下由底座照那把工具推（UX 表第 40 件，base.ts 文件头「借来的那把分两种起法」）。
+      const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a);
       if (modal) {
         const at = d.cursorAt();
-        if (d.registered.has(modal[1]) && at && !gesture) { base.keyboardStart(modal[1], at, modal[2]); return true; }
+        if (d.registered.has(modal[1]) && at && !gesture) { base.borrow(modal[1], at, modal[2]); return true; }
       }
       const tool = /^tool\.key:[^:]+:(.+)$/.exec(a);
       if (tool) { if (gesture) return false; d.pickTool(tool[1]); return true; }
@@ -302,6 +308,7 @@ export function openActions(d: ActionDeps): Actions {
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
+          if (base.state.lent) return false;   // 借着一把工具（还没按下）= 交给底座放下（UX 表第 40 件）
           const lp = layerPath();
           if (!sceneNow() || lp.length === 0) return false;
           wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）

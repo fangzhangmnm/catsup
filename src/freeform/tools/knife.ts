@@ -9,8 +9,11 @@
 //   · 这一刀已经有的刀点（点下的和穿过边时落下的）吸得到：拾取时把它们交给底座（ctx.pick 带的 extraSnapTargets，只交点），点中了 = 用原来那个刀点，所以刀线能回到自己的刀点、能在面里围一圈。
 //     「够不够近、挡没挡」归拾取，这里不量（2026-12-02，Claude Fable 5.2；讨论 ai-docs/talks/20261202-knife-cannot-pick-its-own-points.md）。吸到已经画出的刀线没做。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
-// 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
+// 环切（左栏「环切」，id = loopCut；Ctrl+R 借它）：②b 立即选择指令式模式工具，和挤出、倒角一样（user 2026-12-02）。
+//   悬停 = 光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈画成引导线；按下 = 切这一圈（拖着可以换边，松手落定）；
+//   切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。光标下没有能切的边 = 不认，底座交给默认选择行为。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
+//   Ctrl+R 借来是「先借、等下一下按下」（UX 表第 40 件）：这把工具不写 beginAtCursor。
 import type { Call } from "../../document-model/undo/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -21,6 +24,7 @@ import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import type { PointerSample, Tool, ToolCtx, ToolGesture, ToolKeys } from "../../interface/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
+import { edgeRing } from "../ops/loop-cut.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 刀点离边的一头不到这么多（按边长的比例）= 就是那一头（免得切出看不见的碎边）。 */
@@ -129,18 +133,15 @@ function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { ver
 /** 提示表（UX 表第 6 件）：在这一层的模型上点 = 第一个刀点；Ctrl+R = 环切。 */
 const KNIFE_KEYS: ToolKeys = {
   point: [{ keys: "点", does: "第一个刀点" }], edge: [{ keys: "点", does: "第一个刀点" }], face: [{ keys: "点", does: "第一个刀点" }],
-  any: [{ keys: "Ctrl R", does: "环切" }],
+  any: [{ keys: "Ctrl R", does: "借环切" }],
 };
+/** 环切的提示表：点在边上 / 面上 = 切那一圈。 */
+const LOOP_CUT_KEYS: ToolKeys = { edge: [{ keys: "点", does: "切这一圈" }], face: [{ keys: "点", does: "切离光标最近那条边的一圈" }] };
 export const KNIFE_TOOL: Tool = {
   id: "knife",
   selection: "no-selection-command",
   keys: KNIFE_KEYS,
   begin(ctx, at) { return startKnife(ctx, at); },
-  beginAtCursor(ctx, at, variant) {
-    if (variant === "loop") return startLoopCut(ctx, at);
-    ctx.hint("切割：在模型上点第一个刀点");
-    return null;
-  },
   hover(ctx, at) {
     const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
     if (!G || !V) return;
@@ -215,11 +216,36 @@ function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number
   return best;
 }
 
+/** 这条边走出来的那一圈会切在哪：每条边的中点，同一张面里相邻两条之间一段（引导线；Blender 切之前画的那条黄线）。 */
+function ringGuides(V: MeshView, M: M34, e: number): { a: Pt3; b: Pt3; axis: null }[] {
+  const ring = edgeRing(V, e), mid = (x: number): Pt3 => { const [a, b] = V.edgePoints(x), p = V.pointAt(a), q = V.pointAt(b); return applyM(M, { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, z: (p[2] + q[2]) / 2 }); };
+  const share = (x: number, y: number): boolean => { const [a, b] = V.edgePoints(x), [c, d] = V.edgePoints(y), fs = V.facesOnPair(c, d); return V.facesOnPair(a, b).some((f) => fs.includes(f)); };
+  const out: { a: Pt3; b: Pt3; axis: null }[] = [];
+  for (let i = 0; i + 1 < ring.length; i++) if (share(ring[i], ring[i + 1])) out.push({ a: mid(ring[i]), b: mid(ring[i + 1]), axis: null });
+  if (ring.length > 2 && share(ring[ring.length - 1], ring[0])) out.push({ a: mid(ring[ring.length - 1]), b: mid(ring[0]), axis: null });
+  return out;
+}
+export const LOOP_CUT_TOOL: Tool = {
+  id: "loopCut",
+  selection: "immediate-selection-command",
+  actsOn: ["edge", "face"],
+  keys: LOOP_CUT_KEYS,
+  hover(ctx, at) {
+    const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
+    if (!G || !V) return;
+    const e = edgeUnder(ctx, V, G.M, at);
+    ctx.guides(e === null ? [] : ringGuides(V, G.M, e));
+    ctx.hint(e === null ? "环切：把光标放到一条边上（四边形带上的）" : "环切：点一下 = 切这一圈");
+  },
+  begin(ctx, at) { return startLoopCut(ctx, at); },
+};
+
 type LoopArgs = { cuts: number; factor: number; smoothness: number };
 function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
-  const G = layerGeom(ctx);
-  if (!G || !meshViewOf(ctx.reader, G.layer)) { ctx.hint("这一层不是自由建模的几何"); return null; }
+  const G = layerGeom(ctx), V0 = G ? meshViewOf(ctx.reader, G.layer) : null;
+  if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
+  if (edgeUnder(ctx, V0, M, at) === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；借着 = 接着借着
   let edge: number | null = null, done: (LoopArgs & { edge: number }) | null = null;
   const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
   const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.cutLoop", args: { guid: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
@@ -228,8 +254,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     frame(c, s) {
       const V = meshViewOf(c.reader, layer);
       edge = V ? edgeUnder(c, V, M, s) : null;
-      if (edge === null) { c.hint("环切：把光标放到一条边上（四边形带上的），点一下 = 切一圈；Esc 取消"); done = null; return null; }
-      c.hint("环切：点一下 = 切这一圈；切完小窗里改几刀、滑多少；Esc 取消");
+      if (edge === null) { c.hint("环切：把光标放到一条边上（四边形带上的）；Esc 取消"); done = null; return null; }
+      c.hint("环切：松手 = 切这一圈；切完小窗里改几刀、滑多少；Esc 取消");
       done = { edge, cuts: 1, factor: 0, smoothness: 0 };
       return callsFor(edge, done);
     },

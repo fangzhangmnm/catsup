@@ -60,7 +60,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
   });
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是九个成员", async () => {
     const boot = await read("src/app/boot.ts");
-    assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
+    assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
     assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboard/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
     const members = [...body(await read("src/interface/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "key,pointer,cursor,context,camera,multiFingerTap,gestureInProgress,penPress,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
