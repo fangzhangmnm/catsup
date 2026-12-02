@@ -330,9 +330,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const row = (u: "point" | "edge" | "face") => (!tool.actsOn || tool.actsOn.includes(u) ? own[u] ?? [] : D[u] ?? []);
     return { point: row("point"), edge: row("edge"), face: row("face"), part: D.part ?? [], none: D.none ?? [], any: [...(own.any ?? []), { keys: "Shift 点", does: "加选 / 去掉" }] };
   };
+  /** ④ 借着、还没按下时提示行查的表：只有借来那把自己的那几行（这一下不归默认选择行为），加上怎么放下（UX 表第 40 件）。 */
+  const lentKeys = (tool: Tool): ToolKeys => ({ ...(tool.keys ?? {}), any: [...(tool.keys?.any ?? []), { keys: "Esc / 右键", does: "放下借来的工具" }] });
   /** 提示行那一排这一刻是什么（照 key-hints.ts 拼）。 */
   const keysNow = (): readonly KeyHint[] => composeKeys({
-    device, under, toolKeys: keysTable(tools.get(st.lent ?? st.tool)!),
+    device, under, toolKeys: st.lent && !g ? lentKeys(tools.get(st.lent)!) : keysTable(tools.get(st.lent ?? st.tool)!),
     gesture: g ? { phase: g.waiting ? "wait" : "drag", keyed: g.keyed, own: typeof g.gesture.keys === "function" ? g.gesture.keys(g.waiting ? "wait" : "drag") : g.gesture.keys ?? [], usesLock: used.lock, usesSnap: used.snaps, typed: !!g.gesture.typed, secondary: !!g.gesture.secondary } : null,
   });
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind, on: marks.m.on ?? null } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; set({ keys: keysNow() }); };
@@ -484,7 +486,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (g) { endGesture("cancel", why); return; }
     if (!st.lent) return;
     marks = { m: null, gs: [], hint: null };
-    set({ lent: null, preselect: null, snap: null, guides: [], ...(why ? { hint: why } : {}) });
+    set({ lent: null, preselect: null, snap: null, guides: [], hint: why ?? "" });   // 借来那把悬停时说的话一起收掉
     hDirty = true;
     set({ keys: keysNow() });
   };
