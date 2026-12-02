@@ -1,6 +1,6 @@
 # 交接：Selection 改成单独的一张表，attribute 的概念契约跟着重新设计
 
-> **2026-12-02（Claude Fable 5.2 记）：这一件不做，user 12-02 定的。不要照这一页开工。** user：「我有点想放弃，因为可能更重要的是worst case而不是best case。而且全选还很常见的。这么说甚至连存储的时候换一种方式，都不需要」；AI 问是不是说定了，user：「定了，现在开始收拾残局，也许worktree可以合并」。接手做出来的估计 = `ai-docs/20261201-selection-as-table-estimate-and-plan.md`；讨论 = `ai-docs/talks/20261201-selection-as-table.md`。留下来的三件：attribute 的概念契约的大更新 = 愿望单第 11 件（以后做）；Active Selection 的住处 = 上岸表第 126 件（等 user 设计）；教训 = `CLAUDE.md` 第五节「谈性能、谈存法之前先读这一条」，回头看以前的设计 = 上岸表第 131 件。这一页留作历史。
+> **2026-12-02（Claude Fable 5.2 记）：这一件不做，user 12-02 定的。不要照这一页开工。** user：「我有点想放弃，因为可能更重要的是worst case而不是best case。而且全选还很常见的。这么说甚至连存储的时候换一种方式，都不需要」；AI 问是不是说定了，user：「定了，现在开始收拾残局，也许worktree可以合并」。接手做出来的估计 = `ai-docs/20261201-selection-as-table-estimate-and-plan.md`；讨论 = `ai-docs/talks/20261201-selection-as-table.md`。留下来的三件：attribute 的概念契约的大更新 = 愿望单第 11 件（以后做）；Active Selection 的住处 = 上岸表第 126 件（等 user 设计）；教训 = `CLAUDE.md` 第五节「谈性能、谈存法之前先读这一条」，回头看以前的设计 = 上岸表第 140 件。这一页留作历史。
 
 > created 2026-12-01 by Claude Fable 5.2。as-of：三维仓本地 main，提交 96bf0586 之后；程序版本 v0.19.163（没升号）。
 > 这一页是给接手规划的会话读的。带引号的是 user 的原话；标【读法】的是 Claude Fable 5.2 的归纳，user 没逐字说，user 改口以 user 为准。

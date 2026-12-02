@@ -63,7 +63,7 @@ doc.runGesture([
 doc.clearHistory();   // 建场景那一步不进历史：开机之后按撤销什么都不做（第五十一刀）
 const root = readEditorScene(doc.reader, SCENE)!.root;
 
-// ---------- 工作台：三个顶层对象 config / view / appState（上岸表第 125 件）。配置的文件那一家还没人存（上岸表第 129 件）；
+// ---------- 工作台：三个顶层对象 config / view / appState（上岸表第 125 件）。配置的文件那一家还没人存（上岸表第 133 件）；
 //   本机那一家的口在配置里留着（openWorkbench 的 device），这里没递：后面要接的 src/app/device-kv.ts 是老程序的文件，新程序 import 它要先进翻译层名单（UX 表第 35 件，等 user） ----------
 const wb = openWorkbench(WORKBENCH_KEYS);
 wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 开机站在方块那一层里（临时，和开机内容一起；原来写在编辑器场景里）
