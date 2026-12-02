@@ -18,7 +18,7 @@ import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
 import { KNIFE_TOOL, LOOP_CUT_TOOL } from "./tools/knife.ts";
-import { freeformContextMenu, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
+import { freeformContextMenu, freeformKeyItems, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
 import type { ShelfEntry } from "../user-space/command-shelf.ts";
 
 // 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）。
@@ -29,7 +29,7 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
@@ -37,5 +37,6 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
   }),
   tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
+  keyItems: freeformKeyItems,
   shelf: FREEFORM_MENU_SHELF,
 });

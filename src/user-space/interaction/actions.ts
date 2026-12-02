@@ -63,7 +63,7 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 新程序还没做的：说一句。 */
-const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "doc.save", "doc.open", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "mesh.connect", "view.xray"]);
+const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "doc.save", "doc.open", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "view.xray"]);
 const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
 /** 右上角视图方块的六个轴球：点哪个球切到哪个视图；已经在那个视图 = 翻到对面。 */
 const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;
@@ -217,6 +217,25 @@ export function openActions(d: ActionDeps): Actions {
       run: () => { wb.config.set(G, "kind", v.id); base.enterShortcutTool("create", at, undefined, "keyboard"); } })));
   }
 
+  // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------
+  function engineKey(action: string): void {
+    const at = d.cursorAt(), s = selectionView(doc.reader, scene, layerPath()), name = action === "merge.menu" ? "合并" : "连线";
+    if (!at) { d.say(`${name}：先把光标放到画布上`); return; }
+    const items = base.keyItems(at, action);
+    if (!items) { d.say(`${name}：这一层不是自由建模的网格`); return; }
+    if (!s || !hasRows(s)) { d.say(`${name}：先选几个点`); return; }
+    if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
+    const go = (it: (typeof items)[number]) => (): void => {
+      let calls: readonly Call[];
+      try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
+      step(calls, it.label);
+    };
+    if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
+    const it = items[0];
+    if (it.disabled) { d.say(`${name}：没做，选着的点里没有两个在同一张面上、又还没连着`); return; }
+    go(it)();
+  }
+
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): void {
     const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, "pickVerts") === true, edges: wb.config.get(G, "pickEdges") === true, faces: wb.config.get(G, "pickFaces") === true };
@@ -323,6 +342,7 @@ export function openActions(d: ActionDeps): Actions {
         case "select.linked:remove": linked(true); return true;
         case "select.similar": similarMenu(); return true;
         case "create.menu": createMenu(); return true;
+        case "merge.menu": case "mesh.connect": engineKey(a); return true;   // M、J（2026-12-02）
         case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
         case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
         case "hide": hide("selected"); return true;

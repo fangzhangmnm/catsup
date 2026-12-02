@@ -106,7 +106,7 @@ const draw = (): void => {
 
 // ---------- 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口 ----------
 //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（上面的 overlay 读）。
-const interaction = assembleInteraction({ doc, scene: SCENE, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
+const interaction = assembleInteraction({ doc, scene: SCENE, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp });   // 吸附对象照名字拿（自由建模的注册单登的）
 // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
 attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
 // ---------- 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------

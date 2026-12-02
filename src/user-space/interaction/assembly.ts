@@ -40,6 +40,8 @@ export interface InteractionParts {
   readonly tools: readonly ToolClass[];
   /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
   readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["menu"];
+  /** 键表认出的动作里归各家引擎的那几个（自由建模的 M 合并、J 连线）交什么项；不认 = null。 */
+  readonly keyItems: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], action: string) => ContextPopup["menu"] | null;
   /** 吸附对象在文档的名单上叫什么。 */
   readonly snapName: string;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
@@ -57,7 +59,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const tools = [...BASE_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
-  const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext),
+  const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems: p.keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把

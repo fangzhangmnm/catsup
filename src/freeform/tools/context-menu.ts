@@ -11,6 +11,10 @@
 // 菜单的每一项照 FREEFORM_MENU_SHELF 生成，同一张表交给上架清单（scripts/gen-command-shelf.mts），界面和清单不会对不上。
 // 选区在点的那一刻从文档现读（胶囊里扩一圈、缩一圈点完弹出不关，弹出那一刻的选区会旧）。
 // 选区 → 点 / 边：点 = 选着的点 + 选着的边的两头 + 选着的面的一圈点（同移动，layer-points.ts pointsOf）；边 = 选着的边 + 选着的面的一圈边。
+// 2026-12-02（Claude Opus 5.5，user「合并相关的快捷键好像没做，然后选两个点切线的快捷键和选项也没做」）：
+//   ① M = 光标处弹合并那一组（Blender M），J = 连线（Blender J），键在 src/controller/keymap.ts 自由建模层；键表认出的动作经交互内核问 freeformKeyItems 要项。
+//   ② 即时命令那一节加「连线」：选着的点里，同一张面上又还没连着的两个点之间切一刀（Blender 的 Connect Vertices：一张面上选着三个以上的点 = 照圈上的先后两两相连，挨着的不连）。
+//      落到 mesh.knife（刀网的刀点都在老点上，刀线说它在哪张面里），不加新命令。不在同一张面上的两个点（Blender J 那种跨面的连线路径）没做。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { ContextTarget, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
@@ -39,10 +43,15 @@ const MERGE: readonly MenuDef[] = [
   { id: "merge:distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }] },
   { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }] },
 ];
-const GROUP = { id: "merge", label: "合并" };
+const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
+/** 连线（Blender J / Connect Vertices）。 */
+const CONNECT: MenuDef = { id: "connect", label: "连线", command: "mesh.knife", calls: (g, ctx, s) => connectCalls(ctx, g, s) };
 
 /** 交给上架清单的（菜单就是照这张表生成的）。 */
-export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = MERGE.map((m) => ({ command: m.command, surface: "右键菜单", path: `右键点在这一层的点、边、面上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" }));
+export const FREEFORM_MENU_SHELF: readonly ShelfEntry[] = [
+  { command: CONNECT.command, surface: "右键菜单" as const, path: `右键点在这一层的点、边、面上 › ${CONNECT.label}`, file: "src/freeform/tools/context-menu.ts" },
+  ...MERGE.map((m) => ({ command: m.command, surface: "右键菜单" as const, path: `右键点在这一层的点、边、面上 › ${GROUP.label} › ${m.label}`, file: "src/freeform/tools/context-menu.ts" })),
+];
 
 /** 快捷工具那一节：动作名和键表里键盘起手的那一条相同（src/controller/keymap.ts FREEFORM 层），hint = 键表里那个键（keyTextOf，不手抄）。 */
 const SHORTCUT_TOOLS: readonly SelectionWindowItem[] = [
@@ -68,16 +77,60 @@ export function freeformContextMenu(ctx: ToolCtx, at: PointerSample, on: Context
   if (on !== "element") return [];
   const G = layerGeom(ctx);
   if (!G) return [];
-  const g = G.layer, sc = ctx.scene!;
-  const hit = ctx.pick(at);
-  const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
-  const live = (): Sel => ({ point: selectedElements(ctx.reader, g, "point"), edge: selectedElements(ctx.reader, g, "edge"), face: selectedElements(ctx.reader, g, "face") });
-  const children = MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => ({ id: m.id, label: m.label, calls: () => m.calls(g, ctx, live(), hitPoint) }));
   return [
     ...SHORTCUT_TOOLS.map((t, i) => (i === 0 ? { ...t, sectionBefore: "快捷工具" } : t)),
     ...INSTANT.map((t, i) => (i === 0 ? { ...t, sectionBefore: "即时命令" } : t)),
-    { ...GROUP, children },
+    connectItem(ctx, G.layer),
+    { ...GROUP, children: mergeItems(ctx, G.layer, at) },
   ];
+}
+
+/** 键表认出的动作里归自由建模的那几个（M = merge.menu → 合并那一组；J = mesh.connect → 连线那一项）：交回的项和右键菜单里的是同一份。
+ *  这一层不是自由建模的几何、或者不是这几个动作 = null。 */
+export function freeformKeyItems(ctx: ToolCtx, at: PointerSample, action: string): SelectionWindowItem[] | null {
+  const G = layerGeom(ctx);
+  if (!G) return null;
+  if (action === "merge.menu") return mergeItems(ctx, G.layer, at);
+  if (action === "mesh.connect") return [connectItem(ctx, G.layer)];
+  return null;
+}
+
+const liveSel = (ctx: ToolCtx, g: Guid): Sel => ({ point: selectedElements(ctx.reader, g, "point"), edge: selectedElements(ctx.reader, g, "edge"), face: selectedElements(ctx.reader, g, "face") });
+/** 合并那一组的项：「到点中的这一个」只在 at 落在这一层的一个点上时出。 */
+function mergeItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowItem[] {
+  const hit = ctx.pick(at);
+  const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
+  return MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => ({ id: m.id, label: m.label, calls: () => m.calls(g, ctx, liveSel(ctx, g), hitPoint) }));
+}
+/** 连线那一项：现在的选区连不出一刀 = 灰着。 */
+function connectItem(ctx: ToolCtx, g: Guid): SelectionWindowItem {
+  const none = connectCalls(ctx, g, liveSel(ctx, g)).length === 0;
+  return { id: CONNECT.id, label: CONNECT.label, hint: keyTextOf("mesh.connect"), ...(none ? { disabled: true } : {}), calls: () => CONNECT.calls(g, ctx, liveSel(ctx, g), null) };
+}
+
+/** 连线（Blender bmo_connect_verts 的连法）：选着的点（同 pointsOf）落在哪几张面上；每张面上选着的点照圈上的先后排，两个 = 连这两个，
+ *  三个以上 = 首尾相接两两连；圈上挨着的、已经有边的不连。连不出任何一刀 = 空。 */
+function connectCalls(ctx: ToolCtx, g: Guid, sel: Sel): Call[] {
+  const view = meshViewOf(ctx.reader, g);
+  if (!view) return [];
+  const pts = new Set(pointsOf(ctx, g, sel));
+  if (pts.size < 2) return [];
+  const faces = new Set<number>();
+  for (const p of pts) if (view.pointAlive(p)) for (const f of view.facesOfPoint(p)) faces.add(f);
+  const verts: { point: number }[] = [], slot = new Map<number, number>(), edges: { a: number; b: number; face: number }[] = [];
+  const vertOf = (p: number): number => { let k = slot.get(p); if (k === undefined) { k = verts.length; verts.push({ point: p }); slot.set(p, k); } return k; };
+  for (const f of [...faces].sort((a, b) => a - b)) {
+    if (!view.faceAlive(f)) continue;
+    const ring = view.ringPoints(f), n = ring.length, at = ring.flatMap((p, i) => (pts.has(p) ? [i] : []));
+    if (at.length < 2) continue;
+    const pairs = at.length === 2 ? [[at[0], at[1]]] : at.map((i, k) => [i, at[(k + 1) % at.length]]);
+    for (const [i, j] of pairs) {
+      if ((j - i + n) % n === 1 || (i - j + n) % n === 1) continue;   // 圈上挨着 = 已经是这张面的边
+      if (view.edgeRowsOfPair(ring[i], ring[j]).length) continue;
+      edges.push({ a: vertOf(ring[i]), b: vertOf(ring[j]), face: f });
+    }
+  }
+  return edges.length ? [{ name: "mesh.knife", args: { guid: g, verts, edges } }] : [];
 }
 
 /** 选区 → 边的行号（升序、不重）：选着的边 + 选着的面的一圈边。 */
