@@ -82,7 +82,7 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 ### 4.7 不算改过、只读时能不能写
 
 - Selection 现在是「不算改过的地方」（`src/document-model/document/standard.ts` 的 `STANDARD_UNSTAMPED`）。`active` 的三列照样加进去：动 Active Selection 不换戳、进撤销、进文件。
-- 只读时放行的清单是另一张（装门的那一层交）；修改锁接上时（上岸表第 137 件）把这张表和 Selection 一起放行。这一件里不用做。
+- 只读时放行的清单是另一张（装门的那一层交）；修改锁接上时（上岸表第 134 件）把这张表和 Selection 一起放行。这一件里不用做。
 
 ### 4.8 文件
 
@@ -170,7 +170,7 @@ Active Selection（词典里的词；Selection 里被单独指着的那一个，
 ### 8.5 没做的
 
 - 画出来 = UX 表第 39 件。
-- 修改锁放行这三列 = 上岸表第 137 件（接修改锁的时候把 `STANDARD_UNSTAMPED` 交给门就带上了）。
+- 修改锁放行这三列 = 上岸表第 134 件（接修改锁的时候把 `STANDARD_UNSTAMPED` 交给门就带上了）。
 - 挤出、插入这类命令做完之后 Blender 设不设 Active，没有逐条核。
 - 大局图、代码流程图没动：层与层的接法没变。
 

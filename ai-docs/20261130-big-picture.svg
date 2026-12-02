@@ -168,14 +168,14 @@
 <text x="944.6" y="1283.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
 <text x="944.6" y="1301.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
 <text x="944.6" y="1328.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选区怎么改。选部件这一级两种模式共用；点、边、面的选照网格的列写，</text>
-<text x="944.6" y="1347.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只认 mesh（没整理好，上岸表第 143 件）。锁定了选择的东西照样吸得</text>
+<text x="944.6" y="1347.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只认 mesh（没整理好，上岸表第 144 件）。锁定了选择的东西照样吸得</text>
 <text x="944.6" y="1366.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">到、点得中，选的这一步才拒。读拾取。</text>
 <rect x="930.6" y="1408.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="944.6" y="1428.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="1461.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附里两家共用的口</text>
 <text x="944.6" y="1479.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap 的 cache.ts · increments.ts · intent.ts</text>
 <text x="944.6" y="1506.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向</text>
-<text x="944.6" y="1525.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">判意图。后两样归谁说不清（没整理好，上岸表第 143 件）。</text>
+<text x="944.6" y="1525.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。</text>
 <rect x="1421.3670886075947" y="853" width="338.63291139240505" height="710" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1433.4" y="877.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
 <rect x="1433.4" y="893.0" width="314.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
