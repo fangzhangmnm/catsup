@@ -6,6 +6,8 @@
 //     往虚中心那边挪 = 一直是 0、什么都不动；拿掉虚中心，一律对真的中心量（Blender editmesh_bevel.cc 也是对中心量）。起点压在中心上 = 往哪边挪都是变宽。
 //     同日对标 Blender editmesh_bevel.cc：先减 5 px 的边再量；百分比量法 = 鼠标走一英寸 100%（原来是按量宽那条边的长度换算）；Shift = 微调（变化 × 0.1）。
 //   · 打数 = 宽度（长度）。段数在落定后的小窗里改（同老的）；倒点没有段数。
+//   · 拖的时候滚轮 = 段数（2026-12-02，Claude Opus 5.5；照 Blender：「While the tool is active, this setting can be changed with Wheel」）：往上 = 多一段，1 到 1000（同小窗）；
+//     起头是工具条上设的段数，改了只管这一下（落定后的小窗从改过的数起头）。按着 Ctrl / Alt 的滚轮不认（照旧缩放）。
 // 2026-11-28（上岸表第 51 件，算法换成全量照 Blender）：落定后的小窗照 Blender 倒角那个操作的调整面板，全套参数都在（倒点也有段数了）；
 //   百分比量法用另一格「百分比」（小窗没有「跟着另一格露不露」，宽和百分比两格都在，量法选百分比时用后者）。
 //   同日（user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：倒角的设置在工具条上（配置表 offset 那一行的 bevel* 几格，
@@ -27,6 +29,8 @@ import { unitPx } from "../../controller/feel.ts";
 const MARGIN = 5;
 /** 百分比量法：鼠标走一「英寸」加多少（Blender value_scale_per_inch 的百分比那一格 = 100）；这里的一英寸 = 96 个度量单位（CSS 的 96 px/in 搬过来；Blender 用 U.dpi，界面缩放 1 时是 72）。 */
 const PCT_PER_INCH = 100, UNITS_PER_INCH = 96;
+/** 段数的上限（拖的时候滚轮、落定后的小窗同一个数）。 */
+const BEVEL_SEGMENTS_MAX = 1000;
 
 export type BevelKind = "edges" | "points";
 
@@ -98,14 +102,20 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     width = pctMode ? (v / 100) * refLen : v;
     if (pctMode) extra = { ...extra, percent: Math.round(v * 100) / 100 };
     c.guides([centerLine(s, center)]);
-    c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}（别的设置在工具条上、落定后的小窗里改）`);
+    c.hint(`${verb} ${what} ${pctMode ? `${extra.percent}%` : fmtLen(width)}，${Math.round(Number(extra.segments ?? 1)) || 1} 段（滚轮改段数；别的设置在工具条上、落定后的小窗里改）`);
     done = width;
     return width > 0 && (!pctMode || Number(extra.percent) > 0) ? callsFor(width, extra) : null;
   };
   return {
     label: verb,
-    keys: [{ keys: "往外拖", does: "倒得宽" }, { keys: "按住 Shift", does: "微调" }],
+    keys: [{ keys: "往外拖", does: "倒得宽" }, { keys: "按住 Shift", does: "微调" }, { keys: "滚轮", does: "段数" }],
     frame: (c, s) => run(c, s),
+    wheel(_c, n, mods) {
+      if (mods.ctrl || mods.alt) return false;
+      const seg = Math.round(Number(extra.segments ?? 1)) || 1;
+      extra = { ...extra, segments: Math.min(BEVEL_SEGMENTS_MAX, Math.max(1, seg + n)) };
+      return true;
+    },
     typed(c, text) {
       const v = pctMode ? (Number.isFinite(Number(text)) && text.trim() !== "" ? Math.min(100, Number(text)) : { error: `${text} 不是百分数` }) : parseQuantity(text, { q: "length" });
       if (typeof v !== "number") { c.hint(`打的数读不懂：${v.error}`); return run(c, last); }
@@ -132,7 +142,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
         { key: "width", def: { kind: "number", label: "宽", def: done, min: 0.0001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: S } },
         { key: "offsetType", def: en("量法", [["offset", "偏移"], ["width", "宽"], ["depth", "深"], ["percent", "百分比"], ["absolute", "沿边"]], "offset") },
         { key: "percent", def: { kind: "number", label: "百分比", def: 10, min: 0, max: 100, step: 1, unit: "%", scope: S } },
-        { key: "segments", def: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: S } },
+        { key: "segments", def: { kind: "number", label: "段数", def: 1, min: 1, max: BEVEL_SEGMENTS_MAX, step: 1, scope: S } },
         { key: "profile", def: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: S } },
         { key: "clampOverlap", def: bo("夹住重叠", false) },
         ...(E ? [
@@ -151,7 +161,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
         title: verb, fields, values,
         changed(v) {
           const wd = Number(v.width), seg = Math.round(Number(v.segments)), pf = Number(v.profile);
-          if (!(wd > 0) || !(seg >= 1 && seg <= 1000) || !(pf >= 0 && pf <= 1)) return null;
+          if (!(wd > 0) || !(seg >= 1 && seg <= BEVEL_SEGMENTS_MAX) || !(pf >= 0 && pf <= 1)) return null;
           if (v.offsetType === "percent" && !(Number(v.percent) > 0 && Number(v.percent) <= 100)) return null;
           const ex: Record<string, string | number | boolean> = {};
           for (const f of fields) if (f.key !== "width" && f.key !== "percent" && v[f.key] !== undefined) ex[f.key] = v[f.key] as string | number | boolean;

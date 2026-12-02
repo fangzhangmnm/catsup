@@ -20,6 +20,7 @@
 // 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
 //     键表的上下文在这里拼。排在这之前的三样（输入法、文本框、开着的面）归输入抽象层和输入闸，到不了这里。
+//   · 滚轮（2026-12-02）：手势开着先问这一下的工具认不认（ToolGesture.wheel：环切的几刀、倒角的段数），认了就不缩放；不认、没有手势 = 朝光标缩放（滚一下 × WHEEL_ZOOM_STEP）。
 //   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
 // 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
@@ -37,6 +38,7 @@ import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import type { OptionValue } from "../../controller/tool-config.ts";
 import { resolveKey, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
+import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
@@ -263,6 +265,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       orbit: (dx, dy) => deps.camAct((c) => c.orbit(dx, dy)),
       pan: (dx, dy) => deps.camAct((c) => c.pan(dx, dy, deps.vp)),
       zoomAt: (f, x, y) => deps.camAct((c) => c.zoomAt(f, x, y, deps.vp)),
+    },
+    wheel(e) {
+      if (!open) return;
+      if (base.state.gesture && base.gestureWheel(e.notches, e.mods)) return;
+      deps.camAct((c) => c.zoomAt(e.dyPx > 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP, e.x, e.y, deps.vp));
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,

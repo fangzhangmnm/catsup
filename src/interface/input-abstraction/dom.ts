@@ -4,7 +4,7 @@
 //     现在这几样只在 press.ts 一处。这里只递原样的按下 / 移动 / 抬起（带压力），不判。
 //   · 每一下指针记进认设备的那一份（devices.ts；opts.devices）。
 //   · 递给工具的那一下（ToolPointer）去掉了没人读的几栏（armable、press、lift、intent、travel）；RouteTarget 去掉了抓东西要问的两个口。
-// 相机那一半（多指、掌触、幽灵指针、长按、右键、滚轮）照旧，没改。
+// 相机那一半（多指、掌触、幽灵指针、长按、右键）照旧，没改。滚轮 2026-12-02 改成交出去（RouteTarget.wheel），不在这里缩放。
 // 下面从「// gestures.ts ——」起是老文件的原文（改过的地方各自标了）。
 // gestures.ts —— 指针路由：mouse / pen / touch 谁是「工具指针」、谁是「相机手势」。
 // created 2026-09-06 by Claude Fable 5.1（user：「iPad as first class citizen」）；同日按 WeebPaint input.ts 的坑重写多指 tap（user：「undo redo 的手势，这个参考 weebpaint 的坑」）
@@ -27,7 +27,7 @@
 //      任何 down 前清掉 8s 没动静的 touch。
 // Editor 只吃工具指针（pointerDown/Move/Up/Leave）；相机改动直接打 editor.cam 再 draw。
 
-import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
+import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
@@ -57,7 +57,12 @@ export interface RouteTarget {
   draw(): void;
   readonly cam: { orbit(dx: number, dy: number): void; pan(dx: number, dy: number, vp: { w: number; h: number }): void; zoomAt(f: number, sx: number, sy: number, vp: { w: number; h: number }): void };
   vp(): { w: number; h: number };
+  /** 滚了一下滚轮（2026-12-02，Claude Opus 5.5）：dyPx = 往下滚为正、折成 CSS px（按行、按页报的在这里折好）；x / y = 画布本地。
+   *  滚轮做什么（缩放、手势里改几刀）不归这里：原来这里直接缩放，现在交出去由收的那一方定。 */
+  wheel(w: WheelPointer): void;
 }
+/** 滚轮的一下（原样，只把单位折成 CSS px）。 */
+export interface WheelPointer { readonly dyPx: number; readonly x: number; readonly y: number; readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly altKey: boolean }
 
 type Role = "tool" | "orbit" | "pan" | "hold" | "multi";
 interface Tracked { type: string; role: Role; x: number; y: number; downX: number; downY: number; downAt: number; lastAt: number; }
@@ -296,7 +301,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     ev.preventDefault();
     if (opts.walking?.() || (opts.admits && !opts.admits("wheel"))) return;
     const r = canvas.getBoundingClientRect();
-    editor.cam.zoomAt(ev.deltaY > 0 ? 1.1 : 1 / 1.1, ev.clientX - r.left, ev.clientY - r.top, editor.vp());
+    // 2026-12-02（Claude Opus 5.5）：原来在这里直接缩放（滚一下 × 1.1）；改成交出去，缩放还是手势里的几刀由收的那一方定（缩放的倍数搬进手感表 WHEEL_ZOOM_STEP）
+    const dyPx = ev.deltaMode === 1 ? ev.deltaY * WHEEL_LINE_PX : ev.deltaMode === 2 ? ev.deltaY * editor.vp().h : ev.deltaY;
+    editor.wheel({ dyPx, x: ev.clientX - r.left, y: ev.clientY - r.top, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey || ev.metaKey, altKey: ev.altKey });
     retrack();
     editor.draw();
   };

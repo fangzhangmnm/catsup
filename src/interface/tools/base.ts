@@ -127,6 +127,8 @@ export interface ToolBase {
   context(at: PointerSample): void;
   /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
   gestureKey(e: KeyInput): boolean;
+  /** 手势里滚了一下滚轮（ToolGesture.wheel；交互内核在拿去缩放之前问）：工具认了 = true（凑够了格就补过一帧）。没有手势、工具不认 = false。 */
+  gestureWheel(notches: number, mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }): boolean;
   /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
   layerChanged(): void;
   /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */
@@ -578,6 +580,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (e.kind !== "down" || !g || st.typing !== null || !g.gesture.key) return false;
       if (!g.gesture.key(ctxOf(), e.key.toLowerCase(), e.mods)) return false;
       rerun();
+      return true;
+    },
+    gestureWheel(notches, mods) {
+      if (!open) throw new Error("ToolBase: closed");
+      if (!g || !g.gesture.wheel) return false;
+      if (!g.gesture.wheel(ctxOf(), notches, mods)) return false;
+      if (notches !== 0) rerun();
       return true;
     },
     layerChanged() { if (!open) return; pickMemo = null; hDirty = true; follow.align(); },

@@ -3,7 +3,8 @@ import { type KeyEvent, type KeyGate } from "./keyboard.ts";
 import type { Devices } from "./devices.ts";
 export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, type DeviceState, type Paradigm } from "./devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer } from "./dom.ts";
+export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
+export { WheelNotches } from "./wheel.ts";
 export { alwaysBlocked, attachKeyboard, givenToBrowser, returnedToBrowser, type KeyEvent, type KeyGate, type KeyOwner } from "./keyboard.ts";
 export interface ToolChannel<S extends RawSample> {
     /** 工具指针的一下原样事件（dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
@@ -43,6 +44,21 @@ export interface InputSample {
     };
 }
 /**
+ * 滚了一下滚轮（2026-12-02）：x / y = 光标那一点（画布本地 CSS px），mods = 按着的修饰键；dyPx = 往下滚为正的 CSS px（缩放照它的方向走）；
+ * notches = 这一下凑够了几格（往上滚为正；触控板的一小下可以是 0）——「几刀」「段数」这种整数照它走（wheel.ts）。
+ */
+export interface WheelInput {
+    readonly x: number;
+    readonly y: number;
+    readonly mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    };
+    readonly dyPx: number;
+    readonly notches: number;
+}
+/**
  * 输入抽象层交出去的全部，和它要问收的那一方的三件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
@@ -61,6 +77,8 @@ export interface InputReceiver {
         pan(dxPx: number, dyPx: number): void;
         zoomAt(factor: number, x: number, y: number): void;
     };
+    /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
+    wheel(e: WheelInput): void;
     /** 几根手指一起轻点了一下（2 或者 3）。 */
     multiFingerTap(fingers: 2 | 3): void;
     /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
@@ -78,7 +96,7 @@ export interface InputGateLike extends KeyGate {
     admits(source: "key" | "pointer" | "touch" | "wheel"): boolean;
 }
 /**
- * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
+ * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
 export declare function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts?: {

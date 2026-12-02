@@ -10,6 +10,8 @@
 //     「够不够近、挡没挡」归拾取，这里不量（2026-12-02，Claude Fable 5.2；讨论 ai-docs/talks/20261202-knife-cannot-pick-its-own-points.md）。吸到已经画出的刀线没做。
 //   · 没搬的：吸到中点 / 按角度吸（Blender 的 Ctrl / C）、切穿（Z）、E 另起一刀、只切选中的。
 // 环切（Ctrl+R）：光标下面那条边（点在面上 = 这张面里离光标最近的那条边）走出来的那一圈预演出来，点一下 = 切；切完小窗里改几刀、滑多少、平滑度（Blender 切完马上跟着鼠标滑，我们放进小窗）。
+//   切之前改几刀（2026-12-02，Claude Opus 5.5；照 Blender 环切第一步）：滚轮往上 = 多一刀、往下 = 少一刀；PageUp / PageDown 同；打数 = 直接给几刀。
+//   按着 Ctrl / Alt 的滚轮不认（照旧缩放：触控板捏合是按着 Ctrl 的滚轮；Blender 的 Alt + 滚轮 = 平滑度，切之前看不见预演，没搬）。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
 import type { Call } from "../../document-model/undo/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
@@ -216,24 +218,49 @@ function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number
 }
 
 type LoopArgs = { cuts: number; factor: number; smoothness: number };
+/** 几刀的范围（同落定后的小窗）。 */
+const LOOP_CUTS_MIN = 1, LOOP_CUTS_MAX = 64;
 function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const G = layerGeom(ctx);
   if (!G || !meshViewOf(ctx.reader, G.layer)) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
   let edge: number | null = null, done: (LoopArgs & { edge: number }) | null = null;
+  /** 切之前定的几刀（滚轮、PageUp / PageDown 改；打数时用打的那个数）。 */
+  let cuts = LOOP_CUTS_MIN;
+  const more = (n: number): void => { cuts = Math.min(LOOP_CUTS_MAX, Math.max(LOOP_CUTS_MIN, cuts + n)); };
+  const say = (c: ToolCtx, n: number): void => c.hint(`环切 ${n} 刀：点一下 = 切这一圈；滚轮 / PageUp PageDown / 打数 = 改几刀；切完小窗里改滑多少；Esc 取消`);
   const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
   const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.cutLoop", args: { guid: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
   return {
     label: "环切",
+    keys: [{ keys: "滚轮", does: "几刀" }, { keys: "PageUp PageDown", does: "多一刀 / 少一刀" }],
     frame(c, s) {
       const V = meshViewOf(c.reader, layer);
       edge = V ? edgeUnder(c, V, M, s) : null;
-      if (edge === null) { c.hint("环切：把光标放到一条边上（四边形带上的），点一下 = 切一圈；Esc 取消"); done = null; return null; }
-      c.hint("环切：点一下 = 切这一圈；切完小窗里改几刀、滑多少；Esc 取消");
-      done = { edge, cuts: 1, factor: 0, smoothness: 0 };
+      if (edge === null) { c.hint(`环切 ${cuts} 刀：把光标放到一条边上（四边形带上的），点一下 = 切一圈；滚轮改几刀；Esc 取消`); done = null; return null; }
+      say(c, cuts);
+      done = { edge, cuts, factor: 0, smoothness: 0 };
       return callsFor(edge, done);
     },
-    settled() { return done ? "环切了一圈；小窗里能改几刀、滑多少、平滑度" : undefined; },
+    wheel(_c, n, mods) {
+      if (mods.ctrl || mods.alt) return false;
+      more(n);
+      return true;
+    },
+    key(_c, k) {
+      if (k === "pageup") { more(1); return true; }
+      if (k === "pagedown") { more(-1); return true; }
+      return false;
+    },
+    typed(c, text) {
+      const n = Number(text);
+      if (!Number.isInteger(n) || n < LOOP_CUTS_MIN || n > LOOP_CUTS_MAX) { c.hint(`打的「${text}」不是 ${LOOP_CUTS_MIN} 到 ${LOOP_CUTS_MAX} 之间的整数（几刀）`); done = null; return null; }
+      if (edge === null) { done = null; return null; }
+      say(c, n);
+      done = { edge, cuts: n, factor: 0, smoothness: 0 };
+      return callsFor(edge, done);
+    },
+    settled() { return done ? `环切了 ${done.cuts} 刀；小窗里能改几刀、滑多少、平滑度` : undefined; },
     afterthought() {
       if (!done) return null;
       const d = done;

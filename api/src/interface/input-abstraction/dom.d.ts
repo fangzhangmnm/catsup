@@ -42,6 +42,18 @@ export interface RouteTarget {
         w: number;
         h: number;
     };
+    /** 滚了一下滚轮（2026-12-02，Claude Opus 5.5）：dyPx = 往下滚为正、折成 CSS px（按行、按页报的在这里折好）；x / y = 画布本地。
+     *  滚轮做什么（缩放、手势里改几刀）不归这里：原来这里直接缩放，现在交出去由收的那一方定。 */
+    wheel(w: WheelPointer): void;
+}
+/** 滚轮的一下（原样，只把单位折成 CSS px）。 */
+export interface WheelPointer {
+    readonly dyPx: number;
+    readonly x: number;
+    readonly y: number;
+    readonly shiftKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly altKey: boolean;
 }
 export interface GestureOpts {
     /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */

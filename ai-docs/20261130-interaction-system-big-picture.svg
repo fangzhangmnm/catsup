@@ -33,12 +33,13 @@
 <text x="52" y="417" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">第一步：拿到输入 → 控制 gizmo、去问拾取、更新选区。第二步：拿到 gizmo 和拾取的回话 → 发指令，改自己的状态。往外交出：界面要显示的状态、画面上的标记。</text>
 <text x="52" y="438" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">相机：转视角、平移、缩放收进这里（user 11-30：相机不算工具，但现在先管）；相机的值住工作台。以后贴图编辑这类视图归谁、要不要接许多不同的东西，遇到再抽象。现状（2026-1</text>
 <text x="52" y="455" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">2-02，UX 表第 36 件）：输入抽象层认出转、平移、缩放，交给交互内核的输入口（kernel.input.camera），交互内核写工作台的相机键，不经工具的底座。一下键归谁也在这里一处定：</text>
-<text x="52" y="472" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">弹出的东西（只接 Esc）→ 手势里的工具 → 键表 → 底座（锁轴、打数、回车、Esc）。</text>
-<text x="52" y="493" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">现在在哪（收纳，三处各有主人）：正在编辑哪一层 = 文档里的状态，命令改、进撤销，从内核读；开着哪个工作台、模式、手上的工具 = 工作台的键（配置那一侧）；借着哪把、手势进</text>
-<text x="52" y="510" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">行到哪 = 黑箱自己的状态。</text>
-<text x="52" y="531" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">不要的口：命令的读（user 11-30）。运行时没有人读命令登记册，能不能做由工具读文档判。</text>
-<text x="52" y="554" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">Blender：一叠事件处理器，按先后问，谁接了就停：正在跑的模态操作 → gizmo → 当前工具的键表 → 后备工具（选）的键表 → 编辑器的键表 → 窗口的键表（11-30 核过 gizmo 和两张工具键表的先</text>
-<text x="52" y="570" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">后）。转视角是键表里的模态操作。</text>
+<text x="52" y="472" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">弹出的东西（只接 Esc）→ 手势里的工具 → 键表 → 底座（锁轴、打数、回车、Esc）。一下滚轮归谁也在这里定（2026-12-02）：手势开着先问工具（环切的几刀、倒角的段数），不认</text>
+<text x="52" y="489" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start"> = 缩放；输入抽象层只数格子。</text>
+<text x="52" y="510" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">现在在哪（收纳，三处各有主人）：正在编辑哪一层 = 文档里的状态，命令改、进撤销，从内核读；开着哪个工作台、模式、手上的工具 = 工作台的键（配置那一侧）；借着哪把、手势进</text>
+<text x="52" y="527" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">行到哪 = 黑箱自己的状态。</text>
+<text x="52" y="548" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">不要的口：命令的读（user 11-30）。运行时没有人读命令登记册，能不能做由工具读文档判。</text>
+<text x="52" y="571" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">Blender：一叠事件处理器，按先后问，谁接了就停：正在跑的模态操作 → gizmo → 当前工具的键表 → 后备工具（选）的键表 → 编辑器的键表 → 窗口的键表（11-30 核过 gizmo 和两张工具键表的先</text>
+<text x="52" y="587" font-size="11" fill="#e8c96a" font-weight="normal" text-anchor="start">后）。转视角是键表里的模态操作。</text>
 <rect x="1120" y="352" width="340" height="296" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1132" y="374" font-size="15" fill="#111" font-weight="bold" text-anchor="start">配置</text>
 <text x="1450" y="372" font-size="11" fill="#666" font-weight="normal" text-anchor="end">外围</text>

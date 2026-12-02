@@ -84,6 +84,13 @@ export const SINGLE_TAP_MS = 250;
 export const FINGER_DOUBLE_TAP_MS = 380, FINGER_DOUBLE_TAP_PX = 32;
 /** 大动作解锁：笔按住拖的中途凑成的双指先当手掌，质心 / 指距累计动过这么多才解锁成相机（CSS px；user 2026-10-24「要不要大动作解锁」）。 */
 export const UNLOCK_PX = 28;
+// ---------- 滚轮（2026-12-02，Claude Opus 5.5；手势里滚轮改几刀 / 段数：照 Blender 环切、倒角）----------
+/** 滚轮没给手势时缩放：滚一下视野乘（除）多少（原来写死在 src/interface/input-abstraction/dom.ts 里，值没改）。 */
+export const WHEEL_ZOOM_STEP = 1.1;
+/** 滚轮一格折多少 CSS px（Windows 上的 Chrome / Edge 一格报 100；按行报的（Firefox，一格 3 行）照 WHEEL_LINE_PX 折）。一下报到这么多的一半以上 = 鼠标的格子，按格数算。 */
+export const WHEEL_NOTCH_PX = 100, WHEEL_LINE_PX = 100 / 3;
+/** 一下报得比半格少的（触控板、平滑滚动）：攒够这么多 CSS px 算一格；方向反过来时攒的清零。 */
+export const WHEEL_SMOOTH_NOTCH_PX = 50;
 
 // ---------- 抬笔结算（A21；原 editor.ts）：抬笔前那一下抖动不算数 ----------
 /** 抬笔结算三个物理量，各自量纲独立：松手前这么久内的停留帧才算（ms）/ 最后一帧停够这么久就按最后一帧（ms）/ 停留至少这么久才算停留（ms）/ 停留的位移上限（CSS px @800 高）。 */

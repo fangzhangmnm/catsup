@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2930" viewBox="0 0 1400 2930" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1400" height="2930" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2970" viewBox="0 0 1400 2970" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1400" height="2970" fill="#fbfbf8"/>
 <text x="30" y="48" font-size="30" fill="#111" font-weight="bold" text-anchor="start">三维 · 自由建模的操作表（讨论稿）</text>
-<text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5 · 一条操作一行；分类照 11-27 的九类（按「对网格做了什么」）；全部默认下架，一个一个上（定）</text>
+<text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">2026-11-30 · Claude Opus 5.5（12-02 补滚轮）· 一条操作一行；分类照 11-27 的九类（按「对网格做了什么」）；全部默认下架，一个一个上（定）</text>
 <text x="30" y="98" font-size="14" fill="#666" font-weight="normal" text-anchor="start">共 89 行：新程序有 35 · 没有 48 · 没核 6。「新程序」列写的是 api/commands.md 里的命令名，或者 key-actions 里绑了键的动作（写「有（键）」）。</text>
 <rect x="30" y="107" width="18" height="16" rx="3" fill="#e8f5e9" stroke="#bbb" stroke-width="1"/>
 <text x="54" y="120" font-size="13" fill="#444" font-weight="normal" text-anchor="start">新程序有</text>
@@ -201,7 +201,7 @@
 <text x="598" y="748" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="748" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="748" font-size="13" fill="#222" font-weight="normal" text-anchor="start">马前炮（开关）</text>
-<text x="1108" y="748" font-size="13" fill="#222" font-weight="normal" text-anchor="start">半径：滚轮、Shift+O</text>
+<text x="1108" y="748" font-size="13" fill="#222" font-weight="normal" text-anchor="start">半径：Blender 滚轮；我们 [ ]，滚轮没接</text>
 <rect x="30" y="756" width="1340" height="30" rx="0" fill="#cfd8dc" stroke="none" stroke-width="1"/>
 <text x="38" y="776" font-size="14" fill="#111" font-weight="bold" text-anchor="start">位置调整（只挪点，按规则重排选中的点；user 11-30 全要）（11）</text>
 <rect x="30" y="786" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
@@ -360,7 +360,7 @@
 <text x="598" y="1280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">加</text>
 <text x="768" y="1280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">空白</text>
 <text x="918" y="1280" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">F 矩形、C 圆是不是变体（待定）</text>
+<text x="1108" y="1280" font-size="13" fill="#222" font-weight="normal" text-anchor="start">圆的段数用滚轮？（候选，没拍）</text>
 <rect x="30" y="1288" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1314" x2="1370" y2="1314" stroke="#e0e0e0"/>
 <text x="38" y="1306" font-size="13" fill="#222" font-weight="bold" text-anchor="start">复制并挪</text>
@@ -470,7 +470,7 @@
 <text x="598" y="1622" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
 <text x="768" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1622" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖着时滚轮 = 段数</text>
 <rect x="30" y="1630" width="1340" height="26" rx="0" fill="#e8f5e9" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1656" x2="1370" y2="1656" stroke="#e0e0e0"/>
 <text x="38" y="1648" font-size="13" fill="#222" font-weight="bold" text-anchor="start">倒角（点）</text>
@@ -479,7 +479,7 @@
 <text x="598" y="1648" font-size="13" fill="#888" font-weight="normal" text-anchor="start">?</text>
 <text x="768" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
 <text x="918" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
+<text x="1108" y="1648" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖着时滚轮 = 段数</text>
 <rect x="30" y="1656" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1682" x2="1370" y2="1682" stroke="#e0e0e0"/>
 <text x="38" y="1674" font-size="13" fill="#222" font-weight="bold" text-anchor="start">旋转成型</text>
@@ -544,7 +544,7 @@
 <text x="598" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
 <text x="768" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边</text>
 <text x="918" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">要（定）</text>
+<text x="1108" y="1860" font-size="13" fill="#222" font-weight="normal" text-anchor="start">滚轮 / PgUp PgDn / 打数 = 几刀</text>
 <rect x="30" y="1868" width="1340" height="26" rx="0" fill="#f4f4f4" stroke="none" stroke-width="1"/>
 <line x1="30" y1="1894" x2="1370" y2="1894" stroke="#e0e0e0"/>
 <text x="38" y="1886" font-size="13" fill="#222" font-weight="bold" text-anchor="start">平面一刀切</text>
@@ -843,6 +843,8 @@
 <text x="768" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="918" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两颗钮</text>
 <text x="1108" y="2842" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
-<text x="30" y="2874" font-size="13" fill="#555" font-weight="normal" text-anchor="start">还没放进来的：视图类（缩放到全部、X 光）、画画、硬表面独有的（画线、卷尺、推拉的 CAD 吸附）、修改器那一层。</text>
-<text x="30" y="2894" font-size="13" fill="#555" font-weight="normal" text-anchor="start">Blender 的「工具」和「菜单操作」常是同一个操作的两种模式（例：插入工具出圆圈把手，按 I 是挪鼠标定量），所以表里一个操作只占一行，工具和入口分列写。</text>
+<text x="30" y="2874" font-size="13" fill="#555" font-weight="normal" text-anchor="start">手势里的滚轮（2026-12-02）：环切 = 几刀、倒角 = 段数（照 Blender，按着 Ctrl / Alt 的滚轮照旧缩放）；软选择半径、加基本体的段数没接。别的操作滚轮 = 缩放。整理稿 ai-docs/20261202-wheel-in-gestures.md。</text>
+<text x="30" y="2894" font-size="13" fill="#555" font-weight="normal" text-anchor="start">加基本体：F 矩形、C 圆是不是变体（待定）。</text>
+<text x="30" y="2914" font-size="13" fill="#555" font-weight="normal" text-anchor="start">还没放进来的：视图类（缩放到全部、X 光）、画画、硬表面独有的（画线、卷尺、推拉的 CAD 吸附）、修改器那一层。</text>
+<text x="30" y="2934" font-size="13" fill="#555" font-weight="normal" text-anchor="start">Blender 的「工具」和「菜单操作」常是同一个操作的两种模式（例：插入工具出圆圈把手，按 I 是挪鼠标定量），所以表里一个操作只占一行，工具和入口分列写。</text>
 </svg>

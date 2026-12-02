@@ -4,6 +4,7 @@
 //   · press.ts   —— 核心（纯状态机）：点和拖怎么分、连击怎么数、笔的轻重、不报压感的笔、抬笔宽限。
 //   · dom.ts     —— 接到网页上：哪个指针是工具指针、哪个是相机手势（原 src/app/pointer-route.ts）。
 //   · devices.ts —— 认设备，推出可能的输入范式（只许改呈现，不许改规则）。
+//   · wheel.ts   —— 滚轮那一半：一下滚轮报的 px → 凑够了几格（鼠标的格子和触控板分开折；2026-12-02）。
 //   · keyboard.ts —— 键盘那一半：整页只在这一处听键盘；给不给浏览器、交不交给收的那一方（UX 表第 36 件）。
 //   · 下面的 openToolChannel —— 把工具指针的原样事件喂给核心、把分好的一个一个交给收的那一方、替核心定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入抽象层接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
@@ -12,12 +13,14 @@
 //   笔在一下按住当中再重按 = 落定（刀接着切、移动重按落定）；笔重按那一刻笔尖闪一圈。
 import { PressClassifier, type Classified, type Device, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./dom.ts";
+import { WheelNotches } from "./wheel.ts";
 import { attachKeyboard, type KeyEvent, type KeyGate } from "./keyboard.ts";
 import type { Devices } from "./devices.ts";
 
 export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, type DeviceState, type Paradigm } from "./devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer } from "./dom.ts";
+export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
+export { WheelNotches } from "./wheel.ts";
 export { alwaysBlocked, attachKeyboard, givenToBrowser, returnedToBrowser, type KeyEvent, type KeyGate, type KeyOwner } from "./keyboard.ts";
 
 export interface ToolChannel<S extends RawSample> {
@@ -61,6 +64,16 @@ export interface InputSample {
   readonly vp: { readonly w: number; readonly h: number };
 }
 /**
+ * 滚了一下滚轮（2026-12-02）：x / y = 光标那一点（画布本地 CSS px），mods = 按着的修饰键；dyPx = 往下滚为正的 CSS px（缩放照它的方向走）；
+ * notches = 这一下凑够了几格（往上滚为正；触控板的一小下可以是 0）——「几刀」「段数」这种整数照它走（wheel.ts）。
+ */
+export interface WheelInput {
+  readonly x: number; readonly y: number;
+  readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
+  readonly dyPx: number;
+  readonly notches: number;
+}
+/**
  * 输入抽象层交出去的全部，和它要问收的那一方的三件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
@@ -75,6 +88,8 @@ export interface InputReceiver {
   context(at: InputSample): void;
   /** 相机手势：转、平移（CSS px）、朝一点缩放（倍数、画布本地 CSS px）。 */
   readonly camera: { orbit(dxPx: number, dyPx: number): void; pan(dxPx: number, dyPx: number): void; zoomAt(factor: number, x: number, y: number): void };
+  /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
+  wheel(e: WheelInput): void;
   /** 几根手指一起轻点了一下（2 或者 3）。 */
   multiFingerTap(fingers: 2 | 3): void;
   /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
@@ -88,7 +103,7 @@ export interface InputReceiver {
 export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer" | "touch" | "wheel"): boolean }
 
 /**
- * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
+ * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
 export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices } = {}): { dispose(): void } {
@@ -104,6 +119,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   let last: InputSample | null = null;
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };
   const cancel = (): void => { if (last && (receiver.gestureInProgress() || channel.contact)) channel.feed("cancel", last); };
+  const notches = new WheelNotches();
   const target: RouteTarget = {
     pointerDown: (p) => feed("down", p),
     pointerMove: (p) => feed("move", p),
@@ -117,6 +133,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     draw: () => {},               // 画不画由读相机和底座状态的那一方自己看账
     cam: { orbit: (dx, dy) => receiver.camera.orbit(dx, dy), pan: (dx, dy) => receiver.camera.pan(dx, dy), zoomAt: (f, x, y) => receiver.camera.zoomAt(f, x, y) },
     vp: () => receiver.viewport(),
+    wheel: (w) => receiver.wheel({ x: w.x, y: w.y, mods: { shift: w.shiftKey, ctrl: w.ctrlKey, alt: w.altKey }, dyPx: w.dyPx, notches: notches.feed(w.dyPx) }),
   };
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
