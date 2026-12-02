@@ -26,6 +26,7 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
+import { duplicate } from "./ops/duplicate.ts";
 import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
@@ -584,6 +585,46 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
+
+  // 2026-12-02（Claude Fable 5.2；user「同一个mesh内部图元的的duplicate……应该就是自由建模引擎的事情」「命令名字接口也参考blender」）：
+  //   mesh.duplicate = Blender 的 MESH_OT_duplicate（edbm_duplicate_exec：bmesh 的 duplicate + 全不选 + 选上抄出来的）；
+  //   mesh.duplicateMove = Blender 的 MESH_OT_duplicate_move（那个宏：MESH_OT_duplicate 接 TRANSFORM_OT_translate，value = 挪多少）。两条共用下面这一份。
+  const runDuplicate = (w: AssetWriter, p: WritePass, a: Args, C: string, value: Pt): AddedRows => {
+    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
+    if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    atomic(C, () => {
+      // 选区照 Blender（edbm_duplicate_exec）：先全不选（EDBM_flag_disable_all，整份网格），再选上抄出来的全部点、边、面（geom.out）
+      const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
+      const active = glue.active.get();
+      const r = duplicate(mesh, input);
+      for (const d of ["point", "edge", "face"] as const) {
+        const off = was[d].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
+        if (off.length) glue.columns.write(d, MESH_COLUMNS.select, off, off.map(() => 0));
+        const on = d === "point" ? r.points.copies : d === "edge" ? r.edges.copies : r.faces.copies;
+        if (on.length) glue.columns.write(d, MESH_COLUMNS.select, [...on], on.map(() => 1));
+      }
+      // Active Selection 跟到抄出来的那一个（use_select_history：BMO_mesh_selected_remap）；指着的不在给的里面 = 它不再选中，收尾时清空（def 里的 settle）
+      if (active) {
+        const map = active.domain === "point" ? r.points : active.domain === "edge" ? r.edges : r.faces, i = map.sources.indexOf(active.row);
+        if (i >= 0) glue.active.set({ domain: active.domain, row: map.copies[i] });
+      }
+      if (value.x !== 0 || value.y !== 0 || value.z !== 0) {
+        const rows = r.points.copies, at = new Float64Array(3 * rows.length);
+        mesh.pointsAt(rows, at);
+        for (let i = 0; i < rows.length; i++) { at[3 * i] += value.x; at[3 * i + 1] += value.y; at[3 * i + 2] += value.z; }
+        mesh.movePoints(rows, at);
+      }
+    });
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+  };
+  def("mesh.duplicate", "Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy.", {
+    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+  }, (w, p, a, C) => runDuplicate(w, p, a, C, { x: 0, y: 0, z: 0 }));
+  def("mesh.duplicateMove", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
+    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+    value: { shape: VEC3, optional: true, doc: "How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place)." },
+  }, (w, p, a, C) => runDuplicate(w, p, a, C, has(a, "value") ? vec(C, "value", a.value) : { x: 0, y: 0, z: 0 }));
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：老内核的 mesh.cutFace（只切一张面、一条路）换成 mesh.knife（一张刀网、可以跨面），
   //   新的底层动作 src/freeform/ops/knife.ts，照 Blender 的 knife_make_cuts。刀网怎么从屏幕上来归刀那个工具。

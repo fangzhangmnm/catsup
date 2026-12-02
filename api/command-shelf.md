@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 60 条命令：上架了 21 条，没上架 20 条，不上架 19 条。
+一共 62 条命令：上架了 21 条，没上架 22 条，不上架 19 条。
 
 ## 上架了（21 条）
 
@@ -33,7 +33,7 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（20 条）
+## 没上架：还没有不靠键盘的入口（22 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -44,6 +44,8 @@
 | `mesh.dissolve` | Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. |
 | `mesh.dissolveDegenerate` | Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line. |
 | `mesh.dissolveLimited` | Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight. |
+| `mesh.duplicate` | Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. |
+| `mesh.duplicateMove` | Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
 | `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |

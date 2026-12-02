@@ -39,6 +39,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
     "mesh.selectShortestPath", "mesh.selectSimilar", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectSharpEdges", "mesh.selectRandom", "mesh.selectMirror",   // 2026-11-30：键表「选」那一节欠的几样
     "mesh.extrudeFaces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
+    "mesh.duplicate", "mesh.duplicate", "mesh.duplicateMove", "mesh.duplicateMove", "mesh.fillFaces",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -93,6 +94,12 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const u = "along" in move ? (move.along as number) + 0.3 : "offset" in move ? Math.abs((move.offset as number[])[0]) % 1 : 0.5;
       const extra = { ...(u < 0.2 ? { normalFlip: true } : {}), ...(u > 0.7 ? { dissolveOrtho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}) };
       return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move, ...extra } };
+    }
+    case "mesh.duplicate": case "mesh.duplicateMove": {   // 给面、边、点里的一种或者几种一起；duplicateMove 多带挪多少
+      const some = (k: "face" | "edge" | "point", n: number, chance: number): number[] | undefined => (rnd() < chance ? uniq(rows(k, n)) : undefined);
+      const faces = some("face", 3, 0.6), edges = some("edge", 3, 0.4), points = some("point", 3, 0.4);
+      const value: Record<string, number[]> = name === "mesh.duplicateMove" && rnd() < 0.8 ? { value: wild ? [0, Number.NaN, 0] : v3(1) } : {};
+      return { name, args: { guid: g, ...(faces ? { faces } : {}), ...(edges ? { edges } : {}), ...(points ? { points } : {}), ...value } };
     }
     case "mesh.extrudeFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), ...(rnd() < 0.8 ? { along: wild ? Number.NaN : rnd() - 0.3 } : {}) } };
     case "mesh.knife": {   // 2026-11-28（上岸表第 13 件）：老的 mesh.cutFace 换成刀网；随机数抽法和原来一样

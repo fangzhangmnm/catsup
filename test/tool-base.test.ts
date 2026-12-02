@@ -340,6 +340,39 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
 
+  it("⑦½ 复制（Shift+D；2026-12-02）：键盘起手跟着走，按下落定一步 = 多一份顶面、原来的点不动、抄出来的挪开了；右键 = 抄出来的叠在原处留下（也是一步）；Esc = 一个字节不变", () => {
+    const d = makeDoc(), r = rig(d), none = { shift: false, ctrl: false, alt: false };
+    r.base.setTool("select");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 先选顶面
+    const T = (k: string) => d.reader.table(BOX, k)!, n0 = { p: T("point").count, e: T("edge").count, f: T("face").count }, s0 = steps(d), before = look(d);
+    const pos0 = Array.from(T("point").column("position")).slice(0, 3 * T("point").end), to = { x: r.top.x + 30, y: r.top.y - 20 };
+    const enter = () => r.base.enterShortcutTool("copy", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    enter();
+    eq(r.base.state.gesture?.tool, "copy", "这一个手势用的是快捷工具「复制」");
+    r.pointer(r.P("move", to.x, to.y));
+    r.base.key({ kind: "down", key: "Escape", mods: none });
+    eq(look(d), before, "Esc：工件一个字节不变"); eq(steps(d), s0, "Esc：历史不多一步");
+    enter(); r.pointer(r.P("move", to.x, to.y)); r.pointer(r.P("down", to.x, to.y)); r.pointer(r.P("up", to.x, to.y));
+    eq(steps(d), s0 + 1, "按下落定：一步");
+    eq(`${T("point").count - n0.p}/${T("edge").count - n0.e}/${T("face").count - n0.f}`, "4/4/1", "多 4 个点、4 条边、1 张面");
+    const pos1 = Array.from(T("point").column("position"));
+    eq(JSON.stringify(pos1.slice(0, pos0.length)), JSON.stringify(pos0), "原来的点一个没动");
+    const sel = (k: string) => { const t = T(k), c = t.column("select"), out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i) && c[i] === 1) out.push(i); return out; };
+    const newPts = sel("point");
+    eq(newPts.length, 4, "选区 = 抄出来的 4 个点"); eq(sel("face").length, 1, "和抄出来的那张面");
+    assert(newPts.every((p) => p >= pos0.length / 3), "选着的点都是新长的");
+    const src = pos0.length / 3 - 0, dist = (p: number) => { let best = Infinity; for (let q = 0; q < src; q++) best = Math.min(best, Math.hypot(pos1[3 * p] - pos0[3 * q], pos1[3 * p + 1] - pos0[3 * q + 1], pos1[3 * p + 2] - pos0[3 * q + 2])); return best; };
+    assert(newPts.every((p) => dist(p) > 1), "抄出来的点挪开了（不叠在任何一个原来的点上）");
+    // 右键 = 叠在原处留下
+    const s1 = steps(d), n1 = T("point").count;
+    enter(); r.pointer(r.P("move", to.x + 10, to.y)); r.pointer(r.P("secondary", to.x + 10, to.y));
+    eq(r.base.state.gesture, null, "右键：手势收了");
+    eq(steps(d), s1 + 1, "右键：留下了一步"); eq(T("point").count - n1, 4, "右键：又多 4 个点");
+    const pos2 = Array.from(T("point").column("position")), again = sel("point");
+    assert(again.every((p) => newPts.some((q) => pos2[3 * p] === pos2[3 * q] && pos2[3 * p + 1] === pos2[3 * q + 1] && pos2[3 * p + 2] === pos2[3 * q + 2])), "右键：新抄出来的叠在被抄的那 4 个点上");
+    r.base.close(); r.snap.close();
+  });
+
   it("⑧ 马后炮（第四十一刀；UX 表第 43 件起改参数归马后炮模块，底座只交出去）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
     const d = makeDoc(), cfg = cfgWith(["create", "kind", "cylinder"], ["create", "size", 0.5]);
     const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);
