@@ -17,10 +17,13 @@ export interface StyleColors {
 }
 
 /** 有标记色的材质槽（面的淡出、边的淡出 / 隐线不在这：它们跟底色走）。 */
-export type MarkColorSlot = "faceSelected" | "faceHover" | "edgeSelected" | "edgeHot" | "edgeWarn";
+export type MarkColorSlot = "faceSelected" | "faceActive" | "faceHover" | "edgeSelected" | "edgeActive" | "edgeHot" | "edgeWarn";
 
 /** 选中的面 / 悬停往白里提多少（HSL 亮度，0 = 强调本身、1 = 白）。 */
-export const MARK_LIFT = 0.55, FAINT_LIFT = 0.7;   // 反推老的手调值：蓝 #b6cff0 ≈ 0.70、红 #f8cbbf ≈ 0.71
+export const MARK_LIFT = 0.55, FAINT_LIFT = 0.7;
+/** Active Selection（UX 表第 39 件，2026-12-02；user「我建议是同色调亮一点或者淡一点」）：和选中同一个色调。
+ *  边 / 点 = 强调往白里提 0.45（比选中的边淡）；面 = 提 0.35（选中的面是 0.55，再往白提会挨着底色灰，所以往强调那边走 = 比选中的面亮、艳）。 */
+export const ACTIVE_EDGE_LIFT = 0.45, ACTIVE_FACE_LIFT = 0.35;   // 反推老的手调值：蓝 #b6cff0 ≈ 0.70、红 #f8cbbf ≈ 0.71
 
 const toHsl = (hex: number): [number, number, number] => {
   const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255;
@@ -39,9 +42,9 @@ const fromHsl = (h: number, s: number, l: number): number => {
 /** 往白里提 k（色相、饱和度不变）：手调过的老标记色（线稿蓝 #8fb4e8、红 #f3a698、1-bit 灰 #8a8a8a）都差不多是这么来的。 */
 export function lift(hex: number, k: number): number { const [h, s, l] = toHsl(hex); return fromHsl(h, s, l + (1 - l) * k); }
 
-/** 四个颜色 → 五个标记色。check = 检查单独换色时用（视图「选中色」撞色那份），缺 = 警示。 */
+/** 四个颜色 → 七个标记色。check = 检查单独换色时用（视图「选中色」撞色那份），缺 = 警示。 */
 export function markColors(c: StyleColors, check?: number): Readonly<Record<MarkColorSlot, number>> {
-  return { faceSelected: lift(c.accent, MARK_LIFT), faceHover: lift(c.accent, FAINT_LIFT), edgeSelected: c.accent, edgeHot: c.warn, edgeWarn: check ?? c.warn };
+  return { faceSelected: lift(c.accent, MARK_LIFT), faceActive: lift(c.accent, ACTIVE_FACE_LIFT), faceHover: lift(c.accent, FAINT_LIFT), edgeSelected: c.accent, edgeActive: lift(c.accent, ACTIVE_EDGE_LIFT), edgeHot: c.warn, edgeWarn: check ?? c.warn };
 }
 /** 纸是深色的吗（相对亮度 < 0.35）：界面用夜间那套（面板底、图标、字一起换）。 */
 export function isDarkPaper(paper: number): boolean {

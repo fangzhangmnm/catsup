@@ -8,7 +8,8 @@
 //     框住的是看得见的那部分。这份摆放自己不画、路径断了、下面什么都没画出来 = 不框。条数 = 选中的部件数；算一次的代价随选中的部件下面画着的行数。
 //     这份摆放的矩阵不可逆（某个缩放是 0）= 框在世界的坐标里取。
 //   · marks：「现在在哪一层」那份摆放上选着的面、边（行号），和渲染引擎的 Mark 同形（这里不 import 引擎的接口文件）。
-//     点：选着的点打一条「那几行的点」。全部的点不再是标记（上岸表第 110 件，edited 2026-11-29 by Claude Opus 5.5；user「只有selected才用编辑标记」）。
+//     点：选着的点打一条「那几行的点」。
+//     Active Selection（UX 表第 39 件，2026-12-02）：选着的行里 Active Selection 那一个单独一条，槽是 faceActive / edgeActive / pointActive（颜色归画风，preset/colors.ts）。全部的点不再是标记（上岸表第 110 件，edited 2026-11-29 by Claude Opus 5.5；user「只有selected才用编辑标记」）。
 //   · editingLayer：「现在在哪一层」那份摆放（画着的；只这一份，不含它的孩子）= 正在编辑的那一层，交给渲染引擎（FrameInput.editing），
 //     那一层的点和软边淡线由画风画（user 11-29「画风能识别在编辑的那一层（不包括它的孩子）」）。修改锁新程序里还没接（上岸表第 134 件），接上之后锁着的不算正在编辑。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
@@ -28,9 +29,11 @@ export interface SelectionInput {
   readonly face: readonly number[];
   readonly edge: readonly number[];
   readonly point: readonly number[];
+  /** Active Selection（那份几何内置的表 active 指着的那一个；没有 = null）。UX 表第 39 件。 */
+  readonly active: { readonly domain: "point" | "edge" | "face"; readonly row: number } | null;
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer { readonly pool: string; readonly id: number }
 export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null }
@@ -56,7 +59,7 @@ const sameList = (a: readonly (string | number)[], b: readonly (string | number)
 /** 两份选区一样不一样（壳每次 set，一样的不算动）。 */
 function sameSelection(a: SelectionInput | null, b: SelectionInput | null): boolean {
   if (a === null || b === null) return a === b;
-  return sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && sameList(a.point, b.point) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
+  return a.active?.domain === b.active?.domain && a.active?.row === b.active?.row && sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && sameList(a.point, b.point) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList & { get(name: string): unknown }; instances(root: Guid): InstancedObjects };
@@ -102,9 +105,14 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     if (id !== undefined) {
       const pool = t.asset(id);
       editingLayer = { pool, id };
-      if (sel.face.length) marks.push({ pool, id, domain: "face", rows: sel.face, material: "faceSelected" });
-      if (sel.edge.length) marks.push({ pool, id, domain: "edge", rows: sel.edge, material: "edgeSelected" });
-      if (sel.point.length) marks.push({ pool, id, domain: "point", rows: sel.point, material: "pointSelected" });
+      // Active Selection 那一个从选中的行里拿出来，单独打一条（UX 表第 39 件）：一行只在一条标记里，渲染引擎不用管谁盖谁。
+      const act = sel.active;
+      for (const d of ["face", "edge", "point"] as const) {
+        const all = sel[d], a = act && act.domain === d && all.includes(act.row) ? act.row : null;
+        const rows = a === null ? all : all.filter((r) => r !== a);
+        if (rows.length) marks.push({ pool, id, domain: d, rows, material: `${d}Selected` });
+        if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active` });
+      }
     }
     return { boxes, marks, editingLayer };
   }

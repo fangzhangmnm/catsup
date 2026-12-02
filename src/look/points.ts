@@ -12,15 +12,17 @@
 //     （user 10-29「像素里面点应该遮住线，而不是被线遮住」）；没有后处理的画风里 stage 不起作用。
 //   · 选中的点的颜色 = 这一帧的状态色「选中」（ctx.status.selected）：和选中的边同一个来源，视图的「选中色」换了点跟着换；
 //     画风自己定标记色的（1-bit / Tron）照画风的。
+//   · Active Selection 那一个点（UX 表第 39 件）= 这一帧的状态色「Active」（ctx.status.active：和 Active 的边同一个来源）。
 //   · 普通的点的颜色 = 画风色板里的 vert（src/look/aux.ts 的色板：标准 #2a2a2a，1-bit = 墨）。
 import type { OverlayCtx, PointLook, PointSlot, SoftEdgeLook } from "../minccino/index.ts";
 import { auxColor } from "./aux.ts";
 
 /** 一种点的画法，颜色写成「从哪来」（vert = 画风色板里的点色；selected = 这一帧的状态色「选中」）。 */
-type PointShape = Omit<PointLook, "color"> & { readonly color: "vert" | "selected" };
+type PointShape = Omit<PointLook, "color"> & { readonly color: "vert" | "selected" | "active" };
 const STANDARD: Readonly<Record<PointSlot, PointShape>> = {
   point: { sizePx: 5, shape: "round", pull: 0.996, depth: "visible", layer: 3, stage: 1, color: "vert" },
   pointSelected: { sizePx: 9, shape: "round", pull: 0.994, depth: "visible", layer: 4, stage: 1, color: "selected" },
+  pointActive: { sizePx: 9, shape: "round", pull: 0.994, depth: "visible", layer: 5, stage: 1, color: "active" },   // Active Selection 那一个点（UX 表第 39 件）：和选中的点一样大，颜色 = 状态色「Active」
 };
 /** 画风 id → 覆盖。没写的画风 = 标准表原样（颜色另走 aux.ts 的色板覆盖：1-bit 的点色是墨）。 */
 const STYLE_POINTS: Readonly<Record<string, Partial<Record<PointSlot, Partial<PointShape>>>>> = {};
@@ -30,9 +32,9 @@ export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLoo
   const o = STYLE_POINTS[ctx.style] ?? {};
   const one = (sl: PointSlot): PointLook => {
     const { color, ...rest } = { ...STANDARD[sl], ...o[sl] };
-    return { ...rest, color: color === "selected" ? ctx.status.selected : auxColor(ctx.style, color) };
+    return { ...rest, color: color === "selected" ? ctx.status.selected : color === "active" ? ctx.status.active : auxColor(ctx.style, color) };
   };
-  return { point: one("point"), pointSelected: one("pointSelected") };
+  return { point: one("point"), pointSelected: one("pointSelected"), pointActive: one("pointActive") };
 }
 
 // ---- 软边淡线（上岸表第 110 件）----
