@@ -10,7 +10,7 @@
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
 //   · 四个成员和三种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
 //   · 落定后改的参数、物体面板上的 property 不是用户配置字段（user 12-01），不走 set；以后各有各的路。
-// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
+// 现在 display 里有的栏：rail、lent、fixed、popup、status、chrome、viewCube（UX 表第 34 件加的：右上角视图方块要画的相机朝向）。提案里的 dashboard（工具仪表盘）、lastStep 两栏还没有：页面上没有用它们的零件（UX 表第 19 件拆线），接零件的那一件再加。
 import type { OptionDef, OptionValue } from "../../controller/tool-config.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -72,6 +72,15 @@ export interface InteractionPopup {
   readonly more: readonly InteractionActionItem[];
   readonly menu: readonly InteractionActionItem[];
 }
+/** 右上角视图方块要画的东西：相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。只有数。 */
+export interface ViewCubeOrientation {
+  readonly right: readonly [number, number, number];
+  readonly up: readonly [number, number, number];
+  readonly forward: readonly [number, number, number];
+  readonly projection: "ortho" | "persp";
+  /** 透视的竖直视场角（弧度）。 */
+  readonly fovY: number;
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -83,6 +92,8 @@ export interface InteractionDisplay {
   readonly status: InteractionTooltipText;
   /** 所有窗藏着没有（\ 键）。 */
   readonly chrome: "shown" | "hidden";
+  /** 右上角的视图方块照它画。点轴球 = act("view.axis:+x" …六个)；空处双击 = act("view.toggleProjection")。 */
+  readonly viewCube: ViewCubeOrientation;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

@@ -63,6 +63,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** 新程序还没做的：说一句。 */
 const NOT_YET = new Set(["edit.cut", "edit.copy", "edit.paste", "doc.save", "doc.open", "group.make", "group.explode", "component.make", "objects.join", "mesh.duplicateMove", "mesh.connect", "view.xray"]);
 const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
+/** 右上角视图方块的六个轴球：点哪个球切到哪个视图；已经在那个视图 = 翻到对面。 */
+const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;
 
 export interface Actions {
   /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。 */
@@ -272,6 +274,14 @@ export function openActions(d: ActionDeps): Actions {
         d.say(on ? "这一下不沿边滑" : "这一下沿边滑");
         return true;
       }
+      // 右上角的视图方块（UX 表第 34 件：从界面零件搬来，手势里照旧能点）：点轴球 = 切视图，已经在那个视图 = 翻到对面；空处双击 = 透视 / 平行
+      const axis = /^view\.axis:([+-][xyz])$/.exec(a);
+      if (axis) {
+        const [view, opposite] = AXIS_VIEW[axis[1] as keyof typeof AXIS_VIEW];
+        d.camAct((c) => { const before = `${c.yaw.toFixed(3)}|${c.pitch.toFixed(3)}`; c.setView(view); if (`${c.yaw.toFixed(3)}|${c.pitch.toFixed(3)}` === before) c.setView(opposite); });
+        return true;
+      }
+      if (a === "view.toggleProjection") { d.camAct((c) => { c.projection = c.projection === "persp" ? "ortho" : "persp"; }); return true; }
       if (gesture) return false;   // 下面的都是动作外的
       switch (a) {
         case "delete": remove("delete"); return true;

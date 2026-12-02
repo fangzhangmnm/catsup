@@ -64,6 +64,15 @@ export interface InteractionPopup {
     readonly more: readonly InteractionActionItem[];
     readonly menu: readonly InteractionActionItem[];
 }
+/** 右上角视图方块要画的东西：相机的三个方向（世界坐标里的单位向量，x、y、z）和投影。只有数。 */
+export interface ViewCubeOrientation {
+    readonly right: readonly [number, number, number];
+    readonly up: readonly [number, number, number];
+    readonly forward: readonly [number, number, number];
+    readonly projection: "ortho" | "persp";
+    /** 透视的竖直视场角（弧度）。 */
+    readonly fovY: number;
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
@@ -75,6 +84,8 @@ export interface InteractionDisplay {
     readonly status: InteractionTooltipText;
     /** 所有窗藏着没有（\ 键）。 */
     readonly chrome: "shown" | "hidden";
+    /** 右上角的视图方块照它画。点轴球 = act("view.axis:+x" …六个)；空处双击 = act("view.toggleProjection")。 */
+    readonly viewCube: ViewCubeOrientation;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

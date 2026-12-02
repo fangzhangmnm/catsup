@@ -1,6 +1,6 @@
 // 交互内核和界面之间的抽象接口的守卫（UX 表第 33 件）。created 2026-12-01 by Claude Fable 5.2。
-// ① 接口上的三种东西和 display 只有普通数据，没有函数；函数只在接口本身和账上。② 右键弹出的零件只认识接口，不 import 文档、工作台、系统层、底座。
-// ③ 壳里「界面零件」那几个零件（左栏、撤销钮、提示行、藏窗）不碰文档、工作台、底座。
+// ① 接口上的三种东西和 display 只有普通数据，没有函数；函数只在接口本身和账上。
+// ②（UX 表第 34 件，2026-12-02）适配器 src/interface/ui-adapter/ 和它用到的界面小部件的 import 只许指向名单里的几处；交互内核不 import 适配器和 app 壳；只有总接线 import 适配器。
 import { describe, it, assert } from "./runner.mjs";
 
 const read = async (p: string): Promise<string> => { const fs = await import("node:fs" as string) as { readFileSync(p: string | URL, e: string): string }; return fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8"); };
@@ -9,22 +9,41 @@ const body = (src: string, name: string): string => { const m = new RegExp(`expo
 describe("interaction-ui-interface: 交互内核和界面之间的抽象接口", () => {
   it("接口上过的东西只有数据，没有函数", async () => {
     const src = await read("src/interface/interaction/ui-interface.ts");
-    for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "InteractionDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
+    for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "ViewCubeOrientation", "InteractionDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
     const members = [...body(src, "InteractionUiInterface").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "display,cursor,set,act", `接口是四个成员 display / cursor / set / act，现在是 ${members.join(",")}（改形状要先报 user）`);
   });
-  it("右键弹出的零件只认识接口", async () => {
-    const src = await read("src/app/context-popup.ts");
-    const from = [...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-    for (const f of from) assert(f === "../interface/interaction/ui-interface.ts" || f.startsWith("./"), `context-popup.ts 不该 import ${f}`);
-  });
-  it("壳里的界面零件只用 ui", async () => {
-    const src = await read("src/app/boot.ts");
-    for (const part of ["toolbarPart", "undoButtonsPart", "chromePart", "hintPart"]) {
-      const m = new RegExp(`function ${part}\\(\\)[\\s\\S]*?\\n\\}\\n`).exec(src);
-      if (!m) throw new Error(`boot.ts 里没有 ${part}`);
-      const code = m[0].replace(/\/\/.*$/gm, "");
-      assert(!/\b(doc|wb|base|kernel)\./.test(code), `${part} 里碰了文档、工作台、底座或者交互内核的内部`);
+  // UX 表第 34 件（2026-12-02 Claude Fable 5.2）：适配器 src/interface/ui-adapter/ 和它用到的界面小部件够不着文档、工作台、系统层、数据基座、交互内核的内部。
+  it("适配器和它用到的界面小部件只 import 接口的类型文件、界面小部件、手感和配置表的常数、小库", async () => {
+    const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[]; readFileSync(p: string | URL, e: string): string };
+    const path = await import("node:path" as string) as { posix: { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string } };
+    const ADAPTER = "src/interface/ui-adapter";
+    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/interface/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
+    /** 这两类文件的 import 都要查：适配器自己的、从适配器够得着的界面小部件（src/app/ui/、src/app/input-dom.ts）。 */
+    const checked = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts";
+    const queue = fs.readdirSync(new URL(`../${ADAPTER}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${ADAPTER}/${n}`), seen = new Set(queue);
+    assert(queue.length > 0, "适配器的目录是空的");
+    while (queue.length) {
+      const file = queue.pop()!, src = await read(file);
+      for (const m of src.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)) {
+        const to = path.posix.normalize(path.posix.join(path.posix.dirname(file), m[1]));
+        assert(allowed(to), `${file} 不该 import ${to}`);
+        if (checked(to) && !seen.has(to)) { seen.add(to); queue.push(to); }
+      }
     }
+  });
+  it("交互内核不 import 适配器和 app 壳；src 里只有总接线 src/app/boot.ts import 适配器", async () => {
+    const fs = await import("node:fs" as string) as { readdirSync(p: string | URL, o: { recursive: true }): string[] };
+    const all = fs.readdirSync(new URL("../src", import.meta.url), { recursive: true }).map((n) => `src/${String(n).replace(/\\/g, "/")}`).filter((n) => n.endsWith(".ts"));
+    for (const file of all) {
+      const src = await read(file), from = [...src.matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)].map((m) => m[1]);
+      if (file.startsWith("src/interface/interaction/")) for (const f of from) assert(!f.includes("/ui-adapter/") && !f.includes("/app/"), `${file} 不该 import ${f}`);
+      if (!file.startsWith("src/interface/ui-adapter/") && file !== "src/app/boot.ts") for (const f of from) assert(!f.includes("ui-adapter/"), `${file} 不该 import 适配器（${f}）`);
+    }
+  });
+  it("壳里不再有界面零件：boot.ts 不 import 界面小部件里画零件的那几样", async () => {
+    const src = await read("src/app/boot.ts");
+    for (const w of ["popup-menu", "capsule", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/interface/ui-adapter/）`);
+    assert(/mountUiAdapter\(/.test(src), "boot.ts 里没有 mountUiAdapter");
   });
 });

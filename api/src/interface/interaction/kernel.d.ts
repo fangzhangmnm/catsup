@@ -23,6 +23,8 @@ export interface InteractionKernelDeps {
     /** 底座里登记了的工具。 */
     readonly registered: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
+    /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
+    readonly camera: () => OrbitCamera;
     readonly vp: Viewport;
     /** 光标最后的位置；还没进过画布 = null。 */
     readonly cursorAt: () => PointerSample | null;

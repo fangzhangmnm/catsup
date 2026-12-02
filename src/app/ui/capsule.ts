@@ -7,7 +7,7 @@
 //   ③ 带变体的钮（variants）= 角上小三角，点开弹出菜单；折进「…」后变成它的一层子菜单。同一颗钮只冒出一种弹出（WeebPaint ADR-0012 修订 ③）。
 //   ④ 弹出菜单和子菜单只走 ./popup-menu.ts（子菜单的壳 ./choice-layer.ts）；子菜单只有一层（popup-menu 只认一层）：折进「…」的变体钮，它的变体里再带的 children 不看。
 // host 要已经挂在页面上（量宽度才量得出来；没挂上 = 量出 0，一颗都不折）。
-// 胶囊不认识工具、命令、选区：项的意思和点了做什么全归调用的人（壳的 ../context-popup.ts）。放在哪、什么时候关也归调用的人。
+// 胶囊不认识工具、命令、选区：项的意思和点了做什么全归调用的人（适配器的 src/interface/ui-adapter/context-popup.ts）。放在哪、什么时候关也归调用的人。
 import { iconHtml } from "./icon.ts";
 import { openPopupMenu, type PopupMenuItem } from "./popup-menu.ts";
 

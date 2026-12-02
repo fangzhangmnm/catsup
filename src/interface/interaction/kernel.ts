@@ -2,6 +2,7 @@
 // created 2026-12-01 by Claude Fable 5.2。接口 = ./ui-interface.ts（交互内核和界面之间的抽象接口；形状 user 12-01 同意）。
 // 界面零件只拿到 kernel.ui 这四个成员：
 //   · display：界面要显示的状态。由底座的状态（工具、手势、提示、右键弹出）、工作台的 AppState（模式）、文档能不能撤销算出来。
+//     右上角视图方块那一栏（viewCube）= 壳递进来的相机这一刻的朝向；工作台的视图那张表变了才重算。
 //     算的时机 = 有人读 display 或者取账的时候（同底座的手柄那一栏）：三本账里有变的才重算，逐栏比过、变了的记进每个取账的人的账里。
 //   · cursor()：开一本账。
 //   · set(配置组, 键, 值)：改一个用户配置字段。配置组 snap、键 lock = 吸附锁钮；别的配置组 = 配置表里的一行。写到哪由底座判（手势中改手势那把 = 空心，不然常驻）。
@@ -47,6 +48,8 @@ export interface InteractionKernelDeps {
   /** 底座里登记了的工具。 */
   readonly registered: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
+  /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
+  readonly camera: () => OrbitCamera;
   readonly vp: Viewport;
   /** 光标最后的位置；还没进过画布 = null。 */
   readonly cursorAt: () => PointerSample | null;
@@ -54,15 +57,15 @@ export interface InteractionKernelDeps {
   readonly refresh: () => void;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "lent", "fixed", "popup", "status", "chrome", "viewCube"];
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
   const { doc, scene, base, wb, registered } = deps;
   let open = true;
-  const bc = base.cursor(), ac = wb.appState.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
-  bc.take(); ac.take(); dc.take();
+  const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
+  bc.take(); ac.take(); vc.take(); dc.take();
   /** 这里刚说的那一句；底座又说话了 = null。 */
   let note: string | null = null;
   let chromeHidden = false;
@@ -125,6 +128,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ...(t === held ? { state: "held" as const } : t === lent ? { state: "lent" as const } : {}),
     ...(registered.has(t) ? {} : { disabled: "还没做" }),
   });
+  const viewCube = (): InteractionDisplay["viewCube"] => {
+    const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
+    return { right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY };
+  };
   const compute = (): InteractionDisplay => {
     const st = base.state, mode = modeNow(), lent = st.gesture && st.gesture.tool !== st.tool ? st.gesture.tool : null;
     const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, lent));
@@ -144,17 +151,18 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       popup: popup ? popup.shown : null,
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
+      viewCube: viewCube(),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
   stale = false;
   const pull = (): void => {
     if (!open) return;
-    const f = bc.take(), w = ac.take(), d = dc.take();
+    const f = bc.take(), w = ac.take(), v = vc.take(), d = dc.take();
     if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) note = null;   // 底座又说话了 = 这里那句让位
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
-    if (!stale && !(f && f.size) && !w && d === null) return;
+    if (!stale && !(f && f.size) && !w && !v && d === null) return;
     stale = false;
     const next = compute();
     for (const c of COLUMNS) if (JSON.stringify(next[c]) !== JSON.stringify(display[c])) for (const k of cursors) k.changed?.add(c);
@@ -200,6 +208,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (popup && popup.fromBase === null) { if (r.action === "escape") { setPopup(null); return true; } return false; }
       return runAction(r.action, r.label);
     },
-    close() { if (!open) return; open = false; bc.close(); ac.close(); dc.close(); cursors.clear(); },
+    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); dc.close(); cursors.clear(); },
   };
 }

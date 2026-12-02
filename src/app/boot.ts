@@ -1,13 +1,13 @@
 // src/app/boot.ts —— 新的总接线（大刀第三十九刀「页面起来」）：老的 src/app/main.ts、session.ts 不改、不进编译，产品的入口换成这一个文件。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
 // 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
-// 别的零件（界面的同步点 ui-sync.ts、输入抽象层 src/interface/input-abstraction、工作台 src/interface/workbench）都只吃这里递进去的东西。
+// 别的零件（界面的同步点 ui-sync.ts、适配器 src/interface/ui-adapter、输入抽象层 src/interface/input-abstraction、工作台 src/interface/workbench）都只吃这里递进去的东西。
 //
 // 界面没重写（user 1.707）：长什么样、点了做什么照老的（index.html 的骨架、样式、图标、字原样）；变的是每个零件的数据从哪来、怎么知道变了（user 1.711）：
 //   界面不「拿东西」（user 1.709 / 1.710）：每个零件开 cursor，在同步点（startUiLoop 每一帧）取，只改变了的那一块。没有零件拿 reader 走整份数据、没有每帧问「现在是什么」再比。
-//   · 工具栏、撤销 / 重做钮、提示行、右键弹出（2026-12-01，UX 表第 33 件）：只用交互内核和界面之间的抽象接口（src/interface/interaction/ui-interface.ts）——
-//     开 ui.cursor()，变了的那一栏照 ui.display 重画；人点了 = ui.act(项的 id)。左栏排哪些工具、亮哪一格、借着哪把、撤销钮灰不灰、提示行说什么都由交互内核交出来；
-//     这里留的只有排版的记忆（这次会话左栏哪几把用过）。底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行）。
+//   · 工具栏、撤销 / 重做钮、提示行、右键弹出、右上角那一列、没接的灰钮：都在适配器 src/interface/ui-adapter/（2026-12-02，UX 表第 34 件），
+//     只用交互内核和界面之间的抽象接口（src/interface/interaction/ui-interface.ts）；这个文件只把接口和页面上的位置递进去。
+//     底座里没登记的工具画成灰色占位符（加新工具 = 底座登记 + src/controller/tool-faces.ts 有它的一行）。
 //   · 工具选项：值住工作台的 tool_options 键，底座的 ToolCtx.config.options 从这一格读（下面 openToolBase 的 options）；页面上没有改它的那一条（UX 表第 19 件拆线，2026-12-01：工具照默认做，工具仪表盘以后接）。
 //   · 画：文档的 cursor、摆放的 cursor、工作台相机键、底座的 snap / guides、画布大小，任何一样变了才画一帧。
 // 相机归工作台（user 1.699：编辑器相机是工作台的东西、按编辑器场景各记一份）：手势路由的 orbit / pan / zoomAt 算出新值写进工作台；
@@ -15,7 +15,7 @@
 // 持久化这一刀不做（user 1.713 / 1.714：页面放工具之前，持久化放工具之后）：不碰同步库、图库、IDB。
 // 开机内容是临时的：一份内存里的空文档 + 一个编辑器场景 + 一个根 + 根里一个方块，经命令放进去，算一步。持久化那一刀换成「打开文件」。
 //   这一步在撤销历史里：撤到头会把编辑器场景一起撤掉，页面就坏了——持久化那一刀开文件不进历史，这一处跟着没了（第三十九刀报告里写明）。
-// 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的见下面「界面零件」后那一段）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
+// 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/interface/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
@@ -31,7 +31,6 @@ import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { handleAux } from "../view/handle-aux.ts";
 import { highlightAux } from "../view/highlight-aux.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
-import { contextPopupPart } from "./context-popup.ts";
 import { SELECT_TOOL } from "../interface/tools/select.ts";
 import type { Tool } from "../interface/tools/tool.ts";
 import { handleDraw } from "../interface/tools/handles.ts";
@@ -42,17 +41,15 @@ import type { RawPointerSample } from "../interface/tools/tool.ts";
 import { Devices, attachGestures, openToolChannel, type InputKind, type RouteTarget, type ToolPointer } from "../interface/input-abstraction/index.ts";
 import { penPressOf } from "../controller/stance.ts";
 import { TOOLS as BASE_TOOLS } from "../interface/tools/index.ts";
-import { togglePopupMenu } from "./ui/popup-menu.ts";
 import { resolveKey, type KeyContext, type KeyEvt } from "../controller/keymap.ts";
 import type { ModeId, Tool as ToolId } from "../controller/ids.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench } from "../interface/workbench/index.ts";
 import { ACTIVE_PATH, EDITOR_CAMERA, MODE, SNAP_LOCK, TOOL, TOOL_OPTIONS_KEY, WORKBENCH_KEYS, type EditorCamera } from "../interface/workbench/keys.ts";
 import { openInteractionKernel } from "../interface/interaction/kernel.ts";
-import type { InteractionActionItem, InteractionUiInterface } from "../interface/interaction/ui-interface.ts";
+import type { InteractionUiInterface } from "../interface/interaction/ui-interface.ts";
+import { mountUiAdapter } from "../interface/ui-adapter/index.ts";
 import { optionRow, withOption } from "../controller/tool-config.ts";
-import { mountViewColumn } from "./view-column.ts";
-import { iconHtml } from "./ui/icon.ts";
 
 // ---------- 开机内容（临时，见文件头） ----------
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
@@ -195,8 +192,8 @@ const target: RouteTarget = {
   },
   vp: () => vp,
 };
-/** 交互内核对界面零件留的口（UX 表第 33 件）：下面「界面零件」那一段只用 ui 这四个成员；键表认出的动作经 kernel.keyAction 进同一个门。 */
-const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, vp,
+/** 交互内核对界面零件留的口（UX 表第 33 件）：适配器只用 ui 这四个成员；键表认出的动作经 kernel.keyAction 进同一个门。 */
+const kernel = openInteractionKernel({ doc, scene: SCENE, base, wb, snap, registered: REGISTERED, camAct, camera: liveCam, vp,
   cursorAt: () => { const p = route.lastPointer() ?? lastPtr; return p ? sample(p) : null; },   // 光标在整个窗口上的最后位置（input-abstraction/dom.ts lastPointer；2026-11-30）
   refresh: refreshTool });
 const ui: InteractionUiInterface = kernel.ui;
@@ -224,100 +221,14 @@ window.addEventListener("keydown", (e) => {
   base.key({ kind: "down", key: e.key, mods: mods(e) });
 });
 window.addEventListener("keyup", (e) => base.key({ kind: "up", key: e.key, mods: mods(e) }));
-// ---------- 界面零件 ----------
-// 这一段的零件只用 ui（交互内核和界面之间的抽象接口）：不读文档、不读工作台、不跑命令、不往提示行拼话。搬进 src/interface/ui-adapter/ 是 UX 表第 34 件。
-function toolbarPart(): UiPart {
-  const el = document.getElementById("toolbar")!;
-  const tc = ui.cursor();
-  /** 这次会话里每组「用过才长出来」那一段用过的工具（项的 id），最近的在前（排版的记忆：只记这次会话；借来的不算用过）。 */
-  const used = new Map<string, string[]>();
-  let shownKey = "", heldWas = "";
-  type Group = InteractionUiInterface["display"]["rail"][number];
-  /** 每组露哪几格：用过的按最近使用长出来，最多 budget 格；fill 的组用过的不够就按顺序补满；其余收在「…」里。 */
-  const shownOf = (g: Group): InteractionActionItem[] => {
-    const ids = (used.get(g.id) ?? []).filter((id) => g.pool.some((x) => x.id === id)).slice(0, g.budget);
-    if (g.fill) for (const x of g.pool) if (ids.length < g.budget && !ids.includes(x.id)) ids.push(x.id);
-    return ids.map((id) => g.pool.find((x) => x.id === id)!);
-  };
-  const build = (): void => {
-    el.replaceChildren();
-    const groups = ui.display.rail, lent = ui.display.lent;
-    shownKey = JSON.stringify(groups.map((g) => shownOf(g).map((x) => x.id)));
-    const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
-    // 实心框 = 常驻的那把；借来的那把画空心框（.once；UX 表第 1 件）
-    const toolBtn = (it: InteractionActionItem): void => {
-      const b = document.createElement("button");
-      b.className = `tb-btn${it.disabled ? " placeholder" : ""}${it.state === "held" ? " active" : ""}${it.state === "lent" ? " once" : ""}`; b.type = "button";
-      b.title = it.disabled ? `${it.label}（${it.disabled}）` : it.label;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-      svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true"); use.setAttribute("href", `#${it.icon ?? "icon-missing"}`); svg.appendChild(use); b.appendChild(svg);
-      if (it.disabled) b.setAttribute("aria-disabled", "true");
-      b.addEventListener("click", () => ui.act(it.id));
-      el.appendChild(b);
-    };
-    groups.forEach((g, gi) => {
-      if (gi > 0) sep("rail-sep");
-      for (const it of g.pinned) toolBtn(it);
-      const shown = shownOf(g), folded = g.pool.length > shown.length;
-      if ((shown.length || folded) && g.pinned.length) sep("rail-pool-sep");
-      for (const it of shown) toolBtn(it);
-      if (!folded) return;
-      // 矮的「…」展开条：点开 = 这一段的全部工具（老页面 mkMore 同一个样子；user 10-24「工具栏用...不要用小箭头。也是黑色」）；借来的那把收在里面 = 空心框画在「…」上
-      const m = document.createElement("button");
-      m.type = "button"; m.className = `rail-more${lent && !shown.some((x) => x.id === lent.id) && g.pool.some((x) => x.id === lent.id) ? " once" : ""}`; m.title = "这一组的全部工具"; m.innerHTML = iconHtml("more");
-      m.addEventListener("click", () => togglePopupMenu<string>({
-        anchor: m, side: "right",
-        items: () => g.pool.map((x) => ({ id: x.id, label: x.label, icon: x.icon, hint: x.disabled, checked: x.state === "held" })),
-        onPick: (id) => ui.act(id),
-      }));
-      el.appendChild(m);
-    });
-  };
-  /** 常驻的那把换了 = 记进它那一组「用过」的最前面。 */
-  const noteUse = (): void => {
-    for (const g of ui.display.rail) {
-      const held = g.pool.find((x) => x.state === "held");
-      if (!held || held.id === heldWas) continue;
-      used.set(g.id, [held.id, ...(used.get(g.id) ?? []).filter((x) => x !== held.id)]);
-    }
-    heldWas = ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).find((x) => x.state === "held")?.id ?? "";
-  };
-  noteUse(); build();
-  return {
-    sync() {
-      const f = tc.take();
-      if (f && !f.has("rail") && !f.has("lent")) return;
-      noteUse(); build();
-    },
-    close() { tc.close(); },
-  };
-}
-function undoButtonsPart(): UiPart {
-  const btn = { undo: document.getElementById("btnUndo") as HTMLButtonElement, redo: document.getElementById("btnRedo") as HTMLButtonElement };
-  btn.undo.addEventListener("click", () => ui.act("undo")); btn.redo.addEventListener("click", () => ui.act("redo"));
-  const tc = ui.cursor();
-  return {
-    sync() {
-      const f = tc.take();
-      if (f && !f.has("fixed")) return;
-      for (const it of ui.display.fixed) if (it.id === "undo" || it.id === "redo") btn[it.id].disabled = !!it.disabled;   // 照 id 把项摆到现成的两颗钮上
-    },
-    close() { tc.close(); },
-  };
-}
-/** 藏起 / 叫回所有窗（\ 键；display.chrome）。 */
-function chromePart(): UiPart {
-  const tc = ui.cursor();
-  return {
-    sync() {
-      const f = tc.take();
-      if (f && !f.has("chrome")) return;
-      const hidden = ui.display.chrome === "hidden";
-      for (const el of document.querySelectorAll<HTMLElement>(".hud, .hud-topstack, .hud-gizmo")) el.style.visibility = hidden ? "hidden" : "";
-    },
-    close() { tc.close(); },
-  };
-}
+// ---------- 界面零件：全部在适配器里（src/interface/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去 ----------
+// 适配器只认识 ui 这四个成员。拖着动相机（右上角的环绕、平移、缩放拖柄）是连续的量，接口的 act 不带量：和画布上拖着动相机一样，送到这里的 camAct。
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const uiParts = mountUiAdapter({ ui,
+  nav: { orbit: (dx, dy) => camAct((c) => c.orbit(dx, dy)), pan: (dx, dy) => camAct((c) => c.pan(dx, dy, vp)), zoomBy: (k) => camAct((c) => c.zoomBy(k)) },
+  places: { toolbar: byId("toolbar"), undo: byId("btnUndo"), redo: byId("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas, menu: byId("btnMenu"), save: byId("btnSave"), modeSelect: byId("modeSelect") } });
+
+// ---------- 画面那一侧和财政部的同步（不经适配器：画面上的标记是另一个口，UX 表第 37 件） ----------
 /** 框选 / 套索那一圈（底座的 area）：页面上现成的 #lasso SVG 盖在画布上，坐标 = 画布本地 CSS 像素。2026-11-28 Claude Opus 5.5（上岸表第 15 件）。 */
 function areaPart(): UiPart {
   const el = document.getElementById("lasso")!, poly = el.querySelector("polygon")!, tc = base.cursor();
@@ -331,20 +242,6 @@ function areaPart(): UiPart {
       el.removeAttribute("hidden");
       Object.assign((el as unknown as HTMLElement).style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
       poly.setAttribute("points", pts.map((p) => `${p.x},${p.y}`).join(" "));
-    },
-    close() { tc.close(); },
-  };
-}
-function hintPart(): UiPart {
-  const el = document.getElementById("hint")!, keysEl = document.getElementById("hintKeys")!, tc = ui.cursor();
-  return {
-    sync() {
-      const f = tc.take();
-      if (f && !f.has("status")) return;
-      // 交互提示文案（display.status）：这里只排版——一句话、锁、打的数、下面一排键帽
-      const st = ui.display.status, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
-      el.textContent = `${st.text}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
-      keysEl.replaceChildren(...st.keys.map((k) => { const s = document.createElement("span"), b = document.createElement("kbd"); s.className = "hk"; b.textContent = k.keys; s.append(b, k.does); return s; }));
     },
     close() { tc.close(); },
   };
@@ -365,40 +262,6 @@ function drawPart(): UiPart {
   };
 }
 
-// 2026-11-30（Claude Opus 5.5；user 11-30：「全量的ui都恢复，没接的先灰调」）：老页面上常驻的钮都摆回原位；新程序还没接的灰着、悬停说「还没接」。
-//   左上：☰、保存、层级、物件、工作台下拉（老的顺序：☰ / 保存 / 层级 / 物件 / 下拉）——都灰着；画布小窗钮老的也只在有画时才露，这里没有画，不摆。
-//   右上那一列 = src/app/view-column.ts（视图方块、平移 / 缩放、缩放到全部接上；最上面一行从右到左 = 视图设置、X 光、参考小窗，灰着；对齐的钮 UX 表第 19 件下架）。
-const NOT_YET = "还没接";
-const greyTop = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
-greyTop(document.getElementById("btnMenu") as HTMLButtonElement, "菜单");
-greyTop(document.getElementById("btnSave") as HTMLButtonElement, "保存（Ctrl+S）");
-{
-  const modeSel = document.getElementById("modeSelect") as HTMLButtonElement;
-  const topBtn = (icon: string, cls: string, title: string): HTMLButtonElement => {
-    const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); greyTop(b, title); modeSel.before(b); return b;
-  };
-  topBtn("hierarchy-tree", "gizmo-hier", "层级 · 资源");
-  topBtn("object", "gizmo-object", "物件：这一层的属性与动词");
-  modeSel.textContent = "自由建模"; greyTop(modeSel, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
-}
-for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");   // 版本号先藏着：引 src/version.ts 是新的线往外的一处，要先问 user（2026-11-30）
-/** 右上角那一列：相机键变了才重画那一块（相机的动作经 camAct 写回工作台，画布由 drawPart 跟着重画）。 */
-function viewColumnPart(): UiPart {
-  const col = mountViewColumn(document.getElementById("viewGizmo")!, {
-    camera: liveCam, camAct, vp: () => vp,
-    zoomTap: () => ui.act("view.zoomTap"),
-    zoomAll: () => ui.act("view.zoomExtents"),
-  });
-  const wc = wb.view.cursor();
-  return {
-    sync() {
-      const w = wc.take();
-      if (w?.includes(`editor_camera@${SCENE}`)) col.renderCamera();
-    },
-    close() { wc.close(); },
-  };
-}
-
 /** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
 function resourcePart(): UiPart {
   const rm = openResourceManagement(doc, root), dc = doc.subscribeChanges({ json: true, tables: true });
@@ -413,4 +276,4 @@ function resourcePart(): UiPart {
     close() { dc.close(); },
   };
 }
-startUiLoop([toolbarPart(), undoButtonsPart(), contextPopupPart({ ui, canvas }), hintPart(), chromePart(), areaPart(), viewColumnPart(), resourcePart(), drawPart()], draw);
+startUiLoop([...uiParts, areaPart(), resourcePart(), drawPart()], draw);
