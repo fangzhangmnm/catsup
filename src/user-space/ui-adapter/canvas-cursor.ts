@@ -7,7 +7,7 @@ import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 
 /** 光标那张图多大、热点在哪、图标画多大（CSS 像素）。 */
-const SIZE = 32, HOT = 6, ICON = 18, ICON_AT = 13;
+const SIZE = 30, HOT = 6, ICON = 18, ICON_AT = 9.5;   // 图标贴着十字的右下角（13 试过，user 12-03「图标距离小加号感觉有点远」）
 function cursorOf(icon: string): string | null {
   const sym = document.getElementById(icon);
   if (!(sym instanceof SVGSymbolElement)) return null;

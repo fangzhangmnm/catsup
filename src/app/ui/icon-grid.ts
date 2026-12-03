@@ -41,6 +41,8 @@ export interface IconGridHandle {
   dispose(): void;
 }
 
+/** 一排最多几格。 */
+const GRID_COLS = 4;
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** 键里「鼠标点一下」的记号（一个私用区的字符；谁交键谁放，格子只管把它画成鼠标小符号）。 */
 const MOUSE_MARK = "\uE000";
@@ -102,6 +104,7 @@ export function renderIconBands(host: HTMLElement, bands: readonly IconGridBand[
     }
     const grid = document.createElement("div");
     grid.className = "icon-grid-cells" + (band.row ? " is-row" : "");
+    if (!band.row) grid.style.setProperty("--cols", String(Math.max(1, Math.min(GRID_COLS, band.cells.length))));   // 一排几格照这一栏实际有几格（最多四格）：窗的宽度跟着内容走（user 12-03「宽度没有自适应」）
     el.appendChild(grid);
     for (const c of band.cells) {
       if (!c) { const gap = document.createElement("div"); gap.className = "icon-grid-gap"; grid.appendChild(gap); continue; }
