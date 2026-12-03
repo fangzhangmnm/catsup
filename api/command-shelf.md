@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 72 条命令：上架了 21 条，没上架 32 条，不上架 19 条。
+一共 74 条命令：上架了 21 条，没上架 34 条，不上架 19 条。
 
 ## 上架了（21 条）
 
@@ -33,12 +33,13 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（32 条）
+## 没上架：还没有不靠键盘的入口（34 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `mesh.bevelEdges` | Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. |
 | `mesh.bevelPoints` | Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. |
+| `mesh.bridgeEdgeLoops` | Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. |
 | `mesh.curve` | Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. |
 | `mesh.cutLoop` | Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide). |
 | `mesh.deleteLoose` | Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. |
@@ -50,6 +51,7 @@
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
+| `mesh.loft` | Lofts a smooth NURBS surface through two or more edge loops (sections) and meshes it as quads: the surface goes exactly through every point of every loop (global surface interpolation / skinning, The NURBS Book 9.2.5 and 10.3), cuts rows are added between each two loops. |
 | `mesh.makeCircle` | Moves loops into circles (LoopTools Circle). |
 | `mesh.randomize` | Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. |
 | `mesh.relax` | Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations. |

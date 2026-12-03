@@ -24,6 +24,7 @@
 # edited 2026-11-30 by Claude Opus 5.5（上岸表第 114 件）：几何类型那一格加「内置列的声明」「mesh 每一列写继承规则」。
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 99 件）：元婴里「几何类型（geometry type）」那一格从「还没有 · 在谈」改成有了；工件那一格的「内置列删不掉」拿掉。
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
+# edited 2026-12-03 by Claude Opus 5.5（上岸表第 163 件）：小库加一格 NURBS src/utilities/nurbs。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-12-03 by Claude Fable 5.2（接参考窗）：文件库那一格写上注册的目录（契约号 20）；总接线那一格写上参考窗的三处接线。
 # edited 2026-12-03 by Claude Fable 5.2（上岸表第 133 件）：工作台、文档的生命周期、文件库三格写上工作台的三个文件存进包（workbench/），契约号 19。
@@ -193,7 +194,7 @@ BOTTOM = [
          body=["包和一批普通数据之间来回：读 = 交回读好的内容和文件本身的毛病；写 = 照「写哪些、删哪些」的单子交出字节。不带状态。对旧文件零兼容。已知有七种状态做得出来却存不出去。",
                "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法。目录 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。契约号 20：包里的 workbench/<模块>.json 只在 JSON 和字节之间来回、不看里面（上岸表第 133 件）；注册的目录（12-03）= 叫的人递一张目录的单子，这些目录下的字节原样带着、不看里面、不认识是谁注册的；workpiece/ 外面别的东西不读、不写回，交回「没读的」。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
-         where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
+         where="src/utilities/exact-math、geometry、units、binary-layout、nurbs · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
                "过渡的老库：src/attr、src/scene。"]),
 ]
@@ -483,6 +484,7 @@ LIBS = [
     G("green", "几何算法", "src/utilities/geometry", "一圈点的法向、切三角（吃普通数组）。"),
     G("green", "度量衡", "src/utilities/units", "单位的登记册：一句单位是哪一类量、一个国际单位是多少格。"),
     G("green", "二进制的排法", "src/utilities/binary-layout", "zip、safetensors、校验。文件库用。"),
+    G("green", "NURBS", "src/utilities/nurbs", "曲线、曲面取点，过点的插值、蒙皮（吃普通数组）。放样用，以后硬表面也用。"),
     G("green", "网格小库", "lib/mesh", "网格认得出 / 认不出；真相六列的单子现在在这里。"),
     G("green", "编辑器场景", "lib/editor-scene", "编辑器场景这种东西的读法。"),
     G("grey", "过渡的老库", "src/attr · src/scene", "老的属性规矩、旧的场景。", tag="旧的线"),

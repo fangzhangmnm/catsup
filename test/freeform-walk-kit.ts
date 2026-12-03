@@ -41,6 +41,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.extrudeFaces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
     "mesh.duplicate", "mesh.duplicate", "mesh.duplicateMove", "mesh.duplicateMove", "mesh.fillFaces",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
     "mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize", "mesh.movePoints", "mesh.mergeByDistance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
+    "mesh.bridgeEdgeLoops", "mesh.bridgeEdgeLoops", "mesh.loft", "mesh.loft",   // 2026-12-03：桥接（照 Blender）、放样（NURBS 蒙皮），各两格
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -136,6 +137,25 @@ export function meshCall(d: Document, rnd: () => number): Call {
       return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", which === "faces" ? 4 : 2)), ...o } };
     }
     case "mesh.mergeEach": return { name, args: { guid: g, edges: uniq(rows("edge", 3)) } };
+    // 2026-12-03：桥接、放样。多半给整份的边（才找得到好几圈），少数乱给、带面
+    case "mesh.bridgeEdgeLoops": {
+      const o: Record<string, unknown> = {};
+      if (rnd() < 0.3) o.type = wild ? "spiral" : pick(["single", "closed", "pairs"]);
+      if (rnd() < 0.15) { o.merge = true; if (rnd() < 0.5) o.mergeFactor = wild ? 2 : rnd(); }
+      if (rnd() < 0.2) o.twist = Math.floor(rnd() * 5) - 2;
+      if (rnd() < 0.4) { o.cuts = 1 + Math.floor(rnd() * 3); if (rnd() < 0.5) o.interpolation = pick(["linear", "path", "surface"]); if (rnd() < 0.3) o.profileFactor = rnd() * 2 - 1; if (rnd() < 0.3) o.smoothness = rnd() * 2; if (rnd() < 0.2) o.profileShape = pick(["smooth", "sphere", "root", "inverseSquare", "sharp", "linear"]); }
+      const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
+      return { name, args: { guid: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
+    }
+    case "mesh.loft": {
+      const o: Record<string, unknown> = {};
+      if (rnd() < 0.5) o.cuts = wild ? -1 : Math.floor(rnd() * 4);
+      if (rnd() < 0.2) o.closed = true;
+      if (rnd() < 0.3) o.degree = 1 + Math.floor(rnd() * 4);
+      if (rnd() < 0.2) o.method = "centripetal";
+      const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
+      return { name, args: { guid: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
+    }
     case "mesh.mergeByDistance": return { name, args: { guid: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...(rnd() < 0.4 ? { unselected: true } : {}) } };   // 2026-11-28：并到没给的点上
     case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}), ...(rnd() < 0.15 ? { outset: true } : {}), ...(rnd() < 0.2 ? { selectOuter: true } : {}) } };   // 2026-11-28：区域 / 各自都走；2026-11-29 往外插、选外圈
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
