@@ -235,7 +235,11 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
-.rail-tools .rail-shortcut-text { font: 600 10px/1.1 system-ui, sans-serif; color: var(--accent); }
+/* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
+.rail-tools .tb-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
+.rail-tools .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
+.rail-tools .tb-btn .icon-cell-key { top: 1px; right: 2px; font-size: 7.5px; }
+.rail-tools .tb-btn.active .icon-cell-key { color: rgba(255,255,255,.8); }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }
 body.keys-seen .tool-key:not(:empty) { display: block; }
@@ -684,10 +688,16 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .icon-grid-cell { position: relative; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 2px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
 .icon-grid-cell:hover { background: var(--accent-soft); }
 .icon-grid-cell.is-rec { background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
-.icon-grid-cell .ico { width: 20px; height: 20px; }
-.icon-grid-label { font-size: 10.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; max-width: 52px; }
-.icon-grid-key { position: absolute; top: 1px; right: 3px; font-size: 8px; color: var(--muted, #888); white-space: nowrap; }
-.icon-grid-missing { width: 20px; height: 20px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
+/* 一格里面的画法（icon-grid.ts 的 iconCellHtml）：右键的格子、左栏的钮、左栏「…」和小三角弹出的格子共用。图标一律 22px（.ico 的默认，和左栏对齐；user 12-02「右键的icon大小能不能争取一下和左栏对齐」）。 */
+.icon-cell-label { font-size: 10.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; max-width: 52px; }
+.icon-cell-key { position: absolute; top: 1px; right: 3px; font-size: 8px; line-height: 1; color: var(--muted, #888); white-space: nowrap; pointer-events: none; }
+.icon-cell-missing { width: 22px; height: 22px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
+.icon-grid-cell.is-solid { background: var(--accent); border-color: var(--accent); color: #fff; }
+.icon-grid-cell.is-solid .icon-cell-key { color: rgba(255,255,255,.8); }
+.icon-grid-cell.is-hollow { box-shadow: inset 0 0 0 2px var(--accent); }
+.icon-grid-cell.is-disabled { opacity: .35; }
+.icon-grid-line { height: 1px; margin: 6px 2px; background: var(--line); }
+.icon-grid-pop { position: fixed; z-index: var(--z-menu); }   /* 贴着一个钮弹出的格子（icon-grid.ts toggleIconGridPopup 定位） */
 .icon-grid-gap { height: 50px; }
 .icon-grid-sub { position: absolute; z-index: 1; }   /* 「更多编辑」点开的那一块：贴在旁边（icon-grid.ts openSub 定位） */
 /* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。

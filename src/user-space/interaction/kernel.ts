@@ -51,7 +51,7 @@ import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../co
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
-import { keyTextOf, resolveKey, type KeyContext } from "../../controller/keymap.ts";
+import { keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -213,6 +213,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 界面要显示的状态 ----------
   const toolItem = (mode: ModeId, t: string, held: string, shortcut: string | null): InteractionActionItem => ({
     id: `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,
+    ...(toolKeyTextOf(t) ? { hint: toolKeyTextOf(t)! } : {}),   // 同一个工具类型的键（界面上写的快捷键的规矩，user 12-02）
     ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
     ...(modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
   });

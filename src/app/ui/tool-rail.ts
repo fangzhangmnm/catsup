@@ -12,9 +12,11 @@
 //   3. 唯一的「…」：有任何一项藏着就在末尾画一个；点开 = 所有组的 pool（露着的也在里面，照组的先后，组和组之间一条分隔线）；带成员的项在菜单里是一行孩子菜单。
 //   4. 小三角：一项带成员（members）= 一格装一组，格子显示这一组里最近实心过的那一个（没有 = 第一个）；点格子 = 点显示着的那一个；
 //      点右下角的小三角 / 长按 / 右键 = 弹出整组。
+// 「…」和小三角弹出来的都是图标格子（./icon-grid.ts 的 toggleIconGridPopup），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
+//   2026-12-02 Claude Fable 5.2，user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件」「左栏既然我们行距比较高也许可以放文字？」。以前这两处弹的是一行一行文字的弹出菜单（10-24 立「…」时仓里只有那一种弹出的东西，一路带过来的）。
 // 样子：实心（solid）= 手上拿着的；空心（hollow）= 只管这一下的。这两个词是样子，控件不知道调用的人拿它们表示什么。
 import { iconHtml } from "./icon.ts";
-import { togglePopupMenu, type PopupMenuItem } from "./popup-menu.ts";
+import { closeIconGridPopup, fitIconCellLabel, iconCellHtml, iconCellTitle, toggleIconGridPopup, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
 
 export interface ToolRailItem {
   /** 原样交回给 onPick。 */
@@ -23,9 +25,11 @@ export interface ToolRailItem {
   /** 图标（共享图标库的 symbol id）；没有 = 缺图占位（末尾固定的一格没有图标时写 label）。 */
   readonly icon?: string;
   readonly look?: "solid" | "hollow";
+  /** 给人看的快捷键（画在右上角）。控件不知道按了会怎样。 */
+  readonly key?: string;
   /** 灰着，写明为什么。灰着的项照样可以点。 */
   readonly disabled?: string;
-  /** 悬停提示；没有 = label（灰着的 = label 加灰着的理由）。 */
+  /** 悬停提示；没有 = label 加键、加灰着的理由。 */
   readonly title?: string;
   /** 一格装一组（小三角）。只认一层：成员的 members 不看。 */
   readonly members?: readonly ToolRailItem[];
@@ -123,24 +127,26 @@ export class ToolRailModel {
 const LONG_PRESS_MS = 450;
 /** 小三角占格子右下角多大（CSS 像素）。 */
 const CORNER_PX = 14;
-const titleOf = (it: ToolRailItem): string => it.title ?? (it.disabled ? `${it.label}（${it.disabled}）` : it.label);
+const faceOf = (it: ToolRailItem): { label: string; icon?: string; hint?: string; disabled?: string } => ({ label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.key ? { hint: it.key } : {}), ...(it.disabled ? { disabled: it.disabled } : {}) });
+const titleOf = (it: ToolRailItem): string => it.title ?? iconCellTitle(faceOf(it));
+/** 一项 → 图标格子的一格（带成员 = 点开旁边再出一块格子）。 */
+const gridCell = (it: ToolRailItem): IconGridCell => ({ id: it.id, ...faceOf(it), ...(it.look ? { look: it.look } : {}) });
 
 /** 画法：竖着的一列 DOM 钮。model = 逻辑那一层；不给 = 自己建一个（要和别的画法共用记忆就递同一个）。 */
 export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, model: ToolRailModel = new ToolRailModel()): ToolRail {
-  const menuRow = (x: ToolRailItem): PopupMenuItem<string> => ({ id: x.id, label: x.label, icon: x.icon, hint: x.disabled, checked: x.look === "solid" });
   const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
   const cell = ({ item: it, face }: ToolRailCell): void => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `tb-btn${face.disabled ? " placeholder" : ""}${face.look === "solid" ? " active" : ""}${face.look === "hollow" ? " once" : ""}`;
     b.title = titleOf(face);
-    b.innerHTML = iconHtml(face.icon ?? "icon-missing");
+    b.innerHTML = iconCellHtml(faceOf(face));
     if (face.disabled) b.setAttribute("aria-disabled", "true");
-    if (!it.members?.length) { b.addEventListener("click", () => onPick(face.id)); el.appendChild(b); return; }
+    if (!it.members?.length) { b.addEventListener("click", () => onPick(face.id)); el.appendChild(b); fitIconCellLabel(b); return; }
     // 小三角：点格子 = 点显示着的那一个；点右下角 / 长按 / 右键 = 弹出整组
     const members = it.members;
     const tri = document.createElement("span"); tri.className = "tool-flyout"; tri.setAttribute("aria-hidden", "true"); b.appendChild(tri);
-    const open = (): void => { togglePopupMenu<string>({ anchor: b, side: "right", items: () => members.map(menuRow), onPick: (id) => onPick(id) }); };
+    const open = (): void => { toggleIconGridPopup({ anchor: b, bands: [{ title: it.label, cells: members.map(gridCell) }], onPick }); };
     let timer = 0, swallowClick = false;
     const cancel = (): void => { if (timer) { clearTimeout(timer); timer = 0; } };
     b.addEventListener("pointerdown", (ev) => {
@@ -155,8 +161,10 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       if (ev.clientX > r.right - CORNER_PX && ev.clientY > r.bottom - CORNER_PX) open(); else onPick(face.id);
     });
     el.appendChild(b);
+    fitIconCellLabel(b);
   };
   const render = (a: ToolRailArrangement): void => {
+    closeIconGridPopup();   // 钮要换一批了：贴着旧钮弹出的格子先收
     el.replaceChildren();
     a.groups.forEach((g, gi) => {
       if (gi > 0) sep("rail-sep");
@@ -165,13 +173,15 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
     });
     if (a.more) {
       // 矮的「…」（user 10-24「工具栏用...不要用小箭头。也是黑色」）；空心的项藏在里面 = 空心框画在「…」上
-      const rows = a.more.map(({ cell: { item: it, face }, firstOfGroup }, i): PopupMenuItem<string> => ({
-        ...(it.members?.length ? { id: it.id, label: it.label, icon: it.icon ?? face.icon, children: it.members.map(menuRow) } : menuRow(it)),
-        separatorBefore: firstOfGroup && i > 0,
-      }));
+      // 点开 = 图标格子：一组一栏（不带小标题，栏和栏之间一条细线）；带成员的项 = 点开旁边再出一块格子
+      const bands: IconGridBand[] = [];
+      for (const { cell: { item: it, face }, firstOfGroup } of a.more) {
+        if (firstOfGroup || !bands.length) bands.push({ title: "", cells: [] });
+        (bands[bands.length - 1]!.cells as IconGridCell[]).push(it.members?.length ? { ...gridCell({ ...it, icon: it.icon ?? face.icon }), grid: it.members.map(gridCell) } : gridCell(it));
+      }
       const m = document.createElement("button");   // 紧跟最后一组，不另画线（不占垂直空间；user 12-02「不要浪费空间」）
       m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
-      m.addEventListener("click", () => togglePopupMenu<string>({ anchor: m, side: "right", items: () => rows, onPick: (id) => onPick(id) }));
+      m.addEventListener("click", () => toggleIconGridPopup({ anchor: m, bands, onPick }));
       el.appendChild(m);
     }
     if (a.tail) {
@@ -180,14 +190,14 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       const slot = document.createElement("button");
       slot.type = "button"; slot.className = `tb-btn rail-shortcut${it.look === "hollow" ? " once" : ""}${it.look === "solid" ? " active" : ""}`;
       slot.title = titleOf(it);
-      if (it.icon) slot.innerHTML = iconHtml(it.icon);
-      else { const t = document.createElement("span"); t.className = "rail-shortcut-text"; t.textContent = it.label; slot.appendChild(t); }
+      slot.innerHTML = iconCellHtml(faceOf(it));
       slot.addEventListener("click", () => onPick(it.id));
       el.appendChild(slot);
+      fitIconCellLabel(slot);
     }
   };
   return {
     set(input) { render(model.arrange(input)); },
-    close() { el.replaceChildren(); },
+    close() { closeIconGridPopup(); el.replaceChildren(); },
   };
 }

@@ -6,12 +6,13 @@ import type { InteractionActionItem, InteractionUiInterface } from "../interacti
 import { mountToolRail, type ToolRailItem } from "../../app/ui/tool-rail.ts";
 import type { AdapterPart } from "./part.ts";
 
-const itemOf = (it: InteractionActionItem): ToolRailItem => ({
+const itemOf = (it: InteractionActionItem, withKey = true): ToolRailItem => ({
   id: it.id, label: it.label,
   ...(it.icon ? { icon: it.icon } : {}),
+  ...(withKey && it.hint ? { key: it.hint } : {}),   // 左栏的项的 hint = 同一个工具类型的键（交互内核从键表查的）
   ...(it.state === "held" ? { look: "solid" as const } : it.state === "shortcut" ? { look: "hollow" as const } : {}),
   ...(it.disabled ? { disabled: it.disabled } : {}),
-  ...(it.children ? { members: it.children.map(itemOf) } : {}),
+  ...(it.children ? { members: it.children.map((c) => itemOf(c)) } : {}),
 });
 
 export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): AdapterPart {
@@ -20,10 +21,10 @@ export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): Adapte
   const push = (): void => {
     const shortcut = ui.display.shortcutTool;
     rail.set({
-      groups: ui.display.rail.map((g) => ({ id: g.id, pinned: g.pinned.map(itemOf), pool: g.pool.map(itemOf), budget: g.budget, fill: g.fill })),
+      groups: ui.display.rail.map((g) => ({ id: g.id, pinned: g.pinned.map((x) => itemOf(x)), pool: g.pool.map((x) => itemOf(x)), budget: g.budget, fill: g.fill })),
       // user 11-30：「如果在临时快捷工具的时候，左栏下面会有一个图标显示是哪个快捷工具。可以用文字。但是要方块，和图标一样大。这样永远有一个高亮。也可以点左栏取消退出快捷工具」
       // 12-02 改：没进快捷工具时这一格不画、不占位（user「剩下的空也修，有了快捷工具才长出来」）
-      ...(shortcut ? { tail: { ...itemOf(shortcut), look: "hollow" as const, title: `快捷工具：${shortcut.label}（点一下 = 退出）` } } : {}),
+      ...(shortcut ? { tail: { ...itemOf(shortcut, false), look: "hollow" as const, title: `快捷工具：${shortcut.label}（点一下 = 退出）` } } : {}),
     });
   };
   push();

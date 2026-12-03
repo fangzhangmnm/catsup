@@ -222,6 +222,18 @@ export function keyTextOf(action: string): string | undefined {
   for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*") { const t = chordLabel(b.chord); if (best === undefined || t.length < best.length) best = t; }
   return best;
 }
+/** 一个工具类型的键（给人看的写法）：拿起它的键（tool.key:…:<工具类型>）或者进它的快捷工具的键（modal:<工具类型>，不带起法的那一条）；没有 = undefined。 */
+export function toolKeyTextOf(tool: string): string | undefined {
+  let best: string | undefined;
+  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) {
+    if (b.chord === "*") continue;
+    const pick = /^tool\.key:[^:]+:(.+)$/.exec(b.action);
+    if (b.action !== `modal:${tool}` && pick?.[1] !== tool) continue;
+    const t = chordLabel(b.chord);
+    if (best === undefined || t.length < best.length) best = t;
+  }
+  return best;
+}
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。
