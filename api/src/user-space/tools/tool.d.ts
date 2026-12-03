@@ -292,4 +292,8 @@ export interface LastStepEdit {
     }[];
     readonly values: Readonly<Record<string, OptionValue>>;
     changed(values: Readonly<Record<string, OptionValue>>): readonly Call[] | null;
+    /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：对现在的选区、照这些参数再做一次要交的调用。
+     *  layer = 现在在哪一层的那样东西（没有 = null）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
+     *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
+    repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly Call[] | null;
 }

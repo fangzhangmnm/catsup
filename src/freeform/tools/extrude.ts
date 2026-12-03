@@ -16,6 +16,8 @@
 //     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { selectedElements } from "../../../lib/editor-scene/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, invM, layerGeom, pointsOf } from "./layer-points.ts";
@@ -131,7 +133,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   const amountOf = (m: Motion): number => ("along" in m ? Math.abs(m.along) : len3(m.off));
   /** m = 打的 / 拖的那个量；份数照 rep 拆成每节多少、几节（/N = 一共 m，*N = 每节 m）。 */
-  const callsFor = (m: Motion, r: TypedRepeat | null = rep): readonly Call[] => {
+  const callsFor = (m: Motion, r: TypedRepeat | null = rep, on: { readonly t: Target; readonly adopt: readonly Call[] } = { t, adopt }): readonly Call[] => {
+    const { t, adopt } = on;   // 再做一次上一步（UX 表第 68 件）= 换成现在的选区、不带换选区的那几条
     const { each, steps } = perStep(1, r), k = each;
     m = "along" in m ? { along: m.along * k } : { off: scale3(m.off, k) };
     const st: { steps?: number } = steps > 1 ? { steps } : {};
@@ -177,12 +180,21 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       // 节数（UX 表第 44 件）：量那几格照打的时候的意思（/ = 一共，* = 每节；没打份数 = 每节）；改节数 = 照同一个意思重挤
       const per = r0?.op ?? "*", stepsField = [{ key: "steps", def: { kind: "number", label: per === "/" ? "节数（平分）" : "节数", def: r0?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef }];
       const repOf = (v: Readonly<Record<string, OptionValue>>): TypedRepeat | null => { const n = Math.round(Number(v.steps)); return n >= 1 && n <= 1000 ? { op: per, n } : null; };
-      if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...stepsField, ...flags], values: { along: d.along, steps: r0?.n ?? 1, ...flagValues }, changed: (v) => { const x = Number(v.along), r = repOf(v); setFlags(v); return Number.isFinite(x) && r ? callsFor({ along: x }, r) : null; } };
+      /** 再做一次上一步（UX 表第 68 件；Blender 的 Repeat Last）：对现在的选区（读活的）照这些参数再挤一次。换了一层、没有选区（各自的面：没选着面）= null。 */
+      const again = (now: Guid | null, m: Motion, r: TypedRepeat | null): readonly Call[] | null => {
+        if (now !== layer || !r) return null;
+        const live: Target = { faces: selectedElements(ctx.reader, layer, "face"), edges: selectedElements(ctx.reader, layer, "edge"), points: selectedElements(ctx.reader, layer, "point") };
+        if (!(mode === "individual" ? live.faces.length : live.faces.length + live.edges.length + live.points.length)) return null;
+        return callsFor(m, r, { t: live, adopt: [] });
+      };
+      if ("along" in d) return { title, fields: [{ key: "along", def: len("沿法向", d.along) }, ...stepsField, ...flags], values: { along: d.along, steps: r0?.n ?? 1, ...flagValues }, changed: (v) => { const x = Number(v.along), r = repOf(v); setFlags(v); return Number.isFinite(x) && r ? callsFor({ along: x }, r) : null; },
+        repeat: (v, now) => { const x = Number(v.along); setFlags(v); return Number.isFinite(x) ? again(now, { along: x }, repOf(v)) : null; } };
       return {
         title,
         fields: [{ key: "x", def: { ...len("X", d.off.x), onBar: true } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), onBar: true } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), onBar: true } as OptionDef }, ...stepsField, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
         values: { x: d.off.x, y: d.off.y, z: d.off.z, steps: r0?.n ?? 1, ...flagValues },
         changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }, r = repOf(v); setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) && r ? callsFor({ off: o }, r) : null; },
+        repeat(v, now) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) ? again(now, { off: o }, repOf(v)) : null; },
       };
     },
   };

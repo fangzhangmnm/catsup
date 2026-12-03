@@ -373,6 +373,66 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
 
+  it("⑦¾ 左栏的复制（②b；2026-12-02）：没有选区、直接在面上按下拖 = 复制它（选区落在抄出来的那一份上）；点一下不拖 = 不复制；Shift+R = 对现在的选区再做一次，连按排成一排", () => {
+    const d = makeDoc(), r = rig(d);
+    const T = (k: string) => d.reader.table(BOX, k)!, n0 = T("point").count, s0 = steps(d);
+    const sel = (k: string) => { const t = T(k), out: number[] = []; if (!t.columns().some((c) => c.name === "select")) return out; const c = t.column("select"); for (let i = 0; i < t.end; i++) if (t.alive(i) && c[i] === 1) out.push(i); return out; };
+    const at = (p: number) => { const P = T("point").column("position"); return [P[3 * p], P[3 * p + 1], P[3 * p + 2]]; };
+    r.base.setTool("copy");
+    eq(r.base.state.tool, "copy", "左栏拿得起复制（有模式工具的变体）");
+    // 点一下不拖：这把工具不复制
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));
+    eq(T("point").count, n0, "点一下不拖：没有多出点");
+    eq(sel("face").length, 1, "点一下不拖：归默认选择行为，选上了点中的面");
+    r.base.setTool("select");
+    r.pointer(r.P("down", 5, 5)); r.pointer(r.P("up", 5, 5));   // 点空白：清掉选区，下面从「没有选区」开始
+    r.base.setTool("copy");
+    eq(sel("face").length + sel("edge").length + sel("point").length, 0, "从没有选区开始");
+    const s1 = steps(d), to = { x: r.top.x + 40, y: r.top.y - 30 };
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("move", to.x, to.y)); r.pointer(r.P("up", to.x, to.y));
+    eq(steps(d), s1 + 1, "按下拖、松手：一步");
+    eq(T("point").count - n0, 4, "多了 4 个点（顶面抄了一份）");
+    const first = sel("point");
+    eq(first.length, 4, "选区 = 抄出来的 4 个点"); eq(sel("face").length, 1, "和抄出来的那张面");
+    const o = r.base.state.lastStepEdit;
+    assert(o && o.edit.repeat, "落定交出的马后炮带着「再做一次」");
+    const lse = openLastStepEdit(d);
+    lse.offer(o!.step, o!.edit);
+    // 连按两次：每次从上一次抄出来的那一份再抄一份、挪同样多
+    const p1 = first.map(at);
+    eq(lse.repeat(BOX), "又做了一次：复制", "第一次");
+    const second = sel("point"), p2 = second.map(at);
+    eq(lse.repeat(BOX), "又做了一次：复制", "第二次");
+    const third = sel("point"), p3 = third.map(at);
+    eq(steps(d), s1 + 3, "每按一次多一步"); eq(T("point").count - n0, 12, "一共抄了三份");
+    eq(lse.now(), null, "再做一次之后马后炮收起（它认的是原来那批图元）");
+    const step = (a: number[][], b: number[][]) => JSON.stringify(a.map((p, i) => p.map((x, k) => Math.round(b[i][k] - x))));
+    eq(step(p2, p3), step(p1, p2), "三份之间隔得一样远（排成一排）");
+    assert(third.every((p) => !second.includes(p) && !first.includes(p)), "选区每次都换到最新的那一份");
+    eq(lse.repeat("00000000-0000-4000-8000-00000000ffff" as never), "再做一次（复制）：现在没有能做的选区", "换了一层：不做");
+    d.undo();
+    eq(lse.repeat(BOX), "再做一次：上一步不能再做一次", "撤销之后历史最上面不是那一步了：不做");
+    r.base.close(); r.snap.close();
+  });
+
+  it("⑦⅞ 手势里按住 Ctrl = 这一下吸附反过来、松开复原（照 Blender；底座管，问过「这一下吸不吸」的工具都带）", () => {
+    const d = makeDoc(), r = rig(d), ctrl = { shift: false, ctrl: true, alt: false }, none = { shift: false, ctrl: false, alt: false };
+    r.base.setTool("select");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));
+    for (const tool of ["move", "copy", "pp"]) {
+      r.base.enterShortcutTool(tool, { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+      r.pointer(r.P("move", r.top.x + 20, r.top.y - 10));
+      eq(r.base.state.once?.snap ?? null, null, `${tool}：没按 Ctrl = 照锁钮（这个夹具里锁钮开着）`);
+      r.base.key({ kind: "down", key: "Control", mods: ctrl });
+      eq(r.base.state.once?.snap, false, `${tool}：按住 Ctrl = 这一下吸附关`);
+      r.base.key({ kind: "up", key: "Control", mods: none });
+      eq(r.base.state.once?.snap, true, `${tool}：松开 = 回到开`);
+      r.base.key({ kind: "down", key: "Escape", mods: none });
+      eq(r.base.state.once, null, `${tool}：手势完了，空心的那一层没了`);
+    }
+    r.base.close(); r.snap.close();
+  });
+
   it("⑧ 马后炮（第四十一刀；UX 表第 43 件起改参数归马后炮模块，底座只交出去）：改一个值 = 历史条数不变、撤销一次回到手势之前；命令拒了 = 一个字节不变、提示行有话；最上面不是那一步了 = 不改、收起", () => {
     const d = makeDoc(), cfg = cfgWith(["create", "kind", "cylinder"], ["create", "size", 0.5]);
     const r = rig(d, ALL, cfg), at = r.cam.project(GROUND, VP)!, s0 = steps(d), L0 = look(d);

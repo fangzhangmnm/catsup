@@ -256,6 +256,8 @@ export const TOOL_OPTIONS = {
   },
   /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
+  /** 复制（2026-12-02）：只有拾取范围那一组（和挤出一样共用）。 */
+  copy: { ...PICK },
   loopCut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },

@@ -29,10 +29,17 @@
 //     移动 = 位移、旋转 = 角度、缩放 = 倍数按乘方（*N：f、f²…；/N：f^(1/N)…f）；复制（Shift+D）同移动。沿边滑不认份数。不带软选择。
 //     交出去的：N 次「把原来的点摆到第 i 份的位置（mesh.movePoints，绝对坐标）→ mesh.duplicate」，最后把原来的点摆回原来的坐标——抄出来的行号交命令时不知道，
 //     所以挪的是原来的、留下的是抄出来的；摆回去用读到的原坐标，不累积误差。
-//   · 复制（2026-12-02，Claude Fable 5.2；Blender Shift+D = MESH_OT_duplicate_move：MESH_OT_duplicate 接 TRANSFORM_OT_translate，软选择和镜像关着）：工具类型 copy，只有快捷工具的变体；
+//   · 复制（2026-12-02，Claude Fable 5.2；Blender Shift+D = MESH_OT_duplicate_move：MESH_OT_duplicate 接 TRANSFORM_OT_translate，软选择和镜像关着）：工具类型 copy，两个变体——
+//     快捷工具的变体（Shift+D，基于选区的快捷工具）和模式工具的变体（左栏「复制」，②b 立即选择指令式；user 12-02「和extrude一样，点，拖，松」「拖动就是复制」）。
+//     模式工具的变体：按在选区上 = 复制选区；按在选区外的图元上 = 复制它（没有选区时点、边、面都认，user 12-02「都认」）；空白处、这里不认的归默认选择行为（底座判）。
+//     点一下不拖 = 这里不认，归默认选择行为（点选它）；拖了又拖回原处（位移是 0）= 不复制（不留一份叠在原处看不见的）；Shift+D 进来的照 Blender 留着。复制完选区 = 抄出来的那一份（命令做的，照 Blender；user 12-02「对」）。
+//     笔：立场表 PEN_PRESS 里和挤出同一族（重按起手）。没有 gizmo（交互的定义图上复制那一行）。
+//   · 再做一次上一步（2026-12-02，UX 表第 68 件；Blender 的 Repeat Last，Shift+R）：马后炮那一份多交一个 repeat——对现在的选区（读活的）照现在的参数再做一次：
+//     移动 / 复制 = 同一个位移；旋转 / 缩放 = 同一根轴、同一个角度 / 倍数，中心 = 现在选区的中心。软选择、沿边滑、打了份数的那一步不交（Shift+R 说一句不能）。
 //     手感就是移动那一份（同一个 startXform：锁轴、吸附、打数、Shift 微调、马后炮的 X Y Z），只有三处不一样：交出去的命令 = mesh.duplicateMove（选着的点、边、面 + 挪多少）；
 //     不带软选择、不沿边滑（照 Blender 那个宏）；原来的留在原处，所以吸附时原来的点也算目标。右键 = 抄出来的叠在原处留下（Blender：取消的只是挪，复制已经做了）；Esc = 整个取消（这里手势的 Esc 一律是什么都不变）。
 import type { Call } from "../../document-model/undo/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
@@ -46,6 +53,7 @@ import { repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/
 import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
 import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
@@ -103,8 +111,18 @@ export const TRANSFORM_TOOL: ToolClass = {
   },
 };
 
-/** 复制（Blender Shift+D）：只有快捷工具的变体（基于选区的快捷工具）；左栏「复制」那一格的模式工具的变体还没做（UX 表）。笔、手指进的出移动那一家把手。 */
-export const COPY_TOOL: ToolClass = { id: "copy", shortcut: { kind: "selection-based", handles: { family: "move", gizmo: freeformGizmo }, start(ctx, at) { return startXform("move", ctx, at, true, true); } } };
+/** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，没有 gizmo）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出移动那一家把手）。两个变体同一份 startXform。 */
+const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h }; })();
+export const COPY_TOOL: ToolClass = {
+  id: "copy",
+  mode: {
+    kind: "immediate-selection-command",
+    keys: COPY_KEYS,
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+    begin(ctx, at) { return at.motion === "tap" ? null : startXform("move", ctx, at, false, true); },   // 点一下不拖 = 这里不认，归默认选择行为（点选它）；拖 = 复制
+  },
+  shortcut: { kind: "selection-based", handles: { family: "move", gizmo: freeformGizmo }, start(ctx, at) { return startXform("move", ctx, at, true, true); } },
+};
 
 function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false): ToolGesture | null {
       const G = layerGeom(ctx);
@@ -287,6 +305,19 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       };
       /** 马后炮（UX 表第 43 件）：落定之后改这一下的量。移动 = X Y Z（世界，米）；旋转 = 角度（轴和中心不变）；缩放 = 倍数（轴 / 面不变）；沿边滑 = 比例。
        *  软选择照落定那一帧带动的点、现在的半径和衰减重算。 */
+      /** 再做一次上一步（UX 表第 68 件）：对现在的选区（读活的）再做一次；xfAt = 照现在选区的中心给这一下的变换。带着软选择的、换了一层、没有选区 = null。 */
+      const repeatWith = (c: ToolCtx, now: Guid | null, xfAt: (center: Pt3) => M34 | null): readonly Call[] | null => {
+        if (soft || now !== layer) return null;
+        const live = { point: selectedElements(c.reader, layer, "point"), edge: selectedElements(c.reader, layer, "edge"), face: selectedElements(c.reader, layer, "face") };
+        const pts = pointsOf(c, layer, live), pos = c.reader.table(layer, "point")?.column("position");
+        if (!pts.length || !pos) return null;
+        let sum: Pt3 = { x: 0, y: 0, z: 0 }; for (const r of pts) sum = add3(sum, apply(M, { x: pos[3 * r] / MICRO, y: pos[3 * r + 1] / MICRO, z: pos[3 * r + 2] / MICRO }));
+        const A = xfAt(scale3(sum, 1 / pts.length));
+        if (!A) return null;
+        const X = mul(Minv, mul(A, M));
+        if (duplicate) return [{ name: "mesh.duplicateMove", args: { guid: layer, ...(live.face.length ? { faces: live.face } : {}), ...(live.edge.length ? { edges: live.edge } : {}), ...(live.point.length ? { points: live.point } : {}), value: [X[3], X[7], X[11]] } }];
+        return [{ name: "mesh.transformPoints", args: { guid: layer, points: pts, xform: X } }];
+      };
       const lastStepEdit = (c: ToolCtx): LastStepEdit | null => {
         if (!done) return null;
         const S = "session" as const, d0 = done;
@@ -294,11 +325,14 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         const fin = (...xs: number[]): boolean => xs.every(Number.isFinite);
         if (d0.k === "move") return { title: verb, fields: [{ key: "x", def: num("X", d0.d.x, -10000, 10000, 0.001, "length") }, { key: "y", def: num("Y", d0.d.y, -10000, 10000, 0.001, "length") }, { key: "z", def: num("Z", d0.d.z, -10000, 10000, 0.001, "length") }],
           values: { x: d0.d.x, y: d0.d.y, z: d0.d.z },
-          changed: (v) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? callsFor((w) => translate(scale3(d, w)), c) : null; } };
+          changed: (v) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? callsFor((w) => translate(scale3(d, w)), c) : null; },
+          repeat: (v, now) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? repeatWith(c, now, () => translate(d)) : null; } };
         if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }], values: { angle: d0.th },
-          changed: (v) => { const th = Number(v.angle); return fin(th) ? callsFor((w) => around(pivot, rot(d0.axis, th * w)), c) : null; } };
+          changed: (v) => { const th = Number(v.angle); return fin(th) ? callsFor((w) => around(pivot, rot(d0.axis, th * w)), c) : null; },
+          repeat: (v, now) => { const th = Number(v.angle); return fin(th) ? repeatWith(c, now, (ctr) => around(ctr, rot(d0.axis, th))) : null; } };
         if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }], values: { factor: d0.f },
-          changed: (v) => { const f = Number(v.factor); if (!(f > 0)) return null; const A = around(pivot, scl(f, d0.ax, d0.pn)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); } };
+          changed: (v) => { const f = Number(v.factor); if (!(f > 0)) return null; const A = around(pivot, scl(f, d0.ax, d0.pn)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); },
+          repeat: (v, now) => { const f = Number(v.factor); return f > 0 ? repeatWith(c, now, (ctr) => around(ctr, scl(f, d0.ax, d0.pn))) : null; } };
         return { title: "沿边滑", fields: [{ key: "t", def: num("比例", d0.t, 0, 1, 0.01) }], values: { t: d0.t },
           changed: (v) => { const t = Number(v.t); return fin(t) && rails?.pick ? slideAt(Math.max(0, Math.min(1, t))) : null; } };
       };
@@ -309,7 +343,11 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
           secondary(c: ToolCtx) { done = { k: "move" as const, d: { x: 0, y: 0, z: 0 } }; return callsFor(() => IDENT, c); },   // 右键 = 叠在原处留下（Blender Shift+D 然后右键）
           settled() { return done && done.k === "move" && len3(done.d) <= 1e-9 ? `原地复制了 ${what}（叠在原来的位置上，抄出来的在选区里）：按 G 挪开` : `复制了 ${what}`; },
         } : {}),
-        frame(c, s) { last = s; if (slideOn(c)) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c); return callsFor(solve(c, s, null), c); },
+        frame(c, s) {
+          last = s; if (slideOn(c)) return slideCalls(c, { ...s, ...fine.at(s) }, null); softFrame(c);
+          const calls = callsFor(solve(c, s, null), c);
+          return duplicate && !keyboard && done?.k === "move" && len3(done.d) <= 1e-9 ? null : calls;   // 左栏的复制没拖出去 = 不复制（Shift+D 进来的照 Blender 留着）
+        },
         lastStepEdit,
         typed(c, text) {
           const slide = slideOn(c), v = parseQuantity(text, { q: slide ? "factor" : kind === "move" ? "length" : kind === "rotate" ? "angle" : "factor" });
@@ -364,9 +402,10 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         lastStepEdit(c) {
           const base = g.lastStepEdit!(c);
           if (!arr || !base || !done || done.k === "slide") return base;
-          const r0 = arr, d0 = done;
+          const r0 = arr, d0 = done, { repeat: _noRepeat, ...rest } = base;   // 打了份数的那一步不交「再做一次」
+          void _noRepeat;
           return {
-            ...base,
+            ...rest,
             title: `${verb}（${r0.op === "/" ? "平分" : "重复"}复制）`,
             fields: [...base.fields, { key: "copies", def: { kind: "number", label: r0.op === "/" ? "份数（平分）" : "份数", def: r0.n, min: 1, max: 1000, step: 1, scope: "session", onBar: true } as OptionDef }],
             values: { ...base.values, copies: r0.n },

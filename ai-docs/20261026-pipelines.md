@@ -1522,3 +1522,9 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 - **插入** → 同一组面连交 N 条 `mesh.insetFaces`（插完原来的面还在里面、行号不变）。**倒角** → 一条命令，`segments` = N。
 - **移动 / 旋转 / 缩放 / 复制** → N 次「`mesh.movePoints` 把原来的点摆到第 i 份的位置（绝对坐标）→ `mesh.duplicate`」，最后一条 `mesh.movePoints` 摆回读到的原坐标。挪的是原来的、留下的是抄出来的（抄出来的行号交命令时不知道）；最后一份在选区里。碰多少东西：随 N × 动的点涨，外加每次复制「先全不选」那一下随整份网格涨（见上一节），所以是 N × 整份。
 - **回车打开马后炮**：没有手势、马后炮亮着时按回车 → 交互内核 `kernel.input.key` 的 ②¾ → `last-step-edit.ts` 的 `typeInto()` 换一个更大的序号 → `display.lastStepEdit.typing` → 适配器 `ui-adapter/last-step-edit.ts` 看到序号变大，打开条上第一格的打字框（和人点那一格一样）；框里的键归浏览器，回车照常 `set`。
+
+## 追记 2026-12-02（Claude Fable 5.2）：左栏的复制、再做一次上一步（Shift+R）
+
+- **左栏「复制」** = 工具类型 `copy` 的模式工具的变体（②b）：按下（拖）→ 底座判这一下归谁 → `startXform("move", …, duplicate = true)` → 每帧 `mesh.duplicateMove`。点一下不拖 = 工具不认 → 默认选择行为。
+- **Shift+R** → 键表 `repeat.last` → 交互的动作门 → 马后炮模块 `repeat(现在在哪一层)`：历史最上面还是记下的那一步 → 问那一份的 `repeat(现在的参数, 层)`（工具读活的选区拼调用）→ `runGesture` 接一步新的 → 记下的那一步换成新的这一步、马后炮收起。碰多少东西：读一遍选中那一列（随这一层的行数涨）+ 那条命令自己的。
+

@@ -12,6 +12,7 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import type { LastStepEdit } from "../tools/tool.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 
 /** 马后炮用到的文档的四个口（都是文档现成的）。 */
 export interface LastStepEditDoc {
@@ -49,17 +50,23 @@ export interface LastStepEditModule {
   typeInto(): boolean;
   /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
   change(key: string, value: OptionValue): string | null;
+  /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：历史最上面还是记下的那一步（来路交的、马后炮改过值的、上一次「再做一次」做出来的）
+   *  = 问那一份的 repeat（现在的参数、现在在哪一层），交回的那串接一步新的。马后炮那一条收起（它的 changed 认的是原来那批图元），再按还是接着做。
+   *  交回要在提示行说的一句。 */
+  repeat(layer: Guid | null): string;
 }
 
 export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
   /** step = null 时 anchor = 交来那一刻历史最上面是哪一步（它变了 = 别人落定了一步）。 */
   let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean; typing: number } | null = null;
+  /** 再做一次上一步要的那一份：和 cur 分开记——马后炮收起了（人点了关、起了新手势又取消）它还在；作不作数只看历史最上面还是不是 step。 */
+  let rep: { edit: LastStepEdit; values: Readonly<Record<string, OptionValue>>; step: number } | null = null;
   let shown: LastStepEditNow | null = null, typingN = 0;   // typingN：回车要打字的序号，整个模块一直往上数
   const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   return {
     now: () => shown,
-    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0 }; reshow(); },
+    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0 }; rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
     dismiss() { if (cur) { cur = null; reshow(); } },
     check() {
       if (!cur || doc.gestureOpen || doc.topHistoryStep() === (cur.step ?? cur.anchor)) return false;
@@ -82,17 +89,30 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
         const top = doc.topHistoryStep();
         c.values = next;
         if (top === c.anchor) { reshow(); return `${title}：按这个值做出来还是什么都没变`; }
-        c.step = top; reshow(); return "";
+        c.step = top; if (top !== null) rep = { edit: c.edit, values: next, step: top }; reshow(); return "";
       }
       let r: number | null;
       const step = c.step;
       try { r = doc.adjustLastGesture(step, calls); }
       catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
-      if (r === step) { c.values = next; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
+      if (r === step) { c.values = next; if (rep && rep.step === step) rep = { ...rep, values: next }; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
       // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串最后跑的那条说的
       if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
-      c.step = r; c.values = next; reshow();
+      c.step = r; c.values = next; rep = { edit: c.edit, values: next, step: r }; reshow();
       return "";
+    },
+    repeat(layer) {
+      if (doc.gestureOpen) return "再做一次：先把手上这一下做完";
+      if (!rep || doc.topHistoryStep() !== rep.step || !rep.edit.repeat) return "再做一次：上一步不能再做一次";
+      const r = rep, title = r.edit.title;
+      let calls: readonly Call[] | null;
+      try { calls = r.edit.repeat!(r.values, layer); } catch (e) { return `再做一次（${title}）：没做成（${why(e)}）`; }
+      if (!calls || !calls.length) return `再做一次（${title}）：现在没有能做的选区`;
+      try { doc.runGesture(calls, { label: title }); } catch (e) { return `再做一次（${title}）：没做成（${why(e)}）`; }
+      const top = doc.topHistoryStep();
+      if (top === r.step || top === null) return `再做一次（${title}）：什么都没变`;
+      rep = { ...r, step: top }; cur = null; reshow();
+      return `又做了一次：${title}`;
     },
   };
 }

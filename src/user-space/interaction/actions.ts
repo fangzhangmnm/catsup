@@ -58,6 +58,8 @@ export interface ActionDeps {
   readonly setChrome: (hidden: boolean) => void;
   /** 一步落定了、那一步交了马后炮：交给马后炮模块（交互内核拿着；UX 表第 43 件）。 */
   readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
+  /** 再做一次上一步（UX 表第 68 件；Shift+R）：交给马后炮模块，交回要说的一句。layer = 现在在哪一层的那样东西。 */
+  readonly repeatLast: (layer: Guid | null) => string;
 }
 
 type Sel = NonNullable<ReturnType<typeof selectionView>>;
@@ -330,6 +332,7 @@ export function openActions(d: ActionDeps): Actions {
       if (a === "view.toggleProjection") { d.camAct((c) => { c.projection = c.projection === "persp" ? "ortho" : "persp"; }); return true; }
       if (gesture) return false;   // 下面的都是动作外的
       switch (a) {
+        case "repeat.last": d.say(d.repeatLast(layerNow())); return true;   // Blender Shift+R = Repeat Last
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
         case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）

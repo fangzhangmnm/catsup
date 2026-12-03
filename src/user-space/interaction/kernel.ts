@@ -179,7 +179,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
-    offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; } });
+    offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
+    repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   const popupFromBase = (): void => {
     const w = base.state.selectionWindow;
