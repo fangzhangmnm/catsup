@@ -41,9 +41,10 @@
 |---|---|---|---|---|---|
 | 选择 | ①a | 框选 / 套索 | 选 | 没有 | `src/user-space/tools/select.ts` |
 | 变换 | ①a | 框选 | 选 | 变换那一整家把手 | `src/freeform/tools/transform.ts` `TRANSFORM_TOOL` |
+| 挪（Tweak；和变换合租一格） | ②b | 按在已选的上 = 挪整块选区；按在没选的上 = 只挪它自己，选区不变 | 选 | 没有 | `transform.ts` `TWEAK_TOOL` |
 | 挤出 | ②b | 挤它（拖到选区上 = 挤选区） | 选 | 法向的箭头（沿法向挤）+ 圆点（任意拖） | `src/freeform/tools/extrude.ts` |
 | 复制 | ②b | 复制出一份挪开 | 选 | 变换那一整家把手，中心是圆圈加号；拖环、小方块 = 复制出一份再转、再缩 | `transform.ts` `COPY_TOOL` |
-| 插入（没选面、选了边 / 点 = 倒角） | ②b | 插它 | 选 | 一圈环：抓住往里拖 = 往里插，往外拖 = 往外插（倒角：往外拖 = 宽） | `src/freeform/tools/inset.ts` |
+| 插入（只对面；旧的「选了边 / 点就当倒角」12-03 拿掉了） | ②b | 插它 | 选 | 一圈环：抓住往里拖 = 往里插，往外拖 = 往外插（倒角：往外拖 = 宽） | `src/freeform/tools/inset.ts` |
 | 环切 | ②b，`tapBegins` | 切并滑 | 切在正中，接着挪 = 滑 | 选着边 = 最后点的那条边正中一个圆圈加号，两边沿边各一根箭头：点加号 = 切、落定；拖箭头 = 预览沿边滑，再点加号（或小页上的「完成」）= 落定 | `src/freeform/tools/knife.ts` `LOOP_CUT_TOOL` |
 | 橡皮、溶解橡皮（左栏上一格装两把，小三角；user 12-03：「需要两种不同的橡皮……和sketchup对齐，不是仪表盘，而是小三角」） | ②c | 刮过去的都删 / 溶解 | 删它 / 溶解它 | 小页：删除、溶解 | `src/freeform/tools/erase.ts` |
 | 刀 | ②c | 多步，一下一下点 | 下一个刀点 | 没有；等下一个刀点时最后那个刀点右下方「完成」「取消」 | `knife.ts` `KNIFE_TOOL` |

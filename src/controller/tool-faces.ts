@@ -7,7 +7,7 @@ export interface ToolFace { readonly icon: string; readonly label: string }
 const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["select", "select", "选择"], ["line", "line", "画线"], ["rect", "rectangle", "矩形"], ["crect", "rectangle", "中心矩形"], ["rrect", "rotated-rectangle", "旋转矩形"],
   ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "move", "变换"],
-  ["pp", "extrude", "推拉"], ["offset", "inset", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["erase", "eraser", "橡皮"], ["dissolveErase", "dissolve", "溶解橡皮"],
+  ["pp", "extrude", "推拉"], ["offset", "inset", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["tweak", "tweak", "挪"], ["erase", "eraser", "橡皮"], ["dissolveErase", "dissolve", "溶解橡皮"],
   ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
   ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "push-pull", "膨胀/收缩"],
   ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],

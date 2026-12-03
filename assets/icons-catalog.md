@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-152 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+153 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`tweak`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -97,6 +97,7 @@
 | `axis-lock-n` 👁待过目 | 只沿法向(锁轴到选中的东西的法向):一张面(平行四边形)中间竖起一根品红箭头 = 面的法向(品红 = 锁线不沿任何轴时的颜色；12-03 user「法向可以改成图标」,原来是 N 字母)；磁铁一家：右上一块小的斜 U 形磁铁(同 snap-to-geometry / snap-to-grid 的磁铁，user 12-03「xyz xyyzzx 也加上磁铁」)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `snap-to-grid` 👁待过目 | 吸到格子(取整:长度、角度一档一档):左下一个分成 2×2 小格的平行四边形，右上同一个斜着朝左下吸的 U 形磁铁；和 snap-to-geometry 成一对【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 
 ## image-processing
 

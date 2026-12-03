@@ -112,6 +112,20 @@ export const TRANSFORM_TOOL: ToolClass = {
   },
 };
 
+/** 挪（Tweak；名字 user 2026-11-13「挪是另外一个独立的工具类似blender的tweak」，和变换合租左栏一格 = 12-03「变换和tweak合租」）：②b 立即选择指令式，没有把手。
+ *  按在已选的上面拖 = 挪整块选区；按在没选的上面拖 = 只挪它自己，选区不变（user 11-30 对这两句：「没问题」）；点一下、空白处 = 默认选择行为（点 = 选，拖 = 框选）。
+ *  量法就是移动那一份（同一个 startXform：屏幕平面随手拖、吸附、打数、马后炮）。 */
+const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "挪它（选着的 = 挪整块选区）；选区不变" }]; return { point: h, edge: h, face: h }; })();
+export const TWEAK_TOOL: ToolClass = {
+  id: "tweak",
+  mode: {
+    kind: "immediate-selection-command",
+    keys: TWEAK_KEYS,
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+    begin(ctx, at) { return startXform("move", ctx, at, false, false, true); },
+  },
+};
+
 /** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，有选区就挂着变换那一整家把手）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出变换那一整家把手）。两个变体同一份 startXform。 */
 const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h }; })();
 export const COPY_TOOL: ToolClass = {
@@ -126,7 +140,7 @@ export const COPY_TOOL: ToolClass = {
   shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo, purpose: "copy" }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
 };
 
-function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false): ToolGesture | null {
+function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, /** 按在选区外的东西上只动它、选区不换（挪）。 */ keepSelection = false): ToolGesture | null {
       const G = layerGeom(ctx);
       if (!G) { ctx.hint("这一层不是自由建模的几何"); return null; }
       const { layer, M } = G, sel = ctx.selection, hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）
@@ -139,7 +153,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       const tgtArgs = { ...(tgt.face.length ? { faces: tgt.face } : {}), ...(tgt.edge.length ? { edges: tgt.edge } : {}), ...(tgt.point.length ? { points: tgt.point } : {}) };
       if (own && !inSel) {   // 按在选区外的东西上 = 动它，落定的那一步里选区换成它
         rows = pointsOf(ctx, layer, { point: hit.domain === "point" ? [hit.row] : [], edge: hit.domain === "edge" ? [hit.row] : [], face: hit.domain === "face" ? [hit.row] : [] });
-        adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
+        adopt = keepSelection ? [] : clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
       } else if (hasSel) rows = pointsOf(ctx, layer, sel);   // 按在选区上或空处 = 动选区
       else { ctx.hint(duplicate ? "复制：先选要复制的点、边、面" : "先选要动的点、边、面"); return null; }   // 不认：指针起手的底座接着交给默认选择行为（没选区、按在空处 = 框选 / 套索）
       if (!rows.length) return null;

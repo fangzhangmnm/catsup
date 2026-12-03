@@ -38,7 +38,7 @@ const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = 
 
 /** 提示表（UX 表第 6 件；规矩照 start：按在面上 = 插它；没选面时选了边 = 倒边、只有点 = 倒点）。归默认选择行为的那几格由底座拼。 */
 const INSET_KEYS: ToolKeys = {
-  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }],
+  face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }],
 };
 export const INSET_TOOL: ToolClass = {
   id: "offset",
@@ -49,7 +49,7 @@ export const INSET_TOOL: ToolClass = {
     /** 环躺在选区的平面里、屏幕上固定大小（user 2026-12-03）。
      *  有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
      *  （没选面、选了边 / 点 = 倒角：往外拖 = 宽）。 */
-    handles: { family: "ring", gizmo(ctx) { return freeformGizmo(ctx, "normal"); } },   // 环躺在选区的平面里（Z = 法向），屏幕上固定大小（不给半径；user 2026-12-03「试一下固定大小贴法向的圈」；跟着选区大小的那一版试过 1、0.85、0.78 三档，都不舒服）
+    handles: { family: "ring", gizmo(ctx, _orient, pivot) { return ctx.selection.face.length ? freeformGizmo(ctx, "normal", pivot) : null; } },   // 只有选着面才出（选区里没有面 = 插入做不了，和没有选区一样；老页面「选了边 / 点就当倒角」2026-12-03 拿掉，user「insert的旧bevel拿掉」）   // 环躺在选区的平面里（Z = 法向），屏幕上固定大小（不给半径；user 2026-12-03「试一下固定大小贴法向的圈」；跟着选区大小的那一版试过 1、0.85、0.78 三档，都不舒服）
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },
@@ -72,8 +72,6 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let faces: number[], adopt: readonly Call[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];
-  else if (!keyboard && sel.edge.length) return startBevel(ctx, at, "edges", false);   // 选区里没有面：选了边 = 倒边、只有点 = 倒点（老页面同）
-  else if (!keyboard && sel.point.length) return startBevel(ctx, at, "points", false);
   else { ctx.hint(keyboard ? "插入：先选要插的面" : "插入：在一张面上按下拖，或者先选面"); return null; }
 
   // 中心（世界）和「本地一米是世界多少米」（沿第一张面里的一个方向量；老的一样）
