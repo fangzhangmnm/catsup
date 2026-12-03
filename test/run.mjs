@@ -17,6 +17,8 @@ import "./freeform-delete-blender.test.ts";   // 删边、删点照 Blender：�
 import "./freeform-mid-blender.test.ts";   // 中层五个照 Blender 核对时改的三处：三角形上溶点删面、溶点后删重复面、焊点做不出的面删掉（2026-11-28 Opus）
 import "./freeform-inset.test.ts";   // 插入（各自）+ 拆角：照 Blender 的 bmo_inset_individual，手算的数（2026-11-28 Opus）
 import "./freeform-loop-cut.test.ts";   // 细分边 + 环切：照 Blender 的 bmo_subdivide_edges_exec / BMW_EDGERING / loopcut_slide，手算的数（2026-11-28 Opus，上岸表第 13 件）
+import "./nurbs.test.ts";   // NURBS 小库：插值过点、直线还是直线、圆还是圆、有理的四分之一圆、蒙皮在列上 = 列的插值曲线（2026-12-03 Opus，桥接和放样那一轮）
+import "./freeform-bridge-loft.test.ts";   // 桥接（照 Blender 的 bmo_bridge / subdivide_edgering）、放样（NURBS 蒙皮）：手算的个数、朝向、位置（2026-12-03 Opus）
 import "./freeform-knife.test.ts";
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）

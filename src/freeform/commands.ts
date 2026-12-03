@@ -31,6 +31,9 @@ import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
 import { loopCut } from "./ops/loop-cut.ts";
+import { bridgeEdgeLoops, BridgeRefused, type BridgeType } from "./ops/bridge.ts";
+import { EdgeringRefused, type EdgeringInterp } from "./ops/subdivide-edgering.ts";
+import { loft, LoftRefused } from "./ops/loft.ts";
 import { knifeCut, type KnifeEdge, type KnifeVert } from "./ops/knife.ts";
 import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
 import { centerOf, collapseEdges, pointMerge, removeDoubles, type MergeResult } from "./ops/merge.ts";
@@ -687,6 +690,84 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     // 2026-11-28（Claude Opus 5.5）：刀整条压在已有的边上（两头的点本来就连着）= 什么都没切开，照规矩 ⑥ 说一句（公共乱走撞出来的）
     if (!born.points.length && !born.edges.length && !born.faces.length) mesh.comment({ code: "knife.nothingCut" });
     return born;
+  });
+
+  // 2026-12-03（Claude Opus 5.5；user 12-03「我们做blender的桥接和一个成熟的nurbs放样，桥接的时候多圈也和blender本体对齐。做」「这一轮只做api system，交互我之后设计」）：
+  //   桥接照 Blender 4.5 的 MESH_OT_bridge_edge_loops（bmo_bridge.cc + subdivide_edgering），算法在 ops/bridge.ts、ops/subdivide-edgering.ts；
+  //   放样 = NURBS 蒙皮（src/utilities/nurbs/），截面的来源、排先后、对齐照桥接，算法在 ops/loft.ts。只有命令，界面没接。
+  /** 做完选区照 Blender（edbm_bridge_edge_loops_for_single_editmesh：先全不选，再选新面，带冲刷）。 */
+  const selectOnly = (w: AssetWriter, g: Guid, mesh: EditMesh, glue: MeshGlue, faces: readonly number[]) => {
+    for (const d of ["point", "edge", "face"] as const) { const was = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (was.length) glue.columns.write(d, MESH_COLUMNS.select, was, was.map(() => 0)); }
+    const fs = faces.filter((f) => mesh.faceAlive(f)), es = new Set<number>(), ps = new Set<number>();
+    for (const f of fs) for (const c of mesh.ringCorners(f)) { const e = mesh.cornerEdge(c); if (e >= 0) es.add(e); ps.add(mesh.cornerPoint(c)); }
+    const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1)); };
+    on("face", fs); on("edge", [...es]); on("point", [...ps]);
+  };
+  const BRIDGE_TYPES: readonly BridgeType[] = ["single", "closed", "pairs"];
+  const EDGERING_INTERPS: readonly EdgeringInterp[] = ["linear", "path", "surface"];
+  def("mesh.bridgeEdgeLoops", "Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.", {
+    guid: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
+    type: { shape: { kind: "string" }, optional: true, doc: "How several loops connect: single (default; one after another, Blender's Open Loop) | closed (last back to first, three loops or more) | pairs (two by two)." },
+    merge: { shape: { kind: "boolean" }, optional: true, doc: "Merge each pair of loops into one instead of making faces (default false; loops need the same number of points)." },
+    mergeFactor: { shape: NUM, optional: true, doc: "With merge: where the merged loop goes, 0 = first loop, 1 = second (default 0.5)." },
+    twist: { shape: NUM, optional: true, doc: "For closed loops: shift which points connect by this many (-1000 to 1000; default 0)." },
+    cuts: { shape: NUM, optional: true, doc: "Cut the bridge this many times (0 to 1000; default 0). Blender's number_cuts." },
+    interpolation: { shape: { kind: "string" }, optional: true, doc: "Where the cuts go: path (default; along a curve between the loop centers, Blend Path) | surface (each bridge edge curves with the surfaces at its ends, Blend Surface) | linear." },
+    smoothness: { shape: NUM, optional: true, doc: "How much the cuts curve (0 to 1000; default 1)." },
+    profileShape: { shape: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverseSquare | sharp | linear." },
+    profileFactor: { shape: NUM, optional: true, doc: "How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0)." },
+  }, (w, p, a, C) => {
+    const type = (has(a, "type") ? a.type : "single") as BridgeType;
+    if (!BRIDGE_TYPES.includes(type)) fail(C, `type: ${String(a.type)} is not one of ${BRIDGE_TYPES.join(", ")}`);
+    const merge = a.merge === true;
+    const mergeFactor = has(a, "mergeFactor") ? finite(C, "mergeFactor", a.mergeFactor) : 0.5;
+    if (!(mergeFactor >= 0 && mergeFactor <= 1)) fail(C, `mergeFactor: ${mergeFactor} must be from 0 to 1`);
+    const twist = has(a, "twist") ? intIn(C, "twist", a.twist, -1000, 1000) : 0;
+    const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 0;
+    const interpolation = (has(a, "interpolation") ? a.interpolation : "path") as EdgeringInterp;
+    if (!EDGERING_INTERPS.includes(interpolation)) fail(C, `interpolation: ${String(a.interpolation)} is not one of ${EDGERING_INTERPS.join(", ")}`);
+    const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 1;
+    if (!(smooth >= 0 && smooth <= 1000)) fail(C, `smoothness: ${smooth} must be from 0 to 1000`);
+    const profileShape = has(a, "profileShape") ? a.profileShape : "smooth";
+    if (!(FALLOFFS as readonly unknown[]).includes(profileShape)) fail(C, `profileShape: ${String(profileShape)} is not one of ${FALLOFFS.join(", ")}`);
+    const profileFactor = has(a, "profileFactor") ? finite(C, "profileFactor", a.profileFactor) : 0;
+    if (Math.abs(profileFactor) > 1000) fail(C, `profileFactor: ${profileFactor} must be from -1000 to 1000`);
+    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
+    let r: ReturnType<typeof bridgeEdgeLoops>;
+    try {
+      r = bridgeEdgeLoops(mesh, es, fs, { type, merge, mergeFactor, twist, subdivide: { cuts, interpolation, smooth, profileShape: profileShape as SubdivideFalloff, profileFactor } });
+    } catch (e) {
+      if (e instanceof BridgeRefused) cancel(C, `bridge.${e.code}`, { loops: e.loops }, e.message);
+      if (e instanceof EdgeringRefused) cancel(C, `bridge.${e.code}`, {}, e.message);
+      return refuse(C, msg(e));
+    }
+    if (!merge) atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+  });
+  def("mesh.loft", "Lofts a smooth NURBS surface through two or more edge loops (sections) and meshes it as quads: the surface goes exactly through every point of every loop (global surface interpolation / skinning, The NURBS Book 9.2.5 and 10.3), cuts rows are added between each two loops. Loops are found, ordered and aligned as Bridge Edge Loops does; every loop needs the same number of points and all open or all closed. With faces given, they are removed and their boundary loops are used.", {
+    guid: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
+    cuts: { shape: NUM, optional: true, doc: "Rows added between each two loops (0 to 1000; default 4)." },
+    closed: { shape: { kind: "boolean" }, optional: true, doc: "Connect the last loop back to the first (three loops or more; default false)." },
+    degree: { shape: NUM, optional: true, doc: "Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight)." },
+    method: { shape: { kind: "string" }, optional: true, doc: "How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns)." },
+  }, (w, p, a, C) => {
+    const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
+    const degree = has(a, "degree") ? intIn(C, "degree", a.degree, 1, 7) : 3;
+    const method = has(a, "method") ? a.method : "chord";
+    if (method !== "chord" && method !== "centripetal") fail(C, `method: ${String(method)} is not one of chord, centripetal`);
+    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
+    let r: ReturnType<typeof loft>;
+    try { r = loft(mesh, es, fs, { cuts, closed: a.closed === true, degree, method }); }
+    catch (e) {
+      if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
+      return refuse(C, msg(e));
+    }
+    atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+    return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）

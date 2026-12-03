@@ -105,7 +105,7 @@ function slerp(a: readonly number[], b: readonly number[], t: number): V3 | null
   return add(mul(a, w0), mul(b, w1));
 }
 /** bmesh_subd_falloff_calc（bmesh_query.cc）。 */
-function falloffCalc(f: SubdivideFalloff, v: number): number {
+export function falloffCalc(f: SubdivideFalloff, v: number): number {
   switch (f) {
     case "smooth": return 3 * v * v - 2 * v * v * v;
     case "sphere": return Math.sqrt(2 * v - v * v);

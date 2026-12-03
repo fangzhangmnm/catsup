@@ -1590,3 +1590,25 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 | 说话 | 一个点没挪 = `nothingMoved`；有块跳过 = `groupsSkipped { count }`；拉普拉斯解不出来 = `solverFailed` | O(1) |
 
 k≈N（全选再做）：除拉普拉斯外都是整份过一遍；拉普拉斯是 N 行的稀疏方程组，迭代次数看网格，没量。
+
+## 桥接、放样（上岸表第 163 件，2026-12-03，Claude Opus 5.5）
+
+两条命令：`mesh.bridgeEdgeLoops` 桥接（照 Blender 4.5 的 Bridge Edge Loops）、`mesh.loft` 放样（NURBS 蒙皮）。都只有命令，界面没接（user 12-03「这一轮只做api system，交互我之后设计」）。两条共用前三步。
+
+| 步骤 | 走哪 | 碰多少（k = 给的边数，n = 一圈的点数，K = 圈数） |
+|---|---|---|
+| 查参数 | `src/freeform/commands.ts` | O(k) |
+| 选了面：哪些边当边环、哪些面要挖 | `ops/bridge.ts` 的 `loopInput`（edbm_bridge_tag_boundary_edges） | O(k) |
+| 找边环、算中心、排先后 | `ops/edge-loops.ts` 的 `findEdgeLoops` / `calcCenter` / `calcOrder`（bmesh_edgeloop.cc） | 找 O(k)；排先后 O(K²) |
+| 查能不能做（不够两圈、成对要偶数、焊要一样长；放样：点数一样、开闭一样） | 同上两个文件；不行 = 说一句，一格不写 | O(K) |
+| 挖面 | `ops/bridge.ts` 的 `removeInside`（DEL_FACES_KEEP_BOUNDARY） | 挖的面数 |
+| **桥接** 一对一对对齐、建面 | `ops/bridge.ts` 的 `orientPair` + `bridgePair`（bridge_loop_pair）；闭的找起点 `bestRotation` | 每对 O(n)；起点 O(n²)（Blender 同） |
+| 桥接：点数不一样 | `ops/beautify.ts`：四边形照「好看」切三角，再按折角翻边（只翻成连着两圈的） | 切 O(n)；翻边现在每次在待翻的里面线性找最好的那条 = O(n²)（Blender 用堆，O(n log n)） |
+| 桥接：焊 | `weldPoints` 一次 | O(n) |
+| 桥接：切几刀 | `ops/subdivide-edgering.ts`（bmo_subdivide_edgering.cc）：找边沿、配对、切边、连面、按直线 / 路径 / 曲面摆点 | O(n × 刀数) |
+| **放样** 对齐 | 第一对 `orientPair`（含绕向），之后每圈只对着前一圈 | O(K × n)；闭的加起点 O(K × n²) |
+| 放样：插值、取点 | NURBS 小库 `src/utilities/nurbs/`：每一列（K 个点）共用一组参数和节点做三次插值，截面之间按参数均分取点 | 每列开的 O(K)、闭的 O(K³)；取点 O(K × 刀数 × n) |
+| 放样：建面 | 一次 `buildFaces` | O(K × 刀数 × n) |
+| 选区 | 命令层 `selectOnly`：先全不选（这份几何选着的），再选新面连带边和点（Blender 同） | 选着的个数 + 新面数 |
+
+k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一遍；桥接、放样本身只跟圈的点数和刀数走，不跟物体里别的东西走。没量。
