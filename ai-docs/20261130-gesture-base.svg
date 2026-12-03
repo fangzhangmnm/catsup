@@ -455,7 +455,7 @@
 <text x="738" y="2680" font-size="13" fill="#222" font-weight="normal" text-anchor="start">—</text>
 <text x="1118" y="2680" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有：每一下都归工具</text>
 <text x="30" y="2732" font-size="22" fill="#111" font-weight="bold" text-anchor="start">默认选择行为</text>
-<text x="184" y="2732" font-size="14" fill="#666" font-weight="normal" text-anchor="start">①a 和 ②b 不认的那一下都走这里；Blender 和 SketchUp 要不要统一，user 要定</text>
+<text x="184" y="2732" font-size="14" fill="#666" font-weight="normal" text-anchor="start">①a 和 ②b 不认的那一下都走这里；单击那几样照 Blender，双击、三击学 SketchUp，user 逐轮定的（讨论日记第五十八轮）</text>
 <line x1="30" y1="2742" x2="1370" y2="2742" stroke="#ccc"/>
 <rect x="30" y="2762" width="1330" height="34" rx="0" fill="#37474f" stroke="#37474f" stroke-width="1"/>
 <text x="38" y="2784" font-size="13" fill="#fff" font-weight="bold" text-anchor="start">动作</text>
