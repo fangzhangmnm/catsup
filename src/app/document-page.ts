@@ -5,13 +5,19 @@
 //   · 拿不到句柄时的下载面板照写歌的做法（提案第三节）：一行「文件名 · 大小。下载或分享到『文件』里；以后从菜单『打开』」，钮 = 分享（触屏设备、能分享文件时才有）、下载、关。
 //   · 整份拒开、丢掉就能开的：先一段人话，下面照原样列每一条（包里的路径：原因）。
 //   · 关页：改过没存 = 浏览器的挽留框。不写家。
+//   · 崩溃影子（上岸表第 135 件）：规矩在 src/app/crash-shadow.ts，这里只接三样浏览器的东西——
+//     一秒一次的钟和「页面到后台了」；行李牌拿在这一页手里（Web Locks：页面崩了、关了浏览器自己放，所以别的窗口里开着的文档的帧不会被当成上次留下来的）；
+//     开机时上次留下来的帧，一次一条、不挡画面地问：恢复、丢弃、这次不管（点 × 也是这次不管）。
 import { APP_VERSION } from "../version.ts";
-import { DOC_EXT, defaultDocName, downloadStamp } from "../config.ts";
+import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp } from "../config.ts";
+import { crashStore, mintLuggageTag } from "./crash-store.ts";
+import type { ShadowPorts } from "./crash-shadow.ts";
+import { showNotice } from "./ui/notice.ts";
 import { initSheets, openChoiceSheet, openConfirmSheet, openInputSheet } from "./ui/sheets.ts";
 import { deliverFile, downloadFile, preferShare } from "./share-or-download.ts";
 import { streamZipCodec } from "./zip-codec.ts";
 import * as localFile from "./local-file.ts";
-import { openDocumentLifecycle, type DocumentLifecycle, type LifecycleDeps, type LifecycleDocument } from "./document-lifecycle.ts";
+import { openDocumentLifecycle, type DocumentLifecycle, type Leftover, type LifecycleDeps, type LifecycleDocument } from "./document-lifecycle.ts";
 import type { Problem } from "./document-file.ts";
 
 /** 列给人看最多几条；多的说还有几条。 */
@@ -62,6 +68,49 @@ async function deliver(bytes: Uint8Array, fileName: string): Promise<string | nu
   return said;
 }
 
+/** 崩溃影子的口：库 = 这台设备上 app 自己的 IndexedDB（src/app/crash-store.ts）；行李牌拿在这一页手里 = Web Locks（没有这个接口的浏览器 = 不分辨别的窗口）。 */
+function crashPorts(): ShadowPorts {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  const lockName = (tag: string): string => `${CRASH_DB_NAME}:${tag}`;
+  /** 这一页拿着的牌 → 放掉它的那一下。 */
+  const mine = new Map<string, () => void>();
+  let warned = false;
+  return {
+    store: crashStore, mintTag: mintLuggageTag, now: () => Date.now(),
+    ...(locks ? {
+      hold(tag) { void locks.request(lockName(tag), { ifAvailable: true }, (got) => (got ? new Promise<void>((free) => { mine.set(tag, free); }) : undefined)).catch(() => {}); },
+      release(tag) { mine.get(tag)?.(); mine.delete(tag); },
+      heldElsewhere: async (tag) => !mine.has(tag) && ((await locks.query()).held ?? []).some((l) => l.name === lockName(tag)),
+    } : {}),
+    // 崩溃影子是附加层：存不住（库打不开、满了）只在控制台说，头一次另外在页面上说一句
+    report(what, e) {
+      console.warn(`crash shadow: could not ${what}:`, e);
+      if (!warned) { warned = true; showNotice({ id: "crash-shadow-off", level: "warning", text: "这台设备上存不住崩溃影子：没存就关掉、崩掉的话找不回来。存和导出照常。" }); }
+    },
+  };
+}
+
+/** 开机：上次没存就关了、崩了留下来的帧，一次问一条（新的在前），不挡画面。 */
+async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
+  const queue = [...(await lifecycle.leftovers())];
+  const p2 = (n: number): string => String(n).padStart(2, "0");
+  const next = (): void => {
+    const l: Leftover | undefined = queue.shift();
+    if (!l) return;
+    const t = new Date(l.at);
+    showNotice({
+      id: "crash-shadow-leftover", level: "warning", timeoutMs: null,
+      text: `上次没存的「${l.name}」还留着一份（${t.getMonth() + 1}/${t.getDate()} ${p2(t.getHours())}:${p2(t.getMinutes())}，${l.home === "file" ? "硬盘上的文件改过没存回去的样子" : "还没有家的文档"}）。恢复 = 开成一份新的、还没有家的文档。`,
+      actions: [
+        { label: "恢复", primary: true, onClick: () => { void lifecycle.recover(l).finally(next); } },
+        { label: "丢弃", onClick: () => { void lifecycle.forget(l).finally(next); } },
+        { label: "这次不管", onClick: next },
+      ],
+    });
+  };
+  next();
+}
+
 /** 只有总接线知道的六样（第五样 = 装着的那一份的工作台的文件，上岸表第 133 件；第六样 = 给一份文档装上、拿掉元婴写入的门，上岸表第 134 件）。 */
 export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "seed" | "fits" | "show" | "hide" | "workbench" | "lockDocument">;
 
@@ -76,7 +125,12 @@ export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPa
     defaultName: () => defaultDocName(),
     stamp: () => downloadStamp(),
     suffix: DOC_EXT,
+    crash: crashPorts(),
   });
+  // 崩溃影子：一秒一次的钟；页面到后台了（iPad 上页面在后台会被系统收掉）不等空闲。开机问上次留下来的。
+  window.setInterval(() => { void lifecycle.shadowTick(); }, 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void lifecycle.shadowFlush(); });
+  void askLeftovers(lifecycle);
   // 关页：改过没存 = 浏览器的挽留框
   window.addEventListener("beforeunload", (e) => { if (lifecycle.state().dirty) { e.preventDefault(); e.returnValue = ""; } });
   // 拖进来：只认第一个 .catsup；别的东西不拦
