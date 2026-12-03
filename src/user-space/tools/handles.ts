@@ -24,11 +24,15 @@ export interface Grip { readonly id: XformHandle | "mc"; readonly axis: Pt3 | nu
 export type Orient = "object" | "world" | "normal";
 /** 这一刻的手柄（和相机无关的那一半）：哪一家、原点、三根轴、悬停 / 正抓着的那个。画的时候 handleDraw 按相机算像素尺寸。 */
 /** 工具挂的手柄（大刀第四十七刀，统筹定的「甲」）：哪一家 + 这一刻的原点和三根轴由工具交（有选区才有；没有 = null）。底座只画、只抓把手，不读网格。 */
-export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient): HandleGizmo | null }
+export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient): HandleGizmo | null;
+  /** 这副把手拖下去不是这一家平常的意思：copy = 复制出一份再照这个把手做（复制工具挂的变换那一整家）。写了 = 把手的中心画成圆圈加号、提示行照这个意思说
+   *  （user 2026-12-02「复制的gizmos要披露是复制，不要和变换搞混」）。有哪几种归交互；记号长什么样归画风。 */
+  readonly purpose?: HandlePurpose }
+export type HandlePurpose = "copy";
 /** 工具交的手柄：原点 + 三根轴，外加这一次提供哪几种操作（不给 = 这一家全有）。选区只有一个点时变换工具只给「挪」——转和缩绕的就是这个点本身，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
 export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[] }
-export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[] }
+export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
 const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
@@ -79,7 +83,8 @@ export function nextOrient(cur: string): { orient: Orient; say: string } {
   return { orient: next, say: `手柄朝向：${ORIENT_SAY[next]}（再点一下换下一个；右下「朝向」直接选）` };
 }
 /** 助残 gizmo 刚出来时提示行那一句。 */
-export function handlesSay(family: HandleFamily): string {
+export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): string {
+  if (purpose === "copy") return "复制的手柄（中心是圆圈加号）：拖箭头 / 小方片 = 复制出一份挪开、拖环 = 复制出一份再转、拖小方块 = 复制出一份再缩；点一下手柄 = 换朝向";
   const tail = "；点一下手柄 = 换朝向";
   return family === "move" ? `手柄：拖箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 随手拖${tail}`
     : family === "rotate" ? `手柄：拖哪个环 = 绕哪根轴转、拖中心 = 绕视线转${tail}`
@@ -90,5 +95,5 @@ export function handlesSay(family: HandleFamily): string {
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" ? { center: "plus" as const } : {}) };   // 画和拾取用同一张筛过的表
 }
