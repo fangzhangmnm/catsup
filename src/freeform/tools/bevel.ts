@@ -220,7 +220,8 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
  *  · 有选区（边、点、面里有一样）= 两根往外分的箭头（把手的 split 那一家，见 splitGizmo）：抓任意一根往外拖 = 宽（量法 = 沿那一根拖了多少）。
  *  · 选区里有边或面 = 倒边；只有点 = 倒点。Ctrl+B = 倒边（含选中的面的边），Ctrl+Shift+B = 倒点：快捷工具的变体，起法照键表 modal:bevel[:points]。
  *  · 配置 = 配置表 bevel 那一行（量法、段数、形状……，仪表盘上；从插入那一行搬过来）。 */
-/** 倒角的把手：挂在最后点的那条边（Active Selection 是边就用它，不然选着的最后一条；选着面 = 它的第一条边）的正中，两根箭头各贴一张相邻的面、垂直于这条边往外指；
+/** 倒角的把手：挂在最后点的那条边（Active Selection 是边就用它，不然选着的最后一条；选着面 = 它的第一条边）的正中，从边上起两根箭头，沿倒角出来的那张斜面的方向朝两头，
+ *  头部扁平、平躺在垂直于边的截面里（user 2026-12-03「箭头要初始于边，然后也许朝向可以是bevel的平面」→ A、B「这两个都要」）；只挨一张面 = 贴着它的那一根；
  *  只选着点 = 挂在最后那个点上，沿连着的每条边各一根。方向都在世界里、单位长。 */
 function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
   const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null, sel = ctx.selection;
@@ -241,7 +242,10 @@ function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
       const v = sub3(ctr, mid), d = unit(sub3(v, scale3(t, v.x * t.x + v.y * t.y + v.z * t.z)));   // 面的中心去掉沿边的那一份 = 贴着这张面、垂直于边往外
       if (d) dirs.push(d);
     }
-    return dirs.length ? { origin: mid, axes, dirs } : null;
+    if (!dirs.length) return null;
+    // 沿倒角出来的那张斜面的方向（user 2026-12-03「朝向可以是bevel的平面」读法 B）：两张面的方向相减 = 斜面在截面里的方向，两根朝相反的两头；只挨一张面 = 贴着它
+    const slope = dirs.length >= 2 ? unit(sub3(dirs[0], dirs[1])) : null;
+    return { origin: mid, axes, dirs: slope ? [slope, scale3(slope, -1)] : dirs, flatIn: t };   // 头部平躺在垂直于边的截面里（读法 A）
   }
   const pt = act && act.domain === "point" && sel.point.includes(act.row) ? act.row : sel.point.length ? sel.point[sel.point.length - 1] : -1;
   if (pt < 0) return null;

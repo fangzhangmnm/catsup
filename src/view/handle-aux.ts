@@ -23,6 +23,8 @@ export interface HandleDraw extends XformGizmoGeom {
   readonly single?: true;
   /** 分开那一家：几根箭头的方向（世界）。 */
   readonly splitDirs?: readonly Pt3[];
+  /** 分开那一家：箭头头部扁平、平躺在法向是它的平面里；没有 = 圆锥头。 */
+  readonly splitFlatIn?: Pt3;
   /** dragRing 那一圈环的半径（世界长度）：环躺在 X、Y 张成的平面里。 */
   readonly dragRadius?: number;
 }
@@ -78,7 +80,12 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     splitArrowSegs(xg, xg.splitDirs).forEach(([a, b, d], i) => {
       const e = { x: b.x - d.x * hl, y: b.y - d.y * hl, z: b.z - d.z * hl };
       spos.push(a.x, a.y, a.z, e.x, e.y, e.z);
-      out.push({ kind: "marker", role: "xgCone", id: `xgSplit${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
+      const n = xg.splitFlatIn;
+      if (n) {   // 扁平的三角头：尖在 b，底边在 e 处、沿「截面里垂直于箭头」的方向张开
+        const px = n.y * d.z - n.z * d.y, py = n.z * d.x - n.x * d.z, pz = n.x * d.y - n.y * d.x, pl = hypot(px, py, pz) || 1, w = hl * 0.42;
+        const L = { x: e.x + px / pl * w, y: e.y + py / pl * w, z: e.z + pz / pl * w }, R = { x: e.x - px / pl * w, y: e.y - py / pl * w, z: e.z - pz / pl * w };
+        out.push({ kind: "tris", role: "xgFlatHead", id: `xgSplitHead${i}`, key: `${r6(b)}/${r6(L)}/${r6(R)}/${c}`, positions: [b.x, b.y, b.z, L.x, L.y, L.z, R.x, R.y, R.z], color: c });
+      } else out.push({ kind: "marker", role: "xgCone", id: `xgSplit${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
     });
     out.push({ kind: "lines", role: "xformGizmo", id: "xformSplit", key: `${r6(xg.origin)}/${xg.splitDirs.map(r6).join(";")}/${xg.arrow.toExponential(3)}/${c}`, positions: spos, color: c });
   }

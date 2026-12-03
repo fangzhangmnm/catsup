@@ -313,7 +313,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!th) return null;
     const giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
     if (!giz) return null;
-    return { family: th.family, origin: giz.origin, axes: giz.axes, hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}), ...(giz.dirs ? { dirs: giz.dirs } : {}) };
+    return { family: th.family, origin: giz.origin, axes: giz.axes, hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}), ...(giz.dirs ? { dirs: giz.dirs } : {}), ...(giz.flatIn ? { flatIn: giz.flatIn } : {}) };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {

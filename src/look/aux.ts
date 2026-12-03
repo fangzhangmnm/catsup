@@ -129,6 +129,8 @@ const MARKER_LOOKS = {
 } as const satisfies Record<string, MarkerLook & { geom: MarkerGeom }>;
 const TRI_LOOKS = {
   gizmoQuad: { alpha: 0.12, doubleSide: true, depth: "through", layer: 10 },
+  /** 把手上扁平的箭头头部（倒角往外分的箭头：平躺在垂直于边的截面里；2026-12-03）：实心、不被挡。 */
+  xgFlatHead: { doubleSide: true, depth: "through", layer: 12 },
   /** 预选的面（2026-11-30）：淡淡涂一层，边线另画。 */
   preselect: { alpha: 0.25, doubleSide: true, depth: "visible", layer: 2.5 },
   /** 拾取高亮的面（UX 表第 6 件）：涂得比预选浓一点。 */

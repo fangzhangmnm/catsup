@@ -45,8 +45,9 @@ export type HandlePurpose = "copy";
 /** 工具交的手柄：原点 + 三根轴，外加这一次提供哪几种操作（不给 = 这一家全有）。选区只有一个点时变换工具只给「挪」——转和缩绕的就是这个点本身，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
 export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。不给 = 屏幕上固定大小（和变换把手的环一样大）。 */ readonly radius?: number;
-  /** 分开那一家：几根箭头的方向（世界、单位长），从原点往外。 */ readonly dirs?: readonly Pt3[] }
-export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number; readonly dirs?: readonly Pt3[] }
+  /** 分开那一家：几根箭头的方向（世界、单位长），从原点往外。 */ readonly dirs?: readonly Pt3[];
+  /** 分开那一家：箭头头部画成扁的、平躺在法向是它的那个平面里（倒角 = 垂直于边的截面）；不给 = 圆锥头。 */ readonly flatIn?: Pt3 }
+export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number; readonly dirs?: readonly Pt3[]; readonly flatIn?: Pt3 }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
 const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
@@ -145,5 +146,5 @@ const RING_PX = 100;   // 75（Blender 插入工具的圆圈）试过，user 12-
 const ringRadius = (g: XformGizmo, pf: PointerFrame, vp: Viewport): number => RING_PX * (worldPerPx(pf, vp, g.origin) ?? 0.01);
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}), ...(h.dirs ? { splitDirs: h.dirs } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}), ...(h.dirs ? { splitDirs: h.dirs } : {}), ...(h.flatIn ? { splitFlatIn: h.flatIn } : {}) };   // 画和拾取用同一张筛过的表
 }
