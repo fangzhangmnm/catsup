@@ -17,6 +17,7 @@ import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
 import { contextPopupPart, selectionPagePart } from "./context-popup.ts";
+import { canvasCursorPart } from "./canvas-cursor.ts";
 import { viewColumnPart } from "./view-column.ts";
 import { toolConfigPart } from "./tool-config.ts";
 import { lastStepEditPart } from "./last-step-edit.ts";
@@ -152,6 +153,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
     selectionPagePart({ ui, canvas: p.canvas }),
+    canvasCursorPart({ ui, canvas: p.canvas }),
     hintPart(ui, p.hint, p.hintKeys),
     chromePart(ui),
     viewColumnPart({ ui, root: p.viewColumn }),

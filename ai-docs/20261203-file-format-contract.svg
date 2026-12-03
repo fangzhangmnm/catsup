@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 778" width="1280" height="778" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1280" height="778" fill="#ffffff"/>
+<text x="40" y="50" font-size="26" font-weight="700" fill="#1f2328">一个 .catsup 文件里面是什么</text>
+<text x="40" y="74" font-size="13" fill="#57606a">照程序现在写出来的样子画（v0.19.234，2026-12-03）。</text>
+<path d="M48 106 V130 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M48 106 V164 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V198 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V232 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V266 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V300 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V334 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V368 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V402 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V436 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 174 V470 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M48 106 V504 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 514 V538 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 514 V572 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M82 514 V606 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M48 106 V640 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<path d="M48 106 V674 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
+<text x="40" y="101" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#1f2328">某个文件.catsup</text>
+<text x="470" y="101" font-size="14" fill="#1f2328">一个 zip</text>
+<text x="74" y="135" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#6e7781">manifest.json</text>
+<text x="470" y="135" font-size="14" fill="#1f2328">{ contract, written_by, conventions }　整份的契约号、谁写的、约定（单位、左手右手这类）</text>
+<text x="74" y="169" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">workpiece/</text>
+<text x="470" y="169" font-size="14" fill="#1f2328">真相。每样东西一个文件夹：workpiece/&lt;类型&gt;/&lt;GUID&gt;/</text>
+<text x="108" y="203" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">definitions/&lt;GUID&gt;/</text>
+<text x="470" y="203" font-size="14" fill="#57606a">properties.json　+　geometry.safetensors（有表才有）</text>
+<text x="108" y="237" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">materials/&lt;GUID&gt;/</text>
+<text x="470" y="237" font-size="14" fill="#57606a">material.json</text>
+<text x="108" y="271" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">textures/&lt;GUID&gt;/</text>
+<text x="470" y="271" font-size="14" fill="#57606a">texture.json　+　image.&lt;格式&gt;（有内容才有）</text>
+<text x="108" y="305" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">audio/&lt;GUID&gt;/</text>
+<text x="470" y="305" font-size="14" fill="#57606a">audio.json　+　audio.&lt;格式&gt;（有内容才有）</text>
+<text x="108" y="339" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">texts/&lt;GUID&gt;/</text>
+<text x="470" y="339" font-size="14" fill="#57606a">text.json　+　text.&lt;格式&gt;（有内容才有）</text>
+<text x="108" y="373" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">layers/&lt;GUID&gt;/</text>
+<text x="470" y="373" font-size="14" fill="#57606a">layer.json</text>
+<text x="108" y="407" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">imports/&lt;GUID&gt;/</text>
+<text x="470" y="407" font-size="14" fill="#57606a">import.json</text>
+<text x="108" y="441" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">origins/&lt;GUID&gt;/</text>
+<text x="470" y="441" font-size="14" fill="#57606a">origin.json</text>
+<text x="108" y="475" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">editor_scenes/&lt;GUID&gt;/</text>
+<text x="470" y="475" font-size="14" fill="#57606a">editor_scene.json</text>
+<text x="74" y="509" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#1a7f37">workbench/</text>
+<text x="470" y="509" font-size="14" fill="#1f2328">工作台。每个模块一个文件，各带自己的拍子</text>
+<text x="108" y="543" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">config.json</text>
+<text x="470" y="543" font-size="14" fill="#57606a">{ beat, groups: { 配置组: { beat, values } } }</text>
+<text x="108" y="577" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">view.json</text>
+<text x="470" y="577" font-size="14" fill="#57606a">{ beat, keys }　相机、现在在哪一层</text>
+<text x="108" y="611" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">app-state.json</text>
+<text x="470" y="611" font-size="14" fill="#57606a">{ beat, keys }　手上的工具、模式</text>
+<text x="74" y="645" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#8250df">.catsup/references/</text>
+<text x="470" y="645" font-size="14" fill="#1f2328">注册的目录（现在只有参考窗的牌组）。字节原样带着，文件库不看里面</text>
+<text x="74" y="679" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#6e7781">别的路径</text>
+<text x="470" y="679" font-size="14" fill="#1f2328">没人注册的：不读，存的时候不写回</text>
+<line x1="40" y1="708" x2="1240" y2="708" stroke="#c9d1d9"/>
+<text x="40" y="732" font-size="13" fill="#57606a">版本的数现在有三处：manifest.json 的 contract（一个整数，现在是 20）、workbench/ 每个文件的 beat、每个配置组的 beat。workpiece/ 里面的东西没有各自的拍子。</text>
+<text x="40" y="756" font-size="12" fill="#57606a">生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。</text>
+</svg>

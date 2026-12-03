@@ -23,6 +23,7 @@
 import type { QuantityTag } from "./units.ts";
 import { log10 } from "../utilities/exact-math/index.ts";
 import { unitSystemRow } from "./unit-systems.ts";
+import { fmtStep } from "./units.ts";
 
 export type OptionScope = "session" | "device" | "doc";
 export interface Modifiers { ctrl?: boolean; shift?: boolean; }
@@ -47,7 +48,8 @@ interface OptionShown {
   /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
   readonly section?: string;
   /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」「那个吸铁石点开才是选项」）：同一个名字的几格是一盒；条上只露第一个上条的那一格（总开关），
-   *  点它 = 开关，点它右下角的小三角 / 长按 / 右键 = 弹出这一盒的其余几格；盒子里的格不进「…」。只管样子，值照旧各是各的（field-strip.ts）。 */
+   *  点它 = 开关，点它右下角的小三角 / 长按 / 右键 = 弹出这一盒的其余几格（只放数量固定、带图标的开关；数量不定的几选一用下拉、不进盒子，
+   *  user 12-03「能用下拉的为什么非要弄一大堆按钮」「特别是数量不确定的」）；盒子里的格不进「…」。只管样子，值照旧各是各的（field-strip.ts）。 */
   readonly box?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
@@ -218,7 +220,7 @@ const ALIGN = {
   lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-master", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
   snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
   snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
-  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: m < 0.01 ? `${Math.round(m * 1000)} mm` : m < 1 ? `${Math.round(m * 100)} cm` : `${m} m` })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐", box: "snap" },
+  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: fmtStep(m, "metric") })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },   // 下拉（user 12-03「吸附长度应该是下拉，参考一下旧的代码的单位页」：档的写法 = 单位页的 fmtStep）；不进磁铁的盒子，在「…」里
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
  *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。

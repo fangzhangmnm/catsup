@@ -7,12 +7,13 @@
 //   ④ 空心（只管这一下的值）的那一格加 .once。
 // 条上那几格照先后一字排开，同 ③ 的控件；放不下时在哪里断归 line-break.ts（标题黏着第一格、「…」黏着最后一格，不单独掉下去）。
 // 合租一个盒子（声明里的 box；UX 表第 86 件，2026-12-03）：条上只露第一格（总开关，画成图标钮，右下角一个小三角）；点钮 = 开关，
-//   点小三角 / 长按 / 右键 = 在钮上面弹出这一盒的其余几格（开关画成可以多选的格子，几选一画成一横排）。盒子里的格不再进「…」。
+//   点小三角 / 长按 / 右键 = 在钮上面弹出这一盒的其余几格（开关画成可以多选的格子；几选一不进盒子，用下拉）。盒子里的格不再进「…」。
 //   user 12-03「那个吸铁石点开才是选项的也没做」。
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
-import { toggleIconGridPopup, type IconGridBand } from "./icon-grid.ts";
+import type { IconGridBand } from "./icon-grid.ts";
+import { toggleNavMenuPopup } from "./nav-menu.ts";
 import { layoutLines, type LineItem } from "./line-break.ts";
 
 /** 一格：键、声明、现在的值、是不是空心。 */
@@ -114,10 +115,9 @@ function boxMaster(master: StripField, members: readonly StripField[], cb: Field
   const bands = (): IconGridBand[] => {
     const toggles = members.filter((f) => f.def.kind === "bool"), out: IconGridBand[] = [];
     if (toggles.length) out.push({ title: "", row: true, cells: toggles.map((f) => ({ id: `b:${f.key}`, label: f.def.label, ...((f.def as { icon?: string }).icon ? { icon: (f.def as { icon?: string }).icon! } : {}), ...(f.value === true ? { look: "solid" as const } : {}) })) });
-    for (const f of members) if (f.def.kind === "enum") out.push({ title: f.def.label, row: true, cells: f.def.values.map((v) => ({ id: `e:${f.key}:${v.id}`, label: v.label, ...(v.icon ? { icon: v.icon } : { text: true as const }), ...(v.id === String(f.value) ? { look: "hollow" as const } : {}) })) });
     return out;
   };
-  const open = (): void => toggleIconGridPopup({ anchor: w, place: "above", bands: bands(), onPick: (id) => {
+  const open = (): void => toggleNavMenuPopup({ anchor: w, place: "above", bands: bands(), onPick: (id: string) => {
     const [k, key, ...v] = id.split(":"), f = members.find((m) => m.key === key);
     if (!f) return;
     cb.onChange(f, k === "b" ? f.value !== true : v.join(":"));

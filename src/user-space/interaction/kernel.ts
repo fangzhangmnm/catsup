@@ -111,6 +111,8 @@ export interface InteractionKernelDeps {
   readonly registered: ReadonlySet<string>;
   /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
   readonly modeTools: ReadonlySet<string>;
+  /** 模式工具的变体是直接指令式的工具类型（②a ②b ②c：按在哪做哪）：光标换成工具图标的那几把。 */
+  readonly directTools: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
@@ -121,7 +123,7 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -137,7 +139,7 @@ const PAGE_ITEM = "page:";
 const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
-  const { doc, scene, base, wb, registered, modeTools } = deps;
+  const { doc, scene, base, wb, registered, modeTools, directTools } = deps;
   /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定范式（UX 表第 41 件）。 */
   let contextDevice: EntryDevice = "mouse";
   let open = true;
@@ -190,7 +192,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const items = rows.map((r): InteractionActionItem => {
       const id = `popup:${n}:${r.id}`;
       run.set(id, { go: r.run, closes: true });
-      return { id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
+      return { id, label: r.label, ...(r.icon ? { icon: r.icon } : {}), ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
     });
     setPopup({ shown: { n, where: "menu", bands: [], menu: items }, at: worldAt(at ? at.x : deps.vp.w / 2, at ? at.y : deps.vp.h / 2), run, fromBase: null });
   };
@@ -317,6 +319,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       ],
       popup: popup ? { ...popup.shown, pin: pinOf(popup.at, 0) } : null,
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
+      pointerIcon: directTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 直接指令式的工具拿在手上（或者进着这样的快捷工具）= 光标换成它的图标
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),

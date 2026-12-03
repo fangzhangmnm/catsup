@@ -39,6 +39,8 @@ import { hypot } from "../../utilities/exact-math/index.ts";   // 数学小库�
 type Sel = { point: number[]; edge: number[]; face: number[] };
 interface MenuDef {
   readonly id: string;
+  /** 图标（家族图标库的名字；合并一家 2026-12-03 收进来）。 */
+  readonly icon?: string;
   readonly label: string;
   readonly command: string;
   /** 点中的是这一层自己的点才出。 */
@@ -65,12 +67,12 @@ const MERGE_DISTANCE = 0.0001;
 
 /** 合并那一组（Blender 的 Merge 菜单 M）。 */
 const MERGE: readonly MenuDef[] = [
-  { id: "merge:center", label: "到中心", command: "mesh.mergePoints", calls: (g, ctx, s) => [{ name: "mesh.mergePoints", args: { guid: g, points: pointsOf(ctx, g, s), target: "center" } }] },
-  { id: "merge:here", label: "到点中的这一个", command: "mesh.mergePoints", needsPointHit: true,
+  { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.mergePoints", calls: (g, ctx, s) => [{ name: "mesh.mergePoints", args: { guid: g, points: pointsOf(ctx, g, s), target: "center" } }] },
+  { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.mergePoints", needsPointHit: true,
     calls: (g, ctx, s, h) => [{ name: "mesh.mergePoints", args: { guid: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
-  { id: "merge:each", label: "分别合并", command: "mesh.mergeEach", calls: (g, ctx, s) => [{ name: "mesh.mergeEach", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
-  { id: "merge:distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
-  { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
+  { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.mergeEach", calls: (g, ctx, s) => [{ name: "mesh.mergeEach", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
+  { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
+  { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
 ];
 const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
 /** 连线（两点同面 = Blender J；三个以上 = Connect Vertex Pairs 的连法，细节没对齐，见文件头 ②）。 */
@@ -192,7 +194,7 @@ function mergeItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowIt
   const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
   return MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => {
     let ran: readonly Call[] = [];   // 点的那一刻算出来的调用（马后炮照它起头）
-    return { id: m.id, label: m.label, calls: () => (ran = m.calls(g, ctx, liveSel(ctx, g), hitPoint)), ...(m.edit ? { lastStepEdit: () => m.edit!(g, ran, ctx) } : {}) };
+    return { id: m.id, label: m.label, ...(m.icon ? { icon: m.icon } : {}), calls: () => (ran = m.calls(g, ctx, liveSel(ctx, g), hitPoint)), ...(m.edit ? { lastStepEdit: () => m.edit!(g, ran, ctx) } : {}) };
   });
 }
 /** 连线那一项：现在的选区连不出一刀 = 灰着。 */

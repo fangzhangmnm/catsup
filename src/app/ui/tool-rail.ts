@@ -12,11 +12,12 @@
 //   3. 唯一的「…」：有任何一项藏着就在末尾画一个；点开 = 所有组的 pool（露着的也在里面，照组的先后，组和组之间一条分隔线）；带成员的项在菜单里是一行孩子菜单。
 //   4. 小三角：一项带成员（members）= 一格装一组，格子显示这一组里最近实心过的那一个（没有 = 第一个）；点格子 = 点显示着的那一个；
 //      点右下角的小三角 / 长按 / 右键 = 弹出整组。
-// 「…」和小三角弹出来的都是图标格子（./icon-grid.ts 的 toggleIconGridPopup），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
+// 「…」和小三角弹出来的都是图标格子（./nav-menu.ts 的 toggleNavMenuPopup：一个窗、多级时上面带路径），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
 //   2026-12-02 Claude Fable 5.2，user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件」「左栏既然我们行距比较高也许可以放文字？」。以前这两处弹的是一行一行文字的弹出菜单（10-24 立「…」时仓里只有那一种弹出的东西，一路带过来的）。
 // 样子：实心（solid）= 手上拿着的；空心（hollow）= 只管这一下的。这两个词是样子，控件不知道调用的人拿它们表示什么。
 import { iconHtml } from "./icon.ts";
-import { closeIconGridPopup, fitIconCellLabel, iconCellHtml, iconCellTitle, toggleIconGridPopup, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
+import { fitIconCellLabel, iconCellHtml, iconCellTitle, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
+import { closeNavMenuPopup, toggleNavMenuPopup } from "./nav-menu.ts";
 
 export interface ToolRailItem {
   /** 原样交回给 onPick。 */
@@ -146,7 +147,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
     // 小三角：点格子 = 点显示着的那一个；点右下角 / 长按 / 右键 = 弹出整组
     const members = it.members;
     const tri = document.createElement("span"); tri.className = "tool-flyout"; tri.setAttribute("aria-hidden", "true"); b.appendChild(tri);
-    const open = (): void => { toggleIconGridPopup({ anchor: b, bands: [{ title: it.label, cells: members.map(gridCell) }], onPick }); };
+    const open = (): void => { toggleNavMenuPopup({ anchor: b, bands: [{ title: it.label, cells: members.map(gridCell) }], onPick }); };
     let timer = 0, swallowClick = false;
     const cancel = (): void => { if (timer) { clearTimeout(timer); timer = 0; } };
     b.addEventListener("pointerdown", (ev) => {
@@ -164,7 +165,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
     fitIconCellLabel(b);
   };
   const render = (a: ToolRailArrangement): void => {
-    closeIconGridPopup();   // 钮要换一批了：贴着旧钮弹出的格子先收
+    closeNavMenuPopup();   // 钮要换一批了：贴着旧钮弹出的格子先收
     el.replaceChildren();
     a.groups.forEach((g, gi) => {
       if (gi > 0) sep("rail-sep");
@@ -181,7 +182,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       }
       const m = document.createElement("button");   // 紧跟最后一组，不另画线（不占垂直空间；user 12-02「不要浪费空间」）
       m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
-      m.addEventListener("click", () => toggleIconGridPopup({ anchor: m, bands, onPick }));
+      m.addEventListener("click", () => toggleNavMenuPopup({ anchor: m, bands, onPick }));
       el.appendChild(m);
     }
     if (a.tail) {
@@ -198,6 +199,6 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
   };
   return {
     set(input) { render(model.arrange(input)); },
-    close() { closeIconGridPopup(); el.replaceChildren(); },
+    close() { closeNavMenuPopup(); el.replaceChildren(); },
   };
 }

@@ -760,3 +760,17 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 几个钮的小页（跟着选区的小页：橡皮的删除、溶解）：一排和右键格子一样的钮；压在画布上、在抽屉和窗的下面。 */
 .action-page { z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
 .action-page .icon-grid-cell { width: 44px; }
+/* 钉在一个矩形上的窗（src/app/ui/anchored-window.ts；UX 表第 89 件，2026-12-03）：基类只管 position: fixed 和摆在哪。 */
+.anchored-window { position: fixed; z-index: var(--z-menu); }
+/* 多级菜单（src/app/ui/nav-menu.ts）：一个窗，多级时上面一条路径；一层 = 几栏图标格子或者几行文字。窗的底板在这里，里面的格子不再各带一块底板。 */
+.nav-menu { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
+.nav-menu > .icon-grid { background: none; border: 0; box-shadow: none; border-radius: 0; max-height: none; overflow: visible; }
+.nav-path { display: flex; align-items: center; flex-wrap: wrap; gap: 1px; padding: 4px 6px 3px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.nav-crumb { border: 0; background: none; color: var(--accent); padding: 3px 6px; border-radius: 6px; cursor: pointer; font: inherit; }
+.nav-crumb:hover { background: var(--accent-soft); }
+.nav-crumb.is-here { color: inherit; font-weight: 600; cursor: default; background: none; }
+.nav-path-sep { color: var(--muted, #777); }
+.nav-rows { min-width: 200px; padding: 6px; }
+.nav-rows .menu-item { min-height: 34px; }
+.nav-row-label { flex: 1; text-align: left; }
+.nav-row-more { color: var(--muted, #777); }

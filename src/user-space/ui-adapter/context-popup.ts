@@ -13,40 +13,37 @@
 //   src/app/input-dom.ts dismissPress）；Esc = 只关它（键盘不在这里听：Esc 经输入那一侧进交互内核，交互内核把这一份作废，UX 表第 36 件）；按在外面关了告诉交互内核一声（POPUP_DISMISS）；交互内核那边作废了（起新手势、换工具、点了菜单里的一项）→ 这里也关。
 import { POPUP_DISMISS, type InteractionActionItem, type InteractionPopup, type InteractionPopupCell, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
-import { closePopupMenu, mountMenuPanel, type MenuPanelHandle, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
-import { mountIconGrid, type IconGridCell } from "../../app/ui/icon-grid.ts";
+import type { PopupMenuItem } from "../../app/ui/popup-menu.ts";
+import type { IconGridCell } from "../../app/ui/icon-grid.ts";
+import { mountNavMenu } from "../../app/ui/nav-menu.ts";
 import { dismissPress } from "../../app/input-dom.ts";
 import { ActionPage, PinnedPage } from "../../app/ui/pinned-page.ts";
 import type { PinnedPageSide } from "../../app/ui/pinned-page-placement.ts";
 
-/** 一项 → 弹出菜单的一行（带 children = 一层子菜单；弹出菜单只认一层）。 */
-const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
-  ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
-/** 一格 → 格子里的一格（带 children = 点开弹出菜单）。 */
-const gridCell = (c: InteractionPopupCell): IconGridCell => ({ ...plainCell(c.item), ...(c.recommended ? { recommended: true } : {}),
-  ...(c.item.children ? (c.childrenAsGrid ? { grid: c.item.children.map(plainCell) } : { children: c.item.children.map(row) }) : {}) });
-/** 一项 → 一格（带 children = 点开弹出菜单；「更多编辑」里的合并就是这样）。 */
-const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.children ? { children: it.children.map(row) } : {}) });
+/** 一项 → 几行文字里的一行（带 children = 下一层）。 */
+const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
+  ...(it.children ? { children: it.children.map(row) } : {}) });
+/** 下一层画成什么（排版归适配器）：点名要格子的、或者每一项都有图标的 = 图标格子；不然 = 几行文字。 */
+const nextLevel = (kids: readonly InteractionActionItem[], asGrid: boolean): Pick<IconGridCell, "grid" | "children"> => (asGrid || kids.every((k) => k.icon) ? { grid: kids.map(plainCell) } : { children: kids.map(row) });
+/** 一格 → 格子里的一格。 */
+const gridCell = (c: InteractionPopupCell): IconGridCell => ({ ...plainCell(c.item), ...(c.recommended ? { recommended: true } : {}), ...(c.item.children ? nextLevel(c.item.children, c.childrenAsGrid) : {}) });
+/** 一项 → 一格（带 children = 下一层；「更多编辑」里的合并：每一项都有图标 = 下一层也是格子）。 */
+const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.children ? nextLevel(it.children, false) : {}) });
 
 /** 右键弹出的那一页：钉在点下去的那一点上（基类管摆在哪、窗口变了重新摆）；先试光标的右下方，放不下换到另一边；钉子出了视口就贴在视口边上（弹着的东西不能自己不见）。 */
 class ContextPopupPage extends PinnedPage {
   protected prefer: readonly PinnedPageSide[] = ["right-below", "right-above", "left-below", "left-above"];
   protected readonly offscreen = "clamp" as const;
   protected override readonly gap = 14;   // 钉子是一个点：页的角离光标斜着 14 = 横竖各约 10，不盖住光标
-  private panel: MenuPanelHandle | null = null;
   constructor(frame: HTMLElement, w: InteractionPopup, onPick: (id: string) => void) {
     super(frame, "ctx-pop");
     this.el.dataset.where = w.where;
-    if (w.bands.length) mountIconGrid(this.el, { bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })), onPick });
-    if (w.menu.length) {
-      const host = document.createElement("div");
-      host.className = "ctx-menu";
-      this.el.appendChild(host);
-      const menu = w.menu;
-      this.panel = mountMenuPanel<string>(host, { items: () => menu.map(row), onPick });   // 点了菜单里的一项：交互内核把这一份作废，下一次同步这里跟着关
-    }
+    // 一个窗、多级时上面带路径（ui/nav-menu.ts）：右键 = 最外面一层是几栏格子；键叫出来的小菜单 = 最外面一层是几行文字
+    const root = w.bands.length ? { title: "", bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })) }
+      : w.menu.every((m) => m.icon) ? { title: "", bands: [{ title: w.menu[0]?.sectionBefore ?? "", cells: w.menu.map(plainCell) }] }   // 键叫出来的小菜单每一项都有图标（M 合并）= 画成格子
+        : { title: "", rows: w.menu.map(row) };
+    mountNavMenu(this.el, { root, onPick });
   }
-  override dispose(): void { closePopupMenu(); this.panel?.dispose(); this.panel = null; super.dispose(); }
 }
 
 export function contextPopupPart(d: { readonly ui: InteractionUiInterface; readonly canvas: HTMLElement }): AdapterPart {
@@ -58,7 +55,7 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
   const outside = (e: PointerEvent): void => {
     if (!page) return;
     const path = e.composedPath();
-    if (page.contains(path) || path.some((n) => n instanceof HTMLElement && (n.classList.contains("popup-menu") || n.dataset.popupChild === "1"))) return;
+    if (page.contains(path)) return;
     dismiss(); dismissPress(e);   // 按在画布上的这一下只关它（不清选区、不起手势）；按在别处（工具栏……）照常
   };
   document.addEventListener("pointerdown", outside, true);
