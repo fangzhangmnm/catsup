@@ -42,7 +42,7 @@ const INSET_KEYS: ToolKeys = {
 };
 /** 环的半径是选区包围球半径的几成：一张正方形的面上，1 = 过四个角（外接），1/√2 ≈ 0.71 = 贴着四条边（内切）。取两者中间
  *  （user 2026-12-03：外接「太难看了」，内切之后「我是希望内切和外切的中间」）。独立的一个量，要调就改它。 */
-const RING_OF_SPHERE = 0.85;
+const RING_OF_SPHERE = 0.78;   // 0.85 试过，user 12-03「还是有点不舒服，再小一点」
 /** 选区缩成一个点时环的半径（米）。 */
 const RING_MIN_M = 0.05;
 export const INSET_TOOL: ToolClass = {
@@ -54,7 +54,7 @@ export const INSET_TOOL: ToolClass = {
     /** 环和选区一样大、躺在选区的平面里（user 2026-12-03）；选区只有一个点 = 半径用 RING_MIN_M。
      *  有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
      *  （没选面、选了边 / 点 = 倒角：往外拖 = 宽）。 */
-    handles: { family: "ring", gizmo(ctx) { const pin = selectionSphere(ctx), g = pin ? freeformGizmo(ctx, "normal") : null; return pin && g ? { origin: g.origin, axes: g.axes, radius: pin.radius > 0 ? pin.radius * RING_OF_SPHERE : RING_MIN_M } : null; } },   // 环躺在选区的平面里（Z = 法向）、半径 = 包围球半径的 0.85 倍
+    handles: { family: "ring", gizmo(ctx) { const pin = selectionSphere(ctx), g = pin ? freeformGizmo(ctx, "normal") : null; return pin && g ? { origin: g.origin, axes: g.axes, radius: pin.radius > 0 ? pin.radius * RING_OF_SPHERE : RING_MIN_M } : null; } },   // 环躺在选区的平面里（Z = 法向）、半径 = 包围球半径的 0.78 倍
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },
