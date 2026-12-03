@@ -9,6 +9,8 @@ export const SCOPES = ["Files.ReadWrite.AppFolder", "offline_access"];
 export const MSAL_URL = "./vendor/msal/msal-browser.min.js";
 /** 官网网址只住这一处（家族规则书 §1 第 6 条；user 11-03「就catsup」）。开发版 = 它 + /dev/。 */
 export const SITE_URL = "https://catsup.weebpaint.com";
+/** 报告问题的入口（公开仓的 issues）。只住这一处，和官网网址一样。上岸表第 136 件（2026-12-02 Claude Fable 5.2）。 */
+export const ISSUES_URL = "https://github.com/fangzhangmnm/catsup/issues";
 
 /** 工程文件后缀（2026-10-28 账本 UX39 / 导出设计稿 §6：.catsup = glb 换皮，VRoid 的 .vrm 同款；身份 = `[夹/]<名>.catsup`，路径即身份）。
  *  新建 / 另存 / 导出工程文件都写它。为什么不是 .catsup.glb：别的软件开了再存会把 catsup 这个名字带走，一份烤过的模型顶着工程的名字。 */

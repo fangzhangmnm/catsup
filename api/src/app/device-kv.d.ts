@@ -1,3 +1,5 @@
+/** 这个浏览器存得住本机键值吗（false = 只留在内存里，刷新就没了：双击打开的 Safari、隐私模式）。上岸表第 136 件（2026-12-02 Claude Fable 5.2）。 */
+export declare function deviceKvPersistent(): boolean;
 export declare function deviceKvGet(key: string): string | null;
 /** v=null 删键。写失败（配额/隐私模式中途翻脸）→ 落内存层，绝不 throw（device 层是便利不是红线）。 */
 export declare function deviceKvSet(key: string, v: string | null): void;

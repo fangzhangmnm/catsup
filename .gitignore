@@ -19,3 +19,8 @@ ai-docs/reports/
 
 # 开发页面打包出来的和截图（大刀第三十二刀，scripts/engine-view/shot.mjs）
 scripts/engine-view/out/
+
+# itch 版、备用版打包出来的（scripts/pack-itch.mjs、scripts/pack-local.mjs；上岸表第 136 件）
+.itch-build/
+.local-build/
+.pack-fresh.mjs
