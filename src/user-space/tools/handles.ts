@@ -127,11 +127,13 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
         : "手柄：拖箭头 = 沿法向挤、拖圆点 = 任意拖";
 }
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
+/** 只有一种拖法的几家（不分三根轴）：画成橙、指着变黄（user 2026-12-03「以后把手都橙色吧」）。 */
+const SINGLE: ReadonlySet<HandleFamily> = new Set(["pull", "plus", "plusSlide", "ring"]);
 /** 环那一家没给半径时环多大（CSS 像素）：照 Blender 插入工具的圆圈（VIEW3D_GGT_tool_generic_handle_free 的 radius 75）。2026-12-03，user「默认的环是不是应该大一点好」（原来借变换把手的环，约 57）。 */
-const RING_PX = 75;
+const RING_PX = 100;   // 75（Blender 插入工具的圆圈）试过，user 12-03「改成100吧」
 /** 环在世界里的半径：RING_PX 个像素在把手原点那里有多长。 */
 const ringRadius = (g: XformGizmo, pf: PointerFrame, vp: Viewport): number => RING_PX * (worldPerPx(pf, vp, g.origin) ?? 0.01);
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}) };   // 画和拾取用同一张筛过的表
 }
