@@ -4,7 +4,7 @@
 //   孩子、空处那两份不分引擎，在 src/user-space/tools/context-menu.ts。user 11-30「右键=快捷工具+即时命令」：这一份分两节——
 //   快捷工具（和键表里键盘起手的同一个动作名 modal:…，进来照那个工具类型的快捷工具的变体办：移动这一类马上起手，刀、环切等下一下按下）；
 //   即时命令（造面、删除、溶解，和下面的合并一组）。
-// 先挂白模要用的合并那一组（UX 表第 5 件：「白模要用的至少是合并点」）：合并 › 到中心 / 到点中的这一个 / 塌缩 / 按距离 / 按距离（也并到没选中的点上）。
+// 先挂白模要用的合并那一组（UX 表第 5 件：「白模要用的至少是合并点」）：合并 › 到中心 / 到点中的这一个 / 分别合并（原名塌缩，user 12-03 改：Blender 叫 Collapse，难懂）/ 按距离 / 按距离（也并到没选中的点上）。
 //   有限溶解、溶解退化的、删松散的、只删不清还没上架（user 11-30「先默认所有命令全部下架」「一个一个上」）。
 //   Blender 的「到第一个 / 到最后一个」没上架：那两样按选的先后，我们的选区不记先后，交给命令的就只是行号的先后，名字会骗人。
 //   改成「到点中的这一个」：右键点在一个点上时，合到那个点的位置（命令的 target "first"，点中的那一个排在最前面）。
@@ -68,7 +68,7 @@ const MERGE: readonly MenuDef[] = [
   { id: "merge:center", label: "到中心", command: "mesh.mergePoints", calls: (g, ctx, s) => [{ name: "mesh.mergePoints", args: { guid: g, points: pointsOf(ctx, g, s), target: "center" } }] },
   { id: "merge:here", label: "到点中的这一个", command: "mesh.mergePoints", needsPointHit: true,
     calls: (g, ctx, s, h) => [{ name: "mesh.mergePoints", args: { guid: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
-  { id: "merge:collapse", label: "塌缩", command: "mesh.collapseEdges", calls: (g, ctx, s) => [{ name: "mesh.collapseEdges", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
+  { id: "merge:each", label: "分别合并", command: "mesh.mergeEach", calls: (g, ctx, s) => [{ name: "mesh.mergeEach", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
   { id: "merge:distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
   { id: "merge:distanceUnselected", label: "按距离（也并到没选中的点上）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
 ];

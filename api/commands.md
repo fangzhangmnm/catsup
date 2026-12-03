@@ -278,15 +278,6 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
   - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
   - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
-### mesh.collapseEdges
-
-Collapses edges the way Blender's Merge > Collapse does (bmo_collapse_exec): each connected group of the given edges shrinks to one point at its center.
-
-- 组：mesh
-- 参数：
-  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to collapse in the asset's own tables.
-
 ### mesh.curve
 
 Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. A fully given loop works on the loops across it instead.
@@ -514,6 +505,15 @@ Merges points closer than a distance the way Blender's Merge > By Distance does 
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to look among (two or more) in the asset's own tables.
   - `distance`（可省）：number — Merge distance, meters (0 or more; default 0.0001, as in Blender).
   - `unselected`（可省）：boolean — Also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough.
+
+### mesh.mergeEach
+
+Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges; each connected group becomes one point in the asset's own tables.
 
 ### mesh.mergePoints
 

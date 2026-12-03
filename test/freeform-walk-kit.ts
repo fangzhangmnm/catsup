@@ -33,8 +33,8 @@ export function meshCall(d: Document, rnd: () => number): Call {
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
-    "mesh.dissolve", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
-    "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.collapseEdges", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
+    "mesh.dissolve", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
+    "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.mergeEach", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
     "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
     "mesh.selectShortestPath", "mesh.selectSimilar", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectSharpEdges", "mesh.selectRandom", "mesh.selectMirror",   // 2026-11-30：键表「选」那一节欠的几样
@@ -135,7 +135,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
       if (rnd() < 0.2) o.angleThreshold = wild ? 9 : rnd() * Math.PI;
       return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", which === "faces" ? 4 : 2)), ...o } };
     }
-    case "mesh.collapseEdges": return { name, args: { guid: g, edges: uniq(rows("edge", 3)) } };
+    case "mesh.mergeEach": return { name, args: { guid: g, edges: uniq(rows("edge", 3)) } };
     case "mesh.mergeByDistance": return { name, args: { guid: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...(rnd() < 0.4 ? { unselected: true } : {}) } };   // 2026-11-28：并到没给的点上
     case "mesh.insetFaces": return { name, args: { guid: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edgeRail: true } : {}), ...(rnd() < 0.15 ? { outset: true } : {}), ...(rnd() < 0.2 ? { selectOuter: true } : {}) } };   // 2026-11-28：区域 / 各自都走；2026-11-29 往外插、选外圈
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上

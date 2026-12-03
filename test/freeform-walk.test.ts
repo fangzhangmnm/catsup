@@ -45,7 +45,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.collapseEdges", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -96,7 +96,7 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   } else if (c.name === "mesh.duplicate" || c.name === "mesh.duplicateMove") {   // 2026-12-02：复制；照 commands.ts 的胶水，抄出来的点再挪 value
     const r = duplicate(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }), v = rowsArg(a.value), rows = r.points.copies;
     if (v.length === 3 && rows.length && v.some((x) => x !== 0)) { const at = new Float64Array(3 * rows.length); m.pointsAt(rows, at); for (let i = 0; i < rows.length; i++) for (let k = 0; k < 3; k++) at[3 * i + k] += v[k]; m.movePoints(rows, at); }
-  } else if (c.name === "mesh.collapseEdges") collapseEdges(m, rowsArg(a.edges));
+  } else if (c.name === "mesh.mergeEach") collapseEdges(m, rowsArg(a.edges));
   else if (c.name === "mesh.mergeByDistance") {
     const ps = rowsArg(a.points), dist = a.distance === undefined ? 0.0001 : (a.distance as number);
     if (a.unselected === true) { const all = m.allPoints(), given = new Set(ps); removeDoubles(m, all, dist, all.filter((x) => !given.has(x))); }

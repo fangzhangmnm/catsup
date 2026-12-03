@@ -988,8 +988,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       : Array.isArray(t) && t.length === 3 ? (() => { const v = vec(C, "target", t); return [v.x, v.y, v.z] as const; })() : fail(C, "target: \"center\", \"first\", \"last\" or [x, y, z]");
     return atomic(C, () => merged(mesh, glue, pointMerge(mesh, ps, co), true));
   });
-  def("mesh.collapseEdges", "Collapses edges the way Blender's Merge > Collapse does (bmo_collapse_exec): each connected group of the given edges shrinks to one point at its center.", {
-    guid: GUID, edges: ROWS("the edges to collapse"),
+  // 2026-12-03 user：「塌缩」改名「分别合并」，英文名一起换（原 mesh.collapseEdges）；旧名留给搜索别名（UX 表）。
+  def("mesh.mergeEach", "Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).", {
+    guid: GUID, edges: ROWS("the edges; each connected group becomes one point"),
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
