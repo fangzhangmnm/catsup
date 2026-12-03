@@ -6,6 +6,7 @@
 //   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。
 //   · 悬停 = 预选（2026-11-30 Claude Opus 5.5，user 11-30「鼠标移动到东西上面应该高亮」）：亮按下去会删 / 溶解的那一样，规矩同 collect。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算）。
+//   · 有选区时选区旁边挂一张小页：「删除」「溶解」两个钮（UX 表第 74 件，2026-12-02）；刮的那一套不看选区，照旧。
 // 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
 //   溶解时一样都溶不了，命令说一句 nothingToDissolve；溶了一部分、跳过几处不报（同 Blender）。
 // edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：溶解改叫 mesh.dissolve（mesh.deleteElements 的 dissolve 开关没有了）。
@@ -15,6 +16,7 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolKeys } from "../../user-space/tools/tool.ts";
 import { preselectHit } from "../../user-space/tools/preselect.ts";
+import { selectionSphere } from "./layer-points.ts";
 
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 
@@ -25,6 +27,11 @@ export const ERASE_TOOL: ToolClass = {
   mode: {
     kind: "no-selection-command",
     keys: ERASE_KEYS,
+    /** 有选区 = 选区旁边挂「删除」「溶解」两个钮（user 2026-12-02「橡皮应该是分删除和溶解」）：点一下对选区做，和 Delete 键、X 的小菜单同一个动作。 */
+    page(ctx) {
+      const pin = selectionSphere(ctx);
+      return pin ? { pin, items: [{ id: "delete", label: "删除", icon: "trash-can", action: "delete" }, { id: "dissolve", label: "溶解", icon: "dissolve", action: "dissolve" }] } : null;
+    },
     hover(ctx, at) {
       const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
       const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");

@@ -738,3 +738,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .strip-select.icons-only .select-field-label { display: none; }
 /* 窄屏（iPad 竖屏）：提示行收窄一点，给右下角让位（提示行往上多折一行，不压在工具仪表盘和马后炮下面） */
 @media (max-width: 900px) { .hud-bl { max-width: 46vw; } }
+/* 钉在三维位置上的页（src/app/ui/pinned-page.ts；UX 表第 74 件，2026-12-02）：基类只管 position: fixed 和摆在哪；长什么样归子类的 class。 */
+.pinned-page { position: fixed; }
+/* 几个钮的小页（跟着选区的小页：橡皮的删除、溶解）：一排和右键格子一样的钮；压在画布上、在抽屉和窗的下面。 */
+.action-page { z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.action-page .icon-grid-cell { width: 44px; }

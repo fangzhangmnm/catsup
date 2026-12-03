@@ -5,6 +5,8 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { ToolCtx } from "../../user-space/tools/tool.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
+import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";
 
 export type M34 = number[];   // 3×4 行优先
 export const applyM = (m: M34, p: Pt3): Pt3 => ({ x: m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], y: m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], z: m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] });
@@ -34,4 +36,22 @@ export function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly numbe
     if (view) for (const f of sel.face) if (view.faceAlive(f)) for (const p of view.ringPoints(f)) out.add(p);
   }
   return [...out].sort((a, b) => a - b);
+}
+/** 包住这一层选区的球（世界）：中心 = 选区的点的平均，半径 = 离中心最远的那个点。没有选区、不是自由建模的几何 = null。
+ *  钉在三维位置上的页拿它当钉子（UX 表第 74 件，2026-12-02，Claude Fable 5.2）：球里面是选区，页贴在球外面。 */
+export function selectionSphere(ctx: ToolCtx): { center: Pt3; radius: number } | null {
+  const sel = ctx.selection;
+  if (!(sel.point.length || sel.edge.length || sel.face.length)) return null;
+  const G = layerGeom(ctx);
+  if (!G) return null;
+  const rows = pointsOf(ctx, G.layer, sel), tb = ctx.reader.table(G.layer, "point")!, P = tb.column("position");
+  if (!rows.length) return null;
+  const PER = pointPositionPerMeterOf(ctx.reader, G.layer), world: Pt3[] = [];   // 一米是多少格：照点的位置那一列写的单位查
+  for (const r of rows) world.push(applyM(G.M, { x: P[3 * r] / PER, y: P[3 * r + 1] / PER, z: P[3 * r + 2] / PER }));
+  let c = { x: 0, y: 0, z: 0 };
+  for (const p of world) c = { x: c.x + p.x, y: c.y + p.y, z: c.z + p.z };
+  c = { x: c.x / world.length, y: c.y / world.length, z: c.z / world.length };
+  let r = 0;
+  for (const p of world) r = Math.max(r, hypot(p.x - c.x, p.y - c.y, p.z - c.z));
+  return { center: c, radius: r };
 }

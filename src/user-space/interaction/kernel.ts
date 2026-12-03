@@ -10,6 +10,7 @@
 //     配置组是保留的 LAST_STEP_EDIT_GROUP = 改马后炮的一个参数，转给马后炮模块（UX 表第 43 件），不进配置。
 //   · act(id)：点了一个交互操作项。三种 id：
 //       tool:<工具>           拿起一把工具（常驻）
+//       page:<动作>           跟着选区的小页上的一个钮（手上的模式工具交的，UX 表第 74 件）= 那个动作
 //       popup:<n>:<项>        弹出的东西里的一项（要跑的调用留在这里，照 id 找；n 对不上 = 那一份已经作废，不做）
 //       别的                   动作的名字，和键表认出的动作进同一个门（actions.ts）
 //   · drag(id, dx, dy)：拖了一个可以拖动的控件，这一下挪了多少（不是命令，不进动作的门）。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
@@ -54,11 +55,12 @@ import { optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type 
 import { keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
-import type { OrbitCamera, Viewport } from "../../view/camera.ts";
+import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -108,7 +110,7 @@ export interface InteractionKernelDeps {
   readonly document: DocumentPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -118,6 +120,8 @@ const VIEW_HANDLES = [
 ] as const;
 /** 左栏底部快捷工具那一格交回的 id：点了 = 退出快捷工具（UX 表第 40 件）。 */
 const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
+/** 跟着选区的小页上的钮交回的 id 的开头，后面跟着动作的名字。 */
+const PAGE_ITEM = "page:";
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
@@ -137,7 +141,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   let note: string | null = null;
   let chromeHidden = false;
   /** 弹出的东西：交出去的那一份 + 留在这里的每一项点了做什么（true = 做完这一份作废）。 */
-  let popup: { shown: InteractionPopup; run: Map<string, { go(): void; closes: boolean }>; fromBase: number | null } | null = null;
+  let popup: { shown: Omit<InteractionPopup, "pin">; /** 钉在世界里的哪一点（弹的那一刻光标下的那条视线上、相机看着的那个深度）。 */ at: Pt3; run: Map<string, { go(): void; closes: boolean }>; fromBase: number | null } | null = null;
   let popupN = 0;
   let stale = true;
   const cursors = new Set<{ changed: Set<InteractionDisplayColumn> | null }>();
@@ -154,6 +158,19 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     stale = true;
   };
 
+  // ---------- 钉在三维位置上的页（弹出的东西、跟着选区的小页；UX 表第 74 件）----------
+  /** 钉子：世界里的球，加上照这一刻的相机和视口算的屏幕上的样子。相机（工作台的视图）变了、视口大小变了都会重算 display（pull）。 */
+  const pinOf = (c: Pt3, radius: number): PagePin => {
+    const cam = deps.camera(), s = cam.project(c, deps.vp), k = radius > 0 ? worldPerPx(cam, deps.vp, c) : null;
+    return { center: [c.x, c.y, c.z], radius, screen: s ? { x: s.x, y: s.y, r: k && k > 0 ? radius / k : 0 } : null };
+  };
+  /** 画布上的一点 → 世界里的一点：这一点的视线上、相机看着的那个深度。 */
+  const worldAt = (x: number, y: number): Pt3 => {
+    const cam = deps.camera(), r = cam.ray(x, y, deps.vp), dd = r.dir.x * r.dir.x + r.dir.y * r.dir.y + r.dir.z * r.dir.z || 1;
+    const t = ((cam.target.x - r.origin.x) * r.dir.x + (cam.target.y - r.origin.y) * r.dir.y + (cam.target.z - r.origin.z) * r.dir.z) / dd;
+    return { x: r.origin.x + r.dir.x * t, y: r.origin.y + r.dir.y * t, z: r.origin.z + r.dir.z * t };
+  };
+  let vpSeen = { w: deps.vp.w, h: deps.vp.h };
   // ---------- 弹出的东西 ----------
   const setPopup = (p: typeof popup): void => { popup = p; stale = true; };
   /** 键叫出来的小菜单：弹在光标最后的位置，没有 = 画布中间。 */
@@ -164,7 +181,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       run.set(id, { go: r.run, closes: true });
       return { id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
     });
-    setPopup({ shown: { n, x: at ? at.x : deps.vp.w / 2, y: at ? at.y : deps.vp.h / 2, where: "menu", bands: [], menu: items }, run, fromBase: null });
+    setPopup({ shown: { n, where: "menu", bands: [], menu: items }, at: worldAt(at ? at.x : deps.vp.w / 2, at ? at.y : deps.vp.h / 2), run, fromBase: null });
   };
   // ---------- 光标最后的位置（输入那一侧递进来的最后一下：工具指针、右键、整个窗口上的挪动） ----------
   let last: InputSample | null = null;
@@ -199,7 +216,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };
     const bands = w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? { item: conv(c.item, !c.item.keepOpen), recommended: c.recommended === true, childrenAsGrid: c.childrenAsGrid === true } : null)) }));
-    setPopup({ shown: { n, x: w.x, y: w.y, where: w.where, bands, menu: [] }, run, fromBase: w.n });
+    setPopup({ shown: { n, where: w.where, bands, menu: [] }, at: worldAt(w.x, w.y), run, fromBase: w.n });
   };
 
   // ---------- 同一个门 ----------
@@ -274,7 +291,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
       ],
-      popup: popup ? popup.shown : null,
+      popup: popup ? { ...popup.shown, pin: pinOf(popup.at, 0) } : null,
+      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), items: st.page.items.map((it) => { const key = it.hint ?? keyTextOf(it.action); return { id: `${PAGE_ITEM}${it.action}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),
@@ -294,6 +312,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
+    if (vpSeen.w !== deps.vp.w || vpSeen.h !== deps.vp.h) { vpSeen = { w: deps.vp.w, h: deps.vp.h }; stale = true; }   // 视口大小变了：钉子在屏幕上的位置要重算
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
@@ -331,6 +350,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         if (it.closes) setPopup(null);
         it.go(); stale = true; return;
       }
+      if (id.startsWith(PAGE_ITEM)) { const a = id.slice(PAGE_ITEM.length), it = base.state.page?.items.find((x) => x.action === a); if (it) runAction(a, it.label, "mouse"); return; }   // 跟着选区的小页上的一个钮 = 那个动作，和键表、右键进同一个门
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);

@@ -111,7 +111,7 @@ export const TRANSFORM_TOOL: ToolClass = {
   },
 };
 
-/** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，有选区就挂着移动那一家把手）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出移动那一家把手）。两个变体同一份 startXform。 */
+/** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，有选区就挂着变换那一整家把手）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出变换那一整家把手）。两个变体同一份 startXform。 */
 const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h }; })();
 export const COPY_TOOL: ToolClass = {
   id: "copy",
@@ -119,10 +119,10 @@ export const COPY_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     keys: COPY_KEYS,
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-    handles: { family: "move", gizmo: freeformGizmo },   // 有选区就挂着移动那一家（和 Shift+D 的助残 gizmo 同一家）：拖把手 = 复制选区
-    begin(ctx, at) { return startXform("move", ctx, at, false, true); },   // 拖 = 复制（点一下归默认选择行为，底座判）
+    handles: { family: "transform", gizmo: freeformGizmo },   // 有选区就挂着变换那一整家（user 2026-12-02「复制的助残就是全量transform的gizmos」）：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩
+    begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); },   // 拖图元 = 复制出一份挪开（点一下归默认选择行为，底座判）
   },
-  shortcut: { kind: "selection-based", handles: { family: "move", gizmo: freeformGizmo }, start(ctx, at) { return startXform("move", ctx, at, true, true); } },
+  shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
 };
 
 function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false): ToolGesture | null {
@@ -193,7 +193,13 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       };
       const local = (p: Pt3) => apply(Minv, p);
       const callsFor = (xf: (w: number) => M34, c: ToolCtx): readonly Call[] => {
-        if (duplicate) {   // 复制只有平移：这份几何自己的空间里挪多少 = Minv ∘ 平移 ∘ M 的平移那一列
+        if (duplicate && kind !== "move") {   // 复制出一份再转 / 缩（拖变换那一家的环、小方块；user 2026-12-02「复制的助残就是全量transform的gizmos」）：
+          // 同阵列的做法——原来的点摆到转 / 缩之后的位置 → mesh.duplicate（抄出来的那一份留在那里、选着）→ 原来的点摆回原来的坐标
+          const X = xf(1), xyz: number[] = [];
+          for (const p of baseW) { const q = local(apply(X, p)); xyz.push(q.x, q.y, q.z); }
+          return [...adopt, { name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: xyz } }, { name: "mesh.duplicate", args: { guid: layer, ...tgtArgs } }, { name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: origLocal } }];
+        }
+        if (duplicate) {   // 复制出一份再挪：这份几何自己的空间里挪多少 = Minv ∘ 平移 ∘ M 的平移那一列
           const X = mul(Minv, mul(xf(1), M));
           return [...adopt, { name: "mesh.duplicateMove", args: { guid: layer, ...tgtArgs, value: [X[3], X[7], X[11]] } }];
         }
@@ -316,6 +322,11 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         const A = xfAt(scale3(sum, 1 / pts.length));
         if (!A) return null;
         const X = mul(Minv, mul(A, M));
+        if (duplicate && kind !== "move") {
+          const sel = { ...(live.face.length ? { faces: live.face } : {}), ...(live.edge.length ? { edges: live.edge } : {}), ...(live.point.length ? { points: live.point } : {}) }, to: number[] = [], back: number[] = [];
+          for (const r of pts) { const o = { x: pos[3 * r] / MICRO, y: pos[3 * r + 1] / MICRO, z: pos[3 * r + 2] / MICRO }, q = apply(X, o); back.push(o.x, o.y, o.z); to.push(q.x, q.y, q.z); }
+          return [{ name: "mesh.movePoints", args: { guid: layer, points: [...pts], meters: to } }, { name: "mesh.duplicate", args: { guid: layer, ...sel } }, { name: "mesh.movePoints", args: { guid: layer, points: [...pts], meters: back } }];
+        }
         if (duplicate) return [{ name: "mesh.duplicateMove", args: { guid: layer, ...(live.face.length ? { faces: live.face } : {}), ...(live.edge.length ? { edges: live.edge } : {}), ...(live.point.length ? { points: live.point } : {}), value: [X[3], X[7], X[11]] } }];
         return [{ name: "mesh.transformPoints", args: { guid: layer, points: pts, xform: X } }];
       };

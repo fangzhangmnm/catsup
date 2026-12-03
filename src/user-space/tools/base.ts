@@ -74,7 +74,7 @@ import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selec
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
 import { type Grip, type HandleFrame, type Orient, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
-import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
+import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
@@ -100,6 +100,8 @@ export interface ToolState {
   readonly lastStepEdit: null | { readonly n: number; readonly step: number; readonly edit: LastStepEdit };
   /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
   readonly handles: HandleFrame | null;
+  /** 跟着选区的小页（手上的模式工具交的；手势里、进着快捷工具时没有）。和手柄那一栏同一个时机算。 */
+  readonly page: ToolPage | null;
   /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
   readonly area: readonly { readonly x: number; readonly y: number }[] | null;
   /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
@@ -155,7 +157,7 @@ export interface ToolBase {
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "page", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 /** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
@@ -205,7 +207,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const firstMode = deps.tools.find((t) => t.mode);
   if (!firstMode) throw new Error("openToolBase: no tool class has a mode variant");
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null };
+  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, page: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null };
   let windowN = 0;
   /** gizmo 范式进的 ③（UX 表第 41 件）：从进到退出（手势里也留着，手柄照它出）；how = 起法。键鼠快捷范式 / 没进着 = null。 */
   let assist: { readonly how: string | undefined } | null = null;
@@ -299,6 +301,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
     set({ handles: handlesNow() });
+    const pg = g || st.shortcutTool ? null : tools.get(st.tool)?.mode?.page?.(ctxOf()) ?? null;
+    if (JSON.stringify(pg) !== JSON.stringify(st.page)) set({ page: pg });
   };
   /** 悬停：记下光标下的把手（高亮）。 */
   const hoverHandles = (at: PointerSample): void => {
