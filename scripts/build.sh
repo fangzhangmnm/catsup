@@ -106,6 +106,9 @@ sed -i "s|sourceMappingURL=$(basename "$TMP_OUT").map|sourceMappingURL=catsup-$H
 find "$OUT_DIR" -maxdepth 1 -name 'catsup-*.mjs' -not -name "catsup-$HASH.mjs" -delete
 find "$OUT_DIR" -maxdepth 1 -name 'catsup-*.mjs.map' -not -name "catsup-$HASH.mjs.map" -delete
 
+# 3a. index.html 里有合并冲突的标记 = 不过。下面的 sed 会把冲突两边的引用行一起改掉、grep 照样过（2026-12-03：v0.19.237 的合并把标记提交了，
+#     连着几版没发现，标记的文字显示在界面顶上）。
+if grep -nE '^(<<<<<<<|=======|>>>>>>>)( |$)' index.html >&2; then echo "[build] ✗ index.html has merge conflict markers" >&2; exit 1; fi
 # 3. index.html 指向新 hash
 sed -i -E "s|src=\"\./dist/catsup-[a-z0-9-]+\.mjs\"|src=\"./dist/catsup-$HASH.mjs\"|" index.html
 grep -q "catsup-$HASH.mjs" index.html || { echo "[build] ✗ index.html bundle reference not updated" >&2; exit 1; }
