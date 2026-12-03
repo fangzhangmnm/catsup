@@ -690,6 +690,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .icon-grid-cell.is-rec { background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 /* 一格里面的画法（icon-grid.ts 的 iconCellHtml）：右键的格子、左栏的钮、左栏「…」和小三角弹出的格子共用。图标一律 22px（.ico 的默认，和左栏对齐；user 12-02「右键的icon大小能不能争取一下和左栏对齐」）。 */
 .icon-cell-label { font-size: 9px; line-height: 1; white-space: nowrap; overflow: hidden; max-width: 42px; }
+.icon-cell-glyph { display: inline-block; width: 7px; height: 7px; vertical-align: 0; }   /* 键里的符号（⇧ ⌥ ⌦ 这类）：和字母同高（大写字母约 0.7em），线宽在 icon-grid.ts 里对着字母的笔画 */
 .icon-cell-mouse { display: inline-block; width: 5.5px; height: 8.5px; vertical-align: -1px; margin-left: 1px; }
 .icon-cell-key { position: absolute; top: 1px; right: 2px; font-size: 8.5px; line-height: 1; color: var(--muted, #888); white-space: nowrap; pointer-events: none; }
 .icon-cell-missing { width: 22px; height: 22px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }

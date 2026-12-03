@@ -44,7 +44,22 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeA
 /** 键里「鼠标点一下」的记号（一个私用区的字符；谁交键谁放，格子只管把它画成鼠标小符号）。 */
 const MOUSE_MARK = "\uE000";
 const MOUSE_SVG = '<svg class="icon-cell-mouse" viewBox="0 0 8 12" aria-hidden="true"><rect x=".75" y=".75" width="6.5" height="10.5" rx="3.25" fill="none" stroke="currentColor" stroke-width="1"/><path d="M4 .75A3.25 3.25 0 0 0 .75 4v1.5H4z" fill="currentColor"/></svg>';
-const keyHtml = (k: string): string => esc(k).split(MOUSE_MARK).join(MOUSE_SVG);
+/** 键里的符号画成小图，不用字：⇧ ⌥ 这类字体里没有，浏览器从别的字体借来，笔画和旁边的字母粗细对不上（user 2026-12-02「shift和D观感不一样粗细，修」）。
+ *  10 × 10 的格子里画，线宽 1.1 = 8.5px 字号下约 0.85px，对着字母的笔画；只描线，不填。 */
+const GLYPH_PATHS: Readonly<Record<string, string>> = {
+  "⇧": "M5 1.2 9 5.6H6.6V9H3.4V5.6H1z",
+  "^": "M1.8 6.8 5 3l3.2 3.8",
+  "⌥": "M1 2.6h2.4l3.2 5.6H9M6 2.6h3",
+  "⌦": "M1 2h5.6L9 5 6.6 8H1zM2.8 3.6l2.4 2.8m0-2.8L2.8 6.4",
+  "⌫": "M9 2H3.4L1 5l2.4 3H9zM4.8 3.6l2.4 2.8m0-2.8L4.8 6.4",
+  "⎋": "M1.5 4.6V1.5h3.1M1.5 1.5 5 5m1.3-3.4a3.6 3.6 0 1 1-4.7 4.7",
+  "↵": "M8.6 1.5V6H1.6m2-2-2 2 2 2",
+  "⇥": "M1 5h7M5.6 2.6 8 5 5.6 7.4M9 2v6",
+  "␣": "M1 5.4V8h8V5.4",
+  "−": "M2 5h6",
+};
+const glyphSvg = (d: string): string => `<svg class="icon-cell-glyph" viewBox="0 0 10 10" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const keyHtml = (k: string): string => [...k].map((ch) => (ch === MOUSE_MARK ? MOUSE_SVG : GLYPH_PATHS[ch] ? glyphSvg(GLYPH_PATHS[ch]!) : esc(ch))).join("");
 const keyText = (k: string): string => k.split(MOUSE_MARK).join("点");
 const hasIcon = (name: string): boolean => document.getElementById(name) instanceof SVGSymbolElement;
 
