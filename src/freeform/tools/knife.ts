@@ -256,6 +256,7 @@ export const LOOP_CUT_TOOL: ToolClass = {
   mode: {
     kind: "immediate-selection-command",
     actsOn: ["edge", "face"],
+    tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
     keys: LOOP_CUT_KEYS,
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;

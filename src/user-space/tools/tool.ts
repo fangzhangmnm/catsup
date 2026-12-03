@@ -182,6 +182,9 @@ export interface ModeToolVariant {
   readonly kind: ModeToolKind;
   /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
   readonly actsOn?: readonly ("point" | "edge" | "face")[];
+  /** 点一下（不拖）也是这把工具的起手（只有 ②b 读；环切：点一下 = 切在正中、接着挪）。不写 = 点一下归默认选择行为，按住拖才问 begin
+   *  （UX 表第 45 件，user 2026-12-02「鼠标点只是普通的选区操作罢了」）。 */
+  readonly tapBegins?: true;
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
   readonly handles?: ToolHandles;
   /** 按下的那一刻（底座判过这一下归这把工具才问）：这把工具认不认这一下。不认 = null；②b（②a 没选区时）不认的那一下底座接着交给默认选择行为。 */

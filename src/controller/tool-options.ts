@@ -380,16 +380,14 @@ export const TOOL_OPTIONS = {
     sharpDeg: { kind: "number", label: "锐角阈值", def: 20, min: 1, max: 90, step: 1, unit: "°", scope: "device" },
   },
   // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
-  /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
-   *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
-   *  中心 = 这把工具的默认做法；挤出 = 箭头 + 中心）；点第二下（选中以后再点它，不是双击）开、选到别的 / 点空处关，工具条上不露这个开关（v0.17.61）；几把工具共用一个值（变换工具的手柄一直挂着，不看它）。朝向 = 那几根轴朝哪（设计稿 §2 全家同一套词）。 */
+  /** 操纵手柄：手上的模式工具挂着把手、这一层有选区就出，没有开关（2026-12-02，UX 表第 45 件；user「和变换对齐……有选区的时候弹」；以前有一格 show = 点选区才打开，拿掉了）。
+   *  朝向 = 那几根轴朝哪（设计稿 ai-docs/20261027-gizmo-design.md §2 全家同一套词），几把工具共用一个值。 */
   handles: {
-    show: { kind: "bool", label: "手柄", def: false, scope: "session" },
     orient: { kind: "enum", label: "朝向", values: [
       { id: "object", label: "物件", hint: "这个网格体自己的轴（和 X / Y / Z 锁轴同一套）" },
       { id: "world", label: "世界", hint: "世界的 X / Y / Z" },
       { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）" },
-    ], def: "object", scope: "session" },   // 露不露归工具（stripGroups：移动 / 旋转 / 缩放 / 挤出 = 手柄开着才露；变换 = 一直露）
+    ], def: "object", scope: "session" },
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 

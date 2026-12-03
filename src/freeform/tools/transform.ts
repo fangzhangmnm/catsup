@@ -111,7 +111,7 @@ export const TRANSFORM_TOOL: ToolClass = {
   },
 };
 
-/** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，没有 gizmo）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出移动那一家把手）。两个变体同一份 startXform。 */
+/** 复制（见文件头）：模式工具的变体 = 左栏「复制」（②b 立即选择指令式，有选区就挂着移动那一家把手）；快捷工具的变体 = Shift+D（基于选区的快捷工具；笔、手指进的出移动那一家把手）。两个变体同一份 startXform。 */
 const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h }; })();
 export const COPY_TOOL: ToolClass = {
   id: "copy",
@@ -119,7 +119,8 @@ export const COPY_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     keys: COPY_KEYS,
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-    begin(ctx, at) { return at.motion === "tap" ? null : startXform("move", ctx, at, false, true); },   // 点一下不拖 = 这里不认，归默认选择行为（点选它）；拖 = 复制
+    handles: { family: "move", gizmo: freeformGizmo },   // 有选区就挂着移动那一家（和 Shift+D 的助残 gizmo 同一家）：拖把手 = 复制选区
+    begin(ctx, at) { return startXform("move", ctx, at, false, true); },   // 拖 = 复制（点一下归默认选择行为，底座判）
   },
   shortcut: { kind: "selection-based", handles: { family: "move", gizmo: freeformGizmo }, start(ctx, at) { return startXform("move", ctx, at, true, true); } },
 };

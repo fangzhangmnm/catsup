@@ -86,9 +86,10 @@
 <rect x="30" y="576" width="1340" height="46" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b 立即选择指令式模式工具</text>
 <text x="268" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏</text>
-<text x="458" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点到选区 = 选区；不然 = 点到的图元；空</text>
-<text x="458" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">白 = 默认选择行为</text>
-<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖，或点一下、挪、再点一下</text>
+<text x="458" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖：拖到选区 = 选区；不然 = 拖到的</text>
+<text x="458" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">图元；点一下、空白 = 默认选择行为</text>
+<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖；有选区就挂着把手，也可以拖把</text>
+<text x="728" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手</text>
 <text x="978" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框；光标换图标</text>
 <text x="1178" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出、复制、倒角、插入、边标</text>
 <text x="1178" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">注、环切</text>
@@ -331,21 +332,22 @@
 <text x="148" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一 |</text>
 <text x="208" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
 <text x="258" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点到选区 = 选区，不然点到的</text>
-<text x="528" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步</text>
-<text x="638" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
-<text x="818" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">基准点</text>
-<text x="1128" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；效果 = Ctrl + 移动；和挤出同一</text>
-<text x="1128" y="2070" font-size="13" fill="#222" font-weight="normal" text-anchor="start">种认法</text>
+<text x="528" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖</text>
+<text x="638" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有选区就挂着（移动那一家）</text>
+<text x="818" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">复制它</text>
+<text x="998" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
+<text x="1128" y="2054" font-size="13" fill="#222" font-weight="normal" text-anchor="start">效果 = Ctrl + 移动；和挤出同一种认</text>
+<text x="1128" y="2070" font-size="13" fill="#222" font-weight="normal" text-anchor="start">法；点一下 = 选</text>
 <rect x="30" y="2072" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出</text>
 <text x="148" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二</text>
 <text x="208" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
 <text x="258" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面；按在选区上 = 整块</text>
-<text x="528" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖 / 点两下</text>
-<text x="638" y="2090" font-size="13" fill="#888" font-weight="normal" text-anchor="start">选好时出把手</text>
+<text x="528" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖</text>
+<text x="638" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有选区就挂着</text>
 <text x="818" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出它</text>
 <text x="998" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1128" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">对齐方案在仪表盘</text>
+<text x="1128" y="2090" font-size="13" fill="#222" font-weight="normal" text-anchor="start">对齐方案在仪表盘；点一下 = 选</text>
 <rect x="30" y="2108" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2126" font-size="13" fill="#222" font-weight="normal" text-anchor="start">刀</text>
 <text x="148" y="2126" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二</text>

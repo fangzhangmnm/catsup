@@ -78,17 +78,15 @@ export function nextOrient(cur: string): { orient: Orient; say: string } {
   const next = ORIENTS[(ORIENTS.indexOf(cur as Orient) + 1) % ORIENTS.length];
   return { orient: next, say: `手柄朝向：${ORIENT_SAY[next]}（再点一下换下一个；右下「朝向」直接选）` };
 }
-/** 手柄刚出来时提示行那一句。 */
+/** 助残 gizmo 刚出来时提示行那一句。 */
 export function handlesSay(family: HandleFamily): string {
-  const tail = "；再点一下 = 换朝向，点空处收起";
+  const tail = "；点一下手柄 = 换朝向";
   return family === "move" ? `手柄：拖箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 随手拖${tail}`
     : family === "rotate" ? `手柄：拖哪个环 = 绕哪根轴转、拖中心 = 绕视线转${tail}`
       : family === "scale" ? `手柄：拖方头箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 等比${tail}`
         : family === "transform" ? "手柄：拖箭头 / 小方片 = 挪、拖彩色环 = 绕那根轴转、拖灰环 = 绕视线转、拖小方块 = 沿那根轴缩、拖三个环中间的黄方块 = 等比缩、拖中心 = 随手挪；点一下手柄 = 换朝向"
         : `手柄：拖箭头 = 沿那根轴挤、拖中心 = 换一种拖法（面 = 随手拖、边 / 点 = 沿各自的垂直方向）${tail}`;
 }
-/** 点了别处、手柄收起之后，还有选区时提示行那一句。 */
-export const TAP_SAY = "选中了；再点一下选中的东西 = 出手柄（快速点两下 = 双击，那是另一回事）";
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
