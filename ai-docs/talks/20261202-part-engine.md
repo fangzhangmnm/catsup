@@ -229,3 +229,10 @@ user 2026-12-03（照抄，两条）：
 - 所以照 Blender：命令的前缀留 `part.`（现成八条不用改），目录、数据里一批东西的名字用复数（`src/systems/parts/`、property `parts`、以后的 attributes、properties）。照「前缀也是parts」：前缀也用复数。等 user 回一句。
 
 **user 问的「其他的应该也是attributes, properties会不会好一点」**：AI 没读准「其他的」指什么。现在没有 `attribute.` / `property.` 这两个前缀：改列、改 property 的命令都在 `asset.` 下面（`asset.addAttribute`、`asset.setAttributeValues`、`asset.setPropertyValues`……）。两种读法：① 以后新起的名字（目录、一批东西的名字）用复数——照 Blender 也是这样，AI 觉得好；② 把现成的 `asset.addAttribute` 这一类重新分到 `attributes.*`、`properties.*` 前缀下——是元婴底层命令的改名，叫到的地方很多，AI 的建议是不在部件引擎这一件里动。等 user 说是哪一种。
+
+**前缀定了（12-03，接上面）**：user：「好，那么操作前缀是单数，用part. 和blender对齐」「那么如果我们一直用单数，就用单数吧」。
+
+- 命令的前缀 = 单数 `part.`：`part.transform`、`part.duplicate`、`part.createParent`；元婴里现成的八条不改名。
+- 「其他的应该也是 attributes、properties」那一问，AI 读作跟着这句一起收了：操作的前缀一直是单数，照旧，不起复数的前缀，现成的 `asset.addAttribute` 这一类不动。
+- 目录照 user 前一条定的 `src/systems/parts/`。AI 没把「就用单数吧」读成目录也改成单数；报给 user 了。
+- 元婴的契约页早有一条和这句一致（规矩第 5 条，标着 user 定的，总账 1.591）：「组名是这样东西（asset、part、history）」。
