@@ -5,11 +5,11 @@
 //   RGB = XYZ（2026-12-02 起读参考轴那一套 axisX / Y / Z，法向 = axisN，画风可以覆盖），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { ringPoints, screenRingPoints, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { planeRingPoints, ringPoints, screenRingPoints, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
-/** dragRing = 只有一圈面朝相机的环，抓住往里、往外拖（插入那一家）。 */
+/** dragRing = 只有一圈环，躺在把手的 X、Y 平面里（Z = 法向）、和选区一样大，抓住往里、往外拖（插入那一家；user 2026-12-03「插入的环能不能和选区一样大而且是3d的」）。 */
 export type HandlePart = "arrows" | "normalArrow" | "dragRing" | "rings" | "viewRing" | "uniform" | "cubes" | "planes" | "center";
 /** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 悬停 / 拖着的那一个 + 画哪几样。 */
 export interface HandleDraw extends XformGizmoGeom {
@@ -17,6 +17,8 @@ export interface HandleDraw extends XformGizmoGeom {
   readonly parts?: readonly HandlePart[];
   /** 中心画成什么：不写 = 一个小方点；plus = 圆圈里一个加号（面朝相机；这副把手拖下去会多出一份：复制。user 2026-12-02「把中心那个黑点画成加号 同意，或者圆圈加号」）。 */
   readonly center?: "plus";
+  /** dragRing 那一圈环的半径（世界长度）：环躺在 X、Y 张成的平面里。 */
+  readonly dragRadius?: number;
 }
 
 /** 中心的圆圈加号：圆的半径是小方块半边长的几倍；加号的臂伸到圆的几成。 */
@@ -43,15 +45,17 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
   const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
-  if (xg.parts?.includes("dragRing")) { const R = screenRingPoints(xg, xg.ring), c: AuxColor = xg.hot === "rv" ? "gizmoHot" : "gizmo"; for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c); }   // 可以拖的环：用箭杆那一种线（比旋转环粗）
+  if (xg.parts?.includes("dragRing")) { const R = planeRingPoints(xg, xg.dragRadius ?? xg.ring), c: AuxColor = xg.hot === "rv" ? "gizmoHot" : "gizmo"; for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c); }   // 可以拖的环：用箭杆那一种线（比旋转环粗）
   if (xg.parts?.includes("viewRing")) screenRing(xg.ring, xg.hot === "rv" ? "gizmoHot" : "gizmoView");   // 视线环：和三个旋转环一样大
   if (has("center") && xg.center === "plus") {   // 圆圈里一个加号：圆和两根短线都在过中心、面朝相机的平面里，用箭杆那一种线
     const c: AuxColor = xg.hot === "mc" ? "gizmoHot" : "gizmoCenter", r = xg.cubeHalf * PLUS_RING, R = screenRingPoints(xg, r), q = (R.length - 1) / 4, o = xg.origin;
-    for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c);
+    const cpos: number[] = [], seg = (a: Pt3, b: Pt3): void => { cpos.push(a.x, a.y, a.z, b.x, b.y, b.z); };
+    for (let i = 0; i + 1 < R.length; i++) seg(R[i], R[i + 1]);
     const arm = (p: Pt3): Pt3 => ({ x: o.x + (p.x - o.x) * PLUS_ARM, y: o.y + (p.y - o.y) * PLUS_ARM, z: o.z + (p.z - o.z) * PLUS_ARM });
-    push(arm(R[0]), arm(R[2 * q]), c); push(arm(R[q]), arm(R[3 * q]), c);
+    seg(arm(R[0]), arm(R[2 * q])); seg(arm(R[q]), arm(R[3 * q]));
+    out.push({ kind: "lines", role: "xformCenterMark", id: "xformCenterMark", key: `${r6(o)}/${r6(xg.view)}/${xg.arrow.toExponential(3)}/${c}`, positions: cpos, color: c });   // 单独一组线：压在把手的小件上面（等比块落在中心上时不被盖住）
   }
-  const key = `${xg.center ?? ""}/${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") || xg.parts?.includes("dragRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
+  const key = `${xg.center ?? ""}/${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.dragRadius?.toExponential(4) ?? ""}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----

@@ -16,6 +16,7 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, layerGeom, selectionSphere } from "./layer-points.ts";
+import { freeformGizmo } from "./handle-gizmo.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
@@ -39,15 +40,18 @@ const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = 
 const INSET_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }], any: [{ keys: "拖", does: "选了边 = 倒角，只选了点 = 倒点" }],
 };
+/** 选区缩成一个点时环的半径（米）。 */
+const RING_MIN_M = 0.05;
 export const INSET_TOOL: ToolClass = {
   id: "offset",
   mode: {
     kind: "immediate-selection-command",
     actsOn: ["face"],
     keys: INSET_KEYS,
-    /** 有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
+    /** 环和选区一样大、躺在选区的平面里（user 2026-12-03）；选区只有一个点 = 半径用 RING_MIN_M。
+     *  有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
      *  （没选面、选了边 / 点 = 倒角：往外拖 = 宽）。 */
-    handles: { family: "ring", gizmo(ctx) { const pin = selectionSphere(ctx), F = ctx.world().frame; return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null; } },
+    handles: { family: "ring", gizmo(ctx) { const pin = selectionSphere(ctx), g = pin ? freeformGizmo(ctx, "normal") : null; return pin && g ? { origin: g.origin, axes: g.axes, radius: pin.radius > 0 ? pin.radius : RING_MIN_M } : null; } },   // 环躺在选区的平面里（Z = 法向）、和选区一样大
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },

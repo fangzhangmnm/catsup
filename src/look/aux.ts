@@ -97,6 +97,8 @@ const LINE_LOOKS = {
   xformGizmo: onTop(HINT_PX * 1.5, 11),
   /** 变换手柄的旋转环：比箭杆细（user 11-30「transform的弧线还是恢复360度的，然后细一点」）；拾取不看线宽。 */
   xformRing: onTop(1, 11),
+  /** 把手中心的记号（复制的圆圈加号）：压在把手所有小件的上面——正对着第一卦限的对角线看时，等比块正好落在中心上，记号不能被它盖住（2026-12-03）。 */
+  xformCenterMark: onTop(HINT_PX * 1.5, 13),
   /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */
   markedEdge: { widthPx: 1.6, depth: "visible", layer: 2, shared: "edge" },
   /** 世界里的字（折线；排版在 translateAux 里）。 */

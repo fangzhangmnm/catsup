@@ -76,6 +76,18 @@ export function screenRingPoints(G: XformGizmoGeom, radius: number): Pt3[] {
   return out;
 }
 
+/** 躺在把手的 X、Y 张成的平面里（垂直于 Z）、半径是世界长度的一圈环上的点（闭合：首尾相同）。插入的环用：Z = 选区的法向，半径 = 选区多大（2026-12-03）。 */
+export function planeRingPoints(g: XformGizmo, radius: number): Pt3[] {
+  const u = normalize3(g.axes.x), v = normalize3(g.axes.y), out: Pt3[] = [];
+  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(g.origin, add3(scale3(u, radius * cos(a)), scale3(v, radius * sin(a))))); }
+  return out;
+}
+/** 屏幕上一点到一条折线（世界里的点）最近多少像素；整条都投不出来 = null。 */
+export function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number, sy: number, pts: readonly Pt3[]): number | null {
+  let best: number | null = null;
+  for (let i = 0; i + 1 < pts.length; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (best === null || r.d < best)) best = r.d; }
+  return best;
+}
 /** 屏幕上点到线段的距离 + 最近点的参数 t∈[0,1]；投不出来 → null。 */
 function screenSeg(pf: PointerFrame, vp: Viewport, sx: number, sy: number, a: Pt3, b: Pt3): { d: number; t: number } | null {
   if (!pf.project) return null;

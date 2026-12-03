@@ -8,7 +8,7 @@
 //   · 开没开、朝向：住工作台 tool_options 的 handles 组（几把工具共用）；读写都归底座。
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, xformGizmoGeom } from "../../view/transform-gizmo.ts";
+import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, xformGizmoGeom } from "../../view/transform-gizmo.ts";
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../../controller/feel.ts";
@@ -18,7 +18,7 @@ import { hypot } from "../../utilities/exact-math/index.ts";
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心）/ 变换（三家合租）。 */
 /** plus = 只有一个圆圈加号（UX 表第 75 件，2026-12-02；user「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」「圆圈里一个加号你做一下，全家统一」）：
  *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手 = 换朝向）。环切挂它；复制的把手中心画的是同一个圆圈加号。
- *  ring = 只有一圈面朝相机的环（user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往里、往外拖 = 这把工具定量。插入挂它。 */
+ *  ring = 只有一圈环，躺在选区的平面里（垂直于法向）、和选区一样大（user 2026-12-02「插入应该是一个环，你可以往两个方向拖」、12-03「插入的环能不能和选区一样大而且是3d的」）：抓住环往里、往外拖 = 这把工具定量。插入挂它。 */
 export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "transform" | "plus" | "ring";
 /** 点一下把手是这把工具的事（不是换朝向）的那几家。 */
 export const TAP_ACTS: ReadonlySet<HandleFamily> = new Set(["plus"]);
@@ -38,8 +38,8 @@ export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx
 export type HandlePurpose = "copy";
 /** 工具交的手柄：原点 + 三根轴，外加这一次提供哪几种操作（不给 = 这一家全有）。选区只有一个点时变换工具只给「挪」——转和缩绕的就是这个点本身，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
-export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[] }
-export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose }
+export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。 */ readonly radius?: number }
+export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
 const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
@@ -74,6 +74,10 @@ const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个�
 
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
+  if (family === "ring") {   // 环那一家：只有那一圈环（世界里的大小），离它够近就抓到
+    const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? 0));
+    return d !== null && d <= (pf.eps?.(vp).hit ?? HIT_PX) ? { id: "rv", axis: null, plane: null, say: "往里拖 / 往外拖" } : null;
+  }
   const parts = partsOf(family, g.ops), tiers: { id: XformHandle | "mc"; d: number; z: number }[][] = [[], [], [], []];
   const q = parts.includes("center") ? pf.project?.(g.origin, vp) : null;
   if (q) tiers[0].push({ id: "mc", d: hypot(q.x - sx, q.y - sy), z: -1 });
@@ -85,7 +89,6 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   const op = family === "transform" ? { op: OP_OF(p.id) } : {}, tail = family === "transform" ? OP_SAY[OP_OF(p.id)] : "";
   if (p.id === "mc") return { id: "mc", axis: null, plane: null, say: CENTER_SAY[family], ...op };
   if (family === "pull") return { id: p.id, axis: g.axes.z, plane: null, say: "沿法向" };
-  if (family === "ring") return { id: "rv", axis: null, plane: null, say: "往里拖 / 往外拖" };
   if (p.id === "su") return { id: "su", axis: null, plane: null, say: "等比缩放", ...op };
   if (p.id === "rv") return { id: "rv", axis: null, plane: null, say: "绕视线转", ...op };   // 视线环：不给轴 = 转动绕过轴心、朝镜头的那根（transform.ts 旋转那一段）
   if (p.id[0] === "p") { const { a, b, n } = planeAxes(p.id); return { id: p.id, axis: null, plane: g.axes[n], say: `在 ${a.toUpperCase()}${b.toUpperCase()} 面里${tail}`, ...op }; }
@@ -112,5 +115,5 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" ? { center: "plus" as const } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : {}) };   // 画和拾取用同一张筛过的表
 }
