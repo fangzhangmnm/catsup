@@ -688,7 +688,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 右键的图标格子（src/app/ui/icon-grid.ts；2026-12-02 胶囊退役）：一栏一行四格（56 × 50），图标 + 下面小字 + 右上角键；字放不下由 icon-grid.ts 缩字号、收字距。 */
 .icon-grid { padding: 4px 6px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
 .icon-grid-title { font-size: 11px; color: var(--muted, #777); margin: 4px 2px 3px; }
-.icon-grid-cells { display: grid; grid-template-columns: repeat(4, 44px); gap: 2px; }   /* 工具调色盘的一格 44 × 40：和左栏的钮一样高、宽 4px 给小字（user 12-02「做的更紧凑一点，看一下手指怎么按舒服，但是不大的占地方，和工具栏对比一下」；原来 56 × 50） */
+.icon-grid-cells { display: grid; grid-template-columns: repeat(var(--cols, 4), 44px); gap: 2px; }   /* 工具调色盘的一格 44 × 40：和左栏的钮一样高、宽 4px 给小字（user 12-02「做的更紧凑一点，看一下手指怎么按舒服，但是不大的占地方，和工具栏对比一下」；原来 56 × 50） */
 .icon-grid-cells.is-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; }   /* 一横排（工具仪表盘只露图标的下拉；user 12-03「能不能一横排icon」） */
 .icon-grid-cell { position: relative; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
 .icon-grid-cell:hover { background: var(--accent-soft); }
