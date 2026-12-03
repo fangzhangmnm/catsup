@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-141 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+143 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -94,7 +94,9 @@
 | `axis-lock-xy` 👁待过目 | 只在 XY 面里(锁面 = 去掉 Z):红 X + 绿 Y 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `axis-lock-yz` 👁待过目 | 只在 YZ 面里(锁面 = 去掉 X):绿 Y + 蓝 Z 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `axis-lock-zx` 👁待过目 | 只在 ZX 面里(锁面 = 去掉 Y):蓝 Z + 红 X 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
-| `axis-lock-n` 👁待过目 | 只沿法向(锁轴到选中的东西的法向):品红 N 字母(和锁线不沿任何轴时的品红同色)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-n` 👁待过目 | 只沿法向(锁轴到选中的东西的法向):一张面(平行四边形)中间竖起一根品红箭头 = 面的法向(品红 = 锁线不沿任何轴时的颜色；12-03 user「法向可以改成图标」,原来是 N 字母)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `snap-to-grid` 👁待过目 | 吸到格子(取整:长度、角度一档一档):左下一个分成 2×2 小格的平行四边形，右上同一个斜着朝左下吸的 U 形磁铁；和 snap-to-geometry 成一对【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 
 ## image-processing
 
@@ -119,9 +121,9 @@
 |------|------|
 | `select-freehand` | 自由套索选区:虚线不规则闭合圈 |
 | `select-linked` 👁待过目 | 选连着的一整块(Blender Select Linked, L):2×2 四格网格整块淡填 + 外圈实线 = 连在一起的那一块全选上；与 select-loop / select-ring 成一组【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
-| `select-loop` 👁待过目 | 选一圈(Blender 边环 Loop Select, Alt 点):细线圆柱(上下椭圆 + 两侧竖线) + 中间一道加粗的横椭圆 = 绕一圈的那一环边；与 select-ring(横着的一圈竖短边)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-loop` 👁待过目 | 选一圈(Blender 边环 Loop Select, Alt 点):一圈六边形的面(外六边形 + 内六边形 + 六根辐条，淡细线) + 中间那一道六边形边环加粗 = 绕一圈的那一环边；与 select-ring(加粗的是辐条)分工【CatsUp 自由建模右键「选择」那一栏的格子（原来是选择胶囊）；11-30 第一版是细线圆柱，user 12-03「选择里面一圈这个图标我不喜欢，尽量不要用圆柱，用多边形，这样暧昧一点，不用区分是硬表面还是多面体建模」改成正六边形的一圈面；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `select-rectangle` | 矩形选区:虚线矩形 |
-| `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):细线圆柱 + 中段一圈加粗的竖短边(横档) = 一圈并排的边；与 select-loop(一道横椭圆)分工【CatsUp 自由建模「选」的选择胶囊（双击图元弹出，一排五颗：缩一圈 / 连着的一整块 / 一圈 / 一环 / 扩一圈）；Claude Opus 5.5 2026-11-30 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):同 select-loop 的一圈六边形面(淡细线) + 六根辐条加粗 = 一圈并排的边；与 select-loop(加粗的是中间那道六边形)分工【CatsUp 自由建模右键「选择」那一栏的格子（原来是选择胶囊）；11-30 第一版是细线圆柱，user 12-03「选择里面一圈这个图标我不喜欢，尽量不要用圆柱，用多边形，这样暧昧一点，不用区分是硬表面还是多面体建模」改成正六边形的一圈面；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `selection-expand` | 编辑选区:虚线外框 + 内部实线小方框 |
 | `selection-invert` | 反选:圆角方框沿对角线切开, 一半填实一半留空 —— 选区与非选区对调 |
 | `selection-union` | 并集:后框被前框 mask 遮挡(留 gap)+加号 |

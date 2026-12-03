@@ -201,9 +201,9 @@ const PICK = {
 const ALIGN = {
   axisLock: { kind: "enum", label: "锁轴", values: [
     { id: "none", label: "不锁", icon: "axis-lock-none" },
-    { id: "x", label: "只沿 X", icon: "axis-lock-x" }, { id: "y", label: "只沿 Y", icon: "axis-lock-y" }, { id: "z", label: "只沿 Z", icon: "axis-lock-z" },
-    { id: "xy", label: "只在 XY 面里", icon: "axis-lock-xy" }, { id: "yz", label: "只在 YZ 面里", icon: "axis-lock-yz" }, { id: "zx", label: "只在 ZX 面里", icon: "axis-lock-zx" },
-    { id: "n", label: "只沿法向", hint: "按在选区外的东西上 = 它的法向，不然 = 选区的法向", icon: "axis-lock-n" },
+    { id: "x", label: "X", icon: "axis-lock-x" }, { id: "y", label: "Y", icon: "axis-lock-y" }, { id: "z", label: "Z", icon: "axis-lock-z" },
+    { id: "xy", label: "XY 面", icon: "axis-lock-xy" }, { id: "yz", label: "YZ 面", icon: "axis-lock-yz" }, { id: "zx", label: "ZX 面", icon: "axis-lock-zx" },
+    { id: "n", label: "法向", hint: "只沿法向：按在选区外的东西上 = 它的法向，不然 = 选区的法向", icon: "axis-lock-n" },
   ], def: "none", scope: "session", share: "axisLock", modes: ["freeform"], section: "对齐", onBar: true },
   lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },   // 新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）
 } as const satisfies Readonly<Record<string, OptionDef>>;

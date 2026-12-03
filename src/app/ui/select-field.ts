@@ -6,6 +6,7 @@
 // 以后抬进 @internal/workbench-elements 共享（两家各一份 = 重复造轮子）：内部库 bump minor 要 user 批，先记总账。
 import { togglePopupMenu, type PopupMenuItem } from "./popup-menu.ts";
 import { iconHtml } from "./icon.ts";
+import { toggleIconGridPopup } from "./icon-grid.ts";
 
 export interface SelectItem { value: string; label: string; icon?: string; hint?: string; group?: string; disabled?: boolean }
 export interface SelectFieldOpts {
@@ -15,6 +16,8 @@ export interface SelectFieldOpts {
   onChange: (v: string) => void;
   align?: "start" | "end";
   ariaLabel?: string;
+  /** iconRow = 点开弹一横排图标格子（每一项都要有图标；和右键、左栏「…」同一种格子），不弹一行一项的菜单（2026-12-03 user「太宽了，能不能一横排icon」）。 */
+  popup?: "menu" | "iconRow";
 }
 export interface SelectField {
   readonly el: HTMLElement;
@@ -52,7 +55,13 @@ export function mountSelectField(el: HTMLElement, opts: SelectFieldOpts): Select
   };
   const onClick = (ev: Event): void => {
     ev.stopPropagation();
-    togglePopupMenu<string>({ anchor: el, align: opts.align ?? "start", items: toMenu, onPick: (v) => { if (v !== opts.value()) opts.onChange(v); refresh(); } });
+    const pick = (v: string): void => { if (v !== opts.value()) opts.onChange(v); refresh(); };
+    if (opts.popup === "iconRow") {
+      const cur = opts.value();
+      toggleIconGridPopup({ anchor: el, place: "above", onPick: pick, bands: [{ title: "", row: true, cells: opts.items().map((it) => ({ id: it.value, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.value === cur ? { look: "hollow" as const } : {}), ...(it.disabled ? { disabled: "" } : {}) })) }] });
+      return;
+    }
+    togglePopupMenu<string>({ anchor: el, align: opts.align ?? "start", items: toMenu, onPick: pick });
   };
   el.addEventListener("click", onClick);
   refresh();

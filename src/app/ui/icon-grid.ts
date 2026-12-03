@@ -34,6 +34,8 @@ export interface IconGridCell {
 export interface IconGridBand {
   readonly title: string;
   readonly cells: readonly (IconGridCell | null)[];
+  /** 这一栏排成一横排（不折成一行四格；工具仪表盘上只露图标的下拉用，2026-12-03 user「太宽了，能不能一横排icon」）。 */
+  readonly row?: boolean;
 }
 export interface IconGridHandle {
   readonly el: HTMLElement;
@@ -103,7 +105,7 @@ function panel(host: HTMLElement, bands: readonly IconGridBand[], onPick: (id: s
       el.appendChild(line);
     }
     const grid = document.createElement("div");
-    grid.className = "icon-grid-cells";
+    grid.className = "icon-grid-cells" + (band.row ? " is-row" : "");
     el.appendChild(grid);
     for (const c of band.cells) {
       if (!c) { const gap = document.createElement("div"); gap.className = "icon-grid-gap"; grid.appendChild(gap); continue; }
@@ -150,7 +152,7 @@ export function closeIconGridPopup(): void { _pop?.close(); }
  * 贴着一个钮弹出几栏格子：在钮的右边、顶和钮对齐（右边放不下摆左边，上下夹回屏幕里）。整页同时只开一个；同一个钮再点一次 = 收起。
  * 点了一格 = onPick(那一格的 id)，然后收起；按在外面 = 收起（按在画布上的那一下只收它，不往下走）；Esc = 收起。
  */
-export function toggleIconGridPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; onPick(id: string): void }): void {
+export function toggleIconGridPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; onPick(id: string): void; /** above = 摆在钮的上面、右边和钮对齐（放不下往左挪）；不给 = 摆在钮的旁边（左栏用）。 */ readonly place?: "side" | "above" }): void {
   const same = _pop?.anchor === opts.anchor;
   _pop?.close();
   if (same) return;
@@ -168,6 +170,11 @@ export function toggleIconGridPopup(opts: { readonly anchor: HTMLElement; readon
   };
   const place = (): void => {
     const a = opts.anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+    if (opts.place === "above") {   // 右下角的工具仪表盘：在钮上面弹，不盖住条上的别的格
+      box.style.left = `${Math.max(6, Math.min(a.right - w, innerWidth - 6 - w))}px`;
+      box.style.top = `${Math.max(6, a.top - POPUP_GAP_PX - h)}px`;
+      return;
+    }
     let left = a.right + POPUP_GAP_PX;
     if (left + w > innerWidth - 6) left = a.left - POPUP_GAP_PX - w;
     box.style.left = `${Math.max(6, left)}px`;
