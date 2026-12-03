@@ -22,6 +22,6 @@
     "@internal/encryption": "file:./vendor-pkgs/internal-encryption-0.2.2.tgz",
     "@internal/gallery": "file:./vendor-pkgs/internal-gallery-0.8.10.tgz",
     "@internal/workbench-elements": "file:./vendor-pkgs/internal-workbench-elements-0.2.0.tgz",
-    "@internal/reference-window": "file:./vendor-pkgs/internal-reference-window-0.5.0.tgz"
+    "@internal/reference-window": "file:./vendor-pkgs/internal-reference-window-0.6.1.tgz"
   }
 }

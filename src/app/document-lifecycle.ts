@@ -24,8 +24,12 @@
 //     每装上一份文档告诉它一声（follow：上一份的帧删掉）；存成了告诉它一声；把开机时上次留下来的帧恢复成一份文档（recover）。
 //     恢复出来的 = 一份新的、还没有家的、改过没存的文档（没存之前一直算改过没存）。恢复不成（人不让离开、整份拒开）= 那一帧放回去。
 //     d.crash 不给 = 没有崩溃影子，别的照常（崩溃影子是附加层）。
+//   · 注册的目录（契约 20，2026-12-03；user：「可以注册，以后不同的插件也可以注册」「也是注册的时候注入。管这个的模块不认识注册的模块」）：
+//     包里 workpiece/、workbench/ 之外的目录，谁注册谁管（d.directories：目录的路径 + 四个口）。这个文件不认识注册的是谁、不看字节：
+//     换了一份文档 = 把那个目录下读到的文件交给它（load；新建的 = 空的）；存、导出、崩溃影子拍的时候向它要现在的文件（files）；
+//     它每变一次换一个数（rev），这里记着上次存的那一刻的数——不一样 = 改过没存（和文档写过一样：关页问、崩溃影子拍、锁着时不算）。不进撤销。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
-import { DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type FileSide, type Json, type Problem, type ZipCodec } from "./document-file.ts";
+import { DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type Carried, type FileSide, type Json, type Problem, type RegisteredFiles, type ZipCodec } from "./document-file.ts";
 import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { createEditLock, type LockState } from "./edit-lock.ts";
@@ -60,6 +64,20 @@ export type LifecycleDocument = FileSide & {
   readonly gestureOpen: boolean;
   subscribeChanges(want: { readonly json: true; readonly tables: true; readonly blob: true }): { take(): unknown; close(): void };
 };
+
+/** 一个注册的目录（契约 20）：包里 workpiece/、workbench/ 之外，由注册的人管的一个目录。文档的生命周期和文件库只拿到这几个口，不认识注册的是谁。 */
+export interface RegisteredDirectory {
+  /** 包里的目录，以 "/" 结尾（"plugin/data/"）。 */
+  readonly dir: string;
+  /** 换了一份文档：这个目录下读到的文件（整条路径 → 字节；新建的、文件里没有 = 空的）。这一下不算变了。 */
+  load(files: RegisteredFiles): void;
+  /** 现在这个目录的全部文件（存、导出、崩溃影子拍的时候要）。叫的那一刻的样子。 */
+  files(): Promise<RegisteredFiles>;
+  /** 每变一次换一个数（load 不算）。和上次存的那一刻的数不一样 = 改过没存。 */
+  rev(): number;
+  /** 变了的时候叫 changed（只接一个）。 */
+  listen(changed: () => void): void;
+}
 
 export interface ShowStart { readonly activePath?: readonly string[]; readonly workbench?: ReadonlyMap<string, Json> }
 
@@ -99,6 +117,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   report?(what: string, e: unknown): void;
   /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
   readonly crash?: ShadowPorts;
+  /** 注册的目录（契约 20）。不给 = 没有。 */
+  readonly directories?: readonly RegisteredDirectory[];
 }
 
 export interface DocumentLifecycle {
@@ -161,14 +181,27 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const need = (): DocumentFile<Document> => { if (!cur) throw new Error("document-lifecycle: no document is open (call start() first)"); return cur; };
   const bare = (fileName: string): string => (fileName.toLowerCase().endsWith(d.suffix) ? fileName.slice(0, -d.suffix.length) : fileName);
 
+  /** 注册的目录：savedRev = 上次存成（或者装上）那一刻每个目录的数；shotRev = 崩溃影子上次问「写过没有」那一刻的。 */
+  const dirs = d.directories ?? [];
+  let savedRev = dirs.map((r) => r.rev()), shotRev = savedRev.slice();
+  const dirsChanged = (): boolean => dirs.some((r, i) => r.rev() !== savedRev[i]);
+  /** 顺手带上的：工作台的文件、注册的目录现在的文件。 */
+  const carried = (): Carried => ({ workbench: d.workbench(), registered: Object.fromEntries(dirs.map((r) => [r.dir, r.files()])) });
+  /** 换了一份文档：每个注册的目录拿到自己那一份（没有 = 空的），从这一刻起算变没变。 */
+  const loadDirs = (files: ReadonlyMap<string, RegisteredFiles> | null): void => {
+    for (const r of dirs) r.load(files?.get(r.dir) ?? new Map());
+    savedRev = dirs.map((r) => r.rev()); shotRev = savedRev.slice();
+  };
+  for (const r of dirs) r.listen(() => bump());
+
   const home = createHome({ home: { kind: "none" }, name: d.defaultName() }, {
     file: d.file, suffix: d.suffix, ask: d.ask,
     pin() {
-      const f = need(), snap = f.freeze({ full: true, workbench: d.workbench() });
-      return { bytes: () => packageBytes(snap, d.codec), confirm: () => f.confirm(snap), discard: () => f.discard(snap) };
+      const f = need(), revs = dirs.map((r) => r.rev()), snap = f.freeze({ full: true, ...carried() });
+      return { bytes: () => packageBytes(snap, d.codec), confirm: () => { f.confirm(snap); savedRev = revs; }, discard: () => f.discard(snap) };
     },
     dirty: () => unsaved(),
-    blank: () => !!cur && !cur.dirty && !everSaved,
+    blank: () => blank(),
     locked: () => lock.state() === "locked",
     onFileBorn: (h) => lock.keepUnlocked(h),
     onSaved() { everSaved = true; restored = false; shadow?.saved(); bump(); },
@@ -177,7 +210,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   /** 修改锁：这一份锁着吗，只问它。 */
   const lock = createEditLock({ home: () => home.home });
   /** 改过没存。锁着的时候一律没有（见文件头）。 */
-  function unsaved(): boolean { return ((cur?.dirty ?? false) || restored) && lock.state() !== "locked"; }
+  function unsaved(): boolean { return ((cur?.dirty ?? false) || restored || dirsChanged()) && lock.state() !== "locked"; }
+  /** 新建之后一笔没动。 */
+  function blank(): boolean { return !!cur && !cur.dirty && !everSaved && !dirsChanged(); }
 
   /** 崩溃影子。 */
   const shadow = d.crash ? createCrashShadow(d.crash) : null;
@@ -185,9 +220,13 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   let writes: { take(): unknown; close(): void } | null = null;
   const subject: ShadowSubject = {
     unsaved,
-    written: () => writes !== null && writes.take() !== null,
+    written: () => {
+      const doc = writes !== null && writes.take() !== null, now = dirs.map((r) => r.rev()), dir = now.some((n, i) => n !== shotRev[i]);
+      shotRev = now;
+      return doc || dir;
+    },
     ready: () => !busy && !!cur && !cur.document.gestureOpen,
-    bytes: () => packageBytes(need().copy({ workbench: d.workbench() }), d.codec),
+    bytes: () => packageBytes(need().copy(carried()), d.codec),
     name: () => home.fileName(),
     home: () => home.home.kind,
   };
@@ -219,11 +258,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const unreadSaid = (unread: readonly string[]): string => `有 ${unread.length} 处没读（${unread.slice(0, 2).join("；")}${unread.length > 2 ? "……" : ""}）`;
   const logUnread = (unread: readonly string[]): void => { for (const u of unread) console.info(`not read: ${u}`); };
   /** 换成这一份：收掉装着的、换家、装上。装不上 = 换成一份新文档再抛（页面上不留空）。交回读工作台时没读的。 */
-  function install(file: DocumentFile<Document>, h: Home, name: string, how: "fresh" | "opened" | "restored", start: ShowStart): readonly string[] {
+  function install(file: DocumentFile<Document>, h: Home, name: string, how: "fresh" | "opened" | "restored", start: ShowStart, registered: ReadonlyMap<string, RegisteredFiles> | null = null): readonly string[] {
     d.hide();
     lock.reset();   // 换了一份：上一份的解锁到此为止
     home.load(h, name);
     cur = file; everSaved = how !== "fresh"; restored = how === "restored";
+    loadDirs(registered);
     let unread: readonly string[];
     try { unread = d.show(file.document, start); }
     catch (e) {
@@ -231,6 +271,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       const f = freshFile();
       home.load({ kind: "none" }, d.defaultName());
       cur = f.file; everSaved = false; restored = false;
+      loadDirs(null);
       d.show(f.file.document, { activePath: f.activePath });
       followShadow();
       throw e;
@@ -256,7 +297,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   async function openBytes(p: Picked, how: "opened" | "restored" = "opened"): Promise<OpenOutcome> {
     if (!(await home.leave(`打开「${p.name}」`))) return { k: "cancelled" };
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
-    try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build() }); }
+    try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), registered: dirs.map((r) => r.dir) }); }
     catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
     if (door.blocking.length) return refuse(p.name, door.blocking);
     const drop = [...new Set(door.droppable.map((x) => x.at))];
@@ -268,7 +309,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     if (why !== null) return refuse(p.name, [{ at: "workpiece/", reason: why }]);
     const outside = door.unread.map((u) => `${u.at}：${u.reason}`);
     logUnread(outside);
-    const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.workbench })];
+    const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.workbench }, door.registered)];
     say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}，存的时候不写回` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
@@ -285,7 +326,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   };
 
   const self: DocumentLifecycle = {
-    state: () => ({ name: home.fileName(), home: home.home.kind, dirty: unsaved(), blank: !!cur && !cur.dirty && !everSaved, note, lock: lock.state(), lockFlash }),
+    state: () => ({ name: home.fileName(), home: home.home.kind, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash }),
     cursor() {
       let seen = version, open = true;
       return { take() { if (!open || seen === version) return false; seen = version; return true; }, close() { open = false; } };
@@ -347,7 +388,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       await exclusive("导出一份副本", async () => {
         const f = need();
         if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return; }
-        const bytes = await packageBytes(f.copy({ workbench: d.workbench() }), d.codec);
+        const bytes = await packageBytes(f.copy(carried()), d.codec);
         const said = await d.deliver(bytes, `${bare(home.fileName())}-${d.stamp()}${d.suffix}`);
         if (said !== null) say(said);
       });

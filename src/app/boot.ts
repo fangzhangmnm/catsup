@@ -27,6 +27,11 @@
 //   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
 // 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/app/edit-lock.ts）；这个文件不为它装元婴写入的门。
+// 参考窗（2026-12-03 Claude Fable 5.2；库 @internal/reference-window，宿主 = src/app/reference-window-host.ts）：整页只有一份，不跟着文档换；牌组跟着文档走。
+//   宿主不认识文档的生命周期、交互内核、输入闸，这个文件把它接到三处：
+//   · 文档的生命周期：牌组在包里的那个目录登记成一个注册的目录（契约 20；referenceDirectory）——换文档时把读到的字节交给宿主，存的时候向宿主要，宿主说变了 = 改过没存。
+//   · 交互内核：浮窗的口（pageWindows）——右上角那颗钮照 display.windows 画，点了原样交回这里。
+//   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
@@ -57,6 +62,9 @@ import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { documentBuild } from "./document-file.ts";
+import { REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
+import { showNotice } from "./ui/notice.ts";
+import { openChoiceSheet } from "./ui/sheets.ts";
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -76,6 +84,44 @@ resize();
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const places = { toolbar: byId("toolbar"), undo: byId<HTMLButtonElement>("btnUndo"), redo: byId<HTMLButtonElement>("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas,
   menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard") };
+
+// ---------- 参考窗：整页一份；三处接线在文件头 ----------
+const REFERENCE_WINDOW_ACTION = "window.reference";
+const referenceHost = createReferenceWindowHost({
+  info: (text) => { showNotice({ text, level: "info" }); },
+  error: (text) => { showNotice({ text, level: "error" }); },
+  topFloor: () => 8,
+  defaultRect: () => {   // 第一次开：右边、右上角那一列下面（左边是工具栏）
+    const g = places.viewColumn.getBoundingClientRect(), w = Math.min(300, window.innerWidth - 32), h = Math.min(340, Math.max(160, window.innerHeight - g.bottom - 80));
+    return { left: Math.max(8, window.innerWidth - w - 12), top: Math.max(96, Math.round(g.bottom + 8)), width: w, height: h };
+  },
+  askImport: async (q) => {
+    const mb = (q.bytes / 1024 / 1024).toFixed(1);
+    const keep = { label: "存进文件", value: "keep" as const }, ram = { label: "只放内存（不存进文件）", value: "ram" as const };
+    const v = await openChoiceSheet(`「${q.name}」有 ${mb} MB`, q.suggestRam ? "存进文件会让文件变大。只放内存 = 这次用，下次打开是个空位，把同一个文件拖回来就补上。" : "存进文件会让文件变大。", q.suggestRam ? [{ ...ram, primary: true }, keep] : [{ ...keep, primary: true }, ram]);
+    return v ?? "cancel";
+  },
+  focusCanvas: () => { (document.activeElement as HTMLElement | null)?.blur?.(); },
+});
+/** 宿主说「变了」（牌组、开没开、几张）：记一个数给浮窗的口的账，再告诉注册的目录那一头。 */
+let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
+referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
+/** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
+const referenceDirectory = {
+  dir: REFERENCE_DIRECTORY,
+  load: (files: ReadonlyMap<string, Uint8Array>) => referenceHost.load(files),
+  files: () => referenceHost.files(),
+  rev: () => referenceHost.rev(),
+  listen: (changed: () => void) => { referenceDirectoryChanged = changed; },
+};
+/** 浮窗的口：给交互内核（它不认识参考窗）。 */
+const pageWindows = {
+  items: () => { const n = referenceHost.count(); return [{ id: REFERENCE_WINDOW_ACTION, label: "参考小窗", icon: "picture-in-picture", hint: n ? `这份文档带着 ${n} 张` : "空的", ...(referenceHost.isOpen() ? { state: "on" as const } : {}) }]; },
+  cursor() { let seen = referenceVersion; return { take: () => { if (seen === referenceVersion) return false; seen = referenceVersion; return true; }, close() {} }; },
+  act: (id: string) => { if (id === REFERENCE_WINDOW_ACTION) referenceHost.toggle(); },
+};
+// 输入闸的名册：参考窗有焦点 = 键盘归它（空格、← →、逗号句号 = 播放、逐帧），不进交互内核。
+inputGate.face({ kind: "refwin", label: "参考窗", rank: 20, up: () => referenceHost.hasFocus() });
 
 // ---------- 相机：工作台的值 ↔ OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
@@ -161,7 +207,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle, windows: pageWindows });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
@@ -227,7 +273,7 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles });
+const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles, directories: [referenceDirectory] });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档

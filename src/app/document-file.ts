@@ -39,7 +39,19 @@ export interface FileSide {
 export type Build<D extends FileSide> = (contents: readonly LoadedAsset[]) => D;
 /** 格式名 → 怎么从字节建回一个 blob。没登记的格式 = new RawBytes(bytes, format)。建出来的 blob 的 format 不等于这个格式名 = 抛。 */
 export type BlobFactories = Readonly<Record<string, (bytes: Uint8Array) => WorkpieceBlob>>;
-export interface DocumentFileOptions<D extends FileSide> { readonly build: Build<D>; readonly blobs?: BlobFactories }
+export interface DocumentFileOptions<D extends FileSide> {
+  readonly build: Build<D>;
+  readonly blobs?: BlobFactories;
+  /** 注册的目录（契约 20；以 "/" 结尾）：打开时这些目录下的文件原样挂在门上（door.registered）。这里不看里面、不认识是谁注册的。 */
+  readonly registered?: readonly string[];
+}
+/** 注册的目录的文件：包里的整条路径 → 字节。 */
+export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
+/** 存、导出的时候顺手带上的：工作台的文件、注册的目录的文件（可以是还没到的）。 */
+export interface Carried {
+  readonly workbench?: Readonly<Record<string, Json>>;
+  readonly registered?: Readonly<Record<string, RegisteredFiles | Promise<RegisteredFiles>>>;
+}
 
 /** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
  *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
@@ -72,6 +84,8 @@ export interface PackageDoor<D extends FileSide> {
   readonly droppable: readonly Problem[];
   /** workbench/<模块>.json 解出来的 JSON（模块名 → JSON）。里面是什么这里不看，交给工作台。 */
   readonly workbench: ReadonlyMap<string, Json>;
+  /** 注册的目录：目录 → 它下面的文件。单子上的每个目录都有一项（包里没有 = 空的）。 */
+  readonly registered: ReadonlyMap<string, RegisteredFiles>;
   /** workpiece/ 外面没读的。不挡打开、不用人选；存的时候不写回。 */
   readonly unread: readonly Problem[];
   /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
@@ -129,7 +143,7 @@ export function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>
 export async function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>> {
   checkOptions(opts, "inspectPackage");
   opts.build([]);   // 建文档的选项不对 = 当场抛（还没读）
-  const read = await readPackage(source, { isGuid });
+  const read = await readPackage(source, { isGuid, registered: opts.registered ?? [] });
   const blocking: Problem[] = [...read.blocking], droppable: Problem[] = [...read.droppable];
   const usable = [...read.assets];
   const folderOfGuid = new Map(usable.map((a) => [a.guid, a.folder]));
@@ -153,7 +167,7 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
   const B = sortP(blocking), D = sortP(droppable), U = sortP([...read.unread]);
   let opened = false;
   return Object.freeze({
-    blocking: B, droppable: D, workbench: read.workbench, unread: U,
+    blocking: B, droppable: D, workbench: read.workbench, registered: read.registered, unread: U,
     open: (drop: readonly string[] = []): DocumentFile<D> => {
       if (opened) throw new Error("door: already opened once");
       if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");
@@ -207,8 +221,9 @@ export class DocumentFile<D extends FileSide> {
 
   /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
    *  workbench = 工作台的文件（模块名 → JSON），顺手带上；不给 = 包里的 workbench/ 不碰（整份的 = 没有）。
+   *  registered = 注册的目录的文件（目录 → 文件），顺手带上；没给的目录 = 不碰（整份的 = 没有）。
    *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
-  freeze(opts: { readonly full?: boolean; readonly writtenBy?: string; readonly workbench?: Readonly<Record<string, Json>> } = {}): Snapshot {
+  freeze(opts: { readonly full?: boolean; readonly writtenBy?: string } & Carried = {}): Snapshot {
     if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { full?, writtenBy?, workbench? }");
     if (opts.full !== undefined && typeof opts.full !== "boolean") throw new Error("freeze: full is a boolean");
     if (opts.writtenBy !== undefined && typeof opts.writtenBy !== "string") throw new Error("freeze: writtenBy is a string");
@@ -226,7 +241,7 @@ export class DocumentFile<D extends FileSide> {
       for (const t of pin.touched) { remove.push(folderOf(t.type, t.guid)); write.push(t.guid); }
       for (const p of this.#dropped) remove.push(p);
       for (const p of this.#unread) remove.push(p);
-      const snap = snapshot(sourceOf(r), { full, write: full ? [...r.guids()] : write, remove, manifest: { conventions: this.#conventions, writtenBy }, workbench: opts.workbench });
+      const snap = snapshot(sourceOf(r), { full, write: full ? [...r.guids()] : write, remove, manifest: { conventions: this.#conventions, writtenBy }, workbench: opts.workbench, registered: opts.registered });
       META.set(snap, { pin, writtenBy });
       this.#pending = snap;
       return snap;
@@ -234,9 +249,9 @@ export class DocumentFile<D extends FileSide> {
   }
 
   /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
-  copy(opts: { readonly writtenBy?: string; readonly workbench?: Readonly<Record<string, Json>> } = {}): Snapshot {
+  copy(opts: { readonly writtenBy?: string } & Carried = {}): Snapshot {
     const r = this.document.reader;
-    return snapshot(sourceOf(r), { full: true, write: [...r.guids()], remove: [], manifest: { conventions: this.#conventions, writtenBy: opts.writtenBy ?? this.#writtenBy }, workbench: opts.workbench });
+    return snapshot(sourceOf(r), { full: true, write: [...r.guids()], remove: [], manifest: { conventions: this.#conventions, writtenBy: opts.writtenBy ?? this.#writtenBy }, workbench: opts.workbench, registered: opts.registered });
   }
 
   /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */

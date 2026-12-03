@@ -207,6 +207,8 @@ export interface InteractionDisplay {
   readonly lastStepEdit: LastStepEditDisplay | null;
   /** 开着的这一份文档。 */
   readonly document: DocumentDisplay;
+  /** 这一页上的浮窗各一颗钮（右上角第一行；现在只有参考小窗；2026-12-03 加的）。state = "on" = 开着；点 = act(它的 id)。壳没递这个口 = 空的。 */
+  readonly windows: readonly InteractionActionItem[];
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

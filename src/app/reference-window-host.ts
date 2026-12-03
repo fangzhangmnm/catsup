@@ -1,0 +1,219 @@
+// src/app/reference-window-host.ts —— 参考窗的宿主（新程序）：家族共享库 @internal/reference-window 的元素接到这一页上。
+// created 2026-12-03 by Claude Fable 5.2。user 12-03：「reference不归workbench」「（变了的那一路）也是注册的时候注入。管这个的模块不认识注册的模块。然后参考库也许也不用认识，组装壳做就可以了」。
+// **新程序里唯一认识那个库的文件**（老程序的那一份 src/app/reference-host.ts 不进编译；守卫 test/reference-window-guard.test.ts）。
+// 它不认识文档的生命周期、文件库、交互内核、输入闸：只交出几个普通的口，由总接线 src/app/boot.ts 接到那几处。
+//   · 牌组在包里 = 库定的一个目录 REFERENCE_DIRECTORY（清单 + 每张卡的字节）。清单的形状、版本拍子、不认识的卡原样带着都归库；这里只搬字节。
+//       load(files)  换了一份文档：这个目录下读到的文件交给库读（空的 = 空牌组）。这一下不算变了。
+//       files()      现在这个目录的全部文件（叫的那一刻的牌组）。
+//       rev()        人加卡、删卡、挪卡一次换一个数；翻页、缩放、播放、开关窗、挪窗不换。onChange = 换的时候叫。
+//   · 读不了的（清单比库新、读出错）：字节原样带着、files() 原样交回，窗先不显示这一份、也不往里加，明说。
+//   · 字节原样存（没有转码器）。单张超过 ASK_ABOVE 先问「存进文件 / 只放内存 / 不要」；音频、视频照库的默认只放内存（存的时候不带字节，下次是空位，同名文件拖回来补上）。
+//   · 修改锁：三维的锁只管文件、不管内存（user 2026-12-02），所以不接库的 canEdit——锁着时窗里照常加卡、删卡，存不存由文档的生命周期定。
+//   · 窗开没开、摆在哪：这一页上的状态，换文档不动；现在不存（存在哪 user 没定）。打码也不存。
+//   · 粘贴看焦点：窗有焦点 = 贴进窗；没有 = 不管。键盘的去向不在这里定：总接线在输入闸的名册上登记「参考窗有焦点」，键盘输入路由照名册办。
+import "@internal/reference-window";
+import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice } from "@internal/reference-window";
+import { encodeDeck, decodeDeck, deckDir, mimeForName, DeckManifestTooNewError } from "@internal/reference-window/deck";
+import { togglePopupMenu } from "./ui/popup-menu.ts";
+
+const APP = "catsup";
+/** 牌组在包里的目录（库照 app 的名字定的；以 "/" 结尾）。 */
+export const REFERENCE_DIRECTORY = `${deckDir(APP)}/`.replace(/\/+$/, "/");
+const KINDS = ["image", "text", "audio", "video"] as const;
+/** 单张超过这么多字节先问（家族的提醒线）。 */
+export const ASK_ABOVE = 4 * 1024 * 1024;
+
+/** 目录里的文件：包里的整条路径 → 字节。 */
+export type ReferenceFiles = ReadonlyMap<string, Uint8Array>;
+
+export interface ReferenceWindowHostDeps {
+  info(text: string): void;
+  error(text: string): void;
+  /** 浮窗不往上越过的线（CSS px）。 */
+  topFloor(): number;
+  /** 这一页上第一次开窗放哪。 */
+  defaultRect(): RefPanelRect;
+  /** 超过 ASK_ABOVE：问 存进文件 / 只放内存 / 不要。 */
+  askImport(q: RefImportQuestion): Promise<RefImportChoice>;
+  /** 关窗、Esc 之后焦点还给画布。 */
+  focusCanvas(): void;
+}
+
+export interface ReferenceWindowHost {
+  /** 换了一份文档。 */
+  load(files: ReferenceFiles): void;
+  files(): Promise<ReferenceFiles>;
+  rev(): number;
+  /** 牌组变了（rev 换了）、窗开了关了、卡的张数变了的时候叫（只接一个）。 */
+  onChange(fn: () => void): void;
+  /** 开 = 顺手给焦点（开窗 → Ctrl+V 一步到位）；关 = 焦点回画布。 */
+  toggle(): void;
+  isOpen(): boolean;
+  hasFocus(): boolean;
+  /** 显示着的牌组有几张（带着没显示的 = 0）。 */
+  count(): number;
+  /** 导入（菜单、拖放、粘贴的文件都走这一条）。 */
+  importFiles(files: File[]): Promise<void>;
+  readonly el: WpReferenceWindow;
+}
+
+/** 库的菜单端口 → 这一页的弹出菜单。 */
+const menuPort: RefMenuPort = (o: RefMenuOpts) => {
+  const h = togglePopupMenu<string>({
+    anchor: o.anchor, align: o.align === "right" ? "end" : "start", onPick: o.onPick, ...(o.onClose ? { onClose: o.onClose } : {}),
+    items: () => o.items().filter((it) => !it.hidden).map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.separatorBefore ? { separatorBefore: true } : {}) })),
+  });
+  return h ? { close: () => h.close(), refresh: () => h.refresh(), get isOpen() { return h.isOpen(); } } : null;
+};
+
+const CARRIED_SAID = "这个文件的参考窗是更新的版本存的：原样留着、保存时原样写回，这一版先不显示、也不往里加";
+
+export function createReferenceWindowHost(d: ReferenceWindowHostDeps): ReferenceWindowHost {
+  const el = document.createElement("wp-reference-window") as WpReferenceWindow;
+  el.className = "ref-window";
+  const fileInput = document.createElement("input");
+  fileInput.type = "file"; fileInput.multiple = true; fileInput.hidden = true; fileInput.accept = "image/*,audio/*,video/*,.txt,.md,text/plain,text/markdown";
+  document.body.append(el, fileInput);
+
+  /** 这份文档带来的那个目录（load 时的样子）。读着的时候、读不了的时候，files() 交回它。 */
+  let original: ReferenceFiles = new Map();
+  /** 牌组和 original 对上了（读完了，或者本来就是空的）：files() 从牌组编。 */
+  let ready = true;
+  /** 读不了：original 原样带着，窗不显示这一份。 */
+  let carried = false;
+  let rev = 0;
+  /** 载入的号：读的期间又换了文档 = 那一次作废。 */
+  let loadSeq = 0;
+  /** 载入期间牌组整个换掉不算人改的。 */
+  let applying = false;
+  /** 这一页上开过窗（没开过 = 第一次开时放到默认的位置）。 */
+  let placed = false;
+  let loading: Promise<void> = Promise.resolve();
+  let changed: () => void = () => {};
+
+  el.menuPort = menuPort;
+  el.setAttribute("no-cloud", "");
+  el.labels = {
+    load: "导入图片 / 文字 / 视频 / 音频…", paste: "粘贴", oneToOne: "原尺寸", del: "删掉这张", delConfirm: "再点一次删掉", closeWin: "收起参考窗",
+    prev: "上一张", next: "下一张", menu: "参考窗菜单", move: "点一下缩成小图标，按住拖动挪位置", resize: "改大小", resizeAria: "改大小",
+    moveEarlier: "往前挪", moveLater: "往后挪", jump: "跳到…", kindNames: { image: "图片", text: "文字", audio: "音频", video: "视频" }, linkMissing: "内容不在了",
+    play: "播放", pause: "暂停", loop: "循环", rate: "速度", prevFrame: "上一帧", nextFrame: "下一帧",
+    ram: "只放内存（不存进文件）", ramMissing: "只在内存里，没存进文件——把这个文件拖进来，或者点 ＋ 重新导入，就补回这里",
+    minimize: "缩成小图标", restore: "点一下恢复，按住拖动挪位置",
+    lowRes: "打码", lowResOff: "关", lowResMode: "样子", lowResSmooth: "低清", lowResBlocky: "马赛克", lowResGaussian: "模糊",
+  };
+  const syncFloor = (): void => { el.topFloor = d.topFloor(); el.bottomFloor = 0; if (el.open) el.reclamp(); };
+  window.addEventListener("resize", syncFloor);
+
+  el.deck.onChange((what) => {
+    if (applying) return;
+    if (what.type === "cards") { rev++; changed(); }
+  });
+  el.addEventListener("openchange", () => { if (el.open) { placed = true; syncFloor(); } else d.focusCanvas(); changed(); });
+
+  // ＋ 菜单、粘贴、拖放
+  el.addEventListener("requestload", () => { fileInput.value = ""; fileInput.click(); });
+  fileInput.addEventListener("change", () => { const files = [...(fileInput.files ?? [])]; if (files.length) void importFiles(files); });
+  el.addEventListener("requestpaste", () => { void pasteFromClipboard(); });
+  window.addEventListener("paste", (e) => {
+    if (!el.hasFocus) return;
+    const cd = e.clipboardData; if (!cd) return;
+    e.preventDefault(); e.stopPropagation();
+    const files = [...cd.files];
+    if (files.length) { void importFiles(files); return; }
+    const text = cd.getData("text/plain");
+    if (text.trim()) { void addText(text); return; }
+    d.error("剪贴板里没有图片或文字");
+  }, true);
+  // 拖到窗上的文件归窗：不往上传（整页的拖入 = 打开文档，在 src/app/document-page.ts）
+  el.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; } });
+  el.addEventListener("drop", (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); e.stopPropagation(); void importFiles(files); });
+  el.addEventListener("notice", (e) => {
+    const n = (e as CustomEvent).detail as { level: string; code: string; name?: string; message: string };
+    d.error(n.code === "decode-failed" ? `这个浏览器打不开这张${n.name ? `：${n.name}` : ""}` : `参考窗：${n.message}`);
+  });
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); el.blur(); d.focusCanvas(); } });   // Esc = 焦点回画布（窗留着）
+
+  async function importFiles(files: File[]): Promise<void> {
+    await loading;
+    if (carried) { d.error(CARRIED_SAID); return; }
+    const r = await el.importFiles(files, { kinds: KINDS, ask: (q) => d.askImport(q), askAbove: { image: ASK_ABOVE, text: ASK_ABOVE, audio: ASK_ABOVE, video: ASK_ABOVE }, ramAbove: ASK_ABOVE });
+    for (const k of r.skipped) {
+      if (k.why === "unsupported") d.error(`认不出：${k.name}（参考窗收图片、文字、视频和音频）`);
+      else if (k.why === "failed") d.error(`没加上：${k.name}（${k.message ?? "出错了"}）`);
+    }
+    const said = [r.added.length ? `加了 ${r.added.length} 张` : "", r.filled.length ? `补回 ${r.filled.length} 张（只放内存的空位）` : "", ...r.notes].filter(Boolean);
+    if (r.added.length || r.filled.length) { open(); d.info(`参考窗：${said.join("；")}`); }
+  }
+  async function addText(text: string): Promise<void> {
+    await loading;
+    if (carried) { d.error(CARRIED_SAID); return; }
+    el.addText(text, { name: "" });
+    open();
+  }
+  async function pasteFromClipboard(): Promise<void> {
+    try {
+      for (const it of await navigator.clipboard.read()) {
+        const img = it.types.find((x) => x.startsWith("image/"));
+        if (img) { await importFiles([new File([await it.getType(img)], `粘贴.${img.split("/")[1] ?? "png"}`, { type: img })]); return; }
+        if (it.types.includes("text/plain")) { const text = await (await it.getType("text/plain")).text(); if (text.trim()) { await addText(text); return; } }
+      }
+      d.error("剪贴板里没有图片或文字");
+    } catch {
+      try { const text = await navigator.clipboard.readText(); if (text.trim()) { await addText(text); return; } } catch { /* 浏览器不给读 */ }
+      d.error("读不了剪贴板：点一下参考窗，再按 Ctrl / ⌘+V");
+    }
+  }
+  /** 开窗（已经开着 = 只给焦点）。 */
+  function open(): void {
+    if (!el.open) { if (!placed) el.rect = d.defaultRect(); el.open = true; placed = true; syncFloor(); }
+    el.focus({ preventScroll: true });
+  }
+
+  return {
+    load(files) {
+      const my = ++loadSeq;
+      original = new Map(files); carried = false; ready = false;
+      applying = true;
+      try { el.deck.clear(); } finally { applying = false; }
+      if (!original.size) { ready = true; loading = Promise.resolve(); changed(); return; }
+      loading = (async () => {
+        try {
+          const decoded = await decodeDeck({ app: APP, knownKinds: KINDS, getFile: (p) => { const b = original.get(p); return b ? new Blob([b as BlobPart], { type: mimeForName(p) }) : null; } });
+          if (my !== loadSeq) return;
+          applying = true;
+          try { el.deck.restore(decoded); } finally { applying = false; }
+          ready = true;
+          if (decoded.verdict === "newer-minor") d.info("这个文件的参考窗是更新的版本存的：这一版没有的功能保存时不丢，只是看不到");
+        } catch (e) {
+          if (my !== loadSeq) return;
+          carried = true;
+          if (el.open) el.open = false;
+          if (e instanceof DeckManifestTooNewError) d.error(`这个文件的参考窗是更新的版本存的（参考清单第 ${e.fileVersion} 版，这一版认到第 ${e.libVersion} 版）：原样留着、保存时原样写回，这里先不显示`);
+          else d.error(`参考窗读不出来：${(e as Error).message}（字节原样留着、保存时原样写回）`);
+        }
+        changed();
+      })();
+      changed();
+    },
+    async files() {
+      if (carried || !ready) return original;
+      const out = new Map<string, Uint8Array>();
+      const encoded = [...encodeDeck(el.deck.snapshot(), { app: APP })];   // 牌组是叫的这一刻的样子；下面只是把 Blob 变成字节
+      if (encoded.length === 1 && el.deck.size === 0) return out;           // 空牌组不写这个目录（只剩一张空的清单 = 不写）
+      for (const [path, blob] of encoded) out.set(path, new Uint8Array(await blob.arrayBuffer()));
+      return out;
+    },
+    rev: () => rev,
+    onChange(fn) { changed = fn; },
+    toggle() {
+      if (carried) { d.error(CARRIED_SAID); return; }
+      if (el.open) el.open = false; else open();
+    },
+    isOpen: () => el.open,
+    hasFocus: () => el.hasFocus,
+    count: () => (carried ? 0 : el.deck.size),
+    importFiles,
+    el,
+  };
+}

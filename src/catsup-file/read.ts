@@ -4,10 +4,11 @@
 //   由 app 壳的 src/app/document-file.ts 把这里和文档的口接起来。这里不 import 元婴。
 // edited 2026-12-02 by Claude Fable 5.2（上岸表第 133 件，契约 19）：workpiece/ 里面照旧严格；workpiece/ 外面只认 manifest.json 和 workbench/<模块>.json
 //   （工作台的文件：解成 JSON 原样交回，里面是什么这里不看）；别的一律不读、不算毛病，记进「没读的」（unread）。user 12-02 夜：不读、不弹框、不写回、说一句。
+// edited 2026-12-03 by Claude Fable 5.2（契约 20，注册的目录）：叫的人递一张注册的目录的单子（opts.registered），这些目录下的文件原样交回（路径 → 字节），里面是什么这里不看。
 // 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= readPackage rejected。
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import { readGeometry, readMain } from "./format.ts";
-import { CONTRACT, TYPES, folderOf, hasType } from "./types.ts";
+import { CONTRACT, TYPES, checkRegisteredDirectories, folderOf, hasType } from "./types.ts";
 import type { FileSource } from "./files.ts";
 
 export interface Problem { readonly at: string; readonly reason: string }
@@ -29,11 +30,17 @@ export interface PackageRead {
   readonly assets: readonly ReadAsset[];
   /** workbench/<模块>.json：模块名 → 解出来的 JSON。里面是什么文件库不看。 */
   readonly workbench: ReadonlyMap<string, Json>;
+  /** 注册的目录：目录 → 它下面的文件（包里的整条路径 → 字节）。单子上的每个目录都有一项（包里没有 = 空的）。里面是什么文件库不看。 */
+  readonly registered: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
   /** workpiece/ 外面没读的（不认识的路径、解不成 JSON 的工作台文件）。不是毛病：不挡打开、不用人选；存的时候不写回。 */
   readonly unread: readonly Problem[];
 }
 /** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
-export interface ReadOptions { isGuid(s: string): boolean }
+export interface ReadOptions {
+  isGuid(s: string): boolean;
+  /** 注册的目录（以 "/" 结尾；规矩见 types.ts 的 checkRegisteredDirectories）。不给 = 没有。 */
+  readonly registered?: readonly string[];
+}
 
 function checkManifest(bytes: Uint8Array, blocking: Problem[]): Manifest | null {
   const at = "manifest.json", bad = (reason: string) => { blocking.push({ at, reason }); return null; };
@@ -56,6 +63,8 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   const isGuid = opts.isGuid;
   const blocking: Problem[] = [], droppable: Problem[] = [], unread: Problem[] = [];
   const workbench = new Map<string, Json>();
+  const dirs = checkRegisteredDirectories(opts.registered ?? [], "readPackage");
+  const registered = new Map<string, Map<string, Uint8Array>>(dirs.map((d) => [d, new Map()]));
   const paths = [...new Set(source.paths())].sort(byStr);
   let manifest: Manifest | null = null;
   if (!paths.includes("manifest.json")) blocking.push({ at: "manifest.json", reason: "missing" });
@@ -66,6 +75,8 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   for (const p of paths) {
     if (p === "manifest.json") continue;
     if (!p.startsWith("workpiece/")) {
+      const dir = dirs.find((d) => p.startsWith(d));
+      if (dir !== undefined) { registered.get(dir)!.set(p, await source.read(p)); continue; }
       const w = /^workbench\/([^/]+)\.json$/.exec(p);
       if (!w) { unread.push({ at: p, reason: "not read: outside workpiece/ and not a file this program knows" }); continue; }
       try { workbench.set(w[1], JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await source.read(p))) as Json); }
@@ -118,5 +129,5 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   }
 
   const dupe = new Set([...byGuid].filter(([, fs]) => fs.length > 1).map(([g]) => g));
-  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)), workbench, unread };
+  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)), workbench, registered, unread };
 }

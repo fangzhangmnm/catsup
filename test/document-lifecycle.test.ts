@@ -5,7 +5,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { openDocumentLifecycle, type LifecycleDeps } from "../src/app/document-lifecycle.ts";
+import { openDocumentLifecycle, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
 import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
@@ -14,7 +14,7 @@ import { openWorkbench, type Json, type Workbench } from "../src/user-space/work
 import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../src/user-space/workbench/config-groups.ts";
 import { exportWorkbenchFiles, importWorkbenchFiles } from "../src/user-space/workbench/files.ts";
-import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
+import { checkRegisteredDirectories, memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/app/crash-shadow.ts";
 
@@ -47,7 +47,7 @@ function disk() {
   return { files, handle, picked, touch: (name: string) => { files.get(name)!.mtime = ++clock; } };
 }
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
-function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts) {
+function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[]) {
   const log: string[] = [];
   let shown: Document | null = null, wb: Workbench | null = null;
   const deps: LifecycleDeps<Document> = {
@@ -79,6 +79,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts) {
     defaultName: () => "20261202-abcd", stamp: () => "20261202-2359", suffix: ".catsup",
     report: (what, e) => { log.push(`error ${what}: ${e instanceof Error ? e.message : String(e)}`); },
     ...(crash ? { crash } : {}),
+    ...(directories ? { directories } : {}),
   };
   const life = openDocumentLifecycle(deps);
   return { life, log, doc: () => shown!, wb: () => wb!, script: s };
@@ -317,5 +318,113 @@ describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一
     b.script.overwrite = true; b.script.discard = true;
     await b.life.openPicked(d.picked("house.catsup"));
     eq(b.life.state().lock, "locked", "再打开又是锁着");
+  });
+});
+
+describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
+  const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
+  const dec = (b: Uint8Array | undefined): string | null => (b ? new TextDecoder().decode(b) : null);
+  async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), m = new Map<string, Uint8Array>();
+    for (const p of z.paths()) m.set(p, await z.read(p));
+    return m;
+  }
+  /** 一个假的主人：手里一张「路径 → 字节」的表。生命周期只拿到 dir 和四个口。 */
+  function owner(dir: string) {
+    let files = new Map<string, Uint8Array>(), rev = 0, changed: () => void = () => {};
+    const loads: string[][] = [];
+    const port: RegisteredDirectory = {
+      dir,
+      load: (f) => { files = new Map(f); loads.push([...f.keys()].sort()); },
+      files: async () => new Map(files),
+      rev: () => rev,
+      listen: (fn) => { changed = fn; },
+    };
+    return { port, loads, has: (p: string) => dec(files.get(p)), put(p: string, s: string) { files.set(p, enc(s)); rev++; changed(); }, drop(p: string) { files.delete(p); rev++; changed(); } };
+  }
+
+  it("主人说变了 = 改过没存；存 → 另一处打开 = 那个目录的字节原样回到主人手里；没变 = 不算改过；导出的副本里也带着", async () => {
+    const d = disk(), o = owner("plug/a/"), a = shell(d, script(), undefined, [o.port]);
+    a.life.start();
+    eq(JSON.stringify(o.loads), "[[]]", "新建的 = 交给主人一份空的");
+    eq(a.life.state().blank, true); eq(a.life.state().dirty, false, "装上的那一下不算变了");
+    const c = a.life.cursor(); c.take();
+    o.put("plug/a/one.bin", "one"); o.put("plug/a/deep/two.bin", "two");
+    eq(a.life.state().dirty, true, "主人说变了 = 改过没存"); eq(a.life.state().blank, false, "不再是一笔没动");
+    eq(c.take(), true, "生命周期的账跟着动了（界面听得到）");
+    eq((await a.life.save())!.k, "written");
+    eq(a.life.state().dirty, false, "存成了 = 不算改过了");
+    const pack = await unpack(d.files.get("house.catsup")!.bytes);
+    eq(dec(pack.get("plug/a/one.bin")), "one"); eq(dec(pack.get("plug/a/deep/two.bin")), "two");
+    await a.life.exportCopy();
+    const copy = await unpack(d.files.get("house-20261202-2359.catsup")!.bytes);
+    eq(dec(copy.get("plug/a/one.bin")), "one", "导出的副本里也带着");
+    // 另一处打开
+    const o2 = owner("plug/a/"), b = shell(d, script(), undefined, [o2.port]);
+    b.life.start();
+    eq((await b.life.openPicked(d.picked("house.catsup")))!.k, "opened");
+    eq(JSON.stringify(o2.loads.at(-1)), JSON.stringify(["plug/a/deep/two.bin", "plug/a/one.bin"]), "打开 = 那个目录下的全部交给主人");
+    eq(o2.has("plug/a/one.bin"), "one"); eq(o2.has("plug/a/deep/two.bin"), "two");
+    eq(b.life.state().dirty, false, "打开不算变了");
+    // 删一个再存：目录整个换成主人现在的
+    b.life.unlock();
+    o2.drop("plug/a/one.bin");
+    eq(b.life.state().dirty, true);
+    eq((await b.life.save())!.k, "written");
+    const again = await unpack(d.files.get("house.catsup")!.bytes);
+    eq(again.has("plug/a/one.bin"), false, "主人手里没有的 = 包里也没有了"); eq(dec(again.get("plug/a/deep/two.bin")), "two");
+  });
+
+  it("注册了 plug/a/ 不等于注册了 plug/：plug/c 没人注册 = 没读、不写回；没注册任何目录的程序打开 = 整个 plug/ 没读、不写回", async () => {
+    const d = disk(), o = owner("plug/a/"), a = shell(d, script(), undefined, [o.port]);
+    a.life.start();
+    o.put("plug/a/one.bin", "one");
+    await a.life.save();
+    // 手工往包里塞一个没人注册的 plug/c/x
+    const m = await unpack(d.files.get("house.catsup")!.bytes);
+    m.set("plug/c/x.bin", enc("x"));
+    const sink = memorySink(); await writeZip(m, sink, streamZipCodec);
+    d.files.set("house.catsup", { bytes: sink.bytes(), mtime: 9 });
+    const o2 = owner("plug/a/"), b = shell(d, script(), undefined, [o2.port]);
+    b.life.start();
+    const r = await b.life.openPicked(d.picked("house.catsup"));
+    assert(r!.k === "opened" && r!.unread.some((u) => u.startsWith("plug/c/x.bin")), "没人注册的 = 交回没读的");
+    eq(JSON.stringify(o2.loads.at(-1)), JSON.stringify(["plug/a/one.bin"]), "主人只拿到自己目录下的");
+    b.life.unlock();
+    o2.put("plug/a/two.bin", "two");
+    await b.life.save();
+    const after = await unpack(d.files.get("house.catsup")!.bytes);
+    eq(after.has("plug/c/x.bin"), false, "没读的不写回"); eq(dec(after.get("plug/a/one.bin")), "one"); eq(dec(after.get("plug/a/two.bin")), "two");
+    // 没注册任何目录
+    const c = shell(d, script());
+    c.life.start();
+    const rc = await c.life.openPicked(d.picked("house.catsup"));
+    assert(rc!.k === "opened" && rc!.unread.filter((u) => u.startsWith("plug/a/")).length === 2, "没注册 = 没读");
+  });
+
+  it("锁着时主人变了不算改过没存、存一个字节都不写；解开之后成了改过没存的；崩溃影子的帧里带着那个目录", async () => {
+    const d = disk(), o = owner("plug/a/"), a = shell(d, script(), undefined, [o.port]);
+    a.life.start();
+    o.put("plug/a/one.bin", "one");
+    await a.life.save();
+    const before = d.files.get("house.catsup")!.bytes;
+    const o2 = owner("plug/a/"), b = shell(d, script(), undefined, [o2.port]);
+    b.life.start();
+    await b.life.openPicked(d.picked("house.catsup"));
+    eq(b.life.state().lock, "locked");
+    o2.put("plug/a/two.bin", "two");
+    eq(b.life.state().dirty, false, "锁着：不算改过没存");
+    eq((await b.life.save())!.k, "locked");
+    eq(d.files.get("house.catsup")!.bytes, before, "一个字节都没写");
+    b.life.unlock();
+    eq(b.life.state().dirty, true, "解开之后：锁着时变的成了改过没存的");
+    eq((await b.life.save())!.k, "written");
+    eq(dec((await unpack(d.files.get("house.catsup")!.bytes)).get("plug/a/two.bin")), "two");
+  });
+
+  it("注册的目录的写法：以 / 结尾的相对路径；不许在 workpiece/、workbench/ 里面；一张单子里不许一个套着另一个", () => {
+    const bad = (dirs: string[]): boolean => { try { checkRegisteredDirectories(dirs, "t"); return false; } catch { return true; } };
+    eq(bad([".catsup/references/", "plug/a/"]), false);
+    for (const d of [["plug"], ["/plug/"], ["plug//a/"], ["../plug/"], ["workpiece/x/"], ["workbench/refs/"], ["plug/", "plug/a/"], ["plug/a/", "plug/a/"], [""]]) eq(bad(d), true, JSON.stringify(d));
   });
 });

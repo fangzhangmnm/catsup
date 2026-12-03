@@ -70,6 +70,15 @@ export interface InteractionKernel {
   close(): void;
 }
 /** 文档的口：app 壳里文档的生命周期交给交互内核的三样（上岸表第 132 件）。 */
+/** 这一页上的浮窗的口（2026-12-03；参考小窗）：窗不归交互管，住 app 壳，比这个内核活得长。这里只把它们算成 display.windows 那一栏、把点的那一下原样交回 act；
+ *  窗里面是什么、开了做什么这里不知道。 */
+export interface PageWindowsPort {
+  /** 每扇窗一项（id 交回 act；state "on" = 开着）。 */
+  items(): readonly InteractionActionItem[];
+  /** 开一本账：take() = 上次取过以后 items 变过没有。 */
+  cursor(): { take(): boolean; close(): void };
+  act(id: string): void;
+}
 export interface DocumentPort {
   state(): {
     /** 带后缀的文件名。 */
@@ -108,9 +117,11 @@ export interface InteractionKernelDeps {
   readonly vp: Viewport;
   /** 文档的口。 */
   readonly document: DocumentPort;
+  /** 这一页上的浮窗的口。不给 = 没有。 */
+  readonly windows?: PageWindowsPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -133,7 +144,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), cc = wb.config.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); cc.take(); dc.take();
   /** 文档的口的账；noteSeen = 已经进过提示行的那一句的号（这个内核开起来之前说的不再说）。 */
-  const pc = deps.document.cursor();
+  const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null;
   let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
   const lastStep = openLastStepEdit(doc);
@@ -222,6 +233,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
+    if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     const done = actions.run(action, label, entry);
     if (done) stale = true;
     return done;
@@ -311,6 +323,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       toolConfig: toolConfig(),
       lastStepEdit: lastStepEdit(),
       document: documentDisplay(),
+      windows: deps.windows?.items() ?? [],
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -324,6 +337,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
+    if (wnc?.take()) stale = true;
     if (vpSeen.w !== deps.vp.w || vpSeen.h !== deps.vp.h) { vpSeen = { w: deps.vp.w, h: deps.vp.h }; stale = true; }   // 视口大小变了：钉子在屏幕上的位置要重算
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
@@ -452,6 +466,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); cursors.clear(); },
+    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); cursors.clear(); },
   };
 }

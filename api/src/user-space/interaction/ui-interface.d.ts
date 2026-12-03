@@ -8,8 +8,12 @@ export interface UserConfigField {
     readonly value: OptionValue;
     /** 空心：只管这一下（手势中改的）。 */
     readonly once: boolean;
+    /** 只读：这一格只是披露这一下生效的是什么，点不了（键鼠快捷范式里鼠标一挪就是量；UX 表第 85 件，2026-12-03，user「做，然后看一下ui怎么分，不要和disabled搞混」）。
+     *  能不能点只由交互内核定，界面照这个记号画：值照常亮、没有钮的样子。和灰着的（没做的那一档，def 里的 disabled）不是一回事。 */
     readonly readOnly?: true;
 }
+/** 只披露、不进配置的格写的配置组（保留的名字；这种格一定带 readOnly）。 */
+export declare const DISCLOSURE_GROUP = "disclosure";
 /** 交互操作项。 */
 export interface InteractionActionItem {
     /** 界面原样交回给 act。 */
@@ -53,11 +57,29 @@ export interface RailGroup {
     readonly budget: number;
     readonly fill: boolean;
 }
-/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
+/** 钉在三维位置上的页钉在哪（UX 表第 74 件，2026-12-02）：世界里的一个球（center、radius；radius 0 = 一个点），球里面是人关心的东西，页贴在球外面。
+ *  screen = 交互内核照这一刻的相机和视口算好的、球在屏幕上的样子（画布本地 CSS 像素；圆心和半径）；在相机后面 = null。相机动了、视口变了这一栏跟着变。
+ *  屏幕的画法读 screen；VR 的画法读 center、radius。 */
+export interface PagePin {
+    readonly center: readonly [number, number, number];
+    readonly radius: number;
+    readonly screen: {
+        readonly x: number;
+        readonly y: number;
+        readonly r: number;
+    } | null;
+}
+/** 跟着选区的小页：手上的模式工具在有选区时挂在选区旁边的几个钮（橡皮：删除、溶解）。点一个 = act(那一项的 id)。「跟着选区的小页」是描述性的叫法，名字 user 没定。 */
+export interface InteractionPage {
+    readonly pin: PagePin;
+    /** 贴在钉子的哪一边（界面照它先试这一边，放不下再换）。 */
+    readonly side: "right-above" | "right-below";
+    readonly items: readonly InteractionActionItem[];
+}
+/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。pin = 钉在哪（点下去的那一点；键叫出来的 = 光标最后的位置）。n 每弹一次换一个数。 */
 export interface InteractionPopup {
     readonly n: number;
-    readonly x: number;
-    readonly y: number;
+    readonly pin: PagePin;
     /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
     readonly where: string;
     readonly bands: readonly InteractionPopupBand[];
@@ -162,6 +184,8 @@ export interface InteractionDisplay {
     /** 常驻的钮：撤销、重做。 */
     readonly fixed: readonly InteractionActionItem[];
     readonly popup: InteractionPopup | null;
+    /** 跟着选区的小页；没有 = null。 */
+    readonly page: InteractionPage | null;
     readonly status: InteractionTooltipText;
     /** 所有窗藏着没有（\ 键）。 */
     readonly chrome: "shown" | "hidden";
@@ -173,6 +197,8 @@ export interface InteractionDisplay {
     readonly lastStepEdit: LastStepEditDisplay | null;
     /** 开着的这一份文档。 */
     readonly document: DocumentDisplay;
+    /** 这一页上的浮窗各一颗钮（右上角第一行；现在只有参考小窗；2026-12-03 加的）。state = "on" = 开着；点 = act(它的 id)。壳没递这个口 = 空的。 */
+    readonly windows: readonly InteractionActionItem[];
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {

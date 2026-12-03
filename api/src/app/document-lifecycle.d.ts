@@ -1,4 +1,4 @@
-import { type Build, type FileSide, type Json, type Problem, type ZipCodec } from "./document-file.ts";
+import { type Build, type FileSide, type Json, type Problem, type RegisteredFiles, type ZipCodec } from "./document-file.ts";
 import { type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { type LockState } from "./edit-lock.ts";
@@ -47,6 +47,19 @@ export type LifecycleDocument = FileSide & {
         close(): void;
     };
 };
+/** 一个注册的目录（契约 20）：包里 workpiece/、workbench/ 之外，由注册的人管的一个目录。文档的生命周期和文件库只拿到这几个口，不认识注册的是谁。 */
+export interface RegisteredDirectory {
+    /** 包里的目录，以 "/" 结尾（"plugin/data/"）。 */
+    readonly dir: string;
+    /** 换了一份文档：这个目录下读到的文件（整条路径 → 字节；新建的、文件里没有 = 空的）。这一下不算变了。 */
+    load(files: RegisteredFiles): void;
+    /** 现在这个目录的全部文件（存、导出、崩溃影子拍的时候要）。叫的那一刻的样子。 */
+    files(): Promise<RegisteredFiles>;
+    /** 每变一次换一个数（load 不算）。和上次存的那一刻的数不一样 = 改过没存。 */
+    rev(): number;
+    /** 变了的时候叫 changed（只接一个）。 */
+    listen(changed: () => void): void;
+}
 export interface ShowStart {
     readonly activePath?: readonly string[];
     readonly workbench?: ReadonlyMap<string, Json>;
@@ -94,6 +107,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     report?(what: string, e: unknown): void;
     /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
     readonly crash?: ShadowPorts;
+    /** 注册的目录（契约 20）。不给 = 没有。 */
+    readonly directories?: readonly RegisteredDirectory[];
 }
 export interface DocumentLifecycle {
     state(): DocumentState;

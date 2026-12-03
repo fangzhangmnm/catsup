@@ -25,6 +25,7 @@
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 99 件）：元婴里「几何类型（geometry type）」那一格从「还没有 · 在谈」改成有了；工件那一格的「内置列删不掉」拿掉。
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
+# edited 2026-12-03 by Claude Fable 5.2（接参考窗）：文件库那一格写上注册的目录（契约号 20）；总接线那一格写上参考窗的三处接线。
 # edited 2026-12-03 by Claude Fable 5.2（上岸表第 133 件）：工作台、文档的生命周期、文件库三格写上工作台的三个文件存进包（workbench/），契约号 19。
 # edited 2026-11-29 by Claude Fable 5.2：整张图重排（user：「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」「derived data和中间服务也没分开来」「元婴右边是derived data，然后他们上面是中间服务，再上面是系统，再上面是用户态，然后最下面是壳和文件库和各种utility」；最下面的壳 = PWA 容器，用户态的壳 = app 壳）。
 #   元婴和派生数据里面的上下次序 = 代码里的 import（不算测试）；格子里的行数没有重数，拿掉了；红框红字（「上一张图之后变的」）拿掉了，▲ 那几条并进正文。
@@ -190,7 +191,7 @@ BOTTOM = [
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
          where="src/catsup-file · 二进制的排法 src/utilities/binary-layout",
          body=["包和一批普通数据之间来回：读 = 交回读好的内容和文件本身的毛病；写 = 照「写哪些、删哪些」的单子交出字节。不带状态。对旧文件零兼容。已知有七种状态做得出来却存不出去。",
-               "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法。目录 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。契约号 19（上岸表第 133 件）：包里的 workbench/<模块>.json 只在 JSON 和字节之间来回、不看里面；workpiece/ 外面别的东西不读、不写回，交回「没读的」。"]),
+               "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法。目录 src/catsup-file，和小库并排（它依赖文件格式的契约，不是小库）。契约号 20：包里的 workbench/<模块>.json 只在 JSON 和字节之间来回、不看里面（上岸表第 133 件）；注册的目录（12-03）= 叫的人递一张目录的单子，这些目录下的字节原样带着、不看里面、不认识是谁注册的；workpiece/ 外面别的东西不读、不写回，交回「没读的」。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
          where="src/utilities/exact-math、geometry、units、binary-layout · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
@@ -308,7 +309,7 @@ def groups_row(gs, x, w, y):
 section_title(y + 10, "① 用户态", "人从这里进来；改数据只经命令这一个入口，做不成就说一句，什么都不变 · 系统和数据基座都不认识这一层")
 y += 26
 SHELL = [
-    G("yellow", "总接线", "src/app/boot.ts", "照文档的生命周期交来的一份文档装各家系统、叫交互的组装（src/user-space/interaction/assembly.ts）拿回三个口：给适配器的接口、输入口（attachInput 接上；这里没有键盘和指针的监听）、画面的口（标记经画风交给渲染引擎）；把相机、选区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人 import 它。"),
+    G("yellow", "总接线", "src/app/boot.ts", "照文档的生命周期交来的一份文档装各家系统、叫交互的组装（src/user-space/interaction/assembly.ts）拿回三个口：给适配器的接口、输入口（attachInput 接上；这里没有键盘和指针的监听）、画面的口（标记经画风交给渲染引擎）；把相机、选区、现在在哪一层当参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人 import 它。参考窗（整页一份，宿主 src/app/reference-window-host.ts）由它接到三处：文档的生命周期（牌组的目录登记成注册的目录）、交互内核（浮窗的口）、输入闸的名册。"),
     G("yellow", "开存文件", "src/app/document-file.ts", "接文件库和元婴：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪些 → 建正式的；存 = 检查点钉一份 → 文件库排成字节 → 写成了回话。排成一个包的字节、从字节拆回包也在这里。"),
     G("yellow", "文档的生命周期（无地）", "src/app/document-lifecycle.ts · home.ts · document-page.ts · local-file.ts · crash-shadow.ts · site-hint.ts；src/deployment.ts · deployment-policy.ts", "新建、打开、保存、导出一份副本、改名（上岸表第 132 件，12-02）。三种部署方式（第 136 件）：官网、itch、备用版是同一个包，装在哪只在叶子文件里认，别处问开关表；被套在别人页面里存 = 下载。崩溃影子（第 135 件）：改过没存、30 秒没再写就把保存的那一份字节拍一帧进这台设备上的库，存成了就删；没存就关了、崩了，下次开机问恢复、丢弃、这次不管。拿着开着的那一份和它的家：硬盘上的一个文件（拿得到句柄，存 = 写回原文件，写之前对修改时间）或者还没有家（存 = 保存框；拿不到句柄 = 下载的面板）。打开时有不开的 = 整份拒开，只有丢掉就能开的 = 问人；workpiece/ 外面没读的、工作台里没读的 = 不问，说一句。存、导出时向装着的工作台要三个文件带进包。什么时候装哪一份文档由它定，总接线只管怎么装、怎么收；交互内核经「文档的口」拿名字和存没存，把 doc.* 的动作交回来。没有库。"),
     G("grey", "旧的 app 壳和旧的程序", "src/app 其余的 · src/editor", "线上的正式版还是它；新程序的包不打它、一行不改。", tag="旧的线 · 正式版在用"),

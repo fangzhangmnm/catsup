@@ -35,6 +35,8 @@ export interface InteractionParts {
     readonly vp: Viewport;
     /** 文档的口（app 壳里文档的生命周期；上岸表第 132 件）。 */
     readonly document: InteractionKernelDeps["document"];
+    /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */
+    readonly windows?: InteractionKernelDeps["windows"];
 }
 export declare function assembleInteraction(p: InteractionParts): Interaction;
 export {};
