@@ -195,10 +195,13 @@ export function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "alt"): { 
   return out;
 }
 /** 和弦给人看：shift+z → Shift+Z；ctrl+shift+b → Ctrl+Shift+B；arrowright → →。 */
-export function chordLabel(ch: Chord): string {
+/** short = 短记号（格子右上角、菜单行尾这种挤的地方）：Ctrl = ^、Shift = ⇧、Alt = ⌥，不写加号（⇧D、^R、^⇧B）。user 2026-12-02：「ctrl shift也许不应该用那么长的单词」。帮助页、提示行照旧写全称。 */
+export function chordLabel(ch: Chord, short = false): string {
   const ARROWS: Record<string, string> = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓" };
   const parts = ch.endsWith("++") ? [...ch.slice(0, -2).split("+"), "+"] : ch.split("+");   // 末尾是加号键本身（ctrl+shift++）：按「+」拆会拆出空串（UX 表第 42 件查出，2026-12-02）
-  return parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
+  const full = parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
+  if (short) { const SHORT: Record<string, string> = { ctrl: "^", shift: "⇧", alt: "⌥" }; return parts.map((p) => SHORT[p] ?? ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(""); }
+  return full;
 }
 
 // ---------- 快捷键表（帮助页从这里生成，不手抄；账本 UX40 / 接线清单第 11 条，user 10-28「快捷键用数据生成，然后使用手册到时候得好好写归，和快捷键分开来是两个东西宣发纪元」）----------
@@ -219,7 +222,7 @@ export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, GESTURE, TYPING, 
  *  一个都没绑 = undefined（菜单上就不写键）。 */
 export function keyTextOf(action: string): string | undefined {
   let best: string | undefined;
-  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*") { const t = chordLabel(b.chord); if (best === undefined || t.length < best.length) best = t; }
+  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*") { const t = chordLabel(b.chord, true); if (best === undefined || t.length < best.length) best = t; }
   return best;
 }
 /** 一个工具类型的键（给人看的写法）：拿起它的键（tool.key:…:<工具类型>）或者进它的快捷工具的键（modal:<工具类型>，不带起法的那一条）；没有 = undefined。 */
@@ -229,7 +232,7 @@ export function toolKeyTextOf(tool: string): string | undefined {
     if (b.chord === "*") continue;
     const pick = /^tool\.key:[^:]+:(.+)$/.exec(b.action);
     if (b.action !== `modal:${tool}` && pick?.[1] !== tool) continue;
-    const t = chordLabel(b.chord);
+    const t = chordLabel(b.chord, true);
     if (best === undefined || t.length < best.length) best = t;
   }
   return best;
