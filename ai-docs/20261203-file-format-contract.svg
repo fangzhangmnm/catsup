@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 1455" width="1640" height="1455" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1640" height="1455" fill="#ffffff"/>
+<text x="28" y="50" font-size="28" font-weight="700" fill="#1f2328">三维（CatsUp）文件格式的契约：user 的原话</text>
+<text x="28" y="78" font-size="14" fill="#57606a">截至 2026-12-03。「」里是 user 的原话，前面是日期（2026 年）；斜体灰字是统筹（AI）说的、user 接着回了话的；「事实」「注」是查得到的事实。</text>
+<text x="28" y="98" font-size="14" fill="#57606a">这张图里没有 AI 的归纳和新规矩。文件格式的契约由 user 自己重新理；这张图只是把说过的话摆在一处。</text>
+<text x="28" y="1441" font-size="12" fill="#57606a">出处：本机会话记录里 user 的输入（考古的经过 = ai-docs/talks/20261203-file-format-contract-archaeology.md）。生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。</text>
+<rect x="28" y="118" width="781" height="481" rx="10" fill="#f3f8fe" stroke="#d0d7de"/>
+<rect x="28" y="118" width="6" height="481" rx="3" fill="#0969da"/>
+<text x="50" y="144" font-size="18" font-weight="700" fill="#1f2328">一、包里有什么</text>
+<text x="50" y="176" font-size="15" fill="#1f2328">manifest.json　·　workpiece/　·　workbench/　·　注册的目录　·　别的（没人认的）</text>
+<text x="50" y="206" font-size="13" font-weight="700" fill="#0969da">11-19</text>
+<text x="112" y="206" font-size="15" fill="#1f2328">「文件头同意，不过就叫manifest.json」</text>
+<text x="50" y="236" font-size="13" font-weight="700" fill="#0969da">11-19</text>
+<text x="112" y="236" font-size="15" fill="#1f2328">「manifest 肯定还是要的，就比如说版本号」</text>
+<text x="50" y="266" font-size="13" font-weight="700" fill="#0969da">11-16</text>
+<text x="112" y="266" font-size="15" fill="#1f2328">「可以，硬规矩，以后除了property attribute之外没有任何truth」</text>
+<text x="50" y="296" font-size="13" font-weight="700" fill="#0969da">11-22</text>
+<text x="112" y="296" font-size="15" fill="#1f2328">「asset就是json + safetensors + blob，以及可derived class，对吗」</text>
+<text x="50" y="326" font-size="13" font-weight="700" fill="#0969da">12-02</text>
+<text x="112" y="326" font-size="15" fill="#1f2328">「工作台不建议一个uber json，也许是一个专门的文件夹，然后不同模块有自己的版本拍子。也许</text>
+<text x="112" y="349" font-size="15" fill="#1f2328">我之前有设计」</text>
+<text x="50" y="379" font-size="13" font-weight="700" fill="#0969da">12-03</text>
+<text x="112" y="379" font-size="15" fill="#1f2328">「加，但是不是一个专门的目录，而是可以注册，以后不同的插件也可以注册。可以注册子目录，比</text>
+<text x="112" y="402" font-size="15" fill="#1f2328">如注册了/A/B的话/A/C就ignore」</text>
+<text x="50" y="432" font-size="13" font-weight="700" fill="#0969da">12-03</text>
+<text x="112" y="432" font-size="15" fill="#1f2328">「reference不归workbench」</text>
+<text x="50" y="462" font-size="13" font-weight="700" fill="#0969da">统筹</text>
+<text x="112" y="462" font-size="15" fill="#57606a" font-style="italic">真相的文件夹外面不认识的附带文件（工作台、以后的封面）：不读、不弹对话框、存的时候不写回，</text>
+<text x="112" y="485" font-size="15" fill="#57606a" font-style="italic">只说一句。</text>
+<text x="50" y="515" font-size="13" font-weight="700" fill="#0969da">12-02</text>
+<text x="112" y="515" font-size="15" fill="#1f2328">「对。然后可以专门加一个文件夹放需要带的自定义文件。或者mod的文件。」</text>
+<text x="50" y="545" font-size="13" font-weight="700" fill="#0969da">12-03</text>
+<text x="112" y="545" font-size="15" fill="#1f2328">「workbench是managed，外面其实有点无所谓」</text>
+<text x="50" y="575" font-size="13" font-weight="700" fill="#0969da">12-02</text>
+<text x="112" y="575" font-size="15" fill="#1f2328">「扩展名保留，老文件不恋旧」</text>
+<rect x="28" y="621" width="781" height="255" rx="10" fill="#f8f5fe" stroke="#d0d7de"/>
+<rect x="28" y="621" width="6" height="255" rx="3" fill="#8250df"/>
+<text x="50" y="647" font-size="18" font-weight="700" fill="#1f2328">三、碰到不认识的东西</text>
+<text x="50" y="679" font-size="13" font-weight="700" fill="#8250df">12-03</text>
+<text x="112" y="679" font-size="15" fill="#1f2328">「为什么拒开，现在内核已经基本上岸了，不应该是拒开范式。现在旧的内核开也只是不认识罢了」</text>
+<text x="50" y="709" font-size="13" font-weight="700" fill="#8250df">12-03</text>
+<text x="112" y="709" font-size="15" fill="#1f2328">「不用拒绝开，property制度就是碰到不认识的不会坏」</text>
+<text x="50" y="739" font-size="13" font-weight="700" fill="#8250df">11-14</text>
+<text x="112" y="739" font-size="15" fill="#1f2328">「当我们物体转换的时候，碰到不认识的数据块就无脑原谅保留。然后这时候再转换回来的时候还会</text>
+<text x="112" y="762" font-size="15" fill="#1f2328">留着，以后就不用问这些问题了。」</text>
+<text x="50" y="792" font-size="13" font-weight="700" fill="#8250df">12-01</text>
+<text x="112" y="792" font-size="15" fill="#1f2328">「配置的规范是每个主人有自己的版本拍子，然后不认识的字段丢掉，认识的字段读或者升级」</text>
+<text x="50" y="822" font-size="13" font-weight="700" fill="#8250df">统筹</text>
+<text x="112" y="822" font-size="15" fill="#57606a" font-style="italic">配置丢字段、升级字段时说不说一句</text>
+<text x="50" y="852" font-size="13" font-weight="700" fill="#8250df">12-01</text>
+<text x="112" y="852" font-size="15" fill="#1f2328">「可以说」</text>
+<rect x="28" y="898" width="781" height="303" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="28" y="898" width="6" height="303" rx="3" fill="#6e7781"/>
+<text x="50" y="924" font-size="18" font-weight="700" fill="#1f2328">五、筑基期间对旧文件说过的话</text>
+<text x="50" y="956" font-size="13" fill="#57606a">这几句是筑基没做完时说的。12-03 user：「现在内核已经基本上岸了」。</text>
+<text x="50" y="981" font-size="13" font-weight="700" fill="#6e7781">11-14</text>
+<text x="112" y="981" font-size="15" fill="#1f2328">「在把这个做完之前，不要做任何后向兼容。做完之后，我们的文件格式升一个大版本，然后专门做</text>
+<text x="112" y="1004" font-size="15" fill="#1f2328">一个移植的小小程序。」</text>
+<text x="50" y="1034" font-size="13" font-weight="700" fill="#6e7781">11-16</text>
+<text x="112" y="1034" font-size="15" fill="#1f2328">「实在不行文件格式跳一个大版本之前的所有文件都作废我都是可以接受的」</text>
+<text x="50" y="1064" font-size="13" font-weight="700" fill="#6e7781">11-16</text>
+<text x="112" y="1064" font-size="15" fill="#1f2328">「原则是不破不立。大不了攒着不发版，做内部测试。如果你要进化的每一步都后向兼容的话那进化</text>
+<text x="112" y="1087" font-size="15" fill="#1f2328">浪费的时间太长了」</text>
+<text x="50" y="1117" font-size="13" font-weight="700" fill="#6e7781">统筹</text>
+<text x="112" y="1117" font-size="15" fill="#57606a" font-style="italic">9 月那条「永远能开」，我建议正式作废，从新格式定下来那天重新起算。</text>
+<text x="50" y="1147" font-size="13" font-weight="700" fill="#6e7781">11-16</text>
+<text x="112" y="1147" font-size="15" fill="#1f2328">「可以」</text>
+<text x="50" y="1177" font-size="13" font-weight="700" fill="#57606a">事实</text>
+<text x="112" y="1177" font-size="15" fill="#1f2328">user 点头的只有「永远能开」这一条。「重新起算」之后没有人做过。</text>
+<rect x="831" y="118" width="781" height="453" rx="10" fill="#f2faf4" stroke="#d0d7de"/>
+<rect x="831" y="118" width="6" height="453" rx="3" fill="#1a7f37"/>
+<text x="853" y="144" font-size="18" font-weight="700" fill="#1f2328">二、版本拍子</text>
+<text x="853" y="176" font-size="13" font-weight="700" fill="#1a7f37">09-20</text>
+<text x="915" y="176" font-size="15" fill="#1f2328">「每个子数据结构都有自己的版本拍，然后专门一个文件夹放迁移代码」</text>
+<text x="853" y="206" font-size="13" font-weight="700" fill="#1a7f37">10-21</text>
+<text x="915" y="206" font-size="15" fill="#1f2328">「版本纪律能做成catsup moonsinger一样不同component有自己的拍子，然后有一个专门的代码</text>
+<text x="915" y="229" font-size="15" fill="#1f2328">文件夹放升级代码吗？这个变成全家的版本纪律」</text>
+<text x="853" y="259" font-size="13" font-weight="700" fill="#1a7f37">11-19</text>
+<text x="915" y="259" font-size="15" fill="#1f2328">「我们不同的 component 或者说不同的 property，它们有自己的版本拍子。我们只要这个大的</text>
+<text x="915" y="282" font-size="15" fill="#1f2328">版本、大的框架定了，其他的就都能定。」</text>
+<text x="853" y="312" font-size="13" font-weight="700" fill="#1a7f37">11-19</text>
+<text x="915" y="312" font-size="15" fill="#1f2328">「Component 的版本，我说的是文件格式的版本，就是像我们那个唱歌软件一样，以后我们要做这</text>
+<text x="915" y="335" font-size="15" fill="#1f2328">个 backward compatibility 的时候，就每个 Component 按照自己的拍子升。不过这样也不一</text>
+<text x="915" y="358" font-size="15" fill="#1f2328">定，对，不一定，因为它们之间是会互联的，会有一些互联的转换关系，所以可能这个样子想太理想</text>
+<text x="915" y="381" font-size="15" fill="#1f2328">了。但反正这个你再想想吧。」</text>
+<text x="853" y="411" font-size="13" font-weight="700" fill="#1a7f37">11-22</text>
+<text x="915" y="411" font-size="15" fill="#1f2328">「契约号不一定升，因为我们还没有开始真正接入文件做出过作品，除非是内部文件的引用会乱。就</text>
+<text x="915" y="434" font-size="15" fill="#1f2328">是如果程序员需要的话可以升」</text>
+<text x="853" y="464" font-size="13" font-weight="700" fill="#1a7f37">12-01</text>
+<text x="915" y="464" font-size="15" fill="#1f2328">「一条设置 = 设置组 + 键 + 值。主人是【配置组】的意思吗，用这个比较抽象的词。不绑死工具。</text>
+<text x="915" y="487" font-size="15" fill="#1f2328">然后每个配置组有自己的版本拍子」</text>
+<text x="853" y="517" font-size="13" font-weight="700" fill="#1a7f37">12-03</text>
+<text x="915" y="517" font-size="15" fill="#1f2328">「我的设计是每个小部件自己维护自己的版本拍子，大的契约基本不动了！」</text>
+<text x="853" y="547" font-size="13" font-weight="700" fill="#1a7f37">12-03</text>
+<text x="915" y="547" font-size="15" fill="#1f2328">「三个数，patch是小修小补，minor是会有功能上的变化，major是拒开」</text>
+<rect x="831" y="593" width="781" height="241" rx="10" fill="#fff6ee" stroke="#d0d7de"/>
+<rect x="831" y="593" width="6" height="241" rx="3" fill="#bc4c00"/>
+<text x="853" y="619" font-size="18" font-weight="700" fill="#1f2328">四、文件就是语义（家族硬规则 #9，11-12 起；写歌会话里说的，管全家）</text>
+<text x="853" y="651" font-size="13" font-weight="700" fill="#bc4c00">11-12</text>
+<text x="915" y="651" font-size="15" fill="#1f2328">「文件向上升版本的时候严禁静默转换……必须要谈对话框，而且说明白进行哪些转换。」</text>
+<text x="853" y="681" font-size="13" font-weight="700" fill="#bc4c00">11-13</text>
+<text x="915" y="681" font-size="15" fill="#1f2328">「如果没有转换的话，那对话框也就不要……我最讨厌的就是说，我这个一辈子每多一次改动都会多</text>
+<text x="915" y="704" font-size="15" fill="#1f2328">一轮这个转换，最后一个长长的转换算法……尽量就说文件上怎么写我们就怎么弄，可以吧？就相当</text>
+<text x="915" y="727" font-size="15" fill="#1f2328">于我们文件是永生的。」</text>
+<text x="853" y="757" font-size="13" font-weight="700" fill="#bc4c00">11-13</text>
+<text x="915" y="757" font-size="15" fill="#1f2328">「其实我的心智模型很简单，把它看成一个第三方的位置软件生成的文档」</text>
+<text x="853" y="787" font-size="13" font-weight="700" fill="#57606a">注</text>
+<text x="915" y="787" font-size="15" fill="#1f2328">「谈对话框」= 弹对话框，「位置软件」= 未知软件，都是语音转写。没写的值怎么补，user 同一</text>
+<text x="915" y="810" font-size="15" fill="#1f2328">条里回的是「按照现在的」。</text>
+<rect x="831" y="856" width="781" height="248" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="831" y="856" width="6" height="248" rx="3" fill="#6e7781"/>
+<text x="853" y="882" font-size="18" font-weight="700" fill="#1f2328">六、程序现在的样子（事实，2026-12-03，v0.19.232）</text>
+<text x="853" y="914" font-size="13" font-weight="700" fill="#57606a">契约号</text>
+<text x="915" y="914" font-size="15" fill="#1f2328">manifest.json 里一个整数 contract，现在是 20。读的时候不等于 20 = 整份不开，比 20</text>
+<text x="915" y="937" font-size="15" fill="#1f2328">新、比 20 老都一样（src/catsup-file/read.ts）。</text>
+<text x="853" y="967" font-size="13" font-weight="700" fill="#57606a">升号</text>
+<text x="915" y="967" font-size="15" fill="#1f2328">11-17 是 3，12-03 是 20。11-22 user 说「契约号不一定升」之后升了 12 次（8 到 20）。</text>
+<text x="915" y="990" font-size="15" fill="#1f2328">「每次动格式都升号、不等就整份拒开」是 11-22 统筹自己定的做法，user 没说过。</text>
+<text x="853" y="1020" font-size="13" font-weight="700" fill="#57606a">工作台</text>
+<text x="915" y="1020" font-size="15" fill="#1f2328">workbench/ 三个文件各一个整数 beat；每个配置组另有一个整数 beat。不是三个数。</text>
+<text x="853" y="1050" font-size="13" font-weight="700" fill="#57606a">工件</text>
+<text x="915" y="1050" font-size="15" fill="#1f2328">workpiece/ 里面的东西没有各自的拍子，只跟着整份的契约号。</text>
+<text x="853" y="1080" font-size="13" font-weight="700" fill="#57606a">升级</text>
+<text x="915" y="1080" font-size="15" fill="#1f2328">没有任何升级、转换的代码。</text>
+<rect x="831" y="1126" width="781" height="273" rx="10" fill="#fff5f5" stroke="#d0d7de"/>
+<rect x="831" y="1126" width="6" height="273" rx="3" fill="#cf222e"/>
+<text x="853" y="1152" font-size="18" font-weight="700" fill="#1f2328">七、没定的</text>
+<text x="853" y="1184" font-size="13" fill="#57606a">12-03 user：「不要折腾了，你收束，我自己重新理文件契约」。下面只列问题，不带建议。</text>
+<text x="853" y="1209" font-size="13" font-weight="700" fill="#57606a">1</text>
+<text x="915" y="1209" font-size="15" fill="#57606a">三个数（major、minor、patch）写在哪一级：整份的契约、每个部件，还是两级都有。</text>
+<text x="853" y="1239" font-size="13" font-weight="700" fill="#57606a">2</text>
+<text x="915" y="1239" font-size="15" fill="#57606a">workpiece/ 里面「部件」按什么分：11-19 说的是 component 或者 property，同一天说「你</text>
+<text x="915" y="1262" font-size="15" fill="#57606a">再想想」，之后没有定。</text>
+<text x="853" y="1292" font-size="13" font-weight="700" fill="#57606a">3</text>
+<text x="915" y="1292" font-size="15" fill="#57606a">升级的代码：09-20、10-21 说专门一个文件夹放；11-13 说最讨厌长长的转换算法。两处怎么摆</text>
+<text x="915" y="1315" font-size="15" fill="#57606a">user 没说。</text>
+<text x="853" y="1345" font-size="13" font-weight="700" fill="#57606a">4</text>
+<text x="915" y="1345" font-size="15" fill="#57606a">12-03 user 的问句「元婴是不是只管workbench」，没有记录到回答。</text>
+<text x="853" y="1375" font-size="13" font-weight="700" fill="#57606a">5</text>
+<text x="915" y="1375" font-size="15" fill="#57606a">已经存下来的契约 19 和更早的文件怎么办。</text>
+</svg>
