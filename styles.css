@@ -233,9 +233,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
-/* 左栏底部快捷工具那一格（UX 表第 40 件）：没进着 = 空着、不响应；进着 = 它的图标 + 空心框（.once）；没图标时写字 */
-.rail-tools .rail-shortcut[aria-disabled] { cursor: default; }
-.rail-tools .rail-shortcut[aria-disabled]:hover { background: transparent; }
+/* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
 .rail-tools .rail-shortcut-text { font: 600 10px/1.1 system-ui, sans-serif; color: var(--accent); }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }

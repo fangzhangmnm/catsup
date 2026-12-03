@@ -39,8 +39,8 @@ export interface ToolRailGroup {
 }
 export interface ToolRailInput {
   readonly groups: readonly ToolRailGroup[];
-  /** 末尾固定的一格：item = null 时空着占位（栏不跳），悬停写 emptyTitle。 */
-  readonly tail?: { readonly item: ToolRailItem | null; readonly emptyTitle: string };
+  /** 末尾的一格：给了才画（前面一条横线）；没给 = 不画、不占位（2026-12-02 user「剩下的空也修，有了快捷工具才长出来」）。 */
+  readonly tail?: ToolRailItem;
 }
 export interface ToolRail {
   set(input: ToolRailInput): void;
@@ -175,14 +175,14 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       el.appendChild(m);
     }
     if (a.tail) {
-      const it = a.tail.item;
+      const it = a.tail;
       sep("rail-sep");
       const slot = document.createElement("button");
-      slot.type = "button"; slot.className = `tb-btn rail-shortcut${it?.look === "hollow" ? " once" : ""}${it?.look === "solid" ? " active" : ""}`;
-      slot.title = it ? titleOf(it) : a.tail.emptyTitle;
-      if (it?.icon) slot.innerHTML = iconHtml(it.icon);
-      else if (it) { const t = document.createElement("span"); t.className = "rail-shortcut-text"; t.textContent = it.label; slot.appendChild(t); }
-      if (it) slot.addEventListener("click", () => onPick(it.id)); else slot.setAttribute("aria-disabled", "true");
+      slot.type = "button"; slot.className = `tb-btn rail-shortcut${it.look === "hollow" ? " once" : ""}${it.look === "solid" ? " active" : ""}`;
+      slot.title = titleOf(it);
+      if (it.icon) slot.innerHTML = iconHtml(it.icon);
+      else { const t = document.createElement("span"); t.className = "rail-shortcut-text"; t.textContent = it.label; slot.appendChild(t); }
+      slot.addEventListener("click", () => onPick(it.id));
       el.appendChild(slot);
     }
   };
