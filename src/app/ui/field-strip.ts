@@ -5,10 +5,15 @@
 //   ② 节里照声明的先后；连着的几个开关（bool）并成一排、放不下就折行；带图标的开关画成图标钮（拾取范围的点 / 边 / 面）。
 //   ③ 别的（几选一、数）一格一行：名字在左、控件在右（控件 = field-control.ts，和以前的选项条同一份）。
 //   ④ 空心（只管这一下的值）的那一格加 .once。
-// 条上那几格照先后一字排开，同 ③ 的控件。
+// 条上那几格照先后一字排开，同 ③ 的控件；放不下时在哪里断归 line-break.ts（标题黏着第一格、「…」黏着最后一格，不单独掉下去）。
+// 合租一个盒子（声明里的 box；UX 表第 86 件，2026-12-03）：条上只露第一格（总开关，画成图标钮，右下角一个小三角）；点钮 = 开关，
+//   点小三角 / 长按 / 右键 = 在钮上面弹出这一盒的其余几格（开关画成可以多选的格子，几选一画成一横排）。盒子里的格不再进「…」。
+//   user 12-03「那个吸铁石点开才是选项的也没做」。
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
+import { toggleIconGridPopup, type IconGridBand } from "./icon-grid.ts";
+import { layoutLines, type LineItem } from "./line-break.ts";
 
 /** 一格：键、声明、现在的值、是不是空心。 */
 /** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
@@ -74,12 +79,6 @@ export function rowsOf(fields: readonly StripField[]): readonly (readonly StripF
   return rows;
 }
 
-/** 条上的格按「合租一个盒子」分组（声明里的 box：连着的、同一个名字的一组；没写的各自一组）。导出给测试。 */
-export function boxesOf(fields: readonly StripField[]): readonly (readonly StripField[])[] {
-  const out: StripField[][] = [];
-  for (const f of fields) { const last = out[out.length - 1]; if (f.def.box && last && last[0]!.def.box === f.def.box) last.push(f); else out.push([f]); }
-  return out;
-}
 function sheet(fields: readonly StripField[], cb: FieldStripCallbacks, zero: boolean): HTMLElement {
   const box = document.createElement("div");
   box.className = "fstrip-sheet";
@@ -105,24 +104,58 @@ function sheet(fields: readonly StripField[], cb: FieldStripCallbacks, zero: boo
 }
 
 /** 画一条进 root（整条重画）。root 里正在打字 = 不重画，交回 false（宿主下一次再画）。 */
+/** 盒子的总开关：图标钮 + 右下角小三角；小三角 / 长按 / 右键 = 弹出这一盒的其余几格。 */
+function boxMaster(master: StripField, members: readonly StripField[], cb: FieldStripCallbacks): HTMLElement {
+  const w = document.createElement("span"); w.className = "fstrip-box";
+  const b = iconToggle(master, cb); w.appendChild(b);
+  if (master.readOnly || !members.length) return w;
+  const caret = document.createElement("button"); caret.type = "button"; caret.className = "fstrip-box-caret"; caret.title = `${master.def.label}：选项`; caret.setAttribute("aria-haspopup", "true");
+  w.appendChild(caret);
+  const bands = (): IconGridBand[] => {
+    const toggles = members.filter((f) => f.def.kind === "bool"), out: IconGridBand[] = [];
+    if (toggles.length) out.push({ title: "", row: true, cells: toggles.map((f) => ({ id: `b:${f.key}`, label: f.def.label, ...((f.def as { icon?: string }).icon ? { icon: (f.def as { icon?: string }).icon! } : {}), ...(f.value === true ? { look: "solid" as const } : {}) })) });
+    for (const f of members) if (f.def.kind === "enum") out.push({ title: f.def.label, row: true, cells: f.def.values.map((v) => ({ id: `e:${f.key}:${v.id}`, label: v.label, ...(v.icon ? { icon: v.icon } : { text: true as const }), ...(v.id === String(f.value) ? { look: "hollow" as const } : {}) })) });
+    return out;
+  };
+  const open = (): void => toggleIconGridPopup({ anchor: w, place: "above", bands: bands(), onPick: (id) => {
+    const [k, key, ...v] = id.split(":"), f = members.find((m) => m.key === key);
+    if (!f) return;
+    cb.onChange(f, k === "b" ? f.value !== true : v.join(":"));
+  } });
+  caret.addEventListener("click", (e) => { e.stopPropagation(); open(); });
+  b.addEventListener("contextmenu", (e) => { e.preventDefault(); open(); });
+  let timer = 0, long = false;
+  b.addEventListener("pointerdown", () => { long = false; timer = window.setTimeout(() => { long = true; open(); }, LONG_PRESS_MS); });
+  for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, () => window.clearTimeout(timer));
+  b.addEventListener("click", (e) => { if (long) { e.stopImmediatePropagation(); long = false; } }, true);   // 长按弹出了 = 这一下不算点钮
+  return w;
+}
+/** 长按多久算长按（毫秒）：和左栏小三角同一个手感。 */
+const LONG_PRESS_MS = 450;
+/** 条上同一行两样之间的空（像素）：和 styles.css 里 .fstrip-bar > .line 的 gap 同一个数。 */
+const BAR_GAP_PX = 8;
+
 export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: FieldStripCallbacks): boolean {
   if (fieldEditing(root)) return false;
   const kids: HTMLElement[] = [];
-  if (d.open && d.more.length) kids.push(sheet(d.more, cb, !!d.zero));
+  const all = [...d.bar, ...d.more], boxOf = (f: StripField) => f.def.box, masters = new Map<string, StripField>();
+  for (const f of d.bar) { const k = boxOf(f); if (k && !masters.has(k)) masters.set(k, f); }
+  const isMember = (f: StripField): boolean => { const k = boxOf(f); return !!k && masters.has(k) && masters.get(k) !== f; };
+  const more = d.more.filter((f) => !isMember(f));
+  if (d.open && more.length) kids.push(sheet(more, cb, !!d.zero));
   const bar = document.createElement("div"); bar.className = "fstrip-bar";
-  const t = document.createElement("span"); t.className = `fstrip-title${d.titleOnce ? " once" : ""}`; t.textContent = d.title; bar.appendChild(t);
+  const items: LineItem[] = [];
+  const t = document.createElement("span"); t.className = `fstrip-title${d.titleOnce ? " once" : ""}`; t.textContent = d.title; items.push({ el: t });
   const one = (f: StripField): HTMLElement => (f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb, !!d.zero));
-  for (const g of boxesOf(d.bar)) {
-    if (g.length === 1 || !g[0]!.def.box) { for (const f of g) bar.appendChild(one(f)); continue; }
-    const b = document.createElement("span"); b.className = "fstrip-box";   // 合租一个盒子：第一格是总开关，关着时后面几格变淡
-    const on = g[0]!.value === true;
-    g.forEach((f, i) => { const e = one(f); if (i > 0) { e.classList.add("box-member"); if (!on) e.classList.add("box-off"); } b.appendChild(e); });
-    bar.appendChild(b);
+  for (const f of d.bar) {
+    if (isMember(f)) continue;
+    const k = boxOf(f);
+    items.push({ el: k && masters.get(k) === f ? boxMaster(f, all.filter((m) => boxOf(m) === k && m !== f), cb) : one(f), ...(items.length === 1 ? { glue: "prev" as const } : {}) });   // 标题黏着第一格
   }
   const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
-  if (d.more.length) {
+  if (more.length) {
     const m = document.createElement("button"); m.type = "button"; m.className = `fstrip-more${d.open ? " on" : ""}`;
-    m.innerHTML = iconHtml(d.open ? "chevron-down" : "chevron-up"); m.title = d.open ? "收起" : `还有 ${d.more.length} 项`; m.setAttribute("aria-expanded", d.open ? "true" : "false");
+    m.innerHTML = iconHtml(d.open ? "chevron-down" : "chevron-up"); m.title = d.open ? "收起" : `还有 ${more.length} 项`; m.setAttribute("aria-expanded", d.open ? "true" : "false");
     m.addEventListener("click", () => cb.onToggle(!d.open));
     tail.appendChild(m);
   }
@@ -131,8 +164,10 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
     x.addEventListener("click", () => cb.onDismiss!());
     tail.appendChild(x);
   }
-  if (tail.childElementCount) bar.appendChild(tail);
+  if (tail.childElementCount) items.push({ el: tail, glue: "prev" });   // 「…」黏着最后一格
   kids.push(bar);
   root.replaceChildren(...kids);
+  const avail = (root.parentElement ?? root).clientWidth - 16;   // 一行最多多宽 = 外面那一块的宽减去条自己的左右边距（.hud-dash > .fstrip 的 padding）
+  layoutLines(bar, items, avail > 0 ? avail : innerWidth - 32, BAR_GAP_PX);
   return true;
 }

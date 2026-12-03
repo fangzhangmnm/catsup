@@ -10,6 +10,7 @@
 //   够不着文档、工作台、系统层、数据基座、交互内核的内部。只有 src/app/boot.ts import 这个目录。
 // 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
 // 页面上常驻、新程序还没接的钮（层级、物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
+import { layoutLines } from "../../app/ui/line-break.ts";
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
@@ -74,17 +75,24 @@ function chromePart(ui: InteractionUiInterface): AdapterPart {
   };
 }
 /** 提示行（display.status = 交互提示文案）：这里只排版——一句话、锁、打的数、下面一排键帽。 */
+/** 键帽那一排同一行两样之间的空（像素）：和 styles.css 里 .hint-keys > .line 的 gap 同一个数。 */
+const HINT_GAP_PX = 10;
 function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLElement): AdapterPart {
-  const tc = ui.cursor();
+  const tc = ui.cursor(), off = new AbortController();
+  let kept: readonly HTMLElement[] = [];
+  /** 键帽放不下一行时在哪里断：一个键帽和它后面那句话不拆开、只在两格之间断、几行一样长（line-break.ts）。宽 = 左下那一块的宽。 */
+  const lay = (): void => { const w = (keysEl.parentElement ?? keysEl).clientWidth; layoutLines(keysEl, kept.map((e) => ({ el: e })), w > 0 ? w : innerWidth / 2, HINT_GAP_PX); };
+  addEventListener("resize", lay, { signal: off.signal });
   return {
     sync() {
       const f = tc.take();
       if (f && !f.has("status")) return;
       const st = ui.display.status, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
       el.textContent = `${st.text}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
-      keysEl.replaceChildren(...st.keys.map((k) => { const s = document.createElement("span"), b = document.createElement("kbd"); s.className = "hk"; b.textContent = k.keys; s.append(b, k.does); return s; }));
+      kept = st.keys.map((k) => { const s = document.createElement("span"), b = document.createElement("kbd"); s.className = "hk"; b.textContent = k.keys; s.append(b, k.does); return s; });
+      lay();
     },
-    close() { tc.close(); },
+    close() { tc.close(); off.abort(); },
   };
 }
 /** 左上的 ☰ 和保存钮（display.document）。保存钮的样子照页面样式里现成的三种：none = 没什么可存、dirty = 改过没存、synced = 存着的就是现在的样子。 */

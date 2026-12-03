@@ -34,6 +34,7 @@
 //   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
+import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
@@ -82,6 +83,8 @@ const resize = (): void => {
 new ResizeObserver(resize).observe(canvas);
 resize();
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+// 左下角提示行那一块的最下面写 app 的版本号（只写号，不写日期；user 2026-12-03「这里的左下角显示app版本」）。
+{ const v = document.createElement("span"); v.className = "app-version"; v.textContent = APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, ""); byId("hintWrap").appendChild(v); }
 const places = { toolbar: byId("toolbar"), undo: byId<HTMLButtonElement>("btnUndo"), redo: byId<HTMLButtonElement>("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas,
   menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard") };
 

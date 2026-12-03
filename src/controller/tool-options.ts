@@ -46,8 +46,8 @@ interface OptionShown {
   readonly onBar?: true;
   /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
   readonly section?: string;
-  /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」）：连着写、同一个名字的几格在条上装进一个框；第一格是这个盒子的总开关（bool），
-   *  关着时后面几格变淡（照样能点：先勾好吸哪几种，再开总开关）。只管样子，值照旧各是各的。 */
+  /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」「那个吸铁石点开才是选项」）：同一个名字的几格是一盒；条上只露第一个上条的那一格（总开关），
+   *  点它 = 开关，点它右下角的小三角 / 长按 / 右键 = 弹出这一盒的其余几格；盒子里的格不进「…」。只管样子，值照旧各是各的（field-strip.ts）。 */
   readonly box?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
@@ -218,7 +218,7 @@ const ALIGN = {
   lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-master", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
   snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
   snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
-  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: m < 0.01 ? `${Math.round(m * 1000)} mm` : m < 1 ? `${Math.round(m * 100)} cm` : `${m} m` })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },
+  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: m < 0.01 ? `${Math.round(m * 1000)} mm` : m < 1 ? `${Math.round(m * 100)} cm` : `${m} m` })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐", box: "snap" },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
  *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。

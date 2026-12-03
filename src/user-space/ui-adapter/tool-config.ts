@@ -17,8 +17,10 @@ export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): A
       onToggle: (o) => { open = o; draw(); },
     });
   };
+  const off = new AbortController();
+  addEventListener("resize", () => draw(), { signal: off.signal });   // 宽度变了：条上在哪里断要重排（field-strip.ts → line-break.ts）
   return {
     sync() { const f = tc.take(); if (f === null || f.has("toolConfig") || dirty) draw(); },
-    close() { tc.close(); el.remove(); },
+    close() { tc.close(); off.abort(); el.remove(); },
   };
 }

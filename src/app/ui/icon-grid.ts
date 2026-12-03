@@ -26,6 +26,8 @@ export interface IconGridCell {
   readonly look?: "solid" | "hollow";
   /** 灰着，写明为什么（进悬停提示）。灰着的格照样可以点。 */
   readonly disabled?: string;
+  /** 只写字、不画图标（本来就没有图标的几选一；不是「图标缺了」的占位）。 */
+  readonly text?: true;
   /** 有 = 点开弹出这几行。 */
   readonly children?: readonly PopupMenuItem<string>[];
   /** 有 = 点开在旁边再出一块同样的格子（「更多编辑」；user 12-02「更多编辑也应该是图形化菜单」）。 */
@@ -66,7 +68,8 @@ const keyText = (k: string): string => k.split(MOUSE_MARK).join("点");
 const hasIcon = (name: string): boolean => document.getElementById(name) instanceof SVGSymbolElement;
 
 /** 一格里面的画法：图标（sprite 里没有 = 虚线框 + 名字的第一个字）+ 下面小字 + 右上角键。more = 小字后面跟一个「›」。 */
-export function iconCellHtml(c: { readonly label: string; readonly icon?: string; readonly hint?: string }, more = false): string {
+export function iconCellHtml(c: { readonly label: string; readonly icon?: string; readonly hint?: string; readonly text?: true }, more = false): string {
+  if (c.text) return `<span class="icon-cell-text">${esc(c.label)}</span>`;   // 只写字的一格（几选一本来就没有图标：吸附长度 20 cm 这种）
   const ico = c.icon && hasIcon(c.icon) ? iconHtml(c.icon) : `<span class="icon-cell-missing">${esc([...c.label][0] ?? "?")}</span>`;
   return `${ico}<span class="icon-cell-label">${esc(c.label)}${more ? " ›" : ""}</span>${c.hint ? `<span class="icon-cell-key">${keyHtml(c.hint)}</span>` : ""}`;
 }
