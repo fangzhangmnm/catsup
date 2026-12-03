@@ -48,22 +48,22 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 2 } },
   // ---- 编辑：只在「更多编辑」里
   // ---- 选择：常用（格子）
-  { id: "sel.less", band: "select", tier: "cell", icon: "minus" },
-  { id: "sel.more", band: "select", tier: "cell", icon: "selection-expand" },
+  { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
+  { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },
   { id: "sel.linked", band: "select", tier: "cell", icon: "select-linked" },
   { id: "sel.loop", band: "select", tier: "cell", icon: "select-loop" },
   { id: "sel.ring", band: "select", tier: "cell", icon: "select-ring" },
   { id: "sel.all", band: "select", tier: "cell", icon: "select" },
   { id: "sel.invert", band: "select", tier: "cell", icon: "selection-invert" },
-  // ---- 选择：高级（「更多选择」里）
-  { id: "sel.drop", band: "select", tier: "more" },
-  { id: "sel.similar", band: "select", tier: "more" },
-  { id: "sel.nth", band: "select", tier: "more" },
-  { id: "sel.none", band: "select", tier: "more" },
-  { id: "sel.sharp", band: "select", tier: "more" },
-  { id: "sel.nonManifold", band: "select", tier: "more" },
-  { id: "sel.mirror", band: "select", tier: "more" },
-  { id: "sel.random", band: "select", tier: "more" },
+  // ---- 选择：高级（「更多选择」里；点开是格子。图标 2026-12-03 user 过目的那一轮画的，在图标库待过目层）
+  { id: "sel.drop", band: "select", tier: "more", icon: "selection-difference" },
+  { id: "sel.similar", band: "select", tier: "more", icon: "select-similar" },
+  { id: "sel.nth", band: "select", tier: "more", icon: "select-checker" },
+  { id: "sel.none", band: "select", tier: "more", icon: "selection-clear" },
+  { id: "sel.sharp", band: "select", tier: "more", icon: "select-sharp-edges" },
+  { id: "sel.nonManifold", band: "select", tier: "more", icon: "select-non-manifold" },
+  { id: "sel.mirror", band: "select", tier: "more", icon: "select-mirror" },
+  { id: "sel.random", band: "select", tier: "more", icon: "select-random" },
   // ---- 这一层（只在空处出）
   { id: "add", band: "layer", tier: "cell", icon: "new" },
   { id: "up", band: "layer", tier: "cell", icon: "back" },
@@ -116,7 +116,7 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
   // 选择
   const selCells: (ContextCell | null)[] = of("select", "cell").map((it) => cell(it));
   const selMore = of("select", "more");
-  if (selMore.length) selCells.push(cell(more("more:select", "更多选择", selMore)));
+  if (selMore.length) selCells.push(cell(more("more:select", "更多选择", selMore), false, true));   // 点开也是格子（同「更多编辑」；2026-12-03 更多选择的图标画好了）
   if (selCells.length) bands.push({ title: TITLE.select, cells: selCells });
 
   // 这一层
