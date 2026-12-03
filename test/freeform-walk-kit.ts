@@ -40,6 +40,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.selectShortestPath", "mesh.selectSimilar", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectSharpEdges", "mesh.selectRandom", "mesh.selectMirror",   // 2026-11-30：键表「选」那一节欠的几样
     "mesh.extrudeFaces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
     "mesh.duplicate", "mesh.duplicate", "mesh.duplicateMove", "mesh.duplicateMove", "mesh.fillFaces",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
+    "mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize", "mesh.movePoints", "mesh.mergeByDistance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -146,6 +147,27 @@ export function meshCall(d: Document, rnd: () => number): Call {
     }
     case "mesh.fillFaces": { const which = pick(["edges", "points", "points"]); return { name, args: { guid: g, [which]: uniq(rows(which === "edges" ? "edge" : "point", 4)) } }; }
     case "mesh.setEdgeMarks": return { name, args: { guid: g, edges: uniq(rows("edge", 3)), mark: wild ? "glow" : pick(MARKS), on: rnd() < 0.7 } };
+    // 2026-12-02（UX 表第 47 件）：位置调整十条。多半给整份或连着的一片（才成环），少数乱给
+    case "mesh.flatten": case "mesh.straighten": {
+      const all = live(g, "point"), ps = rnd() < 0.5 ? all : uniq(rows("point", 6)), es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 4));
+      const shape: Record<string, unknown> = name === "mesh.flatten" ? { plane: pick<unknown>(["bestFit", "normal", v3(2), [0, 0, 1]]) } : { line: pick<unknown>(["bestFit", "ends", v3(2), [1, 0, 0]]) };
+      return { name, args: { guid: g, points: ps, edges: es, ...shape, ...(rnd() < 0.3 ? { groups: wild ? "all" : "together" } : {}), ...(rnd() < 0.2 ? { origin: v3(2) } : {}), ...(rnd() < 0.3 ? { influence: wild ? 2 : rnd() } : {}) } as never };
+    }
+    case "mesh.makeCircle": {
+      const which = pick(["edges", "edges", "faces", "points"]), all = live(g, which === "faces" ? "face" : which === "edges" ? "edge" : "point");
+      const sel = rnd() < 0.5 ? all : uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 5));
+      return { name, args: { guid: g, [which]: sel, ...(rnd() < 0.3 ? { fit: wild ? "worst" : "inside" } : {}), ...(rnd() < 0.3 ? { radius: wild ? -1 : rnd() * 2 } : {}), ...(rnd() < 0.3 ? { regular: false } : {}), ...(rnd() < 0.3 ? { angle: rnd() * 6 } : {}), ...(rnd() < 0.3 ? { influence: rnd() } : {}) } };
+    }
+    case "mesh.spaceEvenly": case "mesh.relax": {
+      const es = rnd() < 0.5 ? live(g, "edge") : uniq(rows("edge", 6)), interp: Record<string, unknown> = rnd() < 0.3 ? { interpolation: wild ? "quintic" : "linear" } : {};
+      const more: Record<string, unknown> = name === "mesh.relax" ? { ...(rnd() < 0.5 ? { iterations: wild ? 0 : 1 + Math.floor(rnd() * 5) } : {}), ...(rnd() < 0.3 ? { regular: false } : {}) } : rnd() < 0.3 ? { influence: rnd() } : {};
+      return { name, args: { guid: g, edges: es, ...interp, ...more } as never };
+    }
+    case "mesh.curve": return { name, args: { guid: g, points: uniq(rows("point", 4)), ...(rnd() < 0.3 ? { interpolation: "linear" } : {}), ...(rnd() < 0.3 ? { regular: false } : {}), ...(rnd() < 0.3 ? { boundaries: true } : {}), ...(rnd() < 0.3 ? { restriction: wild ? "both" : pick(["extrude", "indent"]) } : {}), ...(rnd() < 0.2 ? { influence: rnd() } : {}) } };
+    case "mesh.toSphere": return { name, args: { guid: g, points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.4 ? { factor: wild ? 3 : rnd() } : {}), ...(rnd() < 0.2 ? { center: v3(2) } : {}) } };
+    case "mesh.smoothPoints": return { name, args: { guid: g, points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.4 ? { factor: rnd() } : {}), ...(rnd() < 0.3 ? { repeat: wild ? 0 : 1 + Math.floor(rnd() * 3) } : {}), ...(rnd() < 0.2 ? { axes: [true, false, rnd() < 0.5] } : {}) } };
+    case "mesh.smoothLaplacian": return { name, args: { guid: g, points: rnd() < 0.6 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.4 ? { lambdaFactor: wild ? 0 : 0.1 + rnd() * 5 } : {}), ...(rnd() < 0.3 ? { repeat: 1 + Math.floor(rnd() * 3) } : {}), ...(rnd() < 0.3 ? { preserveVolume: false } : {}), ...(rnd() < 0.2 ? { axes: [rnd() < 0.5, true, true] } : {}) } };
+    case "mesh.randomize": return { name, args: { guid: g, points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.5 ? { offset: wild ? 99 : rnd() * 0.3 } : {}), ...(rnd() < 0.3 ? { uniform: rnd() } : {}), ...(rnd() < 0.3 ? { normal: rnd() } : {}), ...(rnd() < 0.3 ? { seed: Math.floor(rnd() * 100) } : {}) } };
     default: return { name: "mesh.flipFaces", args: { guid: g, faces: uniq(rows("face", 3)) } };
   }
 }

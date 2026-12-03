@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 62 条命令：上架了 21 条，没上架 22 条，不上架 19 条。
+一共 72 条命令：上架了 21 条，没上架 32 条，不上架 19 条。
 
 ## 上架了（21 条）
 
@@ -33,12 +33,13 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（22 条）
+## 没上架：还没有不靠键盘的入口（32 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `mesh.bevelEdges` | Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. |
 | `mesh.bevelPoints` | Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. |
+| `mesh.curve` | Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. |
 | `mesh.cutLoop` | Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide). |
 | `mesh.deleteLoose` | Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. |
 | `mesh.dissolve` | Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. |
@@ -47,10 +48,19 @@
 | `mesh.duplicate` | Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. |
 | `mesh.duplicateMove` | Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
+| `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
+| `mesh.makeCircle` | Moves loops into circles (LoopTools Circle). |
+| `mesh.randomize` | Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. |
+| `mesh.relax` | Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations. |
 | `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |
 | `mesh.selectShortestPath` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.setEdgeMarks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam. |
+| `mesh.smoothLaplacian` | Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border. |
+| `mesh.smoothPoints` | Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated. |
+| `mesh.spaceEvenly` | Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay. |
+| `mesh.straighten` | Moves points onto a straight line (S X 0 S Y 0 in Blender). |
+| `mesh.toSphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `part.add` | Adds one part to the owner's parts list, before the given part or at the end. |
 | `part.delete` | Removes the given parts from the owner's parts list. |
 | `part.makeUnique` | Copies the one asset the given parts place to a new guid and makes those parts place the copy. |

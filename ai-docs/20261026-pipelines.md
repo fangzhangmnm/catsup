@@ -1576,3 +1576,17 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 | 按在画布上 | 输入抽象层 `dom.ts` 的 `onDown`：这一页没有键盘焦点（被套在别人页面里）= 先要焦点 | O(1) |
 | 本机键值读写 | `device-kv.ts`：浏览器不给 localStorage = 留在内存里（这一次打开之内一致） | O(1) |
 
+
+## 位置调整十条（UX 表第 47 件第一轮，2026-12-02，Claude Opus 5.5）
+
+十条命令（`mesh.flatten` 二向箔 / `mesh.straighten` 拉直 / `mesh.makeCircle` 成圆 / `mesh.toSphere` 变成球 / `mesh.spaceEvenly` 等距 / `mesh.curve` 曲线 / `mesh.relax` 松弛 / `mesh.smoothPoints` 光滑点 / `mesh.smoothLaplacian` 拉普拉斯光滑 / `mesh.randomize` 随机）走同一条共用流程，按算法分叉，只挪点、不改连法。界面那一半（右键「位置调整 ▸」、马后炮）还没接。
+
+| 步骤 | 走哪 | 碰多少（k = 给的点数，N = 这份几何的点数） |
+|---|---|---|
+| 查参数 | `src/freeform/commands.ts`：行号、选项、力度 0–1 | O(k) |
+| 收成块 / 成环 | `ops/position-adjust/shared.ts` 的 `groupsByEdges` / `chainsOfEdges`（LoopTools 的走法）；成圆另把给的面的边算进来、单点收它外面那一圈；曲线顺着网格走穿过给的点的环（碰到不是三、四条边的点停） | 二向箔、拉直、等距、松弛 O(k)；曲线 = 环有多长走多长 |
+| 算新位置 | 各自的算法文件：拟合平面 / 直线（3×3 特征分解）、拟合圆（Gauss–Newton）、三次样条、邻点平均、余切权重的稀疏方程组（BiCGSTAB） | 拉普拉斯：方程 k 行，保体积开着 = 整个网格的面过两遍 O(N)；别的 O(k) |
+| 落点 | `shared.ts` 的 `applyMoves`：照力度插，按微米比没变的不写，一次 `movePoints` | O(k) |
+| 说话 | 一个点没挪 = `nothingMoved`；有块跳过 = `groupsSkipped { count }`；拉普拉斯解不出来 = `solverFailed` | O(1) |
+
+k≈N（全选再做）：除拉普拉斯外都是整份过一遍；拉普拉斯是 N 行的稀疏方程组，迭代次数看网格，没量。

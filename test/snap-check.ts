@@ -56,20 +56,21 @@ const J = (x: unknown) => JSON.stringify(x);
 const VP = { w: 800, h: 600 };
 
 /** 显示那一层画出来的全部三角形和线段（世界坐标，每个摆放一份）：判「挡没挡」「附近干不干净」用。 */
-function worldGeo(src: AssetSceneSource): { tris: { pool: string; k: number; a: V; b: V; c: V }[]; segs: { pool: string; k: number; a: V; b: V }[] } {
-  const tris: { pool: string; k: number; a: V; b: V; c: V }[] = [], segs: { pool: string; k: number; a: V; b: V }[] = [];
+function worldGeo(src: AssetSceneSource): { tris: { pool: string; k: number; a: V; b: V; c: V }[]; segs: { pool: string; k: number; a: V; b: V }[]; pts: V[] } {
+  const tris: { pool: string; k: number; a: V; b: V; c: V }[] = [], segs: { pool: string; k: number; a: V; b: V }[] = [], pts: V[] = [];   // pts：显示几何的点那一份（孤立的点也在里面，吸附吸得到；2026-12-02 UX 表第 47 件撞到）
   for (const pool of src.pools()) {
     const g = src.geometry(pool), pl = src.placements(pool);
     if (!g) continue;
-    const pos = g.tris.attributes.position?.array, la = g.lines.attributes.a?.array, lb = g.lines.attributes.b?.array;
+    const pos = g.tris.attributes.position?.array, la = g.lines.attributes.a?.array, lb = g.lines.attributes.b?.array, pp = g.points?.attributes.position?.array;
     for (let k = 0; k < pl.count; k++) {
       const m = pl.matrices.subarray(12 * k, 12 * k + 12);
       const w = (x: ArrayLike<number>, j: number): V => [0, 1, 2].map((r) => m[4 * r] * x[3 * j] + m[4 * r + 1] * x[3 * j + 1] + m[4 * r + 2] * x[3 * j + 2] + m[4 * r + 3]) as V;
       if (pos) for (let t = 0; t < g.tris.face.length; t++) tris.push({ pool, k, a: w(pos, 3 * t), b: w(pos, 3 * t + 1), c: w(pos, 3 * t + 2) });
       if (la && lb) for (let e = 0; e < g.lines.count; e++) segs.push({ pool, k, a: w(la, e), b: w(lb, e) });
+      if (pp) for (let j = 0; j < g.points.count; j++) pts.push(w(pp, j));
     }
   }
-  return { tris, segs };
+  return { tris, segs, pts };
 }
 /** 射线 o + s·d 和三角形（两面都算，Möller–Trumbore）：碰到 = s，没碰到 = NaN。 */
 function hit(o: V, d: V, a: V, b: V, c: V): number {
@@ -112,7 +113,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
   }
   if (!cands.length) return null;
   const table = d.instances(root);   // 第五十三刀：第 k 份摆放是哪个物体 = 表上那一行的路径
-  const { tris: all, segs } = worldGeo(src);
+  const { tris: all, segs, pts } = worldGeo(src);
   const tri = (c: Cand, k: number, t: number): [V, V, V] => {
     const m = c.m.subarray(12 * k, 12 * k + 12), pos = c.g.tris.attributes.position.array;
     const w = (j: number): V => [0, 1, 2].map((q) => m[4 * q] * pos[3 * j] + m[4 * q + 1] * pos[3 * j + 1] + m[4 * q + 2] * pos[3 * j + 2] + m[4 * q + 3]) as V;
@@ -135,7 +136,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       const ctol = 1e-6 * Math.max(1, len(corner));
       const crowd = (p: V) => { if (len(sub(p, corner)) <= ctol) return false; const q = scr(cam, p); return !q || Math.hypot(q.x - at.x, q.y - at.y) <= 16; };
       const origin: V = sys === "align" ? [0, 0, 0] : [c.m[12 * k + 3], c.m[12 * k + 7], c.m[12 * k + 11]];
-      if (crowd(origin) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b))) continue;
+      if (crowd(origin) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b)) || pts.some(crowd)) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
       {
         const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as InstanceId), cam, at, r);

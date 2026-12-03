@@ -22,6 +22,7 @@ import { transformPoints } from "../src/freeform/ops/transform-points.ts";
 import { centerOf, collapseEdges, pointMerge, removeDoubles } from "../src/freeform/ops/merge.ts";
 import { dissolveEdges, dissolveFaces, dissolveVerts } from "../src/freeform/ops/dissolve.ts";
 import { duplicate } from "../src/freeform/ops/duplicate.ts";
+import { curve, flatten, makeCircle, randomize, relax, smoothLaplacian, smoothPoints, spaceEvenly, straighten, toSphere, type V3 } from "../src/freeform/ops/position-adjust/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
@@ -104,7 +105,25 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   else if (c.name === "mesh.mergePoints") {
     const ps = rowsArg(a.points), t = a.target;
     pointMerge(m, ps, t === "center" ? centerOf(m, ps) : t === "first" ? m.pointAt(ps[0]) : t === "last" ? m.pointAt(ps[ps.length - 1]) : (t as [number, number, number]));
-  } else flipFaces(m, rowsArg(a.faces));
+  } else if (c.name.startsWith("mesh.") && POSITION_ADJUST.has(c.name)) positionAdjust(c.name, a, m);   // 2026-12-02（UX 表第 47 件）：位置调整十条，默认值照 commands.ts 的胶水
+  else flipFaces(m, rowsArg(a.faces));
+}
+const POSITION_ADJUST = new Set(["mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize"]);
+function positionAdjust(name: string, a: Record<string, unknown>, m: EditMesh): void {
+  const num = (k: string, d: number) => (a[k] === undefined ? d : (a[k] as number)), v3 = (k: string) => (a[k] === undefined ? undefined : ([...(a[k] as number[])] as V3));
+  const groups = (a.groups ?? "connected") as "connected" | "together", influence = num("influence", 1), axes = (a.axes ?? [true, true, true]) as [boolean, boolean, boolean];
+  const pick = <T,>(k: string, d: T): T => (a[k] === undefined ? d : (a[k] as T));
+  const opt = (k: string, v: V3 | undefined) => (v ? { [k]: v } : {});
+  if (name === "mesh.flatten") flatten(m, rowsArg(a.points), rowsArg(a.edges), { plane: (a.plane ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
+  else if (name === "mesh.straighten") straighten(m, rowsArg(a.points), rowsArg(a.edges), { line: (a.line ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
+  else if (name === "mesh.makeCircle") makeCircle(m, rowsArg(a.points), rowsArg(a.edges), rowsArg(a.faces), { fit: pick("fit", "best"), ...(a.radius === undefined ? {} : { radius: a.radius as number }), regular: a.regular !== false, angle: num("angle", 0), influence });
+  else if (name === "mesh.toSphere") toSphere(m, rowsArg(a.points), { factor: num("factor", 1), ...opt("center", v3("center")) });
+  else if (name === "mesh.spaceEvenly") spaceEvenly(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), influence });
+  else if (name === "mesh.curve") curve(m, rowsArg(a.points), { interpolation: pick("interpolation", "cubic"), regular: a.regular !== false, boundaries: a.boundaries === true, restriction: pick("restriction", "none"), influence });
+  else if (name === "mesh.relax") relax(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), iterations: num("iterations", 1), regular: a.regular !== false });
+  else if (name === "mesh.smoothPoints") smoothPoints(m, rowsArg(a.points), { factor: num("factor", 0.5), repeat: num("repeat", 1), axes });
+  else if (name === "mesh.smoothLaplacian") smoothLaplacian(m, rowsArg(a.points), { repeat: num("repeat", 1), lambdaFactor: num("lambdaFactor", 1), lambdaBorder: num("lambdaBorder", 5e-5), axes, preserveVolume: a.preserveVolume !== false });
+  else randomize(m, rowsArg(a.points), { offset: num("offset", 0.1), uniform: num("uniform", 0), normal: num("normal", 0), seed: num("seed", 0) });
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
   const v = meshViewOf(d.reader, g), end = (dom: string) => d.reader.table(g, dom)?.end ?? 0;

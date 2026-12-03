@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 62 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 72 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
 
@@ -195,7 +195,7 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（45 条）
+## 上层命令（55 条）
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
@@ -286,6 +286,20 @@ Collapses edges the way Blender's Merge > Collapse does (bmo_collapse_exec): eac
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to collapse in the asset's own tables.
+
+### mesh.curve
+
+Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. A fully given loop works on the loops across it instead.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the knots in the asset's own tables.
+  - `interpolation`（可省）：string — "cubic" (default) or "linear".
+  - `regular`（可省）：boolean — Space the moved points evenly (default true).
+  - `boundaries`（可省）：boolean — Only change the part of each loop between its first and last given point (default false).
+  - `restriction`（可省）：string — "none" (default), "extrude" (points only move out along their normal) or "indent" (only in).
+  - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
 
 ### mesh.cutLoop
 
@@ -423,6 +437,20 @@ Makes a face from what is given, the way the F menu verb does: fill an open ring
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
 
+### mesh.flatten
+
+Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to flatten in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces in the asset's own tables.
+  - `plane`（可省）：json — "bestFit" (default), "normal", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View).
+  - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
+  - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
+  - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
+
 ### mesh.flipFaces
 
 Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).
@@ -460,6 +488,22 @@ Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife p
   - `verts`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
   - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it).
 
+### mesh.makeCircle
+
+Moves loops into circles (LoopTools Circle). Loops come from the given edges (edges inside the given faces do not count); a lone given point makes the ring of faces around it a circle and is flattened onto it.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges (they join the points into pieces / loops) in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `fit`（可省）：string — "best" (default; least-squares circle) or "inside" (points only move toward the center).
+  - `radius`（可省）：number — Radius in meters (default: the fitted one).
+  - `regular`（可省）：boolean — Same distance between all points along the circle (default true).
+  - `angle`（可省）：number — Turn the circle by this many radians (default 0).
+  - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
+
 ### mesh.mergeByDistance
 
 Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.
@@ -490,6 +534,31 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `meters`（必有）：numbers<f64>（可以空） — x y z for each point, in the same order as points, meters.
+
+### mesh.randomize
+
+Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. The same seed and points give the same result.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `offset`（可省）：number — Distance in meters, -10 to 10 (default 0.1, as Blender's menu gives it).
+  - `uniform`（可省）：number — 0 to 1 (default 0): the least share of offset each point moves.
+  - `normal`（可省）：number — 0 to 1 (default 0): how much the directions follow the point normals.
+  - `seed`（可省）：number — Whole number 0 to 10000 (default 0).
+
+### mesh.relax
+
+Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
+  - `interpolation`（可省）：string — "cubic" (default) or "linear".
+  - `iterations`（可省）：number — How many times, 1 to 100 (default 1; LoopTools offers 1, 3, 5, 10, 25).
+  - `regular`（可省）：boolean — Also even out the spacing (default true).
 
 ### mesh.selectAround
 
@@ -644,6 +713,68 @@ Sets or clears one mark on edges: sharp / smooth (turning one on clears the othe
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
   - `mark`（必有）：string — sharp | smooth | soft | hide | seam
   - `on`（必有）：boolean — Set (true) or clear (false).
+
+### mesh.smoothLaplacian
+
+Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `repeat`（可省）：number — How many times, 1 to 1000 (default 1).
+  - `lambdaFactor`（可省）：number — Strength inside, 1e-7 to 1000 (default 1).
+  - `lambdaBorder`（可省）：number — Strength on borders, 1e-7 to 1000 (default 0.00005).
+  - `axes`（可省）：tuple [boolean, boolean, boolean] — Which of x, y, z may change (default all three).
+  - `preserveVolume`（可省）：boolean — Scale the points about the origin afterwards so the whole mesh keeps its volume (default true).
+
+### mesh.smoothPoints
+
+Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `factor`（可省）：number — How far toward the average, -10 to 10 (default 0.5, as Blender's menu gives it).
+  - `repeat`（可省）：number — How many times, 1 to 1000 (default 1).
+  - `axes`（可省）：tuple [boolean, boolean, boolean] — Which of x, y, z may change (default all three).
+
+### mesh.spaceEvenly
+
+Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
+  - `interpolation`（可省）：string — "cubic" (default) or "linear" (points stay on the edges as they are).
+  - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
+
+### mesh.straighten
+
+Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best fit, the line through the two ends of a chain of edges, or one along a given direction.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to straighten in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces (needed for "ends") in the asset's own tables.
+  - `line`（可省）：json — "bestFit" (default), "ends" (through the two ends of each open chain; the ends stay), or a direction [x, y, z].
+  - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
+  - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
+  - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
+
+### mesh.toSphere
+
+Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them.
+
+- 组：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `factor`（可省）：number — 0 = as they are, 1 = on the sphere (default 1).
+  - `center`（可省）：tuple [number, number, number] — The center in meters (default: the points' median point).
 
 ### mesh.transformPoints
 

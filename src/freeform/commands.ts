@@ -44,6 +44,7 @@ import { selectAround } from "./ops/select-around.ts";
 import { pathEdges, pathFaces, pathPoints, pathRegion } from "./ops/select-path.ts";
 import { selectSimilar, kindOfSimilar, SIMILAR_TYPES, type SimilarCompare, type SimilarType } from "./ops/select-similar.ts";
 import { allOf, checkerDeselect, checkerTest, selectMirror, selectNonManifold, selectRandom, selectSharpEdges } from "./ops/select-misc.ts";
+import { curve, flatten, makeCircle, randomize, relax, smoothLaplacian, smoothPoints, spaceEvenly, straighten, toSphere, type AdjustResult, type V3 } from "./ops/position-adjust/index.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
 import { hypot } from "../utilities/exact-math/index.ts";
@@ -153,7 +154,7 @@ function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[
   return best;
 }
 
-/** 命令（mesh.* 19 条）登记进一本登记册。 */
+/** 命令（mesh.*）登记进一本登记册。 */
 export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
     reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
@@ -1053,6 +1054,165 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
       else write(todo, [[col, on ? 1 : 0]]);
     });
     return NONE;
+  });
+
+  // ───── 位置调整（UX 表第 47 件第一轮，2026-12-02 Claude Opus 5.5）：只挪点的十条，照 LoopTools / Blender 对拍；算法在 ops/position-adjust/，和 Blender 的出入写在各个算法文件头上 ─────
+  // 共同的规矩：只挪点（不加、不删、不改连法），交回 NONE；一个点都没挪 = 说一句 nothingMoved；有几块因为点太少 / 叠在一起 / 在一条线上跳过了 = 说一句 groupsSkipped { count }。
+  // 力度 influence 一律 0–1（LoopTools 的 0–100% 换成比例）；方向、位置一律这份几何自己的空间、米。
+  const INFLUENCE: Param = { shape: NUM, optional: true, doc: "How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction." };
+  const GROUPS: Param = { shape: { kind: "string" }, optional: true, doc: "\"connected\" (default; each piece joined by the given edges is done on its own, as LoopTools does) or \"together\" (all the given points as one, as S X 0 in Blender)." };
+  const ORIGIN: Param = { shape: VEC3, optional: true, doc: "A point the result goes through, meters (default: each piece's center)." };
+  const AXES: Param = { shape: { kind: "tuple", of: [{ kind: "boolean" }, { kind: "boolean" }, { kind: "boolean" }] }, optional: true, doc: "Which of x, y, z may change (default all three)." };
+  const unitIn = (C: string, a: Args, f: string, dflt: number, lo = 0, hi = 1): number => { if (!has(a, f)) return dflt; const v = finite(C, f, a[f]); if (v < lo || v > hi) fail(C, `${f}: ${v} must be from ${lo} to ${hi}`); return v; };
+  const oneOf = <T extends string>(C: string, a: Args, f: string, xs: readonly T[], dflt: T): T => { if (!has(a, f)) return dflt; const v = a[f] as T; if (!xs.includes(v)) fail(C, `${f}: ${String(v)} is not one of ${xs.join(", ")}`); return v; };
+  const dirOf = (C: string, f: string, v: unknown): V3 => { const d = vec(C, f, v); if (!(hypot(d.x, d.y, d.z) > 0)) fail(C, `${f}: the direction has no length`); return [d.x, d.y, d.z]; };
+  const v3Of = (C: string, a: Args, f: string): V3 | undefined => { if (!has(a, f)) return undefined; const d = vec(C, f, a[f]); return [d.x, d.y, d.z]; };
+  const axesOf = (a: Args): readonly [boolean, boolean, boolean] => has(a, "axes") ? (a.axes as readonly boolean[]).map((x) => x === true) as unknown as [boolean, boolean, boolean] : [true, true, true];
+  /** 收尾：照算法交的结果说话。 */
+  const adjusted = (mesh: EditMesh, r: AdjustResult): AddedRows => {
+    if (r.skipped > 0) mesh.comment({ code: "groupsSkipped", count: r.skipped });
+    if (r.moved === 0) mesh.comment({ code: "nothingMoved" });
+    return NONE;
+  };
+  /** 点、边、面三样都可以不给（工具照选区递三列）；一样都没有 = tooFewElements。 */
+  const sel3 = (C: string, mesh: EditMesh, a: Args) => {
+    const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
+    if (!s.points.length && !s.edges.length && !s.faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    return s;
+  };
+  const needPoints = (C: string, mesh: EditMesh, a: Args, need = 1): number[] => {
+    const ps = rowsOf(C, mesh, "point", a.points, "points");
+    if (ps.length < need) cancel(C, "tooFewElements", { kind: "point", need, got: ps.length }, `points: give at least ${need}`);
+    return ps;
+  };
+  const needEdges = (C: string, mesh: EditMesh, a: Args): number[] => {
+    const es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
+    return es;
+  };
+  const SEL3 = { points: ROWS("points", true), edges: ROWS("edges (they join the points into pieces / loops)", true), faces: ROWS("faces", true) };
+
+  def("mesh.flatten", "Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.", {
+    guid: GUID, points: ROWS("the points to flatten"), edges: ROWS("edges joining the points into pieces", true),
+    plane: { shape: { kind: "json" }, optional: true, doc: "\"bestFit\" (default), \"normal\", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View)." },
+    origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
+  }, (w, p, a, C) => {
+    const pl = a.plane, plane = pl === undefined || pl === "bestFit" ? "bestFit" as const : pl === "normal" ? "normal" as const : Array.isArray(pl) ? dirOf(C, "plane", pl) : fail(C, "plane: \"bestFit\", \"normal\" or [x, y, z]");
+    const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    return atomic(C, () => adjusted(mesh, flatten(mesh, ps, es, { plane, ...(origin ? { origin } : {}), groups, influence })));
+  });
+
+  def("mesh.straighten", "Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best fit, the line through the two ends of a chain of edges, or one along a given direction.", {
+    guid: GUID, points: ROWS("the points to straighten"), edges: ROWS("edges joining the points into pieces (needed for \"ends\")", true),
+    line: { shape: { kind: "json" }, optional: true, doc: "\"bestFit\" (default), \"ends\" (through the two ends of each open chain; the ends stay), or a direction [x, y, z]." },
+    origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
+  }, (w, p, a, C) => {
+    const ln = a.line, line = ln === undefined || ln === "bestFit" ? "bestFit" as const : ln === "ends" ? "ends" as const : Array.isArray(ln) ? dirOf(C, "line", ln) : fail(C, "line: \"bestFit\", \"ends\" or [x, y, z]");
+    const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    return atomic(C, () => adjusted(mesh, straighten(mesh, ps, es, { line, ...(origin ? { origin } : {}), groups, influence })));
+  });
+
+  def("mesh.makeCircle", "Moves loops into circles (LoopTools Circle). Loops come from the given edges (edges inside the given faces do not count); a lone given point makes the ring of faces around it a circle and is flattened onto it.", {
+    guid: GUID, ...SEL3,
+    fit: { shape: { kind: "string" }, optional: true, doc: "\"best\" (default; least-squares circle) or \"inside\" (points only move toward the center)." },
+    radius: { shape: NUM, optional: true, doc: "Radius in meters (default: the fitted one)." },
+    regular: { shape: { kind: "boolean" }, optional: true, doc: "Same distance between all points along the circle (default true)." },
+    angle: { shape: NUM, optional: true, doc: "Turn the circle by this many radians (default 0)." },
+    influence: INFLUENCE,
+  }, (w, p, a, C) => {
+    const fit = oneOf(C, a, "fit", ["best", "inside"] as const, "best"), radius = has(a, "radius") ? finite(C, "radius", a.radius) : undefined;
+    if (radius !== undefined && radius < 0) fail(C, `radius: ${radius} must be 0 or more`);
+    const angle = has(a, "angle") ? finite(C, "angle", a.angle) : 0, regular = a.regular !== false, influence = unitIn(C, a, "influence", 1);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), s = sel3(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, makeCircle(mesh, s.points, s.edges, s.faces, { fit, ...(radius !== undefined ? { radius } : {}), regular, angle, influence })));
+  });
+
+  def("mesh.toSphere", "Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them.", {
+    guid: GUID, points: ROWS("the points"),
+    factor: { shape: NUM, optional: true, doc: "0 = as they are, 1 = on the sphere (default 1)." },
+    center: { shape: VEC3, optional: true, doc: "The center in meters (default: the points' median point)." },
+  }, (w, p, a, C) => {
+    const factor = unitIn(C, a, "factor", 1), center = v3Of(C, a, "center");
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, toSphere(mesh, ps, { factor, ...(center ? { center } : {}) })));
+  });
+
+  def("mesh.spaceEvenly", "Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay.", {
+    guid: GUID, edges: ROWS("the edges (chains and loops)"),
+    interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\" (points stay on the edges as they are)." },
+    influence: INFLUENCE,
+  }, (w, p, a, C) => {
+    const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), influence = unitIn(C, a, "influence", 1);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = needEdges(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, spaceEvenly(mesh, es, { interpolation, influence })));
+  });
+
+  def("mesh.curve", "Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. A fully given loop works on the loops across it instead.", {
+    guid: GUID, points: ROWS("the knots"),
+    interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\"." },
+    regular: { shape: { kind: "boolean" }, optional: true, doc: "Space the moved points evenly (default true)." },
+    boundaries: { shape: { kind: "boolean" }, optional: true, doc: "Only change the part of each loop between its first and last given point (default false)." },
+    restriction: { shape: { kind: "string" }, optional: true, doc: "\"none\" (default), \"extrude\" (points only move out along their normal) or \"indent\" (only in)." },
+    influence: INFLUENCE,
+  }, (w, p, a, C) => {
+    const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), restriction = oneOf(C, a, "restriction", ["none", "extrude", "indent"] as const, "none");
+    const regular = a.regular !== false, boundaries = a.boundaries === true, influence = unitIn(C, a, "influence", 1);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, curve(mesh, ps, { interpolation, regular, boundaries, restriction, influence })));
+  });
+
+  def("mesh.relax", "Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations.", {
+    guid: GUID, edges: ROWS("the edges (chains and loops)"),
+    interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\"." },
+    iterations: { shape: NUM, optional: true, doc: "How many times, 1 to 100 (default 1; LoopTools offers 1, 3, 5, 10, 25)." },
+    regular: { shape: { kind: "boolean" }, optional: true, doc: "Also even out the spacing (default true)." },
+  }, (w, p, a, C) => {
+    const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), iterations = has(a, "iterations") ? intIn(C, "iterations", a.iterations, 1, 100) : 1, regular = a.regular !== false;
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = needEdges(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, relax(mesh, es, { interpolation, iterations, regular })));
+  });
+
+  def("mesh.smoothPoints", "Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated.", {
+    guid: GUID, points: ROWS("the points"),
+    factor: { shape: NUM, optional: true, doc: "How far toward the average, -10 to 10 (default 0.5, as Blender's menu gives it)." },
+    repeat: { shape: NUM, optional: true, doc: "How many times, 1 to 1000 (default 1)." },
+    axes: AXES,
+  }, (w, p, a, C) => {
+    const factor = unitIn(C, a, "factor", 0.5, -10, 10), repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, axes = axesOf(a);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, smoothPoints(mesh, ps, { factor, repeat, axes })));
+  });
+
+  def("mesh.smoothLaplacian", "Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border.", {
+    guid: GUID, points: ROWS("the points"),
+    repeat: { shape: NUM, optional: true, doc: "How many times, 1 to 1000 (default 1)." },
+    lambdaFactor: { shape: NUM, optional: true, doc: "Strength inside, 1e-7 to 1000 (default 1)." },
+    lambdaBorder: { shape: NUM, optional: true, doc: "Strength on borders, 1e-7 to 1000 (default 0.00005)." },
+    axes: AXES,
+    preserveVolume: { shape: { kind: "boolean" }, optional: true, doc: "Scale the points about the origin afterwards so the whole mesh keeps its volume (default true)." },
+  }, (w, p, a, C) => {
+    const repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, lambdaFactor = unitIn(C, a, "lambdaFactor", 1, 1e-7, 1000), lambdaBorder = unitIn(C, a, "lambdaBorder", 5e-5, 1e-7, 1000);
+    const axes = axesOf(a), preserveVolume = a.preserveVolume !== false;
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    return atomic(C, () => {
+      const r = smoothLaplacian(mesh, ps, { repeat, lambdaFactor, lambdaBorder, axes, preserveVolume });
+      if (!r.solved) mesh.comment({ code: "solverFailed" });
+      return adjusted(mesh, r);
+    });
+  });
+
+  def("mesh.randomize", "Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. The same seed and points give the same result.", {
+    guid: GUID, points: ROWS("the points"),
+    offset: { shape: NUM, optional: true, doc: "Distance in meters, -10 to 10 (default 0.1, as Blender's menu gives it)." },
+    uniform: { shape: NUM, optional: true, doc: "0 to 1 (default 0): the least share of offset each point moves." },
+    normal: { shape: NUM, optional: true, doc: "0 to 1 (default 0): how much the directions follow the point normals." },
+    seed: { shape: NUM, optional: true, doc: "Whole number 0 to 10000 (default 0)." },
+  }, (w, p, a, C) => {
+    const offset = unitIn(C, a, "offset", 0.1, -10, 10), uniform = unitIn(C, a, "uniform", 0), normal = unitIn(C, a, "normal", 0), seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 10000) : 0;
+    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    return atomic(C, () => adjusted(mesh, randomize(mesh, ps, { offset, uniform, normal, seed })));
   });
 
   def("mesh.flipFaces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
