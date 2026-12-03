@@ -205,3 +205,27 @@ user 2026-12-03（照抄）：
 | UX 表第 71 件 | 右键里的创建父物体、做成组件、做成唯一 | 第 155 件 | 等 |
 | UX 表第 72 件 | 改组件原点 | 第 155 件 | 等 |
 | 上岸表第 157 件 | 面做成组件、炸开 | 第 155、156 件 | 等 |
+
+## 九、12-03 稍后：两个名字定了；前缀用复数还是单数没对上
+
+user 2026-12-03（照抄，两条）：
+
+> 「部件引擎的目录名字 src/systems/parts/
+> 前缀也是parts,然后其他的应该也是attributes, properties会不会好一点？
+> 对选区下指令的系统就叫selection-broadcasting」
+
+> 「起名可以参考一下blender的api」
+
+**定了的**：部件引擎的目录 = `src/systems/parts/`；对选区下指令的系统 = selection-broadcasting（目录 `src/systems/selection-broadcasting/`）。两个词进了词典第〇节。
+
+**没对上的一处：命令的前缀**
+
+- user 先说「前缀也是parts」，照这句三条命令是 `parts.transform`、`parts.duplicate`、`parts.createParent`；元婴里现成的八条 `part.*` 要跟着改（AI 的读法：同一样东西不留两个前缀），叫到的地方 85 处、11 个文件。
+- user 随后说起名参考 Blender 的 API。Blender 的 API 分两种名字（AI 凭记忆，本机只核到 `MESH_OT_duplicate`、`MESH_OT_delete`、`bpy.ops.ed.undo`、`bpy.data.objects` 这几个）：
+  - 操作的前缀是单数，说的是「对哪一种东西做」：`bpy.ops.object.duplicate`、`object.parent_set`、`object.origin_set`、`object.make_single_user`、`mesh.duplicate`、`mesh.separate`。
+  - 一批东西的名字是复数：`bpy.data.objects`、`bpy.data.meshes`、`mesh.attributes`、`object.modifiers`。
+  - 变换单独一个前缀 `transform`（`bpy.ops.transform.translate` / `rotate` / `resize`），对选中的东西起作用、不分是物体还是网格的点；每种数据各登记一份「选中的东西怎么进变换」。这一处和 selection-broadcasting 是同一个想法。
+- 三维现在的前缀 `part.`、`asset.`、`mesh.`、`history.` 都是单数；asset 类型的名字（definitions、materials、textures……）和定义上的 property `parts` 都是复数。和 Blender 的两种名字正好对得上。
+- 所以照 Blender：命令的前缀留 `part.`（现成八条不用改），目录、数据里一批东西的名字用复数（`src/systems/parts/`、property `parts`、以后的 attributes、properties）。照「前缀也是parts」：前缀也用复数。等 user 回一句。
+
+**user 问的「其他的应该也是attributes, properties会不会好一点」**：AI 没读准「其他的」指什么。现在没有 `attribute.` / `property.` 这两个前缀：改列、改 property 的命令都在 `asset.` 下面（`asset.addAttribute`、`asset.setAttributeValues`、`asset.setPropertyValues`……）。两种读法：① 以后新起的名字（目录、一批东西的名字）用复数——照 Blender 也是这样，AI 觉得好；② 把现成的 `asset.addAttribute` 这一类重新分到 `attributes.*`、`properties.*` 前缀下——是元婴底层命令的改名，叫到的地方很多，AI 的建议是不在部件引擎这一件里动。等 user 说是哪一种。
