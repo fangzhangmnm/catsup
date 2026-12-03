@@ -210,7 +210,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(look(d), l0, `${tool}：锁着时一个字不变`);
       eq(steps(d, gate), s1, `${tool}：锁着时历史不多一步`);
       eq(d.gestureOpen, false, `${tool}：手势没留着`);
-      eq(r.base.state.hint, "作品锁着", `${tool}：提示行说的是门交回的那一句（上岸表第 134 件）`);
+      assert(/没做成/.test(r.base.state.hint), `${tool}：提示行说为什么（现在：${r.base.state.hint}）`);
     }
   });
   it("④ 拉出：点一下 = 配置里的尺寸；删除落定后提示行 = 删除了 N 处", () => {
@@ -468,7 +468,7 @@ describe("工具的底座（第三十八刀）", () => {
     eq(lse.now(), null, "最上面不是那一步了：马后炮收起");
     r.base.close(); r.snap.close();
   });
-  it("⑨ 操纵手柄（第四十二刀）：点选区出手柄 → 再点换朝向 → 点空处收起 = 工件一个字节不变、历史不多一步；开没开、朝向只在工作台那一格", () => {
+  it("⑨ 操纵手柄（UX 表第 45 件，2026-12-02）：有选区就挂着；点一下 = 普通的选区操作；点把手 = 换朝向；点空处 = 清掉选区、手柄跟着没 = 历史里没有多出改几何的一步", () => {
     const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
     const opts = openConfig(CONFIG_GROUPS);
     const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => true, options: (t: string) => toolRow(t, opts.get), setHandleSetting: (g, k, v) => { opts.set(g, k, v); } });
@@ -477,22 +477,20 @@ describe("工具的底座（第三十八刀）", () => {
     const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false } } });   // 每一下隔一秒 = 隔过连击窗口
     const pointer = feeder(base);
     const tap = (x: number, y: number): void => { pointer(P("down", x, y)); pointer(P("up", x, y)); };
-    base.setTool("select"); tap(top.x, top.y);   // 先选顶面
-    base.setTool("pp");   // 挤出：点选区出手柄的那一套（移动 / 旋转 / 缩放 2026-12-02 起没有模式工具的变体）
-    const before = look(d), s0 = steps(d);
-    eq(base.marks.handles, null, "没开 = 没有手柄");
-    tap(top.x, top.y);
-    eq(opts.get("handles", "show"), true, "点选区 = 出手柄（写的是工作台那一格）");
-    assert(base.marks.handles !== null && base.marks.handles.family === "pull", "出来的是挤出那一家");
-    tap(top.x, top.y);
-    eq(opts.get("handles", "orient"), "world", "再点选区 = 换朝向（物体 → 世界）");
-    eq(look(d), before, "出手柄、换朝向：工件一个字节不变");
+    base.setTool("pp");
+    tap(g.x, g.y);   // 点空处 = 默认选择行为清掉选区
+    eq(base.marks.handles, null, "没有选区 = 没有手柄");
+    const s0 = steps(d);
+    tap(top.x, top.y);   // 挤出里点一下没选的面 = 选上它（默认选择行为），不挤
+    assert(base.marks.handles !== null && base.marks.handles.family === "pull", "有选区 = 挂着挤出那一家");
+    eq(steps(d), s0 + 1, "点一下 = 只多一步选的");
+    const before = look(d);
+    const o = cam.project(base.marks.handles!.origin, VP)!;
+    tap(o.x, o.y);   // 点在把手上（中心）
+    eq(opts.get("handles", "orient"), "world", "点把手 = 换朝向（物体 → 世界）");
+    eq(look(d), before, "换朝向：工件一个字节不变");
     tap(g.x, g.y);
-    eq(opts.get("handles", "show"), false, "点空处 = 收起");
-    eq(base.marks.handles, null, "收起了 = 没有手柄");
-    // 2026-11-29（立场表 selectsFirst）：键鼠在挤出工具里点空处 = 交给「选」，选区也清掉（Blender）；之前只收起手柄、选区留着
-    assert(!look(d).includes('[\\"select\\",[\\"0\\",\\"1\\"') && look(d) !== before, "键鼠点空处 = 照「选」清掉选区");
-    void s0;
+    eq(base.marks.handles, null, "点空处 = 选区清掉、手柄跟着没");
     base.close(); snap.close();
   });
 });

@@ -15,7 +15,7 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
     if (!d) { el.hidden = true; el.replaceChildren(); dirty = false; return; }
     el.hidden = false;
     const plain = (fs: typeof d.bar) => fs.map((f) => ({ ...f, once: false }));   // 整格已经是空心框（马后炮全是 transient），格里不再一格一格画
-    dirty = !renderFieldStrip(el, { title: d.title, bar: plain(d.bar), more: plain(d.more), open: d.open }, {
+    dirty = !renderFieldStrip(el, { title: d.title, bar: plain(d.bar), more: plain(d.more), open: d.open, zero: true }, {
       onChange: (f, v) => ui.set(LAST_STEP_EDIT_GROUP, f.key, v),
       onToggle: (o) => ui.act(o ? LAST_STEP_EDIT_OPEN : LAST_STEP_EDIT_FOLD),
       onDismiss: () => ui.act(LAST_STEP_EDIT_DISMISS),

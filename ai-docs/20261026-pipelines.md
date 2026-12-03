@@ -492,6 +492,8 @@ flowchart LR
 3. **键盘**：键表 `resolveKey` → `runKeyAction`；**指针**：手势路由 → 工具指针 / 相机。
    - 新页面 2026-12-02 起（UX 表第 36 件，Claude Fable 5.2）：键盘只在 `src/interface/input-abstraction/keyboard.ts` 听（输入法、文本框、开着的面在这里分走，给不给浏览器也在这里定）→ `kernel.input.key`（`src/interface/interaction/kernel.ts`）：弹出的东西只接 Esc → 手势里的工具 `base.gestureKey` → 键表 `resolveKey` → `actions.ts` 的 `run` → 都不接的交底座 `base.key`。工具指针：`dom.ts` → `press.ts` 分点和拖 → `kernel.input.pointer` 补上相机和视口 → `base.pointer`。下面一行里「`boot.ts` 查键表 → `kernel.keyAction`」是 12-02 之前的样子，别的照旧。滚轮（2026-12-02，Claude Opus 5.5，分支 `wheel-in-gesture`）：`dom.ts` 折单位 → `wheel.ts` 数格子 → `kernel.input.wheel`：手势开着先问 `base.gestureWheel` → 这一下的工具 `ToolGesture.wheel`（倒角和创建圆的段数），认了 = 补一帧、不缩放；工具不认 = 手上那把工具在配置表里标着 `wheel` 的那一格（环切的几刀，`ui.set` 同一条：手势外常驻、手势里空心；没有手势时也走这一步）；工具不认、手势那把工具读软选择且开着 = `actions.ts` 的软选择半径（同 `]` `[`）；都不是 / 没有手势 = 相机缩放。下面表里「滚轮 1-2（相机，不到 4）」是这之前的样子：手势里工具认了的滚轮走到 4。
    - 快捷工具（UX 表第 40 件，2026-12-02）：键表 `modal:<工具类型>` → `actions.ts` → 底座 `enterShortcutTool(工具类型, 光标最后的位置)`。照这个工具类型的快捷工具的变体明写的种类（`ToolClass.shortcut.kind`，`src/interface/tools/tool.ts`）：`selection-based` = ③，先查这一层有没有选区（没有 = 进不去、说一句），有 = 问变体的 `start`、在光标处起手、手势进「等着」、按下落定；`direct-command` = ④，只记 `state.shortcutTool`，悬停问同一个工具类型的模式工具的变体的 `hover`，下一下按下只问它的 `begin`（不认 = 接着等）。退出 = 手势落定或取消、Esc、右键、点左栏任何一格（交互内核先叫 `exitShortcutTool`）。每一步不随模型涨。
+     ②b 立即选择指令式的点一下（UX 表第 45 件，2026-12-02，Claude Fable 5.2）：底座 `pressGoesTo` 里点一下（`at.motion = "tap"`）归默认选择行为，不问工具的 `begin`（变体写了 `tapBegins` 的除外：环切）；按住拖照旧先问工具。把手：手上的模式工具写了 `handles`、这一层有选区就出（`handlesNow`），不读配置里的开关；点把手 = 换朝向。
+     钉在三维位置上的页（UX 表第 74 件，2026-12-02，Claude Fable 5.2）：工具的变体的 `page(ctx)` / 右键、小菜单弹的那一刻 → 底座 `state.page` / 交互内核的 `popup.at`（世界里的钉子）→ 交互内核 `pinOf`（照相机、视口算屏幕上的圆；工作台的视图变了、视口大小变了重算）→ `display.page` / `display.popup.pin` → 适配器 `context-popup.ts` 的两个零件 → `PinnedPage.setPin` → `placePinnedPage`（规则）→ 页的 left / top。点小页上的钮 = `act("page:<动作>")` → 动作的门。
      两种范式（UX 表第 41 件，2026-12-02，Claude Opus 5.5）：入口递起手那一下的设备（快捷键 = 键盘；右键菜单、长按菜单里「快捷工具」那一组 = 打开菜单那一下的设备），底座问输入抽象层 `shortcutParadigmOf`。键盘、鼠标 = 上面那样；笔、手指 = gizmo 范式：③ 不起手，出助残 gizmo（快捷工具的变体的 `handles`，不写用模式工具的变体的），下一下拖把手 = 问 `start`（`ctx.grip` 带锁）、松手落定退出；点把手 = 换朝向；点 / 拖在把手以外 = 退出。没把手的（插入、倒角）= 下一下拖从按下那一点起手。④ 不变。
    - 新页面 2026-12-01 起（UX 表第 33 件，Claude Fable 5.2）：`src/app/boot.ts` 查键表 `resolveKey` → `kernel.keyAction`（`src/interface/interaction/kernel.ts`）→ `actions.ts` 的 `run`：撤销 / 重做、扩缩选、全选、软选择、键盘起手、换工具、删除和 X 的小菜单、造面、选连着的、1 / 2 / 3、藏和显示、缩放、格点吸附、藏窗、Esc 退一层；它不接的交底座。界面零件点一个交互操作项 = `ui.act(id)`，进的是 `actions.ts` 同一个门；右键弹出的项要跑的调用留在 `kernel.ts`，照 id 找。每一步跑完照 `command-say.ts` 那一张对照表往提示行说一句，提示行只有交互内核一个说话的。界面零件读 `ui.display`、开 `ui.cursor()`，不读文档和工作台。下面一行是 12-01 之前的样子。
    - 新页面（`src/app/boot.ts`，2026-11-29 Claude Opus 5.5）：没装门口的闸；键表 `resolveKey` → boot 自己接撤销 / 重做、扩缩选、软选择、全选、键盘起手（快捷工具只挂在这一个手势上，不写工作台的 `TOOL`、不改底座的模式工具；落定或取消就回到模式工具，UX 表第 1 件，2026-11-30）→ 剩下的交 `src/app/key-actions.ts`（换工具、删除和 X 的小菜单、造面、选连着的 `mesh.selectLinked`、1 / 2 / 3、藏和显示物体、缩放到全部 / 选区、格点吸附、藏窗、Esc 退一层；还没做的说一句）→ 都不要的交底座（锁轴、打数、回车、Esc 取消）。
@@ -1530,22 +1532,20 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 
 ## 追记 2026-12-02（上岸表第 134 件，Claude Fable 5.2）：新程序的修改锁（无地的一半）
 
-「这一份锁着吗」只有 `src/app/edit-lock.ts` 回答（文档的生命周期拿着它）：家是硬盘上的文件、这一次打开没解 = 锁着；还没有家 = 不管。锁着时能动的地方只有一张表 `src/app/edit-lock-table.ts`（现在只有选区）。
+同一晚照 user 改的定义重写过：**锁只管文件，不管内存。**「这一份锁着吗」只有 `src/app/edit-lock.ts` 回答（文档的生命周期拿着它）：家是硬盘上的文件、这一次打开没解 = 锁着；还没有家 = 不管。元婴写入的门、工具的底座、交互内核都不为这把锁拦东西。
 
 | 动作 | 走哪 | 锁着时 |
 |---|---|---|
-| 打开一个拿得到句柄的文件 | 文档的生命周期 `install`：装好这一份之后 `syncLock` → 总接线 `lockDocument(doc, true)` → `doc.setWriteLock(门, 看法的表)` | 默认锁着；整份装入在装门之前，不算改 |
-| 「接着改」（牌子上的钮、☰） | 适配器 `act("doc.unlock")` → 交互内核原样交给文档的口 → 生命周期 `unlock` → `syncLock` 拿掉门 | 解到关掉这一份、换开别的为止 |
-| 「锁上（先不改了）」（☰） | `act("doc.lock")` → 生命周期 `lockUp`：改过没存 = 先 `home.save()`，写成了才锁 → `syncLock` 装门 | 没存成 = 不锁，说为什么 |
-| 工具的手势（按下、G / R / S、进快捷工具） | 底座 `begin` / `assistPress` / `enterShortcutTool`：工具自己的手势起手之前问 `refuseEdit`（组装递的 = 文档的口的 `refuseEdit`） | 不起手，提示行说锁着，牌子闪一下；默认选择行为的手势照常 |
-| 点一下就做的命令（右键菜单、键、马后炮） | 交互的动作门 `step` → `doc.runGesture` | 写内容的那一下被元婴写入的门拒（`RefusedError`，命令包过的顺着 cause 找：`gate-refusal.ts`）→ 这一步整个不做、提示行说锁着；只写选区的照常 |
-| 撤销、重做 | 动作门 `undoRedo` → 元婴的撤销重做的门 | 要翻的那一步只动过看法 = 翻；动过内容 = 拒 |
+| 打开一个拿得到句柄的文件 | 文档的生命周期 `install`：`lock.reset()`、换家 | 默认锁着 |
+| 改模型（工具的手势、命令、撤销重做） | 和没锁时同一条路 | 照常，改的是内存里的这一份 |
+| 「接着改」（牌子上的钮、☰） | 适配器 `act("doc.unlock")` → 交互内核原样交给文档的口 → 生命周期 `unlock` | 解到关掉这一份、换开别的为止；锁着时改过的成了改过没存的 |
+| 「锁上（先不改了）」（☰） | `act("doc.lock")` → 生命周期 `lockUp`：改过没存 = 先 `home.save()`，写成了才锁 | 没存成 = 不锁，说为什么 |
 | 保存 | 生命周期 `save` → 家的 `save` 开头问 `locked()` | 交回 `locked`：一个字节都不写（工作台的三个文件也不写），提示行说、牌子闪一下 |
 | 导出一份副本 | 生命周期 `exportCopy` | 照常，跟着眼前的样子 |
-| 新建、打开别的、关页 | 生命周期的 `unsaved()` | 锁着 = 不问（没解锁就离开 = 文件没动过） |
+| 新建、打开别的、关页、崩溃影子 | 生命周期的 `unsaved()` | 锁着 = 一律当没改过：不问、不拍（没解锁就离开 = 文件没动过） |
+| 回到文件的样子（revert） | 没做（上岸表第 154 件：重读硬盘上的文件） | |
 
-界面：交互内核把文档的口的 `lock`、`lockFlash` 算进 `display.document`（`lock`、`door`、`lockFlash`、☰ 里多一项），左栏上模式工具的变体不是「选择和 Gizmos」的工具标成灰着；适配器只照这一栏摆牌子、让牌子闪。
-
+界面：交互内核把文档的口的 `lock`、`lockFlash` 算进 `display.document`（`lock`、`door`、`lockFlash`、☰ 里多一项）；适配器只照这一栏摆牌子、让牌子闪。
 
 ## 追记 2026-12-02（上岸表第 135 件，Claude Fable 5.2）：新程序的崩溃影子
 

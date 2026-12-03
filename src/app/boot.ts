@@ -26,8 +26,7 @@
 //   · 打开的文件带来的工作台的三个文件（start.workbench）在这里读进刚建的工作台；存、导出的时候文档的生命周期来要（workbenchFiles）。文件名、版本拍子、里面的样子归 src/user-space/workbench/files.ts。
 //   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
-// 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁着没有归 src/app/edit-lock.ts（文档的生命周期拿着）；这个文件是装元婴写入的门的那一层——
-//   lockDocument(doc, locked)：锁着 = setWriteLock(门, 放行的表 src/app/edit-lock-table.ts)，解了 = 拿掉。什么时候叫由文档的生命周期定。
+// 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/app/edit-lock.ts）；这个文件不为它装元婴写入的门。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
@@ -58,8 +57,6 @@ import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { documentBuild } from "./document-file.ts";
-import { EDIT_LOCKED_SAY } from "./edit-lock.ts";
-import { LOOK_PLACES } from "./edit-lock-table.ts";
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -164,7 +161,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc, scene, wb, tools: FREEFORM.tools, contextCommands: FREEFORM.contextMenu, keyItems: FREEFORM.keyItems, normalAt: FREEFORM.normalAt, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
@@ -229,13 +226,8 @@ function closeDocument(): void {
   o?.close();
 }
 
-/** 修改锁的锁态变了：锁着 = 装上元婴写入的门（门只是问话，交回给人的那一句；放行的地方 = 看法的表），解了 = 拿掉。 */
-function lockDocument(doc: Document, locked: boolean): void {
-  if (locked) doc.setWriteLock(() => EDIT_LOCKED_SAY, LOOK_PLACES); else doc.setWriteLock(null);
-}
-
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles, lockDocument });
+const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档

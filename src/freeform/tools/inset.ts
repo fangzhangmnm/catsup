@@ -15,7 +15,7 @@ import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
-import { type M34, applyM, layerGeom } from "./layer-points.ts";
+import { type M34, applyM, layerGeom, selectionSphere } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
 import { clickCalls } from "../../systems/select/index.ts";
@@ -45,6 +45,8 @@ export const INSET_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["face"],
     keys: INSET_KEYS,
+    /** 有选区 = 选区的中心挂一个圆圈加号（把手的 plus 那一家；UX 表第 75 件）：按住拖 = 对选区插入（没选面、选了边 / 点 = 倒角），拖多远 = 多厚 / 多宽，松手落定。 */
+    handles: { family: "plus", gizmo(ctx) { const pin = selectionSphere(ctx), F = ctx.world().frame; return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null; } },
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },
@@ -62,7 +64,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
-  const hit = keyboard ? null : ctx.pick(at);
+  const hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在圆圈加号上 = 对选区做，不看加号后面是什么
   const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   let faces: number[], adopt: readonly Call[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
@@ -85,10 +87,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const lin: M34 = [M[0], M[1], M[2], 0, M[4], M[5], M[6], 0, M[8], M[9], M[10], 0];
   const scale = len3(applyM(lin, t)) || 1;   // 世界长度 / 本地长度
 
+  const fromHandle = ctx.grip !== null;
   /** 从 anchor 拖到 s：离中心近了多少米（世界；往中心 = 正）。 */
   const inward = (anchor: PointerSample, s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
+    if (fromHandle && anchor === at) return hypot(s.x - anchor.x, s.y - anchor.y) * wpp;   // 从圆圈加号起拖（UX 表第 75 件）：加号就在中心上，「离中心近了多少」永远不为正 → 改成从按下处拖出多远 = 多厚（手势中途换过量法、重新定了起点之后照原来的量法）
     return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;

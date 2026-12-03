@@ -56,7 +56,7 @@ svg.ico use { color: inherit; }
 .hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc((100% - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 38px - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚 */
 .hud-rail-tools::-webkit-scrollbar { display: none; }
 .hud-rail-tools > .tb-btn { width: 40px; }   /* 和工具格一样宽（2026-12-02 user「这里多了一点padding」：48 把整列撑宽，工具格右边空出 8px） */
-.rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日又放回一点（「左栏行距稍微大一点，舒适」）：2px */
+.rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日放回 2px（「左栏行距稍微大一点，舒适」） */
 /* 右柱已撤（2026-10-21 user：全部在一侧，像 WeebPaint）；视图 = 右上角导航 gizmo（Blender / Unity 式） */
 .hud-gizmo { position: absolute; z-index: 5; right: calc(8px + var(--safe-right)); top: calc(8px + var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 0; }   /* ☰ / gizmo / 手 + 放大镜 贴着（user 2026-10-25「贴着」） */
 .gizmo-svg { width: var(--gizmo-w, 96px); height: var(--gizmo-w, 96px); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; filter: drop-shadow(0 1px 2px var(--halo-soft)); }
@@ -227,14 +227,19 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：手上的模式工具实心、进着的快捷工具空心（.once）；UX 表第 1 件，2026-11-30 */
 .rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
 /* 界面小部件「工具栏」（src/app/ui/tool-rail.ts）里一格装一组的小三角 */
-.rail-tools .tb-btn { position: relative; height: 38px; }   /* 紧凑一轮：40 → 36 高，同日放回到 38（宽照旧 40）；一行 = 38 + 2 */
+.rail-tools .tb-btn { position: relative; height: 40px; }   /* 2026-12-02 来回几次后定的（user「还是再宽一点，回到之前的…然后那个是默认，矮屏幕上收缩到现在的程度」）：默认 40 高 + 2px；窗口矮于 820 时收到 38 + 2（下面的 @media） */
+@media (max-height: 820px) { .rail-tools .tb-btn { height: 38px; } }
 .rail-tools .tb-btn.active .tool-flyout { border-top-color: #fff; }
 /* 新程序左栏的分组（src/controller/placement.ts RAIL_GROUPED；2026-11-30）：组和组之间一条细横线；常驻和「用过才长出来」之间不分隔（user 12-02「小点拿掉」）；没做的工具 = 灰色占位符 */
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
-.rail-tools .rail-shortcut-text { font: 600 10px/1.1 system-ui, sans-serif; color: var(--accent); }
+/* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
+.rail-tools .tb-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
+.rail-tools .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
+.rail-tools .tb-btn .icon-cell-key { top: 1px; right: 2px; }
+.rail-tools .tb-btn.active .icon-cell-key { color: rgba(255,255,255,.8); }
 /* 工具栏右上角的快捷键小字（统筹 11-13 D）：按过实体键盘才露（body.keys-seen，src/app/keyboard-seen.ts）；角上有「另一种做法」的橙色小字时挪到左上 */
 .tool-key { position: absolute; right: 3px; top: 2px; font: 600 8px/1 system-ui, sans-serif; color: var(--muted); opacity: .6; pointer-events: none; display: none; }
 body.keys-seen .tool-key:not(:empty) { display: block; }
@@ -677,17 +682,26 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .ctx-menu { min-width: 200px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.14); }
 .ctx-menu .menu-item { min-height: 34px; }
 /* 右键的图标格子（src/app/ui/icon-grid.ts；2026-12-02 胶囊退役）：一栏一行四格（56 × 50），图标 + 下面小字 + 右上角键；字放不下由 icon-grid.ts 缩字号、收字距。 */
-.icon-grid { padding: 6px 8px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
+.icon-grid { padding: 4px 6px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
 .icon-grid-title { font-size: 11px; color: var(--muted, #777); margin: 4px 2px 3px; }
-.icon-grid-cells { display: grid; grid-template-columns: repeat(4, 56px); gap: 2px; }
-.icon-grid-cell { position: relative; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 2px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.icon-grid-cells { display: grid; grid-template-columns: repeat(4, 44px); gap: 2px; }   /* 工具调色盘的一格 44 × 40：和左栏的钮一样高、宽 4px 给小字（user 12-02「做的更紧凑一点，看一下手指怎么按舒服，但是不大的占地方，和工具栏对比一下」；原来 56 × 50） */
+.icon-grid-cells.is-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; }   /* 一横排（工具仪表盘只露图标的下拉；user 12-03「能不能一横排icon」） */
+.icon-grid-cell { position: relative; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
 .icon-grid-cell:hover { background: var(--accent-soft); }
 .icon-grid-cell.is-rec { background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
-.icon-grid-cell .ico { width: 20px; height: 20px; }
-.icon-grid-label { font-size: 10.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; max-width: 52px; }
-.icon-grid-key { position: absolute; top: 1px; right: 3px; font-size: 8px; color: var(--muted, #888); white-space: nowrap; }
-.icon-grid-missing { width: 20px; height: 20px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
-.icon-grid-gap { height: 50px; }
+/* 一格里面的画法（icon-grid.ts 的 iconCellHtml）：右键的格子、左栏的钮、左栏「…」和小三角弹出的格子共用。图标一律 22px（.ico 的默认，和左栏对齐；user 12-02「右键的icon大小能不能争取一下和左栏对齐」）。 */
+.icon-cell-label { font-size: 9px; line-height: 1; white-space: nowrap; overflow: hidden; max-width: 42px; }
+.icon-cell-glyph { display: inline-block; width: 7px; height: 7px; vertical-align: 0; }   /* 键里的符号（⇧ ⌥ ⌦ 这类）：和字母同高（大写字母约 0.7em），线宽在 icon-grid.ts 里对着字母的笔画 */
+.icon-cell-mouse { display: inline-block; width: 5.5px; height: 8.5px; vertical-align: -1px; margin-left: 1px; }
+.icon-cell-key { position: absolute; top: 1px; right: 2px; font-size: 8.5px; line-height: 1; color: var(--muted, #888); white-space: nowrap; pointer-events: none; }
+.icon-cell-missing { width: 22px; height: 22px; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 5px; font-size: 12px; opacity: .7; }
+.icon-grid-cell.is-solid { background: var(--accent); border-color: var(--accent); color: #fff; }
+.icon-grid-cell.is-solid .icon-cell-key { color: rgba(255,255,255,.8); }
+.icon-grid-cell.is-hollow { box-shadow: inset 0 0 0 2px var(--accent); }
+.icon-grid-cell.is-disabled { opacity: .35; }
+.icon-grid-line { height: 1px; margin: 6px 2px; background: var(--line); }
+.icon-grid-pop { position: fixed; z-index: var(--z-menu); }   /* 贴着一个钮弹出的格子（icon-grid.ts toggleIconGridPopup 定位） */
+.icon-grid-gap { height: 40px; }
 .icon-grid-sub { position: absolute; z-index: 1; }   /* 「更多编辑」点开的那一块：贴在旁边（icon-grid.ts openSub 定位） */
 /* 右下角：工具仪表盘一条 + 马后炮那一格叠在上方（UX 表第 43 件，2026-12-02；src/app/ui/field-strip.ts 画）。
    条上一排；「…」展开的小窗在条的上方、能滚动；小窗里分节、连着的开关并一排、别的一格一行。马后炮整格画空心框（transient）。 */
@@ -715,6 +729,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-last-step .fstrip-bar { gap: 6px; min-height: 28px; }
 .fstrip-last-step .strip-label { font-size: 11px; }
 .fstrip-last-step .strip-step { width: 24px; height: 28px; font-size: 13px; border-radius: 6px; }
+.fstrip-last-step .strip-zero { margin-left: 2px; font-size: 12px; }
+.strip-zero:disabled { opacity: 0.35; cursor: default; }
 .fstrip-last-step .strip-value { min-width: 0; padding: 2px 2px; }
 .fstrip-last-step .strip-toggle { min-height: 28px; padding: 0 8px; border-radius: 6px; }
 .fstrip-last-step .strip-select { min-height: 28px; padding: 2px 18px 2px 6px; }
@@ -725,3 +741,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .strip-select.icons-only .select-field-label { display: none; }
 /* 窄屏（iPad 竖屏）：提示行收窄一点，给右下角让位（提示行往上多折一行，不压在工具仪表盘和马后炮下面） */
 @media (max-width: 900px) { .hud-bl { max-width: 46vw; } }
+/* 钉在三维位置上的页（src/app/ui/pinned-page.ts；UX 表第 74 件，2026-12-02）：基类只管 position: fixed 和摆在哪；长什么样归子类的 class。 */
+.pinned-page { position: fixed; }
+/* 几个钮的小页（跟着选区的小页：橡皮的删除、溶解）：一排和右键格子一样的钮；压在画布上、在抽屉和窗的下面。 */
+.action-page { z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.action-page .icon-grid-cell { width: 44px; }

@@ -85,9 +85,10 @@ export function naiveWalk(r: AssetReader, root: string, answer: (o: NaiveObject)
       let s = 0; for (let k = 0; k < 3; k++) s += P[4 * i + k] * L[4 * k + j];
       M.push(j === 3 ? s + P[4 * i + 3] : s);
     }
-    const disp = prop("display"), edit = prop("edit");
-    const selfHidden = dict(disp) && disp.hidden === true, selfLocked = dict(edit) && edit.locked === true, selfSelectLocked = dict(edit) && edit.select_locked === true;
-    const lay = dict(disp) && dict(disp.layer) && Object.keys(disp.layer).length === 1 && typeof disp.layer.ref === "string" ? disp.layer.ref : null;
+    // 藏、锁、锁定选择、在哪一层各是一个 property（2026-12-02）
+    const layer = prop("layer");
+    const selfHidden = prop("hidden") === true, selfLocked = prop("locked") === true, selfSelectLocked = prop("select_locked") === true;
+    const lay = dict(layer) && Object.keys(layer).length === 1 && typeof layer.ref === "string" ? layer.ref : null;
     if (a && own(a, "transform") || (ov && own(ov, "transform"))) saw("walk: a transform");
     if (selfHidden) saw("walk: hidden"); if (selfLocked) saw("walk: locked"); if (lay) saw("walk: layer");
     const o: NaiveObject = {

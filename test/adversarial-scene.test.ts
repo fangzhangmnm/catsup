@@ -45,9 +45,9 @@ const OPENING: readonly (readonly Call[])[] = [
     { name: "mesh.addPrimitive", args: { guid: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ],
   [
-    prop(2, 4, "display", { hidden: true }),
-    prop(3, 8, "edit", { locked: true }),
-    prop(3, 9, "display", { layer: { ref: gid(4) } }),
+    prop(2, 4, "hidden", true),
+    prop(3, 8, "locked", true),
+    prop(3, 9, "layer", { ref: gid(4) }),
     { name: "asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
     { name: "asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
@@ -95,13 +95,13 @@ const ATTACKS: readonly ScriptStep[] = [
       return null;
     } },
   // 2. 藏起父亲那一枝再显——下面的行都在、都不画、再都画
-  { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "display", { hidden: true })],
+  { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", true)],
     check: (d) => {
       const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows under the hidden branch died: ${J(dead)}`;
       return placementsOf5(d).size === 0 ? null : `the hidden branch is still drawn: ${J([...placementsOf5(d).keys()])}`;
     } },
-  { name: "2 show it again", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "display", { hidden: false })],
+  { name: "2 show it again", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", false)],
     check: (d) => {
       const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows died after showing again: ${J(dead)}`;
@@ -200,8 +200,8 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
   // 命令自己做不成的（不在的东西、不在的部件、参数的样子不对）照合同不抛、说一句带代号的话、什么都没变（第四十九到五十一刀）
-  { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "display", { hidden: true })] },
-  { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "display", { hidden: true })] },
+  { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "hidden", true)] },
+  { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "hidden", true)] },
   { name: "10 an argument of the wrong shape", expect: { said: "badArgs" }, calls: [{ name: "part.add", args: { owner: gid(4), part: { guid: pid(10), asset: { ref: gid(1) } } } }] },
 ];
 

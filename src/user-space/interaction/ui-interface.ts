@@ -14,7 +14,7 @@
 //   · 落定后改的参数（马后炮）、物体面板上的 property 不是用户配置字段（user 12-01：「落定后改的参数是transient的」）。
 //     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP（同 POPUP_DISMISS 是 act 的保留 id），交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
 //     user 12-02 回「做」，没单独拍走 set 还是另开一个口）。物体面板以后另说。
-// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
+// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
 //   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
@@ -67,11 +67,23 @@ export interface RailGroup {
   readonly budget: number;
   readonly fill: boolean;
 }
-/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。x、y = 画布本地 CSS 像素。n 每弹一次换一个数。 */
+/** 钉在三维位置上的页钉在哪（UX 表第 74 件，2026-12-02）：世界里的一个球（center、radius；radius 0 = 一个点），球里面是人关心的东西，页贴在球外面。
+ *  screen = 交互内核照这一刻的相机和视口算好的、球在屏幕上的样子（画布本地 CSS 像素；圆心和半径）；在相机后面 = null。相机动了、视口变了这一栏跟着变。
+ *  屏幕的画法读 screen；VR 的画法读 center、radius。 */
+export interface PagePin {
+  readonly center: readonly [number, number, number];
+  readonly radius: number;
+  readonly screen: { readonly x: number; readonly y: number; readonly r: number } | null;
+}
+/** 跟着选区的小页：手上的模式工具在有选区时挂在选区旁边的几个钮（橡皮：删除、溶解）。点一个 = act(那一项的 id)。「跟着选区的小页」是描述性的叫法，名字 user 没定。 */
+export interface InteractionPage {
+  readonly pin: PagePin;
+  readonly items: readonly InteractionActionItem[];
+}
+/** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。pin = 钉在哪（点下去的那一点；键叫出来的 = 光标最后的位置）。n 每弹一次换一个数。 */
 export interface InteractionPopup {
   readonly n: number;
-  readonly x: number;
-  readonly y: number;
+  readonly pin: PagePin;
   /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
   readonly where: string;
   readonly bands: readonly InteractionPopupBand[];
@@ -161,11 +173,11 @@ export interface DocumentDisplay {
   readonly save: InteractionActionItem;
   /** ☰ 里文档的那几项：新建、打开、保存、导出一份副本、改名；修改锁锁着多一项「接着改」，解着多一项「锁上（先不改了）」。 */
   readonly menu: readonly InteractionActionItem[];
-  /** 修改锁（上岸表第 134 件）：none = 不归锁管（还没有家）；locked = 锁着，只能看；unlocked = 这一次打开解着。 */
+  /** 修改锁（上岸表第 134 件）：none = 不归锁管（还没有家）；locked = 锁着，改了不会存回文件；unlocked = 这一次打开解着。 */
   readonly lock: "none" | "locked" | "unlocked";
   /** 门：锁着时常驻的那一颗「接着改」；没锁着 = null。 */
   readonly door: InteractionActionItem | null;
-  /** 蹭到锁的次数：界面看到比上次大就让门闪一下，不弹东西。 */
+  /** 锁着时人按了存、被拒的次数：界面看到比上次大就让门闪一下，不弹东西。 */
   readonly lockFlash: number;
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
@@ -176,6 +188,8 @@ export interface InteractionDisplay {
   /** 常驻的钮：撤销、重做。 */
   readonly fixed: readonly InteractionActionItem[];
   readonly popup: InteractionPopup | null;
+  /** 跟着选区的小页；没有 = null。 */
+  readonly page: InteractionPage | null;
   readonly status: InteractionTooltipText;
   /** 所有窗藏着没有（\ 键）。 */
   readonly chrome: "shown" | "hidden";

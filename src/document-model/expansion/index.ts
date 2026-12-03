@@ -12,8 +12,8 @@ import type { AssetDoc, AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { partsIn, type PartItem } from "./parts-read.ts";
-import { I34, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
-export { selectLockedOf } from "./flags.ts";   // 层那样东西自己的 edit.select_locked 由摆放表读（同一个读法）
+import { HIDDEN, I34, LAYER, LOCKED, SELECT_LOCKED, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
+export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";   // 层那样东西自己的 select_locked 由摆放表读（同一个读法）；藏起、显示的动作写 hidden
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";   // 上岸表第 93 件：部件图是派生数据，住在 src/derived-data/part-graph
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
@@ -32,7 +32,7 @@ export interface ExpandedObject {
   readonly matrix: Float64Array;     // 世界矩阵，12 个双精度，3×4 行优先，最后一列是平移。只在这一次回调里有效
   readonly hidden: boolean;          // 一路传下来：上一级藏着，或者自己藏着
   readonly locked: boolean;          // 一路传下来：上一级锁着，或者自己锁着
-  readonly selectLocked: boolean;    // 一路传下来：上一级锁了选择，或者自己锁了选择（edit.select_locked；层的那一头不算在这里）
+  readonly selectLocked: boolean;    // 一路传下来：上一级锁了选择，或者自己锁了选择（property select_locked；层的那一头不算在这里）
   readonly layer: Guid | null;       // 自己有就是自己的，没有跟上一级；都没有 = null
   readonly missing: boolean;         // asset 指着的东西不在
   readonly looped: boolean;          // asset 在它上面这条路上已经出现过
@@ -82,10 +82,9 @@ export function walk(r: AssetReader, root: Guid, onObject: (o: ExpandedObject) =
     if (M.length < 12 * (d + 1)) { const n = new Float64Array(M.length * 2); n.set(M); M = n; }
     if (d === 0) composeChild(I34, 0, M, 0, R, 0, S, T, 0);
     else composeChild(M, 12 * (d - 1), M, 12 * d, R, 0, S, T, 0);
-    const disp = overridden(ov, a, "display"), edit = overridden(ov, a, "edit");
-    const h = (d > 0 && hid[d - 1]) || hiddenOf(disp), l = (d > 0 && lock[d - 1]) || lockedOf(edit);
-    const sl = (d > 0 && slock[d - 1]) || selectLockedOf(edit);
-    const ly = layerOf(disp) ?? (d > 0 ? lay[d - 1] : null);
+    const h = (d > 0 && hid[d - 1]) || hiddenOf(overridden(ov, a, HIDDEN)), l = (d > 0 && lock[d - 1]) || lockedOf(overridden(ov, a, LOCKED));
+    const sl = (d > 0 && slock[d - 1]) || selectLockedOf(overridden(ov, a, SELECT_LOCKED));
+    const ly = layerOf(overridden(ov, a, LAYER)) ?? (d > 0 ? lay[d - 1] : null);
     hid[d] = h; lock[d] = l; slock[d] = sl; lay[d] = ly; partAt[d] = item ? item.guid : ""; assetAt[d] = asset;
     o.depth = d; o.owner = d > 0 ? assetAt[d - 1] : null; o.part = item ? item.guid : null; o.asset = asset; o.hidden = h; o.locked = l; o.selectLocked = sl; o.layer = ly;
     o.missing = !a; o.looped = (onPath.get(asset) ?? 0) > 0;

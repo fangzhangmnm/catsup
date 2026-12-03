@@ -18,7 +18,7 @@ const partProp = (owner: string, p: number, name: string, value: unknown): Call 
 const assetProp = (g: string, name: string, value: unknown): Call => ({ name: "asset.setPropertyValues", args: { guid: g, at: [], ids: [name], values: [value] } as never });
 const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } as never });
 
-/** 根 1 摆：方块 5（pid 1，原点）、一组 2（pid 2，x = 5）；组 2 里摆方块 5（pid 3）。层 = 4（只是一样东西，部件的 display.layer 指着它）。 */
+/** 根 1 摆：方块 5（pid 1，原点）、一组 2（pid 2，x = 5）；组 2 里摆方块 5（pid 3）。层 = 4（只是一样东西，部件的 layer 指着它）。 */
 function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
@@ -47,16 +47,16 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
   it("藏着的一枝：行都在、都不画；按几何问不交它们；吸附的世界里没有它们", () => {
     const d = scene(), snap = openSnapCache(d, "Snap");
     eq(snap.world(ROOT, []).count, 2);
-    run(d, partProp(ROOT, 2, "display", { hidden: true }));
+    run(d, partProp(ROOT, 2, "hidden", true));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: SELECTABLE, [P(2, 3)]: SELECTABLE }));
     eq(rowsOf(d, BOX).join(" "), P(1));
     const w = snap.world(ROOT, []);
     eq(w.count, 1); eq(w.path(0).join("/"), P(1));
     snap.close();
   });
-  it("锁定选择（物体的 edit.select_locked，一路传下来）：照样画、照样在吸附的世界里，世界带着记号；选的那一步拒", () => {
+  it("锁定选择（物体的 select_locked，一路传下来）：照样画、照样在吸附的世界里，世界带着记号；选的那一步拒", () => {
     const d = scene(), snap = openSnapCache(d, "Snap");
-    run(d, partProp(ROOT, 2, "edit", { select_locked: true }));
+    run(d, partProp(ROOT, 2, "select_locked", true));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }), "上一级锁了选择，下面跟着");
     eq(rowsOf(d, BOX).length, 2, "照样画");
     const w = snap.world(ROOT, []), k = w.find([pid(2), pid(3)]), k1 = w.find([pid(1)]);
@@ -69,18 +69,18 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     eq(selected(clickCalls(d.reader, SCENE, [], hit([pid(2), pid(3)], true), "toggle")), "[]");
     snap.close();
   });
-  it("层的锁定选择（层那样东西自己的 edit.select_locked，同一个字段名）：这一层的行和它下面的都不能选；解了就能选", () => {
+  it("层的锁定选择（层那样东西自己的 select_locked，同一个 property 名）：这一层的行和它下面的都不能选；解了就能选", () => {
     const d = scene();
-    run(d, partProp(ROOT, 2, "display", { layer: { ref: LAYER } }));
+    run(d, partProp(ROOT, 2, "layer", { ref: LAYER }));
     eq(masks(d)[P(2, 3)], BOTH);
-    run(d, assetProp(LAYER, "edit", { select_locked: true }));
+    run(d, assetProp(LAYER, "select_locked", true));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }));
-    run(d, assetProp(LAYER, "edit", { select_locked: false }));
+    run(d, assetProp(LAYER, "select_locked", false));
     eq(masks(d)[P(2, 3)], BOTH);
   });
   it("层的眼睛（壳更新的参数）：关着的层不画——显示、吸附、拾取读的是同一条规矩；显示的账交摆着的每一份形状", () => {
     const d = scene(), snap = openSnapCache(d, "Snap"), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
-    run(d, partProp(ROOT, 2, "display", { layer: { ref: LAYER } }));
+    run(d, partProp(ROOT, 2, "layer", { ref: LAYER }));
     cur.take(); cur.take();
     eq(src.placements(BOX).count, 2); eq(snap.world(ROOT, []).count, 2);
     placementsOf(d, ROOT).eyes.set((l) => l !== LAYER);

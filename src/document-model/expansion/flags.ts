@@ -9,16 +9,20 @@ export const overridden = (ov: { readonly [name: string]: Json } | undefined, ow
   ov && Object.prototype.hasOwnProperty.call(ov, name) ? ov[name] : own?.[name];
 
 export const I34 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
-/** display 里 hidden === true。 */
-export const hiddenOf = (d: Json | undefined): boolean => isObj(d) && d.hidden === true;
-/** display 里 layer 是恰好一个键 ref、值是字符串的字典 = 那一层；别的 = null。 */
-export const layerOf = (d: Json | undefined): Guid | null => {
-  if (!isObj(d) || !isObj(d.layer)) return null;
-  const ks = Object.keys(d.layer);
-  return ks.length === 1 && typeof d.layer.ref === "string" ? d.layer.ref : null;
+// 藏、锁、锁定选择、在哪一层各是一个 property，平着放：hidden / locked / select_locked / layer（user 2026-12-02：「可以」；原来 hidden、layer 住 display 一格，
+//   locked、select_locked 住 edit 一格）。覆盖以整个 property 为单位：一个 property = 一样会被整个盖掉、整个继承的东西，互不相干的开关不住同一格。
+//   老文件里的 display、edit 两格 = 不认识的 property，带着、不读（user 12-02：「property制度就是碰到不认识的不会坏」）。四个名字只写在下面这四个常量里。
+export const HIDDEN = "hidden", LOCKED = "locked", SELECT_LOCKED = "select_locked", LAYER = "layer";
+/** property hidden 的值是 true = 藏。 */
+export const hiddenOf = (v: Json | undefined): boolean => v === true;
+/** property layer 的值是恰好一个键 ref、值是字符串的字典 = 那一层；别的 = null。 */
+export const layerOf = (v: Json | undefined): Guid | null => {
+  if (!isObj(v)) return null;
+  const ks = Object.keys(v);
+  return ks.length === 1 && typeof v.ref === "string" ? v.ref : null;
 };
-/** edit 里 locked === true。 */
-export const lockedOf = (e: Json | undefined): boolean => isObj(e) && e.locked === true;
-/** edit 里 select_locked === true：锁定选择（上岸表第 79 件，user 2026-11-29：看得见、吸得到、照样挡后面的，只是选不中；交互还没设计，口先开好）。
- *  物体（部件的盖 / asset 自己的 edit）和层（层那样东西自己的 edit）用同一个字段名；层那一头由摆放表（src/derived-data/placements）读。 */
-export const selectLockedOf = (e: Json | undefined): boolean => isObj(e) && e.select_locked === true;
+/** property locked 的值是 true = 不能改。 */
+export const lockedOf = (v: Json | undefined): boolean => v === true;
+/** property select_locked 的值是 true = 锁定选择（上岸表第 79 件，user 2026-11-29：看得见、吸得到、照样挡后面的，只是选不中；交互还没设计，口先开好）。
+ *  物体（部件的盖 / asset 自己的）和层（层那样东西自己的）用同一个 property 名；层那一头由摆放表（src/derived-data/placements）读。 */
+export const selectLockedOf = (v: Json | undefined): boolean => v === true;

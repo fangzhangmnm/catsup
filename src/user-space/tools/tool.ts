@@ -176,14 +176,25 @@ export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "lo
  */
 export type ShortcutToolKind = "selection-based" | "direct-command";
 
+/** 钉在三维位置上的页钉在哪：世界里的一个球（center、radius；radius 0 = 一个点）。球里面是人关心的东西（选区、点下去的那一点），页贴在球外面。 */
+export interface PagePinWorld { readonly center: Pt3; readonly radius: number }
+/** 跟着选区的小页（UX 表第 74 件，2026-12-02；user「比如橡皮的话也可以弹一个删除的按钮」「就是弹出的是一个小页」；「跟着选区的小页」是描述性的叫法，名字 user 没定）：
+ *  手上的模式工具在有选区时挂在选区旁边的几个钮，和把手是同一类东西（有选区就出），只是点一下就做（即时命令）。一个钮 = 一个动作的名字（action：和键表、右键菜单进同一个门），或者一串调用（calls：点的那一刻才算；可以带马后炮，量在马后炮里改）。 */
+export interface ToolPageItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly action?: string; calls?(): readonly Call[]; lastStepEdit?(): LastStepEdit | null }
+export interface ToolPage { readonly pin: PagePinWorld; readonly items: readonly ToolPageItem[] }
 /** 模式工具的变体：左栏上拿的那一份。 */
 export interface ModeToolVariant {
   /** 模式工具五种里的哪一种（见 ModeToolKind）。 */
   readonly kind: ModeToolKind;
   /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
   readonly actsOn?: readonly ("point" | "edge" | "face")[];
+  /** 点一下（不拖）也是这把工具的起手（只有 ②b 读；环切：点一下 = 切在正中、接着挪）。不写 = 点一下归默认选择行为，按住拖才问 begin
+   *  （UX 表第 45 件，user 2026-12-02「鼠标点只是普通的选区操作罢了」）。 */
+  readonly tapBegins?: true;
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
   readonly handles?: ToolHandles;
+  /** 跟着选区的小页：这一刻挂什么（底座在没有手势、没进着快捷工具时问；交回 null = 不挂，一般是没有选区）。不写 = 这把工具没有小页。 */
+  page?(ctx: ToolCtx): ToolPage | null;
   /** 按下的那一刻（底座判过这一下归这把工具才问）：这把工具认不认这一下。不认 = null；②b（②a 没选区时）不认的那一下底座接着交给默认选择行为。 */
   begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
   /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */

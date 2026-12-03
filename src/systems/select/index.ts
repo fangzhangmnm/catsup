@@ -98,7 +98,7 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
   const C = "clickCalls";
   if (mode !== "replace" && mode !== "toggle") throw new Error(`${C}: mode is "replace" or "toggle"`);
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath;
-  // 锁定了选择的（物体或者层的 edit.select_locked；上岸表第 79 件，user 11-29「点不中的在算法上也是拾取，只不过最后把选择拒了」）：拾取照常点中它、它照样挡后面的，
+  // 锁定了选择的（物体或者层的 select_locked；上岸表第 79 件，user 11-29「点不中的在算法上也是拾取，只不过最后把选择拒了」）：拾取照常点中它、它照样挡后面的，
   //   这里是「最后」那一步——它不进选区，这一下和点在一样选不了的东西上一样（交互还没设计，见愿望单）。
   const ok = hit !== null && !hit.selectLocked;
   const own = ok && same(hit.path, lp) && hit.asset === layer && reader.table(layer, hit.domain) !== undefined;

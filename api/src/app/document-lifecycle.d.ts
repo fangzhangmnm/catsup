@@ -32,7 +32,7 @@ export interface DocumentState {
     } | null;
     /** 修改锁：none = 不归锁管（还没有家）；locked = 锁着；unlocked = 这一次打开解着。 */
     readonly lock: LockState;
-    /** 蹭到锁的次数（每蹭一次加一；界面看到变大了让门闪一下）。 */
+    /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
     readonly lockFlash: number;
 }
 /** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」和「开一本文档写过没有的账」（崩溃影子用：take() 不是 null = 上次取过之后写过）。Document 满足它。 */
@@ -72,8 +72,6 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     hide(): void;
     /** 装着的那一份的工作台的文件（模块名 → JSON）：存、导出的时候顺手带上。 */
     workbench(): Readonly<Record<string, Json>>;
-    /** 修改锁的锁态变了：给这一份文档装上（locked = true）或者拿掉元婴写入的门。 */
-    lockDocument(doc: Document, locked: boolean): void;
     readonly file: HomePorts["file"] & {
         pickOpen(): Promise<Picked | null>;
     };
@@ -106,8 +104,6 @@ export interface DocumentLifecycle {
     };
     /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.unlock / doc.lock。不认识的 = 抛。 */
     act(id: string): void;
-    /** 有人要改模型了（工具起手之前、命令被元婴的门拒了之后）：锁着 = 记一次蹭到、交回给人的那一句；没锁着 = null。 */
-    refuseEdit(): string | null;
     /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
     unlock(): void;
     /** 「锁上（先不改了）」：有没存的改动先存回去，存成了才锁。 */

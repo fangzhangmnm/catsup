@@ -8,8 +8,9 @@ import { showNotice } from "./notice.ts";
 /** 这一片里有字段正在打字（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
 export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(".strip-input");
 
-/** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。 */
-export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v: ParamValue) => void): HTMLElement {
+/** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。
+ *  opts.zero = 数值那格在 + 后面多一颗「0」= 一键归零（马后炮用；2026-12-03 user「马后炮除了+-之外还有一个一键归零按钮」）；0 不在这一格的范围里 = 不出。 */
+export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v: ParamValue) => void, opts: { readonly zero?: boolean } = {}): HTMLElement {
   if (def.kind === "bool") {   // 开关 = 一颗钮：字 = 选项名、亮 = 开（以前「标签 + 开 / 关钮」两格；user 10-30「空间利用率有问题」）
     const on = !!value, b = document.createElement("button");
     b.type = "button"; b.className = "strip-toggle" + (on ? " on" : ""); b.textContent = def.label; b.setAttribute("aria-pressed", on ? "true" : "false"); b.title = `${def.label}：${on ? "开着（点一下关）" : "关着（点一下开）"}`;
@@ -18,7 +19,7 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
   }
   // 每一档都有图标的几选一（2026-12-02 UX 表第 43 件，user「框和自动换成下拉的icons」）：只露图标的下拉，名字进提示、不写在旁边
   if (def.kind === "enum" && def.values.every((v) => v.icon)) {
-    const cur = String(value), sel = createSelectField({ className: "strip-select icons-only", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, icon: v.icon!, hint: `${def.label}：${v.label}${v.hint ? `——${v.hint}` : ""}` })), value: () => cur, onChange: (v) => onChange(v) });
+    const cur = String(value), sel = createSelectField({ className: "strip-select icons-only", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, icon: v.icon!, hint: `${def.label}：${v.label}${v.hint ? `——${v.hint}` : ""}` })), value: () => cur, onChange: (v) => onChange(v), popup: "iconRow" });   // 点开 = 一横排图标格子（2026-12-03 user「太宽了，能不能一横排icon」）
     return sel.el;
   }
   const wrap = document.createElement(def.kind === "number" ? "span" : "label");   // 数值那格里有三颗钮 + 就地输入框：不用 <label>（点标签会去按第一颗钮）
@@ -65,6 +66,11 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
         val.replaceWith(inp); inp.focus(); inp.select();
       });
       box.append(mk("−", -1), val, mk("+", 1));
+      if (opts.zero && def.min <= 0 && def.max >= 0) {
+        const z = document.createElement("button"); z.type = "button"; z.className = "strip-step strip-zero"; z.textContent = "0"; z.title = `${def.label}归零`;
+        z.disabled = num === 0; z.addEventListener("click", () => onChange(0));
+        box.appendChild(z);
+      }
       wrap.appendChild(box);
       break;
     }

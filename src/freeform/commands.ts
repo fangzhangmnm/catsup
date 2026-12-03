@@ -118,7 +118,7 @@ function rowsOf(cmd: string, A: EditMesh, d: Dom, v: unknown, field: string, twi
   return out;
 }
 /** 跑算法 / 接口：抛了 = 带原因再抛（规矩 ④；写过的跟着这一步撤）。 */
-function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { throw new Error(`${cmd}: ${msg(e)}`, { cause: e }); } }   // 原来的错挂在 cause 上（上面要认得出是不是元婴写入的门拒的）
+function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return refuse(cmd, msg(e)); } }
 
 /** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。
  *  「关」= 0（上岸表第 127 件：每一格永远有值）。 */

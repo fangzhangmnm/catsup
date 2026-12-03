@@ -15,7 +15,7 @@
 //   · 灰着的（disabled）不出（user 12-02「灰色的可以不要」）。
 //   · 项上的键 = 同一个工具类型的快捷键，交互的模态不一样也写（user 12-02：「同一个class还是显示快捷键吧，快捷键发现还是做，即使交互的模态不一样」）。
 // 键只从键表查（keyTextOf），不手抄。这里不跑命令、不读文档；做不成由交互内核的同一个门说一句。
-import { keyTextOf } from "../../controller/keymap.ts";
+import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";
 import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
 type Band = "edit" | "select" | "layer";
@@ -81,7 +81,7 @@ export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWind
   const out: SelectionWindowItem[] = any ? [{ id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" }] : [];
   if (on === "child") {
     // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数
-    out.push({ id: "enter", label: "进到里面", hint: "双击", action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
+    out.push({ id: "enter", label: "进到里面", hint: mouseKeyText("", 2), action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
   }
   if (on === "self") {
     out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });

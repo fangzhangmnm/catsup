@@ -1,4 +1,4 @@
-// test/edit-lock.test.ts —— 修改锁（无地的一半，上岸表第 134 件）：「这一份锁着吗」的那一处，和两条守卫。
+// test/edit-lock.test.ts —— 修改锁（无地的一半，上岸表第 134 件）：「这一份锁着吗」的那一处，和两条守卫（解锁只有一个入口；锁不管内存）。
 //   从文档的生命周期走的（打开默认锁着、接着改、锁上、锁着不存）在 test/document-lifecycle.test.ts。
 // created 2026-12-02 by Claude Fable 5.2。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -47,8 +47,7 @@ describe("修改锁：守卫", () => {
     assert(/id === "doc\.unlock"\) self\.unlock\(\)/.test(life), "那一支是 doc.unlock");
     eq(whoHas(/lifecycle\.unlock\(|life\.unlock\(/).join(), "", "别处没有直接叫生命周期的 unlock 的");
   });
-  it("装元婴写入的门只有总接线一处；放行的表只有总接线读", () => {
-    eq(whoHas(/\.setWriteLock\(/).filter((p) => !p.startsWith("src/document-model/")).join(), "src/app/boot.ts");
-    eq(whoHas(/\bLOOK_PLACES\b/).join(), "src/app/boot.ts,src/app/edit-lock-table.ts");
+  it("锁只管文件，不管内存：新程序里没有一处为它装元婴写入的门", () => {
+    eq(whoHas(/\.setWriteLock\(/).filter((p) => !p.startsWith("src/document-model/")).join(), "");
   });
 });

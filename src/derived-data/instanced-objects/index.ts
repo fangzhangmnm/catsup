@@ -5,7 +5,7 @@
 //   · 身份：instance id = 槽号 + 代数，只在内存里。不进文件、命令参数、撤销历史、选区——那些带路（从根下来的部件 GUID）。
 //     拾取拿到 id，当场换成路。和从头走一遍比，按路比，不按 id 比。
 //   · 列（按槽号，一行一格，意思同 ExpandedObject）：parent、part、asset、matrix（12 个 f64）、hidden、locked、selectLocked、layer、missing、looped。
-//     selectLocked（锁定选择，edit.select_locked）= 上岸表第 79 件加的（edited 2026-11-29 by Claude Fable 5.2）。
+//     selectLocked（锁定选择，property select_locked）= 上岸表第 79 件加的（edited 2026-11-29 by Claude Fable 5.2）。
 //   · 绕回来的、找不到的：各占一行，下面没有（统筹 11-26 第 2 条：这条规矩从来的人手里收进这里）。藏着的那一枝照样有行（hidden 一路传下来）。
 //   · 照账补：一样东西的部件变了 = 它的每个实例重新对下一层（多出来的生、少了的死）；部件的摆放 / 藏 / 锁 / 层变了、定义自己的这几样变了 =
 //     受影响的行和它下面整枝重算这几列。活着的实例 id 不变。
@@ -27,7 +27,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { needPartSource, type PartSource } from "../part-graph/index.ts";
 import { partsIn, readableItem, type PartItem } from "../../document-model/expansion/parts-read.ts";
 import { TRANSFORM, composeChild, placementOf } from "../../document-model/expansion/placement.ts";
-import { I34, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "../../document-model/expansion/flags.ts";
+import { HIDDEN, I34, LAYER, LOCKED, SELECT_LOCKED, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "../../document-model/expansion/flags.ts";
 import { walk } from "../../document-model/expansion/index.ts";
 import { DerivedData } from "../base.ts";
 
@@ -93,7 +93,7 @@ export interface InstancedObjects {
   matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
   hidden(id: InstanceId): boolean;
   locked(id: InstanceId): boolean;
-  /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 edit.select_locked；层的那一头不在这一列）。 */
+  /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 select_locked；层的那一头不在这一列）。 */
   selectLocked(id: InstanceId): boolean;
   layer(id: InstanceId): Guid | null;
   missing(id: InstanceId): boolean;
@@ -315,10 +315,9 @@ class InstanceTable implements InstancedObjects {
     placementOf(ov, a?.[TRANSFORM], this.#R, this.#S, this.#T);
     if (p < 0) composeChild(I34, 0, M, o, this.#R, 0, this.#S, this.#T, 0);
     else composeChild(M, 12 * p, M, o, this.#R, 0, this.#S, this.#T, 0);
-    const disp = overridden(ov, a, "display"), edit = overridden(ov, a, "edit");
-    const h = (p >= 0 && this.#hid[p] === 1) || hiddenOf(disp) ? 1 : 0, l = (p >= 0 && this.#lck[p] === 1) || lockedOf(edit) ? 1 : 0;
-    const sl = (p >= 0 && this.#slk[p] === 1) || selectLockedOf(edit) ? 1 : 0;
-    const ly = layerOf(disp) ?? (p >= 0 ? this.#lay[p] : null);
+    const h = (p >= 0 && this.#hid[p] === 1) || hiddenOf(overridden(ov, a, HIDDEN)) ? 1 : 0, l = (p >= 0 && this.#lck[p] === 1) || lockedOf(overridden(ov, a, LOCKED)) ? 1 : 0;
+    const sl = (p >= 0 && this.#slk[p] === 1) || selectLockedOf(overridden(ov, a, SELECT_LOCKED)) ? 1 : 0;
+    const ly = layerOf(overridden(ov, a, LAYER)) ?? (p >= 0 ? this.#lay[p] : null);
     let lp = 0;
     for (let q = p; q >= 0; q = this.#parent[q]) if (this.#asset[q] === asset) { lp = 1; break; }
     const ms = a ? 0 : 1;
@@ -418,7 +417,7 @@ class InstanceTable implements InstancedObjects {
 
 /** 一样东西的 json 账上写到了哪里（可以多报，不许漏）：
  *  own = 写到 parts 之外（定义自己的 transform / display / edit……，或者整样东西）→ 它的每个实例自己那一行要重算；
- *  items = 写到 parts 里的哪几项（照 guid；任何深度都算，部件的盖里面深处的 display.hidden 也算）；"all" = parts 本身、整样东西、认不出是哪一项；null = 没写到 parts。
+ *  items = 写到 parts 里的哪几项（照 guid；任何深度都算，部件的盖里面的 hidden 也算）；"all" = parts 本身、整样东西、认不出是哪一项；null = 没写到 parts。
  *  （部件图的 partChanges 不算盖里面深处的：它只管摆着谁；这里要藏 / 锁 / 层 / 摆放，所以自己扫一遍。） */
 function touched(json: readonly JsonTouched[]): { own: boolean; items: Set<Guid> | "all" | null } {
   let own = false, items: Set<Guid> | "all" | null = null;
