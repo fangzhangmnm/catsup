@@ -74,6 +74,12 @@ export function rowsOf(fields: readonly StripField[]): readonly (readonly StripF
   return rows;
 }
 
+/** 条上的格按「合租一个盒子」分组（声明里的 box：连着的、同一个名字的一组；没写的各自一组）。导出给测试。 */
+export function boxesOf(fields: readonly StripField[]): readonly (readonly StripField[])[] {
+  const out: StripField[][] = [];
+  for (const f of fields) { const last = out[out.length - 1]; if (f.def.box && last && last[0]!.def.box === f.def.box) last.push(f); else out.push([f]); }
+  return out;
+}
 function sheet(fields: readonly StripField[], cb: FieldStripCallbacks, zero: boolean): HTMLElement {
   const box = document.createElement("div");
   box.className = "fstrip-sheet";
@@ -105,7 +111,14 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
   if (d.open && d.more.length) kids.push(sheet(d.more, cb, !!d.zero));
   const bar = document.createElement("div"); bar.className = "fstrip-bar";
   const t = document.createElement("span"); t.className = `fstrip-title${d.titleOnce ? " once" : ""}`; t.textContent = d.title; bar.appendChild(t);
-  for (const f of d.bar) bar.appendChild(f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb, !!d.zero));
+  const one = (f: StripField): HTMLElement => (f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb, !!d.zero));
+  for (const g of boxesOf(d.bar)) {
+    if (g.length === 1 || !g[0]!.def.box) { for (const f of g) bar.appendChild(one(f)); continue; }
+    const b = document.createElement("span"); b.className = "fstrip-box";   // 合租一个盒子：第一格是总开关，关着时后面几格变淡
+    const on = g[0]!.value === true;
+    g.forEach((f, i) => { const e = one(f); if (i > 0) { e.classList.add("box-member"); if (!on) e.classList.add("box-off"); } b.appendChild(e); });
+    bar.appendChild(b);
+  }
   const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
   if (d.more.length) {
     const m = document.createElement("button"); m.type = "button"; m.className = `fstrip-more${d.open ? " on" : ""}`;

@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-153 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+161 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`tweak`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`tweak`、`orient-axes`、`orient-object`、`orient-world`、`orient-normal`、`pivot-object`、`pivot-center`、`pivot-bottom`、`snap-master`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -98,6 +98,14 @@
 | `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `snap-to-grid` 👁待过目 | 吸到格子(取整:长度、角度一档一档):左下一个分成 2×2 小格的平行四边形，右上同一个斜着朝左下吸的 U 形磁铁；和 snap-to-geometry 成一对【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
+| `orient-axes` 👁待过目 | 朝向：坐标架——同一个三轴，右上一个准星（圆圈 + 四个短刺 + 中心一点，坐标架工具的记号）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；坐标架工具还没做，这一档灰着（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `orient-object` 👁待过目 | 朝向：物体——同一个三轴整体斜着转一点（物体自己的轴），右上一只小方块【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `orient-world` 👁待过目 | 朝向：世界——左下彩色三根轴（X 红往右、Y 绿往右上、Z 蓝往上），右上一个小地球；朝向一家四枚同一个三轴、右上换记号【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档（每把工具各记各的；user 2026-12-03「axes，世界，物体，法向」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `orient-normal` 👁待过目 | 朝向：法向——一张淡填的平行四边形面，面上短的红、绿两根轴，中间一支品红的长箭头往上（法向 = Z；品红同 axis-lock-n）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `pivot-object` 👁待过目 | 变换中心：物体——同一只盒子往右上挪开，左下单独一个原点记号（圆圈 + 中心一点；原点不一定在东西上）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（照 Blender 的物体原点）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `pivot-center` 👁待过目 | 变换中心：中间——一只细线盒子（看不见的三条边虚线），正中一颗实心点（包围盒的中心）；变换中心一家三枚同一只盒子、点在不同的地方【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（user 2026-12-03「物体（参考blender），中间，底面中间」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `pivot-bottom` 👁待过目 | 变换中心：底面中间——同一只盒子，底面淡填，底面正中一颗实心点【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（user：「底面中间（非常有用！！！）」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `snap-master` 👁待过目 | 吸附的总开关：一块斜着朝左下吸的大 U 形磁铁（磁铁一家，同 snap-to-geometry / snap-to-grid 右上那块，放大、不带别的）【CatsUp 自由建模右下角工具仪表盘「对齐」那一节第一格：吸附总开关（Ctrl 反的就是它；user 2026-12-03「磁铁是总开关」「好主意」）；旁边两格是 snap-to-geometry、snap-to-grid；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 
 ## image-processing
 

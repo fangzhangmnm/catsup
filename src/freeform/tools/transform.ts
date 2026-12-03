@@ -264,13 +264,17 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         const to = add3(pivot, sub3(h1, h0)), rel = sub3(to, O), snapped = add3(add3(O, scale3(lay[0], q(dot3(rel, lay[0])))), add3(scale3(lay[1], q(dot3(rel, lay[1]))), scale3(z, dot3(sub3(pivot, O), z))));
         return sub3(snapped, pivot);
       };
+      /** 吸附时不吸自己：被挪的点和软选择跟着动的点（复制的不算，原来那一份留在原地）。 */
+      const notSelf = (e: { readonly asset: string; readonly domain: string; readonly row: number }): boolean => !duplicate && e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row));
+      /** 一条方向去掉沿 axis 的那一份（投到旋转的那张面里）；剩下的太短 = null。 */
+      const flat = (v: Pt3, axis: Pt3): Pt3 | null => { const w = sub3(v, scale3(axis, dot3(v, axis))); return len3(w) > 1e-9 ? w : null; };
       const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): ((w: number) => M34) => {
         // 吸附（UX 表第 86 件）：总开关（c.snaps：手势里 Ctrl 反过来的也算）开着时，照配置组 snap 勾着的那几种——吸到几何、取整；吸附长度 = 取整的一档。
         const snapOn = c.snaps(raw), so = c.config.options, geo = snapOn && so.snapToGeometry !== false, inc = snapOn && so.snapToGrid === true, L = Number(so.snapLength) > 0 ? Number(so.snapLength) : 0.2;
         const s = kind === "rotate" ? raw : { ...raw, ...fine.at(raw) };   // 移动 / 缩放量的是虚光标（Shift 微调）；旋转的角自己乘 1/30；吸到哪、画线照真的光标
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
-          const t = geo && typed === null ? c.snapFreeform(raw, { has: (e) => !duplicate && e.asset === layer && e.domain === "point" && (moving.has(e.row) || softNow.has(e.row)) }) : null;
+          const t = geo && typed === null ? c.snapFreeform(raw, { has: notSelf }) : null;
           if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; if (inc && typed === null) d = roundMove(c, s, d, k); }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
@@ -290,7 +294,12 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
             turn.prev = a1;
           }
           let th = turn.acc; if (dot3(axis, toCam) < 0) th = -th;
-          if (inc) th = Math.round(th / ROT_STEP) * ROT_STEP;
+          // 吸到几何（2026-12-03，user「这个有办法旋转也snap吗」）：转到抓住的那一点正对着吸到的点、边、面为止——绕轴心、在旋转的那张面里量两条方向的夹角（Blender 旋转开着吸附、SketchUp 的量角器同一个意思）。
+          //   吸到了 = 具体的东西优先，不再取整；抓住的那一点压在轴上（转不出方向）= 照常。
+          const t = geo && typed === null ? c.snapFreeform(raw, { has: notSelf }) : null;
+          const v0 = t ? flat(sub3(handle, pivot), axis) : null, v1 = t ? flat(sub3(t.p, pivot), axis) : null;
+          if (t && v0 && v1) { th = atan2(dot3(axis, cross3(v0, v1)), dot3(v0, v1)); c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
+          else if (inc) th = Math.round(th / ROT_STEP) * ROT_STEP;
           if (typed !== null) th = typed;
           guideFor(c, raw, k.axis, pivot, true);
           c.hint(`${verb} ${(th * 180 / Math.PI).toFixed(1)}°${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
@@ -301,7 +310,12 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         // 照 Blender calcSpringFactor：起点离中心的距离当分母，压在中心上（0）按 1 个度量单位（fovY 的 1/800，feel.ts unitPx）算。光标没动（点一下不拖）= ×1：Blender 不动就不算，这里每帧都算，所以单写一条。
         const L0 = hypot(at.x - ps.x, at.y - ps.y), dist = hypot(s.x - ps.x, s.y - ps.y);
         let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : unitPx(s.vp));
-        if (inc) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
+        // 吸到几何（2026-12-03）：缩到抓住的那一点落在吸到的那一点上——倍数 = 两点到变换中心的距离之比（锁了轴 = 只量那根轴上的；锁了面 = 只量面里的）。吸到了就不再取整。
+        const t = geo && typed === null ? c.snapFreeform(raw, { has: notSelf }) : null;
+        const along = (v: Pt3): number => (ax ? dot3(v, ax) : len3(pn ? sub3(v, scale3(pn, dot3(v, pn))) : v));
+        const g0 = along(sub3(handle, pivot));
+        if (t && Math.abs(g0) > 1e-9) { f = along(sub3(t.p, pivot)) / g0; c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
+        else if (inc) f = Math.round(f / SCALE_STEP) * SCALE_STEP;
         if (typed !== null) f = typed;
         guideFor(c, raw, k.axis, pivot, true);
         c.hint(`${verb} ×${f.toFixed(3)}${c.grip ? `（手柄：${c.grip.say}）` : ""}${softNote}`);
@@ -437,6 +451,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         return out;
       };
       return {
+        ...(kind === "rotate" ? { ctrlSnap: { snapToGrid: true } } : {}),   // 按住 Ctrl 临时开吸附时取整也开：吸到元素、没吸到就 15° 一档（user 2026-12-03）
         ...g,
         frame(c, s) { arr = null; return g.frame(c, s); },
         typed(c, text, s) {

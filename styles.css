@@ -224,6 +224,10 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .tool.active .tool-label { color: #e7f0fb; }
 /* 「只管这一下」= 蓝色空心框（快捷工具，老程序 controller/tool-borrow.ts；以后快捷键按的锁也用它）；实心 .active = 一直拿着的（user 11-13「临时选中，它是一个蓝色的框」） */
 .once { box-shadow: inset 0 0 0 2px var(--accent); }
+/* 合租一个盒子（工具仪表盘上的吸附：总开关 + 吸哪几种；UX 表第 86 件）：一个细框装在一起；总开关关着时后面几格变淡、照样能点。 */
+.fstrip-box { display: inline-flex; align-items: center; gap: 1px; padding: 1px; border: 1px solid var(--edge); border-radius: 10px; }
+.fstrip-box .strip-icon-toggle { border-color: transparent; }
+.fstrip-box .box-member.box-off { opacity: 0.45; }
 /* 只读的一格（工具仪表盘在键鼠快捷范式里；UX 表第 85 件，2026-12-03）：值照常亮，没有钮的样子（去掉边框、底色、小三角），鼠标不变手形。不是灰着：灰着 = 没做的那一档。 */
 .read-only, .read-only * { cursor: default !important; }
 .read-only.strip-icon-toggle, .read-only .strip-select, .read-only.strip-select, .read-only button, .read-only input { border-color: transparent !important; background: none !important; }

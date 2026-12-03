@@ -59,14 +59,27 @@ function edgeStop(V: MeshView, e: number, t: number): Stop {
 }
 
 /** 拾取到的 → 刀点。不是这一层自己的 / 锁着 = null。 */
-function stopOfHit(ctx: ToolCtx, V: MeshView, Minv: M34, h: PickHit | null): Stop | null {
+/** 吸附开着、勾了取整时刀点在边上的那一档（世界长度，米）；没开 = null（UX 表第 86 件，2026-12-03：刀的吸附只接取整，吸到点和边是常驻的）。 */
+function knifeStep(ctx: ToolCtx, at: PointerSample): number | null {
+  const o = ctx.config.options, L = Number(o.snapLength);
+  return ctx.snaps(at) && o.snapToGrid === true && L > 0 ? L : null;
+}
+/** 边上的比例取整：从近的那一头量，取 step（世界长度）的整数倍；边比一档还短 = 原样。 */
+function roundOnEdge(M: M34, d: V3, t: number, step: number): number {
+  const w = applyM(M, toPt(d)), o = applyM(M, { x: 0, y: 0, z: 0 }), Lw = hypot(w.x - o.x, w.y - o.y, w.z - o.z);
+  if (!(Lw > step)) return t;
+  const near = t <= 0.5, along = (near ? t : 1 - t) * Lw, r = Math.min(Lw, Math.round(along / step) * step) / Lw;
+  return near ? r : 1 - r;
+}
+function stopOfHit(ctx: ToolCtx, V: MeshView, Minv: M34, h: PickHit | null, step: { readonly M: M34; readonly len: number } | null = null): Stop | null {
   const sc = ctx.scene, layer = ctx.layer;
   if (!h || !sc || h.locked || h.asset !== layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   const local = toV(applyM(Minv, h.at));
   if (h.domain === "point") return pointStop(V, h.row);
   if (h.domain === "edge") {
     const [a, b] = V.edgePoints(h.row), pa = V.pointAt(a), d = sub(V.pointAt(b), pa), dd = dot(d, d);
-    return edgeStop(V, h.row, dd > 0 ? Math.max(0, Math.min(1, dot(sub(local, pa), d) / dd)) : 0.5);
+    const t = dd > 0 ? Math.max(0, Math.min(1, dot(sub(local, pa), d) / dd)) : 0.5;
+    return edgeStop(V, h.row, step ? roundOnEdge(step.M, d, t, step.len) : t);
   }
   return { kv: { face: h.row, at: local }, key: `f${h.row}:${local.map((x) => x.toFixed(9)).join(",")}`, local, faces: [h.row] };
 }
@@ -175,7 +188,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const G = layerGeom(ctx), V0 = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G, Minv = invM(M);
-  const first = stopOfHit(ctx, V0, Minv, ctx.pick(at));
+  const stepOf = (c: ToolCtx, s: PointerSample): { readonly M: M34; readonly len: number } | null => { const L = knifeStep(c, s); return L === null ? null : { M, len: L }; };
+  const first = stopOfHit(ctx, V0, Minv, ctx.pick(at), stepOf(ctx, at));
   if (!first) { ctx.hint("切割：在这一层的模型上点"); return null; }
   const placed: Placed[] = [{ stop: first, sx: at.x, sy: at.y, pf: at.pf, vp: at.vp }];
   let cuts = 0;
@@ -185,7 +199,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     const own = (netOf(V, M, Minv, placed)?.stops ?? placed.map((p) => p.stop)).filter((st) => !("point" in st.kv));
     const r = c.pick(s, { points: own.map((st) => applyM(M, toPt(st.local))) });
     if (r && r.domain === "extra") return { stop: r.kind === "point" ? own[r.index] : null, ph: null };
-    return { stop: stopOfHit(c, V, Minv, r), ph: r };
+    return { stop: stopOfHit(c, V, Minv, r, stepOf(c, s)), ph: r };
   };
   return {
     label: "切割",

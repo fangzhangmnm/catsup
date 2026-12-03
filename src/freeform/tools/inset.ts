@@ -117,6 +117,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     if (ctrlMode) depth = fine(dBase - inward(anchorD, s));   // 往外拖 = 往法向那边抬
     else if (fromHandle && typed === null) { const v = fine(tBase + inward(anchorT, s)); dragOut = v < 0; thick = Math.abs(v); }   // 抓着环：往里 = 插入，往外 = 往外插（两个方向都能拖）
     else thick = typed ?? Math.max(0, fine(tBase + inward(anchorT, s)));
+    // 取整（UX 表第 86 件）：吸附开着、勾了取整 = 宽度取吸附长度的整数倍（插入没有「吸到几何」）。
+    if (typed === null && !ctrlMode && c.snaps(s) && c.config.options.snapToGrid === true) { const L = Number(c.config.options.snapLength) > 0 ? Number(c.config.options.snapLength) : 0.2; thick = Math.round(thick / L) * L || 0; }
     const fl0 = flagsNow(c), fl = dragOut ? { ...fl0, outset: true } : fl0;
     say(c, fl);
     done = { thick, depth, flags: fl, rep };

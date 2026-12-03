@@ -228,6 +228,9 @@ export interface ToolClass {
 }
 export interface ToolGesture {
   readonly label: string;
+  /** 手势里按住 Ctrl 把吸附临时打开时（总开关原来关着），这一下另外盖上的选项（空心、只管这一下，松开 Ctrl 拿掉）。
+   *  旋转写「取整 = 开」：按住 Ctrl 旋转 = 吸到元素、没吸到就 15° 一档（user 2026-12-03「旋转的取整我也希望ctrl的时候默认开」）。底座照办，工具不用自己判 Ctrl。 */
+  readonly ctrlSnap?: Readonly<Record<string, string | number | boolean>>;
   /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
    *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
   readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);

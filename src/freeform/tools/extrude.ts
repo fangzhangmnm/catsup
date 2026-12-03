@@ -113,22 +113,24 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): Motion => {
     const kk = moveLock(c.lock), keyed = !!(kk.axis || kk.plane), ax = keyed ? kk.axis : c.grip?.axis ?? null, pn = keyed ? kk.plane : c.grip?.plane ?? null;
     const s = { ...raw, ...fine.at(raw) };   // 拖了多少量虚光标；吸到哪照真的光标
-    const snapOn = c.snaps(raw) && typed === null;
-    const snapT = snapOn ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+    // 吸附（UX 表第 86 件）：总开关开着时照勾着的那几种——吸到几何 = 落到吸到的点上；取整 = 挤出的距离取吸附长度的整数倍（吸到了具体的东西就不再取整）。
+    const snapOn = c.snaps(raw) && typed === null, so = c.config.options, Ls = Number(so.snapLength) > 0 ? Number(so.snapLength) : 0.2;
+    const snapT = snapOn && so.snapToGeometry !== false ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
     c.mark(snapT ? { at: snapT.p, kind: snapT.kind, on: snapT.on ?? null } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
     const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
     if (kk.axis) c.guides([{ a: add3(grab, scale3(kk.axis, -1000)), b: add3(grab, scale3(kk.axis, 1000)), axis: axisNameOf(kk.axis, c.world().frame) }]);
-    if (perNormal) return { along: typed ?? (snapT && nW ? dot3(d, nW) : amountAlong(s)) };
+    const rq = (v: number): number => (snapOn && !snapT && so.snapToGrid === true ? Math.round(v / Ls) * Ls || 0 : v);
+    if (perNormal) return { along: typed ?? (snapT && nW ? dot3(d, nW) : rq(amountAlong(s))) };
     if (typed !== null) {
       if (ax) return { off: scale3(ax, typed) };
       return t.faces.length ? { off: scale3(nW ?? { x: 0, y: 0, z: 1 }, typed) } : { along: typed };
     }
-    if (ax) return { off: snapT ? scale3(ax, dot3(d, ax)) : d };
+    if (ax) return { off: scale3(ax, snapT ? dot3(d, ax) : rq(dot3(d, ax))) };
     if (pn) return { off: snapT ? sub3(d, scale3(pn, dot3(d, pn))) : d };
     const free = c.grip ? c.grip.id === "mc" : !t.faces.length;   // 拖圆点 = 任意拖（面、边、点都是）；直接拖图元：面 = 沿法向、边 / 点 = 屏幕平面随手拖
     if (free) return { off: d };
-    const amt = snapT && nW ? dot3(d, nW) : amountAlong(s);
+    const amt = snapT && nW ? dot3(d, nW) : rq(amountAlong(s));
     return t.faces.length ? { off: nW ? scale3(nW, amt) : { x: 0, y: 0, z: 0 } } : { along: amt };
   };
   const amountOf = (m: Motion): number => ("along" in m ? Math.abs(m.along) : len3(m.off));

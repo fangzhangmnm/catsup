@@ -635,8 +635,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         const down = e.kind === "down";
         if (!g || down === ctrlHeld) return;
         ctrlHeld = down;
-        const on = !snapNow();
-        set({ once: { snap: on, options: st.once?.options ?? {} }, hint: `这一下吸附${on ? "开" : "关"}` }); rerun(); return;
+        const on = !snapNow(), extra = g.gesture.ctrlSnap ?? {}, opts = { ...(st.once?.options ?? {}) };
+        if (on && down && !snapsNow(deps.snapLock())) Object.assign(opts, extra);   // 总开关关着、Ctrl 把它临时打开：盖上这个手势写的 ctrlSnap（旋转 = 取整也开）
+        else for (const k of Object.keys(extra)) delete opts[k];   // 松开 Ctrl / 关掉：拿掉
+        set({ once: { snap: on, options: opts }, hint: `这一下吸附${on ? "开" : "关"}` }); rerun(); return;
       }
       if (e.kind !== "down") return;
       if (e.key === "Escape") { if (g) endGesture("cancel", "取消了这一下"); else exitShortcut("退出了快捷工具"); return; }

@@ -46,6 +46,9 @@ interface OptionShown {
   readonly onBar?: true;
   /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
   readonly section?: string;
+  /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」）：连着写、同一个名字的几格在条上装进一个框；第一格是这个盒子的总开关（bool），
+   *  关着时后面几格变淡（照样能点：先勾好吸哪几种，再开总开关）。只管样子，值照旧各是各的。 */
+  readonly box?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
 export type SelectionShape = "face" | "edge" | "point" | "empty";
@@ -212,9 +215,9 @@ export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", values: [
  *    接单位制时这一格跟着换（上岸表里记）。
  *  三个开关连着写 = 仪表盘上连成一排（user 12-03「这三个我建议合租一个盒子」）。 */
 const ALIGN = {
-  lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
-  snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
-  snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
+  lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-master", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
+  snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
+  snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
   snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: m < 0.01 ? `${Math.round(m * 1000)} mm` : m < 1 ? `${Math.round(m * 100)} cm` : `${m} m` })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
@@ -222,15 +225,15 @@ const ALIGN = {
  *  朝向四档（user 12-03「axes，世界，物体，法向」）：坐标架那一档等坐标架工具，先灰着。变换中心三档（user 12-03「物体（参考blender），中间，底面中间」）：中间 = 包围盒的中心；包围盒照朝向的轴量。 */
 const FRAME = {
   orient: { kind: "enum", label: "朝向", values: [
-    { id: "axes", label: "坐标架", hint: "坐标架工具定的那一套轴", disabled: "坐标架工具还没做" },
-    { id: "object", label: "物体", hint: "这个网格体自己的轴" },
-    { id: "world", label: "世界", hint: "世界的 X / Y / Z" },
-    { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）" },
+    { id: "axes", label: "坐标架", hint: "坐标架工具定的那一套轴", icon: "orient-axes", disabled: "坐标架工具还没做" },
+    { id: "object", label: "物体", hint: "这个网格体自己的轴", icon: "orient-object" },
+    { id: "world", label: "世界", hint: "世界的 X / Y / Z", icon: "orient-world" },
+    { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）", icon: "orient-normal" },
   ], def: "object", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
   pivot: { kind: "enum", label: "变换中心", values: [
-    { id: "object", label: "物体", hint: "这一层的原点" },
-    { id: "center", label: "中间", hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）" },
-    { id: "bottom", label: "底面中间", hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对" },
+    { id: "object", label: "物体", hint: "这一层的原点", icon: "pivot-object" },
+    { id: "center", label: "中间", hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）", icon: "pivot-center" },
+    { id: "bottom", label: "底面中间", hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对", icon: "pivot-bottom" },
   ], def: "center", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
@@ -275,6 +278,7 @@ export const TOOL_OPTIONS = {
   //   有面 / 什么都没选（按在面上拖 = 插入）= 插入那五个；没面有边 = 倒边那一套；只有点 = 倒点那一套（没有沿边滑、斜接：Blender 倒点用不上）。
   //   倒角那一套 = Blender 倒角调整面板的全套、默认值同 Blender；拖之前设好 = 这一下就照它倒，落定后的小窗从这里起头。宽度是拖出来 / 打出来的。
   offset: {
+    lock: ALIGN.lock, snapToGrid: ALIGN.snapToGrid, snapLength: ALIGN.snapLength,   // 插入的吸附只有取整（宽度一档一档；UX 表第 86 件）
     individual: { kind: "bool", label: "各自", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
     even: { kind: "bool", label: "等宽", def: true, scope: "session", forSelection: INSET_SEL, section: "插入" },
     relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },
@@ -298,7 +302,8 @@ export const TOOL_OPTIONS = {
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
   /** 复制（2026-12-02）：拾取范围那一组（和挤出一样共用）；2026-12-03 加对齐那一节（锁轴、吸附）。 */
   copy: { ...PICK, ...FRAME, ...ALIGN },
-  // 刀没有吸附的选项：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」）；总开关开着时刀照取整下点 = UX 表第 86 件里没做的那一条。
+  /** 刀：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」），没有「吸到几何」那一格；吸附开着、勾了取整 = 边上的刀点从近的那一头量、取吸附长度的整数倍（UX 表第 86 件）。 */
+  knife: { lock: ALIGN.lock, snapToGrid: ALIGN.snapToGrid, snapLength: ALIGN.snapLength },
   loopCut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },
@@ -336,7 +341,7 @@ export const TOOL_OPTIONS = {
   /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   pp: {
-    ...PICK,
+    ...PICK, ...ALIGN,
     mode: { kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
     // 自由建模的挤出（2026-11-29 Claude Opus 5.5，user「E和I没做彻底……和blender对拍」）：Blender 的 E 和 Alt+E 菜单里挤面的四样；默认 = E。只有选了面时后三样才不一样。
     extrudeMode: { kind: "enum", label: "挤法", values: [
