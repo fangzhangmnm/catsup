@@ -4,13 +4,15 @@
 //   src/editor/overlay.ts「变换 gizmo 的实心小件」（箭头锥 / 轴上缩放块 / 等比块 / 中心点 / 平面片）。id、角色、颜色角色、比例一字不改；
 //   RGB = XYZ（2026-12-02 起读参考轴那一套 axisX / Y / Z，法向 = axisN，画风可以覆盖），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
+import { hypot } from "../utilities/exact-math/index.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { planeRingPoints, ringPoints, screenRingPoints, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
 /** dragRing = 只有一圈环，躺在把手的 X、Y 平面里（Z = 法向）、和选区一样大，抓住往里、往外拖（插入那一家；user 2026-12-03「插入的环能不能和选区一样大而且是3d的」）。 */
-export type HandlePart = "arrows" | "normalArrow" | "dragRing" | "rings" | "viewRing" | "uniform" | "cubes" | "planes" | "center";
+/** slideArrows = 圆圈加号两边沿 ±X 的两根箭头（环切：拖 = 沿边滑）。 */
+export type HandlePart = "arrows" | "normalArrow" | "slideArrows" | "dragRing" | "rings" | "viewRing" | "uniform" | "cubes" | "planes" | "center";
 /** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 悬停 / 拖着的那一个 + 画哪几样。 */
 export interface HandleDraw extends XformGizmoGeom {
   readonly hot: string | null;
@@ -66,6 +68,15 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
       const d = xg.axes[ax], mid = xg.arrow - hl / 2;
       out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: xg.hot === `m${ax}` ? "gizmoHot" : onlyNormal ? "axisN" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
     }
+  }
+  if (xg.parts?.includes("slideArrows")) {   // 圆圈加号两边的滑动箭头：杆 + 锥，悬停 / 抓着的变橙
+    const c: AuxColor = xg.hot === "mx" ? "gizmoHot" : "gizmo", hl = xg.cubeHalf * NORMAL_CONE, spos: number[] = [];
+    slideArrowSegs(xg).forEach(([a, b], i) => {
+      const L = hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1, d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L, z: (b.z - a.z) / L }, e = { x: b.x - d.x * hl, y: b.y - d.y * hl, z: b.z - d.z * hl };
+      spos.push(a.x, a.y, a.z, e.x, e.y, e.z);
+      out.push({ kind: "marker", role: "xgCone", id: `xgSlide${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
+    });
+    out.push({ kind: "lines", role: "xformGizmo", id: "xformSlide", key: `${r6(xg.origin)}/${r6(xg.axes.x)}/${xg.arrow.toExponential(3)}/${c}`, positions: spos, color: c });
   }
   // ---- 轴上缩放块 / 等比块 / 中心点 ----
   const basis = { kind: "basis", x: xg.axes.x, y: xg.axes.y, z: xg.axes.z } as const;

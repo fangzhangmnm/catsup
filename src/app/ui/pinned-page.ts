@@ -29,7 +29,7 @@ export abstract class PinnedPage {
     window.addEventListener("resize", this.onResize);
   }
   /** 先试贴在哪一边、再试哪一边。 */
-  protected abstract readonly prefer: readonly PinnedPageSide[];
+  protected abstract prefer: readonly PinnedPageSide[];
   /** 钉子出了视口：不出，还是贴在视口边上。 */
   protected abstract readonly offscreen: "hide" | "clamp";
   /** 页和钉子的圆之间留多少（CSS 像素）。 */
@@ -61,8 +61,10 @@ export interface ActionPageItem { readonly id: string; readonly label: string; r
 /** 几个钮的小页：一排图标钮，点一个 = onPick(那一个的 id)。贴在钉子中心的右上方、紧挨着（user 2026-12-02「delete是不是放在中心右上会舒服一点」：贴在包围球外面离选的东西太远，
  *  手要跑一大段；所以不看球的半径，只看中心），放不下再换边；钉子出了视口就不出。 */
 export class ActionPage extends PinnedPage {
-  protected readonly prefer: readonly PinnedPageSide[] = ["right-above", "right-below", "left-above", "left-below"];
+  protected prefer: readonly PinnedPageSide[] = ["right-above", "right-below", "left-above", "left-below"];
   protected override readonly gap = 14;
+  /** 先试贴在哪一边（右上 / 右下）；别的三边照旧是放不下时的后手。 */
+  setSide(side: "right-above" | "right-below"): void { this.prefer = side === "right-below" ? ["right-below", "right-above", "left-below", "left-above"] : ["right-above", "right-below", "left-above", "left-below"]; }
   override setPin(pin: ScreenPin | null): void { super.setPin(pin ? { x: pin.x, y: pin.y, r: 0 } : null); }
   protected readonly offscreen = "hide" as const;
   private shown = "";

@@ -30,7 +30,7 @@ const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, lab
 
 /** 右键弹出的那一页：钉在点下去的那一点上（基类管摆在哪、窗口变了重新摆）；先试光标的右下方，放不下换到另一边；钉子出了视口就贴在视口边上（弹着的东西不能自己不见）。 */
 class ContextPopupPage extends PinnedPage {
-  protected readonly prefer: readonly PinnedPageSide[] = ["right-below", "right-above", "left-below", "left-above"];
+  protected prefer: readonly PinnedPageSide[] = ["right-below", "right-above", "left-below", "left-above"];
   protected readonly offscreen = "clamp" as const;
   protected override readonly gap = 14;   // 钉子是一个点：页的角离光标斜着 14 = 横竖各约 10，不盖住光标
   private panel: MenuPanelHandle | null = null;
@@ -87,6 +87,7 @@ export function selectionPagePart(d: { readonly ui: InteractionUiInterface; read
       if (!w) { page?.dispose(); page = null; return; }
       page ??= new ActionPage(d.canvas, (id) => d.ui.act(id));
       page.setItems(w.items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: it.disabled } : {}) })));
+      page.setSide(w.side);
       page.setPin(w.pin.screen);
     },
     close() { page?.dispose(); page = null; tc.close(); },

@@ -143,6 +143,10 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       } else if (hasSel) rows = pointsOf(ctx, layer, sel);   // 按在选区上或空处 = 动选区
       else { ctx.hint(duplicate ? "复制：先选要复制的点、边、面" : "先选要动的点、边、面"); return null; }   // 不认：指针起手的底座接着交给默认选择行为（没选区、按在空处 = 框选 / 套索）
       if (!rows.length) return null;
+      if (duplicate && !keyboard && ctx.grip?.id === "mc" && at.motion === "tap") {   // 点一下复制把手中心的圆圈加号 = 原地复制一份（user 2026-12-03：圆圈加号点一下 = 照默认的量做一次）
+        const n = tgt.face.length ? `${tgt.face.length} 张面` : tgt.edge.length ? `${tgt.edge.length} 条边` : `${tgt.point.length} 个点`;
+        return { label: "复制", frame(c) { c.hint(`原地复制 ${n}`); return [{ name: "mesh.duplicate", args: { guid: layer, ...tgtArgs } }]; }, settled: () => `原地复制了 ${n}（叠在原来的位置上，新的一份在选区里）：拖把手挪开` };
+      }
       const P = ctx.reader.table(layer, "point")!.column("position");
       const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
       const baseW = rows.map((r) => apply(M, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO }));

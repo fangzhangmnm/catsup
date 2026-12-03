@@ -82,6 +82,12 @@ export function planeRingPoints(g: XformGizmo, radius: number): Pt3[] {
   for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(g.origin, add3(scale3(u, radius * cos(a)), scale3(v, radius * sin(a))))); }
   return out;
 }
+/** 圆圈加号两边的两根滑动箭头（沿把手的 ±X）：每根 = [杆的起点, 箭头尖]（世界）。起点、长度照小方块的大小定（CSS 像素固定）。画和抓用同一份（2026-12-03）。 */
+export const SLIDE_ARROW_START = 5, SLIDE_ARROW_END = 17;
+export function slideArrowSegs(G: XformGizmoGeom): readonly (readonly [Pt3, Pt3])[] {
+  const x = normalize3(G.axes.x), at = (k: number): Pt3 => add3(G.origin, scale3(x, k * G.cubeHalf));
+  return [[at(SLIDE_ARROW_START), at(SLIDE_ARROW_END)], [at(-SLIDE_ARROW_START), at(-SLIDE_ARROW_END)]];
+}
 /** 屏幕上一点到一条折线（世界里的点）最近多少像素；整条都投不出来 = null。 */
 export function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number, sy: number, pts: readonly Pt3[]): number | null {
   let best: number | null = null;

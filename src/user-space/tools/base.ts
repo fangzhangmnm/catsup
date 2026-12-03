@@ -166,7 +166,7 @@ const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
 
 /** 有手柄的工具按下的这一下：是点不是拖、按下那一刻的轴。 */
-interface TapRec { readonly fam: HandleFamily; readonly tapped: boolean; readonly axes: HandleFrame["axes"] | null }
+interface TapRec { readonly fam: HandleFamily; /** 点一下这个把手是这把工具的事（圆圈加号；复制把手的中心 = 原地复制一份），不是换朝向。 */ readonly acts: boolean; readonly tapped: boolean; readonly axes: HandleFrame["axes"] | null }
 
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
@@ -299,12 +299,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** 手柄这一刻：手上的工具有手柄 ∧ 有选区才有；键盘起手的手势里、进着快捷工具时没有（模式工具的也不出）。拖着的时候轴是按下那一刻的（原点跟着预演走：读的就是预演之后的文档）。 */
   const handlesNow = (): HandleFrame | null => {
-    if (g?.keyed || (st.shortcutTool && !assist)) return null;
+    if (g) {   // 手势里：拖着的时候一律不出把手（user 2026-12-03「拖动的时候不应该显示gizmos」）；等下一下的时候 = 手势自己交的那一副（没交 = 不出）
+      const w = g.waiting && !g.keyed ? g.gesture.handles?.(ctxOf()) ?? null : null;
+      return w ? { family: w.family, origin: w.gizmo.origin, axes: w.gizmo.axes, hot: null, ...(w.gizmo.radius !== undefined ? { radius: w.gizmo.radius } : {}) } : null;
+    }
+    if (st.shortcutTool && !assist) return null;
     const id = assist ? st.shortcutTool! : using(), th = assist ? assistHandlesOf(id) : tools.get(id)?.mode?.handles, ho = frameOpts(id);
     if (!th) return null;
     const giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
     if (!giz) return null;
-    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}) };
+    return { family: th.family, origin: giz.origin, axes: giz.axes, hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}) };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
@@ -431,7 +435,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const gesture = variant.start(ctxOf(grip, id), at, assist!.how);
     flushMarks();
     if (!gesture) { exitShortcut(st.hint); return; }   // 起不了 = 退出，提示行留着工具说的为什么
-    openGesture(gesture, id, at, false, grip, th && giz ? { fam: th.family, tapped: false, axes: giz.axes } : null);   // 拖着时轴是按下那一刻的
+    openGesture(gesture, id, at, false, grip, th && giz ? { fam: th.family, acts: false, tapped: false, axes: giz.axes } : null);   // 拖着时轴是按下那一刻的
   };
   const begin = (at: PointerSample): void => {
     if (assist) { assistPress(at); return; }
@@ -442,7 +446,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       if (grip && at.motion === "tap" && at.clicks >= 2 && !tapsOnGrip) grip = null;   // 连击里中途冒出来的把手不接这一下：双击、三击照「选」（user 11-30）；从把手上起的连点照旧换朝向
       tapsOnGrip = at.motion === "tap" && grip !== null;
-      tap = { fam: th.family, tapped: at.motion === "tap", axes: giz?.axes ?? null };
+      tap = { fam: th.family, acts: TAP_ACTS.has(th.family) || (th.purpose === "copy" && grip?.id === "mc"), tapped: at.motion === "tap", axes: giz?.axes ?? null };
     }
     const c = ctxOf(grip), who = st.shortcutTool ? "tool" : pressGoesTo(tool, c, at, grip);   // ④：这一下只问快捷工具，它不认 = 接着等（不归默认选择行为）
     let gesture = who === "tool" || who === "tool-then-selection" ? tool.begin(c, at) : null, bySelection = false;
@@ -474,6 +478,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!g) return;
     const gs = g.gesture;
     g.tap = null;   // 手柄那一套只看手势的第一下
+    const wh = g.keyed ? null : gs.handles?.(ctxOf()) ?? null;   // 等着的时候手势挂着把手：这一下按在哪个上，经 ctx.grip 交给 press 和之后的每一帧
+    g.grip = wh ? gripAt(wh.gizmo, wh.family, at.pf, at.vp, at.x, at.y) : g.grip;
     if (!atMark(() => gs.press?.(ctxOf(), at))) return;
     if (g.keyed) { g.last = at; rerun(); if (g) endGesture("commit"); return; }   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
     g.waiting = false; hDirty = true; g.last = at; g.pressAt = at;
@@ -497,7 +503,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 抬起：不写 lift = 落定（老路）；lift 交 true = 等下一下。 */
   const lift = (at: PointerSample): void => {
     if (!g) return;
-    if (g.tap?.tapped && !g.waiting && g.grip && !TAP_ACTS.has(g.tap.fam)) { tapped(g.tap.fam); return; }   // 点在把手上 = 换朝向（圆圈加号那一家：点一下是这把工具的事，照常走）；别的点照常走
+    if (g.tap?.tapped && !g.waiting && g.grip && !g.tap.acts) { tapped(g.tap.fam); return; }   // 点在把手上 = 换朝向（圆圈加号那一家：点一下是这把工具的事，照常走）；别的点照常走
     g.last = at;
     const gs = g.gesture;
     let more = false;

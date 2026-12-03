@@ -28,7 +28,7 @@ import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import type { ElementRef, SnapTarget } from "../../derived-data/snap-target/index.ts";
-import type { Guide, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
+import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
@@ -365,6 +365,8 @@ export const CREATE_TOOL: ToolClass = {
           typedAng = v;
           return orientCalls(c, v);
         },
+        /** 拉出大小之后等着转朝向的那一步：旁边挂「不转了」（= 右键：照没转的朝向落定）和「取消」。user 2026-12-03「特别是创建，我一直想逃那个旋转，键鼠快捷模式也统一要」。 */
+        page() { return phase === "orient" ? { pin: { center: A.p, radius: 0 }, side: "right-below", items: [{ id: "finish", label: "不转了", icon: "check", hint: "右键", action: GESTURE_SECONDARY }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
         more: (_c, s) => phase !== "orient" && dragging && !!dragDims(s),   // = lift 会交什么，只问不改
         lift(_c, s) {
           if (phase === "orient") return false;   // 第二步：点一下 / 拖着转完松手 = 落定（底座照最后一帧落）

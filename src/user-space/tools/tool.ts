@@ -30,7 +30,7 @@ import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
-import type { Grip, ToolHandles } from "./handles.ts";
+import type { Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 import type { Device, Motion } from "../input-abstraction/index.ts";
@@ -181,9 +181,11 @@ export interface PagePinWorld { readonly center: Pt3; readonly radius: number }
 /** 跟着选区的小页（UX 表第 74 件，2026-12-02；user「比如橡皮的话也可以弹一个删除的按钮」「就是弹出的是一个小页」；「跟着选区的小页」是描述性的叫法，名字 user 没定）：
  *  手上的模式工具在有选区时挂在选区旁边的几个钮，和把手是同一类东西（有选区就出），只是点一下就做（即时命令）。一个钮 = 一个动作的名字（action：和键表、右键菜单进同一个门），或者一串调用（calls：点的那一刻才算；可以带马后炮，量在马后炮里改）。 */
 export interface ToolPageItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly action?: string; calls?(): readonly Call[]; lastStepEdit?(): LastStepEdit | null }
-export interface ToolPage { readonly pin: PagePinWorld; readonly items: readonly ToolPageItem[] }
+export interface ToolPage { readonly pin: PagePinWorld; readonly items: readonly ToolPageItem[]; /** 贴在钉子的哪一边（不写 = 右上）。 */ readonly side?: "right-above" | "right-below" }
 /** 小页上的钮可以用的两个保留的动作名（多步手势等下一下的时候挂的小页用）：完成这个手势（= 回车）、取消这个手势（= Esc）。没有键盘的人靠它们收尾。 */
 export const GESTURE_FINISH = "gesture.finish", GESTURE_CANCEL = "gesture.cancel";
+/** 第三个保留的动作名：照这个手势的 secondary 落定（= 手势里按右键；创建的「不转了」）。 */
+export const GESTURE_SECONDARY = "gesture.secondary";
 /** 模式工具的变体：左栏上拿的那一份。 */
 export interface ModeToolVariant {
   /** 模式工具五种里的哪一种（见 ModeToolKind）。 */
@@ -234,6 +236,9 @@ export interface ToolGesture {
   /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
    *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
   typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
+  /** 多步手势等下一下的时候挂的把手（2026-12-03）：哪一家、原点和轴。底座只在「等着」的时候问；等着时再按下，按在这副把手的哪一个上经 ctx.grip 交给 press。
+   *  不写 = 等着的时候不出把手。拖着的时候一律不出把手（底座的规矩：user 2026-12-03「拖动的时候不应该显示gizmos」）。 */
+  handles?(ctx: ToolCtx): { readonly family: HandleFamily; readonly gizmo: HandleGizmo } | null;
   /** 多步手势等下一下的时候挂的小页（user 2026-12-02「刀的话也加一个finish的按钮」）：钉在哪、几个钮（一般是 GESTURE_FINISH）。底座只在「等着」的时候问；不写 = 不挂。 */
   page?(ctx: ToolCtx): ToolPage | null;
   /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */

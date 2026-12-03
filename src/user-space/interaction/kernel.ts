@@ -43,7 +43,7 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
-import { GESTURE_CANCEL, GESTURE_FINISH, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
+import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
 import type { EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL } from "../workbench/keys.ts";
@@ -303,7 +303,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
       ],
       popup: popup ? { ...popup.shown, pin: pinOf(popup.at, 0) } : null,
-      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), items: st.page.items.map((it) => { const key = it.hint ?? (it.action && it.action !== GESTURE_FINISH && it.action !== GESTURE_CANCEL ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
+      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),
@@ -363,6 +363,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         it.go(); stale = true; return;
       }
       if (id.startsWith(PAGE_ITEM)) { const it = base.state.page?.items.find((x) => x.id === id.slice(PAGE_ITEM.length)); if (!it) return;   // 跟着选区的小页上的一个钮：动作的名字 = 和键表、右键进同一个门；一串调用 = 落定成一步（带马后炮）
+        if (it.action === GESTURE_SECONDARY) { if (last) base.pointer({ ...raw(last), kind: "secondary", clicks: 1, motion: null }); stale = true; return; }   // 照手势的 secondary 落定（创建的「不转了」= 手势里按右键）
         if (it.action === GESTURE_FINISH || it.action === GESTURE_CANCEL) { base.key({ kind: "down", key: it.action === GESTURE_FINISH ? "Enter" : "Escape", mods: { shift: false, ctrl: false, alt: false } }); stale = true; return; }   // 多步手势的小页：完成 = 回车、取消 = Esc，走底座的全局规则
         if (it.action) { runAction(it.action, it.label, "mouse"); return; }
         let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`page item ${it.id} refused:`, err); return; }

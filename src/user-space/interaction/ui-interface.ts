@@ -82,6 +82,8 @@ export interface PagePin {
 /** 跟着选区的小页：手上的模式工具在有选区时挂在选区旁边的几个钮（橡皮：删除、溶解）。点一个 = act(那一项的 id)。「跟着选区的小页」是描述性的叫法，名字 user 没定。 */
 export interface InteractionPage {
   readonly pin: PagePin;
+  /** 贴在钉子的哪一边（界面照它先试这一边，放不下再换）。 */
+  readonly side: "right-above" | "right-below";
   readonly items: readonly InteractionActionItem[];
 }
 /** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。pin = 钉在哪（点下去的那一点；键叫出来的 = 光标最后的位置）。n 每弹一次换一个数。 */

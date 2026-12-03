@@ -26,9 +26,10 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { applyM, invM, layerGeom, selectionSphere, type M34 } from "./layer-points.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
+import { activeSelectionOf } from "../../document-model/geometry-type/mesh.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
-import { GESTURE_FINISH, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
+import { GESTURE_CANCEL, GESTURE_FINISH, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { edgeRing, ringSides } from "../ops/loop-cut.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -205,7 +206,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
     /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
-    page() { const l = placed[placed.length - 1]; return { pin: { center: applyM(M, toPt(l.stop.local)), radius: 0 }, items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }] }; },
+    page() { const l = placed[placed.length - 1]; return { pin: { center: applyM(M, toPt(l.stop.local)), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
     more: () => true,   // 刀点下完才算完：按住当中的重按不落刀（下一个刀点是笔的语法的下一步，没做）
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
@@ -253,20 +254,29 @@ function ringGuides(V: MeshView, M: M34, e: number, n: number): { a: Pt3; b: Pt3
   if (ends.length > 2 && share(ends[ends.length - 1], ends[0])) span(ends[ends.length - 1], ends[0]);
   return out;
 }
+/** 环切的把手挂在哪条边上：这一层选着边时，Active Selection 是选着的一条边 = 它，不然 = 选着的最后一条。交回这条边、它的中点（世界）、把手的三根轴（X = 这条边的方向）。 */
+function edgeHandle(ctx: ToolCtx): { edge: number; a: Pt3; b: Pt3; mid: Pt3; axes: { x: Pt3; y: Pt3; z: Pt3 } } | null {
+  const sel = ctx.selection, G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
+  if (!G || !V || !sel.edge.length) return null;
+  const act = activeSelectionOf(ctx.reader, G.layer), edge = act && act.domain === "edge" && sel.edge.includes(act.row) ? act.row : sel.edge[sel.edge.length - 1];
+  const [ea, eb] = V.edgePoints(edge), a = applyM(G.M, toPt([...V.pointAt(ea)])), b = applyM(G.M, toPt([...V.pointAt(eb)]));
+  const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, L = hypot(d.x, d.y, d.z);
+  if (!(L > 0)) return null;
+  const x = { x: d.x / L, y: d.y / L, z: d.z / L }, ref = Math.abs(x.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+  const yv = { x: x.y * ref.z - x.z * ref.y, y: x.z * ref.x - x.x * ref.z, z: x.x * ref.y - x.y * ref.x }, yl = hypot(yv.x, yv.y, yv.z) || 1, y = { x: yv.x / yl, y: yv.y / yl, z: yv.z / yl };
+  const z = { x: x.y * y.z - x.z * y.y, y: x.z * y.x - x.x * y.z, z: x.x * y.y - x.y * y.x };
+  return { edge, a, b, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, axes: { x, y, z } };
+}
 export const LOOP_CUT_TOOL: ToolClass = {
   id: "loopCut",
   mode: {
     kind: "immediate-selection-command",
     actsOn: ["edge", "face"],
     tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
-    /** 只选着一条边 = 这条边的正中挂一个圆圈加号（把手的 plus 那一家；UX 表第 75 件，user 2026-12-02「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」）：
-     *  点一下 = 照仪表盘上的几刀切在正中、当场落定；按住拖 = 切并沿这条边滑，松手落定。和在边上点 / 拖是同一个手势（startLoopCut），只是对象 = 选着的那条边。 */
-    handles: { family: "plus", gizmo(ctx) {
-      const sel = ctx.selection;
-      if (sel.edge.length !== 1 || sel.face.length || sel.point.length) return null;
-      const pin = selectionSphere(ctx), F = ctx.world().frame;
-      return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null;
-    } },
+    /** 选着边 = 最后点的那条边（Active Selection 是边就用它，不然用选着的最后一条；user 2026-12-03「最后一条」）的正中挂一个圆圈加号，两边沿这条边各一根箭头
+     *  （把手的 plusSlide 那一家；user 12-03「加号旁边能不能加左右移动的箭头，然后箭头拖动preview，加号commit，这样更好懂一些」）：
+     *  点加号 = 照仪表盘上的几刀切、当场落定；拖箭头 = 切并沿这条边滑，松手不落定（预览留着、把手留着），再拖箭头接着滑，点加号 = 落定，Esc = 不要了。 */
+    handles: { family: "plusSlide", gizmo(ctx) { const h = edgeHandle(ctx); return h ? { origin: h.mid, axes: h.axes } : null; } },
     keys: LOOP_CUT_KEYS,
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
@@ -286,8 +296,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const G = layerGeom(ctx), V0 = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
-  const viaHandle = ctx.grip !== null && ctx.selection.edge.length === 1;   // 按在圆圈加号上：对象 = 选着的那条边
-  const edge = viaHandle ? ctx.selection.edge[0] : edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
+  const he = ctx.grip !== null ? edgeHandle(ctx) : null, viaHandle = he !== null;   // 按在把手上：对象 = 把手挂着的那条边
+  const edge = he ? he.edge : edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
   if (edge === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；快捷工具进着 = 接着等
   const [ea, eb] = V0.edgePoints(edge), A = applyM(M, toPt([...V0.pointAt(ea)])), B = applyM(M, toPt([...V0.pointAt(eb)]));
   /** 光标沿按下的那条边（屏幕上）在哪：0 = 这条边写的第一个点，1 = 第二个点，不夹；这条边在屏幕上缩成一点 / 投不出来 = null。 */
@@ -306,6 +316,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     return Math.abs(f) < CENTER_DETENT ? 0 : Math.round(f * 1000) / 1000;
   };
   const tapped = at.motion === "tap";
+  /** 把手那一路：这一下按在哪个上（mc = 加号 = 落定；mx = 箭头 = 接着滑；null = 按在别处，不算）；这一段滑动起头时的量和光标沿边的位置。 */
+  let held: string | null = ctx.grip?.id ?? null, slideBase = 0, slideT0 = t0;
   let waited = false, factor = 0, done: (LoopArgs & { edge: number }) | null = null;
   const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
   const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.cutLoop", args: { guid: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
@@ -319,14 +331,25 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   return {
     label: "环切",
     keys: (phase) => [{ keys: phase === "wait" ? "挪" : "拖", does: "沿边滑" }, ...(phase === "wait" ? [{ keys: "点", does: "落定" }] : []), { keys: "右键", does: "回正中落定" }, { keys: "滚轮", does: "几刀" }],
-    frame: (c, s) => emit(c, factorAt(s, cutsOf(c))),
+    frame(c, s) {
+      if (!viaHandle) return emit(c, factorAt(s, cutsOf(c)));
+      if (held === "mx" && s.motion === "drag") {   // 拖着箭头：从这一段起头的量接着滑
+        const t = along(s), f = slideT0 === null || t === null ? slideBase : Math.max(-1, Math.min(1, slideBase + (t - slideT0) * (cutsOf(c) + 1)));
+        return emit(c, Math.abs(f) < CENTER_DETENT ? 0 : Math.round(f * 1000) / 1000);
+      }
+      return emit(c, factor);   // 点加号、等着的时候挪鼠标、按在别处：量不变
+    },
+    /** 等着的时候（拖过箭头、还没点加号）把手留着，跟着刀滑到的位置。 */
+    handles(c) { if (!he) return null; const k = 0.5 + factor / (cutsOf(c) + 1), o = { x: he.a.x + (he.b.x - he.a.x) * k, y: he.a.y + (he.b.y - he.a.y) * k, z: he.a.z + (he.b.z - he.a.z) * k }; return { family: "plusSlide", gizmo: { origin: o, axes: he.axes } }; },
+    press(c, s) { if (!viaHandle) return; held = c.grip?.id ?? null; if (held === "mx") { slideBase = factor; slideT0 = along(s); } },
+    page() { return he ? { pin: { center: he.mid, radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] } : null; },
     typed(c, text) {
       const v = Number(text);
       if (text.trim() === "" || !(v >= -1 && v <= 1)) { c.hint(`打的「${text}」不是 −1 到 1 之间的数（滑多少）`); return callsFor(edge, { cuts: cutsOf(c), factor, smoothness: 0 }); }
       return emit(c, v);
     },
-    more: () => tapped && !waited && !viaHandle,   // = lift 会交什么，只问不改
-    lift() { if (tapped && !waited && !viaHandle) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
+    more: () => (viaHandle ? held !== "mc" : tapped && !waited),   // = lift 会交什么，只问不改
+    lift() { if (viaHandle) return held !== "mc"; if (tapped && !waited) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
     secondary: (c) => emit(c, 0),
     settled() { return done ? `环切了 ${done.cuts} 刀${done.factor ? `，滑了 ${done.factor}` : ""}；小窗里能改几刀、滑多少、平滑度` : undefined; },
     lastStepEdit() {
