@@ -55,11 +55,11 @@ export function uniformCenter(G: XformGizmoGeom): Pt3 {
 export function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3 { const { a, b } = planeAxes(h); return add3(G.origin, scale3(add3(G.axes[a], G.axes[b]), G.plane)); }
 
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
-export interface XformLayout { readonly cubePx?: number }
+export interface XformLayout { readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */ readonly arrowStartPx?: number }
 export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay: XformLayout = {}): XformGizmoGeom {
   // 量尺的方向垂直于视线（2026-10-26；现在由 worldPerPx 自己保证）：沿红轴量的话，红轴斜着时别的轴箭头在屏上短一截，红轴正对镜头时整个手柄被算得巨大
   const wpp = worldPerPx(pf, vp, g.origin) ?? 0.01;
-  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: XG_ARROW_START_PX * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
+  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: (lay.arrowStartPx ?? XG_ARROW_START_PX) * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
     view: pf.viewDir(g.origin) };
 }
 /** 绕 axis 的环上的点（闭合：首尾相同）。 */

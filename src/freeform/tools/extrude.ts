@@ -4,8 +4,8 @@
 //   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（落定那一步里选区先换成它，挤完新长的选着，照 Blender；2026-12-02 以前没选区 = 做完不留选区）；
 //     按在选区上或空处 = 挤选区；都没有 = 起不了。没有选区时只认面（老的：点和边不挡路；挤边 / 点先选中）。
 //   · 挤什么：选区里的面、边、点一起交给命令（Blender 的挤出区域吃的就是整个选区）。
-//   · 怎么拖：有面 = 沿面的法向（平均）拖多少走多少；只有边 / 点 = 屏幕平面随手拖（Blender 手感，user 10-28 晚）；拖手柄中心 = 换过来
-//     （面 = 随手拖、边 / 点 = 每个新点沿它自己的法向走，命令的 along）。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
+//   · 怎么拖：有面 = 沿面的法向（平均）拖多少走多少；只有边 / 点 = 屏幕平面随手拖（Blender 手感，user 10-28 晚）。
+//     把手（2026-12-02，user「挤出应该是一个法向的箭头」「一个圆点任意拖动，一个法向的箭头是建议拖动方向」）：拖法向的箭头 = 沿法向；拖圆点 = 任意拖。锁：X / Y / Z 键 > 这一下按着的箭头 > 不锁。
 //   · 吸附（右上角锁钮开着；2026-11-30 前是 Shift XOR 吸附的底）：抓住的那个点落到光标下的点 > 线 > 面（同移动，被挤的点不算），再按锁 / 法向投影。
 //   · Shift = 微调：拖的量 × 0.1（照 Blender；2026-11-30 user「shift变成微调」）。
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
@@ -48,7 +48,7 @@ export const EXTRUDE_TOOL: ToolClass = {
   mode: {
     kind: "immediate-selection-command",
     keys: EXTRUDE_KEYS,
-    handles: { family: "pull", gizmo: freeformGizmo },
+    handles: { family: "pull", gizmo: (ctx) => freeformGizmo(ctx, "normal") },   // 永远朝法向（Z = 选区的法向）：一根法向的箭头 + 圆点，不看手柄的朝向那一格
     /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
     begin(ctx, at) { return start(ctx, at, false); },
@@ -126,7 +126,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     }
     if (ax) return { off: snapT ? scale3(ax, dot3(d, ax)) : d };
     if (pn) return { off: snapT ? sub3(d, scale3(pn, dot3(d, pn))) : d };
-    const flip = c.grip?.id === "mc", free = t.faces.length ? flip : !flip;
+    const free = c.grip ? c.grip.id === "mc" : !t.faces.length;   // 拖圆点 = 任意拖（面、边、点都是）；直接拖图元：面 = 沿法向、边 / 点 = 屏幕平面随手拖
     if (free) return { off: d };
     const amt = snapT && nW ? dot3(d, nW) : amountAlong(s);
     return t.faces.length ? { off: nW ? scale3(nW, amt) : { x: 0, y: 0, z: 0 } } : { along: amt };

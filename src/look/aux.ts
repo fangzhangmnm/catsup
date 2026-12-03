@@ -33,8 +33,9 @@ const STANDARD_PALETTE = {
   scrub: PALETTE.edgeHot,   // 刮擦 / 悬停将删
   warn: PALETTE.edgeWarn,   // 检查：微折软边
   axisX: PALETTE.axisX, axisY: PALETTE.axisY, axisZ: PALETTE.axisZ,   // 参考轴（小三轴 / 刻度 / 锁轴线 / 轴向吸附）：画风可以换（Tron = 主色调）
-  axisDir: BASE.magenta,        // 锁线的方向不和坐标架任何一根轴平行（N / T 按出来的）：品红（SketchUp 平行 / 垂直提示线那一色；统筹 11-13 定，颜色只有 user 能判、可能改）
-  gizmoX: PALETTE.axisX, gizmoY: PALETTE.axisY, gizmoZ: PALETTE.axisZ,   // 变换 gizmo 的 XYZ：操作用的通用语言，不跟画风走
+  /** 法向，和别的不沿坐标架任何一根轴的方向（N / T 锁出来的线、把手的法向箭头）：品红。和三根轴是一套：把手、参考轴、锁轴线都读这四个名字，
+   *  画风可以覆盖（STYLE_AUX 的 palette），不写就是这里的默认（user 2026-12-02「全家统一一下三轴和法向的配色。画风可以覆盖。不写就默认」）。以前叫 axisDir。 */
+  axisN: BASE.magenta,
   construct: BASE.violet,      // 构造类：量角器圈、充能点
   chargedExt: BASE.violetPale,     // 充能边的淡延长线
   mirror: BASE.violet,         // 镜像中缝上的点

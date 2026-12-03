@@ -58,9 +58,12 @@ export abstract class PinnedPage {
 
 /** 小页上的一个钮。 */
 export interface ActionPageItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: string }
-/** 几个钮的小页：一排图标钮，点一个 = onPick(那一个的 id)。贴在钉子的上方，放不下再换边；钉子出了视口就不出。 */
+/** 几个钮的小页：一排图标钮，点一个 = onPick(那一个的 id)。贴在钉子中心的右上方、紧挨着（user 2026-12-02「delete是不是放在中心右上会舒服一点」：贴在包围球外面离选的东西太远，
+ *  手要跑一大段；所以不看球的半径，只看中心），放不下再换边；钉子出了视口就不出。 */
 export class ActionPage extends PinnedPage {
-  protected readonly prefer: readonly PinnedPageSide[] = ["above", "right", "below", "left"];
+  protected readonly prefer: readonly PinnedPageSide[] = ["right-above", "right-below", "left-above", "left-below"];
+  protected override readonly gap = 14;
+  override setPin(pin: ScreenPin | null): void { super.setPin(pin ? { x: pin.x, y: pin.y, r: 0 } : null); }
   protected readonly offscreen = "hide" as const;
   private shown = "";
   constructor(frame: HTMLElement, private readonly onPick: (id: string) => void) { super(frame, "action-page"); }

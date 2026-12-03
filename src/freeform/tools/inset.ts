@@ -45,8 +45,9 @@ export const INSET_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["face"],
     keys: INSET_KEYS,
-    /** 有选区 = 选区的中心挂一个圆圈加号（把手的 plus 那一家；UX 表第 75 件）：按住拖 = 对选区插入（没选面、选了边 / 点 = 倒角），拖多远 = 多厚 / 多宽，松手落定。 */
-    handles: { family: "plus", gizmo(ctx) { const pin = selectionSphere(ctx), F = ctx.world().frame; return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null; } },
+    /** 有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
+     *  （没选面、选了边 / 点 = 倒角：往外拖 = 宽）。 */
+    handles: { family: "ring", gizmo(ctx) { const pin = selectionSphere(ctx), F = ctx.world().frame; return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null; } },
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },
@@ -88,11 +89,11 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const scale = len3(applyM(lin, t)) || 1;   // 世界长度 / 本地长度
 
   const fromHandle = ctx.grip !== null;
+  let dragOut = false;
   /** 从 anchor 拖到 s：离中心近了多少米（世界；往中心 = 正）。 */
   const inward = (anchor: PointerSample, s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
-    if (fromHandle && anchor === at) return hypot(s.x - anchor.x, s.y - anchor.y) * wpp;   // 从圆圈加号起拖（UX 表第 75 件）：加号就在中心上，「离中心近了多少」永远不为正 → 改成从按下处拖出多远 = 多厚（手势中途换过量法、重新定了起点之后照原来的量法）
     return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
@@ -114,8 +115,9 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     else if (!s.mods.shift && shiftOn) shiftOn = false;
     const fine = (v: number): number => (shiftOn ? (v - shiftAt) * 0.1 + shiftAt : v);   // Blender「Fake shift-transform」
     if (ctrlMode) depth = fine(dBase - inward(anchorD, s));   // 往外拖 = 往法向那边抬
+    else if (fromHandle && typed === null) { const v = fine(tBase + inward(anchorT, s)); dragOut = v < 0; thick = Math.abs(v); }   // 抓着环：往里 = 插入，往外 = 往外插（两个方向都能拖）
     else thick = typed ?? Math.max(0, fine(tBase + inward(anchorT, s)));
-    const fl = flagsNow(c);
+    const fl0 = flagsNow(c), fl = dragOut ? { ...fl0, outset: true } : fl0;
     say(c, fl);
     done = { thick, depth, flags: fl, rep };
     return thick > 0 || depth !== 0 ? callsFor(thick, depth, fl) : null;

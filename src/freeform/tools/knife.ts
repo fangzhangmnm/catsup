@@ -28,7 +28,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
-import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
+import { GESTURE_FINISH, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { edgeRing, ringSides } from "../ops/loop-cut.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -204,6 +204,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
+    /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
+    page() { const l = placed[placed.length - 1]; return { pin: { center: applyM(M, toPt(l.stop.local)), radius: 0 }, items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }] }; },
     more: () => true,   // 刀点下完才算完：按住当中的重按不落刀（下一个刀点是笔的语法的下一步，没做）
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {

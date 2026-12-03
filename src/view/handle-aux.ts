@@ -2,13 +2,15 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十二刀「操纵手柄」第 3 步；施工单 ai-docs/20261121-big-knife-workorder.md 那一节）。
 // 内容从老的两处原样合过来（老文件不动）：src/editor/overlay-lines.ts「变换 gizmo 的线」（三根箭杆 + 三个环）、
 //   src/editor/overlay.ts「变换 gizmo 的实心小件」（箭头锥 / 轴上缩放块 / 等比块 / 中心点 / 平面片）。id、角色、颜色角色、比例一字不改；
-//   RGB = XYZ（gizmoX / Y / Z，不跟画风走），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
+//   RGB = XYZ（2026-12-02 起读参考轴那一套 axisX / Y / Z，法向 = axisN，画风可以覆盖），悬停 / 拖着的那个 = gizmoHot。线宽、深度、叠放次序都归画风表那一行，这里不写。
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
 import { ringPoints, screenRingPoints, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
-export type HandlePart = "arrows" | "rings" | "viewRing" | "uniform" | "cubes" | "planes" | "center";
+/** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
+/** dragRing = 只有一圈面朝相机的环，抓住往里、往外拖（插入那一家）。 */
+export type HandlePart = "arrows" | "normalArrow" | "dragRing" | "rings" | "viewRing" | "uniform" | "cubes" | "planes" | "center";
 /** 这一帧要画的手柄：几何（transform-gizmo.ts xformGizmoGeom 的输出）+ 悬停 / 拖着的那一个 + 画哪几样。 */
 export interface HandleDraw extends XformGizmoGeom {
   readonly hot: string | null;
@@ -19,7 +21,10 @@ export interface HandleDraw extends XformGizmoGeom {
 
 /** 中心的圆圈加号：圆的半径是小方块半边长的几倍；加号的臂伸到圆的几成。 */
 const PLUS_RING = 3.4, PLUS_ARM = 0.55;
-const AXIS_COLOR = { x: "gizmoX", y: "gizmoY", z: "gizmoZ" } as const;
+/** 法向箭头的锥长是小方块半边长的几倍。 */
+const NORMAL_CONE = 4;
+/** 把手的三根轴和法向读参考轴那一套颜色（axisX / Y / Z / N；user 2026-12-02「全家统一一下三轴和法向的配色。画风可以覆盖」；以前把手另有一套 gizmoX / Y / Z、不跟画风走）。 */
+const AXIS_COLOR = { x: "axisX", y: "axisY", z: "axisZ" } as const;
 const r6 = (p: Pt3): string => `${p.x.toFixed(6)},${p.y.toFixed(6)},${p.z.toFixed(6)}`;
 
 export function handleAux(xg: HandleDraw): AuxItem[] {
@@ -33,11 +38,12 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   for (const ax of ["x", "y", "z"] as const) {
     const d = xg.axes[ax];
     const hm: AuxColor = xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], hr: AuxColor = xg.hot === `r${ax}` ? "gizmoHot" : AXIS_COLOR[ax];
-    if (has("arrows")) push(at(d, xg.start), at(d, xg.arrow - (xg.arrow - xg.start) * 0.32), hm);   // 箭杆；箭头 = 实心锥（下面的标记）
+    if (has("arrows") || (ax === "z" && xg.parts?.includes("normalArrow"))) push(at(d, xg.start), at(d, xg.arrow - (has("arrows") ? (xg.arrow - xg.start) * 0.32 : xg.cubeHalf * NORMAL_CONE)), has("arrows") ? hm : xg.hot === "mz" ? "gizmoHot" : "axisN");   // 箭杆；箭头 = 实心锥（下面的标记）
     else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
     if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
   const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
+  if (xg.parts?.includes("dragRing")) { const R = screenRingPoints(xg, xg.ring), c: AuxColor = xg.hot === "rv" ? "gizmoHot" : "gizmo"; for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c); }   // 可以拖的环：用箭杆那一种线（比旋转环粗）
   if (xg.parts?.includes("viewRing")) screenRing(xg.ring, xg.hot === "rv" ? "gizmoHot" : "gizmoView");   // 视线环：和三个旋转环一样大
   if (has("center") && xg.center === "plus") {   // 圆圈里一个加号：圆和两根短线都在过中心、面朝相机的平面里，用箭杆那一种线
     const c: AuxColor = xg.hot === "mc" ? "gizmoHot" : "gizmoCenter", r = xg.cubeHalf * PLUS_RING, R = screenRingPoints(xg, r), q = (R.length - 1) / 4, o = xg.origin;
@@ -45,15 +51,16 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     const arm = (p: Pt3): Pt3 => ({ x: o.x + (p.x - o.x) * PLUS_ARM, y: o.y + (p.y - o.y) * PLUS_ARM, z: o.z + (p.z - o.z) * PLUS_ARM });
     push(arm(R[0]), arm(R[2 * q]), c); push(arm(R[q]), arm(R[3 * q]), c);
   }
-  const key = `${xg.center ?? ""}/${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
+  const key = `${xg.center ?? ""}/${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") || xg.parts?.includes("dragRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
-  if (has("arrows")) {
-    const hl = (xg.arrow - xg.start) * 0.32;
-    for (const ax of ["x", "y", "z"] as const) {
+  const onlyNormal = !has("arrows") && !!xg.parts?.includes("normalArrow");
+  if (has("arrows") || onlyNormal) {
+    const hl = onlyNormal ? xg.cubeHalf * NORMAL_CONE : (xg.arrow - xg.start) * 0.32;   // 法向那一根的杆从中心起、很长：箭头的锥照小方块的大小定，不照杆长
+    for (const ax of onlyNormal ? (["z"] as const) : (["x", "y", "z"] as const)) {
       const d = xg.axes[ax], mid = xg.arrow - hl / 2;
-      out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
+      out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: xg.hot === `m${ax}` ? "gizmoHot" : onlyNormal ? "axisN" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
     }
   }
   // ---- 轴上缩放块 / 等比块 / 中心点 ----
