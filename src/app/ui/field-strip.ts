@@ -20,6 +20,8 @@ export interface FieldStripInput {
   readonly more: readonly StripField[];
   /** 「…」展开着。 */
   readonly open: boolean;
+  /** 数值格多一颗「0」归零钮（马后炮；field-control.ts opts.zero）。 */
+  readonly zero?: boolean;
 }
 export interface FieldStripCallbacks {
   onChange(f: StripField, value: OptionValue): void;
@@ -29,8 +31,8 @@ export interface FieldStripCallbacks {
   onDismiss?(): void;
 }
 
-const cell = (f: StripField, cb: FieldStripCallbacks): HTMLElement => {
-  const el = fieldControl(f.def, f.value, (v) => cb.onChange(f, v));
+const cell = (f: StripField, cb: FieldStripCallbacks, zero = false): HTMLElement => {
+  const el = fieldControl(f.def, f.value, (v) => cb.onChange(f, v), { zero });
   if (f.once) el.classList.add("once");
   return el;
 };
@@ -63,7 +65,7 @@ export function rowsOf(fields: readonly StripField[]): readonly (readonly StripF
   return rows;
 }
 
-function sheet(fields: readonly StripField[], cb: FieldStripCallbacks): HTMLElement {
+function sheet(fields: readonly StripField[], cb: FieldStripCallbacks, zero: boolean): HTMLElement {
   const box = document.createElement("div");
   box.className = "fstrip-sheet";
   for (const s of sectionsOf(fields)) {
@@ -74,7 +76,7 @@ function sheet(fields: readonly StripField[], cb: FieldStripCallbacks): HTMLElem
       if (row[0]!.def.kind === "bool") { r.className = "fstrip-toggles"; for (const f of row) r.appendChild((f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb)); }
       else {
         r.className = "fstrip-row";
-        const f = row[0]!, c = cell(f, cb);
+        const f = row[0]!, c = cell(f, cb, zero);
         if (f.def.kind === "enum" && f.def.values.every((v) => v.icon)) {   // 只露图标的下拉：小窗里名字写在旁边（条上不写，省地方）
           const w = document.createElement("span"), l = document.createElement("span");
           w.className = "strip-field"; l.className = "strip-label"; l.textContent = f.def.label; w.append(l, c); r.appendChild(w);
@@ -91,10 +93,10 @@ function sheet(fields: readonly StripField[], cb: FieldStripCallbacks): HTMLElem
 export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: FieldStripCallbacks): boolean {
   if (fieldEditing(root)) return false;
   const kids: HTMLElement[] = [];
-  if (d.open && d.more.length) kids.push(sheet(d.more, cb));
+  if (d.open && d.more.length) kids.push(sheet(d.more, cb, !!d.zero));
   const bar = document.createElement("div"); bar.className = "fstrip-bar";
   const t = document.createElement("span"); t.className = `fstrip-title${d.titleOnce ? " once" : ""}`; t.textContent = d.title; bar.appendChild(t);
-  for (const f of d.bar) bar.appendChild(f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb));
+  for (const f of d.bar) bar.appendChild(f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb, !!d.zero));
   const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
   if (d.more.length) {
     const m = document.createElement("button"); m.type = "button"; m.className = `fstrip-more${d.open ? " on" : ""}`;

@@ -193,8 +193,23 @@ const PICK = {
   pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
   pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
+/** 对齐那一节（2026-12-03 Claude Opus 5.5；对齐分三种 = 减自由度、取整、吸到几何，打数不算对齐：11-30 夜提、user 12-01 收进定了的）：
+ *  · 锁轴 axisLock（减自由度）：常驻的锁，只管左栏拿的工具（user 12-03「左栏是给没有键盘的人用的」「只有左栏才需要仪表盘」）；手势里 X / Y / Z 照旧在它上面按（同一个再按 = 取消）。
+ *    七档 + 不锁，每档一个带颜色的字母图标（图标库 axis-lock-*；user 12-03「点了弹出个切换窗，而不是并排放」= 只露图标的下拉）。xy = 锁在 XY 面里（= Shift+Z）；n = 沿法向。
+ *    值 → 锁的哪根轴只在底座（src/user-space/tools/base.ts lockedAxis）。现在只有复制带它；别的工具以后照这一行慢慢加（user 12-03「以后慢慢的别的工具和这个对齐」）。
+ *  · 吸附 lock（配置组 snap 的 lock，原来右上角的吸附锁钮；取整和吸到几何现在是这一个开关一起管：吸 = 点 > 线 > 面 / 15° / 0.1 一档，controller/stance.ts snapsNow）。 */
+const ALIGN = {
+  axisLock: { kind: "enum", label: "锁轴", values: [
+    { id: "none", label: "不锁", icon: "axis-lock-none" },
+    { id: "x", label: "只沿 X", icon: "axis-lock-x" }, { id: "y", label: "只沿 Y", icon: "axis-lock-y" }, { id: "z", label: "只沿 Z", icon: "axis-lock-z" },
+    { id: "xy", label: "只在 XY 面里", icon: "axis-lock-xy" }, { id: "yz", label: "只在 YZ 面里", icon: "axis-lock-yz" }, { id: "zx", label: "只在 ZX 面里", icon: "axis-lock-zx" },
+    { id: "n", label: "只沿法向", hint: "按在选区外的东西上 = 它的法向，不然 = 选区的法向", icon: "axis-lock-n" },
+  ], def: "none", scope: "session", share: "axisLock", modes: ["freeform"], section: "对齐", onBar: true },
+  lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },   // 新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）
+} as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
+  if (row.snapGeometry === false) return { points: false, edges: false, faces: true };   // 刀关了吸到点、边 = 只点得中面，刀点落在点中的那一处（Blender 刀的 Ctrl）
   if (!("pickVerts" in row)) return null;
   const k = { points: row.pickVerts === true, edges: row.pickEdges === true, faces: row.pickFaces === true };
   return k.points || k.edges || k.faces ? k : null;
@@ -256,8 +271,13 @@ export const TOOL_OPTIONS = {
   },
   /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
-  /** 复制（2026-12-02）：只有拾取范围那一组（和挤出一样共用）。 */
-  copy: { ...PICK },
+  /** 复制（2026-12-02）：拾取范围那一组（和挤出一样共用）；2026-12-03 加对齐那一节（锁轴、吸附）。 */
+  copy: { ...PICK, ...ALIGN },
+  /** 刀（2026-12-03，user「顺便刀也加一个snap的选项」）：吸到点、边 = 开着时点在点 / 边附近就落在那个点 / 那条边上（现在的做法）；关着 = 只认面，刀点落在点中的那一处。
+   *  这一刀自己已经下的刀点照旧吸得到（拾取带的 extraSnapTargets）。和复制的「吸附」（配置组 snap）是不是一个开关、默认开还是关，等 user 定对齐三种的分法。 */
+  knife: {
+    snapGeometry: { kind: "bool", label: "吸到点、边", def: true, scope: "session", icon: "snap-element", modes: ["freeform"], section: "对齐", onBar: true },
+  },
   loopCut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },

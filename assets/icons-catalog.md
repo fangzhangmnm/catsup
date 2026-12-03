@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-133 icons · 提取自家族图标库 `icons.svg` · 由 `extract-icons.py` 生成，别手改。
+141 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -87,6 +87,14 @@
 | `merge` 👁待过目 | 合并点(Blender Merge, M):上面两个空心小圆点各一道带箭头的线汇到下面一个实心大圆点 = 几个点并成一个；与 merge-layers(图层合并)分工【CatsUp 自由建模右键弹出的图标格子：编辑那一栏的推荐格和「更多编辑」里（2026-12-02 胶囊退役后右键全换成格子；user「图标你自己画，我以后慢慢优化」）；Claude Opus 5.5 2026-12-02 画（无头浏览器渲过 24 / 64 px、亮暗底），未过目】 |
 | `connect` 👁待过目 | 连线(Blender Connect Vertex Path, J):一张方面(淡细线)的两个对角各一个实心点，中间一道粗线 = 在面上两点之间切一刀；与 knife(随手切)分工【CatsUp 自由建模右键弹出的图标格子：编辑那一栏的推荐格和「更多编辑」里（2026-12-02 胶囊退役后右键全换成格子；user「图标你自己画，我以后慢慢优化」）；Claude Opus 5.5 2026-12-02 画（无头浏览器渲过 24 / 64 px、亮暗底），未过目】 |
 | `dissolve` 👁待过目 | 溶解(Blender Dissolve):淡填的方面中间一道淡虚线 = 那条边化掉、两边并成一张面，形状不变；与 trash-can(删除 = 连面一起没了)分工【CatsUp 自由建模右键弹出的图标格子：编辑那一栏的推荐格和「更多编辑」里（2026-12-02 胶囊退役后右键全换成格子；user「图标你自己画，我以后慢慢优化」）；Claude Opus 5.5 2026-12-02 画（无头浏览器渲过 24 / 64 px、亮暗底），未过目】 |
+| `axis-lock-none` 👁待过目 | 不锁轴:三根灰色细轴线从一点散开(currentColor，淡) + 三个箭头,哪个方向都能走；和 axis-lock-x … axis-lock-n 一组【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-x` 👁待过目 | 只沿 X 轴(锁轴):红色 X 字母(直线笔画)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-y` 👁待过目 | 只沿 Y 轴(锁轴):绿色 Y 字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-z` 👁待过目 | 只沿 Z 轴(锁轴):蓝色 Z 字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-xy` 👁待过目 | 只在 XY 面里(锁面 = 去掉 Z):红 X + 绿 Y 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-yz` 👁待过目 | 只在 YZ 面里(锁面 = 去掉 X):绿 Y + 蓝 Z 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-zx` 👁待过目 | 只在 ZX 面里(锁面 = 去掉 Y):蓝 Z + 红 X 两个小字母【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
+| `axis-lock-n` 👁待过目 | 只沿法向(锁轴到选中的东西的法向):品红 N 字母(和锁线不沿任何轴时的品红同色)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 
 ## image-processing
 

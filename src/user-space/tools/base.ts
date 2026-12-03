@@ -158,6 +158,11 @@ export interface ToolBase {
 }
 
 const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "page", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
+/** 锁轴（工具选项 axisLock）的值 → 起手时按了哪个轴键：单个字母 = 单按；两个字母 = 锁在那个面里 = Shift + 第三根（照 X / Y / Z 键的规矩，controller/axis-constraint.ts）。n 另算（法向）。 */
+const AXIS_LOCK_PRESS: Readonly<Record<string, { readonly key: "x" | "y" | "z"; readonly shift: boolean }>> = {
+  x: { key: "x", shift: false }, y: { key: "y", shift: false }, z: { key: "z", shift: false },
+  xy: { key: "z", shift: true }, yz: { key: "x", shift: true }, zx: { key: "y", shift: true },
+};
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 /** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
@@ -192,7 +197,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; /** 锁轴选「n」时沿哪个方向（组装的那一处递各家引擎的那一份）；不递 / 交回 null = 照不锁办。 */ readonly normalAt?: (ctx: ToolCtx, at: PointerSample) => Pt3 | null; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -245,6 +250,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     return { axis: null, plane: null };
   };
   let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null; pre?: PickHit | null } = { m: null, gs: [], hint: null };
+  /** 左栏拿的工具起手时的锁（工具选项 axisLock，对齐那一节；2026-12-03）：值 → 按了哪个轴键只在这里。快捷工具不读它（user 12-03「左栏是给没有键盘的人用的」）。 */
+  const lockedAxis = (tool: string, c: ToolCtx, at: PointerSample): AxisState => {
+    const v = String(optionsOf(tool).axisLock ?? "none"), none = axisBegin(1);
+    if (v === "n") { const n = deps.normalAt?.(c, at) ?? null; return n ? axisPress(none, { key: "n", shift: false, dir: n, ref: "n" }) : none; }
+    const p = AXIS_LOCK_PRESS[v];
+    return p ? axisPress(none, { key: p.key, shift: p.shift, dir: frameOf()[p.key], ref: p.key }) : none;
+  };
   const snapNow = (): boolean => st.once?.snap ?? snapsNow(deps.snapLock());
   /** 这一刻用的工具类型：有手势 = 手势的那个（快捷工具的也是它），没有手势、进着快捷工具 = 快捷工具，都没有 = 模式工具。 */
   const using = (): string => g?.tool ?? st.shortcutTool ?? st.tool;
@@ -439,6 +451,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
     flushMarks();
     if (!gesture) return;   // 起不了；④ = 接着等
+    if (!st.shortcutTool && !bySelection && !grip) { axis = lockedAxis(id, c, at); set({ locks: locksOf() }); }   // 左栏拿的、直接按在图元上拖：仪表盘上的锁轴先按上（第一帧之前）；拖把手 = 照把手的那根轴，不叠仪表盘的锁（复制挂的是变换那一整家，2026-12-02）
     openGesture(gesture, id, at, false, grip, tap, bySelection);
   };
   /** 点了一下把手（没拖）= 取消这一下、换朝向。 */
