@@ -63,3 +63,4 @@
 - `20261202-position-adjust.md` —— UX 表第 47 件第一轮：位置调整十条只做内核的命令（照 LoopTools / Blender 源码搬）；和它们不一样的五处；没做到的对拍；AI 提的六个想法。命令名和参数等 user 过目，在 worktree 分支上，没合回 main。
 - `20261202-edit-lock-what-moves-when-locked.md` —— 上岸表第 134 件之后：物体的眼睛为什么没进修改锁的表；`display` 拆开（`layer` 单独、`hidden` 和 `select_locked` 一格，名字提了 `visibility`）；user 提「看法」这个概念要换（锁着能拆开演示、拷东西走，以后有动画和交互）。六轮；第六轮 user 定了：锁只管文件不管内存、四样各是一个 property、revert 重读硬盘以后做；前三样当晚落地在本地 main。
 - `20261202-click-move-click-in-drag-tools.md` —— UX 表第 45 件：考古（输入范式、助残 gizmo）；11-30 的「点一下、挪、再点一下」12-02 换成「有选区就出把手，点一下只是选」（做了，v0.19.214）；跟着选区的小页和橡皮的删除、溶解（拍了要做，UX 表第 74 件）。
+- `20261203-transform-frame-readonly-dashboard-snap.md` —— 变换的朝向和变换中心、键鼠快捷范式的只读仪表盘、锁轴的去处、吸附拆成两个开关（设计稿，没拍）
