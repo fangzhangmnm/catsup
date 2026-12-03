@@ -88,8 +88,9 @@
 <text x="268" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">左栏</text>
 <text x="458" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖：拖到选区 = 选区；不然 = 拖到的</text>
 <text x="458" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">图元；点一下、空白 = 默认选择行为</text>
-<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖；有选区就挂着把手，也可以拖把</text>
-<text x="728" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手</text>
+<text x="728" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住拖；人选的选区才挂把手（直接拖出</text>
+<text x="728" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">来的不挂，再点一下就挂），也可以拖把</text>
+<text x="728" y="626" font-size="13" fill="#222" font-weight="normal" text-anchor="start">手</text>
 <text x="978" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">常驻 · 实心框；光标换图标</text>
 <text x="1178" y="594" font-size="13" fill="#222" font-weight="normal" text-anchor="start">挤出、复制、倒角、插入、边标</text>
 <text x="1178" y="610" font-size="13" fill="#222" font-weight="normal" text-anchor="start">注、环切</text>
