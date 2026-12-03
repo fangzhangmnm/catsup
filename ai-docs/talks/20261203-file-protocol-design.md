@@ -2,7 +2,7 @@
 
 > created 2026-12-03 by Claude Fable 5.2 · as-of 2026-12-03，程序 v0.19.234，程序还没有照这份设计改
 > 讨论日记：user 的原话照抄，统筹（Claude Fable 5.2）说的只写要点，每条写状态。没拍的不是规矩。
-> 图 = `ai-docs/20261203-file-format-contract.svg`（同名 `.gen.py` 生成；每行标着「定」还是「提」）。
+> 大局图 = `ai-docs/20261203-file-format-contract.svg`（同名 `.gen.py` 生成；三组：结构、号、名字；画的是统筹对这份协议的整体理解，不分哪句是谁说的）。
 > 前情（契约号的事故、以前说过的话）= `20261203-file-format-contract-archaeology.md`。
 > user 说落实由另一个 agent 做；这一场只讨论、画图、修文档。
 
