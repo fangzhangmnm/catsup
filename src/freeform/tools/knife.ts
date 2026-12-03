@@ -287,6 +287,7 @@ export const LOOP_CUT_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["edge", "face"],
     tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
+    wants: "选一条边后点加号，或直接点、拖边",
     /** 选着边 = 最后点的那条边（Active Selection 是边就用它，不然用选着的最后一条；user 2026-12-03「最后一条」）的正中挂一个圆圈加号，两边沿这条边各一根箭头
      *  （把手的 plusSlide 那一家；user 12-03「加号旁边能不能加左右移动的箭头，然后箭头拖动preview，加号commit，这样更好懂一些」）：
      *  点加号 = 照仪表盘上的几刀切、当场落定；拖箭头 = 切并沿这条边滑，松手不落定（预览留着、把手留着），再拖箭头接着滑，点加号 = 落定，Esc = 不要了。 */

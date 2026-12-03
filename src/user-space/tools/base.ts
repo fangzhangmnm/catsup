@@ -538,6 +538,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
     const tool = modeOf(using()), c = ctxOf();
     tool.hover?.(c, at); hoverHandles(at);
+    if (tool.wants && marks.hint === null && !st.shortcutTool && tool.handles && (c.selection.point.length + c.selection.edge.length + c.selection.face.length) && !tool.handles.gizmo(c, frameOpts(using()).orient, frameOpts(using()).pivot)) marks = { ...marks, hint: tool.wants };   // 有选区、把手不出：说一句该怎么做
     const h = marks.pre ?? c.pick(at), sc = c.scene;   // 光标下是什么：工具亮了预选照预选，没亮照拾取
     under = !h || !sc ? "none" : h.path.length === layerPath().length && h.path.every((x, i) => x === layerPath()[i]) ? h.domain : "part";
     flushMarks();
