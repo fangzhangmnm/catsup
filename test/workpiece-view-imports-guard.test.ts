@@ -34,7 +34,7 @@ const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/ut
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts",
   // 上岸表第 130 件「外壳文件转正」（2026-12-02 Claude Fable 5.2；user 12-02「外壳文件分类思路同意。」「做」）：老程序里不认识老内核的外壳文件，原地不动、不拷，算新的线的文件。
   //   ① 叶子文件：本机键值、配置常量、文档名、崩溃影子的库、对话框和闸门的栈（两个文件）、网盘闸门的文案和状态、搬家、图库的家、离线的开关、口令的三个文件、PWA 容器的接线
-  "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
+  "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/app/crash-shadow.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
   "src/crypto-state.ts", "src/password-verifier.ts", "src/remember-password.ts", "src/app/pwa-shell.ts",
   //   ② 黑匣子和报错的入口：老编辑器记账的那一行切去 src/app/editor-trace-line.ts（留给老程序）之后，这三个文件和黑匣子用的版本号不再连着老编辑器
   "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts",

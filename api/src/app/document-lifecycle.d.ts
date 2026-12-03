@@ -2,6 +2,8 @@ import { type Build, type FileSide, type Json, type Problem, type ZipCodec } fro
 import { type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { type LockState } from "./edit-lock.ts";
+import { type Leftover, type ShadowPorts } from "./crash-shadow.ts";
+export type { Leftover };
 export type OpenOutcome = {
     readonly k: "opened";
     readonly name: string;
@@ -33,9 +35,17 @@ export interface DocumentState {
     /** 蹭到锁的次数（每蹭一次加一；界面看到变大了让门闪一下）。 */
     readonly lockFlash: number;
 }
-/** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」。Document 满足它。 */
+/** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」和「开一本文档写过没有的账」（崩溃影子用：take() 不是 null = 上次取过之后写过）。Document 满足它。 */
 export type LifecycleDocument = FileSide & {
     readonly gestureOpen: boolean;
+    subscribeChanges(want: {
+        readonly json: true;
+        readonly tables: true;
+        readonly blob: true;
+    }): {
+        take(): unknown;
+        close(): void;
+    };
 };
 export interface ShowStart {
     readonly activePath?: readonly string[];
@@ -84,6 +94,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly suffix: string;
     /** 报错的入口（不给 = console.error）。 */
     report?(what: string, e: unknown): void;
+    /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
+    readonly crash?: ShadowPorts;
 }
 export interface DocumentLifecycle {
     state(): DocumentState;
@@ -111,6 +123,15 @@ export interface DocumentLifecycle {
     save(): Promise<SaveOutcome | null>;
     exportCopy(): Promise<void>;
     rename(): Promise<void>;
+    /** 崩溃影子：隔一会儿叫一次（一秒）；页面要到后台了叫 shadowFlush。拍不拍、删不删由 src/app/crash-shadow.ts 定。 */
+    shadowTick(): Promise<void>;
+    shadowFlush(): Promise<void>;
+    /** 开机：上次没存就关了、崩了留下来的帧，新的在前。 */
+    leftovers(): Promise<readonly Leftover[]>;
+    /** 恢复一帧：成了 = 一份新的、还没有家的、改过没存的文档。没成（人不让离开、整份拒开、出错）= 那一帧放回去。那一帧不在了 = cancelled。 */
+    recover(l: Leftover): Promise<OpenOutcome | null>;
+    /** 人明说丢掉一帧。 */
+    forget(l: Leftover): Promise<void>;
 }
 export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"];
 /** 整份拒开时给人的一段话：为什么打不开。 */

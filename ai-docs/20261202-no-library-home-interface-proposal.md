@@ -257,7 +257,7 @@ thumbnail.jpg         封面。第 140 件做，位置留着（词典里有）�
 做出来的口以代码为准：`src/app/home.ts`、`src/app/local-file.ts`、`src/app/document-lifecycle.ts`、`src/deployment.ts`。和第五节的提案不一样的：
 
 - **5.1 家**：`SaveOutcome` 里的 `offered` 换成 `downloaded`，`cancelled` 也包括「下载的面板关了」。`HomePorts.offerDownload(bytes, name, onSaved)` 换成 `ask.download(bytes, fileName): Promise<boolean>`：存要等人在面板上点完才回话。原因：钉的那一份在人点之前不能悬着没回话（悬着的时候再存一次会抛）。`HomePorts.defaultName` 拿掉了，名字由 `load(home, name)` 递进来；`file` 多一个 `isStale`。
-- **5.2 崩溃影子**：没做（上岸表第 135 件）。
+- **5.2 崩溃影子**：做了（上岸表第 135 件，2026-12-02）。口以 `src/app/crash-shadow.ts` 为准，和提案的三个成员不一样：崩溃影子自己定什么时候拍（`follow` / `tick` / `flush` / `saved`），字节由它向开着的那一份要，不是别人递给它；开机那一头是 `leftovers` / `take` / `putBack` / `discard`（上次留下来的可能不止一帧；取走了没恢复成要放回去）。文档的生命周期多 `shadowTick`、`shadowFlush`、`leftovers`、`recover`、`forget`；`LifecycleDocument` 多 `subscribeChanges`（文档写过没有的账）。
 - **5.4 部署方式**：只立了 `src/deployment.ts`（`deployment()`、`embedded()`）；开关表 `deployment-policy.ts` 没立，等有消费者（第 136 件搁置）。
 - **5.5 文档的生命周期**：`state` 是一个函数，多两格 `blank`（新建之后一笔没动）和 `note`（刚才那件事说的一句），没有 `locked`（第 134 件加）；多 `cursor()`、`act(id)`、`start()`、`rename()`。`OpenOutcome.opened` 没有 `said`（`workpiece/` 外面的附带文件「说一句」跟着契约 19 在第 133 件做）。文档的生命周期不 import document：只认一个窄的样子（文件那一侧的三样 + 一步开着没有），怎么建文档由总接线递。选文件的那一段不占着「同一时间只做一件」。
 - **界面那一侧**：交互操作项是五个（多一个改名）；`display` 多的一栏叫 `document`（名字、blank / dirty / saved、保存钮、☰ 里的几项）。交互内核经「文档的口」（`InteractionKernelDeps.document`）和文档的生命周期说话。
