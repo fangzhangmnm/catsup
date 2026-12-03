@@ -89,7 +89,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const inward = (anchor: PointerSample, s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
-    return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量
+    if (fromHandle && anchor === at) {   // 抓着环起手（2026-12-03，user「insert的小圈有一个bug，就是缩不到零」）：环在屏幕上固定大小、往往比面小，照 Blender 的量法
+      // 最多只能插到「环的半径」那么宽（拖到中心就到头、再往前反而变窄），大的面插不到底。改成：沿「起手那一点 → 中心」这个方向拖了多少就是多少，过了中心接着变宽
+      const dx = cs.x - anchor.x, dy = cs.y - anchor.y, L = hypot(dx, dy);
+      if (L >= 1) return (((s.x - anchor.x) * dx + (s.y - anchor.y) * dy) / L) * wpp;
+    }
+    return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量（键盘 I 起手的照这个：起手一般离中心远）
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
   const flip: Partial<Record<"individual" | "boundary" | "outset", true>> = {};   // 拖着时按键翻过来的开关
