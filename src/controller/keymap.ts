@@ -195,12 +195,20 @@ export function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "alt"): { 
   return out;
 }
 /** 和弦给人看：shift+z → Shift+Z；ctrl+shift+b → Ctrl+Shift+B；arrowright → →。 */
-/** short = 短记号（格子右上角、菜单行尾这种挤的地方）：Ctrl = ^、Shift = ⇧、Alt = ⌥，不写加号（⇧D、^R、^⇧B）。user 2026-12-02：「ctrl shift也许不应该用那么长的单词」。帮助页、提示行照旧写全称。 */
+/** 键的短记号里「鼠标点一下」的记号：一个私用区的字符，画的人把它换成鼠标小符号（图标格子 src/app/ui/icon-grid.ts）。 */
+export const MOUSE_CLICK = "\uE000";
+/** 短记号：修饰键和有名字的键各一个符号（user 2026-12-02：「快捷键不要出现中文或者英语，就字母和符号」）。 */
+const SHORT_KEYS: Readonly<Record<string, string>> = { ctrl: "^", shift: "⇧", alt: "⌥", delete: "⌦", backspace: "⌫", escape: "⎋", enter: "↵", tab: "⇥", space: "␣", numpadplus: "+", numpadminus: "−" };
+/** 带鼠标的键的短记号：修饰键（"alt"、"ctrl+alt"，没有 = ""）+ 点几下（「Alt 点」= ⌥ 加一个鼠标小符号；双击 = 两个）。 */
+export function mouseKeyText(mods = "", clicks = 1): string {
+  return (mods ? mods.split("+").map((p) => SHORT_KEYS[p] ?? p.toUpperCase()).join("") : "") + MOUSE_CLICK.repeat(clicks);
+}
+/** short = 短记号（格子右上角、菜单行尾这种挤的地方）：Ctrl = ^、Shift = ⇧、Alt = ⌥，Delete = ⌦、Esc = ⎋ 这类也各一个符号，不写加号（⇧D、^R、^⇧B）；里面只有字母、数字和符号。user 2026-12-02：「ctrl shift也许不应该用那么长的单词」。帮助页、提示行照旧写全称。 */
 export function chordLabel(ch: Chord, short = false): string {
   const ARROWS: Record<string, string> = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓" };
   const parts = ch.endsWith("++") ? [...ch.slice(0, -2).split("+"), "+"] : ch.split("+");   // 末尾是加号键本身（ctrl+shift++）：按「+」拆会拆出空串（UX 表第 42 件查出，2026-12-02）
   const full = parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");
-  if (short) { const SHORT: Record<string, string> = { ctrl: "^", shift: "⇧", alt: "⌥" }; return parts.map((p) => SHORT[p] ?? ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(""); }
+  if (short) { const SHORT = SHORT_KEYS; return parts.map((p) => SHORT[p] ?? ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1))).join(""); }
   return full;
 }
 

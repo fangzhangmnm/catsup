@@ -41,16 +41,21 @@ export interface IconGridHandle {
 }
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** 键里「鼠标点一下」的记号（一个私用区的字符；谁交键谁放，格子只管把它画成鼠标小符号）。 */
+const MOUSE_MARK = "\uE000";
+const MOUSE_SVG = '<svg class="icon-cell-mouse" viewBox="0 0 8 12" aria-hidden="true"><rect x=".75" y=".75" width="6.5" height="10.5" rx="3.25" fill="none" stroke="currentColor" stroke-width="1"/><path d="M4 .75A3.25 3.25 0 0 0 .75 4v1.5H4z" fill="currentColor"/></svg>';
+const keyHtml = (k: string): string => esc(k).split(MOUSE_MARK).join(MOUSE_SVG);
+const keyText = (k: string): string => k.split(MOUSE_MARK).join("点");
 const hasIcon = (name: string): boolean => document.getElementById(name) instanceof SVGSymbolElement;
 
 /** 一格里面的画法：图标（sprite 里没有 = 虚线框 + 名字的第一个字）+ 下面小字 + 右上角键。more = 小字后面跟一个「›」。 */
 export function iconCellHtml(c: { readonly label: string; readonly icon?: string; readonly hint?: string }, more = false): string {
   const ico = c.icon && hasIcon(c.icon) ? iconHtml(c.icon) : `<span class="icon-cell-missing">${esc([...c.label][0] ?? "?")}</span>`;
-  return `${ico}<span class="icon-cell-label">${esc(c.label)}${more ? " ›" : ""}</span>${c.hint ? `<span class="icon-cell-key">${esc(c.hint)}</span>` : ""}`;
+  return `${ico}<span class="icon-cell-label">${esc(c.label)}${more ? " ›" : ""}</span>${c.hint ? `<span class="icon-cell-key">${keyHtml(c.hint)}</span>` : ""}`;
 }
 /** 一格的悬停提示：名字（键；灰着的理由）。 */
 export function iconCellTitle(c: { readonly label: string; readonly hint?: string; readonly disabled?: string }): string {
-  const extra = [c.hint, c.disabled].filter(Boolean).join("；");
+  const extra = [c.hint ? keyText(c.hint) : "", c.disabled].filter(Boolean).join("；");
   return extra ? `${c.label}（${extra}）` : c.label;
 }
 /** 名字放不下这一格：先缩字号（每次 0.5px，最小 8.5px），还放不下再收字距。要已经挂在页面上才量得出来。 */

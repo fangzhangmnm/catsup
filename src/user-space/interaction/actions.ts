@@ -17,6 +17,7 @@ import type { ToolBase, ToolDoc } from "../tools/base.ts";
 import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
 import { ACTIVE_PATH } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { TOOL_OPTIONS, optionGroup, pickKindsOf, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-options.ts";
@@ -171,7 +172,7 @@ export function openActions(d: ActionDeps): Actions {
     const s = selectionView(doc.reader, scene, layerPath());
     if (!s || (!hasRows(s) && !directParts(s).length)) { d.say("删除：没有选中的"); return; }
     d.menu([
-      { id: "delete", label: "删除", hint: "Delete", run: () => remove("delete") },
+      { id: "delete", label: "删除", ...(keyTextOf("delete") ? { hint: keyTextOf("delete")! } : {}), run: () => remove("delete") },
       { id: "dissolve", label: "溶解", hint: "只对点、边、面", ...(hasRows(s) ? {} : { disabled: "没有选中的点、边、面" }), run: () => remove("dissolve") },
     ]);
   }

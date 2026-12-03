@@ -16,7 +16,7 @@ import type { ContextFingerprint, ContextPopup, ContextTarget, ContextWhere, Key
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { clickModeNow, multiClickModeNow } from "../../controller/stance.ts";
 import { areaSelectGesture } from "./area-select.ts";
-import { keyTextOf } from "../../controller/keymap.ts";   // 右键格子上给人看的键从键表查，不手抄（UX 表第 42 件）
+import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";   // 右键格子上给人看的键从键表查，不手抄（UX 表第 42 件）
 
 /** 默认选择行为的提示表（UX 表第 6 件）：光标停在什么上面时按什么做什么（规矩照 defaultSelectionGesture / clickOrBox）。底座照工具和选区的关系拼进提示行。 */
 const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 换 Active" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
@@ -143,8 +143,8 @@ function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): Sele
   return [
     less, more,
     { id: "sel.linked", label: "连着的", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
-    ...(typeof loop === "string" ? [] : [{ id: "sel.loop", label: "一圈", hint: "Alt 点", calls: () => loop.calls }]),
-    ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: "Ctrl Alt 点", calls: () => ring.calls }]),
+    ...(typeof loop === "string" ? [] : [{ id: "sel.loop", label: "一圈", hint: mouseKeyText("alt"), calls: () => loop.calls }]),
+    ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: mouseKeyText("ctrl+alt"), calls: () => ring.calls }]),
     ...selectPlain(),
   ];
 }
