@@ -230,7 +230,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .tb-btn { position: relative; }
 .rail-tools .tb-btn.active .tool-flyout { border-top-color: #fff; }
 /* 新程序左栏的分组（src/controller/placement.ts RAIL_GROUPED；2026-11-30）：组和组之间空一段；组里常驻和「用过才长出来」之间一个小点；没做的工具 = 灰色占位符 */
-.rail-tools .rail-sep { height: 12px; flex: none; }
+.rail-tools .rail-sep { height: 1px; flex: none; margin: 3px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
 .rail-tools .rail-pool-sep { height: 8px; flex: none; display: grid; place-items: center; }
 .rail-tools .rail-pool-sep::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: .7; }
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }

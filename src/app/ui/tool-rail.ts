@@ -170,8 +170,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
         ...(it.members?.length ? { id: it.id, label: it.label, icon: it.icon ?? face.icon, children: it.members.map(menuRow) } : menuRow(it)),
         separatorBefore: firstOfGroup && i > 0,
       }));
-      sep("rail-sep");
-      const m = document.createElement("button");
+      const m = document.createElement("button");   // 紧跟最后一组，不另画线（不占垂直空间；user 12-02「不要浪费空间」）
       m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
       m.addEventListener("click", () => togglePopupMenu<string>({ anchor: m, side: "right", items: () => rows, onPick: (id) => onPick(id) }));
       el.appendChild(m);
