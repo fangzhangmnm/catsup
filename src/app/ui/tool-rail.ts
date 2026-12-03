@@ -9,6 +9,8 @@
 // 控件自己管的四件事（前三件和「格子显示哪一个」在逻辑那一层；怎么点开小三角、菜单怎么弹在画法那一层）：
 //   1. 分组：一组 = 常驻（pinned）+ 可以藏的（pool）+ 最多露几格（budget）+ 没用过时要不要按顺序补满（fill）。分组只定一项排在哪一段、露不露。
 //   2. 用过才长出来：pool 里的项，这次会话里变成实心过的（solid）按最近使用长出来，最多 budget 格；其余藏着。「用过哪几项」是控件自己的记忆，只记这次会话。
+//      有空位就先上屏：画法量出栏上还空着几格（spare）递给逻辑，逻辑把一组里没用满的 budget 格照优先级补上——组的先后、组里 pool 的先后就是优先级
+//      （2026-12-03 Claude Opus 5.5；user：「如果屏幕能放这些候选的话先把最优先的候选也上屏」）。补上去的不算用过，空位没了就退回「…」里。
 //   3. 唯一的「…」：有任何一项藏着就在末尾画一个；点开 = 所有组的 pool（露着的也在里面，照组的先后，组和组之间一条分隔线）；带成员的项在菜单里是一行孩子菜单。
 //   4. 小三角：一项带成员（members）= 一格装一组，格子显示这一组里最近实心过的那一个（没有 = 第一个）；点格子 = 点显示着的那一个；
 //      点右下角的小三角 / 长按 / 右键 = 弹出整组。
@@ -82,13 +84,23 @@ export class ToolRailModel {
   private readonly lastMember = new Map<string, string>();
   private solidWas = "";
 
-  arrange(input: ToolRailInput): ToolRailArrangement {
+  /** spare = 栏上还空着几格（画法量的；VR 的 grid 照自己的版面给）：每组没用满的 budget 格照优先级补上，合计最多 spare 格。不给 = 0。 */
+  arrange(input: ToolRailInput, spare = 0): ToolRailArrangement {
     this.remember(input.groups);
     const cell = (item: ToolRailItem): ToolRailCell => ({ item, face: this.faceOf(item) });
     const more: ToolRailMoreEntry[] = [];
     let hidden = false, moreHollow = false;
-    const groups = input.groups.map((g): ToolRailArrangedGroup => {
-      const shown = this.shownOf(g);
+    const shownAll = input.groups.map((g) => this.shownOf(g));
+    for (let gi = 0; gi < input.groups.length && spare > 0; gi++) {
+      for (const it of input.groups[gi]!.pool) {
+        if (spare <= 0) break;
+        if (shownAll[gi]!.length >= input.groups[gi]!.budget) break;   // 一组最多露 budget 格，补也不超
+        if (shownAll[gi]!.includes(it)) continue;
+        shownAll[gi]!.push(it); spare--;
+      }
+    }
+    const groups = input.groups.map((g, gi): ToolRailArrangedGroup => {
+      const shown = shownAll[gi]!;
       g.pool.forEach((it, i) => {
         more.push({ cell: cell(it), firstOfGroup: i === 0 });
         if (shown.includes(it)) return;
@@ -167,11 +179,13 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
   const render = (a: ToolRailArrangement): void => {
     closeNavMenuPopup();   // 钮要换一批了：贴着旧钮弹出的格子先收
     el.replaceChildren();
-    a.groups.forEach((g, gi) => {
-      if (gi > 0) sep("rail-sep");
+    let drawn = 0;
+    for (const g of a.groups) {
+      if (!g.pinned.length && !g.grown.length) continue;   // 一格都没露的组不画，也不多画一条线
+      if (drawn++ > 0) sep("rail-sep");
       for (const c of g.pinned) cell(c);
       for (const c of g.grown) cell(c);
-    });
+    }
     if (a.more) {
       // 矮的「…」（user 10-24「工具栏用...不要用小箭头。也是黑色」）；空心的项藏在里面 = 空心框画在「…」上
       // 点开 = 图标格子：一组一栏（不带小标题，栏和栏之间一条细线）；带成员的项 = 点开旁边再出一块格子
@@ -197,8 +211,28 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       fitIconCellLabel(slot);
     }
   };
+  // 空着几格：栏住在一个竖着、限高的容器里（el 的上一层；限高 = 它的 max-height，没写 = 窗口高）。先照 0 格空位画，量容器离限高还差多少，
+  // 再按一格钮的高度 + 行距折成格数重画一次。「…」不见了省下的那点不算（宁可少补一格，不让栏多出滚动）。
+  const spareOf = (): number => {
+    const box = el.parentElement, btn = el.querySelector<HTMLElement>(".tb-btn");
+    if (!box || !btn) return 0;
+    const mh = parseFloat(getComputedStyle(box).maxHeight);
+    const limit = Number.isFinite(mh) ? mh : window.innerHeight;
+    const pitch = btn.offsetHeight + (parseFloat(getComputedStyle(el).rowGap) || 0);
+    return pitch > 0 ? Math.max(0, Math.floor((limit - box.scrollHeight) / pitch)) : 0;
+  };
+  let last: ToolRailInput | null = null;
+  const draw = (): void => {
+    if (!last) return;
+    const base = model.arrange(last);
+    render(base);
+    const spare = base.more ? spareOf() : 0;
+    if (spare > 0) render(model.arrange(last, spare));
+  };
+  const onResize = (): void => draw();
+  window.addEventListener("resize", onResize);
   return {
-    set(input) { render(model.arrange(input)); },
-    close() { closeNavMenuPopup(); el.replaceChildren(); },
+    set(input) { last = input; draw(); },
+    close() { window.removeEventListener("resize", onResize); last = null; closeNavMenuPopup(); el.replaceChildren(); },
   };
 }
