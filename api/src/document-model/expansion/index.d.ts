@@ -1,7 +1,7 @@
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { type PartItem } from "./parts-read.ts";
-export { selectLockedOf } from "./flags.ts";
+export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";

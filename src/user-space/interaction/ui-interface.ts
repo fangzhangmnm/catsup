@@ -161,11 +161,11 @@ export interface DocumentDisplay {
   readonly save: InteractionActionItem;
   /** ☰ 里文档的那几项：新建、打开、保存、导出一份副本、改名；修改锁锁着多一项「接着改」，解着多一项「锁上（先不改了）」。 */
   readonly menu: readonly InteractionActionItem[];
-  /** 修改锁（上岸表第 134 件）：none = 不归锁管（还没有家）；locked = 锁着，只能看；unlocked = 这一次打开解着。 */
+  /** 修改锁（上岸表第 134 件）：none = 不归锁管（还没有家）；locked = 锁着，改了不会存回文件；unlocked = 这一次打开解着。 */
   readonly lock: "none" | "locked" | "unlocked";
   /** 门：锁着时常驻的那一颗「接着改」；没锁着 = null。 */
   readonly door: InteractionActionItem | null;
-  /** 蹭到锁的次数：界面看到比上次大就让门闪一下，不弹东西。 */
+  /** 锁着时人按了存、被拒的次数：界面看到比上次大就让门闪一下，不弹东西。 */
   readonly lockFlash: number;
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */

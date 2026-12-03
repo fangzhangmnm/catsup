@@ -17,8 +17,9 @@
 //   · 修改锁，无地的一半（上岸表第 134 件，2026-12-02）：锁着没有只问 src/app/edit-lock.ts；这里管四样——
 //     打开的文件拿得到句柄 = 默认锁着；「接着改」（doc.unlock）= 解开，只在人点的那一下；「锁上（先不改了）」（doc.lock）= 有没存的改动先存回去，存成了才锁；
 //     锁着时存 = 一个字节都不写（家的 save 那一道），工作台的三个文件也不写；导出一份副本照常（跟着眼前的样子）。
-//     锁着的时候「改过没存」一律报没有（新建、打开别的、关页都不问）：锁着能动的只有看法，没解锁就离开 = 文件没动过；解锁之后照检查点算。
-//     元婴写入的门跟着锁装上、拿掉：这里只在锁态变了的时候叫 d.lockDocument（门和放行的表由总接线交）。装一份文档的那一步做完才装门（整份装入不算改）。
+//     **锁只管文件，不管内存**（user 12-02：以后有脚本动画，照地方开口走不通；锁着的文件可以打开、拆开来演示、拷东西走）：锁着时内存里的这一份照常能改，改了不会存；
+//     元婴写入的门不为这把锁装。锁着的时候「改过没存」一律报没有（新建、打开别的、关页都不问，崩溃影子也不拍）：没解锁就离开 = 文件没动过，锁着时改的丢掉；
+//     解锁之后照检查点算——锁着时改过的那些成了改过没存的，下次存带上。回到文件的样子（revert = 重读硬盘上的文件）还没做（上岸表第 154 件）。
 //   · 崩溃影子（上岸表第 135 件，2026-12-02）：什么时候拍、什么时候删的规矩在 src/app/crash-shadow.ts，这里只做三样——
 //     每装上一份文档告诉它一声（follow：上一份的帧删掉）；存成了告诉它一声；把开机时上次留下来的帧恢复成一份文档（recover）。
 //     恢复出来的 = 一份新的、还没有家的、改过没存的文档（没存之前一直算改过没存）。恢复不成（人不让离开、整份拒开）= 那一帧放回去。
@@ -27,7 +28,7 @@
 import { DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type FileSide, type Json, type Problem, type ZipCodec } from "./document-file.ts";
 import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
-import { EDIT_LOCKED_SAY, createEditLock, type LockState } from "./edit-lock.ts";
+import { createEditLock, type LockState } from "./edit-lock.ts";
 import { createCrashShadow, type Leftover, type ShadowPorts, type ShadowSubject } from "./crash-shadow.ts";
 
 export type { Leftover };
@@ -50,7 +51,7 @@ export interface DocumentState {
   readonly note: { readonly n: number; readonly text: string } | null;
   /** 修改锁：none = 不归锁管（还没有家）；locked = 锁着；unlocked = 这一次打开解着。 */
   readonly lock: LockState;
-  /** 蹭到锁的次数（每蹭一次加一；界面看到变大了让门闪一下）。 */
+  /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
   readonly lockFlash: number;
 }
 
@@ -78,8 +79,6 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   hide(): void;
   /** 装着的那一份的工作台的文件（模块名 → JSON）：存、导出的时候顺手带上。 */
   workbench(): Readonly<Record<string, Json>>;
-  /** 修改锁的锁态变了：给这一份文档装上（locked = true）或者拿掉元婴写入的门。 */
-  lockDocument(doc: Document, locked: boolean): void;
   readonly file: HomePorts["file"] & { pickOpen(): Promise<Picked | null> };
   readonly ask: HomePorts["ask"] & {
     /** 包里有丢掉就能开的：列给人看。true = 丢掉这些、打开。 */
@@ -108,8 +107,6 @@ export interface DocumentLifecycle {
   cursor(): { take(): boolean; close(): void };
   /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.unlock / doc.lock。不认识的 = 抛。 */
   act(id: string): void;
-  /** 有人要改模型了（工具起手之前、命令被元婴的门拒了之后）：锁着 = 记一次蹭到、交回给人的那一句；没锁着 = null。 */
-  refuseEdit(): string | null;
   /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
   unlock(): void;
   /** 「锁上（先不改了）」：有没存的改动先存回去，存成了才锁。 */
@@ -175,21 +172,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     locked: () => lock.state() === "locked",
     onFileBorn: (h) => lock.keepUnlocked(h),
     onSaved() { everSaved = true; restored = false; shadow?.saved(); bump(); },
-    onHome() { syncLock(); bump(); }, onName: bump,
+    onHome: bump, onName: bump,
   });
   /** 修改锁：这一份锁着吗，只问它。 */
   const lock = createEditLock({ home: () => home.home });
-  /** 元婴写入的门现在装在哪一份文档上（没装 = null）。 */
-  let gated: Document | null = null;
-  /** 照现在的锁态对一下元婴写入的门：锁着 = 装在开着的这一份上，不然拿掉。锁态可能变的每一处之后叫；多叫无害。 */
-  function syncLock(): void {
-    const want = cur && lock.state() === "locked" ? cur.document : null;
-    if (want === gated) return;
-    if (gated) d.lockDocument(gated, false);
-    gated = want;
-    if (want) d.lockDocument(want, true);
-    bump();
-  }
   /** 改过没存。锁着的时候一律没有（见文件头）。 */
   function unsaved(): boolean { return ((cur?.dirty ?? false) || restored) && lock.state() !== "locked"; }
 
@@ -235,9 +221,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   /** 换成这一份：收掉装着的、换家、装上。装不上 = 换成一份新文档再抛（页面上不留空）。交回读工作台时没读的。 */
   function install(file: DocumentFile<Document>, h: Home, name: string, how: "fresh" | "opened" | "restored", start: ShowStart): readonly string[] {
     d.hide();
-    if (gated) { d.lockDocument(gated, false); gated = null; }   // 上一份的门拿掉；这一份装好之后再照锁态装（整份装入不算改）
-    lock.reset();
-    cur = null;   // 换家的那一下（onHome → syncLock）不给还没装上的这一份装门
+    lock.reset();   // 换了一份：上一份的解锁到此为止
     home.load(h, name);
     cur = file; everSaved = how !== "fresh"; restored = how === "restored";
     let unread: readonly string[];
@@ -245,14 +229,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     catch (e) {
       d.hide();
       const f = freshFile();
-      cur = null;
       home.load({ kind: "none" }, d.defaultName());
       cur = f.file; everSaved = false; restored = false;
       d.show(f.file.document, { activePath: f.activePath });
       followShadow();
       throw e;
     }
-    syncLock();
     followShadow();
     bump();
     logUnread(unread);
@@ -287,7 +269,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     const outside = door.unread.map((u) => `${u.at}：${u.reason}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.workbench })];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，只能看；点「接着改」之后才能改" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}，存的时候不写回` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}，存的时候不写回` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -296,7 +278,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       case "blank": return "新的文档，一笔没动：没什么可存";
       case "written": return `存好了：${r.name}`;
       case "downloaded": return `存成了 ${r.name}（下载或者分享出去的那一份）`;
-      case "locked": return "锁着，没存：一个字节都没写。点「接着改」之后才能存回这个文件；导出一份副本随时可以";
+      case "locked": return "锁着，没存：一个字节都没写。点「接着改」之后才存得回这个文件；导出一份副本随时可以";
       case "declined": return "没存：文件在外面被改过，没有覆盖";
       case "cancelled": return "没存";
     }
@@ -342,16 +324,11 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       say(sayOfSave(r));
       return r;
     }),
-    refuseEdit() {
-      if (lock.state() !== "locked") return null;
-      lockFlash++; bump();
-      return EDIT_LOCKED_SAY;
-    },
     unlock() {
       if (busy) { say("接着改：上一件事还没做完"); return; }
-      if (!lock.unlock()) { say(lock.state() === "unlocked" ? "已经解着，可以改" : "这一份不归修改锁管，可以改"); return; }
-      syncLock();
-      say(`解开了：可以改了。改完存回 ${home.fileName()}；☰ 里「锁上（先不改了）」随时锁回去`);
+      if (!lock.unlock()) { say(lock.state() === "unlocked" ? "已经解着" : "这一份不归修改锁管"); return; }
+      bump();
+      say(`解开了：存得回 ${home.fileName()} 了${unsaved() ? "；锁着时改过的还没存" : ""}。☰ 里「锁上（先不改了）」随时锁回去`);
     },
     async lockUp() {
       await exclusive("锁上", async () => {
@@ -362,8 +339,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
           if (r.k !== "written") { say(`没锁上：改动没存回去（${sayOfSave(r)}）`); return; }
         }
         lock.lock();
-        syncLock();
-        say("锁上了：只能看；点「接着改」再改");
+        bump();
+        say("锁上了：在这里改了不会存回文件；点「接着改」再存得回去");
       });
     },
     async exportCopy() {

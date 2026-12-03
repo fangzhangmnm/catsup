@@ -95,7 +95,7 @@ export const SET_PROPERTY_SEEN: Record<string, number> = {};
 export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets"]);
 export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
-/** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / display.hidden / display.layer / edit.locked 之一；值多半是对的样子，少数乱写。 */
+/** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。 */
 function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => string, Pd: () => string, v: () => Json): Call {
   const real: [string, string][] = [];
   if (d) for (const g of d.reader.guids()) { const ps = partsOf(d.reader, g); if (ps !== "unreadable") for (const p of ps) real.push([g, p.guid]); }
@@ -104,9 +104,10 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
   const kinds: [string, string, () => Json][] = [
     ["color", "color", v],
     ["transform", "transform", () => bad ? pick3<Json>(rnd, [{ position: [1, 2] }, { rotation: { axis: [0, 0, 1] } }, "x"]) : ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}), ...(rnd() < 0.3 ? { scale: [2, 1, 1] } : {}) } as Json)],
-    ["display.hidden", "display", () => bad ? { hidden: "yes" } : { hidden: rnd() < 0.7 }],
-    ["display.layer", "display", () => bad ? { layer: G() } : { layer: { ref: G() }, ...(rnd() < 0.3 ? { hidden: true } : {}) }],
-    ["edit.locked", "edit", () => bad ? { locked: 1 } : { locked: rnd() < 0.7, ...(rnd() < 0.5 ? { select_locked: rnd() < 0.7 } : {}) }],
+    ["hidden", "hidden", () => bad ? "yes" : rnd() < 0.7],
+    ["layer", "layer", () => bad ? G() : { ref: G() }],
+    ["locked", "locked", () => bad ? 1 : rnd() < 0.7],
+    ["select_locked", "select_locked", () => bad ? 1 : rnd() < 0.7],
   ];
   const [label, name, value] = kinds[Math.floor(rnd() * kinds.length)];
   SET_PROPERTY_SEEN[label] = (SET_PROPERTY_SEEN[label] ?? 0) + 1;
@@ -175,8 +176,10 @@ function ownPropertyCall(rnd: () => number, d: Document): Call {
   const num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
   const kinds: [string, () => Json][] = [
     ["transform", () => ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}) })],
-    ["display", () => (rnd() < 0.5 ? { hidden: rnd() < 0.7 } : { layer: { ref: gid(1 + Math.floor(rnd() * 6)) } }) as Json],
-    ["edit", () => ({ locked: rnd() < 0.7, ...(rnd() < 0.5 ? { select_locked: rnd() < 0.7 } : {}) })],
+    ["hidden", () => rnd() < 0.7],
+    ["layer", () => ({ ref: gid(1 + Math.floor(rnd() * 6)) }) as Json],
+    ["locked", () => rnd() < 0.7],
+    ["select_locked", () => rnd() < 0.7],
   ];
   const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
   return { name: "asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };

@@ -64,7 +64,7 @@ export interface InstancedObjects {
     matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
     hidden(id: InstanceId): boolean;
     locked(id: InstanceId): boolean;
-    /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 edit.select_locked；层的那一头不在这一列）。 */
+    /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 select_locked；层的那一头不在这一列）。 */
     selectLocked(id: InstanceId): boolean;
     layer(id: InstanceId): Guid | null;
     missing(id: InstanceId): boolean;

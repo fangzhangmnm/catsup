@@ -7,9 +7,9 @@
 //   「一行画不画、能不能选」的规矩只写在这个文件里（rowMask / whyNot）；显示、吸附、拾取都从这里拿，自己不判。
 // 规矩：
 //   · 画（DRAWN）= 没藏（一路传下来）、从它往上到根每一行的层眼睛都开着、找得到。绕回来的那一行自己照画（下面没有行）。
-//   · 能选（SELECTABLE）= 它和它上面每一级都没锁定选择（edit.select_locked，实例表的 selectLocked 那一列），并且从它往上到根每一行的层都没锁定选择
-//     （层那样东西自己的 edit.select_locked，同一个字段名）。不能选的照样画、照样吸得到、照样挡后面的：拾取照常算，把这一位带出去，由选的那一步拒。
-//   · 「不能改」（edit.locked）不归这里：那是工具改不改，实例表上现成的一列，读的人自己问表。
+//   · 能选（SELECTABLE）= 它和它上面每一级都没锁定选择（property select_locked，实例表的 selectLocked 那一列），并且从它往上到根每一行的层都没锁定选择
+//     （层那样东西自己的 select_locked，同一个 property 名）。不能选的照样画、照样吸得到、照样挡后面的：拾取照常算，把这一位带出去，由选的那一步拒。
+//   · 「不能改」（property locked）不归这里：那是工具改不改，实例表上现成的一列，读的人自己问表。
 // 两种问法（同一条规矩的两种分组；键 = 几何的 GUID，或者 SCENE）：
 //   · ofAsset(几何)：这份几何画的那几行，先后照实例表交的（稳定：一行活着时相对别的行不变）。显示用——只有动过的几何算动过。
 //   · scene()：全场每一行（画不画都在），照从根往下走的先后（深度优先、孩子照部件的先后），每行一个掩码。下游（吸附的世界）用。
@@ -19,7 +19,7 @@
 // 没留着的几何也报给下游（基类的记号笔）：新冒出来的一份几何，画的引擎从来没问过，照样要知道。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { selectLockedOf, type InstanceChanges, type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
+import { SELECT_LOCKED, selectLockedOf, type InstanceChanges, type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataMark } from "../base.ts";
 
 /** 掩码的两位。 */
@@ -72,7 +72,7 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   readonly #r: AssetReader;
   /** 问过「锁没锁选择」的层（它们被写了 = 重算）。只增不减：多报不要紧。 */
   readonly #layers = new Set<Guid>();
-  readonly #layerLocked = (layer: Guid): boolean => { this.#layers.add(layer); return selectLockedOf(this.#r.find(layer, ["edit"])); };
+  readonly #layerLocked = (layer: Guid): boolean => { this.#layers.add(layer); return selectLockedOf(this.#r.find(layer, [SELECT_LOCKED])); };
 
   constructor(src: Src, root: Guid) {
     if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function" || !src.reader) throw new Error("Placements: src is the document (reader, subscribeChanges, derived, instances)");

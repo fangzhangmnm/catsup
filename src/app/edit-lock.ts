@@ -8,19 +8,17 @@
 //   · 每次问都现算：记着的只有「解着的那个句柄」，锁着没有是拿它和现在的家比出来的。
 //   · 解锁只许由人的手势发起：unlock() 只许文档的生命周期在 doc.unlock 这个动作里叫（守卫 test/edit-lock.test.ts）。
 //   · 一天过期、跟设备走、存在浏览器的存储里的那一种解锁是库里的作品的（上岸表第 138 件），不在这里。
-// 各道都来问这一处（不各写各的判断）：
-//   ① 界面：交互内核把 state() 算进 display.document（门、灰着的工具）；
-//   ② 交互：工具的底座在改模型的手势起手之前问（文档的口的 refuseEdit）；
-//   ③ 元婴写入的门、撤销重做的门：总接线随锁装上、拿掉（src/app/boot.ts 的 lockDocument），放行的地方 = src/app/edit-lock-table.ts；
-//   ④ 存：src/app/home.ts 的 save（锁着一个字节都不写，不看表）。
+// **锁只管文件，不管内存**（user 2026-12-02：「关键是以后如果blender那样脚本动画，就很麻烦。防误触可以锁模式提供revert」；
+//   修改锁的定义：锁着的文件「可以打开，拆开来给别人演示，以及拷东西走」）：锁着时内存里的这一份照常能改，改了不会存。
+//   元婴写入的门、工具的底座、交互内核都不为这把锁拦东西；没有「锁着时哪些地方能动」的表。问这一处的只有两道：
+//   · 界面：交互内核把 state() 算进 display.document（牌子、「接着改」、保存钮上的话）；
+//   · 存：src/app/home.ts 的 save（锁着一个字节都不写）。
+//   防误触 = 回到文件的样子（revert：重读硬盘上的文件），还没做（上岸表第 154 件）。
 // 纯模块：不碰 DOM、不碰持久化；node 里能跑。
 import type { Home } from "./home.ts";
 
 /** none = 这把锁不管（还没有家）；locked = 锁着；unlocked = 这一次打开解着。 */
 export type LockState = "none" | "locked" | "unlocked";
-
-/** 锁着时改模型被拒，给人的那一句（提示行上说的、元婴的门交回的原因都是它）。 */
-export const EDIT_LOCKED_SAY = "锁着，只能看：点「接着改」之后才能改";
 
 export interface EditLock {
   state(): LockState;

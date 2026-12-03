@@ -169,9 +169,10 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
 describe("第三十刀：mesh.* 进公共随机走", () => {
   // 2026-11-30（上岸表第 112 件）：建 mesh 定义从七条命令变成一条，随机序列跟着变了，原来的 8 组里 mesh.movePoints 只对拍到 2 次（门槛 3 次；没有命令被规矩拒）——加一组
   // 2026-12-02：加了复制的两条命令，抽签的名单变了、随机序列跟着变，9 组里有几条对拍不到 3 次（没有命令被规矩拒，只是抽到的少）——加到 12 组
-  it("12 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
-    eq(r.steps, 1800, "12 × 150");
+  // 2026-12-02 晚：藏、锁、锁定选择、在哪一层各成一个 property，公共随机走里盖属性的那一格抽签的名单变了、随机序列跟着变，12 组里 mesh.mergeByDistance 只对拍到 2 次（没有命令被规矩拒）——加到 14 组
+  it("14 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
+    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
+    eq(r.steps, 2100, "14 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
     for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 3, `对拍的命令都真比过：${J(crossSeen)}`);

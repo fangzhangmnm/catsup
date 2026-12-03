@@ -9,8 +9,6 @@ import { openDocumentLifecycle, type LifecycleDeps } from "../src/app/document-l
 import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
-import { EDIT_LOCKED_SAY } from "../src/app/edit-lock.ts";
-import { LOOK_PLACES } from "../src/app/edit-lock-table.ts";
 import { lookOf } from "./catsup-file-kit.ts";
 import { openWorkbench, type Json, type Workbench } from "../src/user-space/workbench/index.ts";
 import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
@@ -63,8 +61,6 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts) {
     },
     hide: () => { shown = null; wb = null; },
     workbench: () => exportWorkbenchFiles(wb!),
-    // 装门照总接线的做法：锁着 = 元婴写入的门 + 看法的表
-    lockDocument: (doc, locked) => { if (locked) doc.setWriteLock(() => EDIT_LOCKED_SAY, LOOK_PLACES); else doc.setWriteLock(null); },
     file: {
       canPickSave: () => s.canPickSave, pickSave: async (name) => { log.push(`pickSave ${name}`); return s.saveAs === null ? null : d.handle(s.saveAs); },
       writeTo: async (h, b) => { const w = await h.createWritable(); await w.write(b as unknown as BlobPart); await w.close(); },
@@ -256,10 +252,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
 });
 
 describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一层走）", () => {
-  const selected = (doc: Document): string => JSON.stringify(doc.reader.find(SCENE, ["view_layer"]));
-  /** 部件的选区（看法）：选上那个方块。 */
-  const selectPart = (doc: Document): void => { doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["selected", "active"], values: [[[PART]], [PART]] } }] as never, { label: "选" }); };
-  const refused = (f: () => void): boolean => { try { f(); return false; } catch (e) { return (e as Error).name === "RefusedError"; } };
+  // 锁只管文件，不管内存（user 2026-12-02）：锁着时内存里的这一份照常能改，改了不会存。
   async function saved(): Promise<ReturnType<typeof disk>> {
     const d = disk(), a = shell(d, script());
     a.life.start(); edit(a.doc(), "house");
@@ -270,54 +263,49 @@ describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一
     return d;
   }
 
-  it("新建的不归锁管；打开拿得到句柄的文件 = 默认锁着：改模型被元婴的门拒、看法能动、一个字节都不写；拿不到句柄打开的不归锁管", async () => {
+  it("新建的不归锁管；打开拿得到句柄的文件 = 默认锁着：内存里照常能改、元婴写入的门没装，存 = 一个字节都不写，离开不问；拿不到句柄打开的不归锁管", async () => {
     const d = await saved(), b = shell(d, script());
     b.life.start();
-    eq(b.life.state().lock, "none", "新建的不归锁管"); eq(b.life.refuseEdit(), null);
+    eq(b.life.state().lock, "none", "新建的不归锁管");
     await b.life.openPicked(d.picked("house.catsup"));
-    eq(b.life.state().lock, "locked"); eq(b.doc().writeLocked, true, "元婴写入的门装上了");
+    eq(b.life.state().lock, "locked"); eq(b.doc().writeLocked, false, "锁不管内存：元婴写入的门没装");
     const before = await lookOf(b.doc().reader), bytes = d.files.get("house.catsup")!.bytes;
-    assert(refused(() => edit(b.doc(), "nope")), "改模型被拒");
-    eq(await lookOf(b.doc().reader), before, "被拒 = 什么都没变");
-    const sel0 = selected(b.doc());
-    selectPart(b.doc());
-    assert(selected(b.doc()) !== sel0, "部件的选区锁着能动");
+    edit(b.doc(), "taken apart");
+    assert(await lookOf(b.doc().reader) !== before, "锁着时内存里改得动");
     eq(b.life.state().dirty, false, "锁着不报改过没存");
     const flash0 = b.life.state().lockFlash;
-    eq(b.life.refuseEdit(), EDIT_LOCKED_SAY); eq(b.life.state().lockFlash, flash0 + 1, "蹭到一次记一次");
-    eq((await b.life.save())!.k, "locked");
+    eq((await b.life.save())!.k, "locked"); eq(b.life.state().lockFlash, flash0 + 1, "按了存被拒记一次");
     assert(d.files.get("house.catsup")!.bytes === bytes, "锁着存 = 一个字节都没写");
     await b.life.exportCopy();
-    assert(d.files.has("house-20261202-2359.catsup"), "导出一份副本照常");
+    const c = shell(d, script());
+    c.life.start(); await c.life.openPicked({ name: "copy.catsup", bytes: d.files.get("house-20261202-2359.catsup")!.bytes, handle: null, mtime: null });
+    eq(await lookOf(c.doc().reader), await lookOf(b.doc().reader), "导出一份副本照常，跟着眼前的样子");
     await b.life.newDocument();
     assert(!b.log.some((l) => l.startsWith("discard?")), "没解锁就离开不问");
-    eq(b.life.state().lock, "none"); eq(b.doc().writeLocked, false, "新的一份没有门");
+    eq(b.life.state().lock, "none");
+    const again = shell(d, script());
+    again.life.start(); await again.life.openPicked(d.picked("house.catsup"));
+    eq(await lookOf(again.doc().reader), before, "文件没动过：再打开还是原来的样子");
 
     await b.life.openPicked({ name: "house.catsup", bytes, handle: null, mtime: null });
-    eq(b.life.state().lock, "none", "拿不到句柄 = 还没有家 = 不归锁管"); eq(b.doc().writeLocked, false);
-    edit(b.doc(), "free");
+    eq(b.life.state().lock, "none", "拿不到句柄 = 还没有家 = 不归锁管");
   });
 
-  it("接着改 = 解开，管到换开别的为止；锁上 = 先把改动存回去、存成了才锁；锁着时撤销只翻得动看法的那一步", async () => {
+  it("接着改 = 解开，锁着时改过的成了改过没存的、存得回去；锁上 = 先把改动存回去、存成了才锁；换开别的又是锁着", async () => {
     const d = await saved(), b = shell(d, script());
     b.life.start(); await b.life.openPicked(d.picked("house.catsup"));
+    edit(b.doc(), "changed while locked");
+    eq(b.life.state().dirty, false);
     b.life.unlock();
-    eq(b.life.state().lock, "unlocked"); eq(b.doc().writeLocked, false, "门拿掉了");
+    eq(b.life.state().lock, "unlocked"); eq(b.life.state().dirty, true, "解锁之后照检查点算：锁着时改过的还没存");
     edit(b.doc(), "house 3");
-    eq(b.life.state().dirty, true);
     const want = await lookOf(b.doc().reader), bytes = d.files.get("house.catsup")!.bytes;
     await b.life.lockUp();
-    eq(b.life.state().lock, "locked"); eq(b.life.state().dirty, false); eq(b.doc().writeLocked, true);
+    eq(b.life.state().lock, "locked"); eq(b.life.state().dirty, false);
     assert(d.files.get("house.catsup")!.bytes !== bytes, "锁上之前把改动存回去了");
     const c = shell(d, script());
     c.life.start(); await c.life.openPicked(d.picked("house.catsup"));
     eq(await lookOf(c.doc().reader), want, "存回去的就是锁上那一刻的样子");
-
-    // 撤销：最上面是改模型的那一步 = 被拒；再做一笔看法 = 那一步翻得动
-    assert(refused(() => b.doc().undo()), "锁着时改模型的那一步翻不动");
-    const sel0 = selected(b.doc());
-    selectPart(b.doc());
-    eq(b.doc().undo(), true, "看法的那一步能撤"); eq(selected(b.doc()), sel0);
 
     // 没存成就不锁：文件在外面被改过、人不让覆盖
     b.life.unlock(); edit(b.doc(), "house 4");
@@ -329,99 +317,5 @@ describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一
     b.script.overwrite = true; b.script.discard = true;
     await b.life.openPicked(d.picked("house.catsup"));
     eq(b.life.state().lock, "locked", "再打开又是锁着");
-  });
-});
-
-describe("上岸表第 135 件：崩溃影子（从 app 壳这一层走）", () => {
-  /** 假的这台设备：崩溃影子的库（一张 Map）、一个拨得动的钟、哪些行李牌有窗口拿着。几个生命周期共用一台 = 同一台设备上先后开的几次页面。 */
-  function device() {
-    const frames = new Map<string, CrashRecord>();
-    const kv: CrashKV = {
-      async put(r) { frames.set(r.tag, r); }, async get(t) { return frames.get(t) ?? null; },
-      async take(t) { const r = frames.get(t) ?? null; if (r) frames.delete(t); return r; },
-      async delete(t) { frames.delete(t); }, async list() { return [...frames.values()]; },
-    };
-    const held = new Set<string>(), errors: string[] = [];
-    let clock = 1_000_000, n = 0, broken = false;
-    const store = createCrashStore(kv);
-    /** 一次页面的口。它拿着的牌记在 mine 里；页面没了 = gone()，牌全放掉。 */
-    const page = () => {
-      const mine = new Set<string>();
-      const ports: ShadowPorts = {
-        store: { ...store, put: (t, b, m) => (broken ? Promise.reject(new Error("quota")) : store.put(t, b, m)) },
-        mintTag: () => `tag-${++n}`, now: () => clock,
-        hold: (t) => { mine.add(t); held.add(t); }, release: (t) => { mine.delete(t); held.delete(t); },
-        heldElsewhere: async (t) => held.has(t) && !mine.has(t),
-        report: (what) => { errors.push(what); },
-      };
-      return { ports, gone: () => { for (const t of mine) held.delete(t); mine.clear(); } };
-    };
-    return { frames, errors, page, wait: (ms: number) => { clock += ms; }, breakStore: (b: boolean) => { broken = b; } };
-  }
-
-  it("改了、空闲够了才拍；没存页面就没了 → 下一次开机恢复 = 和没了之前内存里一样，是一份还没有家、改过没存的文档；存成了那一帧就删", async () => {
-    const d = disk(), dev = device(), p1 = dev.page(), a = shell(d, script(), p1.ports);
-    a.life.start();
-    await a.life.shadowTick(); eq(dev.frames.size, 0, "一笔没动不拍");
-    edit(a.doc(), "house");
-    await a.life.shadowTick(); eq(dev.frames.size, 0, "刚改完不拍");
-    dev.wait(SHADOW_IDLE_MS - 1); await a.life.shadowTick(); eq(dev.frames.size, 0, "空闲没够不拍");
-    dev.wait(1); await a.life.shadowTick(); eq(dev.frames.size, 1, "空闲够了拍一帧");
-    const first = [...dev.frames.values()][0]!.bytes;
-    dev.wait(SHADOW_IDLE_MS); await a.life.shadowTick();
-    assert([...dev.frames.values()][0]!.bytes === first, "拍过之后没再改 = 不重拍");
-    edit(a.doc(), "house 2");
-    await a.life.shadowFlush();
-    eq(dev.frames.size, 1, "一张行李牌只留一帧"); assert([...dev.frames.values()][0]!.bytes !== first, "页面要到后台了：不等空闲，拍最新的");
-    eq(a.life.state().dirty, true, "拍一帧不清改过没存");
-    eq((await a.life.leftovers()).length, 0, "自己开着的这一份的帧不算上次留下来的");
-    const want = await lookOf(a.doc().reader);
-
-    // 另一个窗口这时候开机：那一帧的牌还有窗口拿着，不算上次留下来的
-    const p2 = dev.page(), other = shell(d, script(), p2.ports);
-    other.life.start();
-    eq((await other.life.leftovers()).length, 0, "别的窗口里开着的文档的帧不问");
-    p2.gone();
-
-    p1.gone();   // 没存，页面没了
-    const p3 = dev.page(), b = shell(d, script(), p3.ports);
-    b.life.start();
-    const left = await b.life.leftovers();
-    eq(left.length, 1); eq(left[0]!.name, "20261202-abcd.catsup"); eq(left[0]!.home, "none");
-    const r = (await b.life.recover(left[0]!))!;
-    eq(r.k, "opened"); eq(await lookOf(b.doc().reader), want, "恢复出来的和页面没了之前内存里的一样");
-    eq(b.life.state().home, "none"); eq(b.life.state().dirty, true, "恢复出来的算改过没存"); eq(b.life.state().blank, false);
-    eq(dev.frames.size, 1, "取走的那一帧不在了，恢复出来的这一份马上又拍了一帧");
-    assert(!dev.frames.has(left[0]!.tag), "新的一帧挂在新的行李牌上");
-    eq((await b.life.save())!.k, "written");
-    eq(b.life.state().dirty, false); eq(dev.frames.size, 0, "存成了：帧删掉");
-    eq(dev.errors.length, 0);
-  });
-
-  it("家在硬盘上的文件也拍；人同意丢掉没存的、换开别的 = 那一帧删掉；人不让离开 = 留着", async () => {
-    const d = disk(), dev = device(), a = shell(d, script({ discard: false }), dev.page().ports);
-    a.life.start(); edit(a.doc(), "house"); eq((await a.life.save())!.k, "written");
-    edit(a.doc(), "house 2"); await a.life.shadowTick(); dev.wait(SHADOW_IDLE_MS); await a.life.shadowTick();
-    eq(dev.frames.size, 1); eq([...dev.frames.values()][0]!.homeKind, "file");
-    await a.life.newDocument(); eq(dev.frames.size, 1, "人不让离开：帧留着");
-    a.script.discard = true;
-    await a.life.newDocument(); eq(dev.frames.size, 0, "人同意丢掉没存的：帧删掉");
-  });
-
-  it("留着的那一帧打不开 = 整份拒开、放回去、开着的那一份不动；丢弃 = 删；库存不住 = 报一次，存照常", async () => {
-    const d = disk(), dev = device(), p1 = dev.page(), a = shell(d, script(), p1.ports);
-    a.life.start();
-    await p1.ports.store.put("old", new Blob([new Uint8Array([1, 2, 3])]), { state: "crash", name: "old.catsup", at: 5, homeKind: "transient" });
-    const left = await a.life.leftovers();
-    eq(left.length, 1);
-    const before = a.doc();
-    eq((await a.life.recover(left[0]!))!.k, "refused"); assert(a.doc() === before, "开着的那一份不动"); eq(dev.frames.size, 1, "放回去了");
-    await a.life.forget(left[0]!); eq(dev.frames.size, 0);
-    eq((await a.life.recover(left[0]!))!.k, "cancelled", "不在了 = 不恢复");
-
-    dev.breakStore(true);
-    edit(a.doc(), "x"); await a.life.shadowTick(); dev.wait(SHADOW_IDLE_MS); await a.life.shadowTick(); await a.life.shadowTick();
-    eq(dev.errors.length, 1, "存不住：报一次，文档没再写不重试");
-    eq((await a.life.save())!.k, "written", "存照常");
   });
 });

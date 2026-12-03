@@ -44,8 +44,6 @@ export interface ActionDeps {
     readonly refresh: () => void;
     /** 提示行说一句。 */
     readonly say: (text: string) => void;
-    /** 此刻能不能改模型（文档的口的 refuseEdit）：一条命令被元婴写入的门拒了之后问，锁着 = 交回给人的那一句。 */
-    readonly refuseEdit: () => string | null;
     /** 拿起一把工具（常驻）。 */
     readonly pickTool: (id: string) => void;
     /** 弹一个小菜单。 */
