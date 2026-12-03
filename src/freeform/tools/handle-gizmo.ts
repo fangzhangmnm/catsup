@@ -7,7 +7,7 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceNormal as newellOf } from "../kernel/face-geometry.ts";
 import type { AxisName } from "../../view/transform-gizmo.ts";
 import type { HandleGizmo, Orient } from "../../user-space/tools/handles.ts";
-import type { ToolCtx } from "../../user-space/tools/tool.ts";
+import type { PointerSample, ToolCtx } from "../../user-space/tools/tool.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { applyM, invM, layerGeom, pointsOf, type M34 } from "./layer-points.ts";
 
@@ -26,6 +26,18 @@ export function freeformGizmo(ctx: ToolCtx, orient: Orient): HandleGizmo | null 
   let c = { x: 0, y: 0, z: 0 };
   for (const r of rows) c = add3(c, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO });
   return { origin: applyM(G.M, scale3(c, 1 / rows.length)), axes: axesOf(ctx, G.layer, G.M, rows, orient), ...(rows.length === 1 ? { ops: ["move"] as const } : {}) };
+}
+/** 锁轴选「n」（沿法向；2026-12-03）时锁的那根轴（世界、单位长）：按在这一层选区外的东西上 = 它的法向，不然 = 选区的法向；算法同手柄的「法向」朝向的 Z（axesOf）。
+ *  这一层不是自由建模的几何、什么都没按到也没有选区 = null（底座照不锁办）。 */
+export function freeformNormalAt(ctx: ToolCtx, at: PointerSample): Pt3 | null {
+  const G = layerGeom(ctx);
+  if (!G) return null;
+  const hit = ctx.pick(at), sel = ctx.selection;
+  const own = hit !== null && hit.asset === G.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
+  const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
+  const s = own && !inSel ? { point: hit.domain === "point" ? [hit.row] : [], edge: hit.domain === "edge" ? [hit.row] : [], face: hit.domain === "face" ? [hit.row] : [] } : sel;
+  const g = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: s }), "normal");
+  return g ? g.axes.z : null;
 }
 /** 三根轴（世界、单位长、右手系）。物件 = 这一层的坐标架；法向 = 选中的面的法向当 Z（边 / 点 = 连着的面的平均），X 取物件 X 去掉法向那一份。 */
 function axesOf(ctx: ToolCtx, layer: string, M: M34, rows: readonly number[], orient: Orient): Readonly<Record<AxisName, Pt3>> {

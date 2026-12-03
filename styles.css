@@ -716,6 +716,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-last-step .fstrip-bar { gap: 6px; min-height: 28px; }
 .fstrip-last-step .strip-label { font-size: 11px; }
 .fstrip-last-step .strip-step { width: 24px; height: 28px; font-size: 13px; border-radius: 6px; }
+.fstrip-last-step .strip-zero { margin-left: 2px; font-size: 12px; }
+.strip-zero:disabled { opacity: 0.35; cursor: default; }
 .fstrip-last-step .strip-value { min-width: 0; padding: 2px 2px; }
 .fstrip-last-step .strip-toggle { min-height: 28px; padding: 0 8px; border-radius: 6px; }
 .fstrip-last-step .strip-select { min-height: 28px; padding: 2px 18px 2px 6px; }

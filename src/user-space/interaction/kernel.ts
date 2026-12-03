@@ -226,7 +226,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const st = base.state, mode = modeNow(), owner = st.gesture?.tool ?? st.shortcutTool ?? st.tool;
     const once = st.gesture && st.gesture.tool === owner ? st.once?.options ?? {} : {};
     const row = { ...toolRow(owner, (g, k) => wb.config.get(g, k) as OptionValue), ...once };
-    const fields = optionEntries(owner, row, mode, actions.selectionShape()).map((e): UserConfigField => ({ group: optionGroup(owner, e.key)!, key: e.key, def: e.def, value: e.value, once: e.key in once }));
+    const snapOnce = st.gesture && st.gesture.tool === owner ? st.once?.snap ?? null : null;   // 吸附在手势里改过（Ctrl、点了钮）= 空心
+    const fields = optionEntries(owner, row, mode, actions.selectionShape())
+      .filter((e) => !(e.key === "axisLock" && owner !== st.tool))   // 锁轴只管左栏拿的（user 12-03「只有左栏才需要仪表盘」）：快捷工具不露
+      .map((e): UserConfigField => {
+        const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
+        return { group, key: e.key, def: e.def, value: snapped ? snapOnce : e.value, once: snapped || e.key in once };
+      });
     return { title: labelOf(mode, owner), shortcut: owner !== st.tool, bar: fields.filter((f) => f.def.onBar), more: fields.filter((f) => !f.def.onBar) };
   };
   /** 马后炮：条上 = 标了 onBar 的，一个都没标 = 第一个。 */
