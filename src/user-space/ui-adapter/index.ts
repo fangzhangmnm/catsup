@@ -38,6 +38,8 @@ export interface UiAdapterPlaces {
   /** 左上：☰、保存（上岸表第 132 件接上了）、工作台下拉（新程序还没接，灰着）。 */
   readonly menu: HTMLButtonElement;
   readonly save: HTMLButtonElement;
+  /** 左上：修改锁的牌子（锁着才露；里面那颗「接着改」是门。上岸表第 134 件）。 */
+  readonly lock: HTMLElement;
   readonly modeSelect: HTMLButtonElement;
   /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
   readonly dashboard: HTMLElement;
@@ -87,8 +89,14 @@ function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLEleme
 }
 /** 左上的 ☰ 和保存钮（display.document）。保存钮的样子照页面样式里现成的三种：none = 没什么可存、dirty = 改过没存、synced = 存着的就是现在的样子。 */
 const SAVE_LOOK = { blank: "none", dirty: "dirty", saved: "synced" } as const;
-function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButtonElement; readonly save: HTMLButtonElement }): AdapterPart {
+function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButtonElement; readonly save: HTMLButtonElement; readonly lock: HTMLElement }): AdapterPart {
   const off = new AbortController(), tc = ui.cursor();
+  // 修改锁的门：牌子里一颗钮，点了 = act(门那一项的 id)。蹭到锁（lockFlash 变大）= 牌子闪一下。
+  const door = document.createElement("button");
+  door.type = "button"; door.className = "lock-door";
+  door.addEventListener("click", () => { const d = ui.display.document.door; if (d) ui.act(d.id); }, { signal: off.signal });
+  btn.lock.append(door);
+  let flashSeen = ui.display.document.lockFlash;
   btn.menu.disabled = false; btn.save.disabled = false; btn.menu.title = "菜单";
   btn.save.addEventListener("click", () => ui.act(ui.display.document.save.id), { signal: off.signal });
   btn.menu.addEventListener("click", () => togglePopupMenu<string>({
@@ -103,8 +111,12 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
       const d = ui.display.document;
       btn.save.dataset.state = SAVE_LOOK[d.state];
       btn.save.title = `${d.save.label}${d.save.hint ? `（${d.save.hint}）` : ""}`;
+      btn.lock.hidden = d.door === null;
+      if (d.door) { door.textContent = d.door.label; door.title = d.door.hint ?? ""; }
+      if (d.lockFlash > flashSeen && d.door) { btn.lock.classList.remove("flash"); void btn.lock.offsetWidth; btn.lock.classList.add("flash"); }
+      flashSeen = d.lockFlash;
     },
-    close() { tc.close(); off.abort(); },
+    close() { tc.close(); off.abort(); door.remove(); btn.lock.hidden = true; btn.lock.classList.remove("flash"); },
   };
 }
 /** 老页面上常驻、新程序还没接的钮摆回原位（左上：层级 / 物件 / 工作台下拉），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
@@ -127,7 +139,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
   const { ui, places: p } = d;
   return [
     notYetPart(p),
-    documentPart(ui, { menu: p.menu, save: p.save }),
+    documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),

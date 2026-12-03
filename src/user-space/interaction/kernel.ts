@@ -78,14 +78,20 @@ export interface DocumentPort {
     readonly blank: boolean;
     /** 刚才那件事说的一句（n 每说一句换一个数）。 */
     readonly note: { readonly n: number; readonly text: string } | null;
+    /** 修改锁（上岸表第 134 件）：none = 不归锁管；locked = 锁着；unlocked = 这一次打开解着。 */
+    readonly lock: "none" | "locked" | "unlocked";
+    /** 蹭到锁的次数。 */
+    readonly lockFlash: number;
   };
+  /** 此刻能不能改模型（UX 表第 61 件）：有人要改模型了就问。锁着 = 记一次蹭到、交回给人的那一句；能改 = null。 */
+  refuseEdit(): string | null;
   /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
   cursor(): { take(): boolean; close(): void };
   /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
   act(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename"]);
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"]);
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc;
   readonly scene: Guid;
@@ -96,6 +102,8 @@ export interface InteractionKernelDeps {
   readonly registered: ReadonlySet<string>;
   /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
   readonly modeTools: ReadonlySet<string>;
+  /** 模式工具的变体是「选择和 Gizmos」（①a）的工具类型：修改锁锁着时左栏上只有它们不灰（把手以外的每一下都归默认选择行为）。 */
+  readonly selectionTools: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
@@ -118,7 +126,9 @@ const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
 const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
-  const { doc, scene, base, wb, registered, modeTools } = deps;
+  const { doc, scene, base, wb, registered, modeTools, selectionTools } = deps;
+  /** 修改锁锁着没有（只问文档的口）。 */
+  const editLocked = (): boolean => deps.document.state().lock === "locked";
   /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定范式（UX 表第 41 件）。 */
   let contextDevice: EntryDevice = "mouse";
   let open = true;
@@ -145,6 +155,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
     if (!modeTools.has(t)) { say(`${labelOf(modeNow(), t)}：只有快捷工具，左栏上拿不了`); return; }   // 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S）
+    if (!selectionTools.has(t)) { const why = deps.document.refuseEdit(); if (why !== null) { say(why); return; } }   // 修改锁锁着：改模型的工具拿不起来
     wb.appState.set(TOOL, t, scene);
     if (t !== base.state.tool) base.setTool(t);
     stale = true;
@@ -177,7 +188,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!g) { base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); return; }
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
-  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
+  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh, refuseEdit: () => deps.document.refuseEdit(),
     say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
@@ -210,7 +221,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const toolItem = (mode: ModeId, t: string, held: string, shortcut: string | null): InteractionActionItem => ({
     id: `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,
     ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
-    ...(modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
+    ...(!modeTools.has(t) ? { disabled: registered.has(t) ? "只有快捷工具" : "还没做" } : editLocked() && !selectionTools.has(t) ? { disabled: "锁着，只能看" } : {}),
   });
   const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
     const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
@@ -236,9 +247,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
   const documentDisplay = (): DocumentDisplay => {
     const s = deps.document.state(), key = (a: string) => { const k = keyTextOf(a); return k ? { hint: k } : {}; };
-    const says = s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了") : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
+    const says = s.lock === "locked" ? "锁着，只能看（「接着改」之后才能改、才能存回文件）"
+      : s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了") : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
     return {
       name: s.name, state: s.blank ? "blank" : s.dirty ? "dirty" : "saved",
+      lock: s.lock, lockFlash: s.lockFlash,
+      door: s.lock === "locked" ? { id: "doc.unlock", label: "接着改", icon: "unlock", hint: "锁着，只能看。点一下 = 解开这个文件，管到关掉它、换开别的为止" } : null,
       save: { id: "doc.save", label: `${s.name} · ${says}`, icon: "floppy-disk", ...key("doc.save") },
       menu: [
         { id: "doc.new", label: "新建", sectionBefore: s.name },
@@ -246,6 +260,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "doc.save", label: "保存", ...key("doc.save") },
         { id: "doc.exportCopy", label: "导出一份副本" },
         { id: "doc.rename", label: "改名…" },
+        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
       ],
     };
   };

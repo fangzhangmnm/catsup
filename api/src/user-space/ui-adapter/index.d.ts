@@ -17,6 +17,8 @@ export interface UiAdapterPlaces {
     /** 左上：☰、保存（上岸表第 132 件接上了）、工作台下拉（新程序还没接，灰着）。 */
     readonly menu: HTMLButtonElement;
     readonly save: HTMLButtonElement;
+    /** 左上：修改锁的牌子（锁着才露；里面那颗「接着改」是门。上岸表第 134 件）。 */
+    readonly lock: HTMLElement;
     readonly modeSelect: HTMLButtonElement;
     /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
     readonly dashboard: HTMLElement;
