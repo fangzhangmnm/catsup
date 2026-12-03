@@ -84,13 +84,15 @@ export function planeRingPoints(g: XformGizmo, radius: number): Pt3[] {
 }
 /** 圆圈加号两边的两根滑动箭头（沿把手的 ±X）：每根 = [杆的起点, 箭头尖]（世界）。起点、长度照小方块的大小定（CSS 像素固定）。画和抓用同一份（2026-12-03）。 */
 export const SLIDE_ARROW_START = 5, SLIDE_ARROW_END = 17;
+/** 分开那一家的箭头从原点（边上）起，多长（小方块半边长的几倍）。 */
+export const SPLIT_ARROW_LEN = 13;
 export function slideArrowSegs(G: XformGizmoGeom): readonly (readonly [Pt3, Pt3])[] {
   const x = normalize3(G.axes.x), at = (k: number): Pt3 => add3(G.origin, scale3(x, k * G.cubeHalf));
   return [[at(SLIDE_ARROW_START), at(SLIDE_ARROW_END)], [at(-SLIDE_ARROW_START), at(-SLIDE_ARROW_END)]];
 }
 /** 分开那一家的几根箭头：每根 = [杆的起点, 箭头尖, 方向]（世界）。长短照小方块的大小定（CSS 像素固定），和滑动箭头一样长。画和抓用同一份（2026-12-03）。 */
 export function splitArrowSegs(G: XformGizmoGeom, dirs: readonly Pt3[]): readonly (readonly [Pt3, Pt3, Pt3])[] {
-  return dirs.map((d0) => { const d = normalize3(d0); return [add3(G.origin, scale3(d, SLIDE_ARROW_START * G.cubeHalf)), add3(G.origin, scale3(d, SLIDE_ARROW_END * G.cubeHalf)), d] as const; });
+  return dirs.map((d0) => { const d = normalize3(d0); return [G.origin, add3(G.origin, scale3(d, SPLIT_ARROW_LEN * G.cubeHalf)), d] as const; });   // 从边上起（user 2026-12-03「箭头要初始于边」）
 }
 /** 屏幕上一点到一条折线（世界里的点）最近多少像素；整条都投不出来 = null。 */
 export function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number, sy: number, pts: readonly Pt3[]): number | null {
