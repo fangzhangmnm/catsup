@@ -34,7 +34,7 @@ export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
 };
 /** 小菜单里的一行（kernel.ts 放进 display.popup；run 留在交互内核里，照 id 找）。 */
-export interface MenuRow { readonly id: string; readonly label: string; readonly hint?: string; readonly disabled?: string; readonly sectionBefore?: string; run(): void }
+export interface MenuRow { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: string; readonly sectionBefore?: string; run(): void }
 export interface ActionDeps {
   readonly doc: InteractionDoc;
   readonly scene: Guid;
@@ -239,7 +239,7 @@ export function openActions(d: ActionDeps): Actions {
       try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
       step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined);
     };
-    if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
+    if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
     const it = items[0];
     if (it.disabled) { d.say(`${name}：没做，选着的点里没有两个在同一张面上、又还没连着`); return; }
     go(it)();

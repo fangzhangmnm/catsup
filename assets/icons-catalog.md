@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-153 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+157 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`tweak`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`pen-knife`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`transform-3d`、`walk`、`merge`、`connect`、`dissolve`、`axis-lock-none`、`axis-lock-x`、`axis-lock-y`、`axis-lock-z`、`axis-lock-xy`、`axis-lock-yz`、`axis-lock-zx`、`axis-lock-n`、`snap-to-geometry`、`snap-to-grid`、`tweak`、`merge-center`、`merge-here`、`merge-each`、`merge-by-distance`、`select-linked`、`select-loop`、`select-ring`、`selection-replace`、`selection-xor`、`select-more`、`select-less`、`select-similar`、`select-checker`、`select-sharp-edges`、`select-non-manifold`、`select-mirror`、`select-random`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -98,6 +98,10 @@
 | `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `snap-to-grid` 👁待过目 | 吸到格子(取整:长度、角度一档一档):左下一个分成 2×2 小格的平行四边形，右上同一个斜着朝左下吸的 U 形磁铁；和 snap-to-geometry 成一对【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
+| `merge-center` 👁待过目 | 合并到中心:merge + 右下一个准星(圆 + 四道短线 + 中心点 = 中心)；合并一家：左上缩小的 merge 当偏旁，右下一个部件(user 12-03「合并的merge，然后右下角加图标」「想一下中国人是怎么造字的」)【CatsUp 自由建模右键「合并 ›」点开的「到中心」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
+| `merge-here` 👁待过目 | 合并到点中的这一个:merge + 右下一个实心鼠标指针(= 点中的)；合并一家：左上缩小的 merge 当偏旁，右下一个部件(user 12-03「合并的merge，然后右下角加图标」「想一下中国人是怎么造字的」)【CatsUp 自由建模右键「合并 ›」点开的「到点中的这一个」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
+| `merge-each` 👁待过目 | 分别合并(原名塌缩，user 12-03 改名、英文名一起换；三维命令 mesh.mergeEach，原 mesh.collapseEdges；Blender Collapse，名字来自网格简化的 edge collapse；每一块连着的选中的边各自缩成一个点):两个缩小的 merge 一左上一右下错开摆 = 分别并、各成一个点(像造字的叠字「林」「双」；user 12-03「坍缩的语义应该是分别的意思，你想想怎么表达」)；合并一家【CatsUp 自由建模右键「合并 ›」点开的「塌缩」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
+| `merge-by-distance` 👁待过目 | 按距离合并(Blender Merge by Distance):merge + 右下一道尺寸线(两头竖线 + 双向箭头 = 距离)；合并一家：左上缩小的 merge 当偏旁，右下一个部件(user 12-03「合并的merge，然后右下角加图标」「想一下中国人是怎么造字的」)【CatsUp 自由建模右键「合并 ›」点开的「按距离 / 按距离（也并到没选中的点上）」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 
 ## image-processing
 

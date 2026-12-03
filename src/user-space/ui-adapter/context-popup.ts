@@ -20,14 +20,15 @@ import { dismissPress } from "../../app/input-dom.ts";
 import { ActionPage, PinnedPage } from "../../app/ui/pinned-page.ts";
 import type { PinnedPageSide } from "../../app/ui/pinned-page-placement.ts";
 
-/** 一项 → 弹出菜单的一行（带 children = 一层子菜单；弹出菜单只认一层）。 */
-const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
-  ...(it.children ? { children: it.children.map((c) => ({ id: c.id, label: c.label, ...(c.hint ? { hint: c.hint } : {}) })) } : {}) });
-/** 一格 → 格子里的一格（带 children = 点开弹出菜单）。 */
-const gridCell = (c: InteractionPopupCell): IconGridCell => ({ ...plainCell(c.item), ...(c.recommended ? { recommended: true } : {}),
-  ...(c.item.children ? (c.childrenAsGrid ? { grid: c.item.children.map(plainCell) } : { children: c.item.children.map(row) }) : {}) });
-/** 一项 → 一格（带 children = 点开弹出菜单；「更多编辑」里的合并就是这样）。 */
-const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.children ? { children: it.children.map(row) } : {}) });
+/** 一项 → 几行文字里的一行（带 children = 下一层）。 */
+const row = (it: InteractionActionItem): PopupMenuItem<string> => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}),
+  ...(it.children ? { children: it.children.map(row) } : {}) });
+/** 下一层画成什么（排版归适配器）：点名要格子的、或者每一项都有图标的 = 图标格子；不然 = 几行文字。 */
+const nextLevel = (kids: readonly InteractionActionItem[], asGrid: boolean): Pick<IconGridCell, "grid" | "children"> => (asGrid || kids.every((k) => k.icon) ? { grid: kids.map(plainCell) } : { children: kids.map(row) });
+/** 一格 → 格子里的一格。 */
+const gridCell = (c: InteractionPopupCell): IconGridCell => ({ ...plainCell(c.item), ...(c.recommended ? { recommended: true } : {}), ...(c.item.children ? nextLevel(c.item.children, c.childrenAsGrid) : {}) });
+/** 一项 → 一格（带 children = 下一层；「更多编辑」里的合并：每一项都有图标 = 下一层也是格子）。 */
+const plainCell = (it: InteractionActionItem): IconGridCell => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.children ? nextLevel(it.children, false) : {}) });
 
 /** 右键弹出的那一页：钉在点下去的那一点上（基类管摆在哪、窗口变了重新摆）；先试光标的右下方，放不下换到另一边；钉子出了视口就贴在视口边上（弹着的东西不能自己不见）。 */
 class ContextPopupPage extends PinnedPage {
@@ -38,7 +39,10 @@ class ContextPopupPage extends PinnedPage {
     super(frame, "ctx-pop");
     this.el.dataset.where = w.where;
     // 一个窗、多级时上面带路径（ui/nav-menu.ts）：右键 = 最外面一层是几栏格子；键叫出来的小菜单 = 最外面一层是几行文字
-    mountNavMenu(this.el, { root: w.bands.length ? { title: "", bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })) } : { title: "", rows: w.menu.map(row) }, onPick });
+    const root = w.bands.length ? { title: "", bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })) }
+      : w.menu.every((m) => m.icon) ? { title: "", bands: [{ title: w.menu[0]?.sectionBefore ?? "", cells: w.menu.map(plainCell) }] }   // 键叫出来的小菜单每一项都有图标（M 合并）= 画成格子
+        : { title: "", rows: w.menu.map(row) };
+    mountNavMenu(this.el, { root, onPick });
   }
 }
 

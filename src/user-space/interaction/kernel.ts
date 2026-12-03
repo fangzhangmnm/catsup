@@ -190,7 +190,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const items = rows.map((r): InteractionActionItem => {
       const id = `popup:${n}:${r.id}`;
       run.set(id, { go: r.run, closes: true });
-      return { id, label: r.label, ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
+      return { id, label: r.label, ...(r.icon ? { icon: r.icon } : {}), ...(r.hint ? { hint: r.hint } : {}), ...(r.disabled ? { disabled: r.disabled } : {}), ...(r.sectionBefore ? { sectionBefore: r.sectionBefore } : {}) };
     });
     setPopup({ shown: { n, where: "menu", bands: [], menu: items }, at: worldAt(at ? at.x : deps.vp.w / 2, at ? at.y : deps.vp.h / 2), run, fromBase: null });
   };
