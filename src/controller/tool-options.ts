@@ -22,6 +22,7 @@
 //   ⑤ 模块零 DOM、零 editor import：node 直测（test/tool-config.test.ts）。
 import type { QuantityTag } from "./units.ts";
 import { log10 } from "../utilities/exact-math/index.ts";
+import { unitSystemRow } from "./unit-systems.ts";
 
 export type OptionScope = "session" | "device" | "doc";
 export interface Modifiers { ctrl?: boolean; shift?: boolean; }
@@ -202,10 +203,19 @@ export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", values: [
   { id: "xy", label: "XY 面", icon: "axis-lock-xy" }, { id: "yz", label: "YZ 面", icon: "axis-lock-yz" }, { id: "zx", label: "ZX 面", icon: "axis-lock-zx" },
   { id: "n", label: "法向", icon: "axis-lock-n" },
 ], def: "none", scope: "session", section: "对齐", onBar: true } as const satisfies OptionDef;
-/** 对齐那一节：吸附 lock（配置组 snap 的 lock，原来右上角的吸附锁钮；取整和吸到几何现在是这一个开关一起管：吸 = 点 > 线 > 面 / 15° / 0.1 一档，controller/stance.ts snapsNow）。
- *  拆成总开关 + 吸到几何、取整 = UX 表第 86 件。 */
+/** 对齐那一节：吸附（配置组 snap，带吸附的工具共用；UX 表第 86 件，2026-12-03）。
+ *  · lock = 总开关（磁铁；user 12-03「好主意」）。手势里按住 Ctrl、点钮 = 把总开关反过来，只管这一下（底座的 once.snap）。新文件关着。
+ *  · snapToGeometry、snapToGrid = 总开关开着时吸哪几种（可以都勾）。吸到几何 = 点 > 线 > 面；取整 = 移动的距离取吸附长度的整数倍、旋转 15°、缩放 0.1
+ *    （格点和步进是一个东西：硬表面的「格点 + 整数长度同一开关」，user 12-03「也许步进和格点是一个东西」）。两样都开 = 吸到具体的点、边优先，没吸到才取整（user「对」）。
+ *    出厂勾吸到几何：总开关关着时按 Ctrl 开的就是它。
+ *  · snapLength = 吸附长度（米），档 = 单位制的那一排（controller/unit-systems.ts）；全文档一份、不跟工具走（user 12-03「可以」）。新程序还没接单位制，先用公制那一排，
+ *    接单位制时这一格跟着换（上岸表里记）。
+ *  三个开关连着写 = 仪表盘上连成一排（user 12-03「这三个我建议合租一个盒子」）。 */
 const ALIGN = {
-  lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },   // 新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）
+  lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
+  snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
+  snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },
+  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: m < 0.01 ? `${Math.round(m * 1000)} mm` : m < 1 ? `${Math.round(m * 100)} cm` : `${m} m` })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
  *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。
@@ -225,7 +235,6 @@ const FRAME = {
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
-  if (row.snapGeometry === false) return { points: false, edges: false, faces: true };   // 刀关了吸到点、边 = 只点得中面，刀点落在点中的那一处（Blender 刀的 Ctrl）
   if (!("pickVerts" in row)) return null;
   const k = { points: row.pickVerts === true, edges: row.pickEdges === true, faces: row.pickFaces === true };
   return k.points || k.edges || k.faces ? k : null;
@@ -289,11 +298,7 @@ export const TOOL_OPTIONS = {
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
   /** 复制（2026-12-02）：拾取范围那一组（和挤出一样共用）；2026-12-03 加对齐那一节（锁轴、吸附）。 */
   copy: { ...PICK, ...FRAME, ...ALIGN },
-  /** 刀（2026-12-03，user「顺便刀也加一个snap的选项」）：吸到点、边 = 开着时点在点 / 边附近就落在那个点 / 那条边上（现在的做法）；关着 = 只认面，刀点落在点中的那一处。
-   *  这一刀自己已经下的刀点照旧吸得到（拾取带的 extraSnapTargets）。和复制的「吸附」（配置组 snap）是不是一个开关、默认开还是关，等 user 定对齐三种的分法。 */
-  knife: {
-    snapGeometry: { kind: "bool", label: "吸到点、边", def: true, scope: "session", icon: "snap-element", modes: ["freeform"], section: "对齐", onBar: true },
-  },
+  // 刀没有吸附的选项：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」）；总开关开着时刀照取整下点 = UX 表第 86 件里没做的那一条。
   loopCut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },
@@ -316,18 +321,18 @@ export const TOOL_OPTIONS = {
     ...PICK,
   },
   move: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,
     /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
     slide: { kind: "bool", label: "沿边滑", def: false, scope: "session", modes: ["freeform"] },
     /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },   // 自由建模的移动不认（复制 = Shift+D）
   },
   rotate: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,
     /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
-  scale: { ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG },
+  scale: { ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG },
   /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   pp: {
@@ -373,7 +378,7 @@ export const TOOL_OPTIONS = {
    *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
    *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
   transform: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
   /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */

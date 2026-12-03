@@ -356,7 +356,7 @@ export function openActions(d: ActionDeps): Actions {
         case "view.zoomExtents": zoom(false); return true;
         case "view.zoomTo": zoom(true); return true;
         case "view.zoomTap": zoom(anySelected()); return true;   // 右上角放大镜点一下：有选区缩放到选区，没有缩放到全部
-        case "grid.toggle": { const on = !wb.config.get(SNAP_GROUP, SNAP_LOCK); wb.config.set(SNAP_GROUP, SNAP_LOCK, on); d.say(on ? "格点吸附 开" : "格点吸附 关"); return true; }
+        case "grid.toggle": { const on = !wb.config.get(SNAP_GROUP, SNAP_LOCK); wb.config.set(SNAP_GROUP, SNAP_LOCK, on); d.say(on ? "吸附 开" : "吸附 关"); return true; }
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
