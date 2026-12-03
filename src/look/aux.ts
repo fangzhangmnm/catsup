@@ -44,7 +44,7 @@ const STANDARD_PALETTE = {
   guide: GRAY.dark,          // 参考线 / 参考点
   softEdge: GRAY.dark,       // 软边淡线（正在编辑的那一层；怎么画在 ./points.ts 末尾）
   vert: GRAY.ink,           // 自由建模的全部顶点
-  gizmo: BASE.blue, gizmoHot: BASE.orange, gizmoUniform: BASE.yellow,   // 等比环 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」；同日改成环、又改回第一卦限的块）
+  gizmo: BASE.orange, gizmoOneHot: BASE.yellow,   /* 只有一种拖法的把手（插入 / 倒角的环、挤出的法向箭头和圆点、环切的圆圈加号和两根箭头）= 橙，指着 / 拖着 = 黄（2026-12-03，user「以后把手都橙色吧。甚至是法线拖拽也是，因为只有一个箭头，没有歧义」；原来是蓝、指着变橙）。分三根轴的把手照旧红绿蓝、指着变橙（gizmoHot） */ gizmoHot: BASE.orange, gizmoUniform: BASE.yellow,   // 等比环 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」；同日改成环、又改回第一卦限的块）
   gizmoCenter: GRAY.ink,
   gizmoView: GRAY.pale,      // 视线环（屏幕空间的旋转环）：浅灰，照 Blender（2026-11-30；颜色只有 user 能判、可能改）
   angle: BASE.orange,          // 量角器量出来的那根边

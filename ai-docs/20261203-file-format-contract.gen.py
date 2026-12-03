@@ -2,69 +2,347 @@
 # ai-docs/20261203-file-format-contract.gen.py —— 生成 20261203-file-format-contract.svg
 # created 2026-12-03 by Claude Fable 5.2
 #
-# 图上只画一件事：一个 .catsup 文件（zip）里面是什么。照文件库现在写出来的样子画
-# （src/catsup-file/types.ts 的 TYPES、write.ts；src/user-space/workbench/files.ts）。
+# 文件协议的大局图（设计稿，2026-12-03）。只画结构，不放待办、不放原话。
+# 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
 # 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
 import os
 from xml.sax.saxutils import escape
 
-W = 1280
-X0 = 40          # 树的左边
-STEP = 34        # 一层缩进
-ROW = 34         # 一行的高
-XDESC = 470      # 右边说明的左边
-INK, SUB, LINE, BG = "#1f2328", "#57606a", "#c9d1d9", "#ffffff"
-BLUE, GREEN, PURPLE, GRAY = "#0969da", "#1a7f37", "#8250df", "#6e7781"
+W, H = 1800, 1556
+INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
+GRAY = ("#6e7781", "#f6f8fa")
+BLUE = ("#0969da", "#eef5fe")
+GREEN = ("#1a7f37", "#eefaf1")
+PURPLE = ("#8250df", "#f6f1fe")
+ORANGE = ("#bc4c00", "#fff4e8")
+RED = ("#cf222e", "#ffefef")
+YELLOW = ("#9a6700", "#fff8c5")
 
-# (层, 名字, 说明, 颜色, 是不是文件夹)
-ROWS = [
-    (0, "某个文件.catsup", "一个 zip", INK, True),
-    (1, "manifest.json", "{ contract, written_by, conventions }　整份的契约号、谁写的、约定（单位、左手右手这类）", GRAY, False),
-    (1, "workpiece/", "真相。每样东西一个文件夹：workpiece/<类型>/<GUID>/", BLUE, True),
-    (2, "definitions/<GUID>/", "properties.json　+　geometry.safetensors（有表才有）", BLUE, True),
-    (2, "materials/<GUID>/", "material.json", BLUE, True),
-    (2, "textures/<GUID>/", "texture.json　+　image.<格式>（有内容才有）", BLUE, True),
-    (2, "audio/<GUID>/", "audio.json　+　audio.<格式>（有内容才有）", BLUE, True),
-    (2, "texts/<GUID>/", "text.json　+　text.<格式>（有内容才有）", BLUE, True),
-    (2, "layers/<GUID>/", "layer.json", BLUE, True),
-    (2, "imports/<GUID>/", "import.json", BLUE, True),
-    (2, "origins/<GUID>/", "origin.json", BLUE, True),
-    (2, "editor_scenes/<GUID>/", "editor_scene.json", BLUE, True),
-    (1, "workbench/", "工作台。每个模块一个文件，各带自己的拍子", GREEN, True),
-    (2, "config.json", "{ beat, groups: { 配置组: { beat, values } } }", GREEN, False),
-    (2, "view.json", "{ beat, keys }　相机、现在在哪一层", GREEN, False),
-    (2, "app-state.json", "{ beat, keys }　手上的工具、模式", GREEN, False),
-    (1, ".catsup/references/", "注册的目录（现在只有参考窗的牌组）。字节原样带着，文件库不看里面", PURPLE, True),
-    (1, "别的路径", "没人注册的：不读，存的时候不写回", GRAY, False),
-]
+out = []
+
+
+def width_of(ch):
+    return 1.0 if ord(ch) > 0x2E7F else 0.56
+
+
+def wrap(text, units):
+    toks, i = [], 0
+    while i < len(text):
+        ch = text[i]
+        if ch.isascii() and (ch.isalnum() or ch in "._/-<>"):
+            j = i
+            while j < len(text) and text[j].isascii() and (text[j].isalnum() or text[j] in "._/-<>"):
+                j += 1
+            toks.append(text[i:j]); i = j
+        else:
+            toks.append(ch); i += 1
+    glued = []
+    for t in toks:
+        if glued and glued[-1][-1] in "「（【":
+            glued[-1] += t
+        else:
+            glued.append(t)
+    lines, cur, w = [], "", 0.0
+    for t in glued:
+        tw = sum(width_of(c) for c in t)
+        hang = t in "，。、；：！？」）】…"
+        if w + tw > units and cur and not hang:
+            lines.append(cur.rstrip()); cur, w = "", 0.0
+            if t == " ":
+                continue
+        cur += t; w += tw
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def T(x, y, s, size=14, weight=400, fill=INK, anchor="start", mono=False):
+    fam = f' font-family="{MONO}"' if mono else ""
+    out.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}"{fam}>{escape(s)}</text>')
+
+
+def R(x, y, w, h, tone, sw=1.4, rx=10, dash=None, fill=None):
+    d = f' stroke-dasharray="{dash}"' if dash else ""
+    out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill or tone[1]}" stroke="{tone[0]}" stroke-width="{sw}"{d}/>')
+
+
+def pill(x, y, s, tone, size=13):
+    """号的小牌子。x = 左边，y = 文字基线。交回右边的 x。"""
+    w = int(sum(width_of(c) for c in s) * size + 18)
+    out.append(f'<rect x="{x}" y="{y-size-3}" width="{w}" height="{size+9}" rx="{(size+9)//2}" fill="{tone[0]}"/>')
+    T(x + w / 2, y, s, size, 700, "#ffffff", "middle", mono=True)
+    return x + w
+
+
+def para(x, y, text, width, size=14, fill=INK, weight=400, lh=None):
+    lh = lh or int(size * 1.5)
+    for ln in wrap(text, width / size):
+        T(x, y, ln, size, weight, fill)
+        y += lh
+    return y
+
+
+def arrow(x1, y1, x2, y2, color=SUB):
+    out.append(f'<path d="M{x1} {y1} L{x2} {y2}" stroke="{color}" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>')
+
+
+# ───────────────────────── 一、zip 里面 ─────────────────────────
+def zip_picture(X, Y):
+    Wd, Hd = 984, 800
+    R(X, Y, Wd, Hd, GRAY, sw=2.2, rx=14)
+    T(X + 20, Y + 32, "某个文件.catsup", 19, 700, mono=True)
+    T(X + 196, Y + 32, "zip 容器", 19, 700)
+    pill(X + 282, Y + 31, "2.0.0", GRAY)
+    T(X + 20, Y + 56, "不认识 app。只管：里面有哪些客户、缩略图、加密。2.0.0 之前的整数不认。", 13, fill=SUB)
+
+    # 容器自己的三样
+    y0 = Y + 72
+    R(X + 20, y0, 500, 112, GRAY, fill="#ffffff")
+    T(X + 34, y0 + 24, "容器的清单", 15, 700)
+    T(X + 122, y0 + 24, "每个客户一行：占哪里 · 是谁 · 号", 12, fill=SUB)
+    rows = [("workpiece/", "三维内核", "21.0.0"), ("workbench/", "工作台", "1.0.0"), (".catsup/references/", "参考窗", "它自己的号")]
+    for i, (p, who, v) in enumerate(rows):
+        yy = y0 + 48 + i * 22
+        T(X + 34, yy, p, 13, mono=True)
+        T(X + 250, yy, who, 13)
+        T(X + 506, yy, v, 13, 700, anchor="end", mono=(v[0].isdigit()))
+    R(X + 536, y0, 214, 112, GRAY, fill="#ffffff")
+    T(X + 550, y0 + 24, "缩略图", 15, 700)
+    para(X + 550, y0 + 48, "固定的位置，不解开整个文件也拿得到。", 186, 13, SUB)
+    R(X + 766, y0, 198, 112, GRAY, fill="#ffffff")
+    T(X + 780, y0 + 24, "加密", 15, 700)
+    para(X + 780, y0 + 48, "照已有的方案。", 170, 13, SUB)
+
+    # 客户一：三维内核
+    kx, ky, kw, kh = X + 20, Y + 200, 610, 580
+    R(kx, ky, kw, kh, BLUE, sw=1.8)
+    T(kx + 16, ky + 28, "workpiece/", 16, 700, mono=True)
+    T(kx + 128, ky + 28, "客户：三维内核", 16, 700)
+    pill(kx + 252, ky + 27, "21.0.0", BLUE)
+    T(kx + 16, ky + 50, "管 GUID、asset 怎么存、目录结构。基本不动。", 13, fill=SUB)
+    R(kx + 16, ky + 62, kw - 32, 38, BLUE, fill="#ffffff", sw=1)
+    T(kx + 30, ky + 86, "内核的头", 14, 700)
+    T(kx + 104, ky + 86, "内核的号、约定（单位、左右手）", 13, fill=SUB)
+
+    # 一个 definition
+    ax, ay, aw, ah = kx + 16, ky + 112, kw - 32, 268
+    R(ax, ay, aw, ah, BLUE, fill="#ffffff", sw=1)
+    T(ax + 14, ay + 24, "definitions/<GUID>/", 14, 700, mono=True)
+    T(ax + 196, ay + 24, "一个 asset 一个文件夹", 12, fill=SUB)
+    jx, jy, jw, jh = ax + 14, ay + 38, 318, 216
+    R(jx, jy, jw, jh, BLUE, sw=1, rx=8)
+    T(jx + 12, jy + 22, "properties.json", 13, 700, mono=True)
+    T(jx + 12, jy + 42, "里面一张小表：用到的每种 property 一行，", 12, fill=SUB)
+    T(jx + 12, jy + 58, "写「读它最低需要哪一版」", 12, fill=SUB)
+    table = [("transform", "1.0.0", BLUE), ("parts", "1.2.0", BLUE), ("mesh（几何类型）", "1.0.0", BLUE), ("hidden", "1.0.1", BLUE), ("这一版不认识的", "3.1.0", GRAY)]
+    for i, (n, v, tone) in enumerate(table):
+        yy = jy + 84 + i * 26
+        out.append(f'<line x1="{jx+12}" y1="{yy-17}" x2="{jx+jw-12}" y2="{yy-17}" stroke="#d0d7de"/>')
+        T(jx + 14, yy, n, 13, mono=not n.startswith("这"), fill=INK if tone is BLUE else SUB)
+        pill(jx + jw - 74, yy, v, tone, 12)
+    T(jx + 12, jy + jh + 0, "", 12)
+    sx, sy, sw_, sh = ax + 350, ay + 96, 214, 104
+    R(sx, sy, sw_, sh, BLUE, sw=1, rx=8)
+    T(sx + 12, sy + 24, "geometry.safetensors", 13, 700, mono=True)
+    para(sx + 12, sy + 46, "没有自己的号。跟着 mesh 那一行。", 190, 13, SUB)
+    arrow(jx + jw - 2, jy + 84 + 2 * 26 - 5, sx - 2, sy + 40, BLUE[0])
+    para(ax + 350, ay + 222, "不认识的那一行：原样带着，不读。", 210, 12, SUB)
+    T(ax + 350, ay + 60, "表里的名字和数是例子", 12, fill=SUB)
+
+    # 一个 material
+    mx, my, mh = ax, ay + ah + 12, 76
+    R(mx, my, aw, mh, BLUE, fill="#ffffff", sw=1)
+    T(mx + 14, my + 24, "materials/<GUID>/", 14, 700, mono=True)
+    T(mx + 14, my + 52, "material.json", 13, mono=True)
+    T(mx + 130, my + 52, "小表只有一行：", 12, fill=SUB)
+    T(mx + 222, my + 52, "material", 13, mono=True)
+    pill(mx + 296, my + 52, "1.0.0", BLUE, 12)
+    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 里一张小表。每种 asset 类型、每种 property、每种几何类型都是内核的客户，各有各的号。", kw - 32, 13, SUB, lh=20)
+
+    # 右边一列：别的客户
+    rx_, rw = X + 646, 318
+    R(rx_, ky, rw, 250, GREEN, sw=1.8)
+    T(rx_ + 16, ky + 28, "workbench/", 16, 700, mono=True)
+    T(rx_ + 126, ky + 28, "客户：工作台", 16, 700)
+    pill(rx_ + 16, ky + 56, "1.0.0", GREEN)
+    T(rx_ + 84, ky + 55, "自己的拍子", 13, fill=SUB)
+    for i, (f, d) in enumerate([("config.json", "配置：每个配置组各有各的号"), ("view.json", "视图：相机、现在在哪一层"), ("app-state.json", "手上的工具、模式")]):
+        yy = ky + 72 + i * 56
+        R(rx_ + 16, yy, rw - 32, 46, GREEN, fill="#ffffff", sw=1, rx=8)
+        T(rx_ + 28, yy + 20, f, 13, 700, mono=True)
+        T(rx_ + 28, yy + 38, d, 12, fill=SUB)
+
+    ry = ky + 266
+    R(rx_, ry, rw, 112, PURPLE, sw=1.8)
+    T(rx_ + 16, ry + 28, ".catsup/references/", 15, 700, mono=True)
+    T(rx_ + 16, ry + 52, "客户：参考窗", 15, 700)
+    para(rx_ + 16, ry + 76, "格式和号它自己管。容器只把字节原样交给它。", rw - 32, 13, SUB)
+
+    uy = ry + 128
+    R(rx_, uy, rw, 118, GRAY, sw=1.6, dash="6 5", fill="#ffffff")
+    T(rx_ + 16, uy + 28, "没人认领的路径", 15, 700)
+    para(rx_ + 16, uy + 52, "原样带着，原样写回。凡是带着没读的，都列在一张看得见的单子上（是什么、多大），清理的命令在那里。", rw - 32, 13, SUB)
+
+    ny = uy + 132
+    R(rx_, ny, rw, 60, ORANGE, sw=1.2, rx=8)
+    para(rx_ + 14, ny + 24, "加一个客户 = 清单里多一行。容器的号、内核的号都不动。", rw - 28, 14, INK, 700, lh=20)
+
+
+# ───────────────────────── 二、三个数 ─────────────────────────
+def three_numbers(X, Y):
+    Wd = 738
+    T(X, Y + 22, "三个数：major . minor . patch", 17, 700)
+    T(X, Y + 44, "量的是：号对不上的时候，人要不要知道、要不要有人动手。和工作量无关。", 13, fill=SUB)
+    cols = [X + 108, X + 430, X + 592]
+    T(cols[0], Y + 72, "老程序照常用下去，人会怎样", 12, 700, SUB)
+    T(cols[1], Y + 72, "老程序", 12, 700, SUB)
+    T(cols[2], Y + 72, "对人", 12, 700, SUB)
+    rows = [
+        ("patch", GREEN, "不会觉得出了 bug。不是数学等价：猫娘加一个发型字段、一把工具整个重做，都可以只是 patch。", "照常用", "不说"),
+        ("minor", YELLOW, "会觉得出了 bug，或者被误导。", "照常用", "提示行一句"),
+        ("major", RED, "会出重大安全事故：把人写的东西弄坏、弄丢。", "不许碰，封着带走", "转换要弹框，一次打开合成一个框"),
+    ]
+    y = Y + 84
+    for name, tone, a, b, c in rows:
+        h = 70
+        R(X, y, Wd, h, tone, sw=1.2, rx=8)
+        out.append(f'<rect x="{X}" y="{y}" width="92" height="{h}" rx="8" fill="{tone[0]}"/>')
+        T(X + 46, y + 42, name, 18, 700, "#ffffff", "middle", mono=True)
+        para(cols[0], y + 24, a, 306, 13, lh=19)
+        para(cols[1], y + 24, b, 150, 13, lh=19)
+        para(cols[2], y + 24, c, 140, 13, lh=19)
+        y += h + 8
+    T(X, y + 16, "文件里写的号 = 读这份内容最低需要哪一版，不是写它的程序是哪一版。patch 那一位不参与判断。", 13, fill=INK)
+
+
+# ───────────────────────── 三、打开文件时的判断 ─────────────────────────
+def gate(X, Y):
+    Wd, Hd = 738, 444
+    R(X, Y, Wd, Hd, GRAY, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 18, Y + 30, "判断只在一处", 19, 700)
+    T(X + 150, Y + 30, "src/backward-compatibility/", 16, 700, mono=True)
+    T(X + 18, Y + 52, "每个客户只交自己现在的号。比较、决定怎么读，都在这个文件夹里；别处不许出现版本比较。", 13, fill=SUB)
+    lx, c1, c2, cw = X + 18, X + 170, X + 452, 268
+    T(c1 + cw / 2, Y + 84, "◀  文件比程序老", 14, 700, anchor="middle")
+    T(c2 + cw / 2, Y + 84, "文件比程序新  ▶", 14, 700, anchor="middle")
+    rows = [
+        ("minor 不一样", "（major 相同）", GREEN, "读。没写的按现在的默认补。不说话。", YELLOW, "读看得懂的；看不懂的字段带着。提示一句。"),
+        ("major 不一样", "（一般的客户）", PURPLE, "有「读旧 major」的代码：弹框，同意了才转。没有：封着带走，提示一句。", PURPLE, "封着带走，一个字节不动。提示一句。"),
+        ("major 不一样", "（容器、内核）", RED, "走转换工具；没有工具就整份不开。", RED, "整份不开：要更新的程序。"),
+    ]
+    y = Y + 98
+    for a, b, t1, s1, t2, s2 in rows:
+        h = 88
+        T(lx, y + 38, a, 14, 700)
+        T(lx, y + 58, b, 12, fill=SUB)
+        R(c1, y, cw, h, t1, sw=1.2, rx=8)
+        para(c1 + 12, y + 26, s1, cw - 24, 13, lh=20)
+        R(c2, y, cw, h, t2, sw=1.2, rx=8)
+        para(c2 + 12, y + 26, s2, cw - 24, 13, lh=20)
+        y += h + 10
+    para(X + 18, y + 16, "这个文件夹里只为 major 放代码，按模块分子文件夹。patch 和 minor 不放：模块几乎不升 major，意思要变就换一个新名字。", Wd - 36, 13, INK, lh=20)
+
+
+# ───────────────────────── 四、名字的一生 ─────────────────────────
+def names(X, Y):
+    Wd, Hd = 1744, 296
+    R(X, Y, Wd, Hd, ORANGE, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 20, Y + 30, "名字的一生", 17, 700)
+    T(X + 116, Y + 30, "字段、property、zip 里的路径都一样。", 13, fill=SUB)
+    steps = [
+        ("加", "新名字自动记进「出过门的名字」。这份登记在仓里，不进文件。"),
+        ("改名、搬家", "改名表里一行：老名字 → 新名字。读的时候认老名字，写的时候只写新名字。值不动，文件里不留两处，不出提示。"),
+        ("不要了", "标成退役。老文件里的值带着。这个名字永远不许装别的意思。"),
+        ("加回来", "意思一样：带着的值自己活过来。意思不一样：换一个新名字。"),
+    ]
+    bw, bh, gap = 408, 118, 24
+    x = X + 20
+    for i, (t, d) in enumerate(steps):
+        R(x, Y + 50, bw, bh, ORANGE, sw=1.2, rx=10)
+        T(x + 14, Y + 78, t, 16, 700)
+        para(x + 14, Y + 104, d, bw - 28, 13, lh=20)
+        if i < len(steps) - 1:
+            arrow(x + bw + 2, Y + 50 + bh / 2, x + bw + gap - 3, Y + 50 + bh / 2, ORANGE[0])
+        x += bw + gap
+    y2 = Y + 50 + bh + 16
+    R(X + 20, y2, 552, 96, RED, sw=1.2, rx=10)
+    T(X + 34, y2 + 28, "要换算的合并、拆分、跨 asset 的搬家", 15, 700)
+    para(X + 34, y2 + 52, "不进改名表。这个模块升 major、写「读旧 major」的代码、弹框；或者不救，值留在老名字下面带着。", 524, 13, lh=19)
+    R(X + 588, y2, 584, 96, GRAY, sw=1.2, rx=10)
+    T(X + 602, y2 + 28, "守卫（只问名字，不看号）", 15, 700)
+    para(X + 602, y2 + 52, "出过门的名字现在不见了，必须写明去向：改名了，还是退役了。答不出来就合不进去。退役的名字被拿去装别的意思，同样拦住。", 556, 13, lh=19)
+    R(X + 1188, y2, 536, 96, GREEN, sw=1.2, rx=10)
+    T(X + 1202, y2 + 28, "默认值", 15, 700)
+    para(X + 1202, y2 + 52, "存的时候，认识的字段全部明写。默认只在新建那一下、和文件里从来没有这个字段的时候用。改默认不动老文件。", 508, 13, lh=19)
+
+
+# ───────────────────────── 五、号什么时候动；客户长什么样 ─────────────────────────
+def beats(X, Y):
+    Wd = 738
+    R(X, Y, Wd, 134, GRAY, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 18, Y + 30, "号什么时候动", 19, 700)
+    T(X + 18, Y + 62, "开发版", 14, 700)
+    para(X + 92, Y + 62, "只有 major 会动，要 user 批。同一个会话里改多少次主意，号都不动。开发版不承诺稳定。", Wd - 110, 13, lh=20)
+    T(X + 18, Y + 110, "发正式版", 14, 700)
+    para(X + 92, Y + 110, "拿前后两次的登记比：该告诉人的算 minor，别的算 patch。", Wd - 110, 13, lh=20)
+
+
+def clients(X, Y):
+    Wd = 984
+    R(X, Y, Wd, 150, GRAY, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 20, Y + 30, "每一层都是同一个样子", 19, 700)
+    T(X + 234, Y + 30, "客户是一个抽象类；子类里没有和历史有关的代码", 13, fill=SUB)
+    half = (Wd - 56) // 2
+    R(X + 20, Y + 46, half, 88, BLUE, sw=1.2, rx=10)
+    T(X + 34, Y + 72, "客户交四样", 15, 700)
+    para(X + 34, Y + 96, "占哪块地方 · 现在的号 · 有哪些字段 · 读和写（写的时候交最低需要的号）", half - 28, 13, lh=20)
+    R(X + 36 + half, Y + 46, half, 88, GRAY, sw=1.2, rx=10)
+    T(X + 50 + half, Y + 72, "带它的那一层做三样", 15, 700)
+    para(X + 50 + half, Y + 96, "把它的东西原样交给它 · 没人认的原样带着 · 留一个格子放它的号。里面是什么不看。", half - 28, 13, lh=20)
+
+
+def badge(x, y, n, tone):
+    out.append(f'<circle cx="{x+15}" cy="{y-6}" r="15" fill="{tone[0]}"/>')
+    T(x + 15, y, n, 17, 700, "#ffffff", "middle")
+
+
+def summary():
+    items = [
+        ("1", BLUE, "结构", "一层带着它的客户，每个客户有自己的号。不认识的原样带着。"),
+        ("2", GREEN, "号", "号对不上只有三种后果：照常用、说一句、封着带走。判断只在一个文件夹里。"),
+        ("3", ORANGE, "名字", "名字可以改：改名表管读得回来，仓里的登记管一个都不漏。"),
+    ]
+    w = (W - 56 - 32) // 3
+    for i, (n, tone, t, d) in enumerate(items):
+        x = 28 + i * (w + 16)
+        R(x, 92, w, 62, tone, sw=1.4, rx=12)
+        badge(x + 14, 130, n, tone)
+        T(x + 56, 118, t, 17, 700)
+        para(x + 56, 140, d, w - 70, 13, lh=18)
+
+
+def group(x, y, n, tone, title):
+    badge(x, y, n, tone)
+    T(x + 40, y, title, 20, 700)
 
 
 def main():
-    top = 96
-    H = top + ROW * len(ROWS) + 70
-    out = [
-        f'<rect width="{W}" height="{H}" fill="{BG}"/>',
-        f'<text x="{X0}" y="50" font-size="26" font-weight="700" fill="{INK}">一个 .catsup 文件里面是什么</text>',
-        f'<text x="{X0}" y="74" font-size="13" fill="{SUB}">照程序现在写出来的样子画（v0.19.234，2026-12-03）。</text>',
-    ]
-    ys = [top + i * ROW for i in range(len(ROWS))]
-    # 连线：每一行往上找它的父亲
-    for i, (lv, *_rest) in enumerate(ROWS):
-        if lv == 0:
-            continue
-        p = max(j for j in range(i) if ROWS[j][0] == lv - 1)
-        px = X0 + (lv - 1) * STEP + 8
-        out.append(f'<path d="M{px} {ys[p]+10} V{ys[i]} H{px+STEP-12}" fill="none" stroke="{LINE}" stroke-width="1.5"/>')
-    for i, (lv, name, desc, col, folder) in enumerate(ROWS):
-        x, y = X0 + lv * STEP, ys[i]
-        weight = "700" if folder else "400"
-        out.append(f'<text x="{x}" y="{y+5}" font-size="15" font-family="{MONO}" font-weight="{weight}" fill="{col}">{escape(name)}</text>')
-        out.append(f'<text x="{XDESC}" y="{y+5}" font-size="14" fill="{INK if lv < 2 else SUB}">{escape(desc)}</text>')
-    yb = top + ROW * len(ROWS) + 14
-    out.append(f'<line x1="{X0}" y1="{yb-14}" x2="{W-X0}" y2="{yb-14}" stroke="{LINE}"/>')
-    out.append(f'<text x="{X0}" y="{yb+10}" font-size="13" fill="{SUB}">版本的数现在有三处：manifest.json 的 contract（一个整数，现在是 20）、workbench/ 每个文件的 beat、每个配置组的 beat。workpiece/ 里面的东西没有各自的拍子。</text>')
-    out.append(f'<text x="{X0}" y="{yb+34}" font-size="12" fill="{SUB}">生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。</text>')
+    out.append(f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>')
+    out.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
+    T(28, 50, "三维（CatsUp）文件协议", 28, 700)
+    T(28, 76, "设计稿 · 2026-12-03", 13, fill=SUB)
+    summary()
+    group(28, 192, "1", BLUE, "结构：谁带着谁")
+    zip_picture(28, 206)
+    clients(28, 1022)
+    group(1034, 192, "2", GREEN, "号：对不上的时候怎么办")
+    three_numbers(1034, 206)
+    gate(1034, 578)
+    beats(1034, 1038)
+    group(28, 1210, "3", ORANGE, "名字：怎么改")
+    names(28, 1224)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")

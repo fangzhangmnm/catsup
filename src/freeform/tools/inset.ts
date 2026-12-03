@@ -44,6 +44,7 @@ export const INSET_TOOL: ToolClass = {
   mode: {
     kind: "immediate-selection-command",
     actsOn: ["face"],
+    wants: "选面后拖环，或直接拖面",
     keys: INSET_KEYS,
     /** 环躺在选区的平面里、屏幕上固定大小（user 2026-12-03）。
      *  有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
