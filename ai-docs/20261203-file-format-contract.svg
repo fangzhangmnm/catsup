@@ -1,61 +1,246 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 778" width="1280" height="778" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1280" height="778" fill="#ffffff"/>
-<text x="40" y="50" font-size="26" font-weight="700" fill="#1f2328">一个 .catsup 文件里面是什么</text>
-<text x="40" y="74" font-size="13" fill="#57606a">照程序现在写出来的样子画（v0.19.234，2026-12-03）。</text>
-<path d="M48 106 V130 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M48 106 V164 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V198 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V232 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V266 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V300 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V334 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V368 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V402 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V436 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 174 V470 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M48 106 V504 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 514 V538 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 514 V572 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M82 514 V606 H104" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M48 106 V640 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<path d="M48 106 V674 H70" fill="none" stroke="#c9d1d9" stroke-width="1.5"/>
-<text x="40" y="101" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#1f2328">某个文件.catsup</text>
-<text x="470" y="101" font-size="14" fill="#1f2328">一个 zip</text>
-<text x="74" y="135" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#6e7781">manifest.json</text>
-<text x="470" y="135" font-size="14" fill="#1f2328">{ contract, written_by, conventions }　整份的契约号、谁写的、约定（单位、左手右手这类）</text>
-<text x="74" y="169" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">workpiece/</text>
-<text x="470" y="169" font-size="14" fill="#1f2328">真相。每样东西一个文件夹：workpiece/&lt;类型&gt;/&lt;GUID&gt;/</text>
-<text x="108" y="203" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">definitions/&lt;GUID&gt;/</text>
-<text x="470" y="203" font-size="14" fill="#57606a">properties.json　+　geometry.safetensors（有表才有）</text>
-<text x="108" y="237" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">materials/&lt;GUID&gt;/</text>
-<text x="470" y="237" font-size="14" fill="#57606a">material.json</text>
-<text x="108" y="271" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">textures/&lt;GUID&gt;/</text>
-<text x="470" y="271" font-size="14" fill="#57606a">texture.json　+　image.&lt;格式&gt;（有内容才有）</text>
-<text x="108" y="305" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">audio/&lt;GUID&gt;/</text>
-<text x="470" y="305" font-size="14" fill="#57606a">audio.json　+　audio.&lt;格式&gt;（有内容才有）</text>
-<text x="108" y="339" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">texts/&lt;GUID&gt;/</text>
-<text x="470" y="339" font-size="14" fill="#57606a">text.json　+　text.&lt;格式&gt;（有内容才有）</text>
-<text x="108" y="373" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">layers/&lt;GUID&gt;/</text>
-<text x="470" y="373" font-size="14" fill="#57606a">layer.json</text>
-<text x="108" y="407" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">imports/&lt;GUID&gt;/</text>
-<text x="470" y="407" font-size="14" fill="#57606a">import.json</text>
-<text x="108" y="441" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">origins/&lt;GUID&gt;/</text>
-<text x="470" y="441" font-size="14" fill="#57606a">origin.json</text>
-<text x="108" y="475" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#0969da">editor_scenes/&lt;GUID&gt;/</text>
-<text x="470" y="475" font-size="14" fill="#57606a">editor_scene.json</text>
-<text x="74" y="509" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#1a7f37">workbench/</text>
-<text x="470" y="509" font-size="14" fill="#1f2328">工作台。每个模块一个文件，各带自己的拍子</text>
-<text x="108" y="543" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">config.json</text>
-<text x="470" y="543" font-size="14" fill="#57606a">{ beat, groups: { 配置组: { beat, values } } }</text>
-<text x="108" y="577" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">view.json</text>
-<text x="470" y="577" font-size="14" fill="#57606a">{ beat, keys }　相机、现在在哪一层</text>
-<text x="108" y="611" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#1a7f37">app-state.json</text>
-<text x="470" y="611" font-size="14" fill="#57606a">{ beat, keys }　手上的工具、模式</text>
-<text x="74" y="645" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="700" fill="#8250df">.catsup/references/</text>
-<text x="470" y="645" font-size="14" fill="#1f2328">注册的目录（现在只有参考窗的牌组）。字节原样带着，文件库不看里面</text>
-<text x="74" y="679" font-size="15" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" font-weight="400" fill="#6e7781">别的路径</text>
-<text x="470" y="679" font-size="14" fill="#1f2328">没人注册的：不读，存的时候不写回</text>
-<line x1="40" y1="708" x2="1240" y2="708" stroke="#c9d1d9"/>
-<text x="40" y="732" font-size="13" fill="#57606a">版本的数现在有三处：manifest.json 的 contract（一个整数，现在是 20）、workbench/ 每个文件的 beat、每个配置组的 beat。workpiece/ 里面的东西没有各自的拍子。</text>
-<text x="40" y="756" font-size="12" fill="#57606a">生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 1541" width="1700" height="1541" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1700" height="1541" fill="#ffffff"/>
+<text x="28" y="50" font-size="28" font-weight="700" fill="#1f2328">三维（CatsUp）文件协议：设计稿</text>
+<text x="28" y="80" font-size="14" fill="#57606a">2026-12-03 讨论到这里的样子，程序还没有照它改。每行前面的小牌子：</text>
+<rect x="498" y="67" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="511" y="82" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="530" y="80" font-size="14" fill="#57606a">user 定了的</text>
+<rect x="628" y="67" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="641" y="82" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="660" y="80" font-size="14" fill="#57606a">统筹提的，user 还没回</text>
+<rect x="28" y="112" width="811" height="433" rx="10" fill="#f3f8fe" stroke="#d0d7de"/>
+<rect x="28" y="112" width="6" height="433" rx="3" fill="#0969da"/>
+<text x="50" y="140" font-size="18" font-weight="700" fill="#1f2328">一、zip 里面</text>
+<text x="88" y="174" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">某个文件.catsup</text>
+<text x="352" y="174" font-size="15" fill="#1f2328">一个 zip。容器不认识 app，只管最基本的元规则（目录这一类）。</text>
+<rect x="50" y="188" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="203" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="205" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">容器的清单</text>
+<text x="352" y="205" font-size="15" fill="#1f2328">容器的号 2.0.0，以前的整数不认；从这里起按生产的标准，不随意</text>
+<text x="352" y="228" font-size="15" fill="#1f2328">丢旧文件。每个客户一行。</text>
+<rect x="50" y="242" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="257" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="259" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">缩略图、加密</text>
+<text x="352" y="259" font-size="15" fill="#1f2328">归容器的规则，照 user 已有的方案。</text>
+<rect x="50" y="273" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="288" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="290" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workpiece/</text>
+<text x="352" y="290" font-size="15" fill="#1f2328">客户：三维内核，第一个号 21.0.0，基本不动。内核自己的头：号、</text>
+<text x="352" y="313" font-size="15" fill="#1f2328">约定（单位、左右手）。管 GUID、asset 怎么存、目录结构。</text>
+<rect x="50" y="327" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="342" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="110" y="344" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">&lt;类型&gt;/&lt;GUID&gt;/主 JSON</text>
+<text x="352" y="344" font-size="15" fill="#1f2328">里面一张小表：这个 asset 用到的每种 property 一行，写最低需</text>
+<text x="352" y="367" font-size="15" fill="#1f2328">要的号。</text>
+<rect x="50" y="381" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="396" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="110" y="398" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">geometry.safetensors</text>
+<text x="352" y="398" font-size="15" fill="#1f2328">没有自己的号，跟着对应的 property。</text>
+<rect x="50" y="412" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="427" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="429" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workbench/</text>
+<text x="352" y="429" font-size="15" fill="#1f2328">客户：工作台，一个专门的模块，自己的拍子。</text>
+<rect x="50" y="443" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="458" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="460" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">.catsup/references/</text>
+<text x="352" y="460" font-size="15" fill="#1f2328">客户：参考窗，自己管。</text>
+<rect x="50" y="474" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="489" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="491" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">没人认领的路径</text>
+<text x="352" y="491" font-size="15" fill="#1f2328">带着，原样写回。可以有专门的命令清。</text>
+<rect x="50" y="505" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="520" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="522" font-size="14" font-weight="700" fill="#1f2328" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">加一个客户</text>
+<text x="352" y="522" font-size="15" fill="#1f2328">= 容器的清单里多一行。容器的号、内核的号都不动。</text>
+<rect x="28" y="567" width="811" height="406" rx="10" fill="#f8f5fe" stroke="#d0d7de"/>
+<rect x="28" y="567" width="6" height="406" rx="3" fill="#8250df"/>
+<text x="50" y="595" font-size="18" font-weight="700" fill="#1f2328">三、带东西的一层和它的客户</text>
+<text x="50" y="625" font-size="13" fill="#57606a">同一个形状重复三层。每种 asset 类型、每种 property、每种 geometry type 都是拍子各不相同的客户。</text>
+<rect x="50" y="639" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="654" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="656" font-size="15" font-weight="700" fill="#1f2328">zip 容器</text>
+<text x="252" y="656" font-size="15" fill="#1f2328">带着：三维内核、工作台、参考窗、以后的插件。</text>
+<rect x="50" y="670" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="685" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="687" font-size="15" font-weight="700" fill="#1f2328">三维内核</text>
+<text x="252" y="687" font-size="15" fill="#1f2328">带着：每种 asset 类型、每种 property、每种 geometry type。</text>
+<rect x="50" y="701" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="716" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="718" font-size="15" font-weight="700" fill="#1f2328">工作台</text>
+<text x="252" y="718" font-size="15" fill="#1f2328">带着：配置、视图、AppState；配置下面是各配置组。</text>
+<rect x="50" y="732" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="747" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="749" font-size="15" font-weight="700" fill="#1f2328">不认识的</text>
+<text x="252" y="749" font-size="15" fill="#1f2328">都带着：不认识的客户、不认识的字段。免得每次都要开口子。</text>
+<rect x="50" y="763" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="778" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="780" font-size="15" font-weight="700" fill="#1f2328">过不过期</text>
+<text x="252" y="780" font-size="15" fill="#1f2328">带着的东西由它的主人自己管版本；带它的一层无知。</text>
+<rect x="50" y="794" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="809" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="811" font-size="15" font-weight="700" fill="#1f2328">抽象类</text>
+<text x="252" y="811" font-size="15" fill="#1f2328">客户抽一个抽象类。</text>
+<rect x="50" y="825" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="840" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="842" font-size="15" font-weight="700" fill="#1f2328">客户交</text>
+<text x="252" y="842" font-size="15" fill="#1f2328">占哪块地方；现在的号；有哪些字段；读和写（写的时候交「这份内容最低需要哪一</text>
+<text x="252" y="865" font-size="15" fill="#1f2328">版」）。</text>
+<rect x="50" y="879" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="894" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="896" font-size="15" font-weight="700" fill="#1f2328">带的一层做</text>
+<text x="252" y="896" font-size="15" fill="#1f2328">把客户的东西原样交给它；没人认领的原样带着；留一个格子放客户的号，格子里的</text>
+<text x="252" y="919" font-size="15" fill="#1f2328">数归客户填、归客户解释。</text>
+<rect x="50" y="933" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="948" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="950" font-size="15" font-weight="700" fill="#1f2328">带着的单子</text>
+<text x="252" y="950" font-size="15" fill="#1f2328">凡是没读的都进一张看得见的单子，写着是什么、多大；清理的命令在这里。</text>
+<rect x="28" y="995" width="811" height="494" rx="10" fill="#fff6ee" stroke="#d0d7de"/>
+<rect x="28" y="995" width="6" height="494" rx="3" fill="#bc4c00"/>
+<text x="50" y="1023" font-size="18" font-weight="700" fill="#1f2328">五、名字怎么改</text>
+<rect x="50" y="1040" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="1055" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="1057" font-size="15" font-weight="700" fill="#1f2328">不接受</text>
+<text x="252" y="1057" font-size="15" fill="#1f2328">「定了就不改，拼错也留着」。AI 起坏名字的概率很高；名字不逐个批，开发一段时</text>
+<text x="252" y="1080" font-size="15" fill="#1f2328">间之后攒一批一起修。</text>
+<rect x="50" y="1094" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="1109" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="1111" font-size="15" font-weight="700" fill="#1f2328">吃书的空间</text>
+<text x="252" y="1111" font-size="15" fill="#1f2328">同一个会话里反复改主意，不该每次升号。开发版不承诺稳定。</text>
+<rect x="50" y="1125" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="1140" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="1142" font-size="15" font-weight="700" fill="#1f2328">登记</text>
+<text x="252" y="1142" font-size="15" fill="#1f2328">「发过的 / 没发过的」可以考虑，放在仓里的规矩那一侧，不出现在文件里。</text>
+<rect x="50" y="1156" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="63" y="1171" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="88" y="1173" font-size="15" font-weight="700" fill="#1f2328">改名表</text>
+<text x="252" y="1173" font-size="15" fill="#1f2328">要，用 Unity 那一种：读的时候认老名字，写的时候写新名字。文件会慢慢变干净，</text>
+<text x="252" y="1196" font-size="15" fill="#1f2328">也能表达搬家。</text>
+<rect x="50" y="1210" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="1225" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="1227" font-size="15" font-weight="700" fill="#1f2328">改名表的限制</text>
+<text x="252" y="1227" font-size="15" fill="#1f2328">只认名字，不看号。只管纯改名、纯搬家，值一个字节不动。写只写新名字，所以搬</text>
+<text x="252" y="1250" font-size="15" fill="#1f2328">家不会留两处。只在一处做，客户看不到老名字。</text>
+<rect x="50" y="1264" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="1279" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="1281" font-size="15" font-weight="700" fill="#1f2328">名字不重用</text>
+<text x="252" y="1281" font-size="15" fill="#1f2328">用过的名字永远不许装别的意思，守卫拦住。加回来而且意思一样，带着的值自己活</text>
+<text x="252" y="1304" font-size="15" fill="#1f2328">过来。</text>
+<rect x="50" y="1318" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="1333" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="1335" font-size="15" font-weight="700" fill="#1f2328">出过门的名字</text>
+<text x="252" y="1335" font-size="15" fill="#1f2328">仓里一份登记，每推一次开发版自动记。出过门的名字不见了，必须写明是改名（去</text>
+<text x="252" y="1358" font-size="15" fill="#1f2328">向）还是不要了（退役），否则测试是红的。</text>
+<rect x="50" y="1372" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="1387" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="1389" font-size="15" font-weight="700" fill="#1f2328">号什么时候动</text>
+<text x="252" y="1389" font-size="15" fill="#1f2328">开发版里只有 major 动号（user 批）。minor、patch 在发正式版那一下，拿前</text>
+<text x="252" y="1412" font-size="15" fill="#1f2328">后两次的登记比出来。</text>
+<rect x="50" y="1426" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="63" y="1441" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="88" y="1443" font-size="15" font-weight="700" fill="#1f2328">要换算的</text>
+<text x="252" y="1443" font-size="15" fill="#1f2328">合并、拆分、跨 asset 的搬家不进改名表：升 major 写「读旧 major」的代码，</text>
+<text x="252" y="1466" font-size="15" fill="#1f2328">或者不救（值带着）。</text>
+<rect x="861" y="112" width="811" height="375" rx="10" fill="#f2faf4" stroke="#d0d7de"/>
+<rect x="861" y="112" width="6" height="375" rx="3" fill="#1a7f37"/>
+<text x="883" y="140" font-size="18" font-weight="700" fill="#1f2328">二、三个数：major.minor.patch</text>
+<text x="883" y="170" font-size="13" fill="#57606a">量的是人要不要知道这个东西变了，和工作量无关，也不分是文件契约还是 app 的行为。</text>
+<rect x="883" y="184" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="199" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="201" font-size="15" font-weight="700" fill="#1f2328">patch</text>
+<text x="1045" y="201" font-size="15" fill="#1f2328">人不会觉得出 bug。对用户静默。不是数学等价：猫娘换一个发型、加一个发型的字段是</text>
+<text x="1045" y="224" font-size="15" fill="#1f2328">patch；一把工具整个重做也可能只是 patch。</text>
+<rect x="883" y="238" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="253" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="255" font-size="15" font-weight="700" fill="#1f2328">minor</text>
+<text x="1045" y="255" font-size="15" fill="#1f2328">影响行为的变动：人会觉得出 bug，或者被误导。告诉人一句（提示行，不弹框）。</text>
+<rect x="883" y="269" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="284" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="286" font-size="15" font-weight="700" fill="#1f2328">major</text>
+<text x="1045" y="286" font-size="15" fill="#1f2328">会导致重大安全事故。要专门的转换工具（user 批、设计 UX），或者不能开。</text>
+<rect x="883" y="300" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="315" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="317" font-size="15" font-weight="700" fill="#1f2328">怎么分</text>
+<text x="1045" y="317" font-size="15" fill="#1f2328">minor 一样、patch 不一样：新程序开老文件、老程序开新文件，原则上都不会有大问题。</text>
+<rect x="883" y="331" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="346" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="348" font-size="15" font-weight="700" fill="#1f2328">文件里写</text>
+<text x="1045" y="348" font-size="15" fill="#1f2328">读这份内容最低需要哪一版，不是写它的程序是哪一版。</text>
+<rect x="883" y="362" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="377" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="379" font-size="15" font-weight="700" fill="#1f2328">少升 major</text>
+<text x="1045" y="379" font-size="15" fill="#1f2328">模块几乎不升 major：意思要变就换一个新名字。真升的时候才写「读旧 major」的代码。</text>
+<text x="1045" y="402" font-size="15" fill="#1f2328">两条都做。</text>
+<rect x="883" y="416" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="431" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="433" font-size="15" font-weight="700" fill="#1f2328">升级代码</text>
+<text x="1045" y="433" font-size="15" fill="#1f2328">patch 和 minor 不放（尽量争取）：新程序读老的，没写的按现在的默认补。</text>
+<rect x="883" y="447" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="462" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="464" font-size="15" font-weight="700" fill="#1f2328">告诉人</text>
+<text x="1045" y="464" font-size="15" fill="#1f2328">两级：minor 提示行一句；major 的转换弹框，一次打开合成一个框。</text>
+<rect x="861" y="509" width="811" height="425" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="861" y="509" width="6" height="425" rx="3" fill="#6e7781"/>
+<text x="883" y="537" font-size="18" font-weight="700" fill="#1f2328">四、判断只有一处：src/backward-compatibility</text>
+<text x="883" y="567" font-size="13" fill="#57606a">比较号、决定怎么读，只在这个文件夹里；别处不许出现版本比较（定）。按模块分文件夹，写得少而精（定）。下面这张表是照定了</text>
+<text x="883" y="586" font-size="13" fill="#57606a">的几条按大于、小于排出来的，user 还没回。</text>
+<text x="921" y="617" font-size="15" font-weight="700" fill="#1f2328">文件的号比程序的号</text>
+<text x="1235" y="617" font-size="15" fill="#1f2328">做什么（patch 那一位不看）</text>
+<rect x="883" y="631" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="646" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="648" font-size="15" font-weight="700" fill="#1f2328">major 相同，minor 小于或等于</text>
+<text x="1235" y="648" font-size="15" fill="#1f2328">读；不说话。</text>
+<rect x="883" y="662" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="677" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="679" font-size="15" font-weight="700" fill="#1f2328">major 相同，minor 大于</text>
+<text x="1235" y="679" font-size="15" fill="#1f2328">读看得懂的，看不懂的字段带着；提示一句。存回去时号不低</text>
+<text x="1235" y="702" font-size="15" fill="#1f2328">于原来的。</text>
+<rect x="883" y="716" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="731" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="733" font-size="15" font-weight="700" fill="#1f2328">major 大于（文件比程序新）</text>
+<text x="1235" y="733" font-size="15" fill="#1f2328">不读，整个带着，一个字节不动；提示一句。</text>
+<rect x="883" y="747" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="762" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="764" font-size="15" font-weight="700" fill="#1f2328">major 小于，有读旧 major 的代码</text>
+<text x="1235" y="764" font-size="15" fill="#1f2328">弹框说明，同意了才转；不同意就整个带着。</text>
+<rect x="883" y="778" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="793" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="795" font-size="15" font-weight="700" fill="#1f2328">major 小于，没有那段代码</text>
+<text x="1235" y="795" font-size="15" fill="#1f2328">不读，整个带着；提示一句。</text>
+<rect x="883" y="809" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="824" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="826" font-size="15" font-weight="700" fill="#1f2328">容器、内核对不上</text>
+<text x="1235" y="826" font-size="15" fill="#1f2328">只有这两层 major 对不上才整份不开；转换工具只为这两层</text>
+<text x="1235" y="849" font-size="15" fill="#1f2328">准备。</text>
+<rect x="883" y="863" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="878" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="880" font-size="15" font-weight="700" fill="#1f2328">容器、内核 major 大于</text>
+<text x="1235" y="880" font-size="15" fill="#1f2328">整份不开，告诉人要更新的程序。</text>
+<rect x="883" y="894" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="909" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="911" font-size="15" font-weight="700" fill="#1f2328">容器、内核 major 小于</text>
+<text x="1235" y="911" font-size="15" fill="#1f2328">走转换工具；没有工具就整份不开。</text>
+<rect x="861" y="956" width="811" height="162" rx="10" fill="#fff5f5" stroke="#d0d7de"/>
+<rect x="861" y="956" width="6" height="162" rx="3" fill="#cf222e"/>
+<text x="883" y="984" font-size="18" font-weight="700" fill="#1f2328">六、等 user 说一句的</text>
+<rect x="883" y="1001" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="1016" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="1018" font-size="15" fill="#1f2328">1　改名表生效时（新程序读老文件）不出提示、只在单子里看得见，可以吗。要在硬规则 #9 里明写一句</text>
+<text x="921" y="1041" font-size="15" fill="#1f2328">「纯改名、纯搬家不算转换」。</text>
+<rect x="883" y="1055" width="26" height="20" rx="5" fill="#fff1c2"/>
+<text x="896" y="1070" font-size="13" font-weight="700" text-anchor="middle" fill="#7d4e00">提</text>
+<text x="921" y="1072" font-size="15" fill="#1f2328">2　存的时候认识的字段全部明写，不靠「没写就是默认」，可以吗。不这样的话，每改一次默认，没写这个字</text>
+<text x="921" y="1095" font-size="15" fill="#1f2328">段的老文件都会跟着变。</text>
+<rect x="861" y="1140" width="811" height="193" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="861" y="1140" width="6" height="193" rx="3" fill="#6e7781"/>
+<text x="883" y="1168" font-size="18" font-weight="700" fill="#1f2328">七、还没动的</text>
+<text x="921" y="1202" font-size="15" fill="#1f2328">程序现在不是这个样子：整份文件一个整数 20，不等就整份不开；工作台的文件和配置组各一个整数拍子；没</text>
+<text x="921" y="1225" font-size="15" fill="#1f2328">有升级文件夹。</text>
+<rect x="883" y="1239" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="1254" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="1256" font-size="15" fill="#1f2328">硬规则 #9 的条文跟着改两处（「非转换不可才弹框」对应 major；「不许攒转换链」对应 minor 和</text>
+<text x="921" y="1279" font-size="15" fill="#1f2328">patch 不放升级代码）。</text>
+<rect x="883" y="1293" width="26" height="20" rx="5" fill="#dafbe1"/>
+<text x="896" y="1308" font-size="13" font-weight="700" text-anchor="middle" fill="#116329">定</text>
+<text x="921" y="1310" font-size="15" fill="#1f2328">画画、写歌以后慢慢学过来。落实由另一个 agent 做。</text>
+<text x="28" y="1531" font-size="12" fill="#57606a">user 的原话和每一轮的经过 = ai-docs/talks/20261203-file-protocol-design.md。生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。</text>
 </svg>
