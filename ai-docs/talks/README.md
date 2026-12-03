@@ -66,3 +66,4 @@
 - `20261203-transform-frame-readonly-dashboard-snap.md` —— 变换的朝向和变换中心、键鼠快捷范式的只读仪表盘、锁轴的去处、吸附拆成两个开关（设计稿，没拍）
 - `20261203-kernel-api-and-api.md` —— 两个官方词 Kernel API、API（user 12-03 定）；「这一期完成之后只能用 API 写，直接调用元婴的收进一个要慢慢消灭的 adapter 系统」；现状和四处没定的范围。上岸表第 160 件。
 - `20261203-reference-window-registered-directories.md` —— 接参考窗：文件契约 20（注册的目录）、加卡删卡算改过没存（照 WeebPaint）、锁不拦内存所以不接 `canEdit`、变了的那一路在注册的时候注入（user 12-03 定，做了）
+- `20261203-file-format-contract-archaeology.md` —— 文件格式的契约：考古（11-16 到 12-03 契约号的经过、user 的原话、程序现在的样子、没定的）；图 = `../20261203-file-format-contract.svg`；user 12-03 说自己重新理文件契约
