@@ -73,6 +73,7 @@ import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { HANDLES_ON_TAP, deviceOf, selectsFirst, snapsNow } from "../../controller/stance.ts";
 import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selection.ts";
+import { gateRefusal } from "./gate-refusal.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
 import { TAP_SAY, type Grip, type HandleFamily, type HandleFrame, type Orient, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
@@ -193,7 +194,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 此刻能不能改模型（UX 表第 61 件；修改锁，上岸表第 134 件）：工具自己起的手势（不是默认选择行为的）起手之前问。交回一句 = 不能，这一下不起手、提示行说这一句；null = 能。不递 = 都能。 */ readonly refuseEdit?: () => string | null; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -382,17 +383,21 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (edit) set({ lastStepEdit: { n: ++lastStepN, step, edit } });
     }
   };
+  /** 工具自己要起一个改模型的手势了：此刻不能改 = 提示行说为什么、交回 true（这一下不起手）。默认选择行为的手势不问（只写选区）。 */
+  const editRefused = (): boolean => { const why = deps.refuseEdit?.() ?? null; if (why === null) return false; set({ hint: why }); return true; };
+  /** 没做成时说的为什么：元婴写入的门拒的 = 门交回的那一句；别的 = 错的话。 */
+  const whyOf = (e: unknown): string => gateRefusal(e) ?? `没做成：${(e as Error).message}`;
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
   const rerun = (): void => {
     if (!g) return;
-    try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", whyOf(e)); return; }
     const ctx = ctxOf();
     const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
     const comments: CommandComment[] = [];
     try {
       if (calls) for (const c of calls) { doc.appendCommand(c.name, c.args); comments.push(...doc.lastComments()); }
       doc.publishFrame();
-    } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    } catch (e) { endGesture("cancel", whyOf(e)); return; }
     g.comments = comments;
     flushMarks();
   };
@@ -418,6 +423,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const gesture = variant.start(ctxOf(grip, id), at, assist!.how);
     flushMarks();
     if (!gesture) { exitShortcut(st.hint); return; }   // 起不了 = 退出，提示行留着工具说的为什么
+    if (editRefused()) { exitShortcut(st.hint); return; }   // 此刻不能改模型 = 退出，提示行留着为什么
     openGesture(gesture, id, at, false, grip, th && giz ? { fam: th.family, shown: true, onSel: false, follow: false, tapped: false, axes: giz.axes } : null);   // 拖着时轴是按下那一刻的
   };
   const begin = (at: PointerSample): void => {
@@ -441,6 +447,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
     flushMarks();
     if (!gesture) { if (tap && tap.fam !== "transform") setHandle("show", false); return; }   // 起不了（没选区、点在别处）= 收起；④ = 接着等
+    if (!bySelection && editRefused()) return;   // 工具自己的手势 = 改模型：此刻不能改就不起手（默认选择行为的照常）
     openGesture(gesture, id, at, false, grip, tap, bySelection);
   };
   /** 有手柄的工具点了一下（没拖）：点在把手上 / 手柄开着点在选区上 = 取消这一下、换朝向；没开点在选区上 = 取消这一下、出手柄；别的 = 照常落定、收起。 */
@@ -457,7 +464,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 退回记号再问工具的一个口（lift / press 读到的也是手势开头的样子）。写被拒 = 取消这一下；交 false = 手势已经没了。 */
   const atMark = (ask: () => void): boolean => {
     if (!g) return false;
-    try { doc.rollbackToMark(g.mark); ask(); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
+    try { doc.rollbackToMark(g.mark); ask(); } catch (e) { endGesture("cancel", whyOf(e)); return false; }
     return true;
   };
   /** 再点一下最后那个点：这一下点在上一下按下那一点的点按容差以内（同一种设备；容差照手感表 TAP_RULES，和输入抽象层分点 / 拖的同一个数）。 */
@@ -485,7 +492,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!calls) { endGesture("cancel", "取消了这一下"); return; }
     const comments: CommandComment[] = [];
     try { for (const c of calls as readonly Call[]) { doc.appendCommand(c.name, c.args); comments.push(...doc.lastComments()); } doc.publishFrame(); }
-    catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    catch (e) { endGesture("cancel", whyOf(e)); return; }
     g.comments = comments;
     flushMarks();
     endGesture("commit");
@@ -562,6 +569,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`enterShortcutTool: no tool ${id}`);
       if (g) return;   // 手势里进不了快捷工具
+      if (editRefused()) return;   // 此刻不能改模型：快捷工具进不去
       const variant = tools.get(id)!.shortcut;   // 不写 state.tool（模式工具不动），只记在 state.shortcutTool
       if (!variant) { set({ hint: "这个工具没有快捷工具的做法" }); return; }
       if (assist) exitShortcut();   // 等着下一下按下的助残 gizmo 先退出
@@ -653,7 +661,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       flushMarks();
       if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
         try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }
-        catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
+        catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: whyOf(e) }); return; }
       }
       const bands = r ? layoutContextMenu(r) : [];   // 排成几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）
       set({ selectionWindow: r && bands.length ? { n: ++windowN, x: at.x, y: at.y, where: r.where, on: r.on, bands } : null });

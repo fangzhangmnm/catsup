@@ -9,6 +9,8 @@ import { openDocumentLifecycle, type LifecycleDeps } from "../src/app/document-l
 import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
+import { EDIT_LOCKED_SAY } from "../src/app/edit-lock.ts";
+import { LOOK_PLACES } from "../src/app/edit-lock-table.ts";
 import { lookOf } from "./catsup-file-kit.ts";
 import { openWorkbench, type Json, type Workbench } from "../src/user-space/workbench/index.ts";
 import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
@@ -59,6 +61,8 @@ function shell(d: ReturnType<typeof disk>, s: Script) {
     },
     hide: () => { shown = null; wb = null; },
     workbench: () => exportWorkbenchFiles(wb!),
+    // 装门照总接线的做法：锁着 = 元婴写入的门 + 看法的表
+    lockDocument: (doc, locked) => { if (locked) doc.setWriteLock(() => EDIT_LOCKED_SAY, LOOK_PLACES); else doc.setWriteLock(null); },
     file: {
       canPickSave: () => s.canPickSave, pickSave: async (name) => { log.push(`pickSave ${name}`); return s.saveAs === null ? null : d.handle(s.saveAs); },
       writeTo: async (h, b) => { const w = await h.createWritable(); await w.write(b as unknown as BlobPart); await w.close(); },
@@ -102,6 +106,7 @@ describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 
     eq(o.k, "opened"); eq(await lookOf(b.doc().reader), want, "打开的和存之前内存里的一样");
     eq(b.life.state().dirty, false); eq(b.life.state().home, "file"); eq(b.life.state().blank, false);
 
+    b.life.unlock();   // 打开的文件默认锁着（上岸表第 134 件）：接着改
     edit(b.doc(), "house 2");
     const before = d.files.get("house.catsup")!.bytes;
     eq((await b.life.save())!.k, "written");
@@ -195,6 +200,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     eq(JSON.stringify(exportWorkbenchFiles(b.wb())), want, "打开的工作台和存之前的一样");
     eq(b.wb().appState.get(TOOL, SCENE), "move"); eq(b.wb().config.get(SNAP_GROUP, SNAP_LOCK), true);
 
+    b.life.unlock();   // 打开的文件默认锁着（上岸表第 134 件）：解了才存得回去
     b.wb().appState.set(TOOL, "select", SCENE);
     eq(b.life.state().dirty, false, "只动工作台不算改过文档");
     eq((await b.life.save())!.k, "written");
@@ -240,7 +246,85 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     eq(JSON.stringify(exportWorkbenchFiles(c.wb()).view), JSON.stringify(fresh.view), "更新的一版存的视图整个没读 = 默认");
     eq(c.wb().appState.get(TOOL, SCENE), "move", "别的模块照读"); eq(c.wb().config.get(SNAP_GROUP, SNAP_LOCK), true, "同一个文件里认识的配置组照读");
     eq(await lookOf(c.doc().reader), await lookOf(a.doc().reader), "作品照样打开");
+    c.life.unlock();
     eq((await c.life.save())!.k, "written");
     eq(await outside(d.files.get("odd.catsup")!.bytes), ALL, "没读的不写回");
+  });
+});
+
+describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一层走）", () => {
+  const selected = (doc: Document): string => JSON.stringify(doc.reader.find(SCENE, ["view_layer"]));
+  /** 部件的选区（看法）：选上那个方块。 */
+  const selectPart = (doc: Document): void => { doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: ["selected", "active"], values: [[[PART]], [PART]] } }] as never, { label: "选" }); };
+  const refused = (f: () => void): boolean => { try { f(); return false; } catch (e) { return (e as Error).name === "RefusedError"; } };
+  async function saved(): Promise<ReturnType<typeof disk>> {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house");
+    eq((await a.life.save())!.k, "written");
+    eq(a.life.state().lock, "unlocked", "新文档存成的文件生来解着");
+    edit(a.doc(), "house again");
+    eq((await a.life.save())!.k, "written", "接着改、接着存");
+    return d;
+  }
+
+  it("新建的不归锁管；打开拿得到句柄的文件 = 默认锁着：改模型被元婴的门拒、看法能动、一个字节都不写；拿不到句柄打开的不归锁管", async () => {
+    const d = await saved(), b = shell(d, script());
+    b.life.start();
+    eq(b.life.state().lock, "none", "新建的不归锁管"); eq(b.life.refuseEdit(), null);
+    await b.life.openPicked(d.picked("house.catsup"));
+    eq(b.life.state().lock, "locked"); eq(b.doc().writeLocked, true, "元婴写入的门装上了");
+    const before = await lookOf(b.doc().reader), bytes = d.files.get("house.catsup")!.bytes;
+    assert(refused(() => edit(b.doc(), "nope")), "改模型被拒");
+    eq(await lookOf(b.doc().reader), before, "被拒 = 什么都没变");
+    const sel0 = selected(b.doc());
+    selectPart(b.doc());
+    assert(selected(b.doc()) !== sel0, "部件的选区锁着能动");
+    eq(b.life.state().dirty, false, "锁着不报改过没存");
+    const flash0 = b.life.state().lockFlash;
+    eq(b.life.refuseEdit(), EDIT_LOCKED_SAY); eq(b.life.state().lockFlash, flash0 + 1, "蹭到一次记一次");
+    eq((await b.life.save())!.k, "locked");
+    assert(d.files.get("house.catsup")!.bytes === bytes, "锁着存 = 一个字节都没写");
+    await b.life.exportCopy();
+    assert(d.files.has("house-20261202-2359.catsup"), "导出一份副本照常");
+    await b.life.newDocument();
+    assert(!b.log.some((l) => l.startsWith("discard?")), "没解锁就离开不问");
+    eq(b.life.state().lock, "none"); eq(b.doc().writeLocked, false, "新的一份没有门");
+
+    await b.life.openPicked({ name: "house.catsup", bytes, handle: null, mtime: null });
+    eq(b.life.state().lock, "none", "拿不到句柄 = 还没有家 = 不归锁管"); eq(b.doc().writeLocked, false);
+    edit(b.doc(), "free");
+  });
+
+  it("接着改 = 解开，管到换开别的为止；锁上 = 先把改动存回去、存成了才锁；锁着时撤销只翻得动看法的那一步", async () => {
+    const d = await saved(), b = shell(d, script());
+    b.life.start(); await b.life.openPicked(d.picked("house.catsup"));
+    b.life.unlock();
+    eq(b.life.state().lock, "unlocked"); eq(b.doc().writeLocked, false, "门拿掉了");
+    edit(b.doc(), "house 3");
+    eq(b.life.state().dirty, true);
+    const want = await lookOf(b.doc().reader), bytes = d.files.get("house.catsup")!.bytes;
+    await b.life.lockUp();
+    eq(b.life.state().lock, "locked"); eq(b.life.state().dirty, false); eq(b.doc().writeLocked, true);
+    assert(d.files.get("house.catsup")!.bytes !== bytes, "锁上之前把改动存回去了");
+    const c = shell(d, script());
+    c.life.start(); await c.life.openPicked(d.picked("house.catsup"));
+    eq(await lookOf(c.doc().reader), want, "存回去的就是锁上那一刻的样子");
+
+    // 撤销：最上面是改模型的那一步 = 被拒；再做一笔看法 = 那一步翻得动
+    assert(refused(() => b.doc().undo()), "锁着时改模型的那一步翻不动");
+    const sel0 = selected(b.doc());
+    selectPart(b.doc());
+    eq(b.doc().undo(), true, "看法的那一步能撤"); eq(selected(b.doc()), sel0);
+
+    // 没存成就不锁：文件在外面被改过、人不让覆盖
+    b.life.unlock(); edit(b.doc(), "house 4");
+    d.touch("house.catsup"); b.script.overwrite = false;
+    await b.life.lockUp();
+    eq(b.life.state().lock, "unlocked", "没存成 = 没锁上"); eq(b.life.state().dirty, true);
+
+    // 换开别的 = 上一份的解锁到此为止
+    b.script.overwrite = true; b.script.discard = true;
+    await b.life.openPicked(d.picked("house.catsup"));
+    eq(b.life.state().lock, "locked", "再打开又是锁着");
   });
 });

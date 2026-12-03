@@ -28,7 +28,13 @@ export interface DocumentPort {
             readonly n: number;
             readonly text: string;
         } | null;
+        /** 修改锁（上岸表第 134 件）：none = 不归锁管；locked = 锁着；unlocked = 这一次打开解着。 */
+        readonly lock: "none" | "locked" | "unlocked";
+        /** 蹭到锁的次数。 */
+        readonly lockFlash: number;
     };
+    /** 此刻能不能改模型（UX 表第 61 件）：有人要改模型了就问。锁着 = 记一次蹭到、交回给人的那一句；能改 = null。 */
+    refuseEdit(): string | null;
     /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
     cursor(): {
         take(): boolean;
@@ -47,6 +53,8 @@ export interface InteractionKernelDeps {
     readonly registered: ReadonlySet<string>;
     /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
     readonly modeTools: ReadonlySet<string>;
+    /** 模式工具的变体是「选择和 Gizmos」（①a）的工具类型：修改锁锁着时左栏上只有它们不灰（把手以外的每一下都归默认选择行为）。 */
+    readonly selectionTools: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;

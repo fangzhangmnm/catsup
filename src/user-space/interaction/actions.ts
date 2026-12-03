@@ -5,6 +5,7 @@
 // 这里不碰 DOM：要弹小菜单 = 交给 kernel.ts 放进 display.popup；藏起所有窗 = display.chrome；提示行 = deps.say（只有交互内核一个说话的）。
 // 键表这几个动作写配置的规矩照搬来之前的样子，没有改手感：软选择（O、[ ]）、拾取范围（1 2 3）、格点开关写的是常驻的值，手势里按也是；
 //   只有 G G（这一下沿边滑）走底座的 setOption（手势中 = 空心）。接口上的 set 一律走底座的规矩（手势中改 = 空心）。两边要不要对齐由 user 定。
+import { gateRefusal } from "../tools/gate-refusal.ts";
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { assetAtPath, readEditorScene } from "../../../lib/editor-scene/index.ts";
@@ -49,6 +50,8 @@ export interface ActionDeps {
   readonly refresh: () => void;
   /** 提示行说一句。 */
   readonly say: (text: string) => void;
+  /** 此刻能不能改模型（文档的口的 refuseEdit）：一条命令被元婴写入的门拒了之后问，锁着 = 交回给人的那一句。 */
+  readonly refuseEdit: () => string | null;
   /** 拿起一把工具（常驻）。 */
   readonly pickTool: (id: string) => void;
   /** 弹一个小菜单。 */
@@ -94,11 +97,13 @@ export function openActions(d: ActionDeps): Actions {
   const world = () => { const sc = sceneNow()!; return snap.world(sc.root, layerPath()); };
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
+  /** 一条命令没跑成时说什么：元婴写入的门拒的（修改锁锁着）= 文档的口交回的那一句；别的 = fallback。 */
+  const refusedSay = (err: unknown, fallback: string): string => (gateRefusal(err) !== null ? d.refuseEdit() ?? fallback : fallback);
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
   const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): void => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
-    catch (err) { d.say(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return; }
+    catch (err) { d.say(refusedSay(err, o.refused ?? `${label}：做不成`)); console.warn(`${label} refused:`, err); return; }
     const after = doc.topHistoryStep();
     if (edit) { const e = edit(); if (e) d.offerLastStep(after !== before ? after : null, e); }   // 没多一步也出（按距离合并一个都没并上 = 正好要调大距离）：第一次改值接一步新的
     d.say(sayAfterCommands(label, calls.length ? doc.lastComments() : [], { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) }));
@@ -120,7 +125,9 @@ export function openActions(d: ActionDeps): Actions {
   // 文档的 undo() / redo() 只交成没成，不交那一步叫什么，所以这里说不出名字。
   function undoRedo(redo: boolean): void {
     if (base.state.gesture) return;
-    d.say(redo ? (doc.redo() ? "重做了一步" : "没有可重做的") : doc.undo() ? "撤销了一步" : "没有可撤销的");
+    // 修改锁锁着时撤销、重做跟着要翻的那一步走：只动过看法的那一步能翻，翻到改模型的那一步被元婴的门拒
+    try { d.say(redo ? (doc.redo() ? "重做了一步" : "没有可重做的") : doc.undo() ? "撤销了一步" : "没有可撤销的"); }
+    catch (err) { d.say(refusedSay(err, redo ? "重做：做不成" : "撤销：做不成")); console.warn(`${redo ? "redo" : "undo"} refused:`, err); }
   }
 
   // ---------- 扩选 / 缩选（一步命令，照 Blender）、全选 / 全不选 / 反选（范围 = 这一层） ----------
@@ -185,7 +192,7 @@ export function openActions(d: ActionDeps): Actions {
     //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
     const calls: readonly Call[] = [{ name: "mesh.fillFaces", args: { guid: layer, ...rowsOf(s) } }];
     try { doc.runGesture(calls, { label: "造面" }); }
-    catch (err) { d.say("造面：做不成"); console.warn("造面 refused:", err); return; }
+    catch (err) { d.say(refusedSay(err, "造面：做不成")); console.warn("造面 refused:", err); return; }
     const said = doc.lastComments(), why = said.map((c) => (c as { why?: unknown }).why).filter((w): w is string => typeof w === "string");
     d.say(why.length ? `造面：没做，${why.join("；")}` : sayAfterCommands("造面", said, { done: "造了面" }));
   }

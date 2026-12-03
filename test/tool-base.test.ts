@@ -210,7 +210,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(look(d), l0, `${tool}：锁着时一个字不变`);
       eq(steps(d, gate), s1, `${tool}：锁着时历史不多一步`);
       eq(d.gestureOpen, false, `${tool}：手势没留着`);
-      assert(/没做成/.test(r.base.state.hint), `${tool}：提示行说为什么（现在：${r.base.state.hint}）`);
+      eq(r.base.state.hint, "作品锁着", `${tool}：提示行说的是门交回的那一句（上岸表第 134 件）`);
     }
   });
   it("④ 拉出：点一下 = 配置里的尺寸；删除落定后提示行 = 删除了 N 处", () => {

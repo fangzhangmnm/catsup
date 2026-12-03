@@ -179,7 +179,8 @@ export declare function openToolBase(deps: {
     readonly tools: readonly ToolClass[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
-    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
+    readonly snapLock: () => boolean; /** 此刻能不能改模型（UX 表第 61 件；修改锁，上岸表第 134 件）：工具自己起的手势（不是默认选择行为的）起手之前问。交回一句 = 不能，这一下不起手、提示行说这一句；null = 能。不递 = 都能。 */
+    readonly refuseEdit?: () => string | null; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
     readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */
     readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null;
 }): ToolBase;
