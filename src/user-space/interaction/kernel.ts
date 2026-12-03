@@ -10,7 +10,7 @@
 //     配置组是保留的 LAST_STEP_EDIT_GROUP = 改马后炮的一个参数，转给马后炮模块（UX 表第 43 件），不进配置。
 //   · act(id)：点了一个交互操作项。三种 id：
 //       tool:<工具>           拿起一把工具（常驻）
-//       page:<动作>           跟着选区的小页上的一个钮（手上的模式工具交的，UX 表第 74 件）= 那个动作
+//       page:<钮>             跟着选区的小页上的一个钮（手上的模式工具交的，UX 表第 74 件）
 //       popup:<n>:<项>        弹出的东西里的一项（要跑的调用留在这里，照 id 找；n 对不上 = 那一份已经作废，不做）
 //       别的                   动作的名字，和键表认出的动作进同一个门（actions.ts）
 //   · drag(id, dx, dy)：拖了一个可以拖动的控件，这一下挪了多少（不是命令，不进动作的门）。view.orbit = 环绕、view.pan = 平移、view.zoom = 上下拖缩放；手势里照旧能拖。
@@ -298,7 +298,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
       ],
       popup: popup ? { ...popup.shown, pin: pinOf(popup.at, 0) } : null,
-      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), items: st.page.items.map((it) => { const key = it.hint ?? keyTextOf(it.action); return { id: `${PAGE_ITEM}${it.action}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
+      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), items: st.page.items.map((it) => { const key = it.hint ?? (it.action ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),
@@ -356,7 +356,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         if (it.closes) setPopup(null);
         it.go(); stale = true; return;
       }
-      if (id.startsWith(PAGE_ITEM)) { const a = id.slice(PAGE_ITEM.length), it = base.state.page?.items.find((x) => x.action === a); if (it) runAction(a, it.label, "mouse"); return; }   // 跟着选区的小页上的一个钮 = 那个动作，和键表、右键进同一个门
+      if (id.startsWith(PAGE_ITEM)) { const it = base.state.page?.items.find((x) => x.id === id.slice(PAGE_ITEM.length)); if (!it) return;   // 跟着选区的小页上的一个钮：动作的名字 = 和键表、右键进同一个门；一串调用 = 落定成一步（带马后炮）
+        if (it.action) { runAction(it.action, it.label, "mouse"); return; }
+        let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`page item ${it.id} refused:`, err); return; }
+        actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined); stale = true; return; }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);

@@ -13,8 +13,12 @@ export type HandlePart = "arrows" | "rings" | "viewRing" | "uniform" | "cubes" |
 export interface HandleDraw extends XformGizmoGeom {
   readonly hot: string | null;
   readonly parts?: readonly HandlePart[];
+  /** 中心画成什么：不写 = 一个小方点；plus = 圆圈里一个加号（面朝相机；这副把手拖下去会多出一份：复制。user 2026-12-02「把中心那个黑点画成加号 同意，或者圆圈加号」）。 */
+  readonly center?: "plus";
 }
 
+/** 中心的圆圈加号：圆的半径是小方块半边长的几倍；加号的臂伸到圆的几成。 */
+const PLUS_RING = 3.4, PLUS_ARM = 0.55;
 const AXIS_COLOR = { x: "gizmoX", y: "gizmoY", z: "gizmoZ" } as const;
 const r6 = (p: Pt3): string => `${p.x.toFixed(6)},${p.y.toFixed(6)},${p.z.toFixed(6)}`;
 
@@ -35,7 +39,13 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   }
   const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
   if (xg.parts?.includes("viewRing")) screenRing(xg.ring, xg.hot === "rv" ? "gizmoHot" : "gizmoView");   // 视线环：和三个旋转环一样大
-  const key = `${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
+  if (has("center") && xg.center === "plus") {   // 圆圈里一个加号：圆和两根短线都在过中心、面朝相机的平面里，用箭杆那一种线
+    const c: AuxColor = xg.hot === "mc" ? "gizmoHot" : "gizmoCenter", r = xg.cubeHalf * PLUS_RING, R = screenRingPoints(xg, r), q = (R.length - 1) / 4, o = xg.origin;
+    for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c);
+    const arm = (p: Pt3): Pt3 => ({ x: o.x + (p.x - o.x) * PLUS_ARM, y: o.y + (p.y - o.y) * PLUS_ARM, z: o.z + (p.z - o.z) * PLUS_ARM });
+    push(arm(R[0]), arm(R[2 * q]), c); push(arm(R[q]), arm(R[3 * q]), c);
+  }
+  const key = `${xg.center ?? ""}/${r6(xg.origin)}/${r6(xg.axes.x)}/${r6(xg.axes.y)}/${r6(xg.axes.z)}/${xg.arrow.toExponential(3)}/${xg.parts?.includes("viewRing") ? r6(xg.view) : "-"}/${xg.hot ?? ""}/${xg.parts?.join(",") ?? "*"}`;
   if (pos.length) out.push({ kind: "lines", role: "xformGizmo", id: "xformGizmo", key, positions: pos, colors: col });
   if (rpos.length) out.push({ kind: "lines", role: "xformRing", id: "xformRing", key, positions: rpos, colors: rcol });
   // ---- 实心小件：箭头锥（尖在 arrow，长 = 箭头段的 32%，粗 = 长的 0.36）----
@@ -51,7 +61,7 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   const cube = (id: string, role: "xgCube" | "xgCenter", c: Pt3, size: number, color: AuxColor): void => { out.push({ kind: "marker", role, id, at: c, scale: size, color, orient: basis }); };
   if (has("cubes")) for (const ax of ["x", "y", "z"] as const) cube(`xgCube${ax}`, "xgCube", at(xg.axes[ax], xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);
   if (xg.parts?.includes("uniform")) cube("xgCubeU", "xgCube", uniformCenter(xg), xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");   // 等比块：第一卦限那一角、黄
-  if (has("center")) cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
+  if (has("center") && xg.center !== "plus") cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
   // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）----
   if (has("planes")) {
     for (const [h, a, b, n] of [["pxy", "x", "y", "z"], ["pyz", "y", "z", "x"], ["pxz", "x", "z", "y"]] as const) {

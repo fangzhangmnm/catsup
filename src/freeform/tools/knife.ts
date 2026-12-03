@@ -23,7 +23,7 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { applyM, invM, layerGeom, type M34 } from "./layer-points.ts";
+import { applyM, invM, layerGeom, selectionSphere, type M34 } from "./layer-points.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
@@ -257,6 +257,27 @@ export const LOOP_CUT_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["edge", "face"],
     tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
+    /** 只选着一条边 = 这条边旁边挂一个「切」的钮（user 2026-12-02「环切如果有选择边的话是有一个小加号的圆钮，按一下切」）：点一下 = 照仪表盘上的几刀切在正中，
+     *  和在这条边上点一下、右键的「环切」是同一条命令；滑多少、几刀在马后炮里改。 */
+    page(ctx) {
+      const sel = ctx.selection, G = layerGeom(ctx);
+      if (!G || sel.edge.length !== 1 || sel.face.length || sel.point.length) return null;
+      const pin = selectionSphere(ctx);
+      if (!pin) return null;
+      const layer = G.layer, edge = sel.edge[0], cuts = cutsOf(ctx);
+      const calls = (a: LoopArgs): readonly Call[] => [...clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace"), { name: "mesh.cutLoop", args: { guid: layer, edge, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
+      const num = (label: string, def: number, min: number, max: number, step: number): OptionDef => ({ kind: "number", label, def, min, max, step, scope: "session" });
+      return { pin, items: [{ id: "cut", label: cuts > 1 ? `切 ${cuts} 刀` : "切一刀", icon: "loop-cut", calls: () => calls({ cuts, factor: 0, smoothness: 0 }),
+        lastStepEdit: () => ({
+          title: "环切",
+          fields: [{ key: "cuts", def: num("几刀", cuts, LOOP_CUTS_MIN, LOOP_CUTS_MAX, 1) }, { key: "factor", def: num("滑", 0, -1, 1, 0.05) }, { key: "smoothness", def: num("平滑度", 0, -1000, 1000, 0.05) }],
+          values: { cuts, factor: 0, smoothness: 0 } as Record<string, OptionValue>,
+          changed(v) {
+            const a = { cuts: Number(v.cuts), factor: Number(v.factor), smoothness: Number(v.smoothness) };
+            return Number.isInteger(a.cuts) && a.cuts >= LOOP_CUTS_MIN && a.cuts <= LOOP_CUTS_MAX && a.factor >= -1 && a.factor <= 1 && Number.isFinite(a.smoothness) ? calls(a) : null;
+          },
+        }) }] };
+    },
     keys: LOOP_CUT_KEYS,
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;

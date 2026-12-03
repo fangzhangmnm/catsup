@@ -304,7 +304,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!th) return null;
     const giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
     if (!giz) return null;
-    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot, ...(giz.ops ? { ops: giz.ops } : {}) };
+    return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}) };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
@@ -314,15 +314,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     hOpts = o; hDirty = false;
     set({ handles: handlesNow() });
     const pg = g || st.shortcutTool ? null : tools.get(st.tool)?.mode?.page?.(ctxOf()) ?? null;
-    if (JSON.stringify(pg) !== JSON.stringify(st.page)) set({ page: pg });
+    if (JSON.stringify(pg) !== JSON.stringify(st.page)) set({ page: pg });   // 比的是钉子和钮的名字（函数不进比较）：选区没变就不换，换了才是新的一份
   };
   /** 悬停：记下光标下的把手（高亮）。 */
   const hoverHandles = (at: PointerSample): void => {
     const th = modeOf(st.tool).handles;
     if (!th) return;
     const ho = handleOpts(), giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
-    const h = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
+    const gr = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null, h = gr?.id ?? null;
     if (h !== hot) { hot = h; hDirty = true; }
+    if (gr && th.purpose === "copy") marks = { ...marks, hint: `复制出一份：${gr.say}` };   // 光标在复制的把手上：提示行说拖下去是复制（披露，user 12-02）
   };
   // 马后炮：落定时交出去的那一份（UX 表第 43 件）；人做了别的事 = 收回。改参数、什么时候收起归马后炮模块。
   let lastStepN = 0;
@@ -580,7 +581,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         closeAfter();
         if (st.selectionWindow) set({ selectionWindow: null });
         assist = { how }; hDirty = true;
-        set({ shortcutTool: id, preselect: null, snap: null, guides: [], hint: assistHandlesOf(id) ? `${handlesSay(assistHandlesOf(id)!.family).replace(/；.*$/, "")}；点别处 = 退出` : "拖一下 = 从按下的那一点起手；点一下 = 退出" });
+        set({ shortcutTool: id, preselect: null, snap: null, guides: [], hint: assistHandlesOf(id) ? `${handlesSay(assistHandlesOf(id)!.family, assistHandlesOf(id)!.purpose).replace(/；.*$/, "")}；点别处 = 退出` : "拖一下 = 从按下的那一点起手；点一下 = 退出" });
         set({ keys: keysNow() });
         return;
       }

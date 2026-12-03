@@ -119,10 +119,10 @@ export const COPY_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     keys: COPY_KEYS,
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-    handles: { family: "transform", gizmo: freeformGizmo },   // 有选区就挂着变换那一整家（user 2026-12-02「复制的助残就是全量transform的gizmos」）：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩
+    handles: { family: "transform", gizmo: freeformGizmo, purpose: "copy" },   // 有选区就挂着变换那一整家（user 2026-12-02「复制的助残就是全量transform的gizmos」）：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩
     begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); },   // 拖图元 = 复制出一份挪开（点一下归默认选择行为，底座判）
   },
-  shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
+  shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo, purpose: "copy" }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
 };
 
 function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false): ToolGesture | null {
