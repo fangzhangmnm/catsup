@@ -21,19 +21,23 @@ import { selectionSphere } from "./layer-points.ts";
 const sorted = (s: ReadonlySet<number>): number[] => [...s].sort((a, b) => a - b);
 
 /** 提示表（UX 表第 6 件）：点到的、按住刮过去的都算，松手一次删掉；Shift = 溶解（面不收）。 */
-const ERASE_KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "删除" }, { keys: "Shift 点 / 刮过去", does: "溶解（只收点、边）" }] };
-export const ERASE_TOOL: ToolClass = {
-  id: "erase",
+const KEYS = (dissolve: boolean): ToolKeys => ({ any: dissolve
+  ? [{ keys: "点 / 刮过去", does: "溶解（只收点、边）" }, { keys: "Shift 点 / 刮过去", does: "删除" }]
+  : [{ keys: "点 / 刮过去", does: "删除" }, { keys: "Shift 点 / 刮过去", does: "溶解（只收点、边）" }] });
+/** 两种橡皮（user 2026-12-03「需要两种不同的橡皮，这样更好？和sketchup对齐，不是仪表盘，而是小三角」）：橡皮 = 删除，溶解橡皮 = 溶解；左栏上一格装两把（小三角）。
+ *  按住 Shift = 这一下临时换成另一种（有键盘的人的捷径）。以前是一把橡皮加仪表盘上「动作」那一格，那一格拿掉了。 */
+const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
+  id,
   mode: {
     kind: "no-selection-command",
-    keys: ERASE_KEYS,
+    keys: KEYS(byDefault),
     /** 有选区 = 选区旁边挂「删除」「溶解」两个钮（user 2026-12-02「橡皮应该是分删除和溶解」）：点一下对选区做，和 Delete 键、X 的小菜单同一个动作。 */
     page(ctx) {
       const pin = selectionSphere(ctx);
       return pin ? { pin, items: [{ id: "delete", label: "删除", icon: "trash-can", action: "delete" }, { id: "dissolve", label: "溶解", icon: "dissolve", action: "dissolve" }] } : null;
     },
     hover(ctx, at) {
-      const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift;
+      const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = byDefault !== at.mods.shift;
       const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
       ctx.preselect(ok ? h : null);
     },
@@ -41,7 +45,7 @@ export const ERASE_TOOL: ToolClass = {
       const layer = ctx.layer, sc = ctx.scene;
       if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
       ctx.hint("这一层不是自由建模的几何"); return null; }
-      const path = ctx.layerPath, dissolve = (ctx.config.options.action === "dissolve") !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
+      const path = ctx.layerPath, dissolve = byDefault !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
       const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };
       const collect = (c: ToolCtx, s: PointerSample): void => {
         const h = c.pick(s);
@@ -72,4 +76,6 @@ export const ERASE_TOOL: ToolClass = {
       };
     },
   },
-};
+});
+export const ERASE_TOOL: ToolClass = eraseTool("erase", false);
+export const DISSOLVE_ERASE_TOOL: ToolClass = eraseTool("dissolveErase", true);

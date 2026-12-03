@@ -69,6 +69,11 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
  *   +「自由建模的第二组再加一个边标注」；之后照交互大局图第五节（ai-docs/20261130-gesture-base.gen.py 的 RAILS）：创建挪回第一组和复制抢一格、第二组加桥接和放样。
  *   「|」左边 = 常驻，右边 = 用过才长出来。笔刷（sculpt）不在这份清单里，左栏不放。
  */
+/** 新页面左栏上一格装一组的工具（小三角；2026-12-03）：键 = 放置表里写的那一把，值 = 这一组的成员（含它自己）。格子上显示最近用的那一个。
+ *  自由建模的橡皮 = 橡皮（删除）、溶解橡皮（user 12-03「需要两种不同的橡皮……和sketchup对齐，不是仪表盘，而是小三角」）。 */
+export const RAIL_MEMBERS: Readonly<Partial<Record<ModeId, Readonly<Partial<Record<Tool, readonly Tool[]>>>>>> = {
+  freeform: { erase: ["erase", "dissolveErase"] },
+};
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
     { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制

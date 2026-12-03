@@ -48,7 +48,7 @@ import type { EntryDevice, InputReceiver, InputSample } from "../input-abstracti
 import type { Workbench } from "../workbench/index.ts";
 import { MODE, TOOL } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../controller/placement.ts";
+import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
@@ -288,7 +288,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   const compute = (): InteractionDisplay => {
     const st = base.state, mode = modeNow(), shortcut = st.shortcutTool;
-    const items = (ts: readonly string[]) => ts.map((t) => toolItem(mode, t, st.tool, shortcut));
+    const members = RAIL_MEMBERS[mode] ?? {};
+    const items = (ts: readonly string[]) => ts.map((t) => { const ms = members[t as ToolId]; return ms ? { ...toolItem(mode, t, st.tool, shortcut), children: ms.map((m) => toolItem(mode, m, st.tool, shortcut)) } : toolItem(mode, t, st.tool, shortcut); });   // 一格装一组（小三角）：成员照放置表
     const grouped = RAIL_GROUPED[mode];
     // 没分组的工作台：定死的一列 + 下面的折叠组，全部平铺成一组
     const fold = (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool);
