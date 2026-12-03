@@ -46,7 +46,7 @@
 // 配置：ToolCtx.config.options = 这把工具那一行现在的值。值住工作台的配置（每把工具一个配置组、共用的各一组；UX 表第 35 件）：装配的那一处递 deps.options 进来（照 toolRow 拼）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 // 操纵手柄（大刀第四十二刀，规矩 = 施工单第四十一刀「一、操纵手柄」，接口统筹 11-26 定；handles.ts）：工具写了 handles = 挂哪一家。底座管
-//   什么时候出、朝哪、按在哪个把手上、这一帧画什么；朝向住配置的 handles 组（读 = deps.options("handles")，写 = deps.setHandleSetting：画布上的点不经交互内核，这是底座唯一写配置的地方），不进工件。
+//   什么时候出、朝哪、按在哪个把手上、这一帧画什么；朝向、变换中心住每把工具自己那一行（2026-12-03 起各记各的；读 = deps.options(工具)，写 = deps.setHandleSetting：画布上的点不经交互内核，这是底座唯一写配置的地方），不进工件。
 //   · 有选区就挂着，不靠点一下打开（2026-12-02，UX 表第 45 件；user「和变换对齐，这样更干净，就是有选区的时候弹，鼠标点只是普通的选区操作罢了」）：
 //     手上的模式工具写了 handles、这一层有选区 = 出；没有开关。点在把手上 = 取消这一下、换朝向；拖把手 = ctx.grip 带着那根轴 / 那个面。
 //     把手以外的点、拖照这把工具和选区的关系走（pressGoesTo）。点和拖是输入抽象层分好的（at.motion）。键盘起手的手势里不出。
@@ -73,7 +73,7 @@ import { deviceOf, selectsFirst, snapsNow } from "../../controller/stance.ts";
 import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selection.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
-import { FIXED_ORIENT, TAP_ACTS, type Grip, type HandleFamily, type HandleFrame, type Orient, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
+import { FIXED_ORIENT, TAP_ACTS, type Grip, type HandleFamily, type HandleFrame, type Orient, type Pivot, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abstraction/index.ts";
@@ -86,7 +86,8 @@ export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
-  readonly gesture: null | { readonly tool: string; readonly phase: string };
+  /** keyed = 键盘起手的（键鼠快捷范式：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
+  readonly gesture: null | { readonly tool: string; readonly phase: string; readonly keyed: boolean; readonly usesLock: boolean };
   readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
   readonly typing: string | null;
   readonly hint: string;
@@ -130,6 +131,8 @@ export interface ToolBase {
   enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
   /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
   exitShortcutTool(): void;
+  /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
+  shortcutParadigm(): "keyboard" | "gizmo" | null;
   key(e: KeyInput): void;
   /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
    *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
@@ -158,11 +161,6 @@ export interface ToolBase {
 }
 
 const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "page", "area", "preselect", "selectionWindow", "once", "shortcutTool"];
-/** 锁轴（工具选项 axisLock）的值 → 起手时按了哪个轴键：单个字母 = 单按；两个字母 = 锁在那个面里 = Shift + 第三根（照 X / Y / Z 键的规矩，controller/axis-constraint.ts）。n 另算（法向）。 */
-const AXIS_LOCK_PRESS: Readonly<Record<string, { readonly key: "x" | "y" | "z"; readonly shift: boolean }>> = {
-  x: { key: "x", shift: false }, y: { key: "y", shift: false }, z: { key: "z", shift: false },
-  xy: { key: "z", shift: true }, yz: { key: "x", shift: true }, zx: { key: "y", shift: true },
-};
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 /** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
@@ -197,7 +195,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; /** 锁轴选「n」时沿哪个方向（组装的那一处递各家引擎的那一份）；不递 / 交回 null = 照不锁办。 */ readonly normalAt?: (ctx: ToolCtx, at: PointerSample) => Pt3 | null; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -223,7 +221,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const layerPath = deps.layerPath;
   const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample } | null = null;
+  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>> } | null = null;
   /** 手势里按着 Ctrl（这一下吸附反过来；只认按下、松开的那一刻，键的连发不算）。 */
   let ctrlHeld = false;
   let axis: AxisState = axisBegin(1);
@@ -232,15 +230,24 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let hOpts = "", hDirty = true, hot: string | null = null;
   /** 键盘起手的手势在「按下」那一刻落定了：这一下后面的点 / 拖 / 松手不再起新手势（下一次按下清掉）。 */
   let spent = false;
-  const handleOpts = (): Readonly<Record<string, OptionValue>> => optionsOf("handles");
-  const setHandle = (key: "orient", v: OptionValue): void => { if (handleOpts()[key] !== v) deps.setHandleSetting?.(optionGroup("handles", key)!, key, v); };
+  /** 朝向、变换中心：每把工具各记各的（工具选项那一行的 orient / pivot，UX 表第 85 件）；这把工具没有这两格（挤出、插入：自己定）= 物体、中间。 */
+  const frameOpts = (tool: string): { orient: Orient; pivot: Pivot } => { const o = optionsOf(tool); return { orient: String(o.orient ?? "object") as Orient, pivot: String(o.pivot ?? "center") as Pivot }; };
+  const setOrient = (tool: string, v: Orient): void => { const G = optionGroup(tool, "orient"); if (G && frameOpts(tool).orient !== v) deps.setHandleSetting?.(G, "orient", v); };
+  /** 这把工具挂的那一家把手（快捷工具的变体写了用它的，不然用模式工具的变体的）。 */
+  const handlesOfTool = (id: string): ToolHandles | undefined => { const t = tools.get(id); return (t?.shortcut?.kind === "selection-based" ? t.shortcut.handles : undefined) ?? t?.mode?.handles; };
 
   const set = (patch: Partial<ToolState>): void => {
     const next = { ...st, ...patch } as ToolState;
     for (const f of FIELDS) if (JSON.stringify(next[f]) !== JSON.stringify(st[f])) for (const c of cursors) c.changed?.add(f);
     st = Object.freeze(next);
   };
-  const frameOf = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, layerPath()); return w.frame; };
+  const layerFrame = () => { const w = snap.world(readEditorScene(doc.reader, scene)?.root ?? scene, layerPath()); return w.frame; };
+  /** X / Y / Z 键锁的三根轴 = 把手的三根轴（同一个口：工具的 handles.gizmo；UX 表第 85 件）：这把工具有朝向那一格才照它，没有 = 这一层的轴；手势里用起手那一刻的（g.axes）。 */
+  const toolAxes = (tool: string, c: ToolCtx): Readonly<Record<"x" | "y" | "z", Pt3>> => {
+    const th = "orient" in optionsOf(tool) ? handlesOfTool(tool) : undefined, o = frameOpts(tool);
+    return th?.gizmo(c, o.orient, o.pivot)?.axes ?? layerFrame();
+  };
+  const frameOf = () => g?.axes ?? layerFrame();
   const locksOf = (): ToolState["locks"] => {
     const c = axisConstraint(axis), F = frameOf();
     const named = (d: Pt3) => axisNameOf(d, F);
@@ -250,13 +257,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     return { axis: null, plane: null };
   };
   let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null; pre?: PickHit | null } = { m: null, gs: [], hint: null };
-  /** 左栏拿的工具起手时的锁（工具选项 axisLock，对齐那一节；2026-12-03）：值 → 按了哪个轴键只在这里。快捷工具不读它（user 12-03「左栏是给没有键盘的人用的」）。 */
-  const lockedAxis = (tool: string, c: ToolCtx, at: PointerSample): AxisState => {
-    const v = String(optionsOf(tool).axisLock ?? "none"), none = axisBegin(1);
-    if (v === "n") { const n = deps.normalAt?.(c, at) ?? null; return n ? axisPress(none, { key: "n", shift: false, dir: n, ref: "n" }) : none; }
-    const p = AXIS_LOCK_PRESS[v];
-    return p ? axisPress(none, { key: p.key, shift: p.shift, dir: frameOf()[p.key], ref: p.key }) : none;
-  };
   const snapNow = (): boolean => st.once?.snap ?? snapsNow(deps.snapLock());
   /** 这一刻用的工具类型：有手势 = 手势的那个（快捷工具的也是它），没有手势、进着快捷工具 = 快捷工具，都没有 = 模式工具。 */
   const using = (): string => g?.tool ?? st.shortcutTool ?? st.tool;
@@ -300,16 +300,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 手柄这一刻：手上的工具有手柄 ∧ 有选区才有；键盘起手的手势里、进着快捷工具时没有（模式工具的也不出）。拖着的时候轴是按下那一刻的（原点跟着预演走：读的就是预演之后的文档）。 */
   const handlesNow = (): HandleFrame | null => {
     if (g?.keyed || (st.shortcutTool && !assist)) return null;
-    const th = assist ? assistHandlesOf(st.shortcutTool!) : tools.get(using())?.mode?.handles, ho = handleOpts();
+    const id = assist ? st.shortcutTool! : using(), th = assist ? assistHandlesOf(id) : tools.get(id)?.mode?.handles, ho = frameOpts(id);
     if (!th) return null;
-    const giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
+    const giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
     if (!giz) return null;
     return { family: th.family, origin: giz.origin, axes: g?.tap?.axes ?? giz.axes, hot: g ? (g.grip?.id ?? null) : hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}) };
   };
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
     if (!open) return;
-    const d = hdc.take(), o = JSON.stringify(handleOpts());
+    const d = hdc.take(), o = JSON.stringify(frameOpts(assist ? st.shortcutTool! : using()));
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
     set({ handles: handlesNow() });
@@ -320,7 +320,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const hoverHandles = (at: PointerSample): void => {
     const th = modeOf(st.tool).handles;
     if (!th) return;
-    const ho = handleOpts(), giz = th.gizmo(ctxOf(), String(ho.orient) as Orient);
+    const ho = frameOpts(st.tool), giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
     const gr = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null, h = gr?.id ?? null;
     if (h !== hot) { hot = h; hDirty = true; }
     if (gr && th.purpose === "copy") marks = { ...marks, hint: `复制出一份：${gr.say}` };   // 光标在复制的把手上：提示行说拖下去是复制（披露，user 12-02）
@@ -411,11 +411,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
     closeAfter();   // 人做了别的事（另一个手势）= 马后炮收回
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
+    const axes = tap?.axes ?? toolAxes(tool, ctxOf(grip, tool));   // 开手势之前算：读的是起手时的选区
     doc.beginGesture(gesture.label);
-    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at };
+    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at, axes };
     hDirty = true;
-    set({ gesture: { tool, phase: keyed ? "wait" : "drag" } });
+    set({ gesture: { tool, phase: keyed ? "wait" : "drag", keyed, usesLock: false } });
     rerun();
+    if (g) set({ gesture: { tool, phase: g.waiting ? "wait" : "drag", keyed, usesLock: used.lock } });   // 第一帧跑过才知道工具读没读锁
   };
   /** 上一下点是不是点在把手上（连击里分「连点把手」和「双击、三击图元」）。 */
   let tapsOnGrip = false;
@@ -423,9 +425,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const assistPress = (at: PointerSample): void => {
     const id = st.shortcutTool!, variant = tools.get(id)!.shortcut!, th = assistHandlesOf(id);
     if (variant.kind !== "selection-based") throw new Error(`ToolBase: ${id} is not a selection-based shortcut tool`);
-    const giz = th ? th.gizmo(ctxOf(null), String(handleOpts().orient) as Orient) : null, grip = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null;
+    const ho = frameOpts(id), giz = th ? th.gizmo(ctxOf(null), ho.orient, ho.pivot) : null, grip = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null;
     if (th ? !grip : at.motion === "tap") { exitShortcut("退出了快捷工具"); return; }   // 点 / 拖在把手以外（没把手的：点）= 退出，不往下当选
-    if (grip && at.motion === "tap") { if (th && FIXED_ORIENT.has(th.family)) { set({ hint: "按住把手拖" }); return; } const n = nextOrient(String(handleOpts().orient)); setHandle("orient", n.orient); hDirty = true; set({ hint: n.say }); return; }   // 点把手 = 换朝向、接着等
+    if (grip && at.motion === "tap") { if (th && FIXED_ORIENT.has(th.family)) { set({ hint: "按住把手拖" }); return; } const n = nextOrient(ho.orient); setOrient(id, n.orient); hDirty = true; set({ hint: n.say }); return; }   // 点把手 = 换朝向（这把工具自己的那一格）、接着等
     const gesture = variant.start(ctxOf(grip, id), at, assist!.how);
     flushMarks();
     if (!gesture) { exitShortcut(st.hint); return; }   // 起不了 = 退出，提示行留着工具说的为什么
@@ -436,7 +438,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const id = st.shortcutTool ?? st.tool, tool = modeOf(id), th = st.shortcutTool ? undefined : tool.handles;   // ④：下一下按下走同一个工具类型的模式工具的变体的起手（进着快捷工具不出手柄）
     let grip: Grip | null = null, tap: TapRec | null = null;
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
-      const c0 = ctxOf(null), ho = handleOpts(), giz = th.gizmo(c0, String(ho.orient) as Orient);
+      const c0 = ctxOf(null), ho = frameOpts(id), giz = th.gizmo(c0, ho.orient, ho.pivot);
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       if (grip && at.motion === "tap" && at.clicks >= 2 && !tapsOnGrip) grip = null;   // 连击里中途冒出来的把手不接这一下：双击、三击照「选」（user 11-30）；从把手上起的连点照旧换朝向
       tapsOnGrip = at.motion === "tap" && grip !== null;
@@ -452,11 +454,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
     flushMarks();
     if (!gesture) return;   // 起不了；④ = 接着等
-    if (!st.shortcutTool && !bySelection && !grip) { axis = lockedAxis(id, c, at); set({ locks: locksOf() }); }   // 左栏拿的、直接按在图元上拖：仪表盘上的锁轴先按上（第一帧之前）；拖把手 = 照把手的那根轴，不叠仪表盘的锁（复制挂的是变换那一整家，2026-12-02）
     openGesture(gesture, id, at, false, grip, tap, bySelection);
   };
   /** 点了一下把手（没拖）= 取消这一下、换朝向。 */
-  const tapped = (fam: HandleFamily): void => { endGesture("cancel"); if (FIXED_ORIENT.has(fam)) { set({ hint: "按住把手拖" }); return; } const n = nextOrient(String(handleOpts().orient)); setHandle("orient", n.orient); set({ hint: n.say }); };
+  const tapped = (fam: HandleFamily): void => { const id = g?.tool ?? using(); endGesture("cancel"); if (FIXED_ORIENT.has(fam)) { set({ hint: "按住把手拖" }); return; } const n = nextOrient(frameOpts(id).orient); setOrient(id, n.orient); set({ hint: n.say }); };
   /** 退回记号再问工具的一个口（lift / press 读到的也是手势开头的样子）。写被拒 = 取消这一下；交 false = 手势已经没了。 */
   const atMark = (ask: () => void): boolean => {
     if (!g) return false;
@@ -476,7 +477,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (!atMark(() => gs.press?.(ctxOf(), at))) return;
     if (g.keyed) { g.last = at; rerun(); if (g) endGesture("commit"); return; }   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
     g.waiting = false; hDirty = true; g.last = at; g.pressAt = at;
-    set({ gesture: { tool: g.tool, phase: "drag" } });
+    set({ gesture: { tool: g.tool, phase: "drag", keyed: g.keyed, usesLock: used.lock } });
     rerun();
   };
   /** 手势里的右键：退回记号问 secondary；交回调用 = 照它落定，没有口 / 交回 null = 取消。写被拒 = 取消、提示行说为什么。 */
@@ -502,7 +503,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     let more = false;
     if (gs.lift && !atMark(() => { more = gs.lift!(ctxOf(), at); })) return;
     if (at.device === "pen") more = false;   // 笔抬起 = 全部落定（全局规则，不管工具交什么）
-    if (more) { g.waiting = true; hDirty = true; set({ gesture: { tool: g.tool, phase: "wait" }, typing: null }); }   // 进等着就清掉打的字：每一步各打各的数（统筹 11-26 定）
+    if (more) { g.waiting = true; hDirty = true; set({ gesture: { tool: g.tool, phase: "wait", keyed: g.keyed, usesLock: used.lock }, typing: null }); }   // 进等着就清掉打的字：每一步各打各的数（统筹 11-26 定）
     rerun();
     if (!g || more) return;
     endGesture("commit");
@@ -524,7 +525,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 悬停：问这一刻用的工具类型（④ 等着 = 快捷工具）的模式工具的变体的 hover，再看光标下是什么。 */
   const hoverAt = (at: PointerSample): void => {
     if (assist) {   // gizmo 范式进的 ③（笔悬停）：只亮光标下的把手
-      const th = assistHandlesOf(st.shortcutTool!), giz = th ? th.gizmo(ctxOf(), String(handleOpts().orient) as Orient) : null;
+      const th = assistHandlesOf(st.shortcutTool!), ho = frameOpts(st.shortcutTool!), giz = th ? th.gizmo(ctxOf(), ho.orient, ho.pivot) : null;
       const h = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
       if (h !== hot) { hot = h; hDirty = true; }
       under = "none"; flushMarks(); return;
@@ -592,6 +593,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       openGesture(gesture, id, at, true);
     },
     exitShortcutTool() { if (!open) throw new Error("ToolBase: closed"); exitShortcut(); },
+    shortcutParadigm() { return st.shortcutTool === null ? null : assist ? "gizmo" : "keyboard"; },
     setOption(group, key, value) {
       if (!open) throw new Error("ToolBase: closed");
       if (!g || optionGroup(g.tool, key) !== group) return false;   // 实心：常驻，交互内核写配置

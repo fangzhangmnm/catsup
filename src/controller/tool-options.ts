@@ -55,7 +55,8 @@ export interface EnumOption extends OptionShown {
   readonly kind: "enum";
   readonly label: string;
   /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
-  readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string }[];
+  readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string;
+    /** 这一档还没做：界面上灰着、选不了，写的是为什么（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；值不合法（coerceOption 不收）。 */ readonly disabled?: string }[];
   readonly def: string;
   readonly scope: OptionScope;
   /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
@@ -167,7 +168,7 @@ export class ToolConfig<T extends OptionTable> {
 /** 一个选项的值合不合法、合法的样子（老的 ToolConfig.coerce 原样搬出来）：enum 不在表里 → undefined；number 夹到 [min, max] 并按 step 量化；bool 认 true / false / "1" / "0"。 */
 export function coerceOption(def: OptionDef, value: unknown): string | number | boolean | undefined {
     switch (def.kind) {
-      case "enum": return typeof value === "string" && def.values.some((v) => v.id === value) ? value : undefined;
+      case "enum": return typeof value === "string" && def.values.some((v) => v.id === value && !("disabled" in v && v.disabled)) ? value : undefined;
       case "number": {
         const n = typeof value === "number" ? value : Number(value);
         if (!Number.isFinite(n)) return undefined;
@@ -193,19 +194,34 @@ const PICK = {
   pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
   pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
-/** 对齐那一节（2026-12-03 Claude Opus 5.5；对齐分三种 = 减自由度、取整、吸到几何，打数不算对齐：11-30 夜提、user 12-01 收进定了的）：
- *  · 锁轴 axisLock（减自由度）：常驻的锁，只管左栏拿的工具（user 12-03「左栏是给没有键盘的人用的」「只有左栏才需要仪表盘」）；手势里 X / Y / Z 照旧在它上面按（同一个再按 = 取消）。
- *    七档 + 不锁，每档一个带颜色的字母图标（图标库 axis-lock-*；user 12-03「点了弹出个切换窗，而不是并排放」= 只露图标的下拉）。xy = 锁在 XY 面里（= Shift+Z）；n = 沿法向。
- *    值 → 锁的哪根轴只在底座（src/user-space/tools/base.ts lockedAxis）。现在只有复制带它；别的工具以后照这一行慢慢加（user 12-03「以后慢慢的别的工具和这个对齐」）。
- *  · 吸附 lock（配置组 snap 的 lock，原来右上角的吸附锁钮；取整和吸到几何现在是这一个开关一起管：吸 = 点 > 线 > 面 / 15° / 0.1 一档，controller/stance.ts snapsNow）。 */
+/** 锁轴的八档（图标库 axis-lock-*）：**只用来披露**——手势里按了 X / Y / Z、拖了哪个把手，工具仪表盘上只读地亮出这一格（交互内核 toolConfig 拼）。
+ *  不是哪把工具的选项、不进配置（2026-12-03 晚 user「gizmos模式的左栏复制不应该带，因为有gizmos」：复制那一行拿掉了；定轴移动、定轴旋转做的时候再有能点的锁轴，UX 表第 48 件）。 */
+export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", values: [
+  { id: "none", label: "不锁", icon: "axis-lock-none" },
+  { id: "x", label: "X", icon: "axis-lock-x" }, { id: "y", label: "Y", icon: "axis-lock-y" }, { id: "z", label: "Z", icon: "axis-lock-z" },
+  { id: "xy", label: "XY 面", icon: "axis-lock-xy" }, { id: "yz", label: "YZ 面", icon: "axis-lock-yz" }, { id: "zx", label: "ZX 面", icon: "axis-lock-zx" },
+  { id: "n", label: "法向", icon: "axis-lock-n" },
+], def: "none", scope: "session", section: "对齐", onBar: true } as const satisfies OptionDef;
+/** 对齐那一节：吸附 lock（配置组 snap 的 lock，原来右上角的吸附锁钮；取整和吸到几何现在是这一个开关一起管：吸 = 点 > 线 > 面 / 15° / 0.1 一档，controller/stance.ts snapsNow）。
+ *  拆成总开关 + 吸到几何、取整 = UX 表第 86 件。 */
 const ALIGN = {
-  axisLock: { kind: "enum", label: "锁轴", values: [
-    { id: "none", label: "不锁", icon: "axis-lock-none" },
-    { id: "x", label: "X", icon: "axis-lock-x" }, { id: "y", label: "Y", icon: "axis-lock-y" }, { id: "z", label: "Z", icon: "axis-lock-z" },
-    { id: "xy", label: "XY 面", icon: "axis-lock-xy" }, { id: "yz", label: "YZ 面", icon: "axis-lock-yz" }, { id: "zx", label: "ZX 面", icon: "axis-lock-zx" },
-    { id: "n", label: "法向", hint: "只沿法向：按在选区外的东西上 = 它的法向，不然 = 选区的法向", icon: "axis-lock-n" },
-  ], def: "none", scope: "session", share: "axisLock", modes: ["freeform"], section: "对齐", onBar: true },
   lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-element", share: "snap", modes: ["freeform"], section: "对齐", onBar: true },   // 新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）
+} as const satisfies Readonly<Record<string, OptionDef>>;
+/** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
+ *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。
+ *  朝向四档（user 12-03「axes，世界，物体，法向」）：坐标架那一档等坐标架工具，先灰着。变换中心三档（user 12-03「物体（参考blender），中间，底面中间」）：中间 = 包围盒的中心；包围盒照朝向的轴量。 */
+const FRAME = {
+  orient: { kind: "enum", label: "朝向", values: [
+    { id: "axes", label: "坐标架", hint: "坐标架工具定的那一套轴", disabled: "坐标架工具还没做" },
+    { id: "object", label: "物体", hint: "这个网格体自己的轴" },
+    { id: "world", label: "世界", hint: "世界的 X / Y / Z" },
+    { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）" },
+  ], def: "object", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
+  pivot: { kind: "enum", label: "变换中心", values: [
+    { id: "object", label: "物体", hint: "这一层的原点" },
+    { id: "center", label: "中间", hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）" },
+    { id: "bottom", label: "底面中间", hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对" },
+  ], def: "center", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
@@ -272,7 +288,7 @@ export const TOOL_OPTIONS = {
   /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
   /** 复制（2026-12-02）：拾取范围那一组（和挤出一样共用）；2026-12-03 加对齐那一节（锁轴、吸附）。 */
-  copy: { ...PICK, ...ALIGN },
+  copy: { ...PICK, ...FRAME, ...ALIGN },
   /** 刀（2026-12-03，user「顺便刀也加一个snap的选项」）：吸到点、边 = 开着时点在点 / 边附近就落在那个点 / 那条边上（现在的做法）；关着 = 只认面，刀点落在点中的那一处。
    *  这一刀自己已经下的刀点照旧吸得到（拾取带的 extraSnapTargets）。和复制的「吸附」（配置组 snap）是不是一个开关、默认开还是关，等 user 定对齐三种的分法。 */
   knife: {
@@ -300,18 +316,18 @@ export const TOOL_OPTIONS = {
     ...PICK,
   },
   move: {
-    ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,
     /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
     slide: { kind: "bool", label: "沿边滑", def: false, scope: "session", modes: ["freeform"] },
     /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },   // 自由建模的移动不认（复制 = Shift+D）
   },
   rotate: {
-    ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,
     /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
-  scale: { ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG },
+  scale: { ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG },
   /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   pp: {
@@ -357,8 +373,7 @@ export const TOOL_OPTIONS = {
    *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
    *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
   transform: {
-    ...PROPORTIONAL, ...PICK, drag: SELECT_DRAG,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
-    pivot: { kind: "enum", label: "变换中心", values: [{ id: "auto", label: "自动", hint: "只选了一个组件 = 组件原点；组 / 散几何 / 几个物件 = 包围盒中心" }, { id: "bbox", label: "包围盒中心" }, { id: "mean", label: "顶点平均", hint: "全部选中顶点的平均位置（Blender 叫 Median Point）" }, { id: "active", label: "最后选的物件原点", hint: "最后选中的那个组 / 组件的轴原点（Blender 叫 Active Element）；没选组 / 组件 = 包围盒中心" }], def: "auto", scope: "session", modes: ["geometry", "verify"] },
+    ...PROPORTIONAL, ...PICK, ...FRAME, drag: SELECT_DRAG,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
   /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */
@@ -398,16 +413,6 @@ export const TOOL_OPTIONS = {
       { id: "connected", label: "连通体", hint: "沿任何边连通的面（三击）" },
     ], def: "smooth", scope: "device" },
     sharpDeg: { kind: "number", label: "锐角阈值", def: 20, min: 1, max: 90, step: 1, unit: "°", scope: "device" },
-  },
-  // 下面这一组从老的 src/editor/tool-config.ts 原样搬来（大刀第四十二刀第 4 步，Claude Opus 5.5 2026-11-26）：底座读写，几把有手柄的工具共用，工具条不露。
-  /** 操纵手柄：手上的模式工具挂着把手、这一层有选区就出，没有开关（2026-12-02，UX 表第 45 件；user「和变换对齐……有选区的时候弹」；以前有一格 show = 点选区才打开，拿掉了）。
-   *  朝向 = 那几根轴朝哪（设计稿 ai-docs/20261027-gizmo-design.md §2 全家同一套词），几把工具共用一个值。 */
-  handles: {
-    orient: { kind: "enum", label: "朝向", values: [
-      { id: "object", label: "物件", hint: "这个网格体自己的轴（和 X / Y / Z 锁轴同一套）" },
-      { id: "world", label: "世界", hint: "世界的 X / Y / Z" },
-      { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）" },
-    ], def: "object", scope: "session" },
   },
 } as const satisfies Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 

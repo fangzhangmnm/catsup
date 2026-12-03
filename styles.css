@@ -224,6 +224,10 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .tool.active .tool-label { color: #e7f0fb; }
 /* 「只管这一下」= 蓝色空心框（快捷工具，老程序 controller/tool-borrow.ts；以后快捷键按的锁也用它）；实心 .active = 一直拿着的（user 11-13「临时选中，它是一个蓝色的框」） */
 .once { box-shadow: inset 0 0 0 2px var(--accent); }
+/* 只读的一格（工具仪表盘在键鼠快捷范式里；UX 表第 85 件，2026-12-03）：值照常亮，没有钮的样子（去掉边框、底色、小三角），鼠标不变手形。不是灰着：灰着 = 没做的那一档。 */
+.read-only, .read-only * { cursor: default !important; }
+.read-only.strip-icon-toggle, .read-only .strip-select, .read-only.strip-select, .read-only button, .read-only input { border-color: transparent !important; background: none !important; }
+.read-only .select-field-caret, .read-only .strip-step, .read-only .strip-zero { display: none; }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：手上的模式工具实心、进着的快捷工具空心（.once）；UX 表第 1 件，2026-11-30 */
 .rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
 /* 界面小部件「工具栏」（src/app/ui/tool-rail.ts）里一格装一组的小三角 */

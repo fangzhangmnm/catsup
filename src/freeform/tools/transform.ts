@@ -55,6 +55,7 @@ import { unitPx } from "../../controller/feel.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
+import type { Orient, Pivot } from "../../user-space/tools/handles.ts";
 import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
 import { atan2, cos, hypot, pow, sin } from "../../utilities/exact-math/index.ts";
@@ -145,8 +146,10 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       const P = ctx.reader.table(layer, "point")!.column("position");
       const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
       const baseW = rows.map((r) => apply(M, { x: P[3 * r] / MICRO, y: P[3 * r + 1] / MICRO, z: P[3 * r + 2] / MICRO }));
+      // 绕哪一点转、缩 = 变换中心，和把手摆的是同一点（freeformGizmo 一个口；朝向、变换中心读这把工具自己那一行，UX 表第 85 件）。动的不是选区（按在选区外的东西上）= 照动的那一个算。
+      const o = ctx.config.options, frame = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: tgt }), String(o.orient ?? "object") as Orient, String(o.pivot ?? "center") as Pivot);
       let c0 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
-      const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
+      const pivot = frame?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
       const grab = own && hit ? hit.at : pivot;
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
       let prim = 0;   // 离按下处最近的被挪的点（下标）：沿边滑的主点

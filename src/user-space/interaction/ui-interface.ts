@@ -28,8 +28,12 @@ export interface UserConfigField {
   readonly value: OptionValue;
   /** 空心：只管这一下（手势中改的）。 */
   readonly once: boolean;
+  /** 只读：这一格只是披露这一下生效的是什么，点不了（键鼠快捷范式里鼠标一挪就是量；UX 表第 85 件，2026-12-03，user「做，然后看一下ui怎么分，不要和disabled搞混」）。
+   *  能不能点只由交互内核定，界面照这个记号画：值照常亮、没有钮的样子。和灰着的（没做的那一档，def 里的 disabled）不是一回事。 */
   readonly readOnly?: true;
 }
+/** 只披露、不进配置的格写的配置组（保留的名字；这种格一定带 readOnly）。 */
+export const DISCLOSURE_GROUP = "disclosure";
 /** 交互操作项。 */
 export interface InteractionActionItem {
   /** 界面原样交回给 act。 */

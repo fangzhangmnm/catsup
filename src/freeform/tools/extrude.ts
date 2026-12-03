@@ -48,7 +48,7 @@ export const EXTRUDE_TOOL: ToolClass = {
   mode: {
     kind: "immediate-selection-command",
     keys: EXTRUDE_KEYS,
-    handles: { family: "pull", gizmo: (ctx) => freeformGizmo(ctx, "normal") },   // 永远朝法向（Z = 选区的法向）：一根法向的箭头 + 圆点，不看手柄的朝向那一格
+    handles: { family: "pull", gizmo: (ctx) => freeformGizmo(ctx, "normal", "center") },   // 永远朝法向（Z = 选区的法向）：一根法向的箭头 + 圆点，不看手柄的朝向那一格
     /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
     begin(ctx, at) { return start(ctx, at, false); },

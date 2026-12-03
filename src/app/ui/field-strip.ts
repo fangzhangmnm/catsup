@@ -11,7 +11,8 @@ import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
 
 /** 一格：键、声明、现在的值、是不是空心。 */
-export interface StripField { readonly key: string; readonly def: OptionDef; readonly value: OptionValue; readonly once?: boolean }
+/** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
+export interface StripField { readonly key: string; readonly def: OptionDef; readonly value: OptionValue; readonly once?: boolean; readonly readOnly?: boolean }
 export interface FieldStripInput {
   readonly title: string;
   /** 标题画成空心（快捷工具）。 */
@@ -31,17 +32,25 @@ export interface FieldStripCallbacks {
   onDismiss?(): void;
 }
 
+/** 只读的一格：点、按键都到不了里面的控件；样子归 .read-only（styles.css）。 */
+const readOnly = (el: HTMLElement): HTMLElement => {
+  el.classList.add("read-only"); el.setAttribute("aria-readonly", "true");
+  for (const t of ["click", "pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => { e.stopPropagation(); e.preventDefault(); }, true);
+  for (const c of el.querySelectorAll<HTMLElement>("button, input, select")) c.tabIndex = -1;
+  if (el.matches("button, input, select")) el.tabIndex = -1;
+  return el;
+};
 const cell = (f: StripField, cb: FieldStripCallbacks, zero = false): HTMLElement => {
   const el = fieldControl(f.def, f.value, (v) => cb.onChange(f, v), { zero });
   if (f.once) el.classList.add("once");
-  return el;
+  return f.readOnly ? readOnly(el) : el;
 };
 const iconToggle = (f: StripField, cb: FieldStripCallbacks): HTMLElement => {
   const on = f.value === true, b = document.createElement("button");
   b.type = "button"; b.className = `strip-icon-toggle${on ? " on" : ""}${f.once ? " once" : ""}`; b.title = `${f.def.label}：${on ? "开着" : "关着"}`;
   b.setAttribute("aria-pressed", on ? "true" : "false"); b.innerHTML = iconHtml((f.def as { icon?: string }).icon!);
   b.addEventListener("click", () => cb.onChange(f, !on));
-  return b;
+  return f.readOnly ? readOnly(b) : b;
 };
 
 /** 小窗里的分节（规则 ①）。导出给测试。 */

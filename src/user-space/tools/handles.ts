@@ -28,10 +28,13 @@ export const FIXED_ORIENT: ReadonlySet<HandleFamily> = new Set(["pull", "ring"])
 export type HandleOp = "move" | "rotate" | "scale";
 /** 按下抓到的把手：axis = 只沿 / 绕这根（世界、单位长）；plane = 只在这个面里（它的法向）；两个都没有 = 中心（这把工具的默认做法）。say = 提示行里怎么说。 */
 export interface Grip { readonly id: XformHandle | "mc"; readonly axis: Pt3 | null; readonly plane: Pt3 | null; readonly say: string; /** 变换那一家：这个把手做哪种；别的家 = 没有（做哪种看工具）。 */ readonly op?: HandleOp }
-export type Orient = "object" | "world" | "normal";
+/** 朝向（每把工具各记各的，user 2026-12-03）：axes = 坐标架（坐标架工具还没做，这一档在仪表盘上灰着；真读到 = 照物体）。 */
+export type Orient = "axes" | "object" | "world" | "normal";
+/** 变换中心（user 10-26 定的词；每把工具各记各的）：object = 物体（这一层的原点）、center = 中间（包围盒的中心）、bottom = 底面中间。把手摆在变换中心上（照 Blender）。 */
+export type Pivot = "object" | "center" | "bottom";
 /** 这一刻的手柄（和相机无关的那一半）：哪一家、原点、三根轴、悬停 / 正抓着的那个。画的时候 handleDraw 按相机算像素尺寸。 */
 /** 工具挂的手柄（大刀第四十七刀，统筹定的「甲」）：哪一家 + 这一刻的原点和三根轴由工具交（有选区才有；没有 = null）。底座只画、只抓把手，不读网格。 */
-export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient): HandleGizmo | null;
+export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient, pivot: Pivot): HandleGizmo | null;
   /** 这副把手拖下去不是这一家平常的意思：copy = 复制出一份再照这个把手做（复制工具挂的变换那一整家）。写了 = 把手的中心画成圆圈加号、提示行照这个意思说
    *  （user 2026-12-02「复制的gizmos要披露是复制，不要和变换搞混」）。有哪几种归交互；记号长什么样归画风。 */
   readonly purpose?: HandlePurpose }
@@ -70,7 +73,7 @@ const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" |
 const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
 const ORIENTS: readonly Orient[] = ["object", "world", "normal"];
-const ORIENT_SAY: Readonly<Record<Orient, string>> = { object: "物件（这个网格体自己的轴）", world: "世界", normal: "法向（选中的东西的法向 = Z）" };   // 第四十四刀开头：老的那句「选中的面朝外」只对面说得通，选边 / 点时法向 = 连着的面的平均（axesOf）
+const ORIENT_SAY: Readonly<Record<Orient, string>> = { axes: "坐标架", object: "物体（这个网格体自己的轴）", world: "世界", normal: "法向（选中的东西的法向 = Z）" };   // 第四十四刀开头：老的那句「选中的面朝外」只对面说得通，选边 / 点时法向 = 连着的面的平均（axesOf）
 
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
@@ -95,9 +98,9 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   const ax = p.id[1] as AxisName;
   return { id: p.id, axis: g.axes[ax], plane: null, say: `${p.id[0] === "r" ? "绕" : "沿"} ${ax.toUpperCase()} 轴${tail}`, ...op };
 }
-/** 下一个朝向（物件 → 世界 → 法向 → 物件）和提示行那一句。 */
+/** 下一个朝向（物体 → 世界 → 法向 → 物体；坐标架那一档没做，不在轮换里）和提示行那一句。 */
 export function nextOrient(cur: string): { orient: Orient; say: string } {
-  const next = ORIENTS[(ORIENTS.indexOf(cur as Orient) + 1) % ORIENTS.length];
+  const next = ORIENTS[(ORIENTS.indexOf(cur as Orient) + 1) % ORIENTS.length];   // 不在轮换里的（axes）= indexOf −1 → 第一个
   return { orient: next, say: `手柄朝向：${ORIENT_SAY[next]}（再点一下换下一个；右下「朝向」直接选）` };
 }
 /** 助残 gizmo 刚出来时提示行那一句。 */

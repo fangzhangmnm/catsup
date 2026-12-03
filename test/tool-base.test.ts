@@ -487,11 +487,11 @@ describe("工具的底座（第三十八刀）", () => {
     const before = look(d);
     const o = cam.project(base.marks.handles!.origin, VP)!;
     tap(o.x, o.y);   // 点在挤出的圆点上：挤出那一家永远朝法向，没有朝向可换；点一下 = 取消这一下，什么都不变
-    eq(opts.get("handles", "orient"), "object", "点挤出的把手不换朝向");
+    eq(opts.get("transform", "orient"), "object", "点挤出的把手不换朝向");
     eq(look(d), before, "点挤出的圆点：工件一个字节不变");
     base.setTool("transform");
     tap(o.x, o.y);   // 变换：点在把手上（中心）
-    eq(opts.get("handles", "orient"), "world", "点变换的把手 = 换朝向（物体 → 世界）");
+    eq(opts.get("transform", "orient"), "world", "点变换的把手 = 换朝向（物体 → 世界；变换自己的那一格）");
     base.setTool("pp");
     eq(look(d), before, "换朝向：工件一个字节不变");
     tap(g.x, g.y);

@@ -19,7 +19,7 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
   }
   // 每一档都有图标的几选一（2026-12-02 UX 表第 43 件，user「框和自动换成下拉的icons」）：只露图标的下拉，名字进提示、不写在旁边
   if (def.kind === "enum" && def.values.every((v) => v.icon)) {
-    const cur = String(value), sel = createSelectField({ className: "strip-select icons-only", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, icon: v.icon!, hint: `${def.label}：${v.label}${v.hint ? `——${v.hint}` : ""}` })), value: () => cur, onChange: (v) => onChange(v), popup: "iconRow" });   // 点开 = 一横排图标格子（2026-12-03 user「太宽了，能不能一横排icon」）
+    const cur = String(value), sel = createSelectField({ className: "strip-select icons-only", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, icon: v.icon!, hint: `${def.label}：${v.label}${v.hint ? `——${v.hint}` : ""}`, ...(v.disabled ? { disabled: true } : {}) })), value: () => cur, onChange: (v) => onChange(v), popup: "iconRow" });   // 点开 = 一横排图标格子（2026-12-03 user「太宽了，能不能一横排icon」）
     return sel.el;
   }
   const wrap = document.createElement(def.kind === "number" ? "span" : "label");   // 数值那格里有三颗钮 + 就地输入框：不用 <label>（点标签会去按第一颗钮）
@@ -28,7 +28,7 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
   switch (def.kind) {
     case "enum": {
       const cur = String(value);
-      const sel = createSelectField({ className: "strip-select", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}) })), value: () => cur, onChange: (v) => onChange(v) });
+      const sel = createSelectField({ className: "strip-select", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, ...(v.disabled ? { hint: v.disabled, disabled: true } : v.hint ? { hint: v.hint } : {}) })), value: () => cur, onChange: (v) => onChange(v) });
       wrap.appendChild(sel.el);
       break;
     }

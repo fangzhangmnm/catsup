@@ -51,7 +51,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
-import { optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
+import { AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import { keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
@@ -60,7 +60,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -245,12 +245,17 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const once = st.gesture && st.gesture.tool === owner ? st.once?.options ?? {} : {};
     const row = { ...toolRow(owner, (g, k) => wb.config.get(g, k) as OptionValue), ...once };
     const snapOnce = st.gesture && st.gesture.tool === owner ? st.once?.snap ?? null : null;   // 吸附在手势里改过（Ctrl、点了钮）= 空心
+    // 只读（UX 表第 85 件）：键鼠快捷范式里（键盘起手的手势、键盘进的快捷工具）鼠标一挪就是量，仪表盘点不了，只披露这一下生效的是什么。规矩只在这里。
+    const ro = (st.gesture?.keyed ?? false) || base.shortcutParadigm() === "keyboard" ? { readOnly: true as const } : {};
     const fields = optionEntries(owner, row, mode, actions.selectionShape())
-      .filter((e) => !(e.key === "axisLock" && owner !== st.tool))   // 锁轴只管左栏拿的（user 12-03「只有左栏才需要仪表盘」）：快捷工具不露
       .map((e): UserConfigField => {
         const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
-        return { group, key: e.key, def: e.def, value: snapped ? snapOnce : e.value, once: snapped || e.key in once };
+        return { group, key: e.key, def: e.def, value: snapped ? snapOnce : e.value, once: snapped || e.key in once, ...ro };
       });
+    // 锁轴那一格：只披露（手势里按了 X / Y / Z、抓了哪个把手）。这一下工具读过锁，或者正抓着带轴的把手才有。
+    const hot = st.gesture ? base.marks.handles?.hot ?? null : null, grip = hot && /^[mrs][xyz]$/.test(hot) ? hot[1] : hot && /^p(xy|yz|zx|xz)$/.test(hot) ? (hot.slice(1) === "xz" ? "zx" : hot.slice(1)) : null;
+    const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
+    if (st.gesture && (st.gesture.usesLock || grip)) fields.unshift({ group: DISCLOSURE_GROUP, key: "axisLock", def: AXIS_LOCK_DISCLOSURE, value: locked ?? "none", once: true, readOnly: true });
     return { title: labelOf(mode, owner), shortcut: owner !== st.tool, bar: fields.filter((f) => f.def.onBar), more: fields.filter((f) => !f.def.onBar) };
   };
   /** 马后炮：条上 = 标了 onBar 的，一个都没标 = 第一个。 */
@@ -338,6 +343,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       };
     },
     set(group, key, value: OptionValue) {
+      if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
       if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
