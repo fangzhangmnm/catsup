@@ -1,4 +1,4 @@
-export declare const CONTRACT = 18;
+export declare const CONTRACT = 19;
 export interface FileType {
     readonly main: string;
     readonly geometry: boolean;

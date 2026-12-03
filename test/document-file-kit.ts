@@ -8,7 +8,7 @@ const FILES = new WeakMap<Document, DocumentFile<Document>>();
 /** 这份文档的「文件那一边」（一份文档一个；约定是空的，谁写的 = "test"）。 */
 export function fileOf(d: Document): DocumentFile<Document> {
   let f = FILES.get(d);
-  if (!f) FILES.set(d, (f = new DocumentFile(d, { conventions: {}, writtenBy: "test" }, [])));
+  if (!f) FILES.set(d, (f = new DocumentFile(d, { conventions: {}, writtenBy: "test" }, [], [])));
   return f;
 }
 /** 进门检查；open 交回文档（它的文件那一边照旧经 fileOf 拿得到）。types 没给 = STANDARD_TYPES。 */

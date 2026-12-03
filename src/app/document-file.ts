@@ -7,6 +7,8 @@
 //   这里拿着三样文件的东西，文档的口不知道：「约定」（conventions）、「谁写的」（writtenBy）、打开时丢过东西（dropped）。
 //   改过没有 = 检查点说改过，或者打开时丢过东西还没存（user 11-30：丢过东西「算」改过、「app记」）。
 //   内容的字节怎么建回 blob（blobs）也在这里：文件库交字节，文档的口收 blob。
+//   工作台的三个文件（上岸表第 133 件）只从这里过手：打开时文件库解出来的 JSON 原样挂在门上（door.workbench），存的时候叫的人把三份 JSON 递进 freeze / copy；
+//   这里和文件库都不看里面。workpiece/ 外面没读的东西（door.unread）不挡打开、不算改过，存的时候不写回。
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
@@ -68,6 +70,10 @@ export interface PackageDoor<D extends FileSide> {
   readonly blocking: readonly Problem[];
   /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
   readonly droppable: readonly Problem[];
+  /** workbench/<模块>.json 解出来的 JSON（模块名 → JSON）。里面是什么这里不看，交给工作台。 */
+  readonly workbench: ReadonlyMap<string, Json>;
+  /** workpiece/ 外面没读的。不挡打开、不用人选；存的时候不写回。 */
+  readonly unread: readonly Problem[];
   /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
   open(drop?: readonly string[]): DocumentFile<D>;
 }
@@ -116,7 +122,7 @@ export function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>
   if (!manifest || typeof manifest !== "object") throw new Error("newDocumentFile: manifest is { conventions, writtenBy }");
   if (!isPlain(manifest.conventions)) throw new Error("newDocumentFile: conventions is a JSON object");
   if (typeof manifest.writtenBy !== "string") throw new Error("newDocumentFile: writtenBy is a string");
-  return new DocumentFile(opts.build([]), manifest, []);
+  return new DocumentFile(opts.build([]), manifest, [], []);
 }
 
 /** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
@@ -144,10 +150,10 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
     else droppable.push({ at: folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` });
   }
   const sortP = (ps: Problem[]) => Object.freeze(ps.sort((a, b) => byStr(a.at, b.at) || byStr(a.reason, b.reason)).map((p) => Object.freeze(p)));
-  const B = sortP(blocking), D = sortP(droppable);
+  const B = sortP(blocking), D = sortP(droppable), U = sortP([...read.unread]);
   let opened = false;
   return Object.freeze({
-    blocking: B, droppable: D,
+    blocking: B, droppable: D, workbench: read.workbench, unread: U,
     open: (drop: readonly string[] = []): DocumentFile<D> => {
       if (opened) throw new Error("door: already opened once");
       if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");
@@ -159,7 +165,7 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
       const ps = doc.checkRules();
       if (ps.length) throw new OpenRefusedError(ps.map((p) => ({ at: p.guid === null ? "workpiece/" : folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` })));
       opened = true;
-      return new DocumentFile(doc, read.manifest!, [...want].sort(byStr));
+      return new DocumentFile(doc, read.manifest!, [...want].sort(byStr), [...new Set(U.map((p) => p.at))]);
     },
   });
 }
@@ -174,14 +180,17 @@ export class DocumentFile<D extends FileSide> {
   #writtenBy: string;
   /** 打开时丢掉的路径：还没存过一次 = 包里还留着它们，所以算改过。 */
   #dropped: readonly string[];
+  /** 打开时 workpiece/ 外面没读的路径：不算改过；下一次存的时候不写回（不是整份的单子里照删）。 */
+  #unread: readonly string[];
   #pending: Snapshot | null = null;
 
   /** 这个文件里用（newDocumentFile / inspectPackage 造）。 */
-  constructor(document: D, manifest: { readonly conventions: Json; readonly writtenBy: string }, dropped: readonly string[]) {
+  constructor(document: D, manifest: { readonly conventions: Json; readonly writtenBy: string }, dropped: readonly string[], unread: readonly string[]) {
     this.document = document;
     this.#conventions = deepFreeze(JSON.parse(JSON.stringify(manifest.conventions)) as Json);
     this.#writtenBy = manifest.writtenBy;
     this.#dropped = Object.freeze(dropped.slice());
+    this.#unread = Object.freeze(unread.slice());
   }
 
   get conventions(): Json { return this.#conventions; }
@@ -197,9 +206,10 @@ export class DocumentFile<D extends FileSide> {
   }
 
   /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
+   *  workbench = 工作台的文件（模块名 → JSON），顺手带上；不给 = 包里的 workbench/ 不碰（整份的 = 没有）。
    *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
-  freeze(opts: { readonly full?: boolean; readonly writtenBy?: string } = {}): Snapshot {
-    if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { full?, writtenBy? }");
+  freeze(opts: { readonly full?: boolean; readonly writtenBy?: string; readonly workbench?: Readonly<Record<string, Json>> } = {}): Snapshot {
+    if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { full?, writtenBy?, workbench? }");
     if (opts.full !== undefined && typeof opts.full !== "boolean") throw new Error("freeze: full is a boolean");
     if (opts.writtenBy !== undefined && typeof opts.writtenBy !== "string") throw new Error("freeze: writtenBy is a string");
     const cp = this.document.checkpoint, r = this.document.reader;
@@ -215,7 +225,8 @@ export class DocumentFile<D extends FileSide> {
       // 另记的那一笔：整个文件夹照现在的样子重写（戳没变，检查点不动）
       for (const t of pin.touched) { remove.push(folderOf(t.type, t.guid)); write.push(t.guid); }
       for (const p of this.#dropped) remove.push(p);
-      const snap = snapshot(sourceOf(r), { full, write: full ? [...r.guids()] : write, remove, manifest: { conventions: this.#conventions, writtenBy } });
+      for (const p of this.#unread) remove.push(p);
+      const snap = snapshot(sourceOf(r), { full, write: full ? [...r.guids()] : write, remove, manifest: { conventions: this.#conventions, writtenBy }, workbench: opts.workbench });
       META.set(snap, { pin, writtenBy });
       this.#pending = snap;
       return snap;
@@ -223,9 +234,9 @@ export class DocumentFile<D extends FileSide> {
   }
 
   /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
-  copy(opts: { readonly writtenBy?: string } = {}): Snapshot {
+  copy(opts: { readonly writtenBy?: string; readonly workbench?: Readonly<Record<string, Json>> } = {}): Snapshot {
     const r = this.document.reader;
-    return snapshot(sourceOf(r), { full: true, write: [...r.guids()], remove: [], manifest: { conventions: this.#conventions, writtenBy: opts.writtenBy ?? this.#writtenBy } });
+    return snapshot(sourceOf(r), { full: true, write: [...r.guids()], remove: [], manifest: { conventions: this.#conventions, writtenBy: opts.writtenBy ?? this.#writtenBy }, workbench: opts.workbench });
   }
 
   /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
@@ -234,6 +245,7 @@ export class DocumentFile<D extends FileSide> {
     const m = META.get(snapshot)!;
     this.document.checkpoint.confirm(m.pin);
     this.#dropped = Object.freeze([]);
+    this.#unread = Object.freeze([]);
     this.#writtenBy = m.writtenBy;
     this.#pending = null;
   }

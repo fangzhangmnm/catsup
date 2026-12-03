@@ -4,7 +4,8 @@ import type { Picked } from "./local-file.ts";
 export type OpenOutcome = {
     readonly k: "opened";
     readonly name: string;
-    readonly dropped: readonly string[];
+    readonly dropped: readonly string[]; /** 没读的每一条（包里 workpiece/ 外面的、工作台里的）。 */
+    readonly unread: readonly string[];
 } | {
     readonly k: "refused";
     readonly name: string;
@@ -31,6 +32,10 @@ export interface DocumentState {
 export type LifecycleDocument = FileSide & {
     readonly gestureOpen: boolean;
 };
+export interface ShowStart {
+    readonly activePath?: readonly string[];
+    readonly workbench?: ReadonlyMap<string, Json>;
+}
 export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly codec: ZipCodec;
     /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
@@ -46,11 +51,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     };
     /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
     fits(doc: Document): string | null;
-    /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。 */
-    show(doc: Document, start: {
-        readonly activePath?: readonly string[];
-    }): void;
+    /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。
+     *  start.workbench = 包里读到的工作台的文件（模块名 → JSON；新建的没有）。交回读工作台时没读的每一条（哪里：为什么）。 */
+    show(doc: Document, start: ShowStart): readonly string[];
     hide(): void;
+    /** 装着的那一份的工作台的文件（模块名 → JSON）：存、导出的时候顺手带上。 */
+    workbench(): Readonly<Record<string, Json>>;
     readonly file: HomePorts["file"] & {
         pickOpen(): Promise<Picked | null>;
     };

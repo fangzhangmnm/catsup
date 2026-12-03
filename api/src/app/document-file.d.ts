@@ -40,6 +40,10 @@ export interface PackageDoor<D extends FileSide> {
     readonly blocking: readonly Problem[];
     /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
     readonly droppable: readonly Problem[];
+    /** workbench/<模块>.json 解出来的 JSON（模块名 → JSON）。里面是什么这里不看，交给工作台。 */
+    readonly workbench: ReadonlyMap<string, Json>;
+    /** workpiece/ 外面没读的。不挡打开、不用人选；存的时候不写回。 */
+    readonly unread: readonly Problem[];
     /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
     open(drop?: readonly string[]): DocumentFile<D>;
 }
@@ -60,7 +64,7 @@ export declare class DocumentFile<D extends FileSide> {
     constructor(document: D, manifest: {
         readonly conventions: Json;
         readonly writtenBy: string;
-    }, dropped: readonly string[]);
+    }, dropped: readonly string[], unread: readonly string[]);
     get conventions(): Json;
     get writtenBy(): string;
     /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
@@ -68,14 +72,17 @@ export declare class DocumentFile<D extends FileSide> {
     get pending(): Snapshot | null;
     differences(): readonly Difference[];
     /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
+     *  workbench = 工作台的文件（模块名 → JSON），顺手带上；不给 = 包里的 workbench/ 不碰（整份的 = 没有）。
      *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
     freeze(opts?: {
         readonly full?: boolean;
         readonly writtenBy?: string;
+        readonly workbench?: Readonly<Record<string, Json>>;
     }): Snapshot;
     /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
     copy(opts?: {
         readonly writtenBy?: string;
+        readonly workbench?: Readonly<Record<string, Json>>;
     }): Snapshot;
     /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
     confirm(snapshot: Snapshot): void;

@@ -2,6 +2,8 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段，原来叫 door.ts：进门检查和打开）。
 // edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。造工件、查规矩、打开都搬走了：照读好的内容建文档、问规矩、人选丢掉哪些，
 //   由 app 壳的 src/app/document-file.ts 把这里和文档的口接起来。这里不 import 元婴。
+// edited 2026-12-02 by Claude Fable 5.2（上岸表第 133 件，契约 19）：workpiece/ 里面照旧严格；workpiece/ 外面只认 manifest.json 和 workbench/<模块>.json
+//   （工作台的文件：解成 JSON 原样交回，里面是什么这里不看）；别的一律不读、不算毛病，记进「没读的」（unread）。user 12-02 夜：不读、不弹框、不写回、说一句。
 // 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= readPackage rejected。
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import { readGeometry, readMain } from "./format.ts";
@@ -25,6 +27,10 @@ export interface PackageRead {
   readonly manifest: Manifest | null;
   /** 读得懂的东西（结构上没毛病、GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
   readonly assets: readonly ReadAsset[];
+  /** workbench/<模块>.json：模块名 → 解出来的 JSON。里面是什么文件库不看。 */
+  readonly workbench: ReadonlyMap<string, Json>;
+  /** workpiece/ 外面没读的（不认识的路径、解不成 JSON 的工作台文件）。不是毛病：不挡打开、不用人选；存的时候不写回。 */
+  readonly unread: readonly Problem[];
 }
 /** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
 export interface ReadOptions { isGuid(s: string): boolean }
@@ -48,7 +54,8 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   if (!source || typeof source.paths !== "function" || typeof source.read !== "function") throw new Error("readPackage: source is a FileSource { paths(), read() }");
   if (!opts || typeof opts.isGuid !== "function") throw new Error("readPackage: opts is { isGuid(s) }");
   const isGuid = opts.isGuid;
-  const blocking: Problem[] = [], droppable: Problem[] = [];
+  const blocking: Problem[] = [], droppable: Problem[] = [], unread: Problem[] = [];
+  const workbench = new Map<string, Json>();
   const paths = [...new Set(source.paths())].sort(byStr);
   let manifest: Manifest | null = null;
   if (!paths.includes("manifest.json")) blocking.push({ at: "manifest.json", reason: "missing" });
@@ -58,8 +65,15 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   const folders = new Map<string, { type: string; guid: string; files: string[] }>();
   for (const p of paths) {
     if (p === "manifest.json") continue;
+    if (!p.startsWith("workpiece/")) {
+      const w = /^workbench\/([^/]+)\.json$/.exec(p);
+      if (!w) { unread.push({ at: p, reason: "not read: outside workpiece/ and not a file this program knows" }); continue; }
+      try { workbench.set(w[1], JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await source.read(p))) as Json); }
+      catch { unread.push({ at: p, reason: "not read: not UTF-8 JSON" }); }
+      continue;
+    }
     const m = /^workpiece\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(p);
-    if (!m) { droppable.push({ at: p, reason: "not manifest.json or workpiece/<type>/<GUID>/<file>" }); continue; }
+    if (!m) { droppable.push({ at: p, reason: "not workpiece/<type>/<GUID>/<file>" }); continue; }
     if (!hasType(m[1])) { droppable.push({ at: p, reason: `type ${m[1]} is not one of ${Object.keys(TYPES).join(", ")}` }); continue; }
     const f = folderOf(m[1], m[2]);
     let e = folders.get(f);
@@ -104,5 +118,5 @@ export async function readPackage(source: FileSource, opts: ReadOptions): Promis
   }
 
   const dupe = new Set([...byGuid].filter(([, fs]) => fs.length > 1).map(([g]) => g));
-  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)) };
+  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)), workbench, unread };
 }

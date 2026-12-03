@@ -22,6 +22,9 @@
 // 新建、打开、保存（无地；上岸表第 132 件，2026-12-02 Claude Fable 5.2）：什么时候开哪一份、关哪一份不在这个文件里定——
 //   文档的生命周期（src/app/document-lifecycle.ts，经 src/app/document-page.ts 接到网页上）拿着开着的那一份和它的家，
 //   这个文件只交给它四样：建文档的选项（documentOptions）、新文档里放什么（seedNewDocument）、一份文档能不能装（fits）、怎么装和怎么收（openDocument / closeDocument）。
+// 工作台存进文件、配置的本机那一家（上岸表第 133 件，2026-12-03 Claude Fable 5.2）：工作台一份文档一个，在 openDocument 里建。
+//   · 打开的文件带来的工作台的三个文件（start.workbench）在这里读进刚建的工作台；存、导出的时候文档的生命周期来要（workbenchFiles）。文件名、版本拍子、里面的样子归 src/user-space/workbench/files.ts。
+//   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
@@ -42,7 +45,10 @@ import { OrbitCamera } from "../view/camera.ts";
 import { Devices, attachInput } from "../user-space/input-abstraction/index.ts";
 import { inputGate } from "./input-dom.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
-import { openWorkbench } from "../user-space/workbench/index.ts";
+import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
+import { exportWorkbenchFiles, importWorkbenchFiles } from "../user-space/workbench/files.ts";
+import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
+import { deviceKvGetJson, deviceKvSetJson } from "./device-kv.ts";
 import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
@@ -97,7 +103,15 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
 
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
-let opened: { close(): void } | null = null;
+let opened: { readonly wb: Workbench; close(): void } | null = null;
+/** 配置里住本机的那一家：本机键值里的一格。 */
+const DEVICE_CONFIG_KEY = "workbench.config";
+const deviceConfig: ConfigDevicePort = { read: () => deviceKvGetJson<Json | null>(DEVICE_CONFIG_KEY, null), write: (stored) => deviceKvSetJson(DEVICE_CONFIG_KEY, stored) };
+/** 装着的那一份的工作台的文件（存、导出的时候文档的生命周期来要）。没装着 = 抛。 */
+function workbenchFiles(): Record<string, Json> {
+  if (!opened) throw new Error("boot: no document is open, there is no workbench to save");
+  return exportWorkbenchFiles(opened.wb);
+}
 
 const editorScenes = (doc: Document): string[] => [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
 /** 这一份能不能装到页面上：一份文档里现在只许正好一个编辑器场景（多场景到时候再定进哪一个）。不能 = 一句为什么。 */
@@ -112,14 +126,16 @@ function onlyEditorScene(doc: Document): string {
   return scenes[0]!;
 }
 
-/** 开一份文档：照这一份装起绑在文档上的整套。start.activePath = 一开始站在哪一层（不给 = 工作台的默认）。已经开着一份 = 抛（先关）。 */
-function openDocument(doc: Document, start: { readonly activePath?: readonly string[] } = {}): void {
+/** 开一份文档：照这一份装起绑在文档上的整套。start.activePath = 一开始站在哪一层（不给 = 工作台的默认）；
+ *  start.workbench = 打开的文件带来的工作台的文件（模块名 → JSON）。已经开着一份 = 抛（先关）。交回读工作台时没读的每一条（哪里：为什么）。 */
+function openDocument(doc: Document, start: { readonly activePath?: readonly string[]; readonly workbench?: ReadonlyMap<string, Json> } = {}): readonly string[] {
   if (opened) throw new Error("boot: a document is already open; close it before opening another");
   const scene = onlyEditorScene(doc), root = readEditorScene(doc.reader, scene)!.root;
 
-  // 工作台：三个顶层对象 config / view / appState（上岸表第 125 件），一份文档一个。配置的文件那一家、视图、AppState 存进文件是上岸表第 133 件；
-  //   本机那一家的口在配置里留着（openWorkbench 的 device），这里没递（同一件）。
-  const wb = openWorkbench(WORKBENCH_KEYS);
+  // 工作台：三个顶层对象 config / view / appState（上岸表第 125 件），一份文档一个。先读本机那一家（建的时候），再读文件带来的三个文件（上岸表第 133 件）。
+  const unread: string[] = [];
+  const wb = openWorkbench(WORKBENCH_KEYS, { device: deviceConfig, onDeviceDropped: (dropped) => { for (const d of dropped) unread.push(`本机存着的配置 ${[d.group, d.key].filter((x) => x).join(".")}：${d.why}`); } });
+  if (start.workbench) for (const u of importWorkbenchFiles(wb, start.workbench)) unread.push(`${u.at}：${u.why}`);
   if (start.activePath) wb.view.set(ACTIVE_PATH, [...start.activePath], scene);
   /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
   const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
@@ -193,9 +209,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const loop = startUiLoop([...uiParts, resourcePart(), drawPart()], draw);
 
   opened = {
+    wb,
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
     close() { loop.stop(); input.dispose(); interaction.close(); held.dispose(); renderer.setSource(null); source.dispose(); },
   };
+  return unread;
 }
 
 /** 关掉开着的这一份：绑在文档上的整套收掉。没开着 = 什么都不做。画布上留着最后一帧，到下一份开起来。 */
@@ -206,5 +224,5 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument });
+const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles });
 lifecycle.start();   // 开机 = 一份新文档

@@ -1,4 +1,4 @@
-import type { AssetSource, Manifest } from "./shapes.ts";
+import type { AssetSource, Json, Manifest } from "./shapes.ts";
 export interface Snapshot {
     /** true = 整份：包里原来的全不要，只留 files() 这些。false = 只有单子上写的那些。 */
     readonly full: boolean;
@@ -15,6 +15,8 @@ export interface WritePlan {
     /** 先删掉的路径（文件夹以 "/" 结尾）。full 时不看。 */
     readonly remove: readonly string[];
     readonly manifest: Manifest;
+    /** 工作台的文件：模块名 → JSON，写成 workbench/<模块>.json。不是整份的单子给了这一栏 = 原来的 workbench/ 整个换成这几个。不给 = 不碰。 */
+    readonly workbench?: Readonly<Record<string, Json>>;
 }
 /** 照单子排好一份要写的。JSON、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
 export declare function snapshot(source: AssetSource, plan: WritePlan): Snapshot;

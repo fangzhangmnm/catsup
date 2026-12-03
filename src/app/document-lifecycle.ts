@@ -10,6 +10,9 @@
 //     契约号不对的、老程序存的文件 = 整份拒开，不转换。
 //   · 新建之后一笔没动 = 没什么可存、离开不问。做法：新文档里的那一个方块放好之后，把检查点挪到这一刻。
 //   · 导出一份副本：家不变，不清「改过没存」。
+//   · 工作台的三个文件（上岸表第 133 件）：存、导出的时候向装着的那一份要（d.workbench()），顺手带进包；改了视图、AppState、配置不算改过文档。
+//     打开时把包里读到的原样递给装的那一步（show 的 start.workbench）。这个文件不看里面。
+//     包里 workpiece/ 外面没读的、工作台里没读的 = 不弹框，说一句（user 2026-12-02 夜）；每一条另外进控制台。
 //   · 做不成要说出来：出错 = 说一句为什么，并且照样进控制台。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type FileSide, type Json, type Problem, type ZipCodec } from "./document-file.ts";
@@ -17,7 +20,7 @@ import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.
 import type { Picked } from "./local-file.ts";
 
 export type OpenOutcome =
-  | { readonly k: "opened"; readonly name: string; readonly dropped: readonly string[] }
+  | { readonly k: "opened"; readonly name: string; readonly dropped: readonly string[]; /** 没读的每一条（包里 workpiece/ 外面的、工作台里的）。 */ readonly unread: readonly string[] }
   | { readonly k: "refused"; readonly name: string; readonly problems: readonly Problem[] }   // 契约号不对、老程序的文件、读不懂
   | { readonly k: "cancelled" };
 
@@ -37,6 +40,8 @@ export interface DocumentState {
 /** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」。Document 满足它。 */
 export type LifecycleDocument = FileSide & { readonly gestureOpen: boolean };
 
+export interface ShowStart { readonly activePath?: readonly string[]; readonly workbench?: ReadonlyMap<string, Json> }
+
 export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly codec: ZipCodec;
   /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
@@ -47,9 +52,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   seed(doc: Document): { readonly activePath: readonly string[] };
   /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
   fits(doc: Document): string | null;
-  /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。 */
-  show(doc: Document, start: { readonly activePath?: readonly string[] }): void;
+  /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。
+   *  start.workbench = 包里读到的工作台的文件（模块名 → JSON；新建的没有）。交回读工作台时没读的每一条（哪里：为什么）。 */
+  show(doc: Document, start: ShowStart): readonly string[];
   hide(): void;
+  /** 装着的那一份的工作台的文件（模块名 → JSON）：存、导出的时候顺手带上。 */
+  workbench(): Readonly<Record<string, Json>>;
   readonly file: HomePorts["file"] & { pickOpen(): Promise<Picked | null> };
   readonly ask: HomePorts["ask"] & {
     /** 包里有丢掉就能开的：列给人看。true = 丢掉这些、打开。 */
@@ -118,7 +126,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const home = createHome({ home: { kind: "none" }, name: d.defaultName() }, {
     file: d.file, suffix: d.suffix, ask: d.ask,
     pin() {
-      const f = need(), snap = f.freeze({ full: true });
+      const f = need(), snap = f.freeze({ full: true, workbench: d.workbench() });
       return { bytes: () => packageBytes(snap, d.codec), confirm: () => f.confirm(snap), discard: () => f.discard(snap) };
     },
     dirty: () => cur?.dirty ?? false,
@@ -144,12 +152,16 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     cp.confirm(cp.pin());   // 新建之后一笔没动 = 没改过
     return { file, activePath };
   }
-  /** 换成这一份：收掉装着的、换家、装上。装不上 = 换成一份新文档再抛（页面上不留空）。 */
-  function install(file: DocumentFile<Document>, h: Home, name: string, saved: boolean, start: { readonly activePath?: readonly string[] }): void {
+  /** 没读的：一句话里列前几条，每一条另外进控制台。 */
+  const unreadSaid = (unread: readonly string[]): string => `有 ${unread.length} 处没读（${unread.slice(0, 2).join("；")}${unread.length > 2 ? "……" : ""}）`;
+  const logUnread = (unread: readonly string[]): void => { for (const u of unread) console.info(`not read: ${u}`); };
+  /** 换成这一份：收掉装着的、换家、装上。装不上 = 换成一份新文档再抛（页面上不留空）。交回读工作台时没读的。 */
+  function install(file: DocumentFile<Document>, h: Home, name: string, saved: boolean, start: ShowStart): readonly string[] {
     d.hide();
     cur = file; everSaved = saved;
     home.load(h, name);
-    try { d.show(file.document, start); }
+    let unread: readonly string[];
+    try { unread = d.show(file.document, start); }
     catch (e) {
       d.hide();
       const f = freshFile();
@@ -159,8 +171,15 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       throw e;
     }
     bump();
+    logUnread(unread);
+    return unread;
   }
-  function installFresh(): void { const f = freshFile(); install(f.file, { kind: "none" }, d.defaultName(), false, { activePath: f.activePath }); }
+  /** 一份新文档装上。what = 这一下要说的；工作台里有没读的（本机存着的配置）跟在后面说。 */
+  function installFresh(what: string | null): void {
+    const f = freshFile(), unread = install(f.file, { kind: "none" }, d.defaultName(), false, { activePath: f.activePath });
+    if (unread.length) say(`${what ?? "本机存着的配置"}：${unreadSaid(unread)}`);
+    else if (what !== null) say(what);
+  }
 
   async function refuse(name: string, problems: readonly Problem[]): Promise<OpenOutcome> {
     say(`没打开 ${name}`);
@@ -180,9 +199,11 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     catch (e) { if (e instanceof OpenRefusedError) return refuse(p.name, e.problems); throw e; }
     const why = d.fits(file.document);
     if (why !== null) return refuse(p.name, [{ at: "workpiece/", reason: why }]);
-    install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), true, {});
-    say(drop.length ? `打开了 ${p.name}：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : `打开了 ${p.name}`);
-    return { k: "opened", name: p.name, dropped: drop };
+    const outside = door.unread.map((u) => `${u.at}：${u.reason}`);
+    logUnread(outside);
+    const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), true, { workbench: door.workbench })];
+    say(`打开了 ${p.name}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}，存的时候不写回` : ""}`);
+    return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
   const sayOfSave = (r: SaveOutcome): string => {
@@ -210,12 +231,11 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       else if (id === "doc.rename") void self.rename();
       else throw new Error(`document-lifecycle: no action "${id}"`);
     },
-    start() { if (cur) throw new Error("document-lifecycle: already started"); installFresh(); },
+    start() { if (cur) throw new Error("document-lifecycle: already started"); installFresh(null); },
     async newDocument() {
       await exclusive("新建", async () => {
         if (!(await home.leave("新建一份文档"))) return;
-        installFresh();
-        say("新的文档");
+        installFresh("新的文档");
       });
     },
     async open() {
@@ -238,7 +258,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       await exclusive("导出一份副本", async () => {
         const f = need();
         if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return; }
-        const bytes = await packageBytes(f.copy(), d.codec);
+        const bytes = await packageBytes(f.copy({ workbench: d.workbench() }), d.codec);
         const said = await d.deliver(bytes, `${bare(home.fileName())}-${d.stamp()}${d.suffix}`);
         if (said !== null) say(said);
       });

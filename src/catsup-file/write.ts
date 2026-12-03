@@ -2,7 +2,8 @@
 // created 2026-11-30 by Claude Fable 5.2。写法从原来的 file.ts（2026-11-22 Claude Opus 5.5，CatsupFile.freeze）搬来，字节一个不变。
 // 这里不带状态：改没改过、上次写到哪、钉和回话都不在文件库（改没改过归元婴的检查点 src/document-model/checkpoint；
 //   「约定」「谁写的」「打开时丢过东西」由 app 壳的 src/app/document-file.ts 拿着）。导出也叫这里，叫了不影响任何人的改没改过。
-import type { AssetSource, Manifest } from "./shapes.ts";
+// edited 2026-12-02 by Claude Fable 5.2（上岸表第 133 件，契约 19）：单子上多一栏 workbench（模块名 → JSON），写成 workbench/<模块>.json；里面是什么这里不看。
+import type { AssetSource, Json, Manifest } from "./shapes.ts";
 import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
 import { CONTRACT, TYPES, folderOf, hasType } from "./types.ts";
 
@@ -22,6 +23,8 @@ export interface WritePlan {
   /** 先删掉的路径（文件夹以 "/" 结尾）。full 时不看。 */
   readonly remove: readonly string[];
   readonly manifest: Manifest;
+  /** 工作台的文件：模块名 → JSON，写成 workbench/<模块>.json。不是整份的单子给了这一栏 = 原来的 workbench/ 整个换成这几个。不给 = 不碰。 */
+  readonly workbench?: Readonly<Record<string, Json>>;
 }
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -47,12 +50,20 @@ export function snapshot(source: AssetSource, plan: WritePlan): Snapshot {
       waits.push([`${dir}${T.content}.${b.format}`, p]);
     }
   }
+  const wb = plan.workbench;
+  if (wb !== undefined) {
+    if (wb === null || typeof wb !== "object" || Array.isArray(wb)) throw new Error("snapshot: plan.workbench is { <module>: JSON }");
+    for (const [name, j] of Object.entries(wb)) {
+      if (!name || name.includes("/")) throw new Error(`snapshot: workbench module name ${JSON.stringify(name)} is not a file name`);
+      fixed.set(`workbench/${name}.json`, new TextEncoder().encode(JSON.stringify(j)));
+    }
+  }
   fixed.set("manifest.json", new TextEncoder().encode(JSON.stringify({ contract: CONTRACT, written_by: m.writtenBy, conventions: m.conventions })));
   for (const [, p] of waits) p.catch(() => {});   // 交不出字节在 files() 那里报
   let done: Promise<ReadonlyMap<string, Uint8Array>> | null = null;
   return Object.freeze({
     full: plan.full,
-    remove: Object.freeze(plan.full ? [] : [...new Set(plan.remove)].sort(byStr)),
+    remove: Object.freeze(plan.full ? [] : [...new Set([...plan.remove, ...(wb !== undefined ? ["workbench/"] : [])])].sort(byStr)),
     files: () => (done ??= (async () => {
       const all = new Map(fixed);
       for (const [path, p] of waits) all.set(path, await p);

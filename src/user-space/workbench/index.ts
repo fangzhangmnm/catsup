@@ -6,7 +6,8 @@
 //   · 键按「哪个编辑器场景」分开记（scope = 编辑器场景的 GUID；user 1.717「相机和当前工具都归文件，包括编辑模式和在哪个层次里面」）。
 //     「在哪个层次」不在这里：它在编辑器场景的 view_layer.active_path 里。
 //   · 界面不拿东西：谁要知道变了，开一个 cursor，在同步点 take()；交回变了的「键名@scope」，没变 = null。
-//   · importFile 读到形状不对的键 = 那一格回到 initial；不修、不抛（修文件归人，文件就是语义）。不认识的键名不理。
+//   · importFile 读到形状不对的键 = 那一格回到 initial；不修、不抛（修文件归人，文件就是语义）。不认识的键名不读。
+//     2026-12-03（上岸表第 133 件，Claude Fable 5.2）：没读的每一样交回一条（哪个键、为什么），叫的人说一句。
 // 这一层只认识键：不认识相机、工具、document（它们的意思归登记键的那一方，键在 keys.ts）。
 // 2026-12-01（上岸表第 125 件，Claude Fable 5.2；user 12-01：配置「是工作台里的一个顶层对象」、「叫【视图】 view」、「第三个workbench里面的东西，【AppState】」）：
 //   工作台 = 三个顶层对象 config（配置）/ view（视图）/ appState（AppState），每个是一张自己的键的表（KeyStore，形状就是原来的整张表）。
@@ -14,6 +15,7 @@
 //   配置那一张的形状（配置组、版本拍子）归 UX 表第 35 件，这里原样放着。
 // 2026-12-02（UX 表第 35 件，Claude Opus 5.5）：配置换成 ./config.ts（配置组 + 键 + 值、只存改过的、每组一个版本拍子、文件和本机两家）；
 //   视图、AppState 照旧是下面这张键的表（KeyStore）。
+// 2026-12-03（上岸表第 133 件，Claude Fable 5.2）：三个顶层对象存进文件的样子（文件名、版本拍子）在 ./files.ts。
 import { openConfig, type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
@@ -25,13 +27,16 @@ export interface WorkbenchKey<T> {
   readonly initial: T;
   check(v: unknown): v is T;
 }
+/** 读存着的时候没读的一样：哪个键（带 scope 的写「键@scope」；整份 = ""）、为什么。 */
+export interface KeyDropped { readonly key: string; readonly why: string }
 export interface WorkbenchCursor { take(): readonly string[] | null; close(): void }
 export interface KeyStore {
   get<T>(key: WorkbenchKey<T>, scope?: string): T;
   set<T>(key: WorkbenchKey<T>, value: T, scope?: string): void;
   cursor(): WorkbenchCursor;
   exportFile(): Json;
-  importFile(j: Json): void;
+  /** 住文件的格整份换成读进来的（null = 全照 initial）；交回没读的。 */
+  importFile(j: Json): readonly KeyDropped[];
 }
 
 const NO_SCOPE = "";
@@ -104,17 +109,29 @@ export function openKeyStore(keys: readonly WorkbenchKey<unknown>[]): KeyStore {
       }
       return out;
     },
-    importFile(j: Json): void {
+    importFile(j: Json): readonly KeyDropped[] {
+      const dropped: KeyDropped[] = [];
       const rows = j !== null && typeof j === "object" && !Array.isArray(j) ? (j as { readonly [k: string]: Json }) : {};
+      if (rows !== j && j !== null) dropped.push({ key: "", why: "存着的不是一张表，整份没读" });
+      for (const name of Object.keys(rows)) {
+        const k = byName.get(name);
+        if (!k) dropped.push({ key: name, why: "不认识这个键" });
+        else if (k.home !== "file") dropped.push({ key: name, why: "这个键不住文件" });
+      }
       for (const k of byName.values()) {
         if (k.home !== "file") continue;
         const old = values.get(k.name);
         if (old) for (const s of old.keys()) changed(k.name, s);   // 换文件 = 这一家的旧格全作废
         values.delete(k.name);
         const row = rows[k.name];
-        if (row === null || typeof row !== "object" || Array.isArray(row)) continue;
-        for (const [s, v] of Object.entries(row as { readonly [k: string]: Json })) put(k.name, s, k.check(v) ? v : k.initial);   // 形状不对 = initial，不修不抛
+        if (row === undefined) continue;
+        if (row === null || typeof row !== "object" || Array.isArray(row)) { dropped.push({ key: k.name, why: "存的样子不对，照默认" }); continue; }
+        for (const [s, v] of Object.entries(row as { readonly [k: string]: Json })) {
+          if (k.check(v)) put(k.name, s, v);
+          else dropped.push({ key: tag(k.name, s), why: "值的样子不对，照默认" });   // 形状不对 = 不读，照 initial；不修不抛
+        }
       }
+      return dropped;
     },
   };
 }

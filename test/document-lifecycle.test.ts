@@ -10,6 +10,11 @@ import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
 import { lookOf } from "./catsup-file-kit.ts";
+import { openWorkbench, type Json, type Workbench } from "../src/user-space/workbench/index.ts";
+import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { SNAP_GROUP, SNAP_LOCK } from "../src/user-space/workbench/config-groups.ts";
+import { exportWorkbenchFiles, importWorkbenchFiles } from "../src/user-space/workbench/files.ts";
+import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const BOX = gid(2), ROOT = gid(1), SCENE = gid(0xe5), PART = gid(0x99);
@@ -42,11 +47,18 @@ function disk() {
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
 function shell(d: ReturnType<typeof disk>, s: Script) {
   const log: string[] = [];
-  let shown: Document | null = null;
+  let shown: Document | null = null, wb: Workbench | null = null;
   const deps: LifecycleDeps<Document> = {
     codec: streamZipCodec, build: () => documentBuild(options()), seed, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
     fits: () => null,
-    show: (doc) => { assert(shown === null, "装之前上一份收掉了"); shown = doc; }, hide: () => { shown = null; },
+    // 装的那一步照总接线的做法：一份文档一个工作台，读进文件带来的三个文件
+    show: (doc, start) => {
+      assert(shown === null, "装之前上一份收掉了"); shown = doc;
+      wb = openWorkbench(WORKBENCH_KEYS);
+      return start.workbench ? importWorkbenchFiles(wb, start.workbench).map((u) => `${u.at}：${u.why}`) : [];
+    },
+    hide: () => { shown = null; wb = null; },
+    workbench: () => exportWorkbenchFiles(wb!),
     file: {
       canPickSave: () => s.canPickSave, pickSave: async (name) => { log.push(`pickSave ${name}`); return s.saveAs === null ? null : d.handle(s.saveAs); },
       writeTo: async (h, b) => { const w = await h.createWritable(); await w.write(b as unknown as BlobPart); await w.close(); },
@@ -66,7 +78,7 @@ function shell(d: ReturnType<typeof disk>, s: Script) {
     report: (what, e) => { log.push(`error ${what}: ${e instanceof Error ? e.message : String(e)}`); },
   };
   const life = openDocumentLifecycle(deps);
-  return { life, log, doc: () => shown!, script: s };
+  return { life, log, doc: () => shown!, wb: () => wb!, script: s };
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
@@ -139,5 +151,96 @@ describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 
     assert(a.doc() === mine, "拒开 = 开着的那一份不动"); assert(a.log.some((l) => l.startsWith("refused junk.catsup")), "说了为什么");
     await a.life.newDocument();
     assert(a.doc() !== mine, "新建换了一份"); eq(a.life.state().blank, true);
+  });
+});
+
+describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 壳这一层走）", () => {
+  /** 一个包的字节 → 路径到字节的表。 */
+  async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), m = new Map<string, Uint8Array>();
+    for (const p of z.paths()) m.set(p, await z.read(p));
+    return m;
+  }
+  /** 改几个文件再排回一个包。 */
+  async function repack(bytes: Uint8Array, f: (m: Map<string, Uint8Array>) => void): Promise<Uint8Array> {
+    const m = await unpack(bytes);
+    f(m);
+    const sink = memorySink();
+    await writeZip(m, sink, streamZipCodec);
+    return sink.bytes();
+  }
+  const enc = (j: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(j));
+  const dec = (b: Uint8Array): Json => JSON.parse(new TextDecoder().decode(b)) as Json;
+  const outside = async (bytes: Uint8Array): Promise<string> => [...(await unpack(bytes)).keys()].filter((p) => !p.startsWith("workpiece/")).sort().join();
+  const ALL = "manifest.json,workbench/app-state.json,workbench/config.json,workbench/view.json";
+  /** 动工作台的三个顶层对象各一样：相机、手上的工具、吸附锁。 */
+  const touch = (w: Workbench): void => {
+    w.view.set(EDITOR_CAMERA, { ...w.view.get(EDITOR_CAMERA, SCENE), yaw: 1.25, halfH: 7 }, SCENE);
+    w.appState.set(TOOL, "move", SCENE);
+    assert(w.config.set(SNAP_GROUP, SNAP_LOCK, true), "吸附锁收下了");
+  };
+
+  it("动了相机、工具、配置 → 存 → 另一处打开 = 工作台的三份和存之前一样；只动工作台不算改过，存的时候顺手带上；导出的副本里也带着", async () => {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house");
+    touch(a.wb());
+    eq((await a.life.save())!.k, "written");
+    const want = JSON.stringify(exportWorkbenchFiles(a.wb()));
+    eq(await outside(d.files.get("house.catsup")!.bytes), ALL);
+
+    const b = shell(d, script());
+    b.life.start();
+    const o = (await b.life.openPicked(d.picked("house.catsup")))!;
+    assert(o.k === "opened" && o.unread.length === 0, `没有没读的：${JSON.stringify(o)}`);
+    eq(JSON.stringify(exportWorkbenchFiles(b.wb())), want, "打开的工作台和存之前的一样");
+    eq(b.wb().appState.get(TOOL, SCENE), "move"); eq(b.wb().config.get(SNAP_GROUP, SNAP_LOCK), true);
+
+    b.wb().appState.set(TOOL, "select", SCENE);
+    eq(b.life.state().dirty, false, "只动工作台不算改过文档");
+    eq((await b.life.save())!.k, "written");
+    const c = shell(d, script());
+    c.life.start(); await c.life.openPicked(d.picked("house.catsup"));
+    eq(c.wb().appState.get(TOOL, SCENE), "select", "没改过文档也存了：工作台顺手带上了");
+
+    await c.life.exportCopy();
+    const copy = await unpack(d.files.get("house-20261202-2359.catsup")!.bytes);
+    eq(JSON.stringify(dec(copy.get("workbench/app-state.json")!)), JSON.stringify(exportWorkbenchFiles(c.wb())["app-state"]), "导出的副本里也带着");
+  });
+
+  it("包里没有工作台的文件 = 照默认；workpiece/ 外面不认识的、工作台里读不了的 = 不问人、照样打开、交回没读的，存的时候不写回", async () => {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house"); touch(a.wb());
+    await a.life.save();
+    const saved = d.files.get("house.catsup")!.bytes;
+    const fresh = exportWorkbenchFiles(openWorkbench(WORKBENCH_KEYS));
+
+    d.files.set("bare.catsup", { bytes: await repack(saved, (m) => { for (const p of [...m.keys()]) if (p.startsWith("workbench/")) m.delete(p); }), mtime: 1 });
+    const b = shell(d, script());
+    b.life.start();
+    const ob = (await b.life.openPicked(d.picked("bare.catsup")))!;
+    assert(ob.k === "opened" && ob.unread.length === 0, JSON.stringify(ob));
+    eq(JSON.stringify(exportWorkbenchFiles(b.wb())), JSON.stringify(fresh), "没有工作台的文件 = 默认");
+
+    d.files.set("odd.catsup", { bytes: await repack(saved, (m) => {
+      m.set("extras/readme.txt", enc("hi"));                                          // workpiece/ 外面不认识的
+      m.set("workbench/panels.json", enc({ beat: 1 }));                               // 不认识的模块
+      m.set("workbench/view.json", enc({ beat: 99, keys: {} }));                      // 更新的一版存的
+      const cfg = dec(m.get("workbench/config.json")!) as { beat: number; groups: Record<string, Json> };
+      m.set("workbench/config.json", enc({ ...cfg, groups: { ...cfg.groups, nosuch: { beat: 1, values: { a: 1 } } } }));   // 不认识的配置组
+    }), mtime: 1 });
+    const c = shell(d, script());
+    c.life.start();
+    const oc = (await c.life.openPicked(d.picked("odd.catsup")))!;
+    assert(!c.log.some((l) => l.startsWith("droppable?")), "不问人");
+    if (oc.k !== "opened") throw new Error(`照样打开：${JSON.stringify(oc)}`);
+    eq(oc.dropped.length, 0);
+    for (const at of ["extras/readme.txt", "workbench/panels.json", "workbench/view.json", "workbench/config.json：nosuch"]) assert(oc.unread.some((u) => u.startsWith(`${at}：`)), `没读的里有 ${at}：${JSON.stringify(oc.unread)}`);
+    eq(oc.unread.length, 4);
+    eq(c.life.state().dirty, false, "有没读的不算改过");
+    eq(JSON.stringify(exportWorkbenchFiles(c.wb()).view), JSON.stringify(fresh.view), "更新的一版存的视图整个没读 = 默认");
+    eq(c.wb().appState.get(TOOL, SCENE), "move", "别的模块照读"); eq(c.wb().config.get(SNAP_GROUP, SNAP_LOCK), true, "同一个文件里认识的配置组照读");
+    eq(await lookOf(c.doc().reader), await lookOf(a.doc().reader), "作品照样打开");
+    eq((await c.life.save())!.k, "written");
+    eq(await outside(d.files.get("odd.catsup")!.bytes), ALL, "没读的不写回");
   });
 });

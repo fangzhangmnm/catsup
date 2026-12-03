@@ -10,6 +10,11 @@ export interface WorkbenchKey<T> {
     readonly initial: T;
     check(v: unknown): v is T;
 }
+/** 读存着的时候没读的一样：哪个键（带 scope 的写「键@scope」；整份 = ""）、为什么。 */
+export interface KeyDropped {
+    readonly key: string;
+    readonly why: string;
+}
 export interface WorkbenchCursor {
     take(): readonly string[] | null;
     close(): void;
@@ -19,7 +24,8 @@ export interface KeyStore {
     set<T>(key: WorkbenchKey<T>, value: T, scope?: string): void;
     cursor(): WorkbenchCursor;
     exportFile(): Json;
-    importFile(j: Json): void;
+    /** 住文件的格整份换成读进来的（null = 全照 initial）；交回没读的。 */
+    importFile(j: Json): readonly KeyDropped[];
 }
 /** 工作台：三个顶层对象。配置 = 配置组 + 键 + 值；视图、AppState 各是一张键的表。 */
 export interface Workbench {
