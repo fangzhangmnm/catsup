@@ -3,10 +3,8 @@
 // edited 2026-12-02 by Claude Fable 5.2（user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件，深模块窄接口单一职责无知」）：
 //   左栏的「…」和小三角也用它。对外三样：
 //   · iconCellHtml：一格里面的画法（图标 + 小字 + 右上角键）。只写在这里；左栏的钮（./tool-rail.ts）和格子共用，三处长得一样。
-//   · mountIconGrid：把几栏格子画进一个宿主里（右键弹出用：摆在哪、什么时候关归调用的人）。
-//   · toggleIconGridPopup：贴着一个钮弹出几栏格子（左栏的「…」、小三角用：摆在哪、点外面关、Esc 关都在这里）。
-//   · 一格带 children = 点开弹出菜单（./popup-menu.ts；菜单里的一行再带 children = 一层子菜单，popup-menu 只认一层）。
-//   · 一格带 grid = 点开在旁边再出一块同样的格子。
+//   · renderIconBands：把几栏格子画进一个宿主里。点开下一层、贴着钮弹出、关不关都不在这里（2026-12-03 搬到 ./nav-menu.ts：一个窗、上面带路径）。
+//   · 一格带 children = 点开是几行文字的下一层；一格带 grid = 点开是同样格子的下一层。下一层在同一个窗里换（./nav-menu.ts）。
 //   · null = 空位：占着位置、看不见（后面的格子不挪位置）。
 //   · recommended = 推荐格（换个底色）；look = 实心 / 空心（样子，格子不知道调用的人拿它表示什么）；disabled = 灰着（照样可以点）。
 //   · 栏的 title 空着 = 不画小标题，和上一栏之间画一条细线。
@@ -14,8 +12,7 @@
 //   · 图标名在页面的 sprite 里没有 = 画一个虚线框，里面放名字的第一个字（等图标库画）。
 // 格子不认识工具、命令、选区：项的意思和点了做什么全归调用的人（适配器的 src/user-space/ui-adapter/context-popup.ts、界面小部件「工具栏」./tool-rail.ts）。
 import { iconHtml } from "./icon.ts";
-import { closePopupMenu, openPopupMenu, type PopupMenuItem } from "./popup-menu.ts";
-import { dismissPress, inputGate } from "../input-dom.ts";
+import type { PopupMenuItem } from "./popup-menu.ts";
 
 export interface IconGridCell {
   readonly id: string;
@@ -84,14 +81,10 @@ export function fitIconCellLabel(cell: HTMLElement): void {
   if (l.scrollWidth > l.clientWidth + 0.5) l.style.letterSpacing = "-0.06em";
 }
 
-export function mountIconGrid(host: HTMLElement, spec: { readonly bands: readonly IconGridBand[]; onPick(id: string): void }): IconGridHandle {
-  const el = panel(host, spec.bands, spec.onPick, null);
-  return { el, dispose: () => { el.remove(); host.querySelectorAll(".icon-grid-sub").forEach((x) => x.remove()); } };
-}
-/** 一块格子。sub = 这一块是从哪一格点开的（null = 最外面那一块）。 */
-function panel(host: HTMLElement, bands: readonly IconGridBand[], onPick: (id: string) => void, sub: HTMLElement | null): HTMLElement {
+/** 把几栏格子画进 host：交回那一块元素。点了一格 = onCell(那一格)；带 children / grid 的格（点开下一层）也只是交回，下一层怎么出归调用的人（./nav-menu.ts：同一个窗里换一层、上面出路径）。 */
+export function renderIconBands(host: HTMLElement, bands: readonly IconGridBand[], onCell: (c: IconGridCell) => void): HTMLElement {
   const el = document.createElement("div");
-  el.className = "icon-grid" + (sub ? " icon-grid-sub" : "");
+  el.className = "icon-grid";
   host.appendChild(el);
   bands.forEach((band, bi) => {
     if (band.title) {
@@ -116,83 +109,10 @@ function panel(host: HTMLElement, bands: readonly IconGridBand[], onPick: (id: s
       b.setAttribute("aria-label", c.label);
       if (c.disabled) b.setAttribute("aria-disabled", "true");
       b.innerHTML = iconCellHtml(c, !!(c.children || c.grid));
-      b.addEventListener("click", () => {
-        if (c.grid) { openSub(host, el, b, c, onPick); return; }
-        if (c.children) { openPopupMenu<string>({ anchor: b, side: "right", items: () => [...c.children!], onPick: (id) => onPick(id) }); return; }
-        onPick(c.id);
-      });
+      b.addEventListener("click", () => onCell(c));
       grid.appendChild(b);
       fitIconCellLabel(b);
     }
   });
   return el;
-}
-/** 点开「更多 ›」：旁边出一块格子（再点一次 = 收起）。贴在外面那一块的右边，放不下贴左边；顶和点的那一格对齐，放不下往上挪。host 要是定位过的（.ctx-pop、.icon-grid-pop 是 fixed）。 */
-function openSub(host: HTMLElement, from: HTMLElement, cellEl: HTMLElement, c: IconGridCell, onPick: (id: string) => void): void {
-  const was = host.querySelector<HTMLElement>(".icon-grid-sub");
-  was?.remove();
-  if (was && was.dataset.from === c.id) return;
-  const sub = panel(host, [{ title: c.label, cells: c.grid! }], onPick, cellEl);
-  sub.dataset.from = c.id;
-  const hr = host.getBoundingClientRect(), fr = from.getBoundingClientRect(), cr = cellEl.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
-  const right = fr.right + 6 + w <= innerWidth - 4;
-  sub.style.left = `${(right ? fr.right + 6 : fr.left - 6 - w) - hr.left}px`;
-  sub.style.top = `${Math.max(4, Math.min(cr.top, innerHeight - 4 - h)) - hr.top}px`;
-}
-
-// ---------- 贴着一个钮弹出 ----------
-/** 弹出的格子和钮之间留多少（CSS 像素）。 */
-const POPUP_GAP_PX = 6;
-let _pop: { readonly anchor: HTMLElement; close(): void } | null = null;
-// 输入闸的名册（和弹出菜单同一种面）：开着 = 键盘归它，Esc = 收起（从格子里点开的弹出菜单跟着收）。
-inputGate.face({ kind: "menu", label: "图标格子", rank: 300, root: ".icon-grid-pop", up: () => !!_pop, esc: () => { _pop?.close(); return true; } });
-
-export function closeIconGridPopup(): void { _pop?.close(); }
-/**
- * 贴着一个钮弹出几栏格子：在钮的右边、顶和钮对齐（右边放不下摆左边，上下夹回屏幕里）。整页同时只开一个；同一个钮再点一次 = 收起。
- * 点了一格 = onPick(那一格的 id)，然后收起；按在外面 = 收起（按在画布上的那一下只收它，不往下走）；Esc = 收起。
- */
-export function toggleIconGridPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; onPick(id: string): void; /** above = 摆在钮的上面、右边和钮对齐（放不下往左挪）；不给 = 摆在钮的旁边（左栏用）。 */ readonly place?: "side" | "above" }): void {
-  const same = _pop?.anchor === opts.anchor;
-  _pop?.close();
-  if (same) return;
-  closePopupMenu();
-  const box = document.createElement("div");
-  box.className = "icon-grid-pop";
-  document.body.appendChild(box);
-  let open = true;
-  const onDocDown = (ev: Event): void => {
-    const path = ev.composedPath();
-    if (path.includes(box) || path.includes(opts.anchor)) return;
-    if (path.some((n) => n instanceof HTMLElement && (n.classList.contains("popup-menu") || n.dataset.popupChild === "1"))) return;   // 从格子里点开的弹出菜单不算外面
-    close();
-    dismissPress(ev);
-  };
-  const place = (): void => {
-    const a = opts.anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
-    if (opts.place === "above") {   // 右下角的工具仪表盘：在钮上面弹，不盖住条上的别的格
-      box.style.left = `${Math.max(6, Math.min(a.right - w, innerWidth - 6 - w))}px`;
-      box.style.top = `${Math.max(6, a.top - POPUP_GAP_PX - h)}px`;
-      return;
-    }
-    let left = a.right + POPUP_GAP_PX;
-    if (left + w > innerWidth - 6) left = a.left - POPUP_GAP_PX - w;
-    box.style.left = `${Math.max(6, left)}px`;
-    box.style.top = `${Math.min(Math.max(6, a.top), Math.max(6, innerHeight - 6 - h))}px`;
-  };
-  const close = (): void => {
-    if (!open) return;
-    open = false;
-    document.removeEventListener("pointerdown", onDocDown, true);
-    window.removeEventListener("resize", place);
-    if (_pop === me) _pop = null;
-    try { closePopupMenu(); } finally { box.remove(); opts.anchor.classList.remove("is-open"); }
-  };
-  const me = { anchor: opts.anchor, close };
-  try { mountIconGrid(box, { bands: opts.bands, onPick: (id) => { close(); opts.onPick(id); } }); } catch (e) { box.remove(); throw e; }
-  place();
-  opts.anchor.classList.add("is-open");
-  setTimeout(() => { if (open) document.addEventListener("pointerdown", onDocDown, true); }, 0);   // 这一次点击的 pointerdown 已经过去了
-  window.addEventListener("resize", place);
-  _pop = me;
 }

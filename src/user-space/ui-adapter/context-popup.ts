@@ -13,8 +13,9 @@
 //   src/app/input-dom.ts dismissPress）；Esc = 只关它（键盘不在这里听：Esc 经输入那一侧进交互内核，交互内核把这一份作废，UX 表第 36 件）；按在外面关了告诉交互内核一声（POPUP_DISMISS）；交互内核那边作废了（起新手势、换工具、点了菜单里的一项）→ 这里也关。
 import { POPUP_DISMISS, type InteractionActionItem, type InteractionPopup, type InteractionPopupCell, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
-import { closePopupMenu, mountMenuPanel, type MenuPanelHandle, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
-import { mountIconGrid, type IconGridCell } from "../../app/ui/icon-grid.ts";
+import type { PopupMenuItem } from "../../app/ui/popup-menu.ts";
+import type { IconGridCell } from "../../app/ui/icon-grid.ts";
+import { mountNavMenu } from "../../app/ui/nav-menu.ts";
 import { dismissPress } from "../../app/input-dom.ts";
 import { ActionPage, PinnedPage } from "../../app/ui/pinned-page.ts";
 import type { PinnedPageSide } from "../../app/ui/pinned-page-placement.ts";
@@ -33,20 +34,12 @@ class ContextPopupPage extends PinnedPage {
   protected prefer: readonly PinnedPageSide[] = ["right-below", "right-above", "left-below", "left-above"];
   protected readonly offscreen = "clamp" as const;
   protected override readonly gap = 14;   // 钉子是一个点：页的角离光标斜着 14 = 横竖各约 10，不盖住光标
-  private panel: MenuPanelHandle | null = null;
   constructor(frame: HTMLElement, w: InteractionPopup, onPick: (id: string) => void) {
     super(frame, "ctx-pop");
     this.el.dataset.where = w.where;
-    if (w.bands.length) mountIconGrid(this.el, { bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })), onPick });
-    if (w.menu.length) {
-      const host = document.createElement("div");
-      host.className = "ctx-menu";
-      this.el.appendChild(host);
-      const menu = w.menu;
-      this.panel = mountMenuPanel<string>(host, { items: () => menu.map(row), onPick });   // 点了菜单里的一项：交互内核把这一份作废，下一次同步这里跟着关
-    }
+    // 一个窗、多级时上面带路径（ui/nav-menu.ts）：右键 = 最外面一层是几栏格子；键叫出来的小菜单 = 最外面一层是几行文字
+    mountNavMenu(this.el, { root: w.bands.length ? { title: "", bands: w.bands.map((b) => ({ title: b.title, cells: b.cells.map((c) => (c ? gridCell(c) : null)) })) } : { title: "", rows: w.menu.map(row) }, onPick });
   }
-  override dispose(): void { closePopupMenu(); this.panel?.dispose(); this.panel = null; super.dispose(); }
 }
 
 export function contextPopupPart(d: { readonly ui: InteractionUiInterface; readonly canvas: HTMLElement }): AdapterPart {
@@ -58,7 +51,7 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
   const outside = (e: PointerEvent): void => {
     if (!page) return;
     const path = e.composedPath();
-    if (page.contains(path) || path.some((n) => n instanceof HTMLElement && (n.classList.contains("popup-menu") || n.dataset.popupChild === "1"))) return;
+    if (page.contains(path)) return;
     dismiss(); dismissPress(e);   // 按在画布上的这一下只关它（不清选区、不起手势）；按在别处（工具栏……）照常
   };
   document.addEventListener("pointerdown", outside, true);
