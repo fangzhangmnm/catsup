@@ -19,7 +19,10 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
+import type { HandleGizmo } from "../../user-space/tools/handles.ts";
+import { activeSelectionOf } from "../../document-model/geometry-type/mesh.ts";
 import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
+const toPt3 = (v: readonly number[]): Pt3 => ({ x: v[0], y: v[1], z: v[2] });
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
@@ -73,6 +76,11 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const outward = (s: PointerSample): { px: number; wpp: number; u: number } => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center), u = unitPx(s.vp);
     if (!cs || !wpp) return { px: 0, wpp: 0, u };
+    const ax = ctx.grip?.axis;
+    if (ax) {   // 抓着往外分的箭头（2026-12-03）：沿那一根箭头在屏幕上的方向拖了多少 = 宽，不量离中心多远
+      const q = s.pf.project?.(add3(center, scale3(ax, wpp * 40)), s.vp), dx = q ? q.x - cs.x : 0, dy = q ? q.y - cs.y : 0, L = hypot(dx, dy);
+      if (L >= 1) return { px: ((s.x - at.x) * dx + (s.y - at.y) * dy) / L, wpp, u };
+    }
     return { px: hypot(s.x - cs.x, s.y - cs.y) - MARGIN * u - hypot(at.x - cs.x, at.y - cs.y), wpp, u };
   };
   /** Shift 微调（照 Blender 的 Fake shift-transform）：按下 Shift 那一刻的值，之后离它的变化 × 0.1；松开 = null。 */
@@ -209,9 +217,38 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
  *  ②b 立即选择指令式（手势基座图：对谁做 = 边 / 点，拖一下）。
  *  · 按住拖：按在选区上 / 选区外的一条边、一个点上 = 倒它（选区外的 = 只倒那一个，落定的那一步里选区换成它，同挤出、插入）；选着面 = 倒这些面的边（Blender 倒角工具对面也是倒它的边）。
  *  · 点一下、空白 = 默认选择行为。
- *  · 有选区（边、点、面里有一样）= 选区中心挂一圈环（把手的 ring 那一家，和插入同一种）：抓住环往外拖 = 宽，往里拖 = 窄（量法 = 离中心多远，startBevel 原样）。
+ *  · 有选区（边、点、面里有一样）= 两根往外分的箭头（把手的 split 那一家，见 splitGizmo）：抓任意一根往外拖 = 宽（量法 = 沿那一根拖了多少）。
  *  · 选区里有边或面 = 倒边；只有点 = 倒点。Ctrl+B = 倒边（含选中的面的边），Ctrl+Shift+B = 倒点：快捷工具的变体，起法照键表 modal:bevel[:points]。
  *  · 配置 = 配置表 bevel 那一行（量法、段数、形状……，仪表盘上；从插入那一行搬过来）。 */
+/** 倒角的把手：挂在最后点的那条边（Active Selection 是边就用它，不然选着的最后一条；选着面 = 它的第一条边）的正中，两根箭头各贴一张相邻的面、垂直于这条边往外指；
+ *  只选着点 = 挂在最后那个点上，沿连着的每条边各一根。方向都在世界里、单位长。 */
+function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
+  const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null, sel = ctx.selection;
+  if (!G || !V) return null;
+  const W = (p: number): Pt3 => applyM(G.M, toPt3(V.pointAt(p))), unit = (v: Pt3): Pt3 | null => { const l = len3(v); return l > 1e-12 ? scale3(v, 1 / l) : null; };
+  const F = ctx.world().frame, axes = { x: F.x, y: F.y, z: F.z };
+  const act = activeSelectionOf(ctx.reader, G.layer);
+  let edge = act && act.domain === "edge" && sel.edge.includes(act.row) ? act.row : sel.edge.length ? sel.edge[sel.edge.length - 1] : -1;
+  if (edge < 0 && sel.face.length) { const f = sel.face[sel.face.length - 1]; if (V.faceAlive(f)) edge = V.cornerEdge(V.ringCorners(f)[0]); }
+  if (edge >= 0) {
+    const [ea, eb] = V.edgePoints(edge), A = W(ea), B = W(eb), mid = scale3(add3(A, B), 0.5), t = unit(sub3(B, A));
+    if (!t) return null;
+    const dirs: Pt3[] = [];
+    for (const f of new Set(V.facesOnPair(ea, eb))) {
+      if (!V.faceAlive(f)) continue;
+      const ring = [...V.ringPoints(f)];
+      let ctr: Pt3 = { x: 0, y: 0, z: 0 }; for (const p of ring) ctr = add3(ctr, W(p)); ctr = scale3(ctr, 1 / ring.length);
+      const v = sub3(ctr, mid), d = unit(sub3(v, scale3(t, v.x * t.x + v.y * t.y + v.z * t.z)));   // 面的中心去掉沿边的那一份 = 贴着这张面、垂直于边往外
+      if (d) dirs.push(d);
+    }
+    return dirs.length ? { origin: mid, axes, dirs } : null;
+  }
+  const pt = act && act.domain === "point" && sel.point.includes(act.row) ? act.row : sel.point.length ? sel.point[sel.point.length - 1] : -1;
+  if (pt < 0) return null;
+  const O = W(pt), dirs: Pt3[] = [];
+  for (const e of V.edgesOfPoint(pt)) { const [a, b] = V.edgePoints(e), d = unit(sub3(W(a === pt ? b : a), O)); if (d) dirs.push(d); }
+  return dirs.length ? { origin: O, axes, dirs } : null;
+}
 const BEVEL_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "倒角它（选着的 = 倒选区）" }]; return { point: h, edge: h }; })();
 const kindOf = (sel: ToolCtx["selection"]): BevelKind => (sel.edge.length || sel.face.length ? "edges" : "points");
 export const BEVEL_TOOL: ToolClass = {
@@ -220,7 +257,7 @@ export const BEVEL_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["edge", "point"],
     keys: BEVEL_KEYS,
-    handles: { family: "ring", gizmo(ctx, _orient, pivot) { const s = ctx.selection; return s.edge.length || s.point.length || s.face.length ? freeformGizmo(ctx, "normal", pivot) : null; } },
+    handles: { family: "split", gizmo(ctx) { return splitGizmo(ctx); } },   // 两根往外分的箭头（user 2026-12-03「两根往外分的箭头……这条边要裂成两条。拖任意一根 = 宽度」；之前是一圈环，user「倒角用小环太难看了」）
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
     begin(ctx, at) {
       if (ctx.grip) return startBevel(ctx, at, kindOf(ctx.selection), true);   // 抓着环 = 对选区

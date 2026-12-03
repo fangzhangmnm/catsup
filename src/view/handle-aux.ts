@@ -6,7 +6,7 @@
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, splitArrowSegs, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
@@ -21,6 +21,8 @@ export interface HandleDraw extends XformGizmoGeom {
   readonly center?: "plus";
   /** 只有一种拖法的把手（不分三根轴）：画成橙、指着变黄（颜色的意思见画风的色板）。 */
   readonly single?: true;
+  /** 分开那一家：几根箭头的方向（世界）。 */
+  readonly splitDirs?: readonly Pt3[];
   /** dragRing 那一圈环的半径（世界长度）：环躺在 X、Y 张成的平面里。 */
   readonly dragRadius?: number;
 }
@@ -70,6 +72,15 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
       const d = xg.axes[ax], mid = xg.arrow - hl / 2;
       out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: onlyNormal ? (xg.hot === `m${ax}` ? "gizmoOneHot" : "gizmo") : xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
     }
+  }
+  if (xg.splitDirs?.length) {   // 分开的几根箭头（倒角）：杆 + 锥，抓着那一下整组变黄
+    const c: AuxColor = xg.hot === "mx" ? "gizmoOneHot" : "gizmo", hl = xg.cubeHalf * NORMAL_CONE, spos: number[] = [];
+    splitArrowSegs(xg, xg.splitDirs).forEach(([a, b, d], i) => {
+      const e = { x: b.x - d.x * hl, y: b.y - d.y * hl, z: b.z - d.z * hl };
+      spos.push(a.x, a.y, a.z, e.x, e.y, e.z);
+      out.push({ kind: "marker", role: "xgCone", id: `xgSplit${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
+    });
+    out.push({ kind: "lines", role: "xformGizmo", id: "xformSplit", key: `${r6(xg.origin)}/${xg.splitDirs.map(r6).join(";")}/${xg.arrow.toExponential(3)}/${c}`, positions: spos, color: c });
   }
   if (xg.parts?.includes("slideArrows")) {   // 圆圈加号两边的滑动箭头：杆 + 锥，悬停 / 抓着的变橙
     const c: AuxColor = xg.hot === "mx" ? "gizmoOneHot" : "gizmo", hl = xg.cubeHalf * NORMAL_CONE, spos: number[] = [];
