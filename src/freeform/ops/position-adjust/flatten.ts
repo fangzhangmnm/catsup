@@ -1,4 +1,4 @@
-// src/freeform/ops/position-adjust/flatten.ts —— 二向箔（投到平面；user 起的昵称）。照 LoopTools Flatten（flatten_get_input / calculate_plane / flatten_project）。
+// src/freeform/ops/position-adjust/flatten.ts —— 拍平（投到平面；正式名拍平，昵称二向箔，user 12-03 定）。照 LoopTools Flatten（flatten_get_input / calculate_plane / flatten_project）。
 // created 2026-12-02 by Claude Opus 5.5（UX 表第 47 件第一轮）。
 // 和 LoopTools 不一样 / 多出来的：
 //   ① 平面的法向可以直接给一个方向（S X 0 就是给 [1, 0, 0]；LoopTools 的 View = 工具把视线方向递进来）；

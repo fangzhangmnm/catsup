@@ -439,7 +439,7 @@ Makes a face from what is given, the way the F menu verb does: fill an open ring
 
 ### mesh.flatten
 
-Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.
+Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.
 
 - 组：mesh
 - 参数：

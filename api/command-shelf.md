@@ -48,7 +48,7 @@
 | `mesh.duplicate` | Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. |
 | `mesh.duplicateMove` | Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
-| `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). |
+| `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). |
 | `mesh.flipFaces` | Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points). |
 | `mesh.makeCircle` | Moves loops into circles (LoopTools Circle). |
 | `mesh.randomize` | Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. |

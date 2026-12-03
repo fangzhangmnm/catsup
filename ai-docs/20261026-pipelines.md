@@ -1579,7 +1579,7 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 
 ## 位置调整十条（UX 表第 47 件第一轮，2026-12-02，Claude Opus 5.5）
 
-十条命令（`mesh.flatten` 二向箔 / `mesh.straighten` 拉直 / `mesh.makeCircle` 成圆 / `mesh.toSphere` 变成球 / `mesh.spaceEvenly` 等距 / `mesh.curve` 曲线 / `mesh.relax` 松弛 / `mesh.smoothPoints` 光滑点 / `mesh.smoothLaplacian` 拉普拉斯光滑 / `mesh.randomize` 随机）走同一条共用流程，按算法分叉，只挪点、不改连法。界面那一半（右键「位置调整 ▸」、马后炮）还没接。
+十条命令（`mesh.flatten` 拍平 / `mesh.straighten` 拉直 / `mesh.makeCircle` 成圆 / `mesh.toSphere` 变成球 / `mesh.spaceEvenly` 等距 / `mesh.curve` 曲线 / `mesh.relax` 松弛 / `mesh.smoothPoints` 光滑点 / `mesh.smoothLaplacian` 拉普拉斯光滑 / `mesh.randomize` 随机）走同一条共用流程，按算法分叉，只挪点、不改连法。界面那一半（右键「位置调整 ▸」、马后炮）还没接。
 
 | 步骤 | 走哪 | 碰多少（k = 给的点数，N = 这份几何的点数） |
 |---|---|---|

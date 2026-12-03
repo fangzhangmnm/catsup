@@ -1092,7 +1092,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   };
   const SEL3 = { points: ROWS("points", true), edges: ROWS("edges (they join the points into pieces / loops)", true), faces: ROWS("faces", true) };
 
-  def("mesh.flatten", "Flattens points onto a plane (LoopTools Flatten; nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.", {
+  def("mesh.flatten", "Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.", {
     guid: GUID, points: ROWS("the points to flatten"), edges: ROWS("edges joining the points into pieces", true),
     plane: { shape: { kind: "json" }, optional: true, doc: "\"bestFit\" (default), \"normal\", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View)." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
