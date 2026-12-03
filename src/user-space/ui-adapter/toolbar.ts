@@ -1,25 +1,19 @@
 // src/user-space/ui-adapter/toolbar.ts —— 左栏：display.rail、display.shortcutTool → 一格一格的钮；点一格 = act(项的 id)。最底下一格 = 进着的快捷工具（UX 表第 40 件）。
-// created 2026-12-02 by Claude Fable 5.2（UX 表第 34 件）：从 src/app/boot.ts 的 toolbarPart 原样搬来（2026-12-01 第 33 件写的那一版），长什么样、点了做什么没有变。
-// 排哪些工具、亮哪一格、进着哪把快捷工具、哪一格灰着都由交互内核交出来；这里留的只有排版的记忆：这次会话每组「用过才长出来」那一段用过哪几把。
-import type { InteractionActionItem, InteractionUiInterface, RailGroup } from "../interaction/ui-interface.ts";
+// created 2026-12-02 by Claude Fable 5.2（UX 表第 34 件）：从 src/app/boot.ts 的 toolbarPart 原样搬来（2026-12-01 第 33 件写的那一版）。
+// 排哪些工具、亮哪一格、进着哪把快捷工具、哪一格灰着都由交互内核交出来；哪一格露着、「…」里有什么 = rail-layout.ts（任何工作台的左栏都走它）；这里只把排好的格子画成钮。
+// 2026-12-02（Claude Fable 5.2）：每组各自的「…」收成整条左栏末尾的一个「…」（user：「工具栏的...全统一到一个入口」）。
+import type { InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import type { AdapterPart } from "./part.ts";
+import { RailMemory, layoutRail } from "./rail-layout.ts";
 
 export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): AdapterPart {
   const tc = ui.cursor();
-  /** 这次会话里每组「用过才长出来」那一段用过的工具（项的 id），最近的在前（排版的记忆：只记这次会话；快捷工具不算用过）。 */
-  const used = new Map<string, string[]>();
-  let heldWas = "";
-  /** 每组露哪几格：用过的按最近使用长出来，最多 budget 格；fill 的组用过的不够就按顺序补满；其余收在「…」里。 */
-  const shownOf = (g: RailGroup): InteractionActionItem[] => {
-    const ids = (used.get(g.id) ?? []).filter((id) => g.pool.some((x) => x.id === id)).slice(0, g.budget);
-    if (g.fill) for (const x of g.pool) if (ids.length < g.budget && !ids.includes(x.id)) ids.push(x.id);
-    return ids.map((id) => g.pool.find((x) => x.id === id)!);
-  };
+  const memory = new RailMemory();
   const build = (): void => {
     el.replaceChildren();
-    const groups = ui.display.rail, shortcut = ui.display.shortcutTool;
+    const layout = layoutRail(ui.display.rail, memory), shortcut = ui.display.shortcutTool;
     const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
     // 实心框 = 手上的模式工具；进着的快捷工具画空心框（.once；UX 表第 1 件）
     const toolBtn = (it: InteractionActionItem): void => {
@@ -32,23 +26,22 @@ export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): Adapte
       b.addEventListener("click", () => ui.act(it.id));
       el.appendChild(b);
     };
-    groups.forEach((g, gi) => {
-      if (gi > 0) sep("rail-sep");
-      for (const it of g.pinned) toolBtn(it);
-      const shown = shownOf(g), folded = g.pool.length > shown.length;
-      if ((shown.length || folded) && g.pinned.length) sep("rail-pool-sep");
-      for (const it of shown) toolBtn(it);
-      if (!folded) return;
-      // 矮的「…」展开条：点开 = 这一段的全部工具（老页面 mkMore 同一个样子；user 10-24「工具栏用...不要用小箭头。也是黑色」）；进着的快捷工具收在里面 = 空心框画在「…」上
+    for (const c of layout.cells) {
+      if (c.kind === "tool") toolBtn(c.item); else sep(c.kind === "group-gap" ? "rail-sep" : "rail-pool-sep");
+    }
+    if (layout.more) {
+      // 整条左栏唯一的矮「…」：点开 = 所有组里「用过才长出来」的工具，组和组之间一条分隔线（user 10-24「工具栏用...不要用小箭头。也是黑色」）；进着的快捷工具藏在里面 = 空心框画在「…」上
+      const entries = layout.more;
+      sep("rail-sep");
       const m = document.createElement("button");
-      m.type = "button"; m.className = `rail-more${g.pool.some((x) => x.state === "shortcut") && !shown.some((x) => x.state === "shortcut") ? " once" : ""}`; m.title = "这一组的全部工具"; m.innerHTML = iconHtml("more");
+      m.type = "button"; m.className = `rail-more${layout.moreHoldsShortcut ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
       m.addEventListener("click", () => togglePopupMenu<string>({
         anchor: m, side: "right",
-        items: () => g.pool.map((x) => ({ id: x.id, label: x.label, icon: x.icon, hint: x.disabled, checked: x.state === "held" })),
+        items: () => entries.map(({ item: x, firstOfGroup }, i) => ({ id: x.id, label: x.label, icon: x.icon, hint: x.disabled, checked: x.state === "held", separatorBefore: firstOfGroup && i > 0 })),
         onPick: (id) => ui.act(id),
       }));
       el.appendChild(m);
-    });
+    }
     // 左栏底部快捷工具那一格（UX 表第 40 件；user 11-30：「如果在临时快捷工具的时候，左栏下面会有一个图标显示是哪个快捷工具。可以用文字。但是要方块，和图标一样大。
     //   这样永远有一个高亮。也可以点左栏取消退出快捷工具」）：进着时放它的图标、画空心框，点 = act(那一项的 id) = 退出；没进着 = 空着的一格（占着位置，左栏不跳）。
     sep("rail-sep");
@@ -60,15 +53,7 @@ export function toolbarPart(ui: InteractionUiInterface, el: HTMLElement): Adapte
     if (shortcut) slot.addEventListener("click", () => ui.act(shortcut.id)); else slot.setAttribute("aria-disabled", "true");
     el.appendChild(slot);
   };
-  /** 常驻的那把换了 = 记进它那一组「用过」的最前面。 */
-  const noteUse = (): void => {
-    for (const g of ui.display.rail) {
-      const held = g.pool.find((x) => x.state === "held");
-      if (!held || held.id === heldWas) continue;
-      used.set(g.id, [held.id, ...(used.get(g.id) ?? []).filter((x) => x !== held.id)]);
-    }
-    heldWas = ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).find((x) => x.state === "held")?.id ?? "";
-  };
+  const noteUse = (): void => memory.note(ui.display.rail);
   noteUse(); build();
   return {
     sync() {
