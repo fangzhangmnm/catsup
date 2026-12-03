@@ -51,7 +51,7 @@ const STANDARD_PALETTE = {
   handle: BASE.green, handleHot: BASE.orange,   // 缩放柄
   ok: BASE.green, bad: BASE.red,             // 落点 / 胶囊：能放 / 不能放
   // 吸附（SU 的老规矩：端点绿、中点青、在边上红、在面上蓝、推断紫）
-  snapEndpoint: BASE.green, snapMid: BASE.teal, snapEdge: BASE.red, snapFace: BASE.blue, snapInfer: BASE.violet,
+  snapEndpoint: BASE.green, snapMid: BASE.teal, snapEdge: BASE.orange,   /* 在边上 = 橙（2026-12-03 从红改：user「吸附在边上是红 这个是奇怪，改成橙色，我一开始以为是刀才是红的」；红只留给会被删掉、切开的） */ snapFace: BASE.blue, snapInfer: BASE.violet,
   snapIntersect: GRAY.ink, snapStep: BASE.orange, snapGuide: GRAY.dark, snapGrid: GRAY.light,
   areaSelect: GRAY.dark,     // 框选 / 套索那一圈（以前页面上的 SVG 的 #666；UX 表第 37 件）
   labelInk: GRAY.mid,       // 世界里的小字（空场景的「1 m」）
