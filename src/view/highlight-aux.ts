@@ -3,6 +3,7 @@
 // UX 表第 6 件（2026-11-30）起两种共用这一份画法，只是角色不同（手势基座图第六节：选区、预选、拾取三种高亮各一种样子，都归画风）：
 //   · preselect（预选）：没按下时光标下、这一下按下去会作用在谁；
 //   · pick（拾取高亮）：多步工具里这一下吸到 / 拾到的点、边、面（只会是这一层自己的）。
+//   · remove（2026-12-03）：按下去会被删掉、溶掉、切开的那一样（橡皮、溶解橡皮的预选；刀这一下会落刀的那一样）。
 // 显示的东西归画风（三维 CLAUDE.md 第七节）：不走渲染引擎的「标记」（标记只留给选中的）。几何从拾取读的那一份世界（SnapWorld）拿，世界坐标。
 //   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐）。
 import type { SnapWorld } from "../derived-data/snap-world/index.ts";
@@ -11,7 +12,7 @@ import type { AuxItem } from "../look/aux.ts";
 /** 高亮的是哪一样：从根下来的部件路径 + 那一份几何里的点 / 边 / 面和行号（拾取的 PickHit 就是这个形状）。 */
 export interface HighlightTarget { readonly path: readonly string[]; readonly domain: "point" | "edge" | "face"; readonly row: number }
 
-export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick"): AuxItem[] {
+export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick" | "remove"): AuxItem[] {
   const id = `${hit.path.join("/")}|${hit.domain}|${hit.row}`;
   const ownLayer = hit.path.length === layerPath.length && hit.path.every((x, i) => x === layerPath[i]);
   if (!ownLayer) {

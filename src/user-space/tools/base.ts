@@ -106,7 +106,7 @@ export interface ToolState {
   /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
   readonly area: readonly { readonly x: number; readonly y: number }[] | null;
   /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
-  readonly preselect: PickHit | null;
+  readonly preselect: (PickHit & { readonly does?: "remove" }) | null;
   /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
   readonly selectionWindow: null | { readonly n: number; readonly x: number; readonly y: number; readonly where: ContextPopup["where"]; readonly on: ContextPopup["on"]; readonly bands: readonly ContextBand[] };
   /** 空心（UX 表第 3 件）：手势中改的、只管这一下的值；手势落定或取消 = null。snap = 这一下吸不吸（null = 照右上角锁钮）；options = 手势那把工具这一下改过的选项。 */
@@ -256,7 +256,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (c.kind === "planeDir") { const a = named(c.normal); return { axis: named(c.dir), plane: a ? PLANE_OF[a] : null }; }
     return { axis: null, plane: null };
   };
-  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null; pre?: PickHit | null } = { m: null, gs: [], hint: null };
+  let marks: { m: SnapMark | null; gs: readonly Guide[]; hint: string | null; area?: readonly { x: number; y: number }[] | null; pre?: (PickHit & { readonly does?: "remove" }) | null } = { m: null, gs: [], hint: null };
   const snapNow = (): boolean => st.once?.snap ?? snapsNow(deps.snapLock());
   /** 这一刻用的工具类型：有手势 = 手势的那个（快捷工具的也是它），没有手势、进着快捷工具 = 快捷工具，都没有 = 模式工具。 */
   const using = (): string => g?.tool ?? st.shortcutTool ?? st.tool;
@@ -288,7 +288,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       snaps: () => { if (g) used.snaps = true; return snapNow(); },   // 锁钮，手势中改过的照空心（UX 表第 3 件；2026-11-30：Shift 在手势里是微调）
       config: { options: g && tool === g.tool && st.once ? { ...optionsOf(tool), ...st.once.options } : optionsOf(tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
-      preselect: (hit) => { marks.pre = hit; },
+      preselect: (hit, does) => { marks.pre = hit && does ? { ...hit, does } : hit; },
       pickArea: (area, at) => {
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
         const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）

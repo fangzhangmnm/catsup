@@ -30,6 +30,7 @@ const STANDARD_PALETTE = {
   edge: PALETTE.edge,       // 断口小垂线（= 边线色）
   selected: PALETTE.edgeSelected,   // 选中（点 / 参考几何 / 刀线可切）
   preselect: BASE.blueLight,      // 预选：光标下这一下按下去会作用在谁（2026-11-30；比选中的蓝淡一档，颜色只有 user 能判、可能改）
+  remove: BASE.red,          // 按下去会被删掉、溶掉、切开的那一样（橡皮、溶解橡皮的预选；刀会落刀的那一样）；2026-12-03，user「和刀一样悬浮的是红的」
   pick: BASE.orange,           // 拾取高亮：多步工具里这一下吸到 / 拾到的点、边、面（UX 表第 6 件，2026-11-30；和选中、预选的蓝分开，颜色只有 user 能判、可能改）
   scrub: PALETTE.edgeHot,   // 刮擦 / 悬停将删
   warn: PALETTE.edgeWarn,   // 检查：微折软边
@@ -93,6 +94,7 @@ const LINE_LOOKS = {
   preselect: { widthPx: 2.5, depth: "visible", layer: 3 },
   /** 拾取高亮（UX 表第 6 件，user 11-30「拾取高亮也要清晰」）：比预选再粗一点、压在预选上面。 */
   pick: { widthPx: 3.5, depth: "visible", layer: 3.2 },
+  remove: { widthPx: 3.5, depth: "visible", layer: 3.2 },
   planeGizmo: onTop(HINT_PX * 1.5, 11),
   xformGizmo: onTop(HINT_PX * 1.5, 11),
   /** 变换手柄的旋转环：比箭杆细（user 11-30「transform的弧线还是恢复360度的，然后细一点」）；拾取不看线宽。 */
@@ -114,6 +116,7 @@ const POINT_LOOKS = {
   preselect: { sizePx: 12, shape: "round", pull: 0.993, depth: "visible", layer: 4.5, stage: 1 },
   /** 拾取高亮的点（UX 表第 6 件）：比预选的点再大一圈。 */
   pick: { sizePx: 14, shape: "round", pull: 0.992, depth: "visible", layer: 4.7, stage: 1 },
+  remove: { sizePx: 14, shape: "round", pull: 0.992, depth: "visible", layer: 4.7, stage: 1 },
 } as const satisfies Record<string, PointLook>;
 const MARKER_LOOKS = {
   snap: { geom: "sphere", depth: "visible", sizePx: 5 },   // 吸附小球 5 px（老的 src/editor/overlay.ts SNAP_MARKER_PX 原样；UX 表第 37 件从壳搬来）
@@ -130,6 +133,7 @@ const TRI_LOOKS = {
   preselect: { alpha: 0.25, doubleSide: true, depth: "visible", layer: 2.5 },
   /** 拾取高亮的面（UX 表第 6 件）：涂得比预选浓一点。 */
   pick: { alpha: 0.32, doubleSide: true, depth: "visible", layer: 2.6 },
+  remove: { alpha: 0.32, doubleSide: true, depth: "visible", layer: 2.6 },
   /** 字的底板。 */
   textPlate: { doubleSide: true, depth: "visible", layer: 2.9 },
 } as const satisfies Record<string, TriLook>;

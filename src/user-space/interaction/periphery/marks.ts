@@ -25,6 +25,8 @@ const AXIS_COLOR: Readonly<Record<"x" | "y" | "z", MarkColor>> = { x: "axisX", y
 /** 吸附的种类 → 颜色类型（没列的种类 = 在面上的那一种）。 */
 const SNAP_COLOR: Readonly<Record<string, MarkColor>> = { endpoint: "snapEndpoint", "on-edge": "snapEdge", "on-face": "snapFace", origin: "snapInfer" };
 const color = (c: MarkColor): AuxColor => c;
+/** 吸附的种类 → 拾到的那一样画成哪种高亮（没列的 = 拾取高亮）：刀这一下会落刀的那一样 = 会被切开的（和橡皮的预选同一种；2026-12-03）。 */
+const SNAP_HIGHLIGHT: Readonly<Record<string, "pick" | "remove">> = { knife: "remove" };
 
 export interface InteractionMarks {
   /** 这一刻画面上的标记，辅助几何的清单。每画一帧叫一次（手柄的大小跟相机走）。 */
@@ -45,8 +47,8 @@ export function openInteractionMarks(deps: { readonly base: ToolBase; readonly d
         const sc = readEditorScene(doc.reader, scene), ap = deps.layerPath();
         if (sc) {
           const w = snap.world(sc.root, ap);
-          if (m.preselect) out.push(...highlightAux(w, m.preselect, ap, "preselect"));
-          if (m.snap?.on) out.push(...highlightAux(w, { path: ap, domain: m.snap.on.domain, row: m.snap.on.row }, ap, "pick"));
+          if (m.preselect) out.push(...highlightAux(w, m.preselect, ap, m.preselect.does === "remove" ? "remove" : "preselect"));
+          if (m.snap?.on) out.push(...highlightAux(w, { path: ap, domain: m.snap.on.domain, row: m.snap.on.row }, ap, SNAP_HIGHLIGHT[m.snap.kind] ?? "pick"));
         }
       }
       if (m.snap) out.push({ kind: "marker", role: "snap", id: "snap", at: m.snap.at, color: color(SNAP_COLOR[m.snap.kind] ?? "snapFace") });

@@ -39,7 +39,7 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
     hover(ctx, at) {
       const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = byDefault !== at.mods.shift;
       const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
-      ctx.preselect(ok ? h : null);
+      ctx.preselect(ok ? h : null, "remove");   // 红：按下去会删掉 / 溶掉它（和刀会切开的那一样同一种）
     },
     begin(ctx, at) {
       const layer = ctx.layer, sc = ctx.scene;

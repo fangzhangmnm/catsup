@@ -125,7 +125,7 @@ export interface ToolCtx {
   pickArea(area: ScreenArea, at: PointerSample): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
   guides(g: readonly Guide[]): void;
   /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
-  preselect(hit: PickHit | null): void;
+  preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;
 }
 /** 右键弹出的一项（格子里的一格，或「更多 ›」点开的菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
  *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
