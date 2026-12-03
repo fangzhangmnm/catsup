@@ -16,7 +16,11 @@ import type { ToolCtx } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心）/ 变换（三家合租）。 */
-export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "transform";
+/** plus = 只有一个圆圈加号（UX 表第 75 件，2026-12-02；user「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」「圆圈里一个加号你做一下，全家统一」）：
+ *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手 = 换朝向）。环切、插入挂它；复制的把手中心画的是同一个圆圈加号。 */
+export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "transform" | "plus";
+/** 点一下把手是这把工具的事（不是换朝向）的那几家。 */
+export const TAP_ACTS: ReadonlySet<HandleFamily> = new Set(["plus"]);
 /** 变换那一家抓到的把手做哪种：m / 平面片 / 中心 = 挪，r = 转，s / su = 缩（老的 mesh-handles.ts OP_OF 原样）。 */
 export type HandleOp = "move" | "rotate" | "scale";
 /** 按下抓到的把手：axis = 只沿 / 绕这根（世界、单位长）；plane = 只在这个面里（它的法向）；两个都没有 = 中心（这把工具的默认做法）。say = 提示行里怎么说。 */
@@ -41,6 +45,7 @@ const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
   scale: ["cubes", "planes", "center"],
   pull: ["arrows", "center"],
   transform: ["arrows", "rings", "viewRing", "uniform", "cubes", "planes", "center"],
+  plus: ["center"],
 };
 /** 变换那一家的每样把手做哪种（筛 ops 用）。 */
 const PART_OP: Readonly<Record<HandlePart, HandleOp>> = { arrows: "move", planes: "move", center: "move", rings: "rotate", viewRing: "rotate", cubes: "scale", uniform: "scale" };
@@ -51,8 +56,8 @@ const partsOf = (family: HandleFamily, ops?: readonly HandleOp[]): readonly Hand
 const TIER = (h: XformHandle | "mc"): number => (h === "rv" ? 1 : h !== "mc" && h[0] === "r" ? 2 : 0);
 const PART_OF = (h: XformHandle): HandlePart => (h === "rv" ? "viewRing" : h === "su" ? "uniform" : h[0] === "m" ? "arrows" : h[0] === "r" ? "rings" : h[0] === "p" ? "planes" : "cubes");
 /** 缩放没有箭头：方块挪到箭头尖那里、杆从环外画到方块（= 方头箭头）；不挤在中心旁边，手指也分得开。 */
-const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: {}, transform: {} };
-const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "中心 = 换一种拖法", transform: "中心 = 随手挪" };
+const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: {}, transform: {}, plus: {} };
+const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "中心 = 换一种拖法", transform: "中心 = 随手挪", plus: "按住拖 = 定量，点一下 = 照默认的量做" };
 const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" || h[0] === "p" ? "move" : h[0] === "r" ? "rotate" : "scale");
 const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
@@ -84,6 +89,7 @@ export function nextOrient(cur: string): { orient: Orient; say: string } {
 }
 /** 助残 gizmo 刚出来时提示行那一句。 */
 export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): string {
+  if (family === "plus") return "圆圈加号：按住拖 = 定量，松手落定；点一下 = 照默认的量做一次";
   if (purpose === "copy") return "复制的手柄（中心是圆圈加号）：拖箭头 / 小方片 = 复制出一份挪开、拖环 = 复制出一份再转、拖小方块 = 复制出一份再缩；点一下手柄 = 换朝向";
   const tail = "；点一下手柄 = 换朝向";
   return family === "move" ? `手柄：拖箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 随手拖${tail}`
@@ -95,5 +101,5 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" ? { center: "plus" as const } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" ? { center: "plus" as const } : {}) };   // 画和拾取用同一张筛过的表
 }

@@ -15,38 +15,44 @@ import { PALETTE, PRESETS, hexToLinear } from "../minccino/index.ts";
 import { strokeText, textWidthEm } from "./stroke-font.ts";
 
 // ---------------- 颜色角色（闭集）→ 颜色值 ----------------
+/** 色板的底色（2026-12-02 收的，Claude Fable 5.2；user「画风的配色不应该太碎太多，画风的配色收一下总结一下」）：下面那张表里的四十几个名字是「用在哪」（语义），
+ *  真正不同的颜色只有这里的十二种彩色、十二级灰，加上画风自己的五种（PALETTE：三根轴、边、选中、悬停、警告、背景）。这一次只把数收到一处，一个像素都没改。
+ *  新加一种用法 = 在下面的表里加一个名字、指到这里已有的一种；这里加一种新颜色之前先问 user。灰现在有十二级，挨得很近的几级（g88 / g8a，g66 / slate6b / g6e）合不合由 user 看了再定。
+ *  总结 = ai-docs/20261202-look-palette-summary.md。 */
+const BASE = { blue: 0x2b6cb0, blueLight: 0x6fa8dc, indigo: 0x566cc5, teal: 0x00a5a5, green: 0x2e8b57, yellow: 0xe6b800, orange: 0xd97706, orangeDeep: 0xe65100, red: 0xcc3333, magenta: 0xd6249f, violet: 0x8b5cf6, violetPale: 0xd4d0f5 } as const;
+const GRAY = { g11: 0x111111, g2a: 0x2a2a2a, g33: 0x333333, g54: 0x545454, g66: 0x666666, slate6b: 0x6b7280, g6e: 0x6e6e6e, warm7a: 0x7a776f, g88: 0x888888, g8a: 0x8a8a8a, slate9c: 0x9ca3af, gbd: 0xbdbdbd } as const;
 /** 标准色板：每个颜色角色一个值（0xRRGGBB，sRGB）。画风覆盖其中几项（STYLE_AUX.palette）。 */
 const STANDARD_PALETTE = {
-  ink: 0x111111,            // 黑线（卷尺量线、量角器参考边、交点类吸附）
-  neutral: 0x888888,        // 不属于哪根轴的线（锁面时的另一根 / u v）
-  disabled: 0x8a8a8a,       // 切不出来的刀线
+  ink: GRAY.g11,            // 黑线（卷尺量线、量角器参考边、交点类吸附）
+  neutral: GRAY.g88,        // 不属于哪根轴的线（锁面时的另一根 / u v）
+  disabled: GRAY.g8a,       // 切不出来的刀线
   edge: PALETTE.edge,       // 断口小垂线（= 边线色）
   selected: PALETTE.edgeSelected,   // 选中（点 / 参考几何 / 刀线可切）
-  preselect: 0x6fa8dc,      // 预选：光标下这一下按下去会作用在谁（2026-11-30；比选中的蓝淡一档，颜色只有 user 能判、可能改）
-  pick: 0xe65100,           // 拾取高亮：多步工具里这一下吸到 / 拾到的点、边、面（UX 表第 6 件，2026-11-30；和选中、预选的蓝分开，颜色只有 user 能判、可能改）
+  preselect: BASE.blueLight,      // 预选：光标下这一下按下去会作用在谁（2026-11-30；比选中的蓝淡一档，颜色只有 user 能判、可能改）
+  pick: BASE.orangeDeep,           // 拾取高亮：多步工具里这一下吸到 / 拾到的点、边、面（UX 表第 6 件，2026-11-30；和选中、预选的蓝分开，颜色只有 user 能判、可能改）
   scrub: PALETTE.edgeHot,   // 刮擦 / 悬停将删
   warn: PALETTE.edgeWarn,   // 检查：微折软边
   axisX: PALETTE.axisX, axisY: PALETTE.axisY, axisZ: PALETTE.axisZ,   // 参考轴（小三轴 / 刻度 / 锁轴线 / 轴向吸附）：画风可以换（Tron = 主色调）
-  axisDir: 0xd6249f,        // 锁线的方向不和坐标架任何一根轴平行（N / T 按出来的）：品红（SketchUp 平行 / 垂直提示线那一色；统筹 11-13 定，颜色只有 user 能判、可能改）
+  axisDir: BASE.magenta,        // 锁线的方向不和坐标架任何一根轴平行（N / T 按出来的）：品红（SketchUp 平行 / 垂直提示线那一色；统筹 11-13 定，颜色只有 user 能判、可能改）
   gizmoX: PALETTE.axisX, gizmoY: PALETTE.axisY, gizmoZ: PALETTE.axisZ,   // 变换 gizmo 的 XYZ：操作用的通用语言，不跟画风走
-  construct: 0x8b5cf6,      // 构造类：量角器圈、充能点
-  chargedExt: 0xd4d0f5,     // 充能边的淡延长线
-  mirror: 0x8b5cf6,         // 镜像中缝上的点
-  guide: 0x6b7280,          // 参考线 / 参考点
-  softEdge: 0x6e6e6e,       // 软边淡线（正在编辑的那一层；怎么画在 ./points.ts 末尾）
-  vert: 0x2a2a2a,           // 自由建模的全部顶点
-  faceDotOn: 0x566cc5, faceDotOff: 0x545454,   // X 光面点：选中 / 没选（v0.17.44 起 X 光不画面点，留着给以后）
-  gizmo: 0x2b6cb0, gizmoHot: 0xd97706, gizmoUniform: 0xe6b800,   // 等比环 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」；同日改成环、又改回第一卦限的块）
-  gizmoCenter: 0x333333,
-  gizmoView: 0xbdbdbd,      // 视线环（屏幕空间的旋转环）：浅灰，照 Blender（2026-11-30；颜色只有 user 能判、可能改）
-  angle: 0xd97706,          // 量角器量出来的那根边
-  handle: 0x2e8b57, handleHot: 0xd97706,   // 缩放柄
-  ok: 0x2e8b57, bad: 0xcc3333,             // 落点 / 胶囊：能放 / 不能放
+  construct: BASE.violet,      // 构造类：量角器圈、充能点
+  chargedExt: BASE.violetPale,     // 充能边的淡延长线
+  mirror: BASE.violet,         // 镜像中缝上的点
+  guide: GRAY.slate6b,          // 参考线 / 参考点
+  softEdge: GRAY.g6e,       // 软边淡线（正在编辑的那一层；怎么画在 ./points.ts 末尾）
+  vert: GRAY.g2a,           // 自由建模的全部顶点
+  faceDotOn: BASE.indigo, faceDotOff: GRAY.g54,   // X 光面点：选中 / 没选（v0.17.44 起 X 光不画面点，留着给以后）
+  gizmo: BASE.blue, gizmoHot: BASE.orange, gizmoUniform: BASE.yellow,   // 等比环 = 黄（2026-11-30，user「等比缩放的handle颜色应该是黄色才更conventional吧」；同日改成环、又改回第一卦限的块）
+  gizmoCenter: GRAY.g33,
+  gizmoView: GRAY.gbd,      // 视线环（屏幕空间的旋转环）：浅灰，照 Blender（2026-11-30；颜色只有 user 能判、可能改）
+  angle: BASE.orange,          // 量角器量出来的那根边
+  handle: BASE.green, handleHot: BASE.orange,   // 缩放柄
+  ok: BASE.green, bad: BASE.red,             // 落点 / 胶囊：能放 / 不能放
   // 吸附（SU 的老规矩：端点绿、中点青、在边上红、在面上蓝、推断紫）
-  snapEndpoint: 0x2e8b57, snapMid: 0x00a5a5, snapEdge: 0xcc3333, snapFace: 0x2b6cb0, snapInfer: 0x8b5cf6,
-  snapIntersect: 0x111111, snapStep: 0xd97706, snapGuide: 0x6b7280, snapGrid: 0x9ca3af,
-  areaSelect: 0x666666,     // 框选 / 套索那一圈（以前页面上的 SVG 的 #666；UX 表第 37 件）
-  labelInk: 0x7a776f,       // 世界里的小字（空场景的「1 m」）
+  snapEndpoint: BASE.green, snapMid: BASE.teal, snapEdge: BASE.red, snapFace: BASE.blue, snapInfer: BASE.violet,
+  snapIntersect: GRAY.g11, snapStep: BASE.orange, snapGuide: GRAY.slate6b, snapGrid: GRAY.slate9c,
+  areaSelect: GRAY.g66,     // 框选 / 套索那一圈（以前页面上的 SVG 的 #666；UX 表第 37 件）
+  labelInk: GRAY.warm7a,       // 世界里的小字（空场景的「1 m」）
   paper: PALETTE.background,   // 字的底板 = 画布背景（「背景颜色的小字」盖住后面的网格线）；画风有自己的背景色时自动跟它（col()）
 } as const;
 export type AuxColor = keyof typeof STANDARD_PALETTE;

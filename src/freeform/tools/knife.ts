@@ -257,27 +257,14 @@ export const LOOP_CUT_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     actsOn: ["edge", "face"],
     tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
-    /** 只选着一条边 = 这条边旁边挂一个「切」的钮（user 2026-12-02「环切如果有选择边的话是有一个小加号的圆钮，按一下切」）：点一下 = 照仪表盘上的几刀切在正中，
-     *  和在这条边上点一下、右键的「环切」是同一条命令；滑多少、几刀在马后炮里改。 */
-    page(ctx) {
-      const sel = ctx.selection, G = layerGeom(ctx);
-      if (!G || sel.edge.length !== 1 || sel.face.length || sel.point.length) return null;
-      const pin = selectionSphere(ctx);
-      if (!pin) return null;
-      const layer = G.layer, edge = sel.edge[0], cuts = cutsOf(ctx);
-      const calls = (a: LoopArgs): readonly Call[] => [...clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace"), { name: "mesh.cutLoop", args: { guid: layer, edge, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
-      const num = (label: string, def: number, min: number, max: number, step: number): OptionDef => ({ kind: "number", label, def, min, max, step, scope: "session" });
-      return { pin, items: [{ id: "cut", label: cuts > 1 ? `切 ${cuts} 刀` : "切一刀", icon: "loop-cut", calls: () => calls({ cuts, factor: 0, smoothness: 0 }),
-        lastStepEdit: () => ({
-          title: "环切",
-          fields: [{ key: "cuts", def: num("几刀", cuts, LOOP_CUTS_MIN, LOOP_CUTS_MAX, 1) }, { key: "factor", def: num("滑", 0, -1, 1, 0.05) }, { key: "smoothness", def: num("平滑度", 0, -1000, 1000, 0.05) }],
-          values: { cuts, factor: 0, smoothness: 0 } as Record<string, OptionValue>,
-          changed(v) {
-            const a = { cuts: Number(v.cuts), factor: Number(v.factor), smoothness: Number(v.smoothness) };
-            return Number.isInteger(a.cuts) && a.cuts >= LOOP_CUTS_MIN && a.cuts <= LOOP_CUTS_MAX && a.factor >= -1 && a.factor <= 1 && Number.isFinite(a.smoothness) ? calls(a) : null;
-          },
-        }) }] };
-    },
+    /** 只选着一条边 = 这条边的正中挂一个圆圈加号（把手的 plus 那一家；UX 表第 75 件，user 2026-12-02「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」）：
+     *  点一下 = 照仪表盘上的几刀切在正中、当场落定；按住拖 = 切并沿这条边滑，松手落定。和在边上点 / 拖是同一个手势（startLoopCut），只是对象 = 选着的那条边。 */
+    handles: { family: "plus", gizmo(ctx) {
+      const sel = ctx.selection;
+      if (sel.edge.length !== 1 || sel.face.length || sel.point.length) return null;
+      const pin = selectionSphere(ctx), F = ctx.world().frame;
+      return pin ? { origin: pin.center, axes: { x: F.x, y: F.y, z: F.z } } : null;
+    } },
     keys: LOOP_CUT_KEYS,
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
@@ -297,7 +284,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const G = layerGeom(ctx), V0 = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
-  const edge = edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
+  const viaHandle = ctx.grip !== null && ctx.selection.edge.length === 1;   // 按在圆圈加号上：对象 = 选着的那条边
+  const edge = viaHandle ? ctx.selection.edge[0] : edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
   if (edge === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；快捷工具进着 = 接着等
   const [ea, eb] = V0.edgePoints(edge), A = applyM(M, toPt([...V0.pointAt(ea)])), B = applyM(M, toPt([...V0.pointAt(eb)]));
   /** 光标沿按下的那条边（屏幕上）在哪：0 = 这条边写的第一个点，1 = 第二个点，不夹；这条边在屏幕上缩成一点 / 投不出来 = null。 */
@@ -335,8 +323,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       if (text.trim() === "" || !(v >= -1 && v <= 1)) { c.hint(`打的「${text}」不是 −1 到 1 之间的数（滑多少）`); return callsFor(edge, { cuts: cutsOf(c), factor, smoothness: 0 }); }
       return emit(c, v);
     },
-    more: () => tapped && !waited,   // = lift 会交什么，只问不改
-    lift() { if (tapped && !waited) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
+    more: () => tapped && !waited && !viaHandle,   // = lift 会交什么，只问不改
+    lift() { if (tapped && !waited && !viaHandle) { waited = true; return true; } return false; },   // 点一下 = 切在正中、等下一下（挪 = 滑）；拖完松手、第二下 = 落定
     secondary: (c) => emit(c, 0),
     settled() { return done ? `环切了 ${done.cuts} 刀${done.factor ? `，滑了 ${done.factor}` : ""}；小窗里能改几刀、滑多少、平滑度` : undefined; },
     lastStepEdit() {
