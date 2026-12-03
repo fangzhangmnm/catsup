@@ -161,7 +161,6 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
     a.groups.forEach((g, gi) => {
       if (gi > 0) sep("rail-sep");
       for (const c of g.pinned) cell(c);
-      if (g.grown.length && g.pinned.length) sep("rail-pool-sep");
       for (const c of g.grown) cell(c);
     });
     if (a.more) {
