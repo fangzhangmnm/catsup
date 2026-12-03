@@ -362,10 +362,12 @@
 <text x="208" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②c</text>
 <text x="258" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点</text>
 <text x="528" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">多步（点）</text>
-<text x="638" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有</text>
+<text x="638" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有；等下一个点时挂完成</text>
+<text x="638" y="2178" font-size="13" fill="#222" font-weight="normal" text-anchor="start">/ 取消</text>
 <text x="818" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点选点</text>
-<text x="998" y="2162" font-size="13" fill="#888" font-weight="normal" text-anchor="start">加不加新点</text>
-<text x="1128" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；= Poly Build；两个点 = 连线</text>
+<text x="998" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不加新点（AI 定的）</text>
+<text x="1128" y="2162" font-size="13" fill="#222" font-weight="normal" text-anchor="start">= Poly Build；两个点 = 连线；点回</text>
+<text x="1128" y="2178" font-size="13" fill="#222" font-weight="normal" text-anchor="start">第一个点 = 合上</text>
 <rect x="30" y="2180" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2198" font-size="13" fill="#222" font-weight="normal" text-anchor="start">环切</text>
 <text x="148" y="2198" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
@@ -388,20 +390,23 @@
 <text x="38" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角</text>
 <text x="148" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
 <text x="208" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
-<text x="258" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点</text>
+<text x="258" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边 / 点（选着面 = 面的边）</text>
 <text x="528" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一圈环（同插入）</text>
 <text x="818" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">倒角它</text>
 <text x="998" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1128" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">灰；和插入分家</text>
+<text x="1128" y="2270" font-size="13" fill="#222" font-weight="normal" text-anchor="start">和插入分家（12-03）；Ctrl+B = 它的</text>
+<text x="1128" y="2286" font-size="13" fill="#222" font-weight="normal" text-anchor="start">快捷工具的变体</text>
 <rect x="30" y="2288" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入</text>
 <text x="148" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>
 <text x="208" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">②b</text>
 <text x="258" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按下的面</text>
 <text x="528" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖一下</text>
+<text x="638" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">一圈环</text>
 <text x="818" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">插入它</text>
 <text x="998" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框</text>
-<text x="1128" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">现在合租倒角</text>
+<text x="1128" y="2306" font-size="13" fill="#222" font-weight="normal" text-anchor="start">只对面（倒角 12-03 分家）</text>
 <rect x="30" y="2324" width="1340" height="36" rx="0" fill="#e8f5e9" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2342" font-size="13" fill="#222" font-weight="normal" text-anchor="start">边标注</text>
 <text x="148" y="2342" font-size="13" fill="#222" font-weight="normal" text-anchor="start">二 |</text>

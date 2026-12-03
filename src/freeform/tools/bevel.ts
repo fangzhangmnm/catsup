@@ -23,7 +23,10 @@ import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/v
 import { worldPerPx } from "../../view/camera.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
-import { centerLine, type LastStepEdit, type PointerSample, type ToolCtx, type ToolGesture } from "../../user-space/tools/tool.ts";
+import { centerLine, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
+import { preselectHit } from "../../user-space/tools/preselect.ts";
+import { clickCalls } from "../../systems/select/index.ts";
+import { freeformGizmo } from "./handle-gizmo.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { splitTypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { unitPx } from "../../controller/feel.ts";
@@ -38,7 +41,7 @@ const BEVEL_SEGMENTS_MAX = 1000;
 export type BevelKind = "edges" | "points";
 
 /** 倒角的手势。keyboard = 键盘起手（不拾取）。倒不了（没选中该选的）= null，提示行说为什么。 */
-export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, withFaceEdges: boolean): ToolGesture | null {
+export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, withFaceEdges: boolean, /** 按在选区外的一条边 / 一个点上 = 只倒它：那一行，和落定那一步里先把选区换成它的调用。 */ own?: { readonly row: number; readonly adopt: readonly Call[] }): ToolGesture | null {
   const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G, sel = ctx.selection;
@@ -47,12 +50,13 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     const es = new Set(sel.edge);
     if (withFaceEdges) for (const f of sel.face) if (view.faceAlive(f)) for (const c of view.ringCorners(f)) es.add(view.cornerEdge(c));
     rows = [...es].sort((a, b) => a - b);
-    if (!rows.length) { ctx.hint("倒角：先选要倒的边（或面）"); return null; }
+    if (!rows.length && !own) { ctx.hint("倒角：先选要倒的边（或面）"); return null; }
   } else {
     rows = [...sel.point];
-    if (!rows.length) { ctx.hint("倒点：先选要倒的点"); return null; }
+    if (!rows.length && !own) { ctx.hint("倒点：先选要倒的点"); return null; }
   }
-  const rows0 = rows;
+  if (own) rows = [own.row];
+  const rows0 = rows, adopt = own?.adopt ?? [];
   const pts = kind === "edges" ? pointsOf(ctx, layer, { point: [], edge: rows, face: [] }) : rows;
   const P = ctx.reader.table(layer, "point")!.column("position");
   const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
@@ -91,7 +95,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     const args: Record<string, unknown> = { guid: layer, width: pct ? Number(ex.percent) : wd / scale };
     for (const k of ["offsetType", "segments", "profile", "clampOverlap", "loopSlide", "miterOuter", "miterInner", "vmeshMethod", "markSeam", "markSharp"]) if (ex[k] !== undefined) args[k] = ex[k];
     if (ex.spread !== undefined) args.spread = Number(ex.spread) / scale;
-    return [kind === "edges" ? { name: "mesh.bevelEdges", args: { ...args, edges: rows } } : { name: "mesh.bevelPoints", args: { ...args, points: rows } }];
+    return [...(rows === rows0 ? adopt : []), kind === "edges" ? { name: "mesh.bevelEdges", args: { ...args, edges: rows } } : { name: "mesh.bevelPoints", args: { ...args, points: rows } }];
   };
   const run = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;
@@ -200,3 +204,36 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     },
   };
 }
+
+/** 倒角（左栏那一格；2026-12-03 和插入分家，Claude Opus 5.5；user 11-30「插入和倒角分家」、12-03「把左栏的倒角……按照模式工具的标准，参考插入之类的工具，做好」）：
+ *  ②b 立即选择指令式（手势基座图：对谁做 = 边 / 点，拖一下）。
+ *  · 按住拖：按在选区上 / 选区外的一条边、一个点上 = 倒它（选区外的 = 只倒那一个，落定的那一步里选区换成它，同挤出、插入）；选着面 = 倒这些面的边（Blender 倒角工具对面也是倒它的边）。
+ *  · 点一下、空白 = 默认选择行为。
+ *  · 有选区（边、点、面里有一样）= 选区中心挂一圈环（把手的 ring 那一家，和插入同一种）：抓住环往外拖 = 宽，往里拖 = 窄（量法 = 离中心多远，startBevel 原样）。
+ *  · 选区里有边或面 = 倒边；只有点 = 倒点。Ctrl+B = 倒边（含选中的面的边），Ctrl+Shift+B = 倒点：快捷工具的变体，起法照键表 modal:bevel[:points]。
+ *  · 配置 = 配置表 bevel 那一行（量法、段数、形状……，仪表盘上；从插入那一行搬过来）。 */
+const BEVEL_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "倒角它（选着的 = 倒选区）" }]; return { point: h, edge: h }; })();
+const kindOf = (sel: ToolCtx["selection"]): BevelKind => (sel.edge.length || sel.face.length ? "edges" : "points");
+export const BEVEL_TOOL: ToolClass = {
+  id: "bevel",
+  mode: {
+    kind: "immediate-selection-command",
+    actsOn: ["edge", "point"],
+    keys: BEVEL_KEYS,
+    handles: { family: "ring", gizmo(ctx, _orient, pivot) { const s = ctx.selection; return s.edge.length || s.point.length || s.face.length ? freeformGizmo(ctx, "normal", pivot) : null; } },
+    hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
+    begin(ctx, at) {
+      if (ctx.grip) return startBevel(ctx, at, kindOf(ctx.selection), true);   // 抓着环 = 对选区
+      const G = layerGeom(ctx), hit = ctx.pick(at), sel = ctx.selection;
+      const own = G && hit && !hit.locked && hit.asset === G.layer && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) && (hit.domain === "edge" || hit.domain === "point") ? hit : null;
+      if (!own) return null;   // 不认：底座交给默认选择行为
+      const inSel = (own.domain === "edge" ? sel.edge : sel.point).includes(own.row);
+      if (inSel) return startBevel(ctx, at, kindOf(sel), true);
+      return startBevel(ctx, at, own.domain === "edge" ? "edges" : "points", false, { row: own.row, adopt: clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, own, "replace") });
+    },
+  },
+  shortcut: {
+    kind: "selection-based",
+    start(ctx, at, how) { return how === "points" ? startBevel(ctx, at, "points", false) : startBevel(ctx, at, "edges", true); },
+  },
+};

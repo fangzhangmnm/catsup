@@ -190,7 +190,7 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
 // ---------------- CatsUp 的表（SSoT）----------------
 /** 插入那格：有面、什么都没选（按在面上拖 = 插入）露插入的开关；没面有边 / 只有点露倒角的。 */
 const INSET_SEL: readonly SelectionShape[] = ["face", "empty"];
-const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point"];
+const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point", "face", "empty"];   // 倒角自己一行之后（2026-12-03）：选着面 = 倒面的边、没选 = 按在边 / 点上拖，选项都露
 
 /** 拾取范围（自由建模；user 10-28 晚「移动之类的的chip还是加一个拾取范围吧。点线面，要不三个toggle，放在马前炮可以吗？」）：
  *  点 / 边 / 面各一个开关，关掉的那一级点不中、框不到，下一级顶上（Blender 的 1 / 2 / 3 选择模式，这里是三个独立开关）。全关 = 当全开。
@@ -288,6 +288,10 @@ export const TOOL_OPTIONS = {
     edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
     outset: { kind: "bool", label: "往外插", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },   // Blender 的 Outset（2026-11-29 补）
     selectOuter: { kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // Blender 的 Select Outer：插完选新长的那一圈
+  },
+  /** 倒角（2026-12-03 和插入分家，Claude Opus 5.5；user 11-30「插入和倒角分家」、12-03「把左栏的倒角……按照模式工具的标准……做好」）：原来在插入那一行的 bevel* 那一套原样搬来
+   *  （左栏的倒角、Ctrl+B / Ctrl+Shift+B 读的都是这一行）。只对边和点（选着面 = 倒它的边）。 */
+  bevel: {
     bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
     bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
     bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },

@@ -14,6 +14,8 @@ import { FREEFORM_REGISTRATION } from "./commands.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { COPY_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL, TWEAK_TOOL } from "./tools/transform.ts";
 import { DISSOLVE_ERASE_TOOL, ERASE_TOOL } from "./tools/erase.ts";
+import { BEVEL_TOOL } from "./tools/bevel.ts";
+import { POLY_BUILD_TOOL } from "./tools/poly-build.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
@@ -35,7 +37,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; readonly t
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
-  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, COPY_TOOL, TWEAK_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
+  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, COPY_TOOL, TWEAK_TOOL, BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,
   shelf: FREEFORM_MENU_SHELF,

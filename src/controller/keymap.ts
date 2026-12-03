@@ -104,7 +104,7 @@ export const FREEFORM: Layer = {
     B("x", "delete.menu", "删除 / 溶解（光标处弹小菜单）"),
     B("alt+s", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"), B("alt+w", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"),
     B("k", "modal:knife", "切割（快捷工具，下一下点第一个刀点）"),
-    B("ctrl+r", "modal:loopCut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:offset:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:offset:bevelVerts", "倒角（点）（键盘起手）"),
+    B("ctrl+r", "modal:loopCut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:bevel:points", "倒角（点）（键盘起手）"),
   ],
 };
 

@@ -6,7 +6,7 @@
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
 //   · 打数 = 插多宽（长度）。「量 /N」= 一共这么宽、平分成 N 圈；「量 *N」= 每圈这么宽、插 N 圈；只打「/N」「*N」= 宽照鼠标（UX 表第 44 件，user 12-02 照提案定）。
 //     插完原来的面还在里面、行号不变，所以 N 圈 = 同一组面连交 N 次 mesh.insetFaces（抬高也平分 / 每圈一样）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
-//   · 键盘起手（I）：只插选中的面。Ctrl+B / Ctrl+Shift+B = 倒角（倒边 / 倒点，tools/bevel.ts；2026-11-28 上岸表第 12 件接上）。
+//   · 键盘起手（I）：只插选中的面。倒角（Ctrl+B / Ctrl+Shift+B、左栏的倒角）2026-12-03 分家成自己的工具类型 = tools/bevel.ts 的 BEVEL_TOOL。
 //   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 // 2026-11-29（Claude Opus 5.5，照 Blender 的 editmesh_inset.cc 补）：拖着时按 I = 各自 / 区域、B = 破口也插、O = 往外插，只管这一下（Blender 改的是这一次操作的值，不是工具设置）；
@@ -24,7 +24,6 @@ import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
-import { startBevel } from "./bevel.ts";
 import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -48,18 +47,14 @@ export const INSET_TOOL: ToolClass = {
     keys: INSET_KEYS,
     /** 环躺在选区的平面里、屏幕上固定大小（user 2026-12-03）。
      *  有选区 = 选区的中心挂一圈环（把手的 ring 那一家；user 2026-12-02「插入应该是一个环，你可以往两个方向拖」）：抓住环往中心拖 = 往里插，往外拖 = 往外插，松手落定
-     *  （没选面、选了边 / 点 = 倒角：往外拖 = 宽）。 */
+     *  （只对面；倒角 2026-12-03 分家成自己的一把工具 bevel.ts）。 */
     handles: { family: "ring", gizmo(ctx, _orient, pivot) { return ctx.selection.face.length ? freeformGizmo(ctx, "normal", pivot) : null; } },   // 只有选着面才出（选区里没有面 = 插入做不了，和没有选区一样；老页面「选了边 / 点就当倒角」2026-12-03 拿掉，user「insert的旧bevel拿掉」）   // 环躺在选区的平面里（Z = 法向），屏幕上固定大小（不给半径；user 2026-12-03「试一下固定大小贴法向的圈」；跟着选区大小的那一版试过 1、0.85、0.78 三档，都不舒服）
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },   // 预选（2026-11-30）：面 = 按下去插它；别的 = 归默认选择行为，都亮
     begin(ctx, at) { return start(ctx, at, false); },
   },
   shortcut: {
     kind: "selection-based",
-    start(ctx, at, how) {
-      if (how === "bevel") return startBevel(ctx, at, "edges", true);
-      if (how === "bevelVerts") return startBevel(ctx, at, "points", false);
-      return start(ctx, at, true);
-    },
+    start(ctx, at) { return start(ctx, at, true); },
   },
 };
 
