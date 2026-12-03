@@ -56,7 +56,7 @@ svg.ico use { color: inherit; }
 .hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc((100% - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 38px - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚 */
 .hud-rail-tools::-webkit-scrollbar { display: none; }
 .hud-rail-tools > .tb-btn { width: 40px; }   /* 和工具格一样宽（2026-12-02 user「这里多了一点padding」：48 把整列撑宽，工具格右边空出 8px） */
-.rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日又放回一点（「左栏行距稍微大一点，舒适」）：2px */
+.rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日放回 2px（「左栏行距稍微大一点，舒适」） */
 /* 右柱已撤（2026-10-21 user：全部在一侧，像 WeebPaint）；视图 = 右上角导航 gizmo（Blender / Unity 式） */
 .hud-gizmo { position: absolute; z-index: 5; right: calc(8px + var(--safe-right)); top: calc(8px + var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 0; }   /* ☰ / gizmo / 手 + 放大镜 贴着（user 2026-10-25「贴着」） */
 .gizmo-svg { width: var(--gizmo-w, 96px); height: var(--gizmo-w, 96px); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; filter: drop-shadow(0 1px 2px var(--halo-soft)); }
@@ -227,7 +227,8 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：手上的模式工具实心、进着的快捷工具空心（.once）；UX 表第 1 件，2026-11-30 */
 .rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
 /* 界面小部件「工具栏」（src/app/ui/tool-rail.ts）里一格装一组的小三角 */
-.rail-tools .tb-btn { position: relative; height: 38px; }   /* 紧凑一轮：40 → 36 高，同日放回到 38（宽照旧 40）；一行 = 38 + 2 */
+.rail-tools .tb-btn { position: relative; height: 40px; }   /* 2026-12-02 来回几次后定的（user「还是再宽一点，回到之前的…然后那个是默认，矮屏幕上收缩到现在的程度」）：默认 40 高 + 2px；窗口矮于 820 时收到 38 + 2（下面的 @media） */
+@media (max-height: 820px) { .rail-tools .tb-btn { height: 38px; } }
 .rail-tools .tb-btn.active .tool-flyout { border-top-color: #fff; }
 /* 新程序左栏的分组（src/controller/placement.ts RAIL_GROUPED；2026-11-30）：组和组之间一条细横线；常驻和「用过才长出来」之间不分隔（user 12-02「小点拿掉」）；没做的工具 = 灰色占位符 */
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
