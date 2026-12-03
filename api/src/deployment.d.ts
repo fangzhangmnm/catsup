@@ -1,3 +1,5 @@
+/** 打包脚本烤进 index.html 的标记（scripts/pack-site.mjs 照这个样子烤，守卫对着）。 */
+export declare const deploymentMeta: (d: "itch" | "local") => string;
 export type Deployment = "site" | "itch" | "local";
 /** 纯函数：协议 + 烤进来的标记 → 部署方式。 */
 export declare function detectDeployment(protocol: string | undefined, marker: string | null | undefined): Deployment;

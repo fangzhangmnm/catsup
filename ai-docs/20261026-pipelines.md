@@ -1562,3 +1562,17 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 | 没存就关了页面、页面崩了 | 什么都不做：帧留着，行李牌浏览器自己放 | — |
 | 开机 | `document-page` 的 `askLeftovers` → 生命周期 `leftovers`：库里 `crash` 态、不是这一页的、别的窗口没拿着的帧，新的在前 → 一次一条提示：恢复、丢弃、这次不管 | 帧的个数 |
 | 恢复 | 生命周期 `recover`：取走那一帧（取和删同一下）→ 照打开的路走（改过没存先问、进门检查、整份拒开照常）→ 装成一份还没有家的文档，算改过没存到第一次存成 → 马上拍一帧。没成 = 那一帧放回去 | 整份 |
+
+## 三种部署方式：官网、itch、备用版（上岸表第 136 件，2026-12-02，Claude Fable 5.2）
+
+同一个包三种装法。认部署方式只在叶子文件 `src/deployment.ts`；别的模块问开关表 `src/deployment-policy.ts` 或者问叶子文件「被套在别人页面里没有」。
+
+| 时刻 | 走哪里 | 碰多少东西 |
+|---|---|---|
+| 打包 itch 版 | `scripts/pack-itch.mjs` → `pack-site.mjs`：照 index.html 用到的文件拷一份 → 烤 `<meta name="deployment" content="itch">` → 自检（itch 的上限）→ zip | 整站（现在 11 个文件，约 2 MB） |
+| 打包备用版 | `scripts/pack-local.mjs`：同上拷一份 → 主程序内联进 index.html、页面安全策略里加它的哈希、烤 `local` 标记、去掉 manifest → 自检 → zip | 整站 |
+| 开机 | 总接线 `boot.ts` → `site-hint.ts` 的 `showHintLines(deployment(), deviceKvPersistent())`：开关表说要说官网 = 一句提示（15 秒自己收）；本机键值存不住 = 一句常驻的提示 | O(1) |
+| 存 | `local-file.ts` 问叶子文件 `embedded()`：被套着、或者浏览器不给保存框 = 下载的面板；否则系统的保存框、写回原文件 | 整份 |
+| 按在画布上 | 输入抽象层 `dom.ts` 的 `onDown`：这一页没有键盘焦点（被套在别人页面里）= 先要焦点 | O(1) |
+| 本机键值读写 | `device-kv.ts`：浏览器不给 localStorage = 留在内存里（这一次打开之内一致） | O(1) |
+

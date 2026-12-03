@@ -165,6 +165,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
 
   function onDown(ev: PointerEvent): void {
     if (opts.admits && !opts.admits(ev.pointerType === "touch" ? "touch" : "pointer")) return;
+    // 被套在别人页面里（itch 的框）时，鼠标按下被这里 preventDefault，浏览器不会自己把键盘焦点交给这一页，快捷键全落在外页上：按在画布上 = 这一页要键盘。
+    // 上岸表第 136 件（2026-12-02 Claude Fable 5.2；scripts/itch-fixture.mjs 查出来的）。不被套着的页面本来就有焦点，这一句不做事。
+    if (!document.hasFocus()) window.focus();
     const s = local(ev);
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* 合成事件/已释放的指针会抛 InvalidState，不许把 down 整个打断 */ }
     const now = performance.now();

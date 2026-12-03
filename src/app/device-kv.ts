@@ -15,6 +15,9 @@ function _ls(): Storage | null {
   } catch { return null; }
 }
 
+/** 这个浏览器存得住本机键值吗（false = 只留在内存里，刷新就没了：双击打开的 Safari、隐私模式）。上岸表第 136 件（2026-12-02 Claude Fable 5.2）。 */
+export function deviceKvPersistent(): boolean { return _ls() !== null; }
+
 export function deviceKvGet(key: string): string | null {
   const k = PREFIX + key;
   const ls = _ls();

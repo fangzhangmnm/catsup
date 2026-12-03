@@ -50,7 +50,9 @@ import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
 import { exportWorkbenchFiles, importWorkbenchFiles } from "../user-space/workbench/files.ts";
 import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
-import { deviceKvGetJson, deviceKvSetJson } from "./device-kv.ts";
+import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
+import { deployment } from "../deployment.ts";
+import { showHintLines } from "./site-hint.ts";
 import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
@@ -234,4 +236,6 @@ function lockDocument(doc: Document, locked: boolean): void {
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
 const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles, lockDocument });
+// 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
+showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档

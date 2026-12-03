@@ -1,0 +1,28 @@
+// src/deployment-policy.ts —— 开关表：每种部署方式（官网、itch、备用版）下哪些事做、哪些不做。纯函数；test/deployment-guard.test.ts 逐格钉住。
+// created 2026-12-02 by Claude Fable 5.2（上岸表第 136 件）。家族规则书 = 家族根 ai-docs/20261103-three-shapes-rulebook.md 第 2 节那张表的机械版；同家族别的仓同名同形（写歌仓 src/deployment-policy.ts）。
+// 「装在哪」只在部署方式的叶子文件 src/deployment.ts 认；别处只问这里的「能不能」，不问「是哪种」。
+// 每个开关都有真的消费者（守卫：每个键在这个文件以外至少被读到一次）。规则书那张表里现在的程序还用不上的几列不进来，进来就是没人读的开关：
+//   · 网盘、文件夹图库 —— 等接库（上岸表第 137 件）；
+//   · 记住口令、共用存储的披露 —— 等加密（上岸表第 139 件）；
+//   · 离线壳 —— 现在的程序哪种部署方式都不注册 service worker；哪天注册了，加这个键。
+// 表里不是开关的行（作品的家、崩溃影子、存不住时降到内存）归各自的模块自己照浏览器给不给来挑：
+//   存 = 写回原文件还是下载 = src/app/local-file.ts（问叶子文件「被套在别人页面里没有」）；本机键值存不住时留在内存 = src/app/device-kv.ts。
+import { deployment, type Deployment } from "./deployment.ts";
+
+export interface DeploymentPolicy {
+  /** 开局说一句官网在哪（网址 = src/config.ts 的 SITE_URL）。 */
+  readonly siteHint: boolean;
+  /** 这个浏览器存不住东西的时候，多说一句「这个浏览器里的备用版没测过」（规则书第 1 节第 12 条：双击打开在 Safari 里没验过）。 */
+  readonly untestedWhenStorageFails: boolean;
+}
+
+const TABLE: Readonly<Record<Deployment, DeploymentPolicy>> = Object.freeze({
+  site:  Object.freeze({ siteHint: false, untestedWhenStorageFails: false }),
+  itch:  Object.freeze({ siteHint: true,  untestedWhenStorageFails: false }),
+  local: Object.freeze({ siteHint: true,  untestedWhenStorageFails: true }),
+});
+
+/** 表的一列。 */
+export function policy(d: Deployment): DeploymentPolicy { return TABLE[d]; }
+/** 这一页的开关。 */
+export function currentPolicy(): DeploymentPolicy { return TABLE[deployment()]; }
