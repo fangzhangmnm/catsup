@@ -41,7 +41,7 @@ export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx
 export type HandlePurpose = "copy";
 /** 工具交的手柄：原点 + 三根轴，外加这一次提供哪几种操作（不给 = 这一家全有）。选区只有一个点时变换工具只给「挪」——转和缩绕的就是这个点本身，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
-export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。 */ readonly radius?: number }
+export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。不给 = 屏幕上固定大小（和变换把手的环一样大）。 */ readonly radius?: number }
 export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
@@ -78,7 +78,7 @@ const ORIENT_SAY: Readonly<Record<Orient, string>> = { axes: "坐标架", object
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
   if (family === "ring") {   // 环那一家：只有那一圈环（世界里的大小），离它够近就抓到
-    const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? 0));
+    const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? xformGizmoGeom(g, pf, vp).ring));   // 没给半径 = 屏幕上固定大小（和变换把手的环一样大）
     return d !== null && d <= (pf.eps?.(vp).hit ?? HIT_PX) ? { id: "rv", axis: null, plane: null, say: "往里拖 / 往外拖" } : null;
   }
   const parts = partsOf(family, g.ops), tiers: { id: XformHandle | "mc"; d: number; z: number }[][] = [[], [], [], []];
