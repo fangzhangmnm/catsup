@@ -8,6 +8,7 @@
 //   · 开没开、朝向：住工作台 tool_options 的 handles 组（几把工具共用）；读写都归底座。
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
+import { worldPerPx } from "../../view/camera.ts";
 import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, slideArrowSegs, xformGizmoGeom } from "../../view/transform-gizmo.ts";
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
@@ -80,7 +81,7 @@ const ORIENT_SAY: Readonly<Record<Orient, string>> = { axes: "坐标架", object
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
   if (family === "ring") {   // 环那一家：只有那一圈环（世界里的大小），离它够近就抓到
-    const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? xformGizmoGeom(g, pf, vp).ring));   // 没给半径 = 屏幕上固定大小（和变换把手的环一样大）
+    const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? ringRadius(g, pf, vp)));   // 没给半径 = 屏幕上固定大小（和变换把手的环一样大）
     return d !== null && d <= (pf.eps?.(vp).hit ?? HIT_PX) ? { id: "rv", axis: null, plane: null, say: "往里拖 / 往外拖" } : null;
   }
   if (family === "plusSlide") {   // 圆圈加号 + 两根滑动箭头：先看加号，再看箭头
@@ -126,7 +127,11 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
         : "手柄：拖箭头 = 沿法向挤、拖圆点 = 任意拖";
 }
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
+/** 环那一家没给半径时环多大（CSS 像素）：照 Blender 插入工具的圆圈（VIEW3D_GGT_tool_generic_handle_free 的 radius 75）。2026-12-03，user「默认的环是不是应该大一点好」（原来借变换把手的环，约 57）。 */
+const RING_PX = 75;
+/** 环在世界里的半径：RING_PX 个像素在把手原点那里有多长。 */
+const ringRadius = (g: XformGizmo, pf: PointerFrame, vp: Viewport): number => RING_PX * (worldPerPx(pf, vp, g.origin) ?? 0.01);
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}) };   // 画和拾取用同一张筛过的表
 }
