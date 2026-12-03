@@ -5,7 +5,7 @@
 # 做什么（任何一步不对就停、说清楚差在哪，什么都不推）：
 #   1. main 上有别人的提交（常态：统筹随时在 main 上提交文档）→ 先看它们碰没碰随 app 发出去的东西：碰了 = 停（要重新构建、升号）；只是文档 / 测试 / 脚本 = 把分支接到 main 上（rebase）再合。
 #   2. 推之前核对：这次要推的里面改了随 app 发出去的东西 → 版本号必须比远端的新，而且升号那个提交之后不许再改随 app 发出去的东西；
-#      index.html 指着的包在树里。只改文档 / 测试 / 脚本的不要求升号（家规「版本号约定」：只改文档 / 测试 / 脚本的不升）。
+#      index.html 指着的包在树里；随 app 发出去的文件里没有合并冲突的标记。只改文档 / 测试 / 脚本的不要求升号（家规「版本号约定」：只改文档 / 测试 / 脚本的不升）。
 #   3. main 快进到分支 → 推 github → 推 origin。
 # 用法：bash scripts/ship-main.sh <分支> [--check]      （在哪个 checkout 里跑都行；分支要 checkout 在某个工作目录里、那里没有没提交的改动）
 #   --check = 只核对（含第 1 步的接上），不合、不推。
@@ -60,6 +60,9 @@ else
 fi
 
 # 3. 合、推
+# 合并冲突的标记留在随 app 发出去的文件里 = 停（2026-12-03 v0.19.237：index.html 带着 <<<<<<< 推上了开发版、页面顶上露出一行，Claude Opus 5.5 加）
+MARKED="$(git grep -l -E '^(<<<<<<< |>>>>>>> )' "$BR" -- . ':!ai-docs' ':!test' ':!*.md' 2>/dev/null | sed "s/^$BR://" || true)"
+[ -z "$MARKED" ] || die "随 app 发出去的文件里有合并冲突的标记：$(echo "$MARKED" | tr '\n' ' ')——解开再来"
 if [ "$CHECK" = "--check" ]; then say "核对都过了（--check：不合、不推）"; exit 0; fi
 git -C "$MAIN_DIR" merge --ff-only --quiet "$BR"
 say "main 快进到 $(git log -1 --format='%h %s' main | cut -c1-70)"

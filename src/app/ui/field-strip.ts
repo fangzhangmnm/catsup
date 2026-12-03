@@ -14,7 +14,7 @@ import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
 import type { IconGridBand } from "./icon-grid.ts";
 import { toggleNavMenuPopup } from "./nav-menu.ts";
-import { layoutLines, type LineItem } from "./line-break.ts";
+import { layoutLines, maxWidthOf, type LineItem } from "./line-break.ts";
 
 /** 一格：键、声明、现在的值、是不是空心。 */
 /** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
@@ -167,7 +167,7 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
   if (tail.childElementCount) items.push({ el: tail, glue: "prev" });   // 「…」黏着最后一格
   kids.push(bar);
   root.replaceChildren(...kids);
-  const avail = (root.parentElement ?? root).clientWidth - 16;   // 一行最多多宽 = 外面那一块的宽减去条自己的左右边距（.hud-dash > .fstrip 的 padding）
+  const avail = maxWidthOf(root.parentElement ?? root) - 16;   // 一行最多多宽 = 外面那一块最多能有多宽（它的 max-width，样式里定）减去条自己的左右边距（.hud-dash > .fstrip 的 padding）
   layoutLines(bar, items, avail > 0 ? avail : innerWidth - 32, BAR_GAP_PX);
   return true;
 }

@@ -45,6 +45,15 @@ export function breakLines(items: readonly BreakItem[], maxWidth: number, gap: n
   return out;
 }
 
+/** 一块东西最多能有多宽（像素）：临时把它拉满（宽 = 100vw，照样受它自己的 max-width 管）、量完还原。
+ *  一块跟着内容缩的东西（右下角的工具仪表盘）此刻的宽不是「一行最多多宽」——拿此刻的宽来断，会越断越窄（user 2026-12-03「小窗不应该那么高，还是尽量宽而不是高」）。 */
+export function maxWidthOf(el: HTMLElement): number {
+  const keep = el.style.width;
+  el.style.width = "100vw";
+  const w = el.getBoundingClientRect().width;
+  el.style.width = keep;
+  return w;
+}
 export interface LineItem {
   readonly el: HTMLElement;
   readonly group?: string;

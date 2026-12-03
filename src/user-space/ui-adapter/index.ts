@@ -10,7 +10,7 @@
 //   够不着文档、工作台、系统层、数据基座、交互内核的内部。只有 src/app/boot.ts import 这个目录。
 // 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
 // 页面上常驻、新程序还没接的钮（层级、物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
-import { layoutLines } from "../../app/ui/line-break.ts";
+import { layoutLines, maxWidthOf } from "../../app/ui/line-break.ts";
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
@@ -82,7 +82,7 @@ function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLEleme
   const tc = ui.cursor(), off = new AbortController();
   let kept: readonly HTMLElement[] = [];
   /** 键帽放不下一行时在哪里断：一个键帽和它后面那句话不拆开、只在两格之间断、几行一样长（line-break.ts）。宽 = 左下那一块的宽。 */
-  const lay = (): void => { const w = (keysEl.parentElement ?? keysEl).clientWidth; layoutLines(keysEl, kept.map((e) => ({ el: e })), w > 0 ? w : innerWidth / 2, HINT_GAP_PX); };
+  const lay = (): void => { const w = maxWidthOf(keysEl.parentElement ?? keysEl); layoutLines(keysEl, kept.map((e) => ({ el: e })), w > 0 ? w : innerWidth / 2, HINT_GAP_PX); };
   addEventListener("resize", lay, { signal: off.signal });
   return {
     sync() {
