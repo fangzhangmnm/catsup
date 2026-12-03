@@ -183,8 +183,18 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
     if (!flat) positive(C, "size[2]", sz.z);
     const segments = has(a, "segments") ? intIn(C, "segments", a.segments, 3, 1024) : 16;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
-    return atomic(C, () => addPrimitive(mesh, { kind, frame: fr, size: [sz.x, sz.y, flat ? 0 : sz.z], segments }));
+    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    return atomic(C, () => {
+      // 选区照 Blender（加基本体走 EDBM_op_call_and_selectf，select_extend = false：先全不选，再选上新的、带冲刷）（2026-12-02，user「三个和blender对齐」）
+      const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
+      const born = addPrimitive(mesh, { kind, frame: fr, size: [sz.x, sz.y, flat ? 0 : sz.z], segments });
+      for (const d of ["point", "edge", "face"] as const) {
+        if (was[d].length) glue.columns.write(d, MESH_COLUMNS.select, was[d], was[d].map(() => 0));
+        const rows = d === "point" ? born.points : d === "edge" ? born.edges : born.faces;
+        if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1));
+      }
+      return born;
+    });
   });
 
   def("mesh.transformPoints", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
@@ -1006,10 +1016,19 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
   def("mesh.fillFaces", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
     const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
     if (!s.points.length && !s.edges.length && !s.faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
-    return atomic(C, () => fillFaces(mesh, s));   // 做不成 = 算法说一句（一格没写），交回空的
+    return atomic(C, () => {
+      const born = fillFaces(mesh, s);   // 做不成 = 算法说一句（一格没写），交回空的
+      // 选区照 Blender（edbm_add_edge_face_exec：faces.out、edges.out 选上，带冲刷；别的不动）：新面连它的一圈边和点、新边连它的两头（2026-12-02，user「三个和blender对齐」）
+      const fs = born.faces.filter((f) => mesh.faceAlive(f)), es = new Set(born.edges.filter((e) => mesh.edgeAlive(e))), ps = new Set<number>();
+      for (const f of fs) for (const c of mesh.ringCorners(f)) { const e = mesh.cornerEdge(c); if (e >= 0) es.add(e); ps.add(mesh.cornerPoint(c)); }
+      for (const e of es) { const [x, y] = mesh.edgePoints(e); ps.add(x); ps.add(y); }
+      const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1)); };
+      on("face", fs); on("edge", [...es]); on("point", [...ps]);
+      return born;
+    });
   });
 
   def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {

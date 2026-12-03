@@ -13,6 +13,7 @@
 //   按住 Shift = 微调（按下那一刻的值起，之后的变化乘 0.1；松开跳回不微调的值，Blender 也这样）。工具条和小窗多「往外插」「选外圈」。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import { type Pt3, add3, cross3, len3, normalize3, scale3 } from "../../utilities/exact-math/vec3.ts";
@@ -95,9 +96,9 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let shiftOn = false, shiftAt = 0;   // 微调：按下 Shift 那一刻的值
   let done: { thick: number; depth: number; flags: Flags; rep: TypedRepeat | null } | null = null, rep: TypedRepeat | null = null;
   /** th / dp = 打的 / 拖的那个量；份数照 r 拆成每圈多少、几圈（/N = 一共，*N = 每圈）。 */
-  const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep): readonly Call[] => {
-    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.insetFaces", args: { guid: layer, faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
-    return [...adopt, ...Array.from({ length: steps }, () => one)];
+  const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep, on: { readonly faces: readonly number[]; readonly adopt: readonly Call[] } = { faces, adopt }): readonly Call[] => {
+    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.insetFaces", args: { guid: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
+    return [...on.adopt, ...Array.from({ length: steps }, () => one)];
   };
   const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
   const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
@@ -155,6 +156,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
           const th = Number(v.thickness), dp = Number(v.depth), n = Math.round(Number(v.steps));
           if (!Number.isFinite(th) || th < 0 || !Number.isFinite(dp) || !(n >= 1 && n <= 1000)) return null;
           return callsFor(th, dp, flagsOf(v as Readonly<Record<string, string | number | boolean>>), { op: d.rep?.op ?? "*", n });
+        },
+        /** 再做一次上一步（UX 表第 68 件）：对现在选着的面照这些参数再插一次。 */
+        repeat(v, now) {
+          const th = Number(v.thickness), dp = Number(v.depth), n = Math.round(Number(v.steps)), fs = now === layer ? selectedElements(ctx.reader, layer, "face") : [];
+          if (!fs.length || !Number.isFinite(th) || th < 0 || !Number.isFinite(dp) || !(n >= 1 && n <= 1000)) return null;
+          return callsFor(th, dp, flagsOf(v as Readonly<Record<string, string | number | boolean>>), { op: d.rep?.op ?? "*", n }, { faces: fs, adopt: [] });
         },
       };
     },

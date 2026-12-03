@@ -56,8 +56,10 @@ const OPENING: readonly (readonly Call[])[] = [
   ],
   [
     { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { selected: [], active: null } } } },
-    { name: "asset.addAttribute", args: { guid: gid(5), domain: "face", spec: { name: "select", type: "bool", inherit: { merge: "any", grown: "empty", differ: "quiet" } } } },
-    { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 2], values: [1, 1] } },
+    // 2026-12-02：新建基本体照 Blender 做完选上新的（选中那三列建出来就在、整只方块选着）；这里要的是只选两张面，先全不选（方块 = 8 点 12 边 6 面）
+    { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "point", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "edge", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 1, 2, 3, 4, 5], values: [1, 0, 1, 0, 0, 0] } },
   ],
 ];
 

@@ -121,6 +121,19 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
     eq(copies.filter((x) => seam[x] === 1).length, 1, "新面的一圈边里正好一条带着接缝");
     eq(seam[e], 1, "原来那条的接缝还在");
   });
+  it("做完选上新长的（照 Blender，2026-12-02）：新建基本体 = 先全不选、再选上新的；造面 = 新面连它的边和点选上", () => {
+    const d = boxDoc();
+    eq(sel(d), "8/12/6", "新建的方块整只选着");
+    run(d, "mesh.addPrimitive", { kind: "plane", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 0] });
+    eq(count(d), "12/16/7", "多了一张平面"); eq(sel(d), "4/4/1", "选区换成新的那张平面");
+    // 删掉平面的面，剩一圈边；全不选之后拿这一圈边造面
+    const f = selectedElements(d.reader, G, "face")[0], ring = selectedElements(d.reader, G, "edge");
+    run(d, "mesh.deleteElements", { faces: [f], only: true });
+    for (const k of ["point", "edge", "face"] as const) { const rows = selectedElements(d.reader, G, k); if (rows.length) run(d, "asset.setAttributeValues", { domain: k, name: "select", rows, values: rows.map(() => 0) }); }
+    eq(sel(d), "0/0/0", "全不选");
+    run(d, "mesh.fillFaces", { edges: ring });
+    eq(sel(d), "4/4/1", "造出来的面连它的一圈边和点选上了");
+  });
   it("什么都没给 = 说一句 tooFewElements，一格不动", () => {
     const d = boxDoc();
     run(d, "mesh.duplicate", {});

@@ -16,6 +16,7 @@
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
+import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
 import { type Pt3, add3, len3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
@@ -51,6 +52,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     rows = [...sel.point];
     if (!rows.length) { ctx.hint("倒点：先选要倒的点"); return null; }
   }
+  const rows0 = rows;
   const pts = kind === "edges" ? pointsOf(ctx, layer, { point: [], edge: rows, face: [] }) : rows;
   const P = ctx.reader.table(layer, "point")!.column("position");
   const MICRO = pointPositionPerMeterOf(ctx.reader, layer);
@@ -84,7 +86,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const pctMode = extra.offsetType === "percent";
   /** 百分比量法：鼠标走一英寸 = 100%（照 Blender value_scale_per_inch；英寸 = 96 个度量单位）。宽（小窗起头用）= 百分数 × 量宽那条边的长度。 */
   const refLen = len3(applyM(lin, d));
-  const callsFor = (wd: number, ex: Extra): readonly Call[] => {
+  const callsFor = (wd: number, ex: Extra, rows: readonly number[] = rows0): readonly Call[] => {
     const pct = ex.offsetType === "percent";
     const args: Record<string, unknown> = { guid: layer, width: pct ? Number(ex.percent) : wd / scale };
     for (const k of ["offsetType", "segments", "profile", "clampOverlap", "loopSlide", "miterOuter", "miterInner", "vmeshMethod", "markSeam", "markSharp"]) if (ex[k] !== undefined) args[k] = ex[k];
@@ -179,6 +181,20 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
           if (!E) for (const k of ["loopSlide", "miterOuter", "miterInner", "spread"]) delete ex[k];
           extra = ex;
           return callsFor(wd, ex);
+        },
+        /** 再做一次上一步（UX 表第 68 件）：对现在选着的边（起手时带上了面的一圈边 = 这次也带）/ 点，照现在的参数再倒一次。 */
+        repeat(v, now) {
+          if (now !== layer) return null;
+          const live = meshViewOf(ctx.reader, layer);
+          if (!live) return null;
+          let again: number[];
+          if (kind === "edges") {
+            const es = new Set(selectedElements(ctx.reader, layer, "edge"));
+            if (withFaceEdges) for (const f of selectedElements(ctx.reader, layer, "face")) for (const c of live.ringCorners(f)) es.add(live.cornerEdge(c));
+            again = [...es].filter((e) => e >= 0).sort((a, b) => a - b);
+          } else again = selectedElements(ctx.reader, layer, "point");
+          const wd = Number(v.width);
+          return again.length && wd > 0 ? callsFor(wd, extra, again) : null;
         },
       };
     },

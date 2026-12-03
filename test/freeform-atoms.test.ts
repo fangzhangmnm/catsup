@@ -324,7 +324,8 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing");
     const e = door.open();
     const truth = ["point", "edge", "corner", "face"].flatMap((k) => e.reader.table(g, k)!.columns().map((c) => `${k}.${c.name}`)).sort();
-    eq(J(truth), J(MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`).sort()), "reopened: the tables carry exactly the six truth columns (corner.edge came from the file)");
+    // 2026-12-02：新建基本体照 Blender 做完选上新的，所以点、边、面各多一列「选中」
+    eq(J(truth), J([...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`), "point.select", "edge.select", "face.select"].sort()), "reopened: the tables carry the six truth columns (corner.edge came from the file) and the three select columns");
     const look = (x: Document): string => { const v = meshViewOf(x.reader, g); if (!v) return "not a mesh"; return J([liveRows(x.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(x.reader, g, "corner").map((c) => v.cornerEdge(c)), liveRows(x.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
     eq(look(e), look(d), "reopened reads the same as before saving (rings, each corner's edge, what hangs on each point)");
     // 行号反查的放法：被问到就建、建了就留着；说放就放，放了再问答案不变

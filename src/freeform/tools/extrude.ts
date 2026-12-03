@@ -1,7 +1,7 @@
 // src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrudeRegion（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-pull.ts，只重写碰数据的那一半：
 //   · 和选区的关系 = ②b 立即选择指令式（UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
-//   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（有选区时落定那一步里选区换成它；没选区 = 不换，做完也不留选区，老的 SU 手感）；
+//   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（落定那一步里选区先换成它，挤完新长的选着，照 Blender；2026-12-02 以前没选区 = 做完不留选区）；
 //     按在选区上或空处 = 挤选区；都没有 = 起不了。没有选区时只认面（老的：点和边不挡路；挤边 / 点先选中）。
 //   · 挤什么：选区里的面、边、点一起交给命令（Blender 的挤出区域吃的就是整个选区）。
 //   · 怎么拖：有面 = 沿面的法向（平均）拖多少走多少；只有边 / 点 = 屏幕平面随手拖（Blender 手感，user 10-28 晚）；拖手柄中心 = 换过来
@@ -70,7 +70,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let t: Target, adopt: readonly Call[] = [];
   if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };
-    if (hasSel) adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
+    adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");   // 没有选区时也先选上它：挤完新长的选着，照 Blender（2026-12-02，user「三个和blender对齐」；以前没选区 = 做完不留选区）
   } else if (hasSel) t = { faces: [...sel.face], edges: [...sel.edge], points: [...sel.point] };
   else { ctx.hint(keyboard ? "挤出：先选要挤的面、边、点" : "挤出：直接在面上按下拖；要挤边 / 点，先选中它们"); return null; }
 
