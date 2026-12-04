@@ -1,4 +1,4 @@
-// src/catsup-file/format.ts —— 包里单个文件的写法：JSON 的排版、一样东西那份 JSON 的读和写、几何（safetensors）的读和写。
+// src/catsup-file/format.ts —— 包里单个文件的写法：JSON 的排版、几何（safetensors）的读和写。（一样东西那份 JSON 的读和写 2026-12-03 搬到 kernel.ts：上岸表第 165 件。）
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段；定义 = 施工单 ai-docs/20261121-big-knife-workorder.md 第五刀第 4 节）。
 // 只 import src/utilities/binary-layout/index.ts 和文件库自己的 shapes.ts（上岸表第 116 件：不 import 元婴）。
 // 实现照着老的 lib/workpiece/codec.ts 搬了一份（不 import 它）；对不对看施工单那一页，不看老的写出来什么。
@@ -15,7 +15,7 @@
 //   一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / intWithUnit / genericInt = I32，floatWithUnit / genericFloat = F64），对不上 = 读不懂。
 //   写：每一列都写（不算改过的列也照写）；说明原样进文件头；说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一格 = −1（不指着任何一行）或者一个行号，小于 −1 = 读不懂；写的时候查每个不是 −1 的号都指着活着的行。
-import type { AssetSource, ColumnDeclaration, ColumnType, Json, MainDoc, ReadColumn } from "./shapes.ts";
+import type { AssetSource, ColumnDeclaration, ColumnType, Json, ReadColumn } from "./shapes.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
 
 export const WIDTH = 160;
@@ -47,30 +47,7 @@ function fmtEntries(es: readonly (readonly [string, Json])[], indent: number, pr
 /** 一个顶层对象（键的先后就是 entries 的先后）。 */
 export function formatObject(entries: readonly (readonly [string, Json])[]): string { return fmtEntries(entries, 0, 0, 0); }
 
-const utf8 = new TextEncoder();
 const isObj = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
-
-/** 一样东西那份 JSON → 字节：没有 _type；_etag、_timestamp 不是 null 才写、写在最前面；别的键照内存里的先后。 */
-export function writeMain(doc: MainDoc): Uint8Array {
-  const es: [string, Json][] = [];
-  if (doc._etag !== null) es.push(["_etag", doc._etag]);
-  if (doc._timestamp !== null) es.push(["_timestamp", doc._timestamp]);
-  for (const k of Object.keys(doc)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") es.push([k, doc[k]]);
-  return utf8.encode(formatObject(es));
-}
-/** 字节 → 交给 load.asset 的那份。读不懂 = 交回原因（不抛）。 */
-export function readMain(bytes: Uint8Array, type: string): MainDoc | string {
-  let text: string;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return "not UTF-8"; }
-  let v: unknown;
-  try { v = JSON.parse(text); } catch (e) { return `not JSON (${e instanceof Error ? e.message : String(e)})`; }
-  if (!isObj(v)) return "not a JSON object";
-  if (Object.prototype.hasOwnProperty.call(v, "_type")) return "has a _type key (the type is the folder)";
-  for (const k of ["_etag", "_timestamp"]) if (Object.prototype.hasOwnProperty.call(v, k) && typeof v[k] !== "string") return `${k} is not a string`;
-  const doc: Record<string, Json> = { _type: type, _etag: (v._etag as string | undefined) ?? null, _timestamp: (v._timestamp as string | undefined) ?? null };
-  for (const k of Object.keys(v)) if (k !== "_etag" && k !== "_timestamp") Object.defineProperty(doc, k, { value: v[k], enumerable: true, writable: true, configurable: true });
-  return doc as MainDoc;
-}
 
 // ───────────── 几何 ─────────────
 

@@ -26,6 +26,10 @@ interface OptionShown {
     readonly onBar?: true;
     /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
     readonly section?: string;
+    /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」「那个吸铁石点开才是选项」）：同一个名字的几格是一盒；条上只露第一个上条的那一格（总开关），
+     *  点它 = 开关，点它右下角的小三角 / 长按 / 右键 = 弹出这一盒的其余几格（只放数量固定、带图标的开关；数量不定的几选一用下拉、不进盒子，
+     *  user 12-03「能用下拉的为什么非要弄一大堆按钮」「特别是数量不确定的」）；盒子里的格不进「…」。只管样子，值照旧各是各的（field-strip.ts）。 */
+    readonly box?: string;
 }
 /** 选区的样子（工具条按它挑露哪几格）。 */
 export type SelectionShape = "face" | "edge" | "point" | "empty";
@@ -44,6 +48,7 @@ export interface EnumOption extends OptionShown {
         readonly label: string;
         readonly hint?: string;
         readonly icon?: string;
+        /** 这一档还没做：界面上灰着、选不了，写的是为什么（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；值不合法（coerceOption 不收）。 */ readonly disabled?: string;
     }[];
     readonly def: string;
     readonly scope: OptionScope;
@@ -119,6 +124,60 @@ export declare class ToolConfig<T extends OptionTable> {
 }
 /** 一个选项的值合不合法、合法的样子（老的 ToolConfig.coerce 原样搬出来）：enum 不在表里 → undefined；number 夹到 [min, max] 并按 step 量化；bool 认 true / false / "1" / "0"。 */
 export declare function coerceOption(def: OptionDef, value: unknown): string | number | boolean | undefined;
+/** 锁轴的八档（图标库 axis-lock-*）：**只用来披露**——手势里按了 X / Y / Z、拖了哪个把手，工具仪表盘上只读地亮出这一格（交互内核 toolConfig 拼）。
+ *  不是哪把工具的选项、不进配置（2026-12-03 晚 user「gizmos模式的左栏复制不应该带，因为有gizmos」：复制那一行拿掉了；定轴移动、定轴旋转做的时候再有能点的锁轴，UX 表第 48 件）。 */
+export declare const AXIS_LOCK_DISCLOSURE: {
+    readonly kind: "enum";
+    readonly label: "锁轴";
+    readonly values: readonly [{
+        readonly id: "none";
+        readonly label: "不锁";
+        readonly icon: "axis-lock-none";
+    }, {
+        readonly id: "x";
+        readonly label: "X";
+        readonly icon: "axis-lock-x";
+    }, {
+        readonly id: "y";
+        readonly label: "Y";
+        readonly icon: "axis-lock-y";
+    }, {
+        readonly id: "z";
+        readonly label: "Z";
+        readonly icon: "axis-lock-z";
+    }, {
+        readonly id: "xy";
+        readonly label: "XY 面";
+        readonly icon: "axis-lock-xy";
+    }, {
+        readonly id: "yz";
+        readonly label: "YZ 面";
+        readonly icon: "axis-lock-yz";
+    }, {
+        readonly id: "zx";
+        readonly label: "ZX 面";
+        readonly icon: "axis-lock-zx";
+    }, {
+        readonly id: "n";
+        readonly label: "法向";
+        readonly icon: "axis-lock-n";
+    }];
+    readonly def: "none";
+    readonly scope: "session";
+    readonly section: "对齐";
+    readonly onBar: true;
+};
+/** 改轴钮（UX 表第 76 件，2026-12-03；user「编辑轴需要一个单独好按的按钮」「先放仪表盘试一下吧」）：工具仪表盘条上单独一格，挨着朝向、变换中心。
+ *  不是配置：值 = 底座这一刻是不是等着改轴；改它 = 交互内核转给底座（配置组写保留的 AXIS_EDIT_GROUP，同马后炮）。 */
+export declare const AXIS_EDIT_TOGGLE: {
+    readonly kind: "bool";
+    readonly label: "改轴";
+    readonly def: false;
+    readonly scope: "session";
+    readonly icon: "axis-edit";
+    readonly section: "把手";
+    readonly onBar: true;
+};
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export declare function pickKindsOf(row: Readonly<Record<string, OptionValue>>): {
     points: boolean;
@@ -182,6 +241,43 @@ export declare const TOOL_OPTIONS: {
     };
     /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
     readonly offset: {
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
         readonly individual: {
             readonly kind: "bool";
             readonly label: "各自";
@@ -250,6 +346,10 @@ export declare const TOOL_OPTIONS: {
             readonly forSelection: readonly SelectionShape[];
             readonly section: "插入";
         };
+    };
+    /** 倒角（2026-12-03 和插入分家，Claude Opus 5.5；user 11-30「插入和倒角分家」、12-03「把左栏的倒角……按照模式工具的标准……做好」）：原来在插入那一行的 bevel* 那一套原样搬来
+     *  （左栏的倒角、Ctrl+B / Ctrl+Shift+B 读的都是这一行）。只对边和点（选着面 = 倒它的边）。 */
+    readonly bevel: {
         readonly bevelOffsetType: {
             readonly kind: "enum";
             readonly label: "量法";
@@ -397,8 +497,125 @@ export declare const TOOL_OPTIONS: {
     };
     /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
      *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
-    /** 复制（2026-12-02）：只有拾取范围那一组（和挤出一样共用）。 */
+    /** 复制（2026-12-02）：拾取范围那一组（和挤出一样共用）；2026-12-03 加对齐那一节（锁轴、吸附）。 */
     readonly copy: {
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly orient: {
+            readonly kind: "enum";
+            readonly label: "朝向";
+            readonly values: readonly [{
+                readonly id: "axes";
+                readonly label: "坐标架";
+                readonly hint: "坐标架工具定的那一套轴";
+                readonly icon: "orient-axes";
+                readonly disabled: "坐标架工具还没做";
+            }, {
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这个网格体自己的轴";
+                readonly icon: "orient-object";
+            }, {
+                readonly id: "world";
+                readonly label: "世界";
+                readonly hint: "世界的 X / Y / Z";
+                readonly icon: "orient-world";
+            }, {
+                readonly id: "normal";
+                readonly label: "法向";
+                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
+                readonly icon: "orient-normal";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "orient-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "object";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这一层的原点";
+                readonly icon: "pivot-object";
+            }, {
+                readonly id: "center";
+                readonly label: "中间";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly icon: "pivot-center";
+            }, {
+                readonly id: "bottom";
+                readonly label: "底面中间";
+                readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
+                readonly icon: "pivot-bottom";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "pivot-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "center";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
         readonly pickVerts: {
             readonly kind: "bool";
             readonly label: "点";
@@ -431,6 +648,46 @@ export declare const TOOL_OPTIONS: {
             readonly modes: readonly ["freeform"];
             readonly section: "拾取范围";
             readonly onBar: true;
+        };
+    };
+    /** 刀：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」），没有「吸到几何」那一格；吸附开着、勾了取整 = 边上的刀点从近的那一头量、取吸附长度的整数倍（UX 表第 86 件）。 */
+    readonly knife: {
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
         };
     };
     readonly loopCut: {
@@ -564,6 +821,123 @@ export declare const TOOL_OPTIONS: {
             readonly def: false;
             readonly scope: "session";
             readonly modes: readonly ["geometry", "verify", "object"];
+        };
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly orient: {
+            readonly kind: "enum";
+            readonly label: "朝向";
+            readonly values: readonly [{
+                readonly id: "axes";
+                readonly label: "坐标架";
+                readonly hint: "坐标架工具定的那一套轴";
+                readonly icon: "orient-axes";
+                readonly disabled: "坐标架工具还没做";
+            }, {
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这个网格体自己的轴";
+                readonly icon: "orient-object";
+            }, {
+                readonly id: "world";
+                readonly label: "世界";
+                readonly hint: "世界的 X / Y / Z";
+                readonly icon: "orient-world";
+            }, {
+                readonly id: "normal";
+                readonly label: "法向";
+                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
+                readonly icon: "orient-normal";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "orient-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "object";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这一层的原点";
+                readonly icon: "pivot-object";
+            }, {
+                readonly id: "center";
+                readonly label: "中间";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly icon: "pivot-center";
+            }, {
+                readonly id: "bottom";
+                readonly label: "底面中间";
+                readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
+                readonly icon: "pivot-bottom";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "pivot-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "center";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
         };
         readonly pickVerts: {
             readonly kind: "bool";
@@ -713,6 +1087,123 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly modes: readonly ["geometry", "verify", "object"];
         };
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly orient: {
+            readonly kind: "enum";
+            readonly label: "朝向";
+            readonly values: readonly [{
+                readonly id: "axes";
+                readonly label: "坐标架";
+                readonly hint: "坐标架工具定的那一套轴";
+                readonly icon: "orient-axes";
+                readonly disabled: "坐标架工具还没做";
+            }, {
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这个网格体自己的轴";
+                readonly icon: "orient-object";
+            }, {
+                readonly id: "world";
+                readonly label: "世界";
+                readonly hint: "世界的 X / Y / Z";
+                readonly icon: "orient-world";
+            }, {
+                readonly id: "normal";
+                readonly label: "法向";
+                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
+                readonly icon: "orient-normal";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "orient-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "object";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这一层的原点";
+                readonly icon: "pivot-object";
+            }, {
+                readonly id: "center";
+                readonly label: "中间";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly icon: "pivot-center";
+            }, {
+                readonly id: "bottom";
+                readonly label: "底面中间";
+                readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
+                readonly icon: "pivot-bottom";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "pivot-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "center";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
         readonly pickVerts: {
             readonly kind: "bool";
             readonly label: "点";
@@ -852,6 +1343,123 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "selectDrag";
+        };
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly orient: {
+            readonly kind: "enum";
+            readonly label: "朝向";
+            readonly values: readonly [{
+                readonly id: "axes";
+                readonly label: "坐标架";
+                readonly hint: "坐标架工具定的那一套轴";
+                readonly icon: "orient-axes";
+                readonly disabled: "坐标架工具还没做";
+            }, {
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这个网格体自己的轴";
+                readonly icon: "orient-object";
+            }, {
+                readonly id: "world";
+                readonly label: "世界";
+                readonly hint: "世界的 X / Y / Z";
+                readonly icon: "orient-world";
+            }, {
+                readonly id: "normal";
+                readonly label: "法向";
+                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
+                readonly icon: "orient-normal";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "orient-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "object";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这一层的原点";
+                readonly icon: "pivot-object";
+            }, {
+                readonly id: "center";
+                readonly label: "中间";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly icon: "pivot-center";
+            }, {
+                readonly id: "bottom";
+                readonly label: "底面中间";
+                readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
+                readonly icon: "pivot-bottom";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "pivot-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "center";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
         };
         readonly pickVerts: {
             readonly kind: "bool";
@@ -1031,6 +1639,55 @@ export declare const TOOL_OPTIONS: {
                 readonly in: readonly ["normals"];
             };
         };
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
         readonly pickVerts: {
             readonly kind: "bool";
             readonly label: "点";
@@ -1066,23 +1723,6 @@ export declare const TOOL_OPTIONS: {
         };
     };
     /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
-    readonly erase: {
-        readonly action: {
-            readonly kind: "enum";
-            readonly label: "动作";
-            readonly values: readonly [{
-                readonly id: "delete";
-                readonly label: "删除";
-            }, {
-                readonly id: "dissolve";
-                readonly label: "溶解";
-                readonly hint: "去掉点 / 边但不开洞（按住 Shift 临时反过来）";
-            }];
-            readonly def: "delete";
-            readonly scope: "session";
-            readonly modes: readonly ["freeform"];
-        };
-    };
     readonly circle: {
         readonly segments: {
             readonly kind: "number";
@@ -1185,35 +1825,129 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "selectDrag";
         };
-        readonly pivot: {
-            readonly kind: "enum";
-            readonly label: "变换中心";
-            readonly values: readonly [{
-                readonly id: "auto";
-                readonly label: "自动";
-                readonly hint: "只选了一个组件 = 组件原点；组 / 散几何 / 几个物件 = 包围盒中心";
-            }, {
-                readonly id: "bbox";
-                readonly label: "包围盒中心";
-            }, {
-                readonly id: "mean";
-                readonly label: "顶点平均";
-                readonly hint: "全部选中顶点的平均位置（Blender 叫 Median Point）";
-            }, {
-                readonly id: "active";
-                readonly label: "最后选的物件原点";
-                readonly hint: "最后选中的那个组 / 组件的轴原点（Blender 叫 Active Element）；没选组 / 组件 = 包围盒中心";
-            }];
-            readonly def: "auto";
-            readonly scope: "session";
-            readonly modes: readonly ["geometry", "verify"];
-        };
         readonly copy: {
             readonly kind: "bool";
             readonly label: "复制";
             readonly def: false;
             readonly scope: "session";
             readonly modes: readonly ["geometry", "verify", "object"];
+        };
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly orient: {
+            readonly kind: "enum";
+            readonly label: "朝向";
+            readonly values: readonly [{
+                readonly id: "axes";
+                readonly label: "坐标架";
+                readonly hint: "坐标架工具定的那一套轴";
+                readonly icon: "orient-axes";
+                readonly disabled: "坐标架工具还没做";
+            }, {
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这个网格体自己的轴";
+                readonly icon: "orient-object";
+            }, {
+                readonly id: "world";
+                readonly label: "世界";
+                readonly hint: "世界的 X / Y / Z";
+                readonly icon: "orient-world";
+            }, {
+                readonly id: "normal";
+                readonly label: "法向";
+                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
+                readonly icon: "orient-normal";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的轴：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "orient-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "object";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
+        };
+        readonly pivot: {
+            readonly kind: "enum";
+            readonly label: "变换中心";
+            readonly values: readonly [{
+                readonly id: "object";
+                readonly label: "物体";
+                readonly hint: "这一层的原点";
+                readonly icon: "pivot-object";
+            }, {
+                readonly id: "center";
+                readonly label: "中间";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly icon: "pivot-center";
+            }, {
+                readonly id: "bottom";
+                readonly label: "底面中间";
+                readonly hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对";
+                readonly icon: "pivot-bottom";
+            }, {
+                readonly id: "custom";
+                readonly label: "自定义";
+                readonly hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档";
+                readonly icon: "pivot-custom";
+                readonly disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的";
+            }];
+            readonly def: "center";
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "把手";
+            readonly onBar: true;
         };
         readonly pickVerts: {
             readonly kind: "bool";
@@ -1515,36 +2249,6 @@ export declare const TOOL_OPTIONS: {
             readonly step: 1;
             readonly unit: "°";
             readonly scope: "device";
-        };
-    };
-    /** 操纵手柄（自由建模的移动 / 旋转 / 缩放；user 10-29 夜「mesh模式移动的时候单击新图元或者单击选区的时候应该出现gizmos」「然后rotate scale也一样，单击选区可以弹gizmos，
-     *  然后右下小窗也有弹gizmos的功能」；设计稿 ai-docs/20261027-gizmo-design.md）：开着 = 选区上挂这把工具那一家把手（移动 = 箭头 + 平面块、旋转 = 环、缩放 = 方块 + 平面块，
-     *  中心 = 这把工具的默认做法；挤出 = 箭头 + 中心）；点第二下（选中以后再点它，不是双击）开、选到别的 / 点空处关，工具条上不露这个开关（v0.17.61）；几把工具共用一个值（变换工具的手柄一直挂着，不看它）。朝向 = 那几根轴朝哪（设计稿 §2 全家同一套词）。 */
-    readonly handles: {
-        readonly show: {
-            readonly kind: "bool";
-            readonly label: "手柄";
-            readonly def: false;
-            readonly scope: "session";
-        };
-        readonly orient: {
-            readonly kind: "enum";
-            readonly label: "朝向";
-            readonly values: readonly [{
-                readonly id: "object";
-                readonly label: "物件";
-                readonly hint: "这个网格体自己的轴（和 X / Y / Z 锁轴同一套）";
-            }, {
-                readonly id: "world";
-                readonly label: "世界";
-                readonly hint: "世界的 X / Y / Z";
-            }, {
-                readonly id: "normal";
-                readonly label: "法向";
-                readonly hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）";
-            }];
-            readonly def: "object";
-            readonly scope: "session";
         };
     };
 };

@@ -15,3 +15,9 @@ export declare function pointsOf(ctx: ToolCtx, layer: Guid, sel: {
     edge: readonly number[];
     face: readonly number[];
 }): number[];
+/** 包住这一层选区的球（世界）：中心 = 选区的点的平均，半径 = 离中心最远的那个点。没有选区、不是自由建模的几何 = null。
+ *  钉在三维位置上的页拿它当钉子（UX 表第 74 件，2026-12-02，Claude Fable 5.2）：球里面是选区，页贴在球外面。 */
+export declare function selectionSphere(ctx: ToolCtx): {
+    center: Pt3;
+    radius: number;
+} | null;

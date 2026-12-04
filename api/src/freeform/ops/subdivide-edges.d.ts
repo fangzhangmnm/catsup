@@ -29,5 +29,7 @@ export interface SubdivideResult {
         readonly faces: readonly number[];
     };
 }
+/** bmesh_subd_falloff_calc（bmesh_query.cc）。 */
+export declare function falloffCalc(f: SubdivideFalloff, v: number): number;
 /** 细分边（bmo_subdivide_edges_exec）。edges 里不是活的、重复的 = 抛，抛之前一格不写。 */
 export declare function subdivideEdges(A: EditMesh, edges: readonly number[], o: SubdivideOptions): SubdivideResult;

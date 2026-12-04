@@ -1,28 +1,23 @@
-import type { AssetSource, Json, Manifest } from "./shapes.ts";
+import { type Carried, type Skipped } from "../backward-compatibility/index.ts";
+import type { AssetSource, Manifest } from "./shapes.ts";
+import { type PackageFormat } from "./read.ts";
 export interface Snapshot {
-    /** true = 整份：包里原来的全不要，只留 files() 这些。false = 只有单子上写的那些。 */
-    readonly full: boolean;
-    /** 先从原来的包里删掉的：以 "/" 结尾的 = 这个文件夹下的全部；别的 = 这一个文件。照字典序，不重。full 时是空的。 */
-    readonly remove: readonly string[];
-    /** 再写进去的（路径 → 字节）。可以叫好几次，给同一份。有一样内容交不出字节 = rejected。 */
+    /** 整个包的文件（路径 → 字节，照路径排好）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
     files(): Promise<ReadonlyMap<string, Uint8Array>>;
+    /** files() 交出来之后：让给带着的东西、没写进文件的每一格（封着的一个字节不动）。之前 = 空的。 */
+    skipped(): readonly Skipped[];
 }
 /** 写的单子。 */
 export interface WritePlan {
-    readonly full: boolean;
-    /** 要写的东西（GUID；都得在 source 里）。 */
+    /** 要写的东西（GUID；都得在 source 里）= 这个包里的全部东西。 */
     readonly write: readonly string[];
-    /** 先删掉的路径（文件夹以 "/" 结尾）。full 时不看。 */
-    readonly remove: readonly string[];
     readonly manifest: Manifest;
-    /** 工作台的文件：模块名 → JSON，写成 workbench/<模块>.json。不是整份的单子给了这一栏 = 原来的 workbench/ 整个换成这几个。不给 = 不碰。 */
-    readonly workbench?: Readonly<Record<string, Json>>;
-    /** 注册的目录：目录 → 它下面的全部文件（包里的整条路径 → 字节；可以是还没到的）。给了一个目录 = 包里原来的这个目录整个换成这些。没给的目录 = 不碰（整份的 = 没有）。
-     *  有一条路径不在它的目录下面、字节没交出来 = files() rejected。 */
-    readonly registered?: Readonly<Record<string, RegisteredFiles | Promise<RegisteredFiles>>>;
+    /** 名单上没有的 property 在文件小表里的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
+    rows?(guid: string): ReadonlyMap<string, string> | undefined;
+    /** 容器转租出去的别的客户的值：是谁 → 值（可以是还没到的）。没给的客户 = 不写（它那一格带着东西的照旧放回去）。 */
+    readonly tenants?: Readonly<Record<string, unknown>>;
+    /** 带着的东西（读的时候交出来的那一份）。新建的不用给。 */
+    readonly carried?: Carried;
 }
-export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
-/** 照单子排好一份要写的。JSON、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
-export declare function snapshot(source: AssetSource, plan: WritePlan): Snapshot;
-/** 照 Snapshot 的意思在一张「路径 → 字节」的表上做一遍，交出新的一张（不改 base）。 */
-export declare function applySnapshot(base: ReadonlyMap<string, Uint8Array>, snapshot: Snapshot): Promise<Map<string, Uint8Array>>;
+/** 照单子排好一份要写的。property、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
+export declare function snapshot(source: AssetSource, format: PackageFormat, plan: WritePlan): Snapshot;

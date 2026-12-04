@@ -271,8 +271,11 @@ describe("写出去：客户写错了当场抛", () => {
     throws(() => save(b.f.container, b.r.value, b.r.carried), /handed out the place "workbench\/" twice/, "同一格两次");
     const f = family(), file = plainFile(); slot(file, "workbench/").version = "9.0.0";
     const c = opened(open(f.container, { version: v("2.0.0"), raw: file }));
+    // 上岸表第 165 件改的：这一格里带着东西 = 带着的留下、客户写的不进文件，记进 skipped（原来是当场抛）
     c.value.tenants.push({ place: "workbench/", who: "workbench", value: { fields: { tool: "x" }, tenants: [] } });
-    throws(() => save(f.container, c.value, c.carried), /holds carried content of "workbench"/, "写进带着的那一格");
+    const out = save(f.container, c.value, c.carried);
+    same(out.skipped, [{ where: [], place: "workbench/", who: "workbench" }], "让给带着的");
+    same(slot(out.raw, "workbench/"), slot(file, "workbench/"), "带着的那一格一个字节不动");
   });
 });
 
@@ -289,13 +292,21 @@ describe("守卫：src/backward-compatibility 是纯模块", () => {
     }
     same(bad, [], "纯模块");
   });
-  it("现在没有任何别的源码接到这里（上岸表第 165 件接的时候删这一条）", () => {
+  it("别处不出现版本的比较：比较、决定怎么读只在这个文件夹里（上岸表第 165 件）", () => {
+    // 外面的客户只交自己现在的号（version(…)）、把文件里的字和三个数来回换（parseVersion / formatVersion）、叫 open / save；
+    // 不叫 judge、compareVersions，不摸三个数里的任何一位。newestVersion（一行放几样东西的号：取最新的）是这个文件夹交出去的，外面可以叫。
+    // 老程序的目录不进编译、不在这条线上。整数的契约号、整数的拍子（CONTRACT、beat）在新程序里不再出现。
+    const OLD = ["src/editor/", "src/kernel/", "src/mesh/", "src/scene/", "src/format/", "src/paint/", "src/player/", "src/minccino/"];
+    const NEW_LINE = ["src/catsup-file/", "src/user-space/workbench/", "src/app/document-file.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/boot.ts", "src/app/reference-window-host.ts", "src/app/home.ts"];
     const bad: string[] = [];
-    for (const top of ["src", "lib"]) for (const f of fs.readdirSync(top, { recursive: true })) {
-      const p = `${top}/${f.replaceAll("\\", "/")}`;
-      if (!p.endsWith(".ts") || p.startsWith(`${DIR}/`)) continue;
-      if (fs.readFileSync(p, "utf8").includes("backward-compatibility/")) bad.push(p);
+    for (const f of fs.readdirSync("src", { recursive: true })) {
+      const p = `src/${f.replaceAll("\\", "/")}`;
+      if (!p.endsWith(".ts") || p.startsWith(`${DIR}/`) || OLD.some((o) => p.startsWith(o))) continue;
+      const text = fs.readFileSync(p, "utf8");
+      const uses = text.includes("backward-compatibility/");
+      if (uses) for (const word of ["judge(", "compareVersions(", ".major", ".minor", ".patch"]) if (text.includes(word)) bad.push(`${p}: 出现了「${word}」`);
+      if (uses || NEW_LINE.some((n) => p.startsWith(n))) for (const re of [/\bCONTRACT\b/, /\bbeat\b/, /\bcontract\s*[<>!=]==?/]) if (re.test(text)) bad.push(`${p}: 出现了 ${re}`);
     }
-    same(bad, [], "包的样子不变");
+    same(bad, [], "版本的比较只在 src/backward-compatibility");
   });
 });

@@ -10,7 +10,7 @@
 // 三、modifyPreviousCommand；四、rollbackToMark；五、拖动的样子；六、runGesture；七、历史和修改门；八、file 只转手。
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
-import { fileOf, inspectDocument } from "./document-file-kit.ts";
+import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { TestRow } from "./derived-kit.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc, AssetReader } from "../src/document-model/asset-workpiece/index.ts";
@@ -250,7 +250,7 @@ describe("上岸表第 116 件：doc.checkpoint 只转手", () => {
 });
 
 const opened = (regs: readonly Registration[]) => { let n = 100; return { sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: regs }; };
-async function saved(d: Document): Promise<Map<string, Uint8Array>> { return new Map(await fileOf(d).freeze({ full: true }).files()); }
+async function saved(d: Document): Promise<Map<string, Uint8Array>> { return savedFiles(d, ["list"]); }   // list = 这份测试自己放的 property
 const ALL = [A1, A2, A3, X];
 /** 两张自带的表能读的全部。 */
 const reads = (d: Document) => J(ALL.map((g) => [d.parts.places(g), d.parts.placedBy(g), ALL.map((h) => d.parts.reaches(g, h)), d.dependency.uses(g), d.dependency.usedBy(g), d.dependency.closure(g), d.dependency.userCount(g)]));

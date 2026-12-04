@@ -5,9 +5,10 @@
 //   · 吸附 snap：键 lock = 原来右上角的吸附锁钮（原来工作台的 snap_lock 键）；2026-12-03 起在配置表里声明（对齐那一节，share snap），这一组跟着 OPTION_GROUPS 生成。
 //   · 家：表里写 device 的住本机，别的住文件（原来工具选项、锁钮两格都是 home = file，照原样；配置表里 scope 写的 session 新程序从来没人读，没照它改成「不存」）。
 //     哪些键跟文件、哪些跟本机，一组一组过（提案第十二节 12.7 第 3 条），现在没有一个键住本机。
-//   · 版本拍子都是 1。
+//   · 每个配置组现在的号都是 1.0.0（2026-12-03，上岸表第 165 件：配置组是文件协议里的客户，原来的整数拍子没有了）。
 import { OPTION_GROUPS, coerceOption } from "../../controller/tool-options.ts";
 import type { ConfigGroupDecl, ConfigKeyDecl } from "./config.ts";
+import { version } from "../../backward-compatibility/index.ts";
 
 /** 吸附那一组：锁钮。新文件关着（user 11-30「吸附有不同语义，还会吸grid。我建议默认关吧」）。 */
 export const SNAP_GROUP = "snap";
@@ -16,7 +17,7 @@ export const SNAP_LOCK = "lock";
 if (OPTION_GROUPS[SNAP_GROUP]?.[SNAP_LOCK]?.kind !== "bool") throw new Error("config-groups: the snap lock must be declared in tool-options (ALIGN)");
 export const CONFIG_GROUPS: readonly ConfigGroupDecl[] = Object.freeze([
   ...Object.entries(OPTION_GROUPS).map(([name, opts]): ConfigGroupDecl => ({
-    name, beat: 1,
+    name, version: version(1, 0, 0),
     keys: Object.fromEntries(Object.entries(opts).map(([k, def]): [string, ConfigKeyDecl] => [k, { def: def.def, home: def.scope === "device" ? "device" : "file", coerce: (v) => coerceOption(def, v) }])),
   })),
 ]);

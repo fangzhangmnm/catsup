@@ -2,9 +2,9 @@ export { version, parseVersion, formatVersion, compareVersions, newestVersion } 
 export type { Version } from "./version.ts";
 export { judge } from "./judge.ts";
 export type { Judgement, JudgedClient } from "./judge.ts";
-export { Client, sizeOf } from "./client.ts";
+export { Client, Unreadable, sizeOf } from "./client.ts";
 export type { AnyClient, Lease, Parts, ReadParts, Written } from "./client.ts";
 export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
-export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Notice, OpenOptions, Opened, SealedWhy } from "./tree.ts";
+export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Notice, OpenOptions, Opened, SealedWhy, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";

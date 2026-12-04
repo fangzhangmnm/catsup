@@ -2,6 +2,12 @@ import "@internal/reference-window";
 import type { WpReferenceWindow, RefPanelRect, RefImportQuestion, RefImportChoice } from "@internal/reference-window";
 /** 牌组在包里的目录（库照 app 的名字定的；以 "/" 结尾）。 */
 export declare const REFERENCE_DIRECTORY: string;
+/** 参考窗在容器的清单里那一行：是谁、号（上岸表第 165 件：参考窗是容器转租出去的一个客户）。
+ *  这个号管的是「这个目录是一份牌组」；牌组的清单里库自己还有一个格式的号，读不读得了由库定（见上面「读不了的」）。 */
+export declare const REFERENCE_CLIENT: Readonly<{
+    who: "reference-window";
+    version: import("../backward-compatibility/version.ts").Version;
+}>;
 /** 单张超过这么多字节先问（家族的提醒线）。 */
 export declare const ASK_ABOVE: number;
 /** 目录里的文件：包里的整条路径 → 字节。 */

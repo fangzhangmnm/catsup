@@ -1,13 +1,12 @@
 // test/catsup-file-walk.test.ts —— 文件库的随机走（大刀第五刀第 8 节「随机走」）：二十个种子，每个三百步。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 5 段）。只经公开的面。
-// 手上一直留着一张「路径 → 字节」的表当文件；每隔几步钉一份不给 full 的、applySnapshot、回话，然后对三样：
-//   ① 这张表 = 同一刻 freeze({ full: true }) 的文件；② 把这张表重新打开，读的面上的样子和内存里一样；③ 回话之后 dirty 是 false。
+// 每隔几步钉一份（整个包）、回话，然后对三样（上岸表第 165 件起每次写整个包，原来「只写改过的」那一种没有了）：
+//   ① 同一刻再钉一份，字节一样；② 把钉出来的包重新打开，读的面上的样子和内存里一样；③ 回话之后 dirty 是 false。
 // 中间夹着撤销、重做、取消。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import { applySnapshot } from "../src/catsup-file/index.ts";
 import type { CatsupFile } from "./catsup-file-kit.ts";
-import { boxPack, gid, lookOf, mapDiff, materialPack, openClean } from "./catsup-file-kit.ts";
+import { boxPack, gid, lookOf, mapDiff, materialPack, mergePacks, openClean } from "./catsup-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
@@ -16,7 +15,7 @@ const TYPES = ["definitions", "textures", "layers"] as const;
 
 async function walk(seed: number, steps: number): Promise<{ saves: number; done: number }> {
   const R = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R() * xs.length)];
-  let base = new Map([...boxPack(), ...materialPack()]);
+  let base = mergePacks(boxPack(), materialPack());
   const f: CatsupFile = await openClean(base), aw = f.workpiece, r = aw.reader;
   const run = (name: string, args: Record<string, unknown>) => { try { doCall(aw.gestures, { name, args: args as never }); return true; } catch { return false; } };
   let saves = 0, done = 0;
@@ -44,10 +43,10 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     }
     if (ok) done++;
     if (x >= 0.88 || i === steps - 1) {
-      const s = f.freeze(); base = await applySnapshot(base, s); f.confirm(s); saves++;
+      const s = f.freeze(); base = new Map(await s.files()); f.confirm(s); saves++;
       eq(f.dirty, false, `种子 ${seed} 第 ${i} 步：回话之后干净`);
-      const full = f.freeze({ full: true }), fm = await full.files(); f.discard(full);
-      const d = mapDiff(base, fm); assert(d === null, `种子 ${seed} 第 ${i} 步：手上的表 = 整份：${d}`);
+      const full = f.freeze(), fm = await full.files(); f.discard(full);
+      const d = mapDiff(base, fm); assert(d === null, `种子 ${seed} 第 ${i} 步：同一刻再钉一份一样：${d}`);
       const again = await openClean(base);
       eq(await lookOf(again.workpiece.reader), await lookOf(r), `种子 ${seed} 第 ${i} 步：重新打开和内存一样`);
     }
@@ -56,7 +55,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
 }
 
 describe("第五刀随机走：二十个种子 × 三百步", () => {
-  it("每次钉了回话：表 = 整份、重新打开 = 内存、干净", async () => {
+  it("每次钉了回话：再钉一份一样、重新打开 = 内存、干净", async () => {
     let saves = 0, done = 0;
     for (let seed = 1; seed <= 20; seed++) { const w = await walk(seed * 7919, 300); saves += w.saves; done += w.done; }
     assert(saves > 20 * 10, `存得够多（${saves} 次）`); assert(done > 20 * 150, `做成的步够多（${done} 步）`);

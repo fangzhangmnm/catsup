@@ -15,7 +15,8 @@
 //   配置那一张的形状（配置组、版本拍子）归 UX 表第 35 件，这里原样放着。
 // 2026-12-02（UX 表第 35 件，Claude Opus 5.5）：配置换成 ./config.ts（配置组 + 键 + 值、只存改过的、每组一个版本拍子、文件和本机两家）；
 //   视图、AppState 照旧是下面这张键的表（KeyStore）。
-// 2026-12-03（上岸表第 133 件，Claude Fable 5.2）：三个顶层对象存进文件的样子（文件名、版本拍子）在 ./files.ts。
+// 2026-12-03（上岸表第 133、165 件，Claude Fable 5.2）：三个顶层对象存进文件的样子（文件名、是谁、现在的号）在 ./files.ts；
+//   不认识的键由 ./files.ts 的客户带着，到不了下面的 importFile。
 import { openConfig, type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */

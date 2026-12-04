@@ -45,7 +45,10 @@ export interface ReadAsset {
         readonly format: string;
         readonly bytes: Uint8Array;
     } | null;
+    /** 名单上没有的 property 在文件小表里的那一行（property 名 → 原样的字符串）：存的时候原样递回来（WritePlan.rows）。 */
+    readonly rows: ReadonlyMap<string, string>;
 }
+/** 内核的头里的两样：约定、谁写的。 */
 export interface Manifest {
     readonly conventions: Json;
     readonly writtenBy: string;
@@ -64,6 +67,8 @@ export interface AssetSource {
     domains(guid: string): readonly string[];
     table(guid: string, domain: string): TableSource | undefined;
     tableNotes(guid: string): Readonly<Record<string, string>> | undefined;
+    /** 它说自己是哪种几何类型（名字；没说 = null）。它带着表、表的说明的时候才问。不给这个口 = 都没说。 */
+    geometryType?(guid: string): string | null;
     /** 它带的内容：格式名，和交出字节（调的那一下把样子定下来）。 */
     content(guid: string): {
         readonly format: string;

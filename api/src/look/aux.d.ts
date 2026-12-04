@@ -1,34 +1,33 @@
 import type { OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, Vec3 } from "../minccino/index.ts";
 /** 标准色板：每个颜色角色一个值（0xRRGGBB，sRGB）。画风覆盖其中几项（STYLE_AUX.palette）。 */
 declare const STANDARD_PALETTE: {
-    readonly ink: 1118481;
+    readonly ink: 2236962;
     readonly neutral: 8947848;
-    readonly disabled: 9079434;
+    readonly disabled: 8947848;
     readonly edge: 2763306;
     readonly selected: 2845872;
     readonly preselect: 7317724;
-    readonly pick: 15094016;
+    readonly remove: 13382451;
+    readonly pick: 14251782;
     readonly scrub: 13382451;
     readonly warn: 14251782;
     readonly axisX: 13382451;
     readonly axisY: 3050327;
     readonly axisZ: 2845872;
-    readonly axisDir: 14034079;
-    readonly gizmoX: 13382451;
-    readonly gizmoY: 3050327;
-    readonly gizmoZ: 2845872;
+    /** 法向，和别的不沿坐标架任何一根轴的方向（N / T 锁出来的线、把手的法向箭头）：品红。和三根轴是一套：把手、参考轴、锁轴线都读这四个名字，
+     *  画风可以覆盖（STYLE_AUX 的 palette），不写就是这里的默认（user 2026-12-02「全家统一一下三轴和法向的配色。画风可以覆盖。不写就默认」）。以前叫 axisDir。 */
+    readonly axisN: 14034079;
     readonly construct: 9133302;
     readonly chargedExt: 13947125;
     readonly mirror: 9133302;
-    readonly guide: 7041664;
-    readonly softEdge: 7237230;
-    readonly vert: 2763306;
-    readonly faceDotOn: 5663941;
-    readonly faceDotOff: 5526612;
-    readonly gizmo: 2845872;
+    readonly guide: 6710886;
+    readonly softEdge: 6710886;
+    readonly vert: 2236962;
+    readonly gizmo: 14251782;
+    readonly gizmoOneHot: 15120384;
     readonly gizmoHot: 14251782;
     readonly gizmoUniform: 15120384;
-    readonly gizmoCenter: 3355443;
+    readonly gizmoCenter: 2236962;
     readonly gizmoView: 12434877;
     readonly angle: 14251782;
     readonly handle: 3050327;
@@ -37,15 +36,15 @@ declare const STANDARD_PALETTE: {
     readonly bad: 13382451;
     readonly snapEndpoint: 3050327;
     readonly snapMid: 42405;
-    readonly snapEdge: 13382451;
+    readonly snapEdge: 14251782;
     readonly snapFace: 2845872;
     readonly snapInfer: 9133302;
-    readonly snapIntersect: 1118481;
+    readonly snapIntersect: 2236962;
     readonly snapStep: 14251782;
-    readonly snapGuide: 7041664;
+    readonly snapGuide: 6710886;
     readonly snapGrid: 10265519;
     readonly areaSelect: 6710886;
-    readonly labelInk: 8025967;
+    readonly labelInk: 8947848;
     readonly paper: 15921386;
 };
 export type AuxColor = keyof typeof STANDARD_PALETTE;
@@ -88,10 +87,17 @@ declare const LINE_LOOKS: {
         readonly depth: "visible";
         readonly layer: 3.2;
     };
+    readonly remove: {
+        readonly widthPx: 3.5;
+        readonly depth: "visible";
+        readonly layer: 3.2;
+    };
     readonly planeGizmo: LineLook;
     readonly xformGizmo: LineLook;
     /** 变换手柄的旋转环：比箭杆细（user 11-30「transform的弧线还是恢复360度的，然后细一点」）；拾取不看线宽。 */
     readonly xformRing: LineLook;
+    /** 把手中心的记号（复制的圆圈加号）：压在把手所有小件的上面——正对着第一卦限的对角线看时，等比块正好落在中心上，记号不能被它盖住（2026-12-03）。 */
+    readonly xformCenterMark: LineLook;
     /** 线块里没有的高亮边（被刮擦 / 检查标的软边）：后端边线自己的材质（shared），定死最后画（layer 2）。 */
     readonly markedEdge: {
         readonly widthPx: 1.6;
@@ -123,15 +129,6 @@ declare const POINT_LOOKS: {
         readonly layer: 3;
         readonly stage: 1;
     };
-    readonly faceDot: {
-        readonly sizePx: 6;
-        readonly shape: "square";
-        readonly pull: null;
-        readonly depth: "through";
-        readonly alpha: 0.9;
-        readonly layer: 5;
-        readonly stage: 1;
-    };
     readonly seam: {
         readonly sizePx: 7;
         readonly shape: "round";
@@ -151,6 +148,14 @@ declare const POINT_LOOKS: {
     };
     /** 拾取高亮的点（UX 表第 6 件）：比预选的点再大一圈。 */
     readonly pick: {
+        readonly sizePx: 14;
+        readonly shape: "round";
+        readonly pull: 0.992;
+        readonly depth: "visible";
+        readonly layer: 4.7;
+        readonly stage: 1;
+    };
+    readonly remove: {
         readonly sizePx: 14;
         readonly shape: "round";
         readonly pull: 0.992;
@@ -208,6 +213,12 @@ declare const TRI_LOOKS: {
         readonly depth: "through";
         readonly layer: 10;
     };
+    /** 把手上扁平的箭头头部（倒角往外分的箭头：平躺在垂直于边的截面里；2026-12-03）：实心、不被挡。 */
+    readonly xgFlatHead: {
+        readonly doubleSide: true;
+        readonly depth: "through";
+        readonly layer: 12;
+    };
     /** 预选的面（2026-11-30）：淡淡涂一层，边线另画。 */
     readonly preselect: {
         readonly alpha: 0.25;
@@ -217,6 +228,12 @@ declare const TRI_LOOKS: {
     };
     /** 拾取高亮的面（UX 表第 6 件）：涂得比预选浓一点。 */
     readonly pick: {
+        readonly alpha: 0.32;
+        readonly doubleSide: true;
+        readonly depth: "visible";
+        readonly layer: 2.6;
+    };
+    readonly remove: {
         readonly alpha: 0.32;
         readonly doubleSide: true;
         readonly depth: "visible";

@@ -1,9 +1,11 @@
-import { type AssetSource, type FileSource, type Json, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
+import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Json, type PackageFormat, type PackageRead, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
+import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/index.ts";
 import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
-export type { FileSource, Json, Problem, Snapshot, ZipCodec };
-/** 一份要写的（Snapshot，整份的）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。不是整份的 = 抛（硬盘上的文件每次都整份写）。 */
+export { DirectoryClient };
+export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
+/** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
 export declare function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource>;
@@ -20,16 +22,11 @@ export type BlobFactories = Readonly<Record<string, (bytes: Uint8Array) => Workp
 export interface DocumentFileOptions<D extends FileSide> {
     readonly build: Build<D>;
     readonly blobs?: BlobFactories;
-    /** 注册的目录（契约 20；以 "/" 结尾）：打开时这些目录下的文件原样挂在门上（door.registered）。这里不看里面、不认识是谁注册的。 */
-    readonly registered?: readonly string[];
+    /** 容器除了三维内核之外还转租给谁（工作台、注册的目录……）：占哪个目录、是哪个客户。这里不看里面、不认识是谁。 */
+    readonly tenants?: readonly ContainerTenant[];
 }
-/** 注册的目录的文件：包里的整条路径 → 字节。 */
-export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
-/** 存、导出的时候顺手带上的：工作台的文件、注册的目录的文件（可以是还没到的）。 */
-export interface Carried {
-    readonly workbench?: Readonly<Record<string, Json>>;
-    readonly registered?: Readonly<Record<string, RegisteredFiles | Promise<RegisteredFiles>>>;
-}
+/** 存、导出的时候顺手带上的：容器转租出去的别的客户的值（是谁 → 值，可以是还没到的）。没给的客户 = 不写。 */
+export type TenantValues = Readonly<Record<string, unknown>>;
 /** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
  *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
 export declare function documentBuild(opts: DocumentOptions): Build<Document>;
@@ -49,12 +46,14 @@ export interface PackageDoor<D extends FileSide> {
     readonly blocking: readonly Problem[];
     /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
     readonly droppable: readonly Problem[];
-    /** workbench/<模块>.json 解出来的 JSON（模块名 → JSON）。里面是什么这里不看，交给工作台。 */
-    readonly workbench: ReadonlyMap<string, Json>;
-    /** 注册的目录：目录 → 它下面的文件。单子上的每个目录都有一项（包里没有 = 空的）。 */
-    readonly registered: ReadonlyMap<string, RegisteredFiles>;
-    /** workpiece/ 外面没读的。不挡打开、不用人选；存的时候不写回。 */
-    readonly unread: readonly Problem[];
+    /** 整份不开：起头的那一格（是谁、在哪、为什么；oldContract = 清单里是以前那个整数的契约号）。开得了 = null。 */
+    readonly refused: PackageRead["refused"];
+    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么这里不看。 */
+    readonly tenants: ReadonlyMap<string, unknown>;
+    /** 带着的东西的单子（封着的、不认识的；是什么、多大）。不挡打开、不用人选；存的时候原样写回。 */
+    readonly carried: readonly CarriedEntry[];
+    /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+    readonly notices: readonly Notice[];
     /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
     open(drop?: readonly string[]): DocumentFile<D>;
 }
@@ -71,29 +70,32 @@ export declare function inspectPackage<D extends FileSide>(source: FileSource, o
 export declare class DocumentFile<D extends FileSide> {
     #private;
     readonly document: D;
-    /** 这个文件里用（newDocumentFile / inspectPackage 造）。 */
+    /** 这个文件里用（newDocumentFile / inspectPackage 造）；测试也直接造。 */
     constructor(document: D, manifest: {
         readonly conventions: Json;
         readonly writtenBy: string;
-    }, dropped: readonly string[], unread: readonly string[]);
+    }, format?: PackageFormat, opened?: {
+        readonly dropped?: readonly string[];
+        readonly carried?: Carried;
+        readonly rows?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+    });
     get conventions(): Json;
     get writtenBy(): string;
     /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
     get dirty(): boolean;
     get pending(): Snapshot | null;
     differences(): readonly Difference[];
-    /** 钉一份要写的。full = 整份；不给 = 只有和上次存的不一样的（加上只动过不算改过的地方的，顺手带上）。
-     *  workbench = 工作台的文件（模块名 → JSON），顺手带上；不给 = 包里的 workbench/ 不碰（整份的 = 没有）。
-     *  registered = 注册的目录的文件（目录 → 文件），顺手带上；没给的目录 = 不碰（整份的 = 没有）。
+    /** 钉一份要写的（整个包）。tenants = 容器转租出去的别的客户的值（是谁 → 值），顺手带上；没给的客户 = 不写。带着的东西原样写回。
      *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
     freeze(opts?: {
-        readonly full?: boolean;
         readonly writtenBy?: string;
-    } & Carried): Snapshot;
+        readonly tenants?: TenantValues;
+    }): Snapshot;
     /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
     copy(opts?: {
         readonly writtenBy?: string;
-    } & Carried): Snapshot;
+        readonly tenants?: TenantValues;
+    }): Snapshot;
     /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
     confirm(snapshot: Snapshot): void;
     /** 回话：没写成。什么都不动。 */

@@ -5,11 +5,13 @@
 //   · 不认识的租客、不认识的字段原样带着；封着的原样带着，一个字节不动。
 //   · 离不了的租客被封着 → 这个客户的这一份也封着 → 一路传到最外面 = 整份不开。
 //   · 「读旧 major」要人同意：一次打开里要转的合成一张单子交出去（needs-consent），叫的人问过一次再来。
-// save：客户写认识的；带着的原样放回原来的格子，号不动。
+//   · 一格的内容不是它的客户写出来的样子（part / read 抛 Unreadable）= 封着带走，提示一句（上岸表第 165 件加的）。
+// save：客户写认识的；带着的原样放回原来的格子，号不动。一格里带着东西、客户又往这一格写 = 带着的留下，客户写的不进文件，记进 skipped
+//   （封着的一个字节不动；上岸表第 165 件改的：原来是当场抛，那样一个封着的模块会让整份存不了）。
 // 带着的东西（Carried）跟着这一份开着的内容走：open 交出来，save 时原样递回来。
 
 import type { AnyClient, Client, Lease } from "./client.ts";
-import { sizeOf } from "./client.ts";
+import { Unreadable, sizeOf } from "./client.ts";
 import { judge, needsIsWritable } from "./judge.ts";
 import { OLD_MAJOR_READERS, type OldMajorReader } from "./old-major-readers.ts";
 import { formatVersion, type Version } from "./version.ts";
@@ -24,6 +26,8 @@ export type SealedWhy =
   | "newer-major"
   /** 放号的格子里的东西读不成三个数。 */
   | "unreadable-version"
+  /** 里面的内容不是这个客户写出来的样子。 */
+  | "unreadable-content"
   /** 有「读旧 major」的代码，人没同意转。 */
   | "conversion-declined"
   /** 它离不了的一个租客封着。 */
@@ -93,6 +97,8 @@ export interface Notice {
   readonly file: Version | null;
   /** 程序里这个客户现在的号。 */
   readonly program: Version;
+  /** unreadable-content：哪里读不懂（英文）。 */
+  readonly detail?: string;
 }
 
 /** 一处「读旧 major」的转换。 */
@@ -139,8 +145,8 @@ interface Ctx {
 }
 
 function openOne(client: AnyClient, lease: Lease, where: readonly string[], essential: boolean, ctx: Ctx): Inner {
-  const sealed = (why: Exclude<SealedWhy, "needs-sealed-tenant">): Inner =>
-    ({ kind: "sealed", why, notices: [{ where, who: client.who, kind: why, file: lease.version, program: client.version }], pending: [], provisional: false });
+  const sealed = (why: Exclude<SealedWhy, "needs-sealed-tenant">, detail?: string): Inner =>
+    ({ kind: "sealed", why, notices: [{ where, who: client.who, kind: why, file: lease.version, program: client.version, ...(detail !== undefined ? { detail } : {}) }], pending: [], provisional: false });
 
   if (lease.version === null) return sealed("unreadable-version");
   const readers = ctx.readers.filter((r) => r.who === client.who);
@@ -163,7 +169,9 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
     converted.push(conversion);
   }
 
-  const parts = client.part(raw);
+  let parts: ReturnType<AnyClient["part"]>;
+  try { parts = client.part(raw); }
+  catch (e) { if (e instanceof Unreadable) return sealed("unreadable-content", e.message); throw e; }
   const known: Record<string, unknown> = {}, carriedFields: CarriedField[] = [];
   for (const [name, value] of Object.entries(parts.fields)) {
     if (client.fields.includes(name)) known[name] = value;
@@ -198,7 +206,9 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
       : { kind: "sealed", why: "needs-sealed-tenant", notices: sealedBy.notices, pending: [], provisional: false };
   }
 
-  const value = client.read({ fields: known, tenants, carried: carriedLeases.map((l) => ({ place: l.place, who: l.who })) });
+  let value: unknown;
+  try { value = client.read({ fields: known, tenants, carried: carriedLeases.map((l) => ({ place: l.place, who: l.who })) }); }
+  catch (e) { if (e instanceof Unreadable) return sealed("unreadable-content", e.message); throw e; }
   return { kind: "read", value, carried: { fields: carriedFields, leases: carriedLeases, tenants: carriedTenants }, notices, converted, pending };
 }
 
@@ -216,7 +226,10 @@ export function open<Raw, Value>(root: Client<Raw, Value>, outermost: { readonly
 
 // ── 写出去 ──────────────────────────────────────────────────────────────────
 
-function saveOne(client: AnyClient, value: unknown, carried: Carried, where: readonly string[]): { raw: unknown; needs: Version } {
+/** 存的时候没写进文件的一格：这一格里带着东西（封着的、不认识的），客户写的让给带着的。 */
+export interface Skipped { readonly where: readonly string[]; readonly place: string; readonly who: string }
+
+function saveOne(client: AnyClient, value: unknown, carried: Carried, where: readonly string[], skipped: Skipped[]): { raw: unknown; needs: Version } {
   const at = `"${client.who}"${where.length === 0 ? "" : ` at ${where.join(" / ")}`}`;
   const w = client.write(value);
   if (!needsIsWritable(w.needs, client.version)) throw new Error(`backward-compatibility: ${at} says its content needs ${formatVersion(w.needs)}, but its current version is ${formatVersion(client.version)}`);
@@ -224,21 +237,19 @@ function saveOne(client: AnyClient, value: unknown, carried: Carried, where: rea
   for (const name of client.fields) if (!Object.hasOwn(w.fields, name)) throw new Error(`backward-compatibility: ${at} did not write its field "${name}"`);
   for (const name of Object.keys(w.fields)) if (!client.fields.includes(name)) throw new Error(`backward-compatibility: ${at} wrote the field "${name}" without declaring it`);
 
-  const leases: Lease[] = [], seen = new Set<string>();
+  const leases: Lease[] = [], seen = new Set<string>(), held = new Set(carried.leases.map((l) => l.place));
   for (const t of w.tenants) {
     if (seen.has(t.place)) throw new Error(`backward-compatibility: ${at} handed out the place "${t.place}" twice`);
     seen.add(t.place);
     const tenant = client.tenants.find((x) => x.who === t.who);
     if (tenant === undefined) throw new Error(`backward-compatibility: ${at} sublets to "${t.who}" without declaring it as a tenant`);
-    const sub = saveOne(tenant, t.value, carried.tenants.get(t.place) ?? NOTHING_CARRIED, [...where, t.place]);
+    // 这一格里带着东西：带着的留下，客户写的不进文件。
+    if (held.has(t.place)) { skipped.push({ where, place: t.place, who: t.who }); continue; }
+    const sub = saveOne(tenant, t.value, carried.tenants.get(t.place) ?? NOTHING_CARRIED, [...where, t.place], skipped);
     leases.push({ place: t.place, who: t.who, version: sub.needs, raw: sub.raw });
   }
   // 带着的原样放回原来的格子，号不动。
-  for (const l of carried.leases) {
-    if (seen.has(l.place)) throw new Error(`backward-compatibility: ${at} wrote into the place "${l.place}", which holds carried content of "${l.who}"`);
-    seen.add(l.place);
-    leases.push({ place: l.place, who: l.who, version: l.version, raw: l.raw });
-  }
+  for (const l of carried.leases) leases.push({ place: l.place, who: l.who, version: l.version, raw: l.raw });
   const fields: Record<string, unknown> = { ...w.fields };
   for (const f of carried.fields) fields[f.name] = f.value;
   return { raw: client.join({ fields, leases }), needs: w.needs };
@@ -246,9 +257,10 @@ function saveOne(client: AnyClient, value: unknown, carried: Carried, where: rea
 
 /**
  * 写出去。carried = open 交出来的那一份（新建的内容不用给）。
- * 交回最外面的客户的地方，和它这份内容最低需要的号（最外面的客户没有房东，号由叫的人写进文件）。
+ * 交回最外面的客户的地方，和它这份内容最低需要的号（最外面的客户没有房东，号由叫的人写进文件）；skipped = 让给带着的东西、没写进去的每一格。
  */
-export function save<Raw, Value>(root: Client<Raw, Value>, value: Value, carried: Carried = NOTHING_CARRIED): { raw: Raw; needs: Version } {
-  const out = saveOne(root, value, carried, []);
-  return { raw: out.raw as Raw, needs: out.needs };
+export function save<Raw, Value>(root: Client<Raw, Value>, value: Value, carried: Carried = NOTHING_CARRIED): { raw: Raw; needs: Version; skipped: readonly Skipped[] } {
+  const skipped: Skipped[] = [];
+  const out = saveOne(root, value, carried, [], skipped);
+  return { raw: out.raw as Raw, needs: out.needs, skipped };
 }

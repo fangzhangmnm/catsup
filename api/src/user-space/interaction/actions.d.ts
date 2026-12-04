@@ -24,6 +24,7 @@ export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
 export interface MenuRow {
     readonly id: string;
     readonly label: string;
+    readonly icon?: string;
     readonly hint?: string;
     readonly disabled?: string;
     readonly sectionBefore?: string;

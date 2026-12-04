@@ -1,12 +1,28 @@
-import type { Json, Workbench } from "./index.ts";
-/** 没读的一样：at = 哪里（模块的文件名，后面可以跟配置组、键），why = 为什么。 */
+import { type AnyClient, type Notice } from "../../backward-compatibility/index.ts";
+import type { Json, Workbench, WorkbenchKey } from "./index.ts";
+import type { ConfigDevicePort, ConfigGroupDecl } from "./config.ts";
+/** 没读的一样：at = 哪里（模块，后面可以跟配置组、键），why = 为什么。 */
 export interface WorkbenchUnread {
     readonly at: string;
     readonly why: string;
 }
-/** 三个模块的名字（包里 workbench/<名字>.json）。 */
-export declare const WORKBENCH_MODULES: readonly string[];
-/** 存的时候叫：三个模块各一份（模块名 → JSON）。不动工作台。 */
-export declare function exportWorkbenchFiles(wb: Workbench): Record<string, Json>;
-/** 开文件时叫：住文件的那几样整份换成读进来的（没有那个模块的文件 = 照默认）。交回没读的每一条。 */
-export declare function importWorkbenchFiles(wb: Workbench, files: ReadonlyMap<string, Json>): readonly WorkbenchUnread[];
+/** 工作台存进文件的值：模块（是谁）→ 这个模块的值。文件里没有、封着的模块不在里面。 */
+export type WorkbenchStored = Readonly<Record<string, unknown>>;
+/** 工作台在容器里占的目录。 */
+export declare const WORKBENCH_PLACE = "workbench/";
+/** 工作台的客户（交给容器转租）。keys = 工作台登记的那三组键。 */
+export declare function workbenchClient(keys: {
+    readonly config: readonly ConfigGroupDecl[];
+    readonly view: readonly WorkbenchKey<unknown>[];
+    readonly appState: readonly WorkbenchKey<unknown>[];
+}): AnyClient;
+/** 存的时候叫：三个模块现在的值。不动工作台。 */
+export declare function exportWorkbench(wb: Workbench): WorkbenchStored;
+/** 开文件时叫：住文件的那几样整份换成读进来的（没有那个模块 = 照默认）。交回值不合法、没读的每一条。 */
+export declare function importWorkbench(wb: Workbench, stored: WorkbenchStored): readonly WorkbenchUnread[];
+/** 配置里住本机的那一家：把一格本机键值（读出、写进一个 JSON）接成配置要的小口。存的样子 = { version, content }，content = 配置的内容（同文件里的）。
+ *  读不了的（号对不上、样子不对）= 照默认，那一格不动（之后也不往里写），onNotice 说一句。带着的（不认识的配置组、键）写的时候原样放回。 */
+export declare function deviceConfigPort(cell: {
+    read(): Json | null;
+    write(stored: Json): void;
+}, groups: readonly ConfigGroupDecl[], onNotice: (notices: readonly Notice[]) => void): ConfigDevicePort;

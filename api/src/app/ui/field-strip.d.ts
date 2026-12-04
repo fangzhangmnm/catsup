@@ -1,10 +1,12 @@
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 /** 一格：键、声明、现在的值、是不是空心。 */
+/** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
 export interface StripField {
     readonly key: string;
     readonly def: OptionDef;
     readonly value: OptionValue;
     readonly once?: boolean;
+    readonly readOnly?: boolean;
 }
 export interface FieldStripInput {
     readonly title: string;
@@ -14,6 +16,8 @@ export interface FieldStripInput {
     readonly more: readonly StripField[];
     /** 「…」展开着。 */
     readonly open: boolean;
+    /** 数值格多一颗「0」归零钮（马后炮；field-control.ts opts.zero）。 */
+    readonly zero?: boolean;
 }
 export interface FieldStripCallbacks {
     onChange(f: StripField, value: OptionValue): void;
@@ -29,5 +33,4 @@ export declare function sectionsOf(fields: readonly StripField[]): {
 }[];
 /** 一节里的行（规则 ②③）：连着的开关一排，别的一格一行。导出给测试。 */
 export declare function rowsOf(fields: readonly StripField[]): readonly (readonly StripField[])[];
-/** 画一条进 root（整条重画）。root 里正在打字 = 不重画，交回 false（宿主下一次再画）。 */
 export declare function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: FieldStripCallbacks): boolean;

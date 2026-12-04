@@ -7,7 +7,7 @@ import type { SnapCache } from "../../systems/snap/cache.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-options.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
+import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { type EntryDevice } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
@@ -24,9 +24,12 @@ export interface KeyInput {
 }
 export interface ToolState {
     readonly tool: string;
+    /** keyed = 键盘起手的（键鼠快捷范式：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
     readonly gesture: null | {
         readonly tool: string;
         readonly phase: string;
+        readonly keyed: boolean;
+        readonly usesLock: boolean;
     };
     readonly locks: {
         readonly axis: "x" | "y" | "z" | null;
@@ -56,13 +59,17 @@ export interface ToolState {
     };
     /** 操纵手柄这一刻（和相机无关的那一半；页面用 handles.ts handleDraw 按相机算像素尺寸再画）：手上的工具没手柄 / 没开 / 没选区 = null。 */
     readonly handles: HandleFrame | null;
+    /** 小页：没有手势 = 手上的模式工具交的跟着选区的小页（进着快捷工具时没有）；多步手势等下一下的时候 = 手势交的（刀的「完成」）。和手柄那一栏同一个时机算。 */
+    readonly page: ToolPage | null;
     /** 框选 / 套索这一刻在屏幕上的那一圈（画布本地 CSS 像素）；没有 = null（页面画虚线）。 */
     readonly area: readonly {
         readonly x: number;
         readonly y: number;
     }[] | null;
     /** 预选：没按下时光标下、按下去会作用在谁（工具的 hover 交的）；没有 = null。 */
-    readonly preselect: PickHit | null;
+    readonly preselect: (PickHit & {
+        readonly does?: "remove";
+    }) | null;
     /** 右键弹出的东西（底座的 context 问工具交的；n 每交一次加一，壳看 n 变了才开）。x, y = 画布本地 CSS 像素。起新手势 / 换工具 = null。 */
     readonly selectionWindow: null | {
         readonly n: number;
@@ -79,6 +86,13 @@ export interface ToolState {
     };
     /** 进着的快捷工具（工具类型的 id；UX 表第 40 件）：从进到退出；没有 = null。③ 一进就有手势；④ 等下一下按下时没有手势。 */
     readonly shortcutTool: string | null;
+    /** 改过的轴（UX 表第 76 件）：orient / pivot = 朝向、变换中心改过没有（仪表盘那两格照它显示「自定义」）；没改过 = null。 */
+    readonly customFrame: null | {
+        readonly orient: boolean;
+        readonly pivot: boolean;
+    };
+    /** 正等着改轴的那一下（点了改轴钮、Ctrl + .）。 */
+    readonly axisEdit: boolean;
 }
 /** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/user-space/interaction/periphery/marks.ts），从 base.marks 读。 */
 export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
@@ -100,6 +114,12 @@ export interface ToolBase {
     enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
     /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
     exitShortcutTool(): void;
+    /** 改轴（UX 表第 76 件；改轴钮、Ctrl + .）：on = 进 / 出等着改轴的那一下，不给 = 换过来。手势里、进着快捷工具、手上的工具不能改轴、没有选区 = 进不去，提示行说一句。 */
+    axisEdit(on?: boolean): void;
+    /** 丢掉改过的朝向 / 变换中心那一样（仪表盘上在「自定义」时点了任何一档）。没改过 = 什么都不做。 */
+    dropCustomFrame(which: "orient" | "pivot"): void;
+    /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
+    shortcutParadigm(): "keyboard" | "gizmo" | null;
     key(e: KeyInput): void;
     /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
      *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */

@@ -8,15 +8,17 @@
 //   tree.ts               照客户的声明读进来（open）、写出去（save）；带着的东西和它的单子
 //   old-major-readers.ts  「读旧 major」的代码的登记处（现在是空的；代码按客户分子文件夹 <客户>/）
 // 纯模块：不 import 这个文件夹外面的任何东西，不碰 DOM、不碰文件。别处不许出现版本的比较。
-// 现在没有任何现成的客户接到这里（上岸表第 165 件）；名字的登记和改名表没做（第 167 件）。
+// 接到这里的客户（上岸表第 165 件，2026-12-03）：zip 容器、三维内核、每种 asset 类型、每种 property、每种几何类型（src/catsup-file/）；
+//   工作台、工作台的三个模块、每个配置组（src/user-space/workbench/files.ts）；参考窗（src/app/reference-window-host.ts 交是谁和号）。
+// 名字的登记和改名表没做（第 167 件）。
 
 export { version, parseVersion, formatVersion, compareVersions, newestVersion } from "./version.ts";
 export type { Version } from "./version.ts";
 export { judge } from "./judge.ts";
 export type { Judgement, JudgedClient } from "./judge.ts";
-export { Client, sizeOf } from "./client.ts";
+export { Client, Unreadable, sizeOf } from "./client.ts";
 export type { AnyClient, Lease, Parts, ReadParts, Written } from "./client.ts";
 export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
-export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Notice, OpenOptions, Opened, SealedWhy } from "./tree.ts";
+export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Notice, OpenOptions, Opened, SealedWhy, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";

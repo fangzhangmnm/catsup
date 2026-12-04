@@ -4,7 +4,7 @@
 //   第 4 段有了经公开的面的同一组期望之后，这个文件只留经公开的面的（施工记录里写着）。
 // 样本照定义新编：期望的字节全写在这里，几何用字节库的 writeSafetensors 照手写的数造。不读老样本、不 import 老的那一份。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { formatObject, hasGeometry, readGeometry, readMain, writeGeometry, writeMain, CannotWriteError } from "../src/catsup-file/format.ts";
+import { formatObject, hasGeometry, readGeometry, writeGeometry, CannotWriteError } from "../src/catsup-file/format.ts";
 import { writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import { fresh, gid } from "./asset-workpiece-kit.ts";
@@ -46,21 +46,7 @@ describe("第五刀第 2 段：JSON 的排版（手写的期望）", () => {
     ].join("\n"));
     eq(formatObject([]), "{}", "空的顶层");
   });
-  it("一样东西的那份 JSON：没有 _type；_etag、_timestamp 不是 null 才写、在最前面；别的键照内存里的先后；读回来是同一个意思", () => {
-    const doc = { _type: "definitions", _etag: "e1", _timestamp: "2026-11-22T00:00:00Z", name: "盒子", parts: [] } as unknown as AssetDoc;
-    const text = '{ "_etag": "e1", "_timestamp": "2026-11-22T00:00:00Z", "name": "盒子", "parts": [] }';
-    eq(dec(writeMain(doc)), text);
-    eq(dec(writeMain({ ...doc, _etag: null, _timestamp: null } as AssetDoc)), '{ "name": "盒子", "parts": [] }', "null 不写");
-    const back = readMain(new TextEncoder().encode('{ "name": "盒子", "_timestamp": "t", "z": 1, "_etag": "e" }'), "materials");
-    eq(JSON.stringify(back), '{"_type":"materials","_etag":"e","_timestamp":"t","name":"盒子","z":1}', "戳挪到最前面，别的照文件里的先后");
-    eq(JSON.stringify(readMain(new TextEncoder().encode('{ "name": 1 }'), "layers")), '{"_type":"layers","_etag":null,"_timestamp":null,"name":1}');
-    eq(readMain(new TextEncoder().encode('{ "_type": "x" }'), "layers"), "has a _type key (the type is the folder)");
-    eq(readMain(new TextEncoder().encode('{ "_etag": 3 }'), "layers"), "_etag is not a string");
-    eq(readMain(new TextEncoder().encode("[1]"), "layers"), "not a JSON object");
-    eq(readMain(Uint8Array.of(0xff, 0xfe), "layers"), "not UTF-8");
-    assert(String(readMain(new TextEncoder().encode("{"), "layers")).startsWith("not JSON"), "不是 JSON");
-    eq(readMain(new TextEncoder().encode('{ "_x": 1 }'), "layers") instanceof Object, true, "下划线开头的别的键是普通 property");
-  });
+  // 一样东西的那份 JSON 的读和写 2026-12-03 搬进了内核的客户（src/catsup-file/kernel.ts，上岸表第 165 件）：先后、戳、小表、读不懂的各种样子在 catsup-file-door.test.ts 里验。
 });
 
 /** 手写的一份几何：一个盒子的四个点（pt）、一条边表（ed：两个号指着 pt）、一列可选的号、一列二维宽度 1、整块的说明。

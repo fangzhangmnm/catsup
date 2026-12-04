@@ -63,6 +63,8 @@ export interface InteractionKernelDeps {
     readonly registered: ReadonlySet<string>;
     /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
     readonly modeTools: ReadonlySet<string>;
+    /** 模式工具的变体是直接指令式的工具类型（②a ②b ②c：按在哪做哪）：光标换成工具图标的那几把。 */
+    readonly directTools: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;

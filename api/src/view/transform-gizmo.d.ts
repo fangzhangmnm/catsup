@@ -45,13 +45,29 @@ export declare function uniformCenter(G: XformGizmoGeom): Pt3;
 export declare function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3;
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
 export interface XformLayout {
-    readonly cubePx?: number;
+    readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */
+    readonly arrowStartPx?: number;
 }
 export declare function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay?: XformLayout): XformGizmoGeom;
 /** 绕 axis 的环上的点（闭合：首尾相同）。 */
 export declare function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[];
 /** 正对镜头的环上的点（闭合）：在过原点、垂直于视线的平面里，半径 radius（视线环 = G.ring）。 */
 export declare function screenRingPoints(G: XformGizmoGeom, radius: number): Pt3[];
+/** 躺在把手的 X、Y 张成的平面里（垂直于 Z）、半径是世界长度的一圈环上的点（闭合：首尾相同）。插入的环用：Z = 选区的法向，半径 = 选区多大（2026-12-03）。 */
+export declare function planeRingPoints(g: XformGizmo, radius: number): Pt3[];
+/** 圆圈加号两边的两根滑动箭头（沿把手的 ±X）：每根 = [杆的起点, 箭头尖]（世界）。起点、长度照小方块的大小定（CSS 像素固定）。画和抓用同一份（2026-12-03）。 */
+export declare const SLIDE_ARROW_START = 5, SLIDE_ARROW_END = 17;
+/** 分开那一家的箭头从原点（边上）起，多长（小方块半边长的几倍）。 */
+export declare const SPLIT_ARROW_LEN = 13;
+export declare function slideArrowSegs(G: XformGizmoGeom): readonly (readonly [Pt3, Pt3])[];
+/** 分开那一家的几根箭头：每根 = [杆的起点, 箭头尖, 方向]（世界）。长短照小方块的大小定（CSS 像素固定），和滑动箭头一样长。画和抓用同一份（2026-12-03）。 */
+export declare function splitArrowSegs(G: XformGizmoGeom, dirs: readonly Pt3[]): readonly (readonly [Pt3, Pt3, Pt3])[];
+/** 分开那一家画成楔子（倒角；user 2026-12-03 画的草图「这样，用比较宽的实心三角」）：每个方向一块实心三角，平躺在「沿边 along × 这个方向」张成的平面里，
+ *  底边和边平行、离边一小段，尖朝这个方向。交回每块的三个角 [底左, 底右, 尖] 和方向。大小照小方块的大小定（CSS 像素固定）。画和抓用同一份。 */
+export declare const WEDGE_GAP = 1.5, WEDGE_HALF_BASE = 7, WEDGE_HEIGHT = 6;
+export declare function splitWedges(G: XformGizmoGeom, dirs: readonly Pt3[], along: Pt3): readonly (readonly [Pt3, Pt3, Pt3, Pt3])[];
+/** 屏幕上一点到一条折线（世界里的点）最近多少像素；整条都投不出来 = null。 */
+export declare function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number, sy: number, pts: readonly Pt3[]): number | null;
 /** 光标下每个把手的屏距（箭头 = 到箭杆、环 = 到环线）+ 离相机的深度（叠在一起时近的赢）。 */
 export declare function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx: number, sy: number, lay?: XformLayout): {
     handle: XformHandle;

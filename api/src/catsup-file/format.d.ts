@@ -1,11 +1,7 @@
-import type { AssetSource, Json, MainDoc, ReadColumn } from "./shapes.ts";
+import type { AssetSource, Json, ReadColumn } from "./shapes.ts";
 export declare const WIDTH = 160;
 /** 一个顶层对象（键的先后就是 entries 的先后）。 */
 export declare function formatObject(entries: readonly (readonly [string, Json])[]): string;
-/** 一样东西那份 JSON → 字节：没有 _type；_etag、_timestamp 不是 null 才写、写在最前面；别的键照内存里的先后。 */
-export declare function writeMain(doc: MainDoc): Uint8Array;
-/** 字节 → 交给 load.asset 的那份。读不懂 = 交回原因（不抛）。 */
-export declare function readMain(bytes: Uint8Array, type: string): MainDoc | string;
 /** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。契约 17 起是一张清单（一列一条，图元种类和列名各一栏）。 */
 export declare const ATTRIBUTES_KEY = "attributes";
 export interface ReadGeometry {

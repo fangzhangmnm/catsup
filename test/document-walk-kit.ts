@@ -481,7 +481,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "select", run: (x, r) => runCalls(x, selectCalls(x, r)) },          // 大刀第三十五刀：选区（点 / 边 / 面表上的 select 列）
       { name: "viewLayer", run: (x, r) => runCalls(x, viewLayerCalls(x, r)) },    // 大刀第三十五刀：编辑器场景的 view_layer
       { name: "partProperty", run: (x, r) => runCalls(x, [setPropertyCall(r, x, () => gid(1 + Math.floor(r() * 6)), () => pid(1 + Math.floor(r() * 5)), () => [1, "a", null][Math.floor(r() * 3)] as Json)]) },   // 大刀第三十五刀：多给 part.setProperty 几次（盖在真部件上）
-      { name: "saveAndConfirm", run: (x, r) => { const s = fileOf(x).freeze({ full: r() < 0.3 }); if (r() < 0.85) fileOf(x).confirm(s); else fileOf(x).discard(s); } },
+      { name: "saveAndConfirm", run: (x, r) => { r(); const s = fileOf(x).freeze(); if (r() < 0.85) fileOf(x).confirm(s); else fileOf(x).discard(s); } },
     ];
     const spoil = badNumbers((why) => { spoiled = why; });
     const all = [...own, ...(opts.actions ?? [])];

@@ -1,30 +1,42 @@
-import type { Json, Manifest, ReadAsset } from "./shapes.ts";
+import { type Carried, type CarriedEntry, type Notice, type Version } from "../backward-compatibility/index.ts";
+import { ContainerClient, type ContainerTenant } from "./container.ts";
+import type { Manifest, ReadAsset } from "./shapes.ts";
 import type { FileSource } from "./files.ts";
 export interface Problem {
     readonly at: string;
     readonly reason: string;
 }
+/** 包的样子，读和写用同一份；都由叫的人递进来（文件库不认识 property 的名字、不 import 元婴）：
+ *  什么样的名字算 GUID；每种 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
+export interface PackageFormat {
+    isGuid(s: string): boolean;
+    /** property 名 → 现在的号。不在里面的 property = 不认识的：值照旧交出去，它在小表里的那一行原样带着。 */
+    readonly properties: Readonly<Record<string, Version>>;
+    /** 几何类型 → 现在的号。 */
+    readonly geometryTypes: Readonly<Record<string, Version>>;
+    readonly tenants?: readonly ContainerTenant[];
+}
+/** 照包的样子搭出最外面的客户。 */
+export declare function containerOf(format: PackageFormat): ContainerClient;
 /** 读一个包的结果。 */
 export interface PackageRead {
-    /** 不开的（文件本身的）。at 是包里的路径。 */
+    /** 整份不开：起头的那一格（是谁、在哪、为什么）。开了 = null。 */
+    readonly refused: (Notice & {
+        readonly oldContract: number | null;
+    }) | null;
+    /** 不开的（文件本身的）。at 是包里的路径。整份不开时也有一条（英文的原因）。 */
     readonly blocking: readonly Problem[];
-    /** 丢掉就能开的（文件本身的）。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
-    readonly droppable: readonly Problem[];
-    /** manifest 读得懂 = 它；读不懂、没有 = null（blocking 里有一条）。 */
+    /** 内核的头读出来的；整份不开 = null。 */
     readonly manifest: Manifest | null;
-    /** 读得懂的东西（结构上没毛病、GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
+    /** 读得懂的东西（GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
     readonly assets: readonly ReadAsset[];
-    /** workbench/<模块>.json：模块名 → 解出来的 JSON。里面是什么文件库不看。 */
-    readonly workbench: ReadonlyMap<string, Json>;
-    /** 注册的目录：目录 → 它下面的文件（包里的整条路径 → 字节）。单子上的每个目录都有一项（包里没有 = 空的）。里面是什么文件库不看。 */
-    readonly registered: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
-    /** workpiece/ 外面没读的（不认识的路径、解不成 JSON 的工作台文件）。不是毛病：不挡打开、不用人选；存的时候不写回。 */
-    readonly unread: readonly Problem[];
+    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么文件库不看。 */
+    readonly tenants: ReadonlyMap<string, unknown>;
+    /** 带着的东西：存的时候原样递回来。 */
+    readonly carried: Carried;
+    /** 带着的东西的单子（是什么、多大）。 */
+    readonly carriedList: readonly CarriedEntry[];
+    /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+    readonly notices: readonly Notice[];
 }
-/** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
-export interface ReadOptions {
-    isGuid(s: string): boolean;
-    /** 注册的目录（以 "/" 结尾；规矩见 types.ts 的 checkRegisteredDirectories）。不给 = 没有。 */
-    readonly registered?: readonly string[];
-}
-export declare function readPackage(source: FileSource, opts: ReadOptions): Promise<PackageRead>;
+export declare function readPackage(source: FileSource, format: PackageFormat): Promise<PackageRead>;

@@ -1,133 +1,83 @@
-// src/catsup-file/read.ts —— 读一个包：每个文件读一遍，交回读好的内容和文件本身的毛病（上岸表第 116 件）。
+// src/catsup-file/read.ts —— 读一个包：每个文件读一遍，照客户的声明读进来，交回读好的内容、带着的东西、要对人说的事。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段，原来叫 door.ts：进门检查和打开）。
-// edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。造工件、查规矩、打开都搬走了：照读好的内容建文档、问规矩、人选丢掉哪些，
-//   由 app 壳的 src/app/document-file.ts 把这里和文档的口接起来。这里不 import 元婴。
-// edited 2026-12-02 by Claude Fable 5.2（上岸表第 133 件，契约 19）：workpiece/ 里面照旧严格；workpiece/ 外面只认 manifest.json 和 workbench/<模块>.json
-//   （工作台的文件：解成 JSON 原样交回，里面是什么这里不看）；别的一律不读、不算毛病，记进「没读的」（unread）。user 12-02 夜：不读、不弹框、不写回、说一句。
-// edited 2026-12-03 by Claude Fable 5.2（契约 20，注册的目录）：叫的人递一张注册的目录的单子（opts.registered），这些目录下的文件原样交回（路径 → 字节），里面是什么这里不看。
-// 读只读一遍：每个文件至多读一次、解一次（manifest、每份 JSON、每份几何、每个内容文件）。读盘本身失败（read rejected）= readPackage rejected。
-import type { Json, Manifest, ReadAsset } from "./shapes.ts";
-import { readGeometry, readMain } from "./format.ts";
-import { CONTRACT, TYPES, checkRegisteredDirectories, folderOf, hasType } from "./types.ts";
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。照读好的内容建文档、问规矩、人选丢掉哪些，由 app 壳的 src/app/document-file.ts 做。这里不 import 元婴。
+// rewritten 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：包换成文件协议大局图的样子（zip 容器 2.0.0 → 三维内核 21.0.0 → asset 类型 → property / 几何类型；
+//   容器 → 叫的人递进来的别的客户）。号对不对得上、读不读、带不带着，全部由 src/backward-compatibility 的 open 办；这里没有任何版本的判断。
+//   · 整份不开：容器、内核封着（号对不上、读不懂）。以前的整数契约号 = 清单里没有读得成三个数的容器的号 = 不开，不转换。
+//   · 别的读不懂的、不认识的一律带着（carried），存的时候原样写回；不再有「丢掉就能开的」「没读的、不写回的」。
+//   · 一个 GUID 不止一个文件夹 = 不开（blocking）。
+// 读只读一遍：每个文件至多读一次。读盘本身失败（read rejected）= readPackage rejected。
+import { listCarried, open, type Carried, type CarriedEntry, type Notice, type Version } from "../backward-compatibility/index.ts";
+import { ContainerClient, numberOf, oldContractOf, type ContainerTenant } from "./container.ts";
+import { KernelClient, type KernelValue } from "./kernel.ts";
+import type { Manifest, ReadAsset } from "./shapes.ts";
+import { KERNEL, folderOf } from "./types.ts";
 import type { FileSource } from "./files.ts";
 
 export interface Problem { readonly at: string; readonly reason: string }
 
-/** 「内容文件」怎么认：前半是九行里某一行的 content（image、audio、text）。 */
-const CONTENT_NAMES = new Set(Object.values(TYPES).map((t) => t.content).filter((c): c is string => c !== null));
-const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const isPlain = (v: unknown): v is Record<string, Json> => v !== null && typeof v === "object" && !Array.isArray(v);
+/** 包的样子，读和写用同一份；都由叫的人递进来（文件库不认识 property 的名字、不 import 元婴）：
+ *  什么样的名字算 GUID；每种 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
+export interface PackageFormat {
+  isGuid(s: string): boolean;
+  /** property 名 → 现在的号。不在里面的 property = 不认识的：值照旧交出去，它在小表里的那一行原样带着。 */
+  readonly properties: Readonly<Record<string, Version>>;
+  /** 几何类型 → 现在的号。 */
+  readonly geometryTypes: Readonly<Record<string, Version>>;
+  readonly tenants?: readonly ContainerTenant[];
+}
+/** 照包的样子搭出最外面的客户。 */
+export function containerOf(format: PackageFormat): ContainerClient {
+  if (!format || typeof format.isGuid !== "function" || !format.properties || !format.geometryTypes) throw new Error("catsup-file: format is { isGuid(s), properties, geometryTypes, tenants? }");
+  return new ContainerClient([{ place: KERNEL.place, client: new KernelClient(format) }, ...(format.tenants ?? [])], [KERNEL.who]);
+}
 
 /** 读一个包的结果。 */
 export interface PackageRead {
-  /** 不开的（文件本身的）。at 是包里的路径。 */
+  /** 整份不开：起头的那一格（是谁、在哪、为什么）。开了 = null。 */
+  readonly refused: (Notice & { /** 清单里是以前那个整数的契约号 = 那个数。 */ readonly oldContract: number | null }) | null;
+  /** 不开的（文件本身的）。at 是包里的路径。整份不开时也有一条（英文的原因）。 */
   readonly blocking: readonly Problem[];
-  /** 丢掉就能开的（文件本身的）。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
-  readonly droppable: readonly Problem[];
-  /** manifest 读得懂 = 它；读不懂、没有 = null（blocking 里有一条）。 */
+  /** 内核的头读出来的；整份不开 = null。 */
   readonly manifest: Manifest | null;
-  /** 读得懂的东西（结构上没毛病、GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
+  /** 读得懂的东西（GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
   readonly assets: readonly ReadAsset[];
-  /** workbench/<模块>.json：模块名 → 解出来的 JSON。里面是什么文件库不看。 */
-  readonly workbench: ReadonlyMap<string, Json>;
-  /** 注册的目录：目录 → 它下面的文件（包里的整条路径 → 字节）。单子上的每个目录都有一项（包里没有 = 空的）。里面是什么文件库不看。 */
-  readonly registered: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
-  /** workpiece/ 外面没读的（不认识的路径、解不成 JSON 的工作台文件）。不是毛病：不挡打开、不用人选；存的时候不写回。 */
-  readonly unread: readonly Problem[];
-}
-/** 读的选项。isGuid：什么样的名字算 GUID——这个判法的主人是元婴，由调的人递进来，文件库不另写一份。 */
-export interface ReadOptions {
-  isGuid(s: string): boolean;
-  /** 注册的目录（以 "/" 结尾；规矩见 types.ts 的 checkRegisteredDirectories）。不给 = 没有。 */
-  readonly registered?: readonly string[];
+  /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么文件库不看。 */
+  readonly tenants: ReadonlyMap<string, unknown>;
+  /** 带着的东西：存的时候原样递回来。 */
+  readonly carried: Carried;
+  /** 带着的东西的单子（是什么、多大）。 */
+  readonly carriedList: readonly CarriedEntry[];
+  /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+  readonly notices: readonly Notice[];
 }
 
-function checkManifest(bytes: Uint8Array, blocking: Problem[]): Manifest | null {
-  const at = "manifest.json", bad = (reason: string) => { blocking.push({ at, reason }); return null; };
-  let v: unknown;
-  try { v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { return bad("not UTF-8 JSON"); }
-  if (!isPlain(v)) return bad("not a JSON object");
-  if (typeof v.contract !== "number") return bad("no contract number");
-  if (v.contract !== CONTRACT) return bad(v.contract > CONTRACT ? `contract ${v.contract} is newer than ${CONTRACT} (this program reads ${CONTRACT})` : `contract ${v.contract} is older than ${CONTRACT} (this program reads ${CONTRACT})`);
-  let ok = true;
-  if (typeof v.written_by !== "string") { blocking.push({ at, reason: "written_by is missing or not a string" }); ok = false; }
-  if (!isPlain(v.conventions)) { blocking.push({ at, reason: "conventions is missing or not an object" }); ok = false; }
-  const extra = Object.keys(v).filter((k) => k !== "contract" && k !== "written_by" && k !== "conventions");
-  if (extra.length) { blocking.push({ at, reason: `unknown keys: ${extra.join(", ")}` }); ok = false; }
-  return ok ? { conventions: v.conventions as Json, writtenBy: v.written_by as string } : null;
-}
+const reasonOf = (n: Notice): string => `${n.who}${n.where.length ? ` at ${n.where.join("")}` : ""}: ${n.kind}${n.detail !== undefined ? ` (${n.detail})` : ""}`;
+const NOTHING: Carried = { fields: [], leases: [], tenants: new Map() };
 
-export async function readPackage(source: FileSource, opts: ReadOptions): Promise<PackageRead> {
+export async function readPackage(source: FileSource, format: PackageFormat): Promise<PackageRead> {
   if (!source || typeof source.paths !== "function" || typeof source.read !== "function") throw new Error("readPackage: source is a FileSource { paths(), read() }");
-  if (!opts || typeof opts.isGuid !== "function") throw new Error("readPackage: opts is { isGuid(s) }");
-  const isGuid = opts.isGuid;
-  const blocking: Problem[] = [], droppable: Problem[] = [], unread: Problem[] = [];
-  const workbench = new Map<string, Json>();
-  const dirs = checkRegisteredDirectories(opts.registered ?? [], "readPackage");
-  const registered = new Map<string, Map<string, Uint8Array>>(dirs.map((d) => [d, new Map()]));
-  const paths = [...new Set(source.paths())].sort(byStr);
-  let manifest: Manifest | null = null;
-  if (!paths.includes("manifest.json")) blocking.push({ at: "manifest.json", reason: "missing" });
-  else manifest = checkManifest(await source.read("manifest.json"), blocking);
-
-  // 文件夹：workpiece/<类型>/<GUID>/<文件>
-  const folders = new Map<string, { type: string; guid: string; files: string[] }>();
-  for (const p of paths) {
-    if (p === "manifest.json") continue;
-    if (!p.startsWith("workpiece/")) {
-      const dir = dirs.find((d) => p.startsWith(d));
-      if (dir !== undefined) { registered.get(dir)!.set(p, await source.read(p)); continue; }
-      const w = /^workbench\/([^/]+)\.json$/.exec(p);
-      if (!w) { unread.push({ at: p, reason: "not read: outside workpiece/ and not a file this program knows" }); continue; }
-      try { workbench.set(w[1], JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await source.read(p))) as Json); }
-      catch { unread.push({ at: p, reason: "not read: not UTF-8 JSON" }); }
-      continue;
-    }
-    const m = /^workpiece\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(p);
-    if (!m) { droppable.push({ at: p, reason: "not workpiece/<type>/<GUID>/<file>" }); continue; }
-    if (!hasType(m[1])) { droppable.push({ at: p, reason: `type ${m[1]} is not one of ${Object.keys(TYPES).join(", ")}` }); continue; }
-    const f = folderOf(m[1], m[2]);
-    let e = folders.get(f);
-    if (!e) folders.set(f, (e = { type: m[1], guid: m[2], files: [] }));
-    e.files.push(m[3]);
+  const container = containerOf(format);
+  const raw = new Map<string, Uint8Array>();
+  for (const p of [...new Set(source.paths())].sort()) raw.set(p, await source.read(p));
+  const r = open(container, { version: numberOf(raw), raw });
+  if (r.kind === "needs-consent") throw new Error("readPackage: a conversion from an old major needs consent, and no such conversion is wired");
+  if (r.kind === "refused") {
+    return { refused: { ...r.cause, oldContract: oldContractOf(raw) }, blocking: [{ at: r.cause.where.join("") || "manifest.json", reason: reasonOf(r.cause) }], manifest: null, assets: [], tenants: new Map(), carried: NOTHING, carriedList: [], notices: [r.cause] };
   }
-  // 一个 GUID 不止一个文件夹 = 不开
-  const byGuid = new Map<string, string[]>();
-  for (const [f, e] of folders) if (isGuid(e.guid)) { const l = byGuid.get(e.guid) ?? []; l.push(f); byGuid.set(e.guid, l); }
-  for (const [g, fs] of byGuid) if (fs.length > 1) blocking.push({ at: "workpiece/", reason: `GUID ${g} has more than one folder: ${fs.join(", ")}` });
-
-  const read: ReadAsset[] = [];
-  for (const [folder, e] of folders) {
-    const T = TYPES[e.type];
-    if (!isGuid(e.guid)) { droppable.push({ at: folder, reason: `${e.guid} is not a lowercase 8-4-4-4-12 GUID` }); continue; }
-    if (!e.files.includes(T.main)) { droppable.push({ at: folder, reason: `no ${T.main}` }); continue; }
-    const doc = readMain(await source.read(folder + T.main), e.type);
-    if (typeof doc === "string") { droppable.push({ at: folder, reason: `${T.main}: ${doc}` }); continue; }
-    let geo: Exclude<ReturnType<typeof readGeometry>, string> | null = null, content: ReadAsset["content"] = null, broken = false;
-    for (const name of e.files.slice().sort(byStr)) {
-      if (name === T.main) continue;
-      const at = folder + name;
-      if (name === "geometry.safetensors") {
-        if (!T.geometry) { droppable.push({ at, reason: `type ${e.type} does not carry geometry` }); continue; }
-        const g = readGeometry(await source.read(at));
-        if (typeof g === "string") { droppable.push({ at: folder, reason: `geometry: ${g}` }); broken = true; break; }
-        geo = g;
-        continue;
-      }
-      const dot = name.indexOf(".");
-      const isContent = dot > 0 && dot < name.length - 1 && T.content !== null && name.slice(0, dot) === T.content;
-      if (isContent) {
-        if (content) { droppable.push({ at, reason: `a second content file (${folder}${T.content}.${content.format} is the first)` }); continue; }
-        content = { format: name.slice(dot + 1), bytes: await source.read(at) };
-        continue;
-      }
-      if (T.content === null && dot > 0 && CONTENT_NAMES.has(name.slice(0, dot))) { droppable.push({ at, reason: `type ${e.type} does not carry content` }); continue; }
-      droppable.push({ at, reason: "not a file this type has" });
-    }
-    if (broken) continue;
-    read.push({ folder, guid: e.guid, type: e.type, doc, domains: geo?.domains ?? new Map(), notes: geo?.notes ?? null, content });
+  const kernel = r.value.get(KERNEL.who) as KernelValue;
+  const blocking: Problem[] = [], byGuid = new Map<string, string[]>();
+  for (const a of kernel.assets) { const l = byGuid.get(a.guid) ?? []; l.push(folderOf(a.type, a.guid)); byGuid.set(a.guid, l); }
+  for (const [g, fs] of byGuid) if (fs.length > 1) blocking.push({ at: KERNEL.place, reason: `GUID ${g} has more than one folder: ${fs.join(", ")}` });
+  const assets: ReadAsset[] = [];
+  for (const a of kernel.assets) {
+    if (byGuid.get(a.guid)!.length > 1) continue;
+    const g = a.geometry !== null && "parsed" in a.geometry ? a.geometry.parsed : null;
+    const doc: Record<string, unknown> = { _type: a.type, _etag: a.etag, _timestamp: a.timestamp };
+    for (const [k, v] of a.properties) Object.defineProperty(doc, k, { value: v, enumerable: true, writable: true, configurable: true });
+    assets.push({ folder: folderOf(a.type, a.guid), guid: a.guid, type: a.type, doc: doc as ReadAsset["doc"], domains: g?.domains ?? new Map(), notes: g?.notes ?? null, content: a.content, rows: a.rows });
   }
-
-  const dupe = new Set([...byGuid].filter(([, fs]) => fs.length > 1).map(([g]) => g));
-  return { blocking, droppable, manifest, assets: read.filter((a) => !dupe.has(a.guid)), workbench, registered, unread };
+  const tenants = new Map(r.value);
+  tenants.delete(KERNEL.who);
+  return { refused: null, blocking, manifest: { conventions: kernel.conventions, writtenBy: kernel.writtenBy }, assets, tenants, carried: r.carried, carriedList: listCarried(r.carried), notices: r.notices };
 }

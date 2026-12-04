@@ -13,6 +13,8 @@ export interface SelectFieldOpts {
     onChange: (v: string) => void;
     align?: "start" | "end";
     ariaLabel?: string;
+    /** iconRow = 点开弹一横排图标格子（每一项都要有图标；和右键、左栏「…」同一种格子），不弹一行一项的菜单（2026-12-03 user「太宽了，能不能一横排icon」）。 */
+    popup?: "menu" | "iconRow";
 }
 export interface SelectField {
     readonly el: HTMLElement;

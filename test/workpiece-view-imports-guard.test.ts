@@ -40,7 +40,9 @@ const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/ut
   "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts",
   // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02 Claude Fable 5.2）：新的线里新写的六个文件（部署方式的叶子文件、压缩、浏览器的文件接口、家、文档的生命周期、它接到网页上的那一个），不是翻译层；
   //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；什么都不 import）
-  "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
+  "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts",
+  // 上岸表第 164、165 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）；每种 property、几何类型现在的号（app 壳递给文件库的那张表）。新的线里新写的，不是翻译层
+  "src/backward-compatibility", "src/app/kernel-versions.ts"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
 
@@ -257,8 +259,8 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
       "const r: RefsView = x;", "// preview viewer overview", "const View = 1;", "// unstamped"].join("\n");
     eq(assetWords("x.ts", src).join("；"), ["Geometry", "几何", "看法", "修改锁", "view", "views", "setView", "viewKeys", "ViewSpec"].map((w, i) => `x.ts:${i + 1}: 出现了「${w}」`).join("；"), "对照：九样各点得出来，后四行不算");
   });
-  it("上岸表第 116 件：src/catsup-file 出去的 import 只许指向 src/utilities/binary-layout 的 index.ts——文件库不 import 元婴、派生数据、任何一家（user 11-29：由壳来协调）", () => {
-    const ok = new Set(["src/utilities/binary-layout/index.ts"]), bad: string[] = [];
+  it("上岸表第 116 件：src/catsup-file 出去的 import 只许指向 src/utilities/binary-layout 的 index.ts、和文件协议的判断 src/backward-compatibility 的 index.ts（上岸表第 165 件）——文件库不 import 元婴、派生数据、任何一家（user 11-29：由壳来协调）", () => {
+    const ok = new Set(["src/utilities/binary-layout/index.ts", "src/backward-compatibility/index.ts"]), bad: string[] = [];
     for (const f of files("src/catsup-file")) for (const t of targets(f)) {
       if (t.startsWith("src/catsup-file/") || ok.has(t)) continue;
       bad.push(`${f} → ${t}`);
@@ -373,11 +375,13 @@ function namedImports(f: string, src: string, target: string, banned: ReadonlySe
 /** src/catsup-file 的禁词（施工单第五刀第 8 节；第八刀第 4 节加看法、修改锁）：一行出现第一个就记一条。 */
 /** 禁词守卫放过的行：逐字比、钉 1 行（大刀第三十五刀，统筹 11-26 定）。这道守卫守的是「文件库不认识场景是什么」；
  *  类型表里的这一行只是名字对文件名，和别的类型一样，没让文件库多知道任何事——守卫按字眼圈大了。只许减。 */
+/** 文件协议的地基（src/backward-compatibility）交出来的两个类型名 Parts、ReadParts（一个客户的地方拆开来的样子）：整个词、大小写一样才放过，和部件（parts）没有关系（上岸表第 165 件）。 */
+const FOUNDATION_TYPES = /\b(?:Read)?Parts\b/g;
 const FILE_WORDS_PASS = ["  editor_scenes: row(\"editor_scene.json\"),"];
 const PIN_FILE_WORDS_PASS = 1;
 function fileWords(f: string, src: string): string[] {
   const out: string[] = [];
-  src.split("\n").forEach((l, i) => { if (f === "src/catsup-file/types.ts" && FILE_WORDS_PASS.some((p) => l.startsWith(p) && !/scene/i.test(l.slice(p.length)))) return; const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
+  src.split("\n").forEach((l, i) => { if (f === "src/catsup-file/types.ts" && FILE_WORDS_PASS.some((p) => l.startsWith(p) && !/scene/i.test(l.slice(p.length)))) return; const w = /parts|placement|transform|scene|paint|gesture|policy|部件|摆放|手势|按键|\.history|\.writer|看法|修改锁/i.exec(l.replace(FOUNDATION_TYPES, "")); if (w) out.push(`${f}:${i + 1}: 出现了「${w[0]}」`); });
   return out;
 }
 /** 写明的例外：第 2 段排版的测试直接 import src/catsup-file/format.ts（字节一个一个对，公开的面上只看得到整份包）。

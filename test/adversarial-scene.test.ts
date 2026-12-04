@@ -2,7 +2,7 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
-import { fileOf, inspectDocument } from "./document-file-kit.ts";
+import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, todo } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
@@ -226,7 +226,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
   const attack12 = async (rebuildToo: boolean) => {
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
-    const files = new Map(await fileOf(d).freeze({ full: true }).files());
+    const files = await savedFiles(d);
     const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
     const e = door.open();

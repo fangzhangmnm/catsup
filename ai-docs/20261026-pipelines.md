@@ -1614,3 +1614,27 @@ k≈N（全选再做）：除拉普拉斯外都是整份过一遍；拉普拉斯
 | 选区 | 命令层 `selectOnly`：先全不选（这份几何选着的），再选新面连带边和点（Blender 同） | 选着的个数 + 新面数 |
 
 k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一遍；桥接、放样本身只跟圈的点数和刀数走，不跟物体里别的东西走。没量。
+
+## 追记 2026-12-03（上岸表第 165 件，Claude Fable 5.2）：新程序的包换成文件协议的样子——打开、存
+
+包的样子（文件协议大局图 `20261203-file-format-contract.svg` 第一组）：`manifest.json`（zip 容器的清单：容器的号、转租出去的每个客户一行）、`workpiece/kernel.json`（内核的头：谁写的、约定、每种 asset 类型的号）、`workpiece/<类型>/<GUID>/<主 JSON>`（开头一张小表 `_needs`：每个 property 一行、带几何的加几何类型的一行）、`workbench/<模块>.json`（`{ version, content }`）、注册的目录、没人认领的路径。
+
+**打开**
+
+| 步骤 | 走哪 | 碰多少 |
+|---|---|---|
+| 拆 zip、每个文件读一遍 | `src/app/document-file.ts` 的 `packageSource` → 文件库 `readPackage` | 整个包 |
+| 从容器往里走，每一格照号判断：读、读并说一句、封着带走、整份不开 | `src/backward-compatibility/tree.ts` 的 `open`，判断只有 `judge.ts` 一个函数；每个客户（`src/catsup-file/container.ts`、`kernel.ts`，`src/user-space/workbench/files.ts`）只交结构和现在的号 | 整个包 |
+| 读不懂、不认识的 | 一律带着（`Carried`）：没人认领的路径、不认识的客户和字段、号对不上的、样子不对的；离不了的（容器、内核）封着 = 整份不开 | 带着的那些 |
+| 建试的文档、问规矩、人选丢掉哪些 | `inspectPackage`（过不了元婴规矩的那几样东西才问人） | 整份 |
+| 装上：工作台的值交给总接线读进工作台，注册的目录的文件交给主人 | `src/app/document-lifecycle.ts` 的 `install` | 工作台、那几个目录 |
+| 说话 | 带着的每一样、文件比程序新的每一格：提示行一句，每一条进控制台 | 带着的条数 |
+
+**存**（每次整个包；原来「只写改过的」那一种没人用，拿掉了）
+
+| 步骤 | 走哪 | 碰多少 |
+|---|---|---|
+| 钉：检查点钉一份；同一下把每样东西的 property 拷一份、几何排成字节、内容叫 `toBytes` | `DocumentFile.freeze` → 文件库 `snapshot` | 整份文档 |
+| 等内容的字节、工作台的值、注册的目录的文件 | `Snapshot.files()` | 那几样 |
+| 写出去：认识的由客户写（认识的字段全部明写），带着的原样放回原来的格子、号不动；一格里带着东西 = 客户写的让给带着的 | `tree.ts` 的 `save`；让开的格子在 `Snapshot.skipped()`，文档里的说一句 | 整个包 |
+| 容器的号写进清单、打成 zip、写回家 | `stamp` → `packageBytes` → 家 | 整个包 |

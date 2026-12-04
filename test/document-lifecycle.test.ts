@@ -13,8 +13,10 @@ import { lookOf } from "./catsup-file-kit.ts";
 import { openWorkbench, type Json, type Workbench } from "../src/user-space/workbench/index.ts";
 import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../src/user-space/workbench/config-groups.ts";
-import { exportWorkbenchFiles, importWorkbenchFiles } from "../src/user-space/workbench/files.ts";
-import { checkRegisteredDirectories, memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
+import { WORKBENCH_PLACE, exportWorkbench, importWorkbench, workbenchClient, type WorkbenchStored } from "../src/user-space/workbench/files.ts";
+import { badPlaces } from "../src/catsup-file/types.ts";
+import { version } from "../src/backward-compatibility/index.ts";
+import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/app/crash-shadow.ts";
 
@@ -57,10 +59,10 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
     show: (doc, start) => {
       assert(shown === null, "装之前上一份收掉了"); shown = doc;
       wb = openWorkbench(WORKBENCH_KEYS);
-      return start.workbench ? importWorkbenchFiles(wb, start.workbench).map((u) => `${u.at}：${u.why}`) : [];
+      return start.workbench ? importWorkbench(wb, start.workbench as WorkbenchStored).map((u) => `${u.at}：${u.why}`) : [];
     },
     hide: () => { shown = null; wb = null; },
-    workbench: () => exportWorkbenchFiles(wb!),
+    workbench: () => exportWorkbench(wb!), workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) },
     file: {
       canPickSave: () => s.canPickSave, pickSave: async (name) => { log.push(`pickSave ${name}`); return s.saveAs === null ? null : d.handle(s.saveAs); },
       writeTo: async (h, b) => { const w = await h.createWritable(); await w.write(b as unknown as BlobPart); await w.close(); },
@@ -154,6 +156,12 @@ describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 
     a.script.discard = true;
     eq((await a.life.openPicked({ name: "junk.catsup", bytes: new Uint8Array([1, 2, 3]), handle: null, mtime: null }))!.k, "refused");
     assert(a.doc() === mine, "拒开 = 开着的那一份不动"); assert(a.log.some((l) => l.startsWith("refused junk.catsup")), "说了为什么");
+    // 以前那种整数契约号的包（上岸表第 165 件）：整份不开，说明原因，没有转换
+    const sink = memorySink();
+    await writeZip(new Map([["manifest.json", new TextEncoder().encode('{"contract":20,"written_by":"CatsUp 0.19.200","conventions":{}}')]]), sink, streamZipCodec);
+    eq((await a.life.openPicked({ name: "old.catsup", bytes: sink.bytes(), handle: null, mtime: null }))!.k, "refused");
+    assert(a.log.some((l) => l.startsWith("refused old.catsup") && l.includes("契约号 20") && l.includes("没有转换")), `说了是以前的整数契约号：${a.log.join(" | ")}`);
+    assert(a.doc() === mine, "开着的那一份不动");
     await a.life.newDocument();
     assert(a.doc() !== mine, "新建换了一份"); eq(a.life.state().blank, true);
   });
@@ -190,14 +198,14 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     a.life.start(); edit(a.doc(), "house");
     touch(a.wb());
     eq((await a.life.save())!.k, "written");
-    const want = JSON.stringify(exportWorkbenchFiles(a.wb()));
+    const want = JSON.stringify(exportWorkbench(a.wb()));
     eq(await outside(d.files.get("house.catsup")!.bytes), ALL);
 
     const b = shell(d, script());
     b.life.start();
     const o = (await b.life.openPicked(d.picked("house.catsup")))!;
     assert(o.k === "opened" && o.unread.length === 0, `没有没读的：${JSON.stringify(o)}`);
-    eq(JSON.stringify(exportWorkbenchFiles(b.wb())), want, "打开的工作台和存之前的一样");
+    eq(JSON.stringify(exportWorkbench(b.wb())), want, "打开的工作台和存之前的一样");
     eq(b.wb().appState.get(TOOL, SCENE), "move"); eq(b.wb().config.get(SNAP_GROUP, SNAP_LOCK), true);
 
     b.life.unlock();   // 打开的文件默认锁着（上岸表第 134 件）：解了才存得回去
@@ -210,29 +218,32 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
 
     await c.life.exportCopy();
     const copy = await unpack(d.files.get("house-20261202-2359.catsup")!.bytes);
-    eq(JSON.stringify(dec(copy.get("workbench/app-state.json")!)), JSON.stringify(exportWorkbenchFiles(c.wb())["app-state"]), "导出的副本里也带着");
+    const stored = dec(copy.get("workbench/app-state.json")!) as { version: string; content: Record<string, Json> };
+    eq(stored.version, "1.0.0", "模块的文件 = { version, content }");
+    eq(JSON.stringify(stored.content.tool), JSON.stringify((exportWorkbench(c.wb())["app-state"] as Record<string, Json>).tool), "导出的副本里也带着");
+    eq(JSON.stringify(stored.content.mode), "{}", "登记的键全部明写：没有值 = {}");
   });
 
-  it("包里没有工作台的文件 = 照默认；workpiece/ 外面不认识的、工作台里读不了的 = 不问人、照样打开、交回没读的，存的时候不写回", async () => {
+  it("包里没有工作台的文件 = 照默认；没人认领的路径、工作台里不认识的模块和配置组、号对不上的模块 = 不问人、照样打开、带着、说一句，存的时候原样写回", async () => {
     const d = disk(), a = shell(d, script());
     a.life.start(); edit(a.doc(), "house"); touch(a.wb());
     await a.life.save();
     const saved = d.files.get("house.catsup")!.bytes;
-    const fresh = exportWorkbenchFiles(openWorkbench(WORKBENCH_KEYS));
+    const fresh = exportWorkbench(openWorkbench(WORKBENCH_KEYS));
 
     d.files.set("bare.catsup", { bytes: await repack(saved, (m) => { for (const p of [...m.keys()]) if (p.startsWith("workbench/")) m.delete(p); }), mtime: 1 });
     const b = shell(d, script());
     b.life.start();
     const ob = (await b.life.openPicked(d.picked("bare.catsup")))!;
     assert(ob.k === "opened" && ob.unread.length === 0, JSON.stringify(ob));
-    eq(JSON.stringify(exportWorkbenchFiles(b.wb())), JSON.stringify(fresh), "没有工作台的文件 = 默认");
+    eq(JSON.stringify(exportWorkbench(b.wb())), JSON.stringify(fresh), "没有工作台的文件 = 默认");
 
     d.files.set("odd.catsup", { bytes: await repack(saved, (m) => {
       m.set("extras/readme.txt", enc("hi"));                                          // workpiece/ 外面不认识的
-      m.set("workbench/panels.json", enc({ beat: 1 }));                               // 不认识的模块
-      m.set("workbench/view.json", enc({ beat: 99, keys: {} }));                      // 更新的一版存的
-      const cfg = dec(m.get("workbench/config.json")!) as { beat: number; groups: Record<string, Json> };
-      m.set("workbench/config.json", enc({ ...cfg, groups: { ...cfg.groups, nosuch: { beat: 1, values: { a: 1 } } } }));   // 不认识的配置组
+      m.set("workbench/panels.json", enc({ version: "1.0.0", content: { left: 1 } }));   // 不认识的模块
+      m.set("workbench/view.json", enc({ version: "9.0.0", content: { future: 1 } }));   // 更新的大版本存的：封着带走
+      const cfg = dec(m.get("workbench/config.json")!) as { version: string; content: { groups: Record<string, Json> } };
+      m.set("workbench/config.json", enc({ version: cfg.version, content: { groups: { ...cfg.content.groups, nosuch: { version: "1.0.0", values: { a: 1 } } } } }));   // 不认识的配置组
     }), mtime: 1 });
     const c = shell(d, script());
     c.life.start();
@@ -242,13 +253,17 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     eq(oc.dropped.length, 0);
     for (const at of ["extras/readme.txt", "workbench/panels.json", "workbench/view.json", "workbench/config.json：nosuch"]) assert(oc.unread.some((u) => u.startsWith(`${at}：`)), `没读的里有 ${at}：${JSON.stringify(oc.unread)}`);
     eq(oc.unread.length, 4);
-    eq(c.life.state().dirty, false, "有没读的不算改过");
-    eq(JSON.stringify(exportWorkbenchFiles(c.wb()).view), JSON.stringify(fresh.view), "更新的一版存的视图整个没读 = 默认");
+    eq(c.life.state().dirty, false, "带着东西不算改过");
+    eq(JSON.stringify(exportWorkbench(c.wb()).view), JSON.stringify(fresh.view), "封着的视图没读 = 默认");
     eq(c.wb().appState.get(TOOL, SCENE), "move", "别的模块照读"); eq(c.wb().config.get(SNAP_GROUP, SNAP_LOCK), true, "同一个文件里认识的配置组照读");
     eq(await lookOf(c.doc().reader), await lookOf(a.doc().reader), "作品照样打开");
     c.life.unlock();
     eq((await c.life.save())!.k, "written");
-    eq(await outside(d.files.get("odd.catsup")!.bytes), ALL, "没读的不写回");
+    const back = await unpack(d.files.get("odd.catsup")!.bytes);
+    eq(await outside(d.files.get("odd.catsup")!.bytes), "extras/readme.txt,manifest.json,workbench/app-state.json,workbench/config.json,workbench/panels.json,workbench/view.json", "带着的原样写回");
+    eq(JSON.stringify(dec(back.get("extras/readme.txt")!)), '"hi"'); eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}');
+    eq(JSON.stringify(dec(back.get("workbench/view.json")!)), '{"version":"9.0.0","content":{"future":1}}', "封着的模块一个字节不动；这一版的视图不写进去");
+    eq(JSON.stringify((dec(back.get("workbench/config.json")!) as { content: { groups: Record<string, Json> } }).content.groups.nosuch), '{"version":"1.0.0","values":{"a":1}}', "不认识的配置组原样");
   });
 });
 
@@ -321,7 +336,7 @@ describe("上岸表第 134 件：修改锁，无地的一半（从 app 壳这一
   });
 });
 
-describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
+describe("注册的目录：容器转租出去的客户（从 app 壳这一层走）", () => {
   const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
   const dec = (b: Uint8Array | undefined): string | null => (b ? new TextDecoder().decode(b) : null);
   async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
@@ -334,7 +349,7 @@ describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
     let files = new Map<string, Uint8Array>(), rev = 0, changed: () => void = () => {};
     const loads: string[][] = [];
     const port: RegisteredDirectory = {
-      dir,
+      dir, who: `plugin:${dir}`, version: version(1, 0, 0),
       load: (f) => { files = new Map(f); loads.push([...f.keys()].sort()); },
       files: async () => new Map(files),
       rev: () => rev,
@@ -375,7 +390,7 @@ describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
     eq(again.has("plug/a/one.bin"), false, "主人手里没有的 = 包里也没有了"); eq(dec(again.get("plug/a/deep/two.bin")), "two");
   });
 
-  it("注册了 plug/a/ 不等于注册了 plug/：plug/c 没人注册 = 没读、不写回；没注册任何目录的程序打开 = 整个 plug/ 没读、不写回", async () => {
+  it("注册了 plug/a/ 不等于注册了 plug/：plug/c 没人认领 = 带着、原样写回；没注册任何目录的程序打开 = plug/a/ 是不认识的客户，整个带着", async () => {
     const d = disk(), o = owner("plug/a/"), a = shell(d, script(), undefined, [o.port]);
     a.life.start();
     o.put("plug/a/one.bin", "one");
@@ -388,18 +403,25 @@ describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
     const o2 = owner("plug/a/"), b = shell(d, script(), undefined, [o2.port]);
     b.life.start();
     const r = await b.life.openPicked(d.picked("house.catsup"));
-    assert(r!.k === "opened" && r!.unread.some((u) => u.startsWith("plug/c/x.bin")), "没人注册的 = 交回没读的");
+    assert(r!.k === "opened" && r!.unread.some((u) => u.startsWith("plug/c/x.bin")), "没人认领的 = 带着、说一句");
     eq(JSON.stringify(o2.loads.at(-1)), JSON.stringify(["plug/a/one.bin"]), "主人只拿到自己目录下的");
     b.life.unlock();
     o2.put("plug/a/two.bin", "two");
     await b.life.save();
     const after = await unpack(d.files.get("house.catsup")!.bytes);
-    eq(after.has("plug/c/x.bin"), false, "没读的不写回"); eq(dec(after.get("plug/a/one.bin")), "one"); eq(dec(after.get("plug/a/two.bin")), "two");
+    eq(dec(after.get("plug/c/x.bin")), "x", "带着的原样写回"); eq(dec(after.get("plug/a/one.bin")), "one"); eq(dec(after.get("plug/a/two.bin")), "two");
     // 没注册任何目录
     const c = shell(d, script());
     c.life.start();
     const rc = await c.life.openPicked(d.picked("house.catsup"));
-    assert(rc!.k === "opened" && rc!.unread.filter((u) => u.startsWith("plug/a/")).length === 2, "没注册 = 没读");
+    assert(rc!.k === "opened" && rc!.unread.filter((u) => u.startsWith("plug/a/：")).length === 1, `没注册 = 不认识的客户，整个目录带着：${JSON.stringify(rc)}`);
+    c.life.unlock(); edit(c.doc(), "edited without the plugin");
+    eq((await c.life.save())!.k, "written");
+    const kept = await unpack(d.files.get("house.catsup")!.bytes);
+    eq(dec(kept.get("plug/a/one.bin")), "one", "不认识的客户的字节原样写回"); eq(dec(kept.get("plug/a/two.bin")), "two");
+    const o3 = owner("plug/a/"), e = shell(d, script(), undefined, [o3.port]);
+    e.life.start(); await e.life.openPicked(d.picked("house.catsup"));
+    eq(JSON.stringify(o3.loads.at(-1)), JSON.stringify(["plug/a/one.bin", "plug/a/two.bin"]), "认识它的程序再打开，主人拿得回来");
   });
 
   it("锁着时主人变了不算改过没存、存一个字节都不写；解开之后成了改过没存的；崩溃影子的帧里带着那个目录", async () => {
@@ -423,7 +445,7 @@ describe("契约 20：注册的目录（从 app 壳这一层走）", () => {
   });
 
   it("注册的目录的写法：以 / 结尾的相对路径；不许在 workpiece/、workbench/ 里面；一张单子里不许一个套着另一个", () => {
-    const bad = (dirs: string[]): boolean => { try { checkRegisteredDirectories(dirs, "t"); return false; } catch { return true; } };
+    const bad = (dirs: string[]): boolean => badPlaces(["workpiece/", "workbench/", ...dirs]) !== null;
     eq(bad([".catsup/references/", "plug/a/"]), false);
     for (const d of [["plug"], ["/plug/"], ["plug//a/"], ["../plug/"], ["workpiece/x/"], ["workbench/refs/"], ["plug/", "plug/a/"], ["plug/a/", "plug/a/"], [""]]) eq(bad(d), true, JSON.stringify(d));
   });

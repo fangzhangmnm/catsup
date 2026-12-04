@@ -9,6 +9,8 @@ export type SealedWhy =
  | "newer-major"
 /** 放号的格子里的东西读不成三个数。 */
  | "unreadable-version"
+/** 里面的内容不是这个客户写出来的样子。 */
+ | "unreadable-content"
 /** 有「读旧 major」的代码，人没同意转。 */
  | "conversion-declined"
 /** 它离不了的一个租客封着。 */
@@ -60,6 +62,8 @@ export interface Notice {
     readonly file: Version | null;
     /** 程序里这个客户现在的号。 */
     readonly program: Version;
+    /** unreadable-content：哪里读不懂（英文）。 */
+    readonly detail?: string;
 }
 /** 一处「读旧 major」的转换。 */
 export interface Conversion {
@@ -103,11 +107,18 @@ export declare function open<Raw, Value>(root: Client<Raw, Value>, outermost: {
     readonly version: Version | null;
     readonly raw: Raw;
 }, options?: OpenOptions): Opened<Value>;
+/** 存的时候没写进文件的一格：这一格里带着东西（封着的、不认识的），客户写的让给带着的。 */
+export interface Skipped {
+    readonly where: readonly string[];
+    readonly place: string;
+    readonly who: string;
+}
 /**
  * 写出去。carried = open 交出来的那一份（新建的内容不用给）。
- * 交回最外面的客户的地方，和它这份内容最低需要的号（最外面的客户没有房东，号由叫的人写进文件）。
+ * 交回最外面的客户的地方，和它这份内容最低需要的号（最外面的客户没有房东，号由叫的人写进文件）；skipped = 让给带着的东西、没写进去的每一格。
  */
 export declare function save<Raw, Value>(root: Client<Raw, Value>, value: Value, carried?: Carried): {
     raw: Raw;
     needs: Version;
+    skipped: readonly Skipped[];
 };

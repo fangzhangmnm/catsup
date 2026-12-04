@@ -2,8 +2,8 @@
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 4 段）。只经公开的面（src/catsup-file/index.ts）。
 import { standardGeometryTypes } from "../src/document-model/geometry-type/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
-import { applySnapshot, memoryFiles, memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
-import { create, inspect, type CatsupFile } from "./catsup-file-kit.ts";
+import { memoryFiles, memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
+import { create, inspect, type CatsupFile, type Snapshot } from "./catsup-file-kit.ts";
 import { RuleRefusedError } from "../src/document-model/asset-workpiece/index.ts";
 import { RawBytes, RangedBytes } from "../src/document-model/undo/index.ts";
 import { nodeZipCodec } from "./node-zip-codec.ts";
@@ -24,15 +24,17 @@ const del = (x: Step, guid: string, domain: string, rows: number[]) => x.run({ n
 const setV = (x: Step, guid: string, domain: string, name: string, rows: number[], values: number[]) => x.run({ name: "asset.setAttributeValues", args: { guid, domain, name, rows, values } as never });
 const doCmd = (f: CatsupFile, name: string, args: Record<string, unknown>) => doCall(f.workpiece.gestures, { name, args: args as never });
 /** 同一刻的整份（钉完 discard）。 */
-async function fullNow(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze({ full: true }); const m = await s.files(); f.discard(s); return m; }
-/** 钉一份不给 full 的、照着改表、回话。 */
+async function fullNow(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze(); const m = await s.files(); f.discard(s); return m; }
+/** 上岸表第 165 件起每次钉的都是整个包：钉出来的那一份就是新的文件（base 不看）。 */
+const applySnapshot = async (_base: ReadonlyMap<string, Uint8Array>, s: Snapshot): Promise<Map<string, Uint8Array>> => new Map(await s.files());
+/** 钉一份、回话，交回新的文件。 */
 async function saveInto(f: CatsupFile, base: Map<string, Uint8Array>): Promise<Map<string, Uint8Array>> { const s = f.freeze(); const next = await applySnapshot(base, s); f.confirm(s); return next; }
 
 describe("第五刀第 2 条：刚打开就钉", () => {
-  it("remove 是空的，files() 只有 manifest.json；钉两次（中间 discard）字节一样；写出去读回来再写一样", async () => {
+  it("钉出来就是原来那个包；钉两次（中间 discard）字节一样；写出去读回来再写一样", async () => {
     const f = await openClean(boxPack());
-    const s1 = f.freeze(); eq(s1.remove.length, 0); eq([...(await s1.files()).keys()].join(","), "manifest.json");
-    eq(dec((await s1.files()).get("manifest.json")!), MANIFEST, "manifest 照手写的");
+    const s1 = f.freeze();
+    assert(mapDiff(await s1.files(), boxPack()) === null, "刚打开就钉 = 原来那个包");
     assert((await s1.files()) === (await s1.files()), "叫几次给同一份");
     f.discard(s1);
     const a = await fullNow(f), b = await fullNow(f);
@@ -43,18 +45,16 @@ describe("第五刀第 2 条：刚打开就钉", () => {
 });
 
 describe("第五刀第 3 条：改一样东西的一个 property", () => {
-  it("dirty；只有它的文件夹和 manifest；applySnapshot 和整份一样；戳在最前、别的先后不变", async () => {
+  it("dirty；钉出来和同一刻再钉一份一样；戳在最前、小表跟着、别的先后不变", async () => {
     const base = boxPack(), f = await openClean(base);
     doCmd(f, "setProp", { guid: gid(1), name: "name", value: "crate" });
     eq(f.dirty, true);
     eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `changed workpiece/definitions/${gid(1)}/`);
     const s = f.freeze();
-    eq(s.remove.join(","), `workpiece/definitions/${gid(1)}/`);
-    eq([...(await s.files()).keys()].join(","), `manifest.json,workpiece/definitions/${gid(1)}/geometry.safetensors,workpiece/definitions/${gid(1)}/properties.json`);
     const next = await applySnapshot(base, s);
     f.discard(s);
     assert(mapDiff(next, await fullNow(f)) === null, "applySnapshot = 整份");
-    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{ "_etag": "m1", "_timestamp": "n1", "name": "crate", "size": [1, 1, 1] }`);
+    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{\n  "_etag": "m1",\n  "_timestamp": "n1",\n  "_needs": { "properties": { "name": "1.0.0" }, "geometry_type": { "unknown-type": "1.0.0" } },\n  "name": "crate",\n  "size": [1, 1, 1]\n}`);
   });
 });
 
@@ -79,7 +79,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("manifest.json")!), '{"contract":20,"written_by":"catsup 0.20","conventions":{"unit":"m","up":"+z"}}');
+    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" }, "asset_types": { "definitions": "1.0.0" } }', "谁写的在内核的头里");
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -93,10 +93,8 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
     eq(f.differences().length, 0, "不进 differences");
     const s = f.freeze(), files = await s.files(), geo = files.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`);
-    assert(geo !== undefined && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"on\\"') && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"id\\"'), "增量钉也带上这一样，清单里的列照写");
-    assert(s.remove.includes(`workpiece/definitions/${gid(1)}/`), "那个文件夹整个重写");
+    assert(geo !== undefined && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"on\\"') && dec(geo).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"id\\"'), "钉的时候带上这一样，清单里的列照写");
     f.confirm(s);
-    const s2 = f.freeze(); eq((await s2.files()).size, 1, "回话之后那一笔清掉：下一次只有 manifest"); f.discard(s2);
     const all = await fullNow(f), g2 = all.get(`workpiece/definitions/${gid(1)}/geometry.safetensors`)!;
     assert(dec(g2).includes('\\"domain\\":\\"sel\\",\\"name\\":\\"on\\"'), "整份钉也写");
   });
@@ -124,19 +122,18 @@ describe("上岸表第 117 件：往不带表 / 不带内容的类型上放 = �
     let e: unknown = null; try { act(f); } catch (x) { e = x; }
     assert(e instanceof Error && re.test(e.message) && e.message.includes(M), `${what}：${String(e)}`);
     eq(f.dirty, false, `${what}：没脏`);
-    const s = f.freeze(); eq((await s.files()).size, 1, `${what}：钉出来只有 manifest`); f.confirm(s);
+    const s = f.freeze(); assert(mapDiff(await s.files(), materialPack()) === null, `${what}：钉出来还是原来那个包`); f.confirm(s);
   });
 });
 
 describe("第五刀第 6 条：加一样、删一样", () => {
-  it("differences、remove、files() 各是什么；删了再撤销 = 干净", async () => {
+  it("differences、files() 各是什么；删了再撤销 = 干净", async () => {
     const base = materialPack(), f = await openClean(base);
     doCmd(f, "add", { guid: gid(30), type: "layers", props: { name: "new" } });
     doCmd(f, "remove", { guid: gid(11) });
     eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `added workpiece/layers/${gid(30)}/ | removed workpiece/textures/${gid(11)}/`);
     const s = f.freeze();
-    eq(s.remove.join(" | "), `workpiece/layers/${gid(30)}/ | workpiece/textures/${gid(11)}/`);
-    eq([...(await s.files()).keys()].join(","), `manifest.json,workpiece/layers/${gid(30)}/layer.json`);
+    assert((await s.files()).has(`workpiece/layers/${gid(30)}/layer.json`), "加的那一样在");
     const next = await applySnapshot(base, s);
     eq([...next.keys()].filter((p) => p.includes(gid(11))).length, 0, "删掉的那样东西的文件全没了");
     f.discard(s);
@@ -324,13 +321,13 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
     const f = create(opts({ commands: cmds }), { conventions: { unit: "m" }, writtenBy: "t" });
     doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: "tex" } });
     doCmd(f, "setRanged", { guid: gid(2), bytes: [1, 2, 3, 4] });
-    const s1 = f.freeze({ full: true });
+    const s1 = f.freeze();
     doCmd(f, "writeRanged", { guid: gid(2), at: 0, bytes: [9, 9] });   // 钉了之后、拿字节之前改
     const files1 = await s1.files(), path = [...files1.keys()].find((k) => k.endsWith("/image.bin"));
     assert(path !== undefined, `有那一块的内容：${[...files1.keys()].join(" ")}`);
     eq(Array.from(files1.get(path!)!).join(","), "1,2,3,4", "交出来的是钉的那一下的字节");
     f.confirm(s1);
-    const s2 = f.freeze({ full: true });
+    const s2 = f.freeze();
     eq(Array.from((await s2.files()).get(path!)!).join(","), "9,9,3,4", "下一次钉的是改过的");
     f.confirm(s2);
   });
@@ -368,7 +365,7 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     const before = live("face").length;
     step("mesh.deleteElements", { faces: [live("face")[live("face").length - 1]] });
     eq(live("face").length, before - 1, "删掉一张面");
-    const s = f.freeze({ full: true }), files = await s.files(); f.confirm(s);
+    const s = f.freeze(), files = await s.files(); f.confirm(s);
     const back = await openClean(new Map(files));
     eq(geometryLook(back.workpiece.reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
   });

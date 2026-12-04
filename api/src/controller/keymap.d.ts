@@ -84,7 +84,12 @@ export declare function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "a
     layer: string;
 }[];
 /** 和弦给人看：shift+z → Shift+Z；ctrl+shift+b → Ctrl+Shift+B；arrowright → →。 */
-export declare function chordLabel(ch: Chord): string;
+/** 键的短记号里「鼠标点一下」的记号：一个私用区的字符，画的人把它换成鼠标小符号（图标格子 src/app/ui/icon-grid.ts）。 */
+export declare const MOUSE_CLICK = "\uE000";
+/** 带鼠标的键的短记号：修饰键（"alt"、"ctrl+alt"，没有 = ""）+ 点几下（「Alt 点」= ⌥ 加一个鼠标小符号；双击 = 两个）。 */
+export declare function mouseKeyText(mods?: string, clicks?: number): string;
+/** short = 短记号（格子右上角、菜单行尾这种挤的地方）：Ctrl = ^、Shift = ⇧、Alt = ⌥，Delete = ⌦、Esc = ⎋ 这类也各一个符号，不写加号（⇧D、^R、^⇧B）；里面只有字母、数字和符号。user 2026-12-02：「ctrl shift也许不应该用那么长的单词」。帮助页、提示行照旧写全称。 */
+export declare function chordLabel(ch: Chord, short?: boolean): string;
 /** 每一层给人看的名字 + 什么时候压上来（层的 id → 一节）。加一层 = 这里一行（守卫：每层都得有）。 */
 export declare const LAYER_DOCS: Readonly<Record<string, {
     title: string;
@@ -94,6 +99,8 @@ export declare const ALL_LAYERS: readonly Layer[];
 /** 菜单、胶囊上给人看的键（UX 表第 42 件，2026-12-02 Claude Opus 5.5：键的主人只有这张键表，界面上不手抄）：这个动作在自由建模层、全局层绑的键里取最短的那个。
  *  一个都没绑 = undefined（菜单上就不写键）。 */
 export declare function keyTextOf(action: string): string | undefined;
+/** 一个工具类型的键（给人看的写法）：拿起它的键（tool.key:…:<工具类型>）或者进它的快捷工具的键（modal:<工具类型>，不带起法的那一条）；没有 = undefined。 */
+export declare function toolKeyTextOf(tool: string): string | undefined;
 /**
  * 快捷键表（数据 → 文字；帮助页「快捷键」一节就是它）：每层一节、每条 = 和弦（给人看的写法）+ 做什么。工具键的名字由调用方给（左柱那张表的中文，keymap 不认识中文工具名）。
  * 同一层里同一个和弦只列一次（when 分情况的几条合成一行，用「 / 」连）。"*"（数值小窗吃一切）写成一句话。

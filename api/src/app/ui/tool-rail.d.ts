@@ -5,9 +5,11 @@ export interface ToolRailItem {
     /** 图标（共享图标库的 symbol id）；没有 = 缺图占位（末尾固定的一格没有图标时写 label）。 */
     readonly icon?: string;
     readonly look?: "solid" | "hollow";
+    /** 给人看的快捷键（画在右上角）。控件不知道按了会怎样。 */
+    readonly key?: string;
     /** 灰着，写明为什么。灰着的项照样可以点。 */
     readonly disabled?: string;
-    /** 悬停提示；没有 = label（灰着的 = label 加灰着的理由）。 */
+    /** 悬停提示；没有 = label 加键、加灰着的理由。 */
     readonly title?: string;
     /** 一格装一组（小三角）。只认一层：成员的 members 不看。 */
     readonly members?: readonly ToolRailItem[];
@@ -60,7 +62,8 @@ export declare class ToolRailModel {
     /** 带成员的项：最近实心过的成员。 */
     private readonly lastMember;
     private solidWas;
-    arrange(input: ToolRailInput): ToolRailArrangement;
+    /** spare = 栏上还空着几格（画法量的；VR 的 grid 照自己的版面给）：每组没用满的 budget 格照优先级补上，合计最多 spare 格。不给 = 0。 */
+    arrange(input: ToolRailInput, spare?: number): ToolRailArrangement;
     private remember;
     private shownOf;
     private faceOf;

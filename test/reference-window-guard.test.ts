@@ -16,8 +16,8 @@ describe("参考窗的接缝", () => {
       .filter((f: string) => /\.ts$/.test(f) && !f.includes("vendor") && importsOf(`src/${f}`).some((i) => i.startsWith("@internal/reference-window")));
     assert(hits.sort().join() === "app/reference-host.ts,app/reference-window-host.ts", `这些文件认识参考窗库：${hits}`);
   });
-  it("宿主只 import 库和弹出菜单", () => {
-    const rest = importsOf("src/app/reference-window-host.ts").filter((i) => !i.startsWith("@internal/reference-window") && i !== "./ui/popup-menu.ts");
+  it("宿主只 import 库、弹出菜单、和文件协议的三个数（它在容器的清单里那一行的号；上岸表第 165 件）", () => {
+    const rest = importsOf("src/app/reference-window-host.ts").filter((i) => !i.startsWith("@internal/reference-window") && i !== "./ui/popup-menu.ts" && i !== "../backward-compatibility/index.ts");
     assert(rest.length === 0, `宿主多 import 了：${rest}`);
   });
   it("文档的生命周期、壳里接文件的那一个、文件库、交互内核里没有参考窗的字样", () => {

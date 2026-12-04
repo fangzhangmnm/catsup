@@ -1,13 +1,24 @@
-// src/catsup-file/types.ts —— 契约号和类型的九行（第三十五刀加了一行）（大刀第五刀第 3、4 节）。
+// src/catsup-file/types.ts —— 文件库里每个客户是谁、现在的号；类型的九行（大刀第五刀第 3、4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
+// edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：以前那个整数的契约号没有了。包照文件协议的大局图 ai-docs/20261203-file-format-contract.svg：
+//   zip 容器 2.0.0 → 三维内核 21.0.0 → 每种 asset 类型 → 每种 property、每种几何类型，各有各的号（三个数），都从 1.0.0 起。
+//   property、几何类型的名字和号不在文件库（文件库只认识类型、文件、字节）：由叫的人递进来。
+//   这里只写每个客户现在的号；号对不对得上、怎么读只在 src/backward-compatibility/。升哪一位看大局图第二组；任何客户升 major 要 user 先批。
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
 //   content = 带一个 blob 时文件名的前半（image.png 的 image），null = 不能带。没写的 = 不能带几何、不能带内容。
+import { version, type Version } from "../backward-compatibility/index.ts";
 
-export const CONTRACT = 20;  // 19 → 20：注册的目录（user 2026-12-03：「给文件库加一个……口，文件契约号从 19 升到 20。加，但是不是一个专门的目录，而是可以注册，以后不同的插件也可以注册。可以注册子目录，比如注册了/A/B的话/A/C就ignore」）：workpiece/、workbench/ 之外，叫的人注册的目录下的文件原样带着（路径 → 字节），里面是什么文件库不看；没注册的照旧不读、不写回；19 的整份拒开，不转换；18 → 19：上岸表第 133 件（包里多一个 workbench/ 文件夹：工作台每个模块一个 JSON 文件，文件库只管 JSON 和字节之间来回、不解释内容；workpiece/ 外面别的东西不读、不算毛病、不写回，交回「没读的」；18 的整份拒开，不转换。user 2026-12-02 夜「可以」）；17 → 18：上岸表第 127 件（每一格永远有值：文件头里一列只声明一个数组，没有「写了没有」那一排；行号列用 −1 表示不指着任何一行；选中是普通的布尔；17 的整份拒开，不转换。user 2026-11-30「has建议拿掉，太浪费空间了，照着blender来」）；16 → 17：上岸表第 117 件（几何的文件头里每一列的声明写全：图元种类一栏、列名一栏、数在哪个数组、「写了没有」在哪个数组；读的时候只照声明认，不从数组的名字里拆；列名放得进 Blender 的全量命名；16 的整份拒开，不转换。user 2026-11-30「同意」）；15 → 16：上岸表第 114 件（列的继承规则进每一列的声明：文件头 attributes 里多一栏 inherit；自由建模的网格四张表上除了真相列都必须带，没带 = 读不懂；15 的整份拒开，不转换。user 2026-11-30 批）；14 → 15：上岸表第 97 件 attribute-unit（每一列在文件头的 attributes 里写明自己是哪一种、带量纲的写单位；index_of 并进去；点的位置的单位从表的说明 unit.point.position 搬到这一列的声明；14 的整份拒开，不转换。user 11-29；同一个 15 里还有第 98 件：定义的 property definition_type 改名成 geometry_type，user 11-29「应该叫geometry type，几何类型」）。13 → 14：上岸表第 95 件（网格的真相多一列 corner.edge = 这个角起头的那条边，进文件；没有这一列的网格读不懂。user 11-29：「契约号升到 14，整份拒开」）；12 → 13：第 62 刀（网格读不读得懂多两条：面上的每条边边表里都有一行、一对点最多一行边；邻接的三圈是derivedEditTime 列，不进文件）；11 → 12：大刀第三十五刀（加一样类型；不算改过的列照写进文件）；10 → 11：大刀第二十七刀甲（自由建模的面和角之间只用行号列，「一段到哪为止」的那一列退役；列名只在 lib/mesh）；9 → 10：大刀第二十六刀（行号列一律可以空着：index_of 点到的列必须带 .has）；8 → 9：第二十四刀（行号列成了列的类型，文件头的 index_of 字典）；不写转换，老号照规矩拒开
-// 7 → 8：大刀第十九刀（上层存的一个键改了名，user 1.568）
+/** zip 容器：最外面的客户，不认识 app。2.0.0 之前用一个整数的契约号，不认。 */
+export const CONTAINER = Object.freeze({ who: "catsup-container", version: version(2, 0, 0) });
+/** 三维内核：占 workpiece/。管 GUID、asset 怎么存、目录结构。 */
+export const KERNEL = Object.freeze({ who: "catsup-kernel", place: "workpiece/", version: version(21, 0, 0) });
 
-export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null }
-const row = (main: string, geometry = false, content: string | null = null): FileType => Object.freeze({ main, geometry, content });
+/** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（叫的人交不出名字，或者交的不是登记过的）：它的 geometry.safetensors 跟着这一行。
+ *  （元婴的说法：unknown-type。）每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
+export const UNKNOWN_GEOMETRY_TYPE = Object.freeze({ who: "unknown-type", version: version(1, 0, 0) });
+
+export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null; /** 这种 asset 类型现在的号。 */ readonly version: Version }
+const row = (main: string, geometry = false, content: string | null = null): FileType => Object.freeze({ main, geometry, content, version: version(1, 0, 0) });
 
 export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
   definitions: row("properties.json", true),
@@ -23,18 +34,18 @@ export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
 
 export const hasType = (t: string): boolean => Object.prototype.hasOwnProperty.call(TYPES, t);
 /** 一样东西在包里的文件夹。 */
-export const folderOf = (type: string, guid: string): string => `workpiece/${type}/${guid}/`;
+export const folderOf = (type: string, guid: string): string => `${KERNEL.place}${type}/${guid}/`;
 
-/** 注册的目录（契约 20）：包里 workpiece/、workbench/ 之外的一个目录，文件库原样带它下面的字节、不看里面。写法 = 以 "/" 结尾的相对路径（"plugin/data/"）。
- *  注册了 A/B/ 不等于注册了 A/：A/C 没人注册 = 照旧不读、不写回。一张单子里不许一个目录套着另一个。不合规矩 = 抛。 */
-export function checkRegisteredDirectories(dirs: readonly string[], who: string): readonly string[] {
-  if (!Array.isArray(dirs) || dirs.some((d) => typeof d !== "string")) throw new Error(`${who}: registered is a list of directory paths`);
-  for (const d of dirs) {
-    const segments = d.split("/");
-    if (!d.endsWith("/") || segments.length < 2 || segments.slice(0, -1).some((s: string) => s === "" || s === "." || s === "..") || d.includes("\\")) throw new Error(`${who}: registered directory ${JSON.stringify(d)} is not a relative path that ends with "/"`);
-    if (d.startsWith("workpiece/") || d.startsWith("workbench/")) throw new Error(`${who}: registered directory ${JSON.stringify(d)} is inside workpiece/ or workbench/`);
-  }
-  for (const a of dirs) for (const b of dirs) if (a !== b && b.startsWith(a)) throw new Error(`${who}: registered directory ${JSON.stringify(b)} is inside ${JSON.stringify(a)}`);
-  if (new Set(dirs).size !== dirs.length) throw new Error(`${who}: a registered directory is listed twice`);
-  return dirs;
+/** 容器里一个客户占的地方的写法：以 "/" 结尾的相对路径（"plugin/data/"）。不合规矩 = 一句原因；合 = null。 */
+export function badPlace(d: unknown): string | null {
+  if (typeof d !== "string") return "is not a string";
+  const segments = d.split("/");
+  if (!d.endsWith("/") || segments.length < 2 || segments.slice(0, -1).some((s: string) => s === "" || s === "." || s === "..") || d.includes("\\")) return `is not a relative path that ends with "/"`;
+  return null;
+}
+/** 一张单子上的地方互相不套着、不重。不合规矩 = 一句原因；合 = null。占了 A/B/ 不等于占了 A/：A/C 没人占 = 没人认领的路径，原样带着。 */
+export function badPlaces(dirs: readonly string[]): string | null {
+  for (const d of dirs) { const why = badPlace(d); if (why !== null) return `${JSON.stringify(d)} ${why}`; }
+  for (let i = 0; i < dirs.length; i++) for (let j = 0; j < dirs.length; j++) if (i !== j && dirs[j].startsWith(dirs[i])) return dirs[i] === dirs[j] ? `${JSON.stringify(dirs[i])} is listed twice` : `${JSON.stringify(dirs[j])} is inside ${JSON.stringify(dirs[i])}`;
+  return null;
 }

@@ -599,15 +599,17 @@ describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 
 });
 
 describe("工具选项：几把工具共用的值（share）", () => {
-  it("移动里开软选择、旋转缩放跟着开；值只存在共用的那个配置组、只存改过的；同名的定义各工具写成一样", () => {
+  it("移动里开软选择、旋转缩放跟着开；值只存在共用的那个配置组；同名的定义各工具写成一样", () => {
     const c = cfgWith(["move", "proportional", true]);
     eq(toolRow("rotate", c.get).proportional, true, "旋转读到");
     eq(toolRow("scale", c.get).proportional, true, "缩放读到");
-    eq(JSON.stringify(c.exportFile()), JSON.stringify({ proportional: { beat: 1, values: { proportional: true } } }), "只写了共用的那一组、只写改过的那一个键");
+    const stored = () => c.exportHome("file") as Record<string, Record<string, unknown>>;
+    eq(stored().proportional.proportional, true, "存在共用的那一组里");
+    assert(!("proportional" in stored().move) && !("proportional" in stored().rotate), "各把工具自己的组里没有这个键");
     c.set(optionGroup("scale", "proportionalSize")!, "proportionalSize", 2.5);
     eq(toolRow("move", c.get).proportionalSize, 2.5, "缩放改的半径移动读到");
     c.set("proportional", "proportional", false);
-    eq(JSON.stringify(c.exportFile()), JSON.stringify({ proportional: { beat: 1, values: { proportionalSize: 2.5 } } }), "改回默认 = 从改过的里拿掉");
+    eq(stored().proportional.proportionalSize, 2.5, "半径存在共用的那一组里"); eq(stored().proportional.proportional, false, "改回默认 = 存的是默认（住文件的键全部明写）");
     const seen = new Map<string, string>();
     for (const opts of Object.values(TOOL_OPTIONS as Record<string, Record<string, OptionDef>>)) for (const [k, d] of Object.entries(opts)) if (d.share) {
       const key = `${d.share}.${k}`, j = JSON.stringify(d), was = seen.get(key);

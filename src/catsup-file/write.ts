@@ -1,106 +1,85 @@
-// src/catsup-file/write.ts —— 写一个包：照一份「写哪些、删哪些」的单子，交出要删的路径和要写的字节（上岸表第 116 件）。
-// created 2026-11-30 by Claude Fable 5.2。写法从原来的 file.ts（2026-11-22 Claude Opus 5.5，CatsupFile.freeze）搬来，字节一个不变。
+// src/catsup-file/write.ts —— 写一个包：照一份单子，交出整个包的文件（路径 → 字节）。
+// created 2026-11-30 by Claude Fable 5.2。写法从原来的 file.ts（2026-11-22 Claude Opus 5.5，CatsupFile.freeze）搬来。
 // 这里不带状态：改没改过、上次写到哪、钉和回话都不在文件库（改没改过归元婴的检查点 src/document-model/checkpoint；
-//   「约定」「谁写的」「打开时丢过东西」由 app 壳的 src/app/document-file.ts 拿着）。导出也叫这里，叫了不影响任何人的改没改过。
-// edited 2026-12-02 by Claude Fable 5.2（上岸表第 133 件，契约 19）：单子上多一栏 workbench（模块名 → JSON），写成 workbench/<模块>.json；里面是什么这里不看。
-// edited 2026-12-03 by Claude Fable 5.2（契约 20，注册的目录）：单子上多一栏 registered（目录 → 它下面的文件），原样写进去；里面是什么这里不看。
+//   「约定」「谁写的」「打开时丢过东西」「带着的东西」由 app 壳的 src/app/document-file.ts 拿着）。导出也叫这里，叫了不影响任何人的改没改过。
+// rewritten 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：包照文件协议大局图的样子写（容器的清单、内核的头、每样东西的小表），
+//   经 src/backward-compatibility 的 save：认识的由客户写，带着的原样放回原来的格子。每次写整个包（原来「只写改过的」那一种没有人用，拿掉了）。
+//   排的那一下（snapshot，同步）定下来的：每样东西的 property、几何的字节；内容当场叫 toBytes。别的客户的值可以是还没到的，files() 里等。
+import { save, type Carried, type Skipped } from "../backward-compatibility/index.ts";
+import { stamp } from "./container.ts";
+import type { KernelAsset, KernelValue } from "./kernel.ts";
 import type { AssetSource, Json, Manifest } from "./shapes.ts";
-import { CannotWriteError, hasGeometry, writeGeometry, writeMain } from "./format.ts";
-import { CONTRACT, TYPES, checkRegisteredDirectories, folderOf, hasType } from "./types.ts";
+import { CannotWriteError, hasGeometry, writeGeometry } from "./format.ts";
+import { containerOf, type PackageFormat } from "./read.ts";
+import { KERNEL, TYPES, UNKNOWN_GEOMETRY_TYPE, hasType } from "./types.ts";
 
 export interface Snapshot {
-  /** true = 整份：包里原来的全不要，只留 files() 这些。false = 只有单子上写的那些。 */
-  readonly full: boolean;
-  /** 先从原来的包里删掉的：以 "/" 结尾的 = 这个文件夹下的全部；别的 = 这一个文件。照字典序，不重。full 时是空的。 */
-  readonly remove: readonly string[];
-  /** 再写进去的（路径 → 字节）。可以叫好几次，给同一份。有一样内容交不出字节 = rejected。 */
+  /** 整个包的文件（路径 → 字节，照路径排好）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
   files(): Promise<ReadonlyMap<string, Uint8Array>>;
+  /** files() 交出来之后：让给带着的东西、没写进文件的每一格（封着的一个字节不动）。之前 = 空的。 */
+  skipped(): readonly Skipped[];
 }
 /** 写的单子。 */
 export interface WritePlan {
-  readonly full: boolean;
-  /** 要写的东西（GUID；都得在 source 里）。 */
+  /** 要写的东西（GUID；都得在 source 里）= 这个包里的全部东西。 */
   readonly write: readonly string[];
-  /** 先删掉的路径（文件夹以 "/" 结尾）。full 时不看。 */
-  readonly remove: readonly string[];
   readonly manifest: Manifest;
-  /** 工作台的文件：模块名 → JSON，写成 workbench/<模块>.json。不是整份的单子给了这一栏 = 原来的 workbench/ 整个换成这几个。不给 = 不碰。 */
-  readonly workbench?: Readonly<Record<string, Json>>;
-  /** 注册的目录：目录 → 它下面的全部文件（包里的整条路径 → 字节；可以是还没到的）。给了一个目录 = 包里原来的这个目录整个换成这些。没给的目录 = 不碰（整份的 = 没有）。
-   *  有一条路径不在它的目录下面、字节没交出来 = files() rejected。 */
-  readonly registered?: Readonly<Record<string, RegisteredFiles | Promise<RegisteredFiles>>>;
+  /** 名单上没有的 property 在文件小表里的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
+  rows?(guid: string): ReadonlyMap<string, string> | undefined;
+  /** 容器转租出去的别的客户的值：是谁 → 值（可以是还没到的）。没给的客户 = 不写（它那一格带着东西的照旧放回去）。 */
+  readonly tenants?: Readonly<Record<string, unknown>>;
+  /** 带着的东西（读的时候交出来的那一份）。新建的不用给。 */
+  readonly carried?: Carried;
 }
-export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const NO_ROWS: ReadonlyMap<string, string> = new Map();
 
-/** 照单子排好一份要写的。JSON、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
-export function snapshot(source: AssetSource, plan: WritePlan): Snapshot {
-  if (!plan || typeof plan !== "object" || typeof plan.full !== "boolean" || !Array.isArray(plan.write) || !Array.isArray(plan.remove)) throw new Error("snapshot: plan is { full, write, remove, manifest }");
+/** 照单子排好一份要写的。property、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
+export function snapshot(source: AssetSource, format: PackageFormat, plan: WritePlan): Snapshot {
+  if (!plan || typeof plan !== "object" || !Array.isArray(plan.write)) throw new Error("snapshot: plan is { write, manifest, rows?, tenants?, carried? }");
   const m = plan.manifest;
   if (!m || typeof m !== "object" || typeof m.writtenBy !== "string") throw new Error("snapshot: plan.manifest is { conventions, writtenBy }");
-  const fixed = new Map<string, Uint8Array>(), waits: [string, Promise<Uint8Array>][] = [];
+  const container = containerOf(format);
+  const fixed: { asset: Omit<KernelAsset, "content">; content: { format: string; bytes: Promise<Uint8Array> } | null }[] = [];
   for (const g of [...new Set(plan.write)].sort(byStr)) {
     const d = source.doc(g);
     if (!d) throw new CannotWriteError(`${g}: it is on the list to write but the source does not have it`);
     if (!hasType(d._type)) throw new CannotWriteError(`${g}: type ${d._type} is not one of ${Object.keys(TYPES).join(", ")}`);
-    const T = TYPES[d._type], dir = folderOf(d._type, g), b = source.content(g);
+    const T = TYPES[d._type], b = source.content(g), geo = hasGeometry(source, g);
     if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
-    if (!T.geometry && hasGeometry(source, g)) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${source.domains(g).length ? `domains ${source.domains(g).join(", ")}` : "table notes"}`);   // 契约号 7 里不许带表（第八刀第 4 节）
-    fixed.set(dir + T.main, writeMain(d));
-    if (hasGeometry(source, g)) fixed.set(dir + "geometry.safetensors", writeGeometry(source, g));
+    if (!T.geometry && geo) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${source.domains(g).length ? `domains ${source.domains(g).join(", ")}` : "table notes"}`);
+    // 几何跟着哪种几何类型的那一行：它说的是登记过的名字 = 那一种；没说、说的别的 = unknown-type 那一行
+    const named = geo ? source.geometryType?.(g) ?? null : null, gt = named !== null && Object.prototype.hasOwnProperty.call(format.geometryTypes, named) ? named : UNKNOWN_GEOMETRY_TYPE.who;
+    // property 的值定在这一下：照内存里的先后，值拷一份
+    const properties: [string, Json][] = [];
+    for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") properties.push([k, JSON.parse(JSON.stringify(d[k])) as Json]);
+    let content: { format: string; bytes: Promise<Uint8Array> } | null = null;
     if (b) {
-      // 字节当场要（第七刀第 5 节；第 73 条 W4）：排的那一下就叫 toBytes，交出来的是这一下的字节；同步抛的也留到 files() 报
+      // 字节当场要（第七刀第 5 节；第 73 条 W4）：排的那一下就叫 toBytes；同步抛的也留到 files() 报
       let p: Promise<Uint8Array>;
       try { p = Promise.resolve(b.toBytes()); } catch (e) { p = Promise.reject(e); }
-      waits.push([`${dir}${T.content}.${b.format}`, p]);
+      p.catch(() => {});
+      content = { format: b.format, bytes: p };
     }
+    fixed.push({
+      asset: { type: d._type, guid: g, etag: d._etag, timestamp: d._timestamp, properties, rows: plan.rows?.(g) ?? NO_ROWS, geometry: geo ? { bytes: writeGeometry(source, g) } : null, ...(geo ? { geometryType: gt } : {}) },
+      content,
+    });
   }
-  const wb = plan.workbench;
-  if (wb !== undefined) {
-    if (wb === null || typeof wb !== "object" || Array.isArray(wb)) throw new Error("snapshot: plan.workbench is { <module>: JSON }");
-    for (const [name, j] of Object.entries(wb)) {
-      if (!name || name.includes("/")) throw new Error(`snapshot: workbench module name ${JSON.stringify(name)} is not a file name`);
-      fixed.set(`workbench/${name}.json`, new TextEncoder().encode(JSON.stringify(j)));
-    }
-  }
-  const reg = plan.registered;
-  const regWaits: [string, Promise<RegisteredFiles>][] = [];
-  if (reg !== undefined) {
-    if (reg === null || typeof reg !== "object" || Array.isArray(reg)) throw new Error("snapshot: plan.registered is { <directory>: files }");
-    checkRegisteredDirectories(Object.keys(reg), "snapshot");
-    for (const [dir, files] of Object.entries(reg)) { const p = Promise.resolve(files); p.catch(() => {}); regWaits.push([dir, p]); }
-  }
-  fixed.set("manifest.json", new TextEncoder().encode(JSON.stringify({ contract: CONTRACT, written_by: m.writtenBy, conventions: m.conventions })));
-  for (const [, p] of waits) p.catch(() => {});   // 交不出字节在 files() 那里报
-  let done: Promise<ReadonlyMap<string, Uint8Array>> | null = null;
+  const others = Object.entries(plan.tenants ?? {}).map(([who, v]): [string, Promise<unknown>] => { const p = Promise.resolve(v); p.catch(() => {}); return [who, p]; });
+  if (others.some(([who]) => who === KERNEL.who)) throw new Error(`snapshot: ${KERNEL.who} is written from the source, not from plan.tenants`);
+  const conventions = JSON.parse(JSON.stringify(m.conventions)) as Json, writtenBy = m.writtenBy;
+  let done: Promise<ReadonlyMap<string, Uint8Array>> | null = null, skipped: readonly Skipped[] = [];
   return Object.freeze({
-    full: plan.full,
-    remove: Object.freeze(plan.full ? [] : [...new Set([...plan.remove, ...(wb !== undefined ? ["workbench/"] : []), ...regWaits.map(([dir]) => dir)])].sort(byStr)),
     files: () => (done ??= (async () => {
-      const all = new Map(fixed);
-      for (const [path, p] of waits) all.set(path, await p);
-      for (const [dir, p] of regWaits) {
-        const files = await p;
-        if (!(files instanceof Map)) throw new Error(`snapshot: the files of registered directory ${dir} are a Map from path to bytes`);
-        for (const [path, bytes] of files) {
-          if (!path.startsWith(dir) || path.endsWith("/")) throw new Error(`snapshot: ${JSON.stringify(path)} is not a file under registered directory ${dir}`);
-          if (!(bytes instanceof Uint8Array)) throw new Error(`snapshot: ${path} is not bytes`);
-          all.set(path, bytes);
-        }
-      }
-      return new Map([...all].sort((a, b) => byStr(a[0], b[0])));
+      const assets: KernelAsset[] = [];
+      for (const f of fixed) assets.push({ ...f.asset, content: f.content ? { format: f.content.format, bytes: await f.content.bytes } : null });
+      const value = new Map<string, unknown>([[KERNEL.who, { conventions, writtenBy, assets } satisfies KernelValue]]);
+      for (const [who, p] of others) value.set(who, await p);
+      const out = save(container, value, plan.carried);
+      skipped = out.skipped;
+      return new Map([...stamp(out.raw, out.needs)].sort((a, b) => byStr(a[0], b[0])));
     })()),
+    skipped: () => skipped,
   });
-}
-
-/** 照 Snapshot 的意思在一张「路径 → 字节」的表上做一遍，交出新的一张（不改 base）。 */
-export async function applySnapshot(base: ReadonlyMap<string, Uint8Array>, snapshot: Snapshot): Promise<Map<string, Uint8Array>> {
-  if (!(base instanceof Map)) throw new Error("applySnapshot: base is a Map from path to bytes");
-  const out = snapshot.full ? new Map<string, Uint8Array>() : new Map(base);
-  for (const r of snapshot.remove) {
-    if (r.endsWith("/")) { for (const p of [...out.keys()]) if (p.startsWith(r)) out.delete(p); }
-    else out.delete(r);
-  }
-  for (const [p, b] of await snapshot.files()) out.set(p, b);
-  return out;
 }

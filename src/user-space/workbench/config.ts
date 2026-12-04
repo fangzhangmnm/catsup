@@ -5,13 +5,14 @@
 //   · 配置只放 settings 语义的东西（工具的状态、默认缺省值）；相机、现在在哪一层在视图，手上的工具、模式在 AppState（user 12-01）。
 // 规矩：
 //   · 声明在代码里：每个配置组登记 { 名字, 版本拍子, 键 → { 默认, 家, 合法的样子 } }。读 = 改过的值，没改过 = 默认；写的值等于默认 = 从改过的里拿掉。
-//   · 家：none（不存）/ file（存盘时顺手带上：壳叫 exportFile / importFile）/ device（本机：装配时递的小口，改了就写）/ library（本库：没接，登记了就报错）。
-//   · 存的样子（每个家一份）：{ 配置组: { beat: 版本拍子, values: { 改过的键: 值 } } }。
-//   · 读存着的：不认识的配置组、不认识的键、不住这个家的键 = 丢掉；值不合法 = 只这一格丢掉，照默认；拍子比这一版新 = 整组丢掉。都交回一句「丢了什么、为什么」，不替人修。
-//     拍子比这一版旧或者一样 = 认识的键照读：现在每组都是第 1 拍，没有升级的代码；升级的代码放哪 user 没定（UX 表第 35 件「没定的」）。
+//   · 家：none（不存）/ file（存盘时顺手带上：壳叫 exportHome / importHome）/ device（本机：装配时递的小口，改了就写）/ library（本库：没接，登记了就报错）。
+//   · 2026-12-03（上岸表第 165 件，Claude Fable 5.2）：每个配置组是文件协议里的一个客户，号是三个数（decl.version）。这个文件不管存的样子、不比号：
+//     它只交出、收进「配置组 → 键 → 值」（exportHome / importHome）；存成什么样、号对不对得上、不认识的配置组和键怎么带着，
+//     归 ./files.ts 里的客户和 src/backward-compatibility/。存的时候住这个家的键全部明写（大局图：认识的字段全部明写；读进来等于默认的照旧不算改过）。
+//   · 收进来的值不合法 = 只这一格不读，照默认，交回一句「哪一格、为什么」，不替人修。
 //   · 不在工件里、不进撤销、不标脏。谁要知道变了，开一个 cursor，在同步点 take()：交回变了的「配置组.键」，没变 = null。
 //   · 这一层不认识工具、浏览器的本地存储、包：配置组由登记的那一方交进来（config-groups.ts），本机那一家后面是什么由装配的那一处定。
-import type { Json } from "./index.ts";
+import type { Version } from "../../backward-compatibility/index.ts";
 
 export type ConfigHome = "none" | "file" | "device" | "library";
 export type ConfigValue = string | number | boolean;
@@ -23,14 +24,16 @@ export interface ConfigKeyDecl {
 }
 export interface ConfigGroupDecl {
   readonly name: string;
-  /** 版本拍子：一个正整数。只在一个键的意思变了、又不换键名的时候升；加键、删键不用升。 */
-  readonly beat: number;
+  /** 这个配置组现在的号（三个数；升哪一位看文件协议大局图第二组）。 */
+  readonly version: Version;
   readonly keys: Readonly<Record<string, ConfigKeyDecl>>;
 }
 /** 读存着的时候丢掉的一样：哪个配置组、哪个键（整组丢 = 没有 key）、为什么。 */
 export interface ConfigDropped { readonly group: string; readonly key?: string; readonly why: string }
-/** 本机那一家的小口：读出上次写的那一份（没有 = null），写进整份。 */
-export interface ConfigDevicePort { read(): Json | null; write(stored: Json): void }
+/** 一个家的值：配置组 → 键 → 值。 */
+export type ConfigValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+/** 本机那一家的小口：读出上次写的那一份（没有、读不了 = null），写进整份。存成什么样归装它的人（./files.ts 的 deviceConfigPort）。 */
+export interface ConfigDevicePort { read(): ConfigValues | null; write(values: ConfigValues): void }
 export interface ConfigCursor { take(): readonly string[] | null; close(): void }
 
 export interface Config {
@@ -43,19 +46,16 @@ export interface Config {
   /** 这个配置组的声明（交互内核拼用户配置字段时用）。 */
   describe(group: string): ConfigGroupDecl;
   cursor(): ConfigCursor;
-  /** 壳存盘时叫：住文件的那几组改过的值。 */
-  exportFile(): Json;
-  /** 壳开文件时叫：住文件的值整份换成读进来的这一份；交回丢掉了什么（壳说一句）。 */
-  importFile(stored: Json): readonly ConfigDropped[];
+  /** 住这个家的每个键现在的值（全部明写；一个键都没有的配置组不在里面）。存盘时叫 "file"。 */
+  exportHome(home: ConfigHome): ConfigValues;
+  /** 住这个家的值整份换成给的这一份（没给的键 = 默认）；交回没读的（值不合法、不认识的）。开文件时叫 "file"。 */
+  importHome(home: ConfigHome, values: ConfigValues | null): readonly ConfigDropped[];
 }
-
-const isObj = (v: unknown): v is { readonly [k: string]: Json } => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export function openConfig(groups: readonly ConfigGroupDecl[], opts: { readonly device?: ConfigDevicePort; /** 读本机那一家时丢掉的（开的时候读一次）。 */ readonly onDeviceDropped?: (dropped: readonly ConfigDropped[]) => void } = {}): Config {
   const decls = new Map<string, ConfigGroupDecl>();
   for (const g of groups) {
     if (decls.has(g.name)) throw new Error(`config: group "${g.name}" registered twice`);
-    if (!Number.isInteger(g.beat) || g.beat < 1) throw new Error(`config: group "${g.name}": beat must be a positive integer`);
     for (const [k, d] of Object.entries(g.keys)) {
       if (d.coerce(d.def) !== d.def) throw new Error(`config: ${g.name}.${k}: default does not pass its own check`);
       if (d.home === "library") throw new Error(`config: ${g.name}.${k}: the library home is not wired`);
@@ -81,25 +81,22 @@ export function openConfig(groups: readonly ConfigGroupDecl[], opts: { readonly 
     for (const c of cursors) c.add(`${group}.${key}`);
     return true;
   };
-  const exportHome = (home: ConfigHome): Json => {
-    const out: Record<string, Json> = {};
-    for (const name of [...changedValues.keys()].sort()) {
-      const g = decls.get(name)!, values: Record<string, Json> = {};
-      for (const [k, v] of [...changedValues.get(name)!].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) if (g.keys[k]!.home === home) values[k] = v;
-      if (Object.keys(values).length) out[name] = { beat: g.beat, values };
+  const exportHome = (home: ConfigHome): ConfigValues => {
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const g of decls.values()) {
+      const values: Record<string, unknown> = {};
+      for (const [k, d] of Object.entries(g.keys)) if (d.home === home) values[k] = read(g.name, k);
+      if (Object.keys(values).length) out[g.name] = values;
     }
     return out;
   };
-  /** 住 home 的键全部回到默认，再照 stored 放；交回丢掉的。 */
-  const importHome = (home: ConfigHome, stored: Json): ConfigDropped[] => {
+  /** 住 home 的键全部回到默认，再照 values 放；交回没读的。 */
+  const importHome = (home: ConfigHome, values: ConfigValues | null): ConfigDropped[] => {
     const dropped: ConfigDropped[] = [], incoming = new Map<string, ConfigValue>();
-    if (!isObj(stored)) { if (stored !== null) dropped.push({ group: "", why: "存着的配置不是一张表，整份没读" }); }
-    else for (const [name, entry] of Object.entries(stored)) {
+    for (const [name, entry] of Object.entries(values ?? {})) {
       const g = decls.get(name);
       if (!g) { dropped.push({ group: name, why: "不认识这个配置组" }); continue; }
-      if (!isObj(entry) || !Number.isInteger(entry.beat) || (entry.beat as number) < 1 || !isObj(entry.values)) { dropped.push({ group: name, why: "这一组存的样子不对，整组没读" }); continue; }
-      if ((entry.beat as number) > g.beat) { dropped.push({ group: name, why: `这一组是更新的一版存的（第 ${entry.beat} 拍，这一版认到第 ${g.beat} 拍），整组没读` }); continue; }
-      for (const [k, v] of Object.entries(entry.values)) {
+      for (const [k, v] of Object.entries(entry)) {
         const d = g.keys[k];
         if (!d) { dropped.push({ group: name, key: k, why: "不认识这个键" }); continue; }
         if (d.home !== home) { dropped.push({ group: name, key: k, why: "这个键不住这里" }); continue; }
@@ -152,7 +149,7 @@ export function openConfig(groups: readonly ConfigGroupDecl[], opts: { readonly 
         close() { open = false; cursors.delete(pending); pending.clear(); },
       };
     },
-    exportFile: () => exportHome("file"),
-    importFile: (stored) => importHome("file", stored),
+    exportHome,
+    importHome,
   };
 }

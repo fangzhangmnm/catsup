@@ -1,4 +1,4 @@
-import type { Json } from "./index.ts";
+import type { Version } from "../../backward-compatibility/index.ts";
 export type ConfigHome = "none" | "file" | "device" | "library";
 export type ConfigValue = string | number | boolean;
 export interface ConfigKeyDecl {
@@ -9,8 +9,8 @@ export interface ConfigKeyDecl {
 }
 export interface ConfigGroupDecl {
     readonly name: string;
-    /** 版本拍子：一个正整数。只在一个键的意思变了、又不换键名的时候升；加键、删键不用升。 */
-    readonly beat: number;
+    /** 这个配置组现在的号（三个数；升哪一位看文件协议大局图第二组）。 */
+    readonly version: Version;
     readonly keys: Readonly<Record<string, ConfigKeyDecl>>;
 }
 /** 读存着的时候丢掉的一样：哪个配置组、哪个键（整组丢 = 没有 key）、为什么。 */
@@ -19,10 +19,12 @@ export interface ConfigDropped {
     readonly key?: string;
     readonly why: string;
 }
-/** 本机那一家的小口：读出上次写的那一份（没有 = null），写进整份。 */
+/** 一个家的值：配置组 → 键 → 值。 */
+export type ConfigValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+/** 本机那一家的小口：读出上次写的那一份（没有、读不了 = null），写进整份。存成什么样归装它的人（./files.ts 的 deviceConfigPort）。 */
 export interface ConfigDevicePort {
-    read(): Json | null;
-    write(stored: Json): void;
+    read(): ConfigValues | null;
+    write(values: ConfigValues): void;
 }
 export interface ConfigCursor {
     take(): readonly string[] | null;
@@ -38,10 +40,10 @@ export interface Config {
     /** 这个配置组的声明（交互内核拼用户配置字段时用）。 */
     describe(group: string): ConfigGroupDecl;
     cursor(): ConfigCursor;
-    /** 壳存盘时叫：住文件的那几组改过的值。 */
-    exportFile(): Json;
-    /** 壳开文件时叫：住文件的值整份换成读进来的这一份；交回丢掉了什么（壳说一句）。 */
-    importFile(stored: Json): readonly ConfigDropped[];
+    /** 住这个家的每个键现在的值（全部明写；一个键都没有的配置组不在里面）。存盘时叫 "file"。 */
+    exportHome(home: ConfigHome): ConfigValues;
+    /** 住这个家的值整份换成给的这一份（没给的键 = 默认）；交回没读的（值不合法、不认识的）。开文件时叫 "file"。 */
+    importHome(home: ConfigHome, values: ConfigValues | null): readonly ConfigDropped[];
 }
 export declare function openConfig(groups: readonly ConfigGroupDecl[], opts?: {
     readonly device?: ConfigDevicePort; /** 读本机那一家时丢掉的（开的时候读一次）。 */

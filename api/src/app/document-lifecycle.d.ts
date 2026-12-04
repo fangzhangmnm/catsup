@@ -1,4 +1,5 @@
-import { type Build, type FileSide, type Json, type Problem, type RegisteredFiles, type ZipCodec } from "./document-file.ts";
+import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type ZipCodec } from "./document-file.ts";
+import { type Version } from "../backward-compatibility/index.ts";
 import { type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { type LockState } from "./edit-lock.ts";
@@ -7,7 +8,7 @@ export type { Leftover };
 export type OpenOutcome = {
     readonly k: "opened";
     readonly name: string;
-    readonly dropped: readonly string[]; /** 没读的每一条（包里 workpiece/ 外面的、工作台里的）。 */
+    readonly dropped: readonly string[]; /** 没读的每一条：带着的东西（封着的、不认识的，存的时候原样写回）、工作台里值不合法的。 */
     readonly unread: readonly string[];
 } | {
     readonly k: "refused";
@@ -47,10 +48,17 @@ export type LifecycleDocument = FileSide & {
         close(): void;
     };
 };
-/** 一个注册的目录（契约 20）：包里 workpiece/、workbench/ 之外，由注册的人管的一个目录。文档的生命周期和文件库只拿到这几个口，不认识注册的是谁。 */
+/** 注册的目录的文件：包里的整条路径 → 字节。 */
+export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
+/** 一个注册的目录：包里由注册的人管的一个目录，容器把它转租给注册的人（上岸表第 165 件：容器的清单里一行 = 占哪里、是谁、号）。
+ *  文档的生命周期和文件库只拿到这几样，不认识注册的是谁、不看字节；格式和号由注册的人自己管。 */
 export interface RegisteredDirectory {
     /** 包里的目录，以 "/" 结尾（"plugin/data/"）。 */
     readonly dir: string;
+    /** 是谁：容器的清单里这一行写的名字。 */
+    readonly who: string;
+    /** 这个目录里的东西现在的号。文件里的号对不上（major 不一样）= 这个目录封着带走：load 拿到空的，存的时候原来的字节原样写回、files() 交的不写。 */
+    readonly version: Version;
     /** 换了一份文档：这个目录下读到的文件（整条路径 → 字节；新建的、文件里没有 = 空的）。这一下不算变了。 */
     load(files: RegisteredFiles): void;
     /** 现在这个目录的全部文件（存、导出、崩溃影子拍的时候要）。叫的那一刻的样子。 */
@@ -61,8 +69,8 @@ export interface RegisteredDirectory {
     listen(changed: () => void): void;
 }
 export interface ShowStart {
-    readonly activePath?: readonly string[];
-    readonly workbench?: ReadonlyMap<string, Json>;
+    readonly activePath?: readonly string[]; /** 包里读到的工作台的值（工作台的客户读出来的；这个文件不看里面）。 */
+    readonly workbench?: unknown;
 }
 export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly codec: ZipCodec;
@@ -80,11 +88,13 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
     fits(doc: Document): string | null;
     /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。
-     *  start.workbench = 包里读到的工作台的文件（模块名 → JSON；新建的没有）。交回读工作台时没读的每一条（哪里：为什么）。 */
+     *  start.workbench = 包里读到的工作台的值（新建的、文件里没有的 = 不给）。交回读工作台时没读的每一条（哪里：为什么）。 */
     show(doc: Document, start: ShowStart): readonly string[];
     hide(): void;
-    /** 装着的那一份的工作台的文件（模块名 → JSON）：存、导出的时候顺手带上。 */
-    workbench(): Readonly<Record<string, Json>>;
+    /** 装着的那一份的工作台的值：存、导出的时候顺手带上（交给 workbenchTenant 的客户去写）。 */
+    workbench(): unknown;
+    /** 工作台在容器里占哪个目录、是哪个客户。这个文件不看里面。 */
+    readonly workbenchTenant: ContainerTenant;
     readonly file: HomePorts["file"] & {
         pickOpen(): Promise<Picked | null>;
     };
@@ -107,7 +117,7 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     report?(what: string, e: unknown): void;
     /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
     readonly crash?: ShadowPorts;
-    /** 注册的目录（契约 20）。不给 = 没有。 */
+    /** 注册的目录。不给 = 没有。 */
     readonly directories?: readonly RegisteredDirectory[];
 }
 export interface DocumentLifecycle {
@@ -145,6 +155,6 @@ export interface DocumentLifecycle {
     forget(l: Leftover): Promise<void>;
 }
 export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"];
-/** 整份拒开时给人的一段话：为什么打不开。 */
-export declare function explainRefusal(problems: readonly Problem[]): string;
+/** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核封着）；没有 = 别的原因。 */
+export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["refused"]): string;
 export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;

@@ -135,6 +135,8 @@ export interface ToolConfigDisplay {
     readonly bar: readonly UserConfigField[];
     readonly more: readonly UserConfigField[];
 }
+/** 改轴钮交回 set 时写的配置组（保留的名字，不是配置里的组；UX 表第 76 件）：set(AXIS_EDIT_GROUP, "editing", true / false) = 进 / 出等着改轴的那一下。 */
+export declare const AXIS_EDIT_GROUP = "axisEdit";
 /** 马后炮的参数交回 set 时写的配置组（保留的名字，不是配置里的组）。 */
 export declare const LAST_STEP_EDIT_GROUP = "lastStepEdit";
 /** 马后炮的三个交互操作项：展开「…」、折叠、关掉。 */
@@ -186,6 +188,8 @@ export interface InteractionDisplay {
     readonly popup: InteractionPopup | null;
     /** 跟着选区的小页；没有 = null。 */
     readonly page: InteractionPage | null;
+    /** 画布上的光标换成这个图标（手上的 / 进着的那把工具是直接指令式：按在哪做哪；图标 = 那把工具的）；null = 普通的光标。 */
+    readonly pointerIcon: string | null;
     readonly status: InteractionTooltipText;
     /** 所有窗藏着没有（\ 键）。 */
     readonly chrome: "shown" | "hidden";

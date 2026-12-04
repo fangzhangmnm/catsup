@@ -43,6 +43,14 @@ export interface Written {
     /** 这份内容最低需要的号（不比客户现在的号新，major 一样）。 */
     readonly needs: Version;
 }
+/**
+ * 这一份内容的样子不是这个客户写出来的样子（解不开、少了它一定会写的东西）：part / read 抛这个。
+ * 照「不认识的带着」办：这一格封着带走，一个字节不动，提示一句；离不了的客户 = 整份不开。不替人修。
+ * （上岸表第 165 件加的，2026-12-03，Claude Fable 5.2。）
+ */
+export declare class Unreadable extends Error {
+    constructor(reason: string);
+}
 export type AnyClient = Client<any, any>;
 /**
  * 客户。Raw = 这个客户的地方在房东手里的样子（字节、一个 JSON 值、一批文件……），Value = 读出来给程序用的样子。
@@ -60,11 +68,11 @@ export declare abstract class Client<Raw = unknown, Value = unknown> {
     readonly cannotDoWithout: readonly string[];
     /** 「老的 major 可以直接读」：是哪几个 major。 */
     readonly oldMajorsReadDirectly: readonly number[];
-    /** 占哪块地方（结构）：把自己的地方拆成字段和转租出去的每一格。不看租客里面，不看号。 */
+    /** 占哪块地方（结构）：把自己的地方拆成字段和转租出去的每一格。不看租客里面，不看号。样子不对 = 抛 Unreadable。 */
     abstract part(raw: Raw): Parts;
     /** 占哪块地方（结构）：part 的反面。给的字段和格子都要原样放回去，带着的也在里面。 */
     abstract join(parts: Parts): Raw;
-    /** 读。 */
+    /** 读。认识的字段的值不是这个客户写得出来的 = 抛 Unreadable。 */
     abstract read(parts: ReadParts): Value;
     /** 写。 */
     abstract write(value: Value): Written;

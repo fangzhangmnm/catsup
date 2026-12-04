@@ -9,7 +9,7 @@ import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
-import type { Grip, ToolHandles } from "./handles.ts";
+import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
 import type { Device, Motion } from "../input-abstraction/index.ts";
 export type { Device, Motion } from "../input-abstraction/index.ts";
 export interface Mods {
@@ -112,6 +112,8 @@ export interface ToolCtx {
     readonly lock: AxisConstraint;
     /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */
     readonly grip: Grip | null;
+    /** 改过的轴（底座管，UX 表第 76 件）：这把工具的配置里有朝向那一格、又改过轴才有；没有 = 照规则档。手柄的原点和轴、变换绕的那一点都要照它（自由建模 = freeformGizmo 读）。 */
+    readonly customFrame?: CustomFrame | null;
     /** 这一下吸不吸（自由建模挪 / 转 / 缩 / 挤出问）：规矩在立场表 controller/stance.ts snapsNow（只看右上角吸附锁钮；2026-11-30 起 Shift 不再管吸附），工具不自己算。 */
     snaps(at: PointerSample): boolean;
     /** 这把工具在配置表里的那几项：options = 配置表（src/controller/tool-options.ts）里这把工具那一行现在的值，表里没有这把工具 = 空。 */
@@ -133,7 +135,7 @@ export interface ToolCtx {
     };
     guides(g: readonly Guide[]): void;
     /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
-    preselect(hit: PickHit | null): void;
+    preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;
 }
 /** 右键弹出的一项（格子里的一格，或「更多 ›」点开的菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
  *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
@@ -206,14 +208,46 @@ export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "lo
  *                       （user 11-30：「其实就是【直接指令式模式工具】，只不过是快捷工具的逻辑罢了」），那一下它不认 = 接着等。所以它必须有模式工具的变体。
  */
 export type ShortcutToolKind = "selection-based" | "direct-command";
+/** 钉在三维位置上的页钉在哪：世界里的一个球（center、radius；radius 0 = 一个点）。球里面是人关心的东西（选区、点下去的那一点），页贴在球外面。 */
+export interface PagePinWorld {
+    readonly center: Pt3;
+    readonly radius: number;
+}
+/** 跟着选区的小页（UX 表第 74 件，2026-12-02；user「比如橡皮的话也可以弹一个删除的按钮」「就是弹出的是一个小页」；「跟着选区的小页」是描述性的叫法，名字 user 没定）：
+ *  手上的模式工具在有选区时挂在选区旁边的几个钮，和把手是同一类东西（有选区就出），只是点一下就做（即时命令）。一个钮 = 一个动作的名字（action：和键表、右键菜单进同一个门），或者一串调用（calls：点的那一刻才算；可以带马后炮，量在马后炮里改）。 */
+export interface ToolPageItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon?: string;
+    readonly hint?: string;
+    readonly action?: string;
+    calls?(): readonly Call[];
+    lastStepEdit?(): LastStepEdit | null;
+}
+export interface ToolPage {
+    readonly pin: PagePinWorld;
+    readonly items: readonly ToolPageItem[]; /** 贴在钉子的哪一边（不写 = 右上）。 */
+    readonly side?: "right-above" | "right-below";
+}
+/** 小页上的钮可以用的两个保留的动作名（多步手势等下一下的时候挂的小页用）：完成这个手势（= 回车）、取消这个手势（= Esc）。没有键盘的人靠它们收尾。 */
+export declare const GESTURE_FINISH = "gesture.finish", GESTURE_CANCEL = "gesture.cancel";
+/** 第三个保留的动作名：照这个手势的 secondary 落定（= 手势里按右键；创建的「不转了」）。 */
+export declare const GESTURE_SECONDARY = "gesture.secondary";
 /** 模式工具的变体：左栏上拿的那一份。 */
 export interface ModeToolVariant {
     /** 模式工具五种里的哪一种（见 ModeToolKind）。 */
     readonly kind: ModeToolKind;
     /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
     readonly actsOn?: readonly ("point" | "edge" | "face")[];
+    /** 点一下（不拖）也是这把工具的起手（只有 ②b 读；环切：点一下 = 切在正中、接着挪）。不写 = 点一下归默认选择行为，按住拖才问 begin
+     *  （UX 表第 45 件，user 2026-12-02「鼠标点只是普通的选区操作罢了」）。 */
+    readonly tapBegins?: true;
+    /** 有选区、但这把工具的把手不出（选的不是它要的）时，提示行说的那一句：指令式、短（user 2026-12-03「用指令式的……不要用免责声明和推卸责任的语气」）。工具的 hover 自己说了话就不说。 */
+    readonly wants?: string;
     /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
     readonly handles?: ToolHandles;
+    /** 跟着选区的小页：这一刻挂什么（底座在没有手势、没进着快捷工具时问；交回 null = 不挂，一般是没有选区）。不写 = 这把工具没有小页。 */
+    page?(ctx: ToolCtx): ToolPage | null;
     /** 按下的那一刻（底座判过这一下归这把工具才问）：这把工具认不认这一下。不认 = null；②b（②a 没选区时）不认的那一下底座接着交给默认选择行为。 */
     begin(ctx: ToolCtx, at: PointerSample): ToolGesture | null;
     /** 没按下时指针动了：只许改提示和吸附的标记，不许动数据。 */
@@ -243,6 +277,9 @@ export interface ToolClass {
 }
 export interface ToolGesture {
     readonly label: string;
+    /** 手势里按住 Ctrl 把吸附临时打开时（总开关原来关着），这一下另外盖上的选项（空心、只管这一下，松开 Ctrl 拿掉）。
+     *  旋转写「取整 = 开」：按住 Ctrl 旋转 = 吸到元素、没吸到就 15° 一档（user 2026-12-03「旋转的取整我也希望ctrl的时候默认开」）。底座照办，工具不用自己判 Ctrl。 */
+    readonly ctrlSnap?: Readonly<Record<string, string | number | boolean>>;
     /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
      *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
     readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
@@ -251,6 +288,14 @@ export interface ToolGesture {
     /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
      *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
     typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
+    /** 多步手势等下一下的时候挂的把手（2026-12-03）：哪一家、原点和轴。底座只在「等着」的时候问；等着时再按下，按在这副把手的哪一个上经 ctx.grip 交给 press。
+     *  不写 = 等着的时候不出把手。拖着的时候一律不出把手（底座的规矩：user 2026-12-03「拖动的时候不应该显示gizmos」）。 */
+    handles?(ctx: ToolCtx): {
+        readonly family: HandleFamily;
+        readonly gizmo: HandleGizmo;
+    } | null;
+    /** 多步手势等下一下的时候挂的小页（user 2026-12-02「刀的话也加一个finish的按钮」）：钉在哪、几个钮（一般是 GESTURE_FINISH）。底座只在「等着」的时候问；不写 = 不挂。 */
+    page?(ctx: ToolCtx): ToolPage | null;
     /** 抬起（底座先重算过最后一帧）：true = 这一下还没完，不落定、等下一下（见文件头）。不写 = 抬起就落定。 */
     lift?(ctx: ToolCtx, at: PointerSample): boolean;
     /** 这时候抬起的话还有没有下一步（= 现在问 lift 会交什么），只问、不改工具自己的状态。写了 lift 就要写它；不写 = 没有下一步（同不写 lift = 抬起就落定）。

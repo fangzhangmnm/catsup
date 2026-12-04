@@ -6,4 +6,4 @@ export interface HighlightTarget {
     readonly domain: "point" | "edge" | "face";
     readonly row: number;
 }
-export declare function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick"): AuxItem[];
+export declare function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick" | "remove"): AuxItem[];

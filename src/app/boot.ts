@@ -23,13 +23,13 @@
 //   文档的生命周期（src/app/document-lifecycle.ts，经 src/app/document-page.ts 接到网页上）拿着开着的那一份和它的家，
 //   这个文件只交给它四样：建文档的选项（documentOptions）、新文档里放什么（seedNewDocument）、一份文档能不能装（fits）、怎么装和怎么收（openDocument / closeDocument）。
 // 工作台存进文件、配置的本机那一家（上岸表第 133 件，2026-12-03 Claude Fable 5.2）：工作台一份文档一个，在 openDocument 里建。
-//   · 打开的文件带来的工作台的三个文件（start.workbench）在这里读进刚建的工作台；存、导出的时候文档的生命周期来要（workbenchFiles）。文件名、版本拍子、里面的样子归 src/user-space/workbench/files.ts。
+//   · 打开的文件带来的工作台的值（start.workbench）在这里读进刚建的工作台；存、导出的时候文档的生命周期来要（workbenchStored）。文件名、是谁、现在的号、里面的样子归 src/user-space/workbench/files.ts（工作台是容器转租出去的一个客户，这里把它的客户递给文档的生命周期）。
 //   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
 // 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/app/edit-lock.ts）；这个文件不为它装元婴写入的门。
 // 参考窗（2026-12-03 Claude Fable 5.2；库 @internal/reference-window，宿主 = src/app/reference-window-host.ts）：整页只有一份，不跟着文档换；牌组跟着文档走。
 //   宿主不认识文档的生命周期、交互内核、输入闸，这个文件把它接到三处：
-//   · 文档的生命周期：牌组在包里的那个目录登记成一个注册的目录（契约 20；referenceDirectory）——换文档时把读到的字节交给宿主，存的时候向宿主要，宿主说变了 = 改过没存。
+//   · 文档的生命周期：牌组在包里的那个目录登记成一个注册的目录（referenceDirectory；容器的清单里一行：占哪里、是谁、号）——换文档时把读到的字节交给宿主，存的时候向宿主要，宿主说变了 = 改过没存。
 //   · 交互内核：浮窗的口（pageWindows）——右上角那颗钮照 display.windows 画，点了原样交回这里。
 //   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
@@ -53,7 +53,7 @@ import { Devices, attachInput } from "../user-space/input-abstraction/index.ts";
 import { inputGate } from "./input-dom.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
-import { exportWorkbenchFiles, importWorkbenchFiles } from "../user-space/workbench/files.ts";
+import { WORKBENCH_PLACE, deviceConfigPort, exportWorkbench, importWorkbench, workbenchClient, type WorkbenchStored } from "../user-space/workbench/files.ts";
 import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
@@ -63,7 +63,7 @@ import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { documentBuild } from "./document-file.ts";
-import { REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
+import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { showNotice } from "./ui/notice.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 
@@ -111,7 +111,7 @@ let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
 referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
 /** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
 const referenceDirectory = {
-  dir: REFERENCE_DIRECTORY,
+  dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who, version: REFERENCE_CLIENT.version,
   load: (files: ReadonlyMap<string, Uint8Array>) => referenceHost.load(files),
   files: () => referenceHost.files(),
   rev: () => referenceHost.rev(),
@@ -158,11 +158,15 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
 let opened: { readonly wb: Workbench; close(): void } | null = null;
 /** 配置里住本机的那一家：本机键值里的一格。 */
 const DEVICE_CONFIG_KEY = "workbench.config";
-const deviceConfig: ConfigDevicePort = { read: () => deviceKvGetJson<Json | null>(DEVICE_CONFIG_KEY, null), write: (stored) => deviceKvSetJson(DEVICE_CONFIG_KEY, stored) };
-/** 装着的那一份的工作台的文件（存、导出的时候文档的生命周期来要）。没装着 = 抛。 */
-function workbenchFiles(): Record<string, Json> {
+const deviceConfig: ConfigDevicePort = deviceConfigPort(
+  { read: () => deviceKvGetJson<Json | null>(DEVICE_CONFIG_KEY, null), write: (stored) => deviceKvSetJson(DEVICE_CONFIG_KEY, stored) },
+  WORKBENCH_KEYS.config,
+  (notices) => { for (const n of notices) console.info(`device config: ${n.who} ${n.where.join(" / ")}: ${n.kind}`); },
+);
+/** 装着的那一份的工作台的值（存、导出的时候文档的生命周期来要）。没装着 = 抛。 */
+function workbenchStored(): WorkbenchStored {
   if (!opened) throw new Error("boot: no document is open, there is no workbench to save");
-  return exportWorkbenchFiles(opened.wb);
+  return exportWorkbench(opened.wb);
 }
 
 const editorScenes = (doc: Document): string[] => [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
@@ -179,15 +183,15 @@ function onlyEditorScene(doc: Document): string {
 }
 
 /** 开一份文档：照这一份装起绑在文档上的整套。start.activePath = 一开始站在哪一层（不给 = 工作台的默认）；
- *  start.workbench = 打开的文件带来的工作台的文件（模块名 → JSON）。已经开着一份 = 抛（先关）。交回读工作台时没读的每一条（哪里：为什么）。 */
-function openDocument(doc: Document, start: { readonly activePath?: readonly string[]; readonly workbench?: ReadonlyMap<string, Json> } = {}): readonly string[] {
+ *  start.workbench = 打开的文件带来的工作台的值（工作台的客户读出来的）。已经开着一份 = 抛（先关）。交回读工作台时没读的每一条（哪里：为什么）。 */
+function openDocument(doc: Document, start: { readonly activePath?: readonly string[]; readonly workbench?: unknown } = {}): readonly string[] {
   if (opened) throw new Error("boot: a document is already open; close it before opening another");
   const scene = onlyEditorScene(doc), root = readEditorScene(doc.reader, scene)!.root;
 
   // 工作台：三个顶层对象 config / view / appState（上岸表第 125 件），一份文档一个。先读本机那一家（建的时候），再读文件带来的三个文件（上岸表第 133 件）。
   const unread: string[] = [];
   const wb = openWorkbench(WORKBENCH_KEYS, { device: deviceConfig, onDeviceDropped: (dropped) => { for (const d of dropped) unread.push(`本机存着的配置 ${[d.group, d.key].filter((x) => x).join(".")}：${d.why}`); } });
-  if (start.workbench) for (const u of importWorkbenchFiles(wb, start.workbench)) unread.push(`${u.at}：${u.why}`);
+  if (start.workbench) for (const u of importWorkbench(wb, start.workbench as WorkbenchStored)) unread.push(`${u.at}：${u.why}`);
   if (start.activePath) wb.view.set(ACTIVE_PATH, [...start.activePath], scene);
   /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
   const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
@@ -276,7 +280,7 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchFiles, directories: [referenceDirectory] });
+const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory] });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档
