@@ -538,6 +538,39 @@ describe("工具的底座（第三十八刀）", () => {
     eq(base.state.customFrame, null, "落定 = 改过的轴没了");
     base.close(); snap.close();
   });
+  it("⑪ 改轴之后旋转：马后炮里有朝向、变换中心两格，换成「中间」= 这一步改绕顶面中心转，换回「自定义」= 又绕改过的那一点；历史条数不变", () => {
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap"), opts = openConfig(CONFIG_GROUPS);
+    const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => false, options: (t: string) => toolRow(t, opts.get), setHandleSetting: (gr, k, v) => { opts.set(gr, k, v); } });
+    let t = 0;
+    const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false } } });
+    const pointer = feeder(base), at = (p: { x: number; y: number; z: number }) => cam.project(p, VP)!;
+    const tap = (p: { x: number; y: number; z: number }): void => { const q = at(p); pointer(P("down", q.x, q.y)); pointer(P("up", q.x, q.y)); };
+    /** 顶面四个点的中心（z = 1 的那几个点）。 */
+    const topMid = () => { const ps = pointsFrom(d, 0).filter((p) => p.z > 0.5); return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length }; };
+    base.setTool("transform");
+    tap({ x: 0, y: 0, z: 1 });
+    base.axisEdit(); tap({ x: 0.5, y: 0.5, z: 1 });   // 改轴：中心挪到顶面的一个角
+    const q0 = at({ x: 0.2, y: -0.3, z: 1 }), q1 = at({ x: -0.3, y: 0.2, z: 1 });
+    base.enterShortcutTool("rotate", { ...P("move", q0.x, q0.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    base.key({ kind: "down", key: "z", mods: { shift: false, ctrl: false, alt: false } });
+    pointer(P("move", q1.x, q1.y)); pointer(P("down", q1.x, q1.y)); pointer(P("up", q1.x, q1.y));   // 绕 Z 转一下，按下落定
+    const o = base.state.lastStepEdit;
+    assert(o, "落定了交出马后炮");
+    const s1 = steps(d), lse = openLastStepEdit(d);
+    lse.offer(o!.step, o!.edit);
+    eq(lse.now()!.fields.map((f) => f.key).join(","), "angle,orient,pivot", "旋转的马后炮 = 角度、朝向、变换中心");
+    eq(lse.now()!.values.pivot, "custom", "这一步绕的是改过的那一点");
+    const m1 = topMid();
+    assert(Math.hypot(m1.x, m1.y) > 1e-3, "绕角转：顶面的中心挪开了");
+    lse.change("pivot", "center");
+    const m2 = topMid();
+    assert(Math.hypot(m2.x, m2.y) < 1e-9, `换成「中间」= 绕顶面中心转：中心不动（${JSON.stringify(m2)}）`);
+    eq(steps(d), s1, "换变换中心：历史条数不变");
+    lse.change("pivot", "custom");
+    const m3 = topMid();
+    assert(Math.hypot(m3.x - m1.x, m3.y - m1.y) < 1e-9, "换回「自定义」= 又绕那个角");
+    base.close(); snap.close();
+  });
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。

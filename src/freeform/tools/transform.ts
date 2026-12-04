@@ -57,7 +57,8 @@ import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { connectedDistances, falloff, straightDistances, FALLOFFS, type Falloff } from "../ops/proportional.ts";
 import type { Orient, Pivot } from "../../user-space/tools/handles.ts";
 import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
-import type { OptionDef } from "../../controller/tool-options.ts";
+import { TOOL_OPTIONS, type EnumOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
+import type { AxisName } from "../../view/transform-gizmo.ts";
 import { atan2, cos, hypot, pow, sin } from "../../utilities/exact-math/index.ts";
 import { seededRandom } from "../../utilities/exact-math/random.ts";
 /** 随机衰减的种子：写死一个数（每次变换都从它开始；要换花样以后可以做成工具选项）。 */
@@ -168,8 +169,41 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       const o = ctx.config.options, frame = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: tgt }), String(o.orient ?? "object") as Orient, String(o.pivot ?? "center") as Pivot);
       let c0 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
       const pivot = frame?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
-      /** 改过的变换中心（UX 表第 76 件）：这一步记着它，再做一次上一步（Shift+R）照样绕它；没改过 = null（Shift+R 绕那时选区的中心，同原来）。 */
-      const fixedPivot = ctx.customFrame?.origin ? pivot : null;
+      // 马后炮里的朝向、变换中心（UX 表第 76 件，2026-12-03）：旋转、缩放落定后还能换。马后炮改值时文档已经是做完这一步的样子（法向跟着转了），
+      //   所以起手时把每一档朝向的轴记下（读的是起手时的网格）；变换中心照记下的点（baseW）和换了的轴重算，不再读文档。移动交的位移是世界里的 X Y Z，和这两格无关，不出。
+      const cf0 = ctx.customFrame ?? null, orient0 = cf0?.axes ? "custom" : String(o.orient ?? "object"), pivot0 = cf0?.origin ? "custom" : String(o.pivot ?? "center");
+      const ORIENT_IDS = ["object", "world", "normal"] as const;
+      const axesBy: Partial<Record<string, Readonly<Record<AxisName, Pt3>>>> = {};
+      if (kind !== "move" && frame) {
+        const plain = Object.assign(Object.create(ctx) as ToolCtx, { selection: tgt, customFrame: null });
+        for (const id of ORIENT_IDS) { const a = freeformGizmo(plain, id, "center")?.axes; if (a) axesBy[id] = a; }
+        if (cf0?.axes) axesBy.custom = cf0.axes;
+      }
+      /** 照换了的那一档：三根轴、变换中心（物体 = 这一层的原点；中间 / 底面中间 = 起手时那些点的包围盒，照这三根轴量；自定义 = 改过的那一点）。 */
+      const frameFor = (or: string, pv: string): { axes: Readonly<Record<AxisName, Pt3>>; origin: Pt3 } | null => {
+        const A = axesBy[or] ?? frame?.axes;
+        if (!A) return null;
+        if (pv === "custom") return cf0?.origin ? { axes: A, origin: cf0.origin } : null;
+        if (pv === "object") return { axes: A, origin: apply(M, { x: 0, y: 0, z: 0 }) };
+        const ax = [A.x, A.y, A.z], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const p of baseW) for (let k = 0; k < 3; k++) { const t = dot3(p, ax[k]); if (t < lo[k]) lo[k] = t; if (t > hi[k]) hi[k] = t; }
+        const t = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, pv === "bottom" ? lo[2] : (lo[2] + hi[2]) / 2];
+        return { axes: A, origin: add3(add3(scale3(ax[0], t[0]), scale3(ax[1], t[1])), scale3(ax[2], t[2])) };
+      };
+      /** 这一下用的轴是起手时三根轴里的哪一根（带正负）；不是其中任何一根（绕视线转、没锁）= null：换朝向不动它。 */
+      const axisNameOfDir = (v: Pt3 | null): { k: AxisName; s: number } | null => {
+        const A = frame?.axes;
+        if (!v || !A) return null;
+        for (const k of ["x", "y", "z"] as const) { const d = dot3(v, A[k]); if (Math.abs(d) > 1 - 1e-9) return { k, s: Math.sign(d) }; }
+        return null;
+      };
+      /** 马后炮那两格的声明：照变换工具那一行的朝向、变换中心；「自定义」只在这一步用过改过的轴时能选。 */
+      const frameField = (key: "orient" | "pivot"): OptionDef => {
+        const d = TOOL_OPTIONS.transform[key] as EnumOption;
+        const used = key === "orient" ? !!cf0?.axes : !!cf0?.origin;
+        const values = d.values.filter((x) => x.id !== "axes").map((x) => (x.id === "custom" && used ? { id: x.id, label: x.label, ...(x.hint ? { hint: x.hint } : {}), ...(x.icon ? { icon: x.icon } : {}) } : x));
+        return { ...d, values, def: key === "orient" ? orient0 : pivot0, onBar: true };
+      };
       const grab = own && hit ? hit.at : pivot;
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
       let prim = 0;   // 离按下处最近的被挪的点（下标）：沿边滑的主点
@@ -392,12 +426,22 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
           values: { x: d0.d.x, y: d0.d.y, z: d0.d.z },
           changed: (v) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? callsFor((w) => translate(scale3(d, w)), c) : null; },
           repeat: (v, now) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? repeatWith(c, now, () => translate(d)) : null; } };
-        if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }], values: { angle: d0.th },
-          changed: (v) => { const th = Number(v.angle); return fin(th) ? callsFor((w) => around(pivot, rot(d0.axis, th * w)), c) : null; },
-          repeat: (v, now) => { const th = Number(v.angle); return fin(th) ? repeatWith(c, now, (ctr) => around(fixedPivot ?? ctr, rot(d0.axis, th))) : null; } };
-        if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }], values: { factor: d0.f },
-          changed: (v) => { const f = Number(v.factor); if (!(f > 0)) return null; const A = around(pivot, scl(f, d0.ax, d0.pn)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); },
-          repeat: (v, now) => { const f = Number(v.factor); return f > 0 ? repeatWith(c, now, (ctr) => around(fixedPivot ?? ctr, scl(f, d0.ax, d0.pn))) : null; } };
+        const frameFields = frame ? [{ key: "orient", def: frameField("orient") }, { key: "pivot", def: frameField("pivot") }] : [];
+        const frameValues: Record<string, OptionValue> = frame ? { orient: orient0, pivot: pivot0 } : {};
+        /** 马后炮里换了朝向、变换中心之后：绕哪一点、哪根轴（换朝向 = 起手时用的那根轴换成新那一套里同名的那一根）。读不出 = null。 */
+        const reframe = (v: Readonly<Record<string, OptionValue>>, dir: Pt3 | null): { origin: Pt3; dir: Pt3 | null } | null => {
+          if (!frame) return { origin: pivot, dir };
+          const F = frameFor(String(v.orient ?? orient0), String(v.pivot ?? pivot0));
+          if (!F) return null;
+          const n = axisNameOfDir(dir);
+          return { origin: F.origin, dir: n ? scale3(F.axes[n.k], n.s) : dir };
+        };
+        if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }, ...frameFields], values: { angle: d0.th, ...frameValues },
+          changed: (v) => { const th = Number(v.angle), F = reframe(v, d0.axis); return fin(th) && F ? callsFor((w) => around(F.origin, rot(F.dir!, th * w)), c) : null; },
+          repeat: (v, now) => { const th = Number(v.angle), F = reframe(v, d0.axis); const keep = String(v.pivot ?? pivot0) === "custom"; return fin(th) && F ? repeatWith(c, now, (ctr) => around(keep ? F.origin : ctr, rot(F.dir!, th))) : null; } };
+        if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }, ...frameFields], values: { factor: d0.f, ...frameValues },
+          changed: (v) => { const f = Number(v.factor), F = reframe(v, d0.ax), Fp = reframe(v, d0.pn); if (!(f > 0) || !F || !Fp) return null; const A = around(F.origin, scl(f, F.dir, Fp.dir)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); },
+          repeat: (v, now) => { const f = Number(v.factor), F = reframe(v, d0.ax), Fp = reframe(v, d0.pn), keep = String(v.pivot ?? pivot0) === "custom"; return f > 0 && F && Fp ? repeatWith(c, now, (ctr) => around(keep ? F.origin : ctr, scl(f, F.dir, Fp.dir))) : null; } };
         return { title: "沿边滑", fields: [{ key: "t", def: num("比例", d0.t, 0, 1, 0.01) }], values: { t: d0.t },
           changed: (v) => { const t = Number(v.t); return fin(t) && rails?.pick ? slideAt(Math.max(0, Math.min(1, t))) : null; } };
       };
