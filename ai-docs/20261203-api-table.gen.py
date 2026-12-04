@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# ai-docs/20261203-api-table.gen.py —— API 表（上岸表第 162 件）的生成脚本。
+# created 2026-12-03 by Claude Fable 5.2。user 12-03：「我们以后需要维护一张api表的svg」「你先出一个svg看一下」
+#   「我的建议是分三档 元婴的原子 然后system层也分基础和糖 甚至有些糖和算法比如各种fancy的loft可以搬更上面？这里我没想明白」。
+# 现成的命令的名单从 api/commands.md 读（生成的清单，和登记册同一个来源）；哪一条归哪一档写在下面的 BANDS 里——
+#   归法是 Claude Fable 5.2 照 user 说的三档排的草稿，user 没批。清单里有、下面没归类的命令会单列成一组「没归类」，不会悄悄漏掉。
+# 用法：python3 ai-docs/20261203-api-table.gen.py   → 写 ai-docs/20261203-api-table.svg
+import re, os, html
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+existing = re.findall(r"(?m)^### ([a-zA-Z]+\.[a-zA-Z]+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
+EXIST = set(existing)
+
+# 一格的三种样子：cmd = 命令（在清单里 = 现成，不在 = 没做）；inner = 现在只是内部的接口，照名字叫不到；plain = 只是文字
+def cmd(*names): return [("cmd", n) for n in names]
+def inner(*names): return [("inner", n) for n in names]
+def plain(*names): return [("plain", n) for n in names]
+def todo(*names): return [("todo", n) for n in names]   # 没做，名字也还没起
+
+BANDS = [
+  dict(title="用户态", sub=["从设备事件进来，到叫 API 为止。", "这里的东西只叫 API 这条线下面的。"], groups=[
+    dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
+    dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="要不要立成系统层的一家、进 API：user 12-03 让辩证地想，排在部件后面（上岸表第 168 件）", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
+    dict(name="写视图（不是命令、不进撤销）", note="", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
+  ]),
+  dict(title="系统层 · 对选区下指令", sub=["selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
+    dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
+  ]),
+  dict(title="系统层 · 盖在自由建模上面的算法", sub=["user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "AI 的看法：搬到 API 这条线上面就成了", "用户态，MCP 叫不到；留在系统层、盖在", "自由建模上面、只叫它的命令和问法。", "对着 Blender 的 LoopTools 插件。没定。"], groups=[
+    dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；分出来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
+    dict(name="要造面的两条", note="分出来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
+  ]),
+  dict(title="系统层 · 糖和算法", sub=["用基础拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
+    dict(name="部件引擎 src/systems/parts/", note="makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
+    dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
+    dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
+  ]),
+  dict(title="系统层 · 基础", sub=["一家引擎自己的基本动作：做完", "这一家的东西是对的，别的都用它们拼。"], groups=[
+    dict(name="部件引擎 src/systems/parts/", note="七条的代码现在住在元婴里（src/document-model/expansion/）；照三档要搬过来", items=cmd("part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty")),
+    dict(name="asset 这一级的两条", note="代码现在住在元婴里；归哪一家没定", items=cmd("asset.shallowCopy", "asset.remapUsers")),
+    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate")),
+    dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
+  ]),
+  dict(title="元婴的原子", sub=["单独叫一下，文档就是对的；", "一条对着一个最小的写动作。"], groups=[
+    dict(name="一样东西在不在", note="", items=cmd("asset.add", "asset.delete", "asset.copy")),
+    dict(name="property（JSON）", note="", items=cmd("asset.setPropertyValues", "asset.deletePropertyValues", "asset.insertPropertyItems")),
+    dict(name="geometry 的表", note="", items=cmd("asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.addElements", "asset.deleteElements", "asset.setGeometryNote", "asset.deleteGeometryNote")),
+    dict(name="字节", note="", items=cmd("asset.setBlob", "asset.setBlobLength", "asset.setBlobRange", "asset.deleteBlob")),
+    dict(name="历史", note="", items=cmd("history.undo", "history.redo")),
+    dict(name="读（问法）", note="现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件", items=inner("hasAsset", "listAssets", "readProperty", "listDomains", "readTable", "readGeometryNotes", "readBlob")),
+  ]),
+]
+
+# 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
+SEPS = {0: ("API", "系统层和用户态之间的接口（user 2026-12-03）。用户态和 MCP 只叫这条线下面的命令和问法。"),
+        4: ("Kernel API", "元婴往上暴露给系统层的那一层（user 2026-12-03）。系统层只经它写真相。")}
+
+classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
+left = [n for n in existing if n not in classified]
+if left:
+    BANDS[3]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
+
+# ---------- 画 ----------
+W, PAD, LEFT = 1640, 26, 300
+FONT = "'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif"
+MONO = "ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace"
+def tw(s, size, mono=False):
+    w = 0.0
+    for ch in s:
+        w += size * (1.0 if ord(ch) > 0x2E7F else (0.61 if mono else 0.56))
+    return w
+out = []
+def text(x, y, s, size=13, fill="#1f2328", weight="400", mono=False, anchor="start", italic=False):
+    out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" font-family="{MONO if mono else FONT}" text-anchor="{anchor}"{" font-style=\"italic\"" if italic else ""}>{html.escape(s)}</text>')
+
+BAND_FILL = ["#f4f1fb", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
+BAND_EDGE = ["#8a6fd1", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
+CH, GAPX, GAPY, CPAD = 24, 7, 7, 9
+
+def chip_style(kind, name):
+    if kind == "inner": return dict(fill="#f0f0f2", stroke="#b5b8c0", dash="", color="#5a5f6a", italic=True, mono=True)
+    if kind == "todo": return dict(fill="#ffffff", stroke="#c2410c", dash="5 3", color="#9a3412", italic=False, mono=False)
+    if kind == "plain": return dict(fill="#ffffff", stroke="#b5b8c0", dash="", color="#3a3f4a", italic=False, mono=False)
+    if name in EXIST: return dict(fill="#ffffff", stroke="#3b6fd4", dash="", color="#17325f", italic=False, mono=True)
+    return dict(fill="#ffffff", stroke="#c2410c", dash="5 3", color="#9a3412", italic=False, mono=True)
+
+y = PAD
+text(PAD, y + 22, "三维的 API 表（草稿）", 24, weight="700")
+text(PAD, y + 46, f"生成的：现成的命令照 api/commands.md（{len(existing)} 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。", 13, fill="#57606a")
+y += 64
+# 图例
+lx = PAD
+for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的东西（不是命令）")]:
+    st = chip_style(kind, name); sample = "part.xxx" if kind == "cmd" else ("addPoints" if kind == "inner" else ("变换选中的" if kind == "todo" else "doc.save"))
+    w = tw(sample, 12, st["mono"]) + 2 * CPAD
+    out.append(f'<rect x="{lx}" y="{y}" width="{w:.1f}" height="{CH}" rx="6" fill="{st["fill"]}" stroke="{st["stroke"]}" stroke-width="1.3"{" stroke-dasharray=\"" + st["dash"] + "\"" if st["dash"] else ""}/>')
+    text(lx + CPAD, y + 16.5, sample, 12, fill=st["color"], mono=st["mono"], italic=st["italic"])
+    text(lx + w + 8, y + 16.5, label, 12.5, fill="#3a3f4a")
+    lx += w + 8 + tw(label, 12.5) + 34
+y += CH + 18
+
+for bi, b in enumerate(BANDS):
+    top = y
+    gy = top + 16
+    gx0, gx1 = PAD + LEFT, W - PAD - 16
+    for g in b["groups"]:
+        text(gx0, gy + 13, g["name"], 13.5, weight="700", fill="#24292f")
+        gy += 21
+        if g["note"]:
+            text(gx0, gy + 11, g["note"], 12, fill="#6e7781"); gy += 19
+        gy += 3
+        cx = gx0
+        for kind, name in g["items"]:
+            st = chip_style(kind, name)
+            w = tw(name, 12, st["mono"]) + 2 * CPAD
+            if cx + w > gx1: cx = gx0; gy += CH + GAPY
+            out.append(f'<rect x="{cx:.1f}" y="{gy}" width="{w:.1f}" height="{CH}" rx="6" fill="{st["fill"]}" stroke="{st["stroke"]}" stroke-width="1.3"{" stroke-dasharray=\"" + st["dash"] + "\"" if st["dash"] else ""}/>')
+            text(cx + CPAD, gy + 16.5, name, 12, fill=st["color"], mono=st["mono"], italic=st["italic"])
+            cx += w + GAPX
+        gy += CH + 16
+    h = max(gy - top, 40 + 20 * len(b["sub"]) + 16)
+    out.insert(len(out) - sum(1 for _ in ()), "")  # 占位（保持顺序）
+    band_rect = f'<rect x="{PAD}" y="{top}" width="{W - 2 * PAD}" height="{h}" rx="10" fill="{BAND_FILL[bi]}" stroke="{BAND_EDGE[bi]}" stroke-width="1.5"/>'
+    b["_rect"] = (band_rect, top, h)
+    y = top + h + 12
+    if bi in SEPS:
+        b["_sep"] = y + 14
+        y += 44
+
+# 带子的底色要画在字的下面：重新排一遍
+body = out[:]
+out = []
+out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{y + 96}" viewBox="0 0 {W} {y + 96}">')
+out.append(f'<rect width="{W}" height="{y + 96}" fill="#ffffff"/>')
+for bi, b in enumerate(BANDS):
+    rect, top, h = b["_rect"]
+    out.append(rect)
+    text_buf = []
+    out.append(f'<text x="{PAD + 16}" y="{top + 30}" font-size="17" font-weight="700" fill="{BAND_EDGE[bi]}" font-family="{FONT}">{html.escape(b["title"])}</text>')
+    for i, s in enumerate(b["sub"]):
+        out.append(f'<text x="{PAD + 16}" y="{top + 54 + 19 * i}" font-size="12.5" fill="#57606a" font-family="{FONT}">{html.escape(s)}</text>')
+for bi, b in enumerate(BANDS):
+    if "_sep" in b:
+        name, say = SEPS[bi]; sy = b["_sep"]
+        out.append(f'<line x1="{PAD}" y1="{sy}" x2="{W - PAD}" y2="{sy}" stroke="#111827" stroke-width="2.5"/>')
+        lw = tw(name, 15) + 26
+        out.append(f'<rect x="{PAD + 14}" y="{sy - 14}" width="{lw:.1f}" height="28" rx="14" fill="#111827"/>')
+        out.append(f'<text x="{PAD + 27}" y="{sy + 5.5}" font-size="15" font-weight="700" fill="#ffffff" font-family="{FONT}">{html.escape(name)}</text>')
+        sw = tw(say, 12.5) + 16
+        out.append(f'<rect x="{PAD + 14 + lw + 10}" y="{sy - 11}" width="{sw:.1f}" height="22" fill="#ffffff"/>')
+        out.append(f'<text x="{PAD + 14 + lw + 18}" y="{sy + 4.5}" font-size="12.5" fill="#24292f" font-family="{FONT}">{html.escape(say)}</text>')
+out.extend(x for x in body if x)
+fy = y + 6
+notes = [
+  f"现在的样子：元婴以上的 {len([n for n in existing if not n.startswith('history.') and n not in {k for k in existing if k.startswith('asset.') and k not in ('asset.shallowCopy','asset.remapUsers')}])} 条命令（part.*、mesh.*、asset.shallowCopy、asset.remapUsers）写数据时都是直接拿元婴的写入口，没有一条是叫原子写的。",
+  "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫下面的命令；自由建模的底座是要收进 adapter 的那一处。",
+  "黄色那一档分不分出来、叫什么、住哪，user 12-03 说没想明白，这张图只是把候选摆出来。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md。",
+]
+for i, s in enumerate(notes):
+    text(PAD + 4, fy + 18 + 22 * i, s, 13, fill="#3a3f4a")
+out.append("</svg>")
+open(os.path.join(HERE, "20261203-api-table.svg"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+print("existing", len(existing), "unclassified", left)
