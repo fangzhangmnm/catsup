@@ -83,10 +83,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const local = (p: number): Pt3 => ({ x: P[3 * p] / MICRO, y: P[3 * p + 1] / MICRO, z: P[3 * p + 2] / MICRO });
   const baseW = rows.map((r) => applyM(M, local(r)));
   let c0: Pt3 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
-  const pivot = scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
+  // 中心 = 把手画的那一点（圆点、箭头的起点；freeformGizmo 一个口），没有把手（算不出）= 点的平均。2026-12-04：以前一律用点的平均，选区不对称时和画出来的圆点不在一处。
+  const pivot = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: { point: t.points, edge: t.edges, face: t.faces } }), "normal", "center")?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
   const grab = own && hit ? hit.at : pivot;
   let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挤的点
   for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }
+  /** 落到吸附目标上的那一点（2026-12-04，同变换：user「拖把手和键盘起手时用变换中心，直接拖几何时用最近的点」）：按在把手上、键盘起手 = 中心（和 grab 同一点）；直接按在几何上拖 = 最近的点。 */
+  const snapBase = keyboard || ctx.grip ? pivot : handle;
   const moving = new Set(rows), Minv = invM(M);
   const lin = (m: M34, v: Pt3): Pt3 => ({ x: m[0] * v.x + m[1] * v.y + m[2] * v.z, y: m[4] * v.x + m[5] * v.y + m[6] * v.z, z: m[8] * v.x + m[9] * v.y + m[10] * v.z });
   const toWorldN = (n: Pt3): Pt3 => normalize3({ x: Minv[0] * n.x + Minv[4] * n.y + Minv[8] * n.z, y: Minv[1] * n.x + Minv[5] * n.y + Minv[9] * n.z, z: Minv[2] * n.x + Minv[6] * n.y + Minv[10] * n.z });   // 法向 = 逆的转置
@@ -120,7 +123,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const snapT = snap0 && snapWins(snap0.kind, so.snapToGrid === true, !!(ax || pn)) ? snap0 : null;   // 取整开着时落在面上不盖过取整；锁着时吸到坐标轴的线不算（systems/snap/increments.ts snapWins；2026-12-04）
     c.mark(snapT ? { at: snapT.p, kind: snapT.kind, on: snapT.on ?? null } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
-    const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
+    const d = snapT ? sub3(snapT.p, snapBase) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;
     if (kk.axis) c.guides([{ a: add3(grab, scale3(kk.axis, -1000)), b: add3(grab, scale3(kk.axis, 1000)), axis: axisNameOf(kk.axis, c.world().frame) }]);
     const rq = (v: number): number => (snapOn && !snapT && so.snapToGrid === true ? Math.round(v / Ls) * Ls || 0 : v);
     if (perNormal) return { along: typed ?? (snapT && nW ? dot3(d, nW) : rq(amountAlong(s))) };

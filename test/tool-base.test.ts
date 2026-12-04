@@ -571,6 +571,41 @@ describe("工具的底座（第三十八刀）", () => {
     assert(Math.hypot(m3.x - m1.x, m3.y - m1.y) < 1e-9, "换回「自定义」= 又绕那个角");
     base.close(); snap.close();
   });
+  it("⑬ 改过的轴只活到文档的下一次变动（2026-12-04，user 选「甲」：撤销只归元婴）：撤一步几何（选区没变）= 改过的轴没了；等着改轴时重做一步 = 改轴关掉", () => {
+    const d = makeDoc(), r = rig(d), none = { shift: false, ctrl: false, alt: false };
+    r.base.setTool("transform");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 选顶面
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    r.base.key({ kind: "down", key: "z", mods: none });
+    r.pointer(r.P("move", r.top.x, r.top.y - 40)); r.pointer(r.P("down", r.top.x, r.top.y - 40)); r.pointer(r.P("up", r.top.x, r.top.y - 40));   // 顶面往上挪一点，落定一步（选区不变）
+    const sel = JSON.stringify(selectedElements(d.reader, BOX, "face")), s1 = steps(d);
+    const q = r.cam.project(pointsFrom(d, 0).filter((p) => p.z > 0.5)[0], VP)!;
+    r.base.axisEdit(); r.pointer(r.P("down", q.x, q.y)); r.pointer(r.P("up", q.x, q.y));   // 改轴：点顶面的一个角
+    eq(JSON.stringify(r.base.state.customFrame), JSON.stringify({ orient: false, pivot: true }), "改过了变换中心");
+    eq(steps(d), s1, "改轴不进历史");
+    assert(d.undo(), "撤一步");
+    eq(JSON.stringify(selectedElements(d.reader, BOX, "face")), sel, "撤的是几何那一步，选区没变");
+    eq(r.base.state.customFrame, null, "撤一步 = 改过的轴没了");
+    r.base.axisEdit();
+    eq(r.base.state.axisEdit, true, "等着改轴");
+    assert(d.redo(), "重做一步");
+    eq(r.base.state.axisEdit, false, "文档变了 = 改轴关掉");
+    r.base.close(); r.snap.close();
+  });
+  it("⑭ 吸附的基点（2026-12-04，user「拖把手和键盘起手时用变换中心，直接拖几何时用最近的点」）：键盘起手挪顶面、吸到底面的一个角 = 落上去的是变换中心（顶面中间），不是离光标最近的那个角", () => {
+    const d = makeDoc(), r = rig(d);
+    r.base.setTool("transform");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 选顶面；变换中心 = 中间 = (0, 0, 1)
+    const corner = { x: 0.5, y: -0.5, z: 0 }, q = r.cam.project(corner, VP)!;
+    const p0 = pointsFrom(d, 0);
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    r.pointer(r.P("move", q.x, q.y)); r.pointer(r.P("down", q.x, q.y)); r.pointer(r.P("up", q.x, q.y));   // 光标压在底面那个角上 = 吸到它
+    const p1 = pointsFrom(d, 0), top = p1.filter((_, i) => p0[i].z > 0.5);   // 原来在顶面上的那四个点（照行的先后对）
+    const c = top.reduce((a, p) => ({ x: a.x + p.x / top.length, y: a.y + p.y / top.length, z: a.z + p.z / top.length }), { x: 0, y: 0, z: 0 });
+    assert(top.length === 4, `顶面四个点（${top.length}）`);
+    assert(Math.hypot(c.x - corner.x, c.y - corner.y, c.z - corner.z) < 1e-6, `顶面的中心落到那个角上：${JSON.stringify(c)}`);
+    r.base.close(); r.snap.close();
+  });
   it("⑫ 开着取整时光标压在模型上拖：落在面上不盖过取整，挪的量 = 吸附长度的整数倍（2026-12-04，user「取整被自我吸附给覆盖」）", () => {
     const opts = cfgWith(["transform", "snapToGrid", true], ["transform", "snapToGeometry", true]), L = Number(opts.get(optionGroup("transform", "snapLength")!, "snapLength"));
     assert(L > 0, "吸附长度有一档");

@@ -209,6 +209,9 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
       let prim = 0;   // 离按下处最近的被挪的点（下标）：沿边滑的主点
       baseW.forEach((p, i) => { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; prim = i; } });
+      /** 挪的时候落到吸附目标上的那一点（2026-12-04，user「拖把手和键盘起手时用变换中心，直接拖几何时用最近的点」）：按在把手上、键盘起手 = 变换中心（仪表盘选的那一档或改过的中心），
+       *  和不吸附时跟着光标走的 grab 是同一点；直接按在几何上拖 = 离按下处最近的被挪的点。旋转、缩放照旧用 handle（变换中心就是轴心，拿它去吸没有意义）。 */
+      const moveBase = keyboard || ctx.grip ? pivot : handle;
       const moving = new Set(rows);
       const Minv = inv(M);
       let last = at;
@@ -314,7 +317,7 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
         if (kind === "move") {
           const kk = moveLock(c.lock), k = kk.axis || kk.plane || !c.grip ? kk : { axis: c.grip.axis, plane: c.grip.plane }; let d: Pt3;
           const t = geo && typed === null ? snapAt(c, raw, inc, !!(k.axis || k.plane)) : null;
-          if (t) { d = sub3(t.p, handle); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
+          if (t) { d = sub3(t.p, moveBase); if (k.axis) d = scale3(k.axis, dot3(d, k.axis)); else if (k.plane) d = sub3(d, scale3(k.plane, dot3(d, k.plane))); c.mark({ at: t.p, kind: t.kind, on: t.on ?? null }); }
           else { const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp); d = dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, k, dragMaxLen(r0, top, bot, grab)).d; if (inc && typed === null) d = roundMove(c, s, d, k); }
           if (typed !== null) { const dir = k.axis ?? (len3(d) > 1e-9 ? normalize3(d) : null); d = dir ? scale3(dir, typed) : { x: 0, y: 0, z: 0 }; }
           guideFor(c, raw, kk.axis, grab);
