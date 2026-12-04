@@ -5,7 +5,8 @@
 //   container = 容器这份内容最低需要的号（最外面的客户没有房东，这个号由叫的人取、叫的人写：numberOf / stamp）。
 //   tenants = 转租出去的每个客户一行：占哪里（一个目录，以 "/" 结尾）· 是谁 · 号。容器把那个目录下的文件原样交给它，里面是什么不看。
 //   没人认领的路径（不在任何一行的目录下面）、清单里不认识的键：原样带着，原样写回。
-// 留好的两个位置（上岸表第 139、140 件接）：清单里的键 thumbnail（缩略图）、encryption（加密）。别的东西不许用这两个名字。
+// 留好的一个位置（上岸表第 140 件接）：清单里的键 thumbnail（缩略图）。别的东西不许用这个名字。
+// 加密不在这里（user 2026-12-04）：整份文件的加密在这个文件外面，由家族的加密库再包一层，文件库和容器不知道；单个 blob 的加密归它的主人。
 // 转租给谁由装的人递进来（三维内核、工作台、注册的目录……）；容器不认识其中任何一个。
 // 清单的样子不对（不是 JSON、一行缺一栏、号读不成三个数、两行的目录一个套着一个）= Unreadable = 整份不开。
 import { Client, Unreadable, formatVersion, parseVersion, type AnyClient, type Lease, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";

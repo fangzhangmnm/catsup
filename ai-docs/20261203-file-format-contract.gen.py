@@ -3,6 +3,11 @@
 # created 2026-12-03 by Claude Fable 5.2
 #
 # 文件协议的大局图（设计稿，2026-12-03）。只画结构，不放待办、不放原话。
+# edited 2026-12-04 by Claude Fable 5.2（user 12-04 定的；经过 = ai-docs/talks/20261203-sealed-things-and-who-declares-versions.md）：
+#   · 号归客户自己管：写在自己的内容里、自己读、自己说读不读得了；房东只记「这块地方给了谁」、把内容原样交过去（清单每一行不再有号）；没有号的概念的客户不编号。
+#   · property 不是客户（太细），有自己的号，写在那样东西的小表里；小表里多一行这样东西的类型的号。
+#   · 加密不在这张图里：整份文件的加密在文件外面，由家族的加密库包一层（同步库第 12 号决定记录）；单个 blob 的加密归它的主人。
+#   · 原来图上说的「封着」改名：那样东西叫【版本未知或已损坏而拒读的东西】，那个动作写成「拒读，原样带着」。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
 # 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
 import os
@@ -94,25 +99,25 @@ def zip_picture(X, Y):
     T(X + 20, Y + 32, "某个文件.catsup", 19, 700, mono=True)
     T(X + 196, Y + 32, "zip 容器", 19, 700)
     pill(X + 282, Y + 31, "2.0.0", GRAY)
-    T(X + 20, Y + 56, "最外面的客户，不认识 app。只管：转租给谁、缩略图、加密。2.0.0 之前的整数不认。", 13, fill=SUB)
+    T(X + 20, Y + 56, "最外面的客户，不认识 app。只管两样：这块地方给了谁、缩略图。2.0.0 之前的整数不认。", 13, fill=SUB)
 
     # 容器自己的三样
     y0 = Y + 72
     R(X + 20, y0, 500, 112, GRAY, fill="#ffffff")
     T(X + 34, y0 + 24, "容器的清单", 15, 700)
-    T(X + 122, y0 + 24, "转租出去的每个客户一行：占哪里 · 是谁 · 号", 12, fill=SUB)
-    rows = [("workpiece/", "三维内核", "21.0.0"), ("workbench/", "工作台", "1.0.0"), (".catsup/references/", "参考窗", "它自己的号")]
+    T(X + 122, y0 + 24, "这块地方给了谁，每个客户一行：占哪里 · 是谁（不写号）", 12, fill=SUB)
+    rows = [("workpiece/", "三维内核", "号在内核的头里"), ("workbench/", "工作台", "号在每个模块的文件里"), (".catsup/references/", "参考窗", "不编号，库自己读")]
     for i, (p, who, v) in enumerate(rows):
         yy = y0 + 48 + i * 22
         T(X + 34, yy, p, 13, mono=True)
         T(X + 250, yy, who, 13)
-        T(X + 506, yy, v, 13, 700, anchor="end", mono=(v[0].isdigit()))
+        T(X + 506, yy, v, 12, fill=SUB, anchor="end")
     R(X + 536, y0, 214, 112, GRAY, fill="#ffffff")
     T(X + 550, y0 + 24, "缩略图", 15, 700)
     para(X + 550, y0 + 48, "固定的位置，不解开整个文件也拿得到。", 186, 13, SUB)
-    R(X + 766, y0, 198, 112, GRAY, fill="#ffffff")
-    T(X + 780, y0 + 24, "加密", 15, 700)
-    para(X + 780, y0 + 48, "照已有的方案。", 170, 13, SUB)
+    R(X + 766, y0, 198, 112, GRAY, fill="#ffffff", dash="6 5")
+    T(X + 780, y0 + 24, "加密不在这里", 15, 700)
+    para(X + 780, y0 + 44, "整份文件的加密在文件外面，加密库再包一层，这里谁都不知道。blob 自己的加密归它的主人。", 172, 12, SUB, lh=16)
 
     # 客户一：三维内核
     kx, ky, kw, kh = X + 20, Y + 200, 610, 580
@@ -133,9 +138,9 @@ def zip_picture(X, Y):
     jx, jy, jw, jh = ax + 14, ay + 38, 318, 216
     R(jx, jy, jw, jh, BLUE, sw=1, rx=8)
     T(jx + 12, jy + 22, "properties.json", 13, 700, mono=True)
-    T(jx + 12, jy + 42, "里面一张小表：用到的每种 property 一行，", 12, fill=SUB)
-    T(jx + 12, jy + 58, "写「读它最低需要哪一版」", 12, fill=SUB)
-    table = [("transform", "1.0.0", BLUE), ("parts", "1.2.0", BLUE), ("mesh（几何类型）", "1.0.0", BLUE), ("hidden", "1.0.1", BLUE), ("这一版不认识的", "3.1.0", GRAY)]
+    T(jx + 12, jy + 42, "里面一张小表：这样东西的类型、几何类型、每种", 12, fill=SUB)
+    T(jx + 12, jy + 58, "property 各一行，写「读它最低需要哪一版」", 12, fill=SUB)
+    table = [("definitions（类型）", "1.0.0", BLUE), ("mesh（几何类型）", "1.0.0", BLUE), ("parts", "1.2.0", BLUE), ("hidden", "1.0.1", BLUE), ("这一版不认识的", "3.1.0", GRAY)]
     for i, (n, v, tone) in enumerate(table):
         yy = jy + 84 + i * 26
         out.append(f'<line x1="{jx+12}" y1="{yy-17}" x2="{jx+jw-12}" y2="{yy-17}" stroke="#d0d7de"/>')
@@ -146,7 +151,7 @@ def zip_picture(X, Y):
     R(sx, sy, sw_, sh, BLUE, sw=1, rx=8)
     T(sx + 12, sy + 24, "geometry.safetensors", 13, 700, mono=True)
     para(sx + 12, sy + 46, "没有自己的号，跟着 mesh 那一行。每一列在文件头里自己声明；声明里不认识的键带着。", 190, 13, SUB)
-    arrow(jx + jw - 2, jy + 84 + 2 * 26 - 5, sx - 2, sy + 40, BLUE[0])
+    arrow(jx + jw - 2, jy + 84 + 1 * 26 - 5, sx - 2, sy + 40, BLUE[0])
     para(ax + 350, ay + 246, "不认识的那一行：原样带着，不读。", 210, 12, SUB)
     T(ax + 350, ay + 56, "表里的名字和数是例子", 12, fill=SUB)
 
@@ -158,7 +163,7 @@ def zip_picture(X, Y):
     T(mx + 130, my + 52, "小表只有一行：", 12, fill=SUB)
     T(mx + 222, my + 52, "material", 13, mono=True)
     pill(mx + 296, my + 52, "1.0.0", BLUE, 12)
-    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 里一张小表。每种 asset 类型、每种 property、每种几何类型都是内核的客户，各有各的号。", kw - 32, 13, SUB, lh=20)
+    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 里一张小表。每种 asset 类型、每种几何类型是内核的客户；每种 property 有自己的号，不是客户。号都写在这样东西自己的小表里。", kw - 32, 13, SUB, lh=20)
 
     # 右边一列：别的客户
     rx_, rw = X + 646, 318
@@ -201,7 +206,7 @@ def three_numbers(X, Y):
     rows = [
         ("patch", GREEN, "无伤大雅的 bug，或者影响不大的行为变化。不是数学等价：猫娘加一个发型字段、一把工具整个重做，都可以只是 patch。", "照常用", "不说"),
         ("minor", YELLOW, "会丢东西、看不见，或者和人在意的预期行为不对。", "照常用", "提示行一句"),
-        ("major", RED, "会出重大安全事故：把人写的东西弄坏、弄丢。", "不许碰，封着带走", "转换要弹框，一次打开合成一个框"),
+        ("major", RED, "会出重大安全事故：把人写的东西弄坏、弄丢。", "不许碰：拒读，原样带着", "转换要弹框，一次打开合成一个框"),
     ]
     y = Y + 84
     for name, tone, a, b, c in rows:
@@ -222,13 +227,13 @@ def gate(X, Y):
     R(X, Y, Wd, Hd, GRAY, sw=1.8, rx=14, fill="#ffffff")
     T(X + 18, Y + 30, "判断只在一处", 19, 700)
     T(X + 150, Y + 30, "src/backward-compatibility/", 16, 700, mono=True)
-    T(X + 18, Y + 52, "每个客户只交自己现在的号。比较、决定怎么读，都在这个文件夹里；别处不许出现版本比较。", 13, fill=SUB)
+    T(X + 18, Y + 52, "每个客户自己从自己的内容里读出号，拿来问这里。比较、决定怎么读只在这个文件夹里；别处不许出现版本比较。", 13, fill=SUB)
     lx, c1, c2, cw = X + 18, X + 170, X + 452, 268
     T(c1 + cw / 2, Y + 84, "◀  文件比程序老", 14, 700, anchor="middle")
     T(c2 + cw / 2, Y + 84, "文件比程序新  ▶", 14, 700, anchor="middle")
     rows = [
         ("minor 不一样", "（major 相同）", GREEN, "读。没写的按现在的默认补。不说话。", YELLOW, "读看得懂的；看不懂的字段带着。提示一句。"),
-        ("major 不一样", "（别的客户）", PURPLE, "客户声明了「老的可以直接读」：照读。有「读旧 major」的代码：弹框，同意了才转。都没有：封着带走，提示一句。", PURPLE, "封着带走，一个字节不动。提示一句。"),
+        ("major 不一样", "（别的客户）", PURPLE, "客户声明了「老的可以直接读」：照读。有「读旧 major」的代码：弹框，同意了才转。都没有：拒读，原样带着，提示一句。", PURPLE, "拒读，原样带着，一个字节不动。提示一句。"),
         ("major 不一样", "（离不了的：容器、内核）", RED, "走转换工具；没有工具就整份不开。", RED, "整份不开：要更新的程序。"),
     ]
     y = Y + 98
@@ -313,7 +318,7 @@ def carried(X, Y):
     Wd = 738
     R(X, Y, Wd, 60, GRAY, sw=1.4, rx=12, dash="6 5", fill="#ffffff")
     T(X + 18, Y + 26, "带着的单子", 15, 700)
-    para(X + 110, Y + 26, "封着的客户、不认识的字段、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。", Wd - 128, 13, lh=19)
+    para(X + 110, Y + 26, "【版本未知或已损坏而拒读的东西】（号这个程序不认识、或者内容坏了，两种同一样办）、不认识的客户和字段、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。", Wd - 128, 13, lh=19)
 
 
 def clients(X, Y):
@@ -323,9 +328,9 @@ def clients(X, Y):
     T(X + 70, Y + 30, "唯一的概念，一个抽象类。子类里没有和历史有关的代码。", 13, fill=SUB)
     w3 = (Wd - 40 - 32) // 3
     boxes = [
-        (BLUE, "每个客户交四样", "占哪块地方 · 现在的号 · 有哪些字段 · 读和写（写的时候交「这份内容最低需要的号」）"),
-        (GREEN, "可以转租", "把自己的地方分给下一层客户。对每个租客做三样：原样交给它 · 没人认的原样带着 · 留一个格子放它的号。里面是什么不看。"),
-        (RED, "离不了谁", "声明自己离不了哪几个租客。离不了的被封着，自己也封着；一路传到最外面 = 整份不开。"),
+        (BLUE, "每个客户交四样", "占哪块地方 · 现在的号 · 有哪些字段 · 读和写。号是自己的事：写在自己的内容里，自己读，自己说读不读得了。没有号的概念的客户（一张 png）不编号。"),
+        (GREEN, "可以转租", "把自己的地方分给下一层客户。对每个租客只做两件事：记下这块地方给了谁 · 把内容原样交给它。没人认的原样带着。里面是什么不看，号也不看。"),
+        (RED, "离不了谁", "声明自己离不了哪几个租客。离不了的拒读，自己也拒读；一路传到最外面 = 整份不开。"),
     ]
     for i, (tone, t, d) in enumerate(boxes):
         x = X + 20 + i * (w3 + 16)
@@ -333,7 +338,7 @@ def clients(X, Y):
         T(x + 14, Y + 72, t, 15, 700)
         para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
     chains = [
-        [("zip 容器", GRAY), ("三维内核", BLUE), ("一个 asset", BLUE), ("一种 property", BLUE)],
+        [("zip 容器", GRAY), ("三维内核", BLUE), ("一个 asset", BLUE)],
         [("zip 容器", GRAY), ("三维内核", BLUE), ("一种列的种类", BLUE)],
         [("zip 容器", GRAY), ("工作台", GREEN), ("配置", GREEN), ("一个配置组", GREEN)],
         [("zip 容器", GRAY), ("参考窗", PURPLE)],
@@ -369,7 +374,7 @@ def tables(X, Y):
         R(x, Y + 46, w3, 132, tone, sw=1.2, rx=10)
         T(x + 14, Y + 72, t, 15, 700)
         para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
-    para(X + 20, Y + 204, "一列真相是不认识的种类 → 这种几何离不了它 → 这个几何封着。封的是一个几何，不是整份文件。不认识的列名本来就照常读、照常维护。", Wd - 40, 13, INK, lh=19)
+    para(X + 20, Y + 204, "一列真相是不认识的种类 → 这种几何离不了它 → 这个几何拒读。拒读的是一个几何，不是整份文件。不认识的列名本来就照常读、照常维护。", Wd - 40, 13, INK, lh=19)
 
 
 def approvals(X, Y):
@@ -417,8 +422,8 @@ def badge(x, y, n, tone):
 
 def summary():
     items = [
-        ("1", BLUE, "结构", "只有一个概念：客户。客户可以转租，各有各的号，不认识的原样带着。"),
-        ("2", GREEN, "号", "号对不上只有三种后果：照常用、说一句、封着带走。判断只在一个文件夹里。"),
+        ("1", BLUE, "结构", "只有一个概念：客户。客户可以转租，号归客户自己管，不认识的原样带着。"),
+        ("2", GREEN, "号", "号对不上只有三种后果：照常用、说一句、拒读（原样带着）。判断只在一个文件夹里。"),
         ("3", ORANGE, "名字", "名字可以改：改名表管读得回来，类型检查管一个都不漏。"),
         ("4", PURPLE, "谁来批", "正确性归机器。user 只批改不回来的事，只在两个时刻被叫到。"),
     ]
@@ -440,7 +445,7 @@ def main():
     out.append(f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>')
     out.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     T(28, 50, "三维（CatsUp）文件协议", 28, 700)
-    T(28, 76, "设计稿 · 2026-12-03", 13, fill=SUB)
+    T(28, 76, "设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里）", 13, fill=SUB)
     summary()
     group(28, 206, "1", BLUE, "结构：客户和转租")
     clients(28, 220)
@@ -455,7 +460,7 @@ def main():
     names(28, 1628)
     group(28, 2038, "4", PURPLE, "谁来批")
     approvals(28, 2052)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。", 12, fill=SUB)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")
