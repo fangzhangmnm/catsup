@@ -4,7 +4,12 @@
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, deepLook, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
+import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
+import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
+import { savedFiles } from "./document-file-kit.ts";
+import { documentBuild, inspectPackage } from "../src/app/document-file.ts";
+import { memoryFiles } from "../src/catsup-file/index.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
@@ -30,6 +35,15 @@ function maker(extra: readonly Registration[]): Document {
   let n = 0;
   return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
+// 文件协议收尾工单第 1 刀（2026-12-04，Claude Fable 5.2）：乱走里的 mesh 带着用户挂的列（test/user-columns-kit.ts）。
+//   twin = false：没写继承规则的、不认识的种类的、声明里带着不认识的键的；twin = true：同名、认识的普通种类、继承规则明写（对照）。造出来的文档照先后记进 sink。
+const userMaker = (twin: boolean, sink: Document[]) => (extra: readonly Registration[]): Document => {
+  const d = maker([...extra.filter((x) => x !== (NEW_MESH_REGISTRATION as Registration)), newMeshWithUserColumns(twin)]);
+  sink.push(d);
+  return d;
+};
+const userOpening = (twin: boolean) => [[...defaultOpening(), ...userColumnCalls(gid(3), twin), ...userColumnCalls(gid(4), twin)]];
+
 const unreadable: string[] = [];
 let faces = 0;
 const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Document) => {
@@ -189,8 +203,13 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
   // 2026-11-30（上岸表第 112 件）：建 mesh 定义从七条命令变成一条，随机序列跟着变了，原来的 8 组里 mesh.movePoints 只对拍到 2 次（门槛 3 次；没有命令被规矩拒）——加一组
   // 2026-12-02：加了复制的两条命令，抽签的名单变了、随机序列跟着变，9 组里有几条对拍不到 3 次（没有命令被规矩拒，只是抽到的少）——加到 12 组
   // 2026-12-02 晚：藏、锁、锁定选择、在哪一层各成一个 property，公共随机走里盖属性的那一格抽签的名单变了、随机序列跟着变，12 组里 mesh.mergeByDistance 只对拍到 2 次（没有命令被规矩拒）——加到 14 组
+  // 2026-12-04（文件协议收尾工单第 1 刀）：乱走里的 mesh 带着用户挂的列，多一种动作往这些列里写值；走完再做两件——
+  //   ① 前 TWINS 组种子照「孪生」的列（认识的普通种类、继承规则明写）再走一遍，两边每一张表逐格一样；② 每一份存了再开，每一列的声明和数一样。
+  const ACTIONS = [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT), ...new Array<WalkAction>(8).fill(USER_VALUES)];
+  const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], TWINS = 5;
+  const given: Document[] = [], twins: Document[] = [];
   it("14 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
-    const r = walkDocument({ make: maker, seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], steps: 150, actions: [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT)], calls: meshCall });
+    const r = walkDocument({ make: userMaker(false, given), seeds: SEEDS, steps: 150, actions: ACTIONS, calls: meshCall, opening: userOpening(false) });
     eq(r.steps, 2100, "14 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
@@ -200,6 +219,28 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     assert(silentSeen.said >= 5 && silentSeen.changed >= 10, `悄悄检查真跑过：${J(silentSeen)}`);
     // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
     for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
+  });
+  it("用户挂的列：没写继承规则的、不认识的种类的、带着不认识的键的，和同名、普通种类、继承规则明写的孪生走完逐格一样；四张表上每一列都真写过值", () => {
+    eq(given.length, SEEDS.length, "上一条走过了");
+    walkDocument({ make: userMaker(true, twins), seeds: SEEDS.slice(0, TWINS), steps: 150, actions: ACTIONS, calls: meshCall, opening: userOpening(true) });
+    eq(unreadable.join("\n"), "", "孪生那一遍：认不出的");
+    eq(crossBad.slice(0, 5).join("\n"), "", "孪生那一遍：和内存版不一样的");
+    for (const d of [...given, ...twins]) if (d.gestureOpen) d.cancelGesture();
+    for (let i = 0; i < TWINS; i++) eq(userLook(given[i]), userLook(twins[i]), `第 ${SEEDS[i]} 组：带着用户挂的列走完，和孪生的不一样`);
+    for (const domain of USER_DOMAINS) for (const name of USER_COLUMN_NAMES) assert((USER_WRITES[`${domain}.${name}`] ?? 0) >= 5, `${domain}.${name} 真写过不是 0 的值：${J(USER_WRITES)}`);
+  });
+  it("用户挂的列：每一份走完存了再开，不挡、不问丢不丢，每一张表每一列的声明和数一样", async () => {
+    let n = 0;
+    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] };
+    const full = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, [...d.reader.domains(g)].sort().map((domain) => { const t = d.reader.table(g, domain)!; return [domain, t.end, [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c, Array.from(t.column(c.name), String).join()])]; })]));
+    for (let i = 0; i < given.length; i++) {
+      const d = given[i];
+      if (d.gestureOpen) d.cancelGesture();
+      const door = await inspectPackage(memoryFiles(await savedFiles(d)), { build: documentBuild(opts) });
+      eq(J([door.blocking, door.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：存了再开`);
+      eq(J(door.columnNotes.filter((x) => x.code !== "columnTypeNotKnown" && x.code !== "columnKeysCarried")), "[]", `第 ${SEEDS[i]} 组：继承规则都明写在文件里，进门没有补的`);
+      eq(full(door.open().document), full(d), `第 ${SEEDS[i]} 组：开回来的表和存之前的一样`);
+    }
   });
 });
 

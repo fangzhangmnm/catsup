@@ -77,6 +77,9 @@ export const pid = (n: number): string => `00000000-0000-4000-9000-${n.toString(
 const J = (v: unknown) => JSON.stringify(v);
 const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（src/utilities/exact-math/random.ts）；种子 0 当 1（同改之前）
 
+/** 底座自己的那一组开头（一笔）：1 摆 2、2 摆 3、3 / 4 是空的 mesh、7 是一张贴图（上岸表第 117 件：字节的命令有地方落）。要在它后面接着加东西的测试拿它拼自己的 opening。 */
+export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" }),
+  { name: "asset.add", args: { guid: gid(7), type: "textures", properties: { name: "walk texture" } } }];
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {
   name: "walk-kit",
@@ -428,8 +431,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     if (opts.opening) { for (const cs of opts.opening) d.runGesture(cs); } else
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     //   上岸表第 99 件：1、2 是 empty（可以挂自己的表）；3、4 是 mesh（真相六列在、一行都没有）。之后不再有中途改类型的动作（几何类型不能直接改写）。
-    d.runGesture([...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" }),
-      { name: "asset.add", args: { guid: gid(7), type: "textures", properties: { name: "walk texture" } } }]);   // 上岸表第 117 件：一张贴图，字节的命令有地方落
+    d.runGesture(defaultOpening());
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },

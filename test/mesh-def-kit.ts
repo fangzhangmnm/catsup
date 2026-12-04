@@ -20,6 +20,16 @@ export function emptyMeshCalls(guid: string, properties: Readonly<Record<string,
     { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: "mesh" } } },
   ];
 }
+/** 往写的面上建一个 mesh 的定义（真相六列在、一行都没有）。这样东西已经在 = 什么都不做，交回 false。 */
+export function newMeshInto(w: AssetWriter, p: Parameters<AssetWriter["add"]>[0], g: Guid): boolean {
+  if (w.has(g)) return false;
+  w.add(p, g, "definitions", { name: "mesh", geometry_type: "mesh" });
+  for (const { domain, spec } of SPECS) {
+    const t = w.table(g, domain);
+    if (t) t.addColumn(p, spec as never); else w.addTable(p, g, domain, 0, [{ spec: spec as never, data: [] }]);
+  }
+  return true;
+}
 /** 同一件事做成一条测试命令（公共乱走一次只出一条命令）：testkit.newMesh { guid }。这样东西已经在 = 什么都不做。 */
 export const NEW_MESH_REGISTRATION = Object.freeze({
   name: "testkit-new-mesh",
@@ -27,16 +37,7 @@ export const NEW_MESH_REGISTRATION = Object.freeze({
     reg.define({
       name: "testkit.newMesh", tier: "high", doc: "Test only: adds a definition whose geometry type is mesh, with its truth columns and no elements.",
       params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
-      run(w, p, a) {
-        const g = a.guid as Guid;
-        if (w.has(g)) return null;
-        w.add(p, g, "definitions", { name: "mesh", geometry_type: "mesh" });
-        for (const { domain, spec } of SPECS) {
-          const t = w.table(g, domain);
-          if (t) t.addColumn(p, spec as never); else w.addTable(p, g, domain, 0, [{ spec: spec as never, data: [] }]);
-        }
-        return null;
-      },
+      run(w, p, a) { newMeshInto(w, p, a.guid as Guid); return null; },
     });
   },
 });
