@@ -254,8 +254,8 @@
 <text x="54.0" y="2626.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；这一轮只定设计（user 2026-12-04）</text>
 <text x="54.0" y="2653.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令和问法，只叫 API：文件模型 API（document.*）和别家系统对外的命令；不碰别家私有的</text>
 <text x="54.0" y="2672.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接口，不拿元婴的写入口。登记进 API，MCP 叫得到；无头骑士只装这一段。</text>
-<text x="54.0" y="2691.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">第一批候选是现在住在自由建模里、只读点的位置和邻接的那十条（成圆、松弛、拉直……），和放</text>
-<text x="54.0" y="2710.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">样、桥接。</text>
+<text x="54.0" y="2691.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和插件</text>
+<text x="54.0" y="2710.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没有本质的不同——mesh 是官方第一方，不是插件。</text>
 <rect x="650.0" y="2555.0" width="594.0" height="181.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="664.0" y="2575.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
 <text x="664.0" y="2608.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）asset 这一家系统</text>

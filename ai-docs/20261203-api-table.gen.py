@@ -23,19 +23,20 @@ BANDS = [
     dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
     dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="user 12-04 同意立成系统层的一家、doc.* 进 API；和无头骑士算单独的一期（上岸表第 168、169 件），排在部件后面", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
     dict(name="写视图（不是命令、不进撤销）", note="", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
-    dict(name="（虚框）插件的用户态那一段", note="没做，这一轮只定设计（user 12-04）：插件是竖着的一包，这一段是它的工具、右键项、键、面板，只叫 API", items=todo("工具", "右键项", "键", "面板")),
+    dict(name="（虚框）插件的用户态那一段", note="现在是空的，这一轮只定设计（user 12-04）：插件是竖着的一包，这一段是它的工具、右键项、键、面板", items=todo("工具", "右键项", "键", "面板")),
   ]),
   dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
     dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
   ]),
-  dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。没做，这一轮只定设计。", "插件是竖着的一包：这一段是命令和问法，", "只叫 API；上面用户态还有它的另一段。","user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "对着 Blender 的 LoopTools 插件。"], groups=[
-    dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；分出来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
-    dict(name="要造面的两条", note="分出来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
+  dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。现在是空的，可能会空很久。", "插件是竖着的一包：这一段是命令和问法，", "上面用户态还有它的另一段。", "头一条设计思想（user 12-04，试行、", "可以挑战）：官方的和插件没有本质的不同。"], groups=[
+    dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
+    dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
+    dict(name="自由建模：桥接、放样", note="", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
     dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
   ]),
   dict(title="基础 API", sub=["系统层最下面一档（user 12-04 定的官方词）：", "各家系统自己的基本动作，一条命令里", "几张表一起写（造面、切边……）。", "文件模型 API 不在这里再包一份。"], groups=[
@@ -157,7 +158,7 @@ fy = y + 6
 notes = [
   f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。",
-  "两处虚框是插件（竖着的一包：系统层一段、用户态一段），这一轮只定设计、不做。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md 第七轮。",
+  "两处虚框是插件（竖着的一包：系统层一段、用户态一段）：现在是空的，这一轮只定设计。官方的（自由建模、部件引擎）和插件没有本质的不同（user 12-04，试行）。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md 第七轮。",
 ]
 for i, s in enumerate(notes):
     text(PAD + 4, fy + 18 + 22 * i, s, 13, fill="#3a3f4a")
