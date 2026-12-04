@@ -22,13 +22,16 @@ BANDS = [
   dict(title="用户态", sub=["从设备事件进来，到叫 API 为止。", "这里的东西只叫 API 这条线下面的。"], groups=[
     dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
     dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="user 12-04 同意立成系统层的一家、doc.* 进 API；和无头骑士算单独的一期（上岸表第 168、169 件），排在部件后面", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
-    dict(name="写视图（不是命令、不进撤销）", note="", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
-    dict(name="（虚框）插件的用户态那一段", note="现在是空的，这一轮只定设计（user 12-04）：插件是竖着的一包，这一段是它的工具、右键项、键、面板", items=todo("工具", "右键项", "键", "面板")),
+    dict(name="写视图（不是命令、不进撤销）", note="以后经系统层的视图数据模型（下面的虚框），MCP 和脚本也改得到", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
+    dict(name="（虚框）插件的用户态那一段", note="现在是空的，这一轮只定设计（user 12-04）：插件是竖着的一包，三段（小库、系统层、用户态），这一段是它的工具、右键项、键、面板", items=todo("工具", "右键项", "键", "面板")),
+  ]),
+  dict(title="（虚框）视图的数据模型", dashed=True, sub=["系统层。没做，以后做，位置留着", "（user 12-04）。只管数据模型，", "不知道 DOM。有了它，MCP 和脚本", "可以改视图。"], groups=[
+    dict(name="现在住用户态的工作台 src/user-space/workbench/（三个顶层对象：配置、视图、AppState）", note="工作台现在不碰浏览器；以后搬到 API 这条线下面，写视图照旧不是命令、不进撤销", items=todo("现在在哪一层", "相机", "手上的工具", "配置", "层的眼睛")),
   ]),
   dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
     dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
   ]),
-  dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。现在是空的，可能会空很久。", "插件是竖着的一包：这一段是命令和问法，", "上面用户态还有它的另一段。", "头一条设计思想（user 12-04，试行、", "可以挑战）：官方的和插件没有本质的不同。"], groups=[
+  dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。现在是空的，可能会空很久。", "插件是竖着的一包，三段：小库、系统层、", "用户态。这一段是命令和问法。", "头一条设计思想（user 12-04，试行、", "可以挑战）：官方的和插件没有本质的不同。"], groups=[
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
@@ -57,12 +60,12 @@ BANDS = [
 
 # 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
 SEPS = {0: ("API  ·  无头骑士的边界", "整个接口都叫 API：系统层的，加元婴的文件模型 API（user 12-04）。线以下不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流（user 12-03、12-04）。"),
-        4: ("文件模型 API", "元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。")}
+        5: ("文件模型 API", "元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。")}
 
 classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
 left = [n for n in existing if n not in classified]
 if left:
-    BANDS[3]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
+    BANDS[4]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
 
 # ---------- 画 ----------
 W, PAD, LEFT = 1640, 26, 340
@@ -77,8 +80,8 @@ out = []
 def text(x, y, s, size=13, fill="#1f2328", weight="400", mono=False, anchor="start", italic=False):
     out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" font-family="{MONO if mono else FONT}" text-anchor="{anchor}"{" font-style=\"italic\"" if italic else ""}>{html.escape(s)}</text>')
 
-BAND_FILL = ["#f4f1fb", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
-BAND_EDGE = ["#8a6fd1", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
+BAND_FILL = ["#f4f1fb", "#f6eef5", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
+BAND_EDGE = ["#8a6fd1", "#b0569a", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
 CH, GAPX, GAPY, CPAD = 24, 7, 7, 9
 
 def chip_style(kind, name):
@@ -158,7 +161,7 @@ fy = y + 6
 notes = [
   f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。",
-  "两处虚框是插件（竖着的一包：系统层一段、用户态一段）：现在是空的，这一轮只定设计。官方的（自由建模、部件引擎）和插件没有本质的不同（user 12-04，试行）。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md 第七轮。",
+  "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):
     text(PAD + 4, fy + 18 + 22 * i, s, 13, fill="#3a3f4a")
