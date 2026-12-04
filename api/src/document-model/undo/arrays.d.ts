@@ -1,15 +1,24 @@
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
+import { type Json } from "./json.ts";
 /** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
  *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
  *    bool = 一个字节，0 或 1；enum = 一个字节，数是 names 里的第几个；index = 32 位整数，别的表的行号（of）；
  *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
  *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
  *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
- *  声明建了就不改：换单位、换种类没有直接改写的路。 */
-export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt";
+ *  声明建了就不改：换单位、换种类没有直接改写的路。
+ *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 carried.type 里。
+ *    容器照存法带着它、照常维护行，不解释它的数。 */
+export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt" | "unknown";
+/** 认识的七种（"unknown" 之外的）。 */
+export type KnownColumnType = Exclude<ColumnType, "unknown">;
+/** 一格怎么存（文件里那个数组自己写着的那四种）。只有不认识的种类要在声明里写它；认识的种类存法由种类定。 */
+export type ColumnStore = "f64" | "i32" | "u8" | "bool";
 export interface ColumnSpec {
     readonly name: string;
     readonly type: ColumnType;
+    /** 只在 type 是 "unknown" 时有，而且必须有：这一列的数怎么存。 */
+    readonly store?: ColumnStore;
     /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
     readonly of?: string;
     /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
@@ -20,6 +29,11 @@ export interface ColumnSpec {
     /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
      *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
     readonly inherit?: ColumnInheritance;
+    /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
+     *  type 是 "unknown" 时必须有 carried.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
+    readonly carried?: {
+        readonly [key: string]: Json;
+    };
 }
 /** 列的继承规则的三栏（上岸表第 114 件）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
@@ -216,6 +230,11 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     private _checkReverse;
     /** 上一次发布以来填洞搬过的行（表 → [从, 到, …]）。 */
     private _movedPub;
+    /** 最近一次落定填洞之前，每张表在 _movedPub 里已经记了多少个数（发布之后 = null）。
+     *  落定之后、发布之前这一步又被撤回（别的组件落定时抛了，核心把封了的对调回去；自己落定抛在填洞之后，核心叫回到开头）= 这一次填洞搬的行也回去了，
+     *  照这里记的把 _movedPub 退回去，不然取消的那一次发布会报一批并没有搬的行。（2026-12-04，Claude Fable 5.2：公共的随机乱走换了一条路之后走到。） */
+    private _movedSealStart;
+    private _undoSealMoves;
     /** 这一步里删过行的每张挂着的表：洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，指着被搬行的格照反查改过去，末尾收到活行数。
      *  全是记账的普通写。只看这一步活不活的账上的行和末尾那一截，不扫整张表。 */
     private _compact;

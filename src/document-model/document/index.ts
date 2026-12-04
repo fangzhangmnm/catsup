@@ -47,7 +47,13 @@ export interface Registration {
   readonly properties?: Readonly<Record<string, Version>>;
   /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
   readonly geometryTypes?: Readonly<Record<string, Version>>;
+  /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，
+   *  不许改人写的值——交回整理过的那一份和要对人说的事（document.doorNotes 交出去）。不用整理 = null。照登记单的先后一家一家过。
+   *  现在只有几何类型交：列的继承规则没写的照默认表补上。 */
+  atDoor?<A extends LoadedAsset>(asset: A): { readonly asset: A; readonly notes: readonly DoorNote[] } | null;
 }
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。 */
+export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 /** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
 export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>> }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
@@ -150,6 +156,8 @@ export interface Document {
   readonly writeLocked: boolean;
   /** 各家登记单交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号（上岸表第 171 件）。这里不比号；谁要比去问 src/backward-compatibility。 */
   readonly definitions: Definitions;
+  /** 建这份文档时，读好的内容进门那一下各家说的事（列的继承规则照默认补上了、带着不认识的键……）。空的 = 没什么可说。建好之后不再变。 */
+  readonly doorNotes: readonly DoorNote[];
   // ---- 读（这一刀原样交现成的面，不改名）----
   readonly reader: AssetReader;
   readonly dependency: DepReads;
@@ -206,6 +214,8 @@ interface Assembly {
   readonly named: Map<string, unknown>;
   /** 各家交的定义收成的一张表。 */
   readonly definitions: Definitions;
+  /** 读好的内容进门时各家说的事（finish 里收）。 */
+  readonly doorNotes: DoorNote[];
   ready: boolean;
 }
 
@@ -216,7 +226,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
   const names = new Set<string>();
   for (const r of regs as readonly unknown[]) {
     if (!isPlain(r) || typeof r.name !== "string" || !r.name) throw new Error(`${who}: a registration is { name: non-empty string, commands?, rules?, derived? }`);
-    for (const k of ["commands", "rules", "derived"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
+    for (const k of ["commands", "rules", "derived", "atDoor"] as const) if (r[k] !== undefined && typeof r[k] !== "function") throw new Error(`${who}: registration ${r.name}: ${k} is a function`);
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
     names.add(r.name);
   }
@@ -232,7 +242,7 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     }
   }
   const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes) });
-  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), definitions, ready: false };
+  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), definitions, doorNotes: [], ready: false };
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
@@ -258,8 +268,11 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
 /** 装配的第 3、4、5 步：造工件、放进读好的内容、立检查点；照先后建表，交回文档。 */
 function finish(a: Assembly, contents: Iterable<LoadedAsset>): Document {
   const aw = new AssetWorkpiece(a.awOpts);
-  for (const c of contents) {
+  for (const given of contents) {
+    let c = given;
     try {
+      // 进门：各家把读好的这一样整理成自己的规矩收得下的样子，要对人说的事记下
+      for (const r of a.regs) { const x = r.atDoor?.(c); if (x) { c = x.asset; a.doorNotes.push(...x.notes); } }
       aw.load.asset(c.guid, c.doc);
       for (const [domain, t] of c.domains) aw.load.table(c.guid, domain, t.rows, t.columns);
       if (c.notes) aw.load.tableNotes(c.guid, c.notes);
@@ -321,6 +334,7 @@ class Doc implements Document {
   readonly #broken = new Set<(e: Broken) => void>();
   readonly reader: AssetReader;
   readonly definitions: Definitions;
+  readonly doorNotes: readonly DoorNote[];
   readonly checkpoint: Document["checkpoint"];
   readonly derived: Document["derived"];
 
@@ -328,6 +342,7 @@ class Doc implements Document {
     this.#aw = aw; this.#a = a;
     this.reader = aw.reader;
     this.definitions = a.definitions;
+    this.doorNotes = Object.freeze(a.doorNotes.map((n) => Object.freeze({ ...n })));
     // 检查点只转手：从这里摸不到工件
     this.checkpoint = Object.freeze({
       get dirty() { return cp.dirty; },

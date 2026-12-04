@@ -27,7 +27,20 @@ export interface Registration {
     readonly properties?: Readonly<Record<string, Version>>;
     /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
     readonly geometryTypes?: Readonly<Record<string, Version>>;
+    /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，
+     *  不许改人写的值——交回整理过的那一份和要对人说的事（document.doorNotes 交出去）。不用整理 = null。照登记单的先后一家一家过。
+     *  现在只有几何类型交：列的继承规则没写的照默认表补上。 */
+    atDoor?<A extends LoadedAsset>(asset: A): {
+        readonly asset: A;
+        readonly notes: readonly DoorNote[];
+    } | null;
 }
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。 */
+export type DoorNote = {
+    readonly code: string;
+    readonly guid: Guid;
+    readonly [k: string]: string | number;
+};
 /** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
 export interface Definitions {
     readonly properties: Readonly<Record<string, Version>>;
@@ -152,6 +165,8 @@ export interface Document {
     readonly writeLocked: boolean;
     /** 各家登记单交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号（上岸表第 171 件）。这里不比号；谁要比去问 src/backward-compatibility。 */
     readonly definitions: Definitions;
+    /** 建这份文档时，读好的内容进门那一下各家说的事（列的继承规则照默认补上了、带着不认识的键……）。空的 = 没什么可说。建好之后不再变。 */
+    readonly doorNotes: readonly DoorNote[];
     readonly reader: AssetReader;
     readonly dependency: DepReads;
     readonly parts: PartReads;

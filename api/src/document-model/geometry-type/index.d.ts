@@ -1,5 +1,5 @@
 import type { AssetChange, AssetReader, AssetWriter, CellsBefore, Guid, Rule } from "../asset-workpiece/index.ts";
-import type { ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
+import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { type Version } from "../../backward-compatibility/index.ts";
 /** 定义的 property：这个定义是哪一种几何类型。 */
@@ -42,13 +42,23 @@ export interface GeometryTypeEntry {
     readonly builtinColumns?: readonly BuiltinColumn[];
     /** 内置的表的声明（上岸表第 126 件）。没有 = 这种类型没有内置的表。 */
     readonly builtinTables?: readonly BuiltinTable[];
+    /** 默认的继承规则（文件协议收尾，2026-12-04）：这种类型的定义上，一列进门时没写继承规则该补什么（哪张表、这一列的声明 → 三栏）；
+     *  这张表不归这种类型管 = null。没有这个口 = 这种类型不要求继承规则，不补。 */
+    defaultInheritance?(domain: string, spec: ColumnSpec): ColumnInheritance | null;
     /** 这种类型「表和表之间怎么连」的规矩。叫它之前真相列已经查过都在、种类都对。change = 这一步里这样东西变了什么（只查碰过的行）；null = 整份查。
      *  before = 读这样东西的一张表的一列里被动过的格原来的值（上岸表第 112 件；change 是 null 时没有）。
      *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
     check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在四个：inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ）、
+ *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
+export type DoorNote = {
+    readonly code: string;
+    readonly guid: Guid;
+    readonly [k: string]: string | number;
+};
 export type { MeshDomain } from "./mesh.ts";
-export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, meshDefaultInheritance, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
 /** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
 export declare const BREP_GEOMETRY_TYPE: GeometryTypeEntry;
 /** empty：算一种。没有真相列。 */
@@ -70,6 +80,23 @@ export declare class GeometryTypes {
     names(): string[];
     /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
     of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
+    /** 这种几何类型的定义上，这一列进门时该补的继承规则；不补 = null：这一列已经写了、是真相列、这种类型没登记或者没有默认表、这张表不归它管。 */
+    defaultInheritance(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
+    /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。只动声明，不动数。
+     *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inherit（存的时候原样写回），这一列当成没写。
+     *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
+     *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
+     *  什么都没动、没什么可说 = null。 */
+    tablesAtDoor(guid: Guid, typeName: string | null, domains: ReadonlyMap<string, {
+        readonly rows: number;
+        readonly columns: readonly ColumnInit[];
+    }>): {
+        readonly domains: ReadonlyMap<string, {
+            readonly rows: number;
+            readonly columns: readonly ColumnInit[];
+        }>;
+        readonly notes: readonly DoorNote[];
+    } | null;
     /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
      *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
      *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
@@ -82,9 +109,24 @@ export declare function geometryTypeRule(types: GeometryTypes): Rule;
 /** property geometry_type 的定义：名字 → 现在的号（定这个 property 的意思的是这一家）。 */
 export declare const GEOMETRY_TYPE_PROPERTY_DEFINITIONS: Readonly<Record<string, Version>>;
 /** 交给文档的口的登记单：规矩；这一家定义的 property（geometry_type）；登记过的每种几何类型的号。 */
+/** 读好的一样东西（文档的口收的样子里这一层用到的那几栏）。 */
+interface AtDoor {
+    readonly guid: Guid;
+    readonly doc: {
+        readonly [k: string]: unknown;
+    };
+    readonly domains: ReadonlyMap<string, {
+        readonly rows: number;
+        readonly columns: readonly ColumnInit[];
+    }>;
+}
 export declare function geometryTypeRegistration(types: GeometryTypes): {
     readonly name: string;
     rules(): readonly Rule[];
     readonly properties: Readonly<Record<string, Version>>;
     readonly geometryTypes: Readonly<Record<string, Version>>;
+    atDoor<A extends AtDoor>(asset: A): {
+        readonly asset: A;
+        readonly notes: readonly DoorNote[];
+    } | null;
 };

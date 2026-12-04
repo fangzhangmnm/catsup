@@ -18,6 +18,9 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   const few = comments.find((c) => c.code === "tooFewElements") as (Said & { readonly need?: unknown; readonly kind?: unknown }) | undefined;
   if (few) return `${label}：没做，要选至少 ${String(few.need)} 个${KIND_TEXT[String(few.kind)] ?? String(few.kind)}`;
   if (said.includes("nothingToMerge")) return `${label}：没有能合并的点，什么都没变`;
+  // 加列时没写继承规则，照默认继承规则表补上了（文件协议收尾，2026-12-04）：披露补的是什么
+  const filled = comments.find((c) => c.code === "inheritDefaulted") as (Said & { readonly domain?: unknown; readonly column?: unknown; readonly merge?: unknown; readonly grown?: unknown; readonly differ?: unknown }) | undefined;
+  if (filled) return `${label}：列 ${String(filled.domain)}.${String(filled.column)} 没写继承规则，照默认补上了（merge ${String(filled.merge)}、grown ${String(filled.grown)}、differ ${String(filled.differ)}）`;
   const other = said.filter((c) => c !== "rowsGivenTwice");
   if (other.length) return `${label}（${other.join("、")}）`;
   return o.done ?? label;

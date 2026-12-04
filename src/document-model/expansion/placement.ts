@@ -22,18 +22,18 @@ export interface Transform { position?: Vec3; rotation?: { axis: Vec3; angle: nu
 
 const isObj = (v: unknown): v is { readonly [k: string]: Json } => !!v && typeof v === "object" && !Array.isArray(v);
 const vec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
-/** 认得出 = 交回各样；认不出 = null。 */
+/** 认得出 = 交回各样；认不出 = null。
+ *  这个块里多出来的、这个程序不认识的键不算认不出（文件协议收尾，2026-12-04；user 12-04：「内核里面带着不认识的键，可以」）：读认识的三样，别的键留在原处不看；
+ *  rotation 里面同样只读 axis、angle。认识的键的值样子不对才算认不出。 */
 export function parseTransform(v: Json): Transform | null {
   if (!isObj(v)) return null;
   const out: Transform = {};
   for (const [k, x] of Object.entries(v)) {
     if (k === "position" || k === "scale") { if (!vec3(x)) return null; out[k] = [x[0], x[1], x[2]]; }
     else if (k === "rotation") {
-      if (!isObj(x)) return null;
-      const ks = Object.keys(x);
-      if (ks.length !== 2 || !ks.includes("axis") || !ks.includes("angle") || !vec3(x.axis) || typeof x.angle !== "number" || !Number.isFinite(x.angle)) return null;
+      if (!isObj(x) || !vec3(x.axis) || typeof x.angle !== "number" || !Number.isFinite(x.angle)) return null;
       out.rotation = { axis: [x.axis[0], x.axis[1], x.axis[2]], angle: x.angle };
-    } else return null;
+    }
   }
   return out;
 }

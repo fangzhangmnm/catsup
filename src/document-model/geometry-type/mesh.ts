@@ -26,7 +26,7 @@
 // 不抛（数不对、行号指着不在的行都当毛病说）；不写。只 import 类型。
 import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
 import { version } from "../../backward-compatibility/index.ts";
-import type { ArrayTable, ColumnSpec, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
+import type { ArrayTable, ColumnInheritance, ColumnSpec, ColumnType, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
 import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
 import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
 
@@ -65,6 +65,22 @@ const BUILTIN = Object.freeze([
   ...[B.sharp_edge, B.smooth, B.soft, B.hide_edge, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
   ...[B.hide_poly, B.material_slot].map((spec) => ({ domains: ["face"], spec })),
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));
+
+// 默认的继承规则（文件协议收尾，2026-12-04，Claude Fable 5.2；user 12-04：「我们需要设计不同图元的默认继承规则，定义继承规则的文件里写好。以及可以根据数据类型智能判断」「披露」）。
+//   用处：一列进门时没写继承规则（打开文件、命令加列），照这张表补上，写进这一列自己的声明，并且说一声；之后文件里这一列自己写着怎么继承，
+//   这张表以后改了，已经补过的列不跟着变。上面那条规矩（四张表上真相列之外每一列都带继承规则）照旧成立，自由建模照旧只照声明办。
+//   两维：图元 × 列的种类。
+//   · 并成一行（merge）只看种类：布尔 = 有一个就算（Blender 并旗标是「或」）；别的 = 取第一个（离散的值不能混；小数 Blender 是取平均，现在的词里没有「平均」）。
+//   · 凭空挨着长出来（grown）：面上的值跟旁边（Blender 建新面时照着旁边那张面抄它的属性；挤出的侧面就是这样）；行号列和不认识的种类不猜，填默认值。
+//     点、边、角填默认值（中层现在只给新面递「挨着谁」）。
+//   · 值不一样（differ）：一律说一声。
+const DEFAULT_MERGE: Readonly<Record<ColumnType, ColumnInheritance["merge"]>> = Object.freeze({ bool: "any", enum: "first", index: "first", floatWithUnit: "first", intWithUnit: "first", genericFloat: "first", genericInt: "first", unknown: "first" });
+const defaultGrown = (domain: MeshDomain, type: ColumnType): ColumnInheritance["grown"] => (domain === "face" && type !== "index" && type !== "unknown" ? "neighbour" : "empty");
+/** mesh 的四张表上一列没写继承规则时补什么；不是这四张表（active、用户自己的表）= null（规矩不要求，不补）。 */
+export function meshDefaultInheritance(domain: string, spec: ColumnSpec): ColumnInheritance | null {
+  const d = DOMAINS.find((x) => x === domain);
+  return d === undefined ? null : Object.freeze({ merge: DEFAULT_MERGE[spec.type], grown: defaultGrown(d, spec.type), differ: "say" });
+}
 
 /** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */
 const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of });
@@ -315,6 +331,7 @@ export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
   builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),
+  defaultInheritance: meshDefaultInheritance,
   check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
     const inh = inheritProblem(r, g, a);
     if (inh) return inh;

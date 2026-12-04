@@ -28,17 +28,19 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `spec`（必有）：record { name, type, width?, of?, unit?, names?, inherit? } — The attribute.
+  - `spec`（必有）：record { name, type, store?, width?, of?, unit?, names?, inherit?, carried? } — The attribute.
     - `name`（必有）：string
-    - `type`（必有）：string — bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt.
+    - `type`（必有）：string — bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt; or unknown for a type this program does not know (then give store, and the type word in carried.type).
+    - `store`（可省）：string — For type unknown: how each number is stored: f64, i32, u8 or bool.
     - `width`（可省）：number — Numbers per element (default 1).
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
     - `unit`（可省）：string — For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says "1").
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
-    - `inherit`（可省）：record { merge, grown, differ } — How its values are inherited (on a mesh every column but the truth columns must say it).
+    - `inherit`（可省）：record { merge, grown, differ } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
       - `grown`（必有）：string — When an element grows next to another out of nothing: empty or neighbour.
       - `differ`（必有）：string — When the merged values differ: say or quiet.
+    - `carried`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 
 ### asset.addElements

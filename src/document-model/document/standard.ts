@@ -13,7 +13,11 @@ import type { Registration } from "./index.ts";
 const GEOMETRY_TYPES = standardGeometryTypes();
 const LIST: Registration[] = [
   // asset.add 建完定义，同一条命令里照几何类型的登记建真相列（上岸表第 112 件：规矩挂在每条指令之后，建定义那一条之后真相列就得在）
-  { name: "asset-commands", commands: (reg) => registerAssetCommands(reg, { afterAdd: (w, pass, guid) => GEOMETRY_TYPES.addTruthColumns(w, pass, guid) }) },
+  // asset.addAttribute 没写继承规则的列：同一条命令里照几何类型的默认继承规则表补上（文件协议收尾，2026-12-04）
+  { name: "asset-commands", commands: (reg) => registerAssetCommands(reg, {
+    afterAdd: (w, pass, guid) => GEOMETRY_TYPES.addTruthColumns(w, pass, guid),
+    defaultInheritance: (w, guid, domain, spec) => { const t = GEOMETRY_TYPES.of(w, guid); return t === undefined || t === "unknown" ? null : GEOMETRY_TYPES.defaultInheritance(t.name, domain, spec); },
+  }) },
   { name: "attribute-unit", rules: () => [ATTRIBUTE_UNIT_RULE] },   // 列的单位（上岸表第 97 件）：和底层的命令、管引用的并排
   { name: "dependency", commands: registerDependencyCommands, derived: (src) => ({ dependency: new DependencyGraph(src) }) },
   { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), instances: new InstanceTables(src) }), properties: PART_PROPERTY_DEFINITIONS },

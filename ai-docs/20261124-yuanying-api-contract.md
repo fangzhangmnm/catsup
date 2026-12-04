@@ -12,6 +12,19 @@
 
 > **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
 
+## 2026-12-04 文件协议收尾加的口（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第五、六轮）
+
+头两处 user 12-04 批了（「元婴开口可以」）；后四处是做「没写继承规则的列照默认表补、并且披露」（user 12-04 让做的）时加的，做完报给 user、等 user 回。
+
+- **列的声明多一格 `carried`**（容器的 `ColumnSpec`）：这一列的声明里程序没读懂的键和值，一本 JSON 的字典；容器不解释，原样带着、原样交出来，抄、删、撤销跟着这一列走。里面不许有声明的骨架（`domain`、`name`、`array`）和这一列自己读了的那一栏（认识的种类的 `type`、`of`、`unit`、`names`）。`inherit` 可以两边都有：`carried.inherit` = 文件里那一份这个程序不认识的，`inherit` = 程序照着办的。
+- **列的种类多第八种 `unknown`（不认识的种类）**，带一格 `store`（`f64` / `i32` / `u8` / `bool`）：文件里写的那个种类的词程序不认识。照存法当成普通的数带着，加行、删行、并行照常维护（没给值的格填 0），宽 1..64；不查数的意思（`f64` 的不查有限）；那个词放在 `carried.type`。底层命令 `asset.addAttribute` 的 `spec` 跟着多 `store`、`carried` 两栏。
+- **几何类型的登记多一栏 `defaultInheritance(domain, spec)`**：这种类型的定义上，一列没写继承规则时补什么。mesh 交的是默认继承规则表（`meshDefaultInheritance`，图元 × 列的种类；表在 `src/document-model/geometry-type/mesh.ts`）。登记册多两个问法：`GeometryTypes.defaultInheritance(几何类型的名字, 表, 声明)`、`GeometryTypes.tablesAtDoor(guid, 几何类型的名字, 表)`（一个定义的表进门时把每一列的声明整理成元婴收得下的样子，交回整理过的和要说的事）。
+- **底层命令的登记多一个钩子 `defaultInheritance`**（`registerAssetCommands` 的第二个参数里，和 `afterAdd` 并排）：`asset.addAttribute` 的 `spec` 没写 `inherit` 时问一次，交回三栏 = 同一条命令里补进声明，并且经 `comment` 说一句 `inheritDefaulted`（domain、column、merge、grown、differ）。标准的登记单接的是几何类型的默认继承规则表。
+- **登记单多一栏 `atDoor(读好的一样东西)`**（文档的口）：建文档时，读好的内容放进工件之前，各家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，不许改人写的值——交回整理过的那一份和要说的事。现在只有几何类型交。
+- **文档的口多一个读法 `document.doorNotes`**：建这份文档时进门说的事的清单（一小块普通数据：代号、哪样东西、几个字段），建好之后不变。代号四个：`inheritDefaulted`、`inheritNotRecognized`、`columnTypeNotKnown`、`columnKeysCarried`。
+- 没改的：mesh 的规矩「四张表上真相列之外每一列都带 `inherit`」照旧（进门时补，所以元婴里面照旧成立）；规矩「带量纲的列写的单位要登记过」照旧（对用户的列查不查 user 没定）；引用照旧是恰好一个键 `ref` 的字典。
+- 内核的块 `transform`：多出来的不认识的键不算认不出（`parseTransform` 读认识的三样，`rotation` 里面只读 `axis`、`angle`）；user 12-04：「内核里面带着不认识的键，可以」。
+
 ## 2026-12-04 加的两处（上岸表第 171 件；user 12-04 批的概念，接口做之前在对话里报过）
 
 - **版本不对拒读的东西**（工件这一层）：一样东西的 JSON 里多一个保留的键 `_not_read`，和 `_type`、`_etag`、`_timestamp` 并排，只有工件写。

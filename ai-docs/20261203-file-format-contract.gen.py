@@ -10,12 +10,16 @@
 #   · 原来图上说的「封着」改名：那样东西叫【版本不对拒读的东西】，那个动作写成「拒读，原样带着」。
 #   · 坏了的和版本不对的分开（user 12-04 让重新想的）：号读不出来、号这个程序不认识 = 不知道的事 = 拒读，原样带着；
 #     号对得上、内容读不懂 = 坏了 = 知道的事：不带着，作品里的问人丢不丢，别的说一句、存的时候换成这一版的。
+# edited 2026-12-04（收尾）by Claude Fable 5.2（user 12-04 第二到五轮；经过 = ai-docs/talks/20261204-remaining-three-file-protocol-workorders.md）：
+#   · 最上面加一条核心承诺：asset、property、attribute 是泛型的宿主；一共两档，内核和用户。
+#   · 「表里面」重画：列的种类只是词（不是客户、没有号）；不认识的种类照数组自己写的类型当成数带着、照常维护行；声明里不认识的键带着；
+#     没写继承规则的列进门时照默认继承规则表补上、明写、说一声。转租的链里「一种列的种类」那一条拿掉。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
 # 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1800, 2424
+W, H = 1800, 2424 + 110 + 26
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
 GRAY = ("#6e7781", "#f6f8fa")
@@ -319,9 +323,9 @@ def beats(X, Y):
 
 def carried(X, Y):
     Wd = 738
-    R(X, Y, Wd, 60, GRAY, sw=1.4, rx=12, dash="6 5", fill="#ffffff")
+    R(X, Y, Wd, 78, GRAY, sw=1.4, rx=12, dash="6 5", fill="#ffffff")
     T(X + 18, Y + 26, "带着的单子", 15, 700)
-    para(X + 110, Y + 26, "【版本不对拒读的东西】（号这个程序不认识、号读不出来）、不认识的客户和字段、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。坏了的不在这里。", Wd - 128, 13, lh=19)
+    para(X + 110, Y + 26, "【版本不对拒读的东西】（号这个程序不认识、号读不出来）、不认识的客户和字段、列的声明里带着的键、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。坏了的不在这里。", Wd - 128, 13, lh=19)
 
 
 def clients(X, Y):
@@ -342,7 +346,6 @@ def clients(X, Y):
         para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
     chains = [
         [("zip 容器", GRAY), ("三维内核", BLUE), ("一个 asset", BLUE)],
-        [("zip 容器", GRAY), ("三维内核", BLUE), ("一种列的种类", BLUE)],
         [("zip 容器", GRAY), ("工作台", GREEN), ("配置", GREEN), ("一个配置组", GREEN)],
         [("zip 容器", GRAY), ("参考窗", PURPLE)],
     ]
@@ -362,22 +365,23 @@ def clients(X, Y):
 
 
 def tables(X, Y):
-    Wd, Hd = 984, 236
+    Wd, Hd = 984, 262
     R(X, Y, Wd, Hd, BLUE, sw=1.8, rx=14, fill="#ffffff")
     T(X + 20, Y + 30, "表里面", 19, 700)
-    T(X + 86, Y + 30, "geometry.safetensors 的三层。只有骨架归内核。", 13, fill=SUB)
+    T(X + 86, Y + 30, "geometry.safetensors。只有骨架归内核；列是给用户和插件挂东西的，不认识的照常带着、照常能改。", 13, fill=SUB)
     w3 = (Wd - 40 - 32) // 3
     boxes = [
-        (GRAY, "骨架（归内核）", "文件头是一串列的声明。每条说五样：哪种图元 · 叫什么 · 一格多大 · 指不指向别的行 · 行合并、新长出来时怎么办。"),
-        (BLUE, "列的种类（内核的客户）", "行号、带单位的数、枚举、布尔……各有各的号。不认识的种类：这一列带着，并且照骨架跟着行增删，表照常能改。"),
-        (GREEN, "声明里多出来的键", "单位、显示用的提示这一类。不认识的带着。"),
+        (GRAY, "骨架（归内核）", "文件头是一串列的声明。骨架 = 哪种图元 · 叫什么 · 数在哪个数组，加上那个数组自己写着的类型和形状（一格多大）。骨架读不懂 = 这份几何读不懂。"),
+        (BLUE, "列的种类（只是一个词）", "不是客户，没有号。认识的七种：照种类查类型。不认识的词：照数组自己写的类型当成普通的数带着，跟着行增删（新行填 0），表照常能改；那个词原样写回。"),
+        (GREEN, "声明里多出来的键", "单位、显示用的提示、插件自己的版本这一类。不认识的键、样子不认识的继承规则：带着，原样写回。"),
     ]
     for i, (tone, t, d) in enumerate(boxes):
         x = X + 20 + i * (w3 + 16)
         R(x, Y + 46, w3, 132, tone, sw=1.2, rx=10)
         T(x + 14, Y + 72, t, 15, 700)
         para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
-    para(X + 20, Y + 204, "一列真相是不认识的种类 → 这种几何离不了它 → 这个几何拒读。拒读的是一个几何，不是整份文件。不认识的列名本来就照常读、照常维护。", Wd - 40, 13, INK, lh=19)
+    y = para(X + 20, Y + 204, "没写继承规则的列：进门时（打开文件、命令加列）照这种几何类型的默认继承规则表（图元 × 列的种类）补上，写进这一列自己的声明，说一声；之后文件里自己写着。", Wd - 40, 13, INK, lh=19)
+    para(X + 20, y, "真相列的种类不对 = 这个几何过不了规矩，在门口问人。拒的是一个几何，不是整份文件。", Wd - 40, 13, INK, lh=19)
 
 
 def approvals(X, Y):
@@ -418,6 +422,19 @@ def approvals(X, Y):
     para(rx_ + 14, Y + 200, "user 随时可以叫，发正式版前必有一次。按客户分组：新加的名字和客户 · 哪些算 minor · 这一期批过的 major。", cw - 28, 13, lh=19)
 
 
+def promise(X, Y):
+    """最上面的一条：核心承诺和两档。"""
+    Wd = W - 56
+    R(X, Y, Wd, 96, YELLOW, sw=2, rx=14)
+    T(X + 20, Y + 30, "核心承诺", 19, 700)
+    T(X + 110, Y + 30, "asset、property、attribute 是泛型的宿主：用户和插件可以往上面挂任何自定义的东西。程序不认识的 = 用户数据：带着、照常能改、不检查、不因此拒读。", 14, 700)
+    T(X + 20, Y + 58, "一共两档", 14, 700)
+    T(X + 96, Y + 58, "内核", 14, 700, BLUE[0])
+    T(X + 130, Y + 58, "= 元婴层要用的、有正确性保证的那几样，范围很小。元婴查它；property 有号（小表里一行），列跟着几何类型那一行。", 13)
+    T(X + 96, Y + 80, "用户", 14, 700, GREEN[0])
+    T(X + 130, Y + 80, "= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；没有号，插件要版本写在自己的值里自己管。", 13)
+
+
 def badge(x, y, n, tone):
     out.append(f'<circle cx="{x+15}" cy="{y-6}" r="15" fill="{tone[0]}"/>')
     T(x + 15, y, n, 17, 700, "#ffffff", "middle")
@@ -448,22 +465,24 @@ def main():
     out.append(f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>')
     out.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     T(28, 50, "三维（CatsUp）文件协议", 28, 700)
-    T(28, 76, "设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里）", 13, fill=SUB)
+    T(28, 76, "设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里 · 核心承诺和两档 · 不认识的列照常带着）", 13, fill=SUB)
     summary()
-    group(28, 206, "1", BLUE, "结构：客户和转租")
-    clients(28, 220)
-    zip_picture(28, 444)
-    tables(28, 1260)
-    group(1034, 468, "2", GREEN, "号：对不上的时候怎么办")
-    three_numbers(1034, 482)
-    gate(1034, 852)
-    beats(1034, 1404)
-    carried(1034, 1554)
-    group(28, 1614, "3", ORANGE, "名字：怎么改")
-    names(28, 1628)
-    group(28, 2038, "4", PURPLE, "谁来批")
-    approvals(28, 2052)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过。", 12, fill=SUB)
+    promise(28, 180)
+    D = 110   # 核心承诺那一条占的高度：下面的整体往下挪
+    group(28, 206 + D, "1", BLUE, "结构：客户和转租")
+    clients(28, 220 + D)
+    zip_picture(28, 444 + D)
+    tables(28, 1260 + D)
+    group(1034, 468 + D, "2", GREEN, "号：对不上的时候怎么办")
+    three_numbers(1034, 482 + D)
+    gate(1034, 852 + D)
+    beats(1034, 1404 + D)
+    carried(1034, 1554 + D)
+    group(28, 1614 + D + 26, "3", ORANGE, "名字：怎么改")
+    names(28, 1628 + D + 26)
+    group(28, 2038 + D + 26, "4", PURPLE, "谁来批")
+    approvals(28, 2052 + D + 26)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过两次（第二次 = 收尾：核心承诺、表里面）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")

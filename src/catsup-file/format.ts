@@ -15,7 +15,14 @@
 //   一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / intWithUnit / genericInt = I32，floatWithUnit / genericFloat = F64），对不上 = 读不懂。
 //   写：每一列都写（不算改过的列也照写）；说明原样进文件头；说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一格 = −1（不指着任何一行）或者一个行号，小于 −1 = 读不懂；写的时候查每个不是 −1 的号都指着活着的行。
-import type { AssetSource, ColumnDeclaration, ColumnType, Json, ReadColumn } from "./shapes.ts";
+// 文件协议收尾（2026-12-04，Claude Fable 5.2；user 12-04：「你有不认识的列的时候，一定是必须得通过的」「程序对不认识的列应该是不做检查的」「元婴开口可以」）：
+//   声明的骨架 = domain、name、array 三个键，加数组自己写着的类型和形状；骨架读不懂 = 这份几何读不懂。别的都照「认识的读、不认识的带着」：
+//   · 声明里这个程序不认识的键：原样放进这一列的 carried，写的时候原样写回。认识的种类用不上的键（bool 上的 unit）也算不认识的键。
+//   · type 不是认识的七个词 = 不认识的种类（type "unknown"）：照那个数组自己写的类型定存法（F64 / I32 / U8 / BOOL → store），数不查意思；
+//     那个词和这一条声明里别的键都进 carried。写的时候 type 写回原来那个词，数组的类型照 store。
+//   · inherit 不是「三栏都是字符串的字典」：原样进 carried.inherit（三栏各许哪几个词由 app 壳照元婴的说法再筛一遍）。写的时候 carried 里有 inherit 就写它，不写程序自己的那一份。
+//   认识的种类照旧查类型（数组的类型对不对、bool 是 0 / 1、enum 在名字表里、行号列不小于 −1）。
+import type { AssetSource, ColumnDeclaration, ColumnStore, ColumnType, Json, ReadColumn } from "./shapes.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
 
 export const WIDTH = 160;
@@ -52,8 +59,10 @@ const isObj = (v: unknown): v is Record<string, Json> => v !== null && typeof v 
 // ───────────── 几何 ─────────────
 
 type ColType = ColumnType;
-/** 列的种类 → 文件里那个数组的类型（一格多大由种类定）。 */
-const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; make(n: number): Float64Array | Int32Array | Uint8Array }> = {
+type KnownType = Exclude<ColType, "unknown">;
+interface Layout { readonly dtype: Dtype; readonly maxWidth: number; make(n: number): Float64Array | Int32Array | Uint8Array }
+/** 认识的列的种类 → 文件里那个数组的类型（一格多大由种类定）。 */
+const DT: Record<KnownType, Layout> = {
   bool: { dtype: "BOOL", maxWidth: 1, make: (n) => new Uint8Array(n) },
   enum: { dtype: "U8", maxWidth: 64, make: (n) => new Uint8Array(n) },
   index: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
@@ -63,15 +72,27 @@ const DT: Record<ColType, { readonly dtype: Dtype; readonly maxWidth: number; ma
   genericInt: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
 };
 const READ_DTYPES: ReadonlySet<string> = new Set(["F64", "I32", "U8", "BOOL"]);
+/** 不认识的种类：存法 ↔ 数组的类型（宽照骨架：1..64）。 */
+const BY_STORE: Record<ColumnStore, Layout> = {
+  f64: { dtype: "F64", maxWidth: 64, make: (n) => new Float64Array(n) },
+  i32: { dtype: "I32", maxWidth: 64, make: (n) => new Int32Array(n) },
+  u8: { dtype: "U8", maxWidth: 64, make: (n) => new Uint8Array(n) },
+  bool: { dtype: "BOOL", maxWidth: 64, make: (n) => new Uint8Array(n) },
+};
+const STORE_OF_DTYPE: Readonly<Record<string, ColumnStore>> = { F64: "f64", I32: "i32", U8: "u8", BOOL: "bool" };
+const isKnown = (type: string): type is KnownType => Object.prototype.hasOwnProperty.call(DT, type);
+const layoutOf = (spec: { readonly type: ColType; readonly store?: ColumnStore }): Layout => (spec.type === "unknown" ? BY_STORE[spec.store!] : DT[spec.type]);
 const goodDomain = (k: string) => k.length > 0 && !k.includes("/");
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。契约 17 起是一张清单（一列一条，图元种类和列名各一栏）。 */
 export const ATTRIBUTES_KEY = "attributes";
-/** 文件头里一列的声明：图元种类、列名、种类和这一种带的那几栏、数在哪个数组。 */
-interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inherit?: ColumnDeclaration["inherit"]; readonly array: string }
-const DECLARED_FIELDS: ReadonlySet<string> = new Set(["domain", "name", "type", "inherit", "array"]);
-/** 文件头里的 attributes → 一列一条声明（照文件里的先后）。没有这个键 = 空的；样子不对 = 原因。哪种带哪几栏在这里查（多了、少了 = 读不懂）；单位登记没登记过由 attribute-unit 的规矩查。 */
+/** 文件头里一列的声明：图元种类、列名、种类和这一种带的那几栏、数在哪个数组；carried = 这一条里没读懂的键和值。 */
+interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inherit?: ColumnDeclaration["inherit"]; readonly carried?: { readonly [key: string]: Json }; readonly array: string }
+/** 声明的骨架的三个键：不进 carried。 */
+const SKELETON_KEYS: ReadonlySet<string> = new Set(["domain", "name", "array"]);
+/** 文件头里的 attributes → 一列一条声明（照文件里的先后）。没有这个键 = 空的；骨架不对、认识的种类自己那一栏不对 = 原因。
+ *  这个程序不认识的键、不认识的种类的词、样子不认识的 inherit 进这一列的 carried；单位登记没登记过这里不查。 */
 function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | string {
   const out: Declared[] = [];
   if (!Object.prototype.hasOwnProperty.call(meta, ATTRIBUTES_KEY)) return out;
@@ -90,29 +111,32 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | s
     const id = JSON.stringify([domain, name]);
     if (seen.has(id)) return `${at} is declared twice`;
     seen.add(id);
-    const type = x.type;
-    if (typeof type !== "string" || !Object.prototype.hasOwnProperty.call(DT, type)) return `${at}: type ${JSON.stringify(type)} is not one of ${Object.keys(DT).join(", ")}`;
-    const want = type === "index" ? "of" : type === "floatWithUnit" || type === "intWithUnit" ? "unit" : type === "enum" ? "names" : null;
-    for (const f of Object.keys(x)) if (f !== want && !DECLARED_FIELDS.has(f)) return `${at}: a ${type} column has no ${JSON.stringify(f)}`;
     if (typeof x.array !== "string" || !x.array) return `${at}: array ${JSON.stringify(x.array ?? null)} is not the name of an array`;
-    const where = { array: x.array };
-    // inherit：文件库只查「是一本字典、三栏都是字符串」，原样带着；三栏各许哪几个词由元婴放进去的时候查
-    let inherit: { inherit?: ColumnDeclaration["inherit"] } = {};
-    if (Object.prototype.hasOwnProperty.call(x, "inherit")) {
-      const h = x.inherit;
-      if (!isObj(h)) return `${at}: inherit is not a dictionary`;
-      for (const f of Object.keys(h)) if (f !== "merge" && f !== "grown" && f !== "differ") return `${at}: inherit has no "${f}" (it has merge, grown, differ)`;
-      for (const f of ["merge", "grown", "differ"]) if (typeof h[f] !== "string") return `${at}: inherit.${f} is not a string`;
-      inherit = { inherit: { merge: h.merge as string, grown: h.grown as string, differ: h.differ as string } };
+    const word = x.type;
+    if (typeof word !== "string" || !word) return `${at}: type ${JSON.stringify(word ?? null)} is not a non-empty string`;
+    const type: ColType = isKnown(word) ? word : "unknown";
+    const want = type === "index" ? "of" : type === "floatWithUnit" || type === "intWithUnit" ? "unit" : type === "enum" ? "names" : null;
+    const carried: Record<string, Json> = {};
+    if (type === "unknown") carried.type = word;
+    let inherit: ColumnDeclaration["inherit"] | undefined;
+    for (const [f, val] of Object.entries(x)) {
+      if (SKELETON_KEYS.has(f) || f === "type" || f === want) continue;
+      // inherit：文件库只认「一本三栏都是字符串的字典」；别的样子原样带着
+      if (f === "inherit" && isObj(val) && Object.keys(val).length === 3 && ["merge", "grown", "differ"].every((k) => typeof val[k] === "string")) {
+        inherit = { merge: val.merge as string, grown: val.grown as string, differ: val.differ as string };
+        continue;
+      }
+      carried[f] = val;
     }
-    if (want === null) { out.push({ domain, name, type: type as ColType, ...inherit, ...where }); continue; }
+    const more = { ...(inherit ? { inherit } : {}), ...(Object.keys(carried).length ? { carried } : {}), array: x.array };
+    if (want === null) { out.push({ domain, name, type, ...more }); continue; }
     const w = x[want];
     if (want === "names") {
       if (!Array.isArray(w) || w.length < 1 || w.length > 256 || w.some((n) => typeof n !== "string" || !n) || new Set(w).size !== w.length) return `${at}: names is not 1..256 non-empty strings, no two the same`;
-      out.push({ domain, name, type: "enum", names: w as string[], ...inherit, ...where });
+      out.push({ domain, name, type: "enum", names: w as string[], ...more });
     } else {
       if (typeof w !== "string" || !w) return `${at}: a ${type} column needs ${want} (a non-empty string)`;
-      out.push({ domain, name, type: type as ColType, [want]: w, ...inherit, ...where });
+      out.push({ domain, name, type, [want]: w, ...more });
     }
   }
   return out;
@@ -155,19 +179,22 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     const full = fullName(dec.domain, dec.name), type = dec.type, t = tensors.get(dec.array)!;
     let e = domains.get(dec.domain);
     if (!e) domains.set(dec.domain, (e = { rows: -1, columns: [] }));
-    if (t.dtype !== DT[type].dtype) return `column ${full} is declared ${type} (${ATTRIBUTES_KEY}) but is ${t.dtype}, not ${DT[type].dtype}`;
+    // 不认识的种类：存法照这个数组自己写的类型（头里查过是读得了的四种之一）
+    const store = type === "unknown" ? STORE_OF_DTYPE[t.dtype] : undefined, lay = layoutOf({ type, store });
+    if (t.dtype !== lay.dtype) return `column ${full} is declared ${type} (${ATTRIBUTES_KEY}) but is ${t.dtype}, not ${lay.dtype}`;
     if (t.shape.length < 1 || t.shape.length > 2) return `column ${full} has rank ${t.shape.length}`;
     if (type === "bool" && t.shape.length === 2) return `column ${full} is BOOL with two dimensions`;
     const n = t.shape[0], w = t.shape.length === 2 ? t.shape[1] : 1;
-    if (w < 1 || w > DT[type].maxWidth) return `column ${full}: width ${w} is not 1..${DT[type].maxWidth} for ${type}`;
+    if (w < 1 || w > lay.maxWidth) return `column ${full}: width ${w} is not 1..${lay.maxWidth} for ${type}`;
     if (e.rows >= 0 && n !== e.rows) return `${dec.domain} columns differ in length (${e.rows} vs ${n} at ${dec.name})`;
     e.rows = n;
     const d = t.data as ArrayLike<number>;
-    if (t.dtype === "F64") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
-    if (type === "bool") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
+    // 认识的种类查数；不认识的种类不查数的意思（BOOL 的数组本身只许 0 / 1）
+    if (t.dtype === "F64" && type !== "unknown") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
+    if (t.dtype === "BOOL") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
     if (type === "enum") { const m = dec.names!.length; for (let i = 0; i < d.length; i++) if (d[i] >= m) return `column ${full}: [${i}] ${d[i]} is not one of its ${m} enum values`; }
     if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < -1) return `column ${full}: [${i}] ${d[i]} is not a row number (or -1 for none)`;
-    const spec: ColumnDeclaration = { name: dec.name, type, ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inherit !== undefined ? { inherit: dec.inherit } : {}), ...(t.shape.length === 2 ? { width: w } : {}) };
+    const spec: ColumnDeclaration = { name: dec.name, type, ...(store !== undefined ? { store } : {}), ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inherit !== undefined ? { inherit: dec.inherit } : {}), ...(t.shape.length === 2 ? { width: w } : {}), ...(dec.carried !== undefined ? { carried: dec.carried } : {}) };
     e.columns.push({ spec, data: d });
   }
   return { notes: Object.keys(notes).length ? notes : null, domains };
@@ -211,8 +238,14 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
       limit = e;
     }
     const src = t.column(spec.name);
-    declared.push({ domain: k, name: spec.name, type: spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}), array });
-    const data = DT[spec.type].make(n * w);
+    // 带着的键原样写回：不认识的种类的词写回 type；carried 里有 inherit 就写它（程序自己的那一份不写）；别的键照原来的先后接在后面。骨架的三个键不许在 carried 里。
+    const carried = spec.carried ?? {}, own = (key: string) => Object.prototype.hasOwnProperty.call(carried, key);
+    for (const key of SKELETON_KEYS) if (own(key)) throw new CannotWriteError(`${guid}: column ${full} carries the key ${JSON.stringify(key)}, which the declaration keeps for itself`);
+    if ((spec.type === "unknown") !== own("type")) throw new CannotWriteError(`${guid}: column ${full}: carried.type goes with an unknown-type column, and only with it`);
+    const rest: Record<string, Json> = {};
+    for (const [key, val] of Object.entries(carried)) if (key !== "type") rest[key] = val;
+    declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? carried.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}), ...rest, array });
+    const data = layoutOf(spec).make(n * w);
     for (let row = 0; row < n; row++) {
       for (let j = 0; j < w; j++) {
         const v = src[row * w + j];
@@ -220,7 +253,7 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
         data[row * w + j] = v;
       }
     }
-    out.set(array, { dtype: DT[spec.type].dtype, shape: spec.width === undefined ? [n] : [n, w], data });
+    out.set(array, { dtype: layoutOf(spec).dtype, shape: spec.width === undefined ? [n] : [n, w], data });
   });
   const meta: Record<string, string> = { ...(notes ?? {}) };
   if (declared.length) meta[ATTRIBUTES_KEY] = JSON.stringify(declared);

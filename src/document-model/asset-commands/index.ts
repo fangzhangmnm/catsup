@@ -49,7 +49,12 @@ function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
 
 /** 把底层命令经登记册登记。名字都以 "asset." 开头，级都是 "low"。 */
 /** opts.afterAdd（上岸表第 112 件，2026-11-30）：asset.add 把东西放进去之后、同一条命令里叫一次（标准的登记单接的是几何类型的「建真相列」；这一层不认识几何类型）。 */
-export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: { readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void }): void {
+/** opts.defaultInheritance（文件协议收尾，2026-12-04）：asset.addAttribute 的 spec 没写 inherit 时问一次——交回三栏 = 照它补进声明、并且说一声（inheritDefaulted）；
+ *  交回 null = 不补。标准的登记单接的是几何类型的默认继承规则表；这一层不认识几何类型。 */
+export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
+  readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
+  readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inherit"] | null;
+}): void {
   reg.define({ name: "asset.add", tier: "low", doc: "Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.",
     params: {
       guid: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
@@ -110,11 +115,11 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
       w.copy(p, a.from as Guid, a.to as Guid);
     } });
 
-  registerGeometryAndBytes(reg);
+  registerGeometryAndBytes(reg, hooks?.defaultInheritance);
 }
 
 /** 几何（表、表的说明）和字节的十二条（大刀第二十八刀乙）。 */
-function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
+function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inherit"] | null): void {
   reg.define({ name: "asset.addElements", tier: "low", doc: "Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.",
     params: {
       guid: GUID, domain: DOMAIN,
@@ -135,7 +140,8 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
       guid: GUID, domain: DOMAIN,
       spec: { shape: { kind: "record", fields: {
         name: { shape: { kind: "string" } },
-        type: { shape: { kind: "string" }, doc: "bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt." },
+        type: { shape: { kind: "string" }, doc: "bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt; or unknown for a type this program does not know (then give store, and the type word in carried.type)." },
+        store: { shape: { kind: "string" }, optional: true, doc: "For type unknown: how each number is stored: f64, i32, u8 or bool." },
         width: { shape: { kind: "number" }, optional: true, doc: "Numbers per element (default 1)." },
         of: { shape: { kind: "string" }, optional: true, doc: "For type index: the kind of element the numbers point at." },
         unit: { shape: { kind: "string" }, optional: true, doc: "For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says \"1\")." },
@@ -144,13 +150,19 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>): void {
           merge: { shape: { kind: "string" }, doc: "When several elements merge into one: all, any, first or same." },
           grown: { shape: { kind: "string" }, doc: "When an element grows next to another out of nothing: empty or neighbour." },
           differ: { shape: { kind: "string" }, doc: "When the merged values differ: say or quiet." },
-        } }, optional: true, doc: "How its values are inherited (on a mesh every column but the truth columns must say it)." },
+        } }, optional: true, doc: "How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so." },
+        carried: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "Keys of its declaration this program does not read; kept as they are and written back to the file." },
       } }, doc: "The attribute." },
       values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute)." },
     },
-    run(w, p, a) {
-      const C = "asset.addAttribute", g = a.guid as Guid, d = a.domain as string, spec = a.spec as unknown as ColumnSpec;
+    run(w, p, a, comment) {
+      const C = "asset.addAttribute", g = a.guid as Guid, d = a.domain as string;
+      let spec = a.spec as unknown as ColumnSpec;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (spec.inherit === undefined) {
+        const fill = defaultInheritance?.(w, g, d, spec);
+        if (fill) { spec = { ...spec, inherit: fill }; comment({ code: "inheritDefaulted", domain: d, column: spec.name, merge: fill.merge, grown: fill.grown, differ: fill.differ }); }
+      }
       const t = w.table(g, d), data = has(a, "values") ? nums(a.values) : undefined;
       if (t) t.addColumn(p, spec, data);
       else w.addTable(p, g, d, 0, [{ spec, data: data ?? [] }]);

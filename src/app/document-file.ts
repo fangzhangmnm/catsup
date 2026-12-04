@@ -24,7 +24,7 @@ import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/in
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { geometryTypeName } from "../document-model/geometry-type/index.ts";
-import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
+import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../document-model/document/index.ts";
 
 export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
@@ -45,6 +45,8 @@ export interface FileSide {
   readonly definitions: Definitions;
   readonly checkpoint: Document["checkpoint"];
   checkRules(): readonly RuleProblem[];
+  /** 读好的内容进门时元婴说的事（列的继承规则照默认补上了、列的声明里带着不认识的东西）。不给 = 没有。 */
+  readonly doorNotes?: readonly DoorNote[];
 }
 /** 照一批读好的内容建一份（空的 = 新的）。有一样放不进去 = 抛 DocumentLoadError。 */
 export type Build<D extends FileSide> = (contents: readonly LoadedAsset[]) => D;
@@ -97,6 +99,9 @@ export interface PackageDoor<D extends FileSide> {
   readonly carried: readonly CarriedEntry[];
   /** 要对人说一句的事（文件比程序新、有版本不对拒读的）。 */
   readonly notices: readonly Notice[];
+  /** 列进门时元婴说的事（文件协议收尾，2026-12-04）：没写继承规则的列照默认补上了、继承规则不认识、列的种类不认识、声明里带着不认识的键。
+   *  at = 那样东西在包里的文件夹。不挡打开、不用人选；补上的下次存的时候写进文件，带着的原样写回。 */
+  readonly columnNotes: readonly (DoorNote & { readonly at: string })[];
   /** 作品外面坏了的（号对得上、内容读不懂；工作台的一个模块、一个配置组）：at 是包里的路径。没读、没带着，存的时候换成这一版的。 */
   readonly damagedElsewhere: readonly Problem[];
   /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
@@ -231,6 +236,7 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
   let opened = false;
   return Object.freeze({
     blocking: B, droppable: D, cannotOpen: read.cannotOpen, tenants: read.tenants, carried: carriedList, notices: read.notices, damagedElsewhere: sortP(elsewhere),
+    columnNotes: Object.freeze((trial.doorNotes ?? []).map((n) => Object.freeze({ ...n, at: folderOfGuid.get(n.guid) ?? KERNEL.place }))),
     open: (drop: readonly string[] = []): DocumentFile<D> => {
       if (opened) throw new Error("door: already opened once");
       if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");

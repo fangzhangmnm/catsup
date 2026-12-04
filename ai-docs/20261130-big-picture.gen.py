@@ -157,7 +157,7 @@ YUAN_TOP = [
     dict(status="green", title="文档的口", where="src/document-model/document 2 个 561 行 · 命令的登记 235 行",
          body=["一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命令、规矩、派生数据、这一家定义的 property 的名字和号）在这里装起来。宽读窄写，自己不存东西。",
                "property 的定义不在一张中心的表里：给一个 property 定意思的那一家，在自己的文件里、名字常量旁边写定义（名字 → 号），随登记单交上来；这里只收成一张表交出去，不比号。没有人定义的 property 是公共的：没有号，谁都能读写（上岸表第 171 件，12-04）。",
-               "建文档 = 空的，或者照一批读好的内容建。不认识文件库。"]),
+               "建文档 = 空的，或者照一批读好的内容建。不认识文件库。读好的内容进门时各家先整理一遍（现在只有几何类型：没写继承规则的列照默认表补上），要对人说的事从这里交出去（12-04）。"]),
     dict(status="green", title="工件", span=1.25, where="src/document-model/asset-workpiece 1,154 行（11-27 是 882）· 底层的命令 207 行",
          body=["一样东西 = JSON + 表 + 字节；每条命令之后过规矩。",
                "版本不对拒读的东西住这一层（上岸表第 171 件，12-04）：文件里号这个程序不认识的一块内容。这一层对它只知道三件事——它占着一个身份（一个 GUID，或者一样东西上的一个 property 名）；它读不了、写不了；抄、删、撤销的时候整个跟着走。不知道为什么拒读、不知道号、不知道文件。"],
@@ -165,7 +165,8 @@ YUAN_TOP = [
               "行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。",
               "每条命令之后查规矩（几何类型的、行号的），不过 = 拒这一条；命令跑出来的一步落定前不再查。"]),
     dict(status="green", title="容器和撤销", span=1.25, where="src/document-model/undo 8 个 3,871 行（11-27 是 3,471）",
-         body=["三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。"],
+         body=["三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。",
+               "列是给用户和插件挂东西的（12-04）：列的声明里程序没读懂的键原样带着；不认识的种类的列照声明里写的存法当成普通的数带着，照常维护行。"],
          more=["自己记「谁指着这一行」：每个行号列一份反查，被问到才建、写格子时顺手改、上面说放就放。",
               "落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「出编辑时整样排紧」退场。",
               "列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。"]),
@@ -427,14 +428,14 @@ y += 26
 ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
 GEOTYPE = dict(status="green", title="几何类型（geometry type）", where="src/document-model/geometry-type 2 个",
-               body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列、内置列的声明（含继承规则；自由建模和选择系统都来这里拿）和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。mesh 的四张表上每一列都要写继承规则。",
+               body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列、内置列的声明（含继承规则；自由建模和选择系统都来这里拿）和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。mesh 的四张表上每一列都要写继承规则；进门时没写的（打开文件、命令加列）照 mesh 的默认继承规则表（图元 × 列的种类）补进声明，说一声。",
                      "规矩 geometry-type：每条命令之后只查这条命令碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
                      "和部件和展开并排：谁也不 import 谁。"])
 yuan_rows = [
     [pick(YUAN, "文档的口")],
     [pick(YUAN, "部件和展开"), GEOTYPE],
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
-     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
+     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt；文件里写的是别的词 = 不认识的种类。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
     [dict(status="green", title="检查点（checkpoint）", where="src/document-model/checkpoint",
           body=["记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有、哪些不一样、钉、回话。",

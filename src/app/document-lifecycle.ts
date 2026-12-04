@@ -196,6 +196,24 @@ const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.nam
 /** 文件比程序新（minor）的一句。 */
 const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}：是更新的一版存的（${n.file ? formatVersion(n.file) : "?"}，这个程序是 ${n.program ? formatVersion(n.program) : "?"}），读了看得懂的`;
 /** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
+/** 列进门时说的事（元婴交的代号 → 一句话）。同一张表的同一列在好几样东西上都有 = 合成一句、写明几样。 */
+const MERGE_SAID: Readonly<Record<string, string>> = { all: "都有才算", any: "有一个就算", first: "取第一个", same: "一样才留" };
+const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边" };
+const DIFFER_SAID: Readonly<Record<string, string>> = { say: "说一声", quiet: "不说" };
+function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: string]: string | number }[]): string[] {
+  const groups = new Map<string, { n: number; text: string }>();
+  for (const x of notes) {
+    const col = `${x.domain}.${x.column}`;
+    const text = x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
+      : x.code === "inheritNotRecognized" ? "继承规则这个程序不认识，文件里原样留着"
+      : x.code === "columnTypeNotKnown" ? `列的种类「${x.type}」这个程序不认识，当成普通的数带着`
+      : x.code === "columnKeysCarried" ? `声明里有这个程序不认识的键（${x.keys}），带着没读`
+      : x.code;
+    const key = `${col}\u0000${text}`, g = groups.get(key);
+    if (g) g.n++; else groups.set(key, { n: 1, text: `列 ${col}：${text}` });
+  }
+  return [...groups.values()].map((g) => (g.n > 1 ? `${g.n} 样东西的${g.text}` : g.text));
+}
 const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;
 
 export function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle {
@@ -361,9 +379,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     const why = d.fits(file.document);
     if (why !== null) return refuse(p.name, [{ at: "workpiece/", reason: why }]);
     const outside = [...door.notices.filter((n) => n.kind === "newer-minor").map(newerSaid), ...door.carried.map(carriedSaid), ...door.damagedElsewhere.map(damagedSaid)];
+    // 列进门时元婴说的事（照默认补上的继承规则、带着的不认识的种类和键）：不算「没读」，另说一句；每一条进控制台
+    const columns = columnNotesSaid(door.columnNotes);
+    for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回" : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 

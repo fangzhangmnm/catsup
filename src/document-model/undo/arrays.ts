@@ -39,10 +39,15 @@
 //     全是普通的写（进这一步的账和记录，撤销照格子放回，没有新的记录种类）。代价 = 删的行数 × 列数 + 被搬行被指的次数，和表多大无关。
 //     不变量：没有一步开着时，每张挂着的表活的行数 = 末尾（没有死行）。一步之内照旧：刚删的行读得到、删过的号不再发、退回记号不填洞。
 //     搬了哪几行（从哪到哪）在落定之后那一次发布的变动里（TableChanges.moved）。
-// 本文件只 import core.ts、show.ts。
+// 带着的键、不认识的种类（文件协议收尾，2026-12-04，Claude Fable 5.2；user 12-04：「元婴开口可以」）：
+//   · ColumnSpec.carried：这一列的声明里程序没读懂的键和值，原样带着、原样交出来；容器不解释（和 of、unit 一样），抄、删、撤销跟着这一列走。
+//   · 第八种列的种类 "unknown"（不认识的种类）：程序不认识文件里写的那个种类的词。照声明里写的存法（store）当成普通的数带着，
+//     加行、删行、并行照常维护（没给值的格填 0）；那个词在 carried.type 里，原样带着。不查数的意思（f64 的不查有限）；装不进存法的数照旧拒。
+// 本文件只 import core.ts、show.ts、json.ts（JSON 的类型和「查一遍、深冻」）。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
 import { show } from "./show.ts";
+import { copyJson, type Json } from "./json.ts";
 
 /** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
  *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
@@ -50,11 +55,19 @@ import { show } from "./show.ts";
  *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
  *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
  *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
- *  声明建了就不改：换单位、换种类没有直接改写的路。 */
-export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt";
+ *  声明建了就不改：换单位、换种类没有直接改写的路。
+ *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 carried.type 里。
+ *    容器照存法带着它、照常维护行，不解释它的数。 */
+export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt" | "unknown";
+/** 认识的七种（"unknown" 之外的）。 */
+export type KnownColumnType = Exclude<ColumnType, "unknown">;
+/** 一格怎么存（文件里那个数组自己写着的那四种）。只有不认识的种类要在声明里写它；认识的种类存法由种类定。 */
+export type ColumnStore = "f64" | "i32" | "u8" | "bool";
 export interface ColumnSpec {
   readonly name: string;
   readonly type: ColumnType;
+  /** 只在 type 是 "unknown" 时有，而且必须有：这一列的数怎么存。 */
+  readonly store?: ColumnStore;
   /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
   readonly of?: string;
   /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
@@ -65,6 +78,9 @@ export interface ColumnSpec {
   /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
    *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
   readonly inherit?: ColumnInheritance;
+  /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
+   *  type 是 "unknown" 时必须有 carried.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
+  readonly carried?: { readonly [key: string]: Json };
 }
 /** 列的继承规则的三栏（上岸表第 114 件）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
@@ -137,7 +153,10 @@ const TYPES = {
   index: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -1 && x <= 2147483647 ? null : `${x} is not a row number (0..2147483647, or -1 for none)`) },
 } as const;
 /** 列的种类 → 一格怎么存（TYPES 的键）。种类定了，存法就定了。 */
-const STORE = { bool: "bool", enum: "u8", index: "index", floatWithUnit: "f64", genericFloat: "f64", intWithUnit: "i32", genericInt: "i32" } as const satisfies Record<ColumnType, keyof typeof TYPES>;
+const STORE = { bool: "bool", enum: "u8", index: "index", floatWithUnit: "f64", genericFloat: "f64", intWithUnit: "i32", genericInt: "i32" } as const satisfies Record<KnownColumnType, keyof typeof TYPES>;
+const STORES: readonly ColumnStore[] = ["f64", "i32", "u8", "bool"];
+/** 这一列一格怎么存：认识的种类由种类定；不认识的种类看声明里的 store。 */
+const storeOf = (s: ColumnSpec): keyof typeof TYPES => (s.type === "unknown" ? s.store! : STORE[s.type]);
 /** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
 const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
@@ -148,10 +167,29 @@ interface Rev { readonly head: Int32Array; readonly at: Int32Array; readonly nex
 
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
-  if (typeof s.type !== "string" || !Object.prototype.hasOwnProperty.call(STORE, s.type)) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, floatWithUnit, intWithUnit, genericFloat, genericInt)`);
-  const t = TYPES[STORE[s.type]];
+  const unknown = s.type === "unknown";
+  if (typeof s.type !== "string" || (!unknown && !Object.prototype.hasOwnProperty.call(STORE, s.type))) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, floatWithUnit, intWithUnit, genericFloat, genericInt; a type this program does not know is "unknown" with store and carried.type)`);
+  if (unknown) { if (!STORES.includes(s.store as ColumnStore)) throw new Error(`${where}: an unknown-type column needs store (one of ${STORES.join(", ")}), got ${show(s.store as never)}`); }
+  else if (s.store !== undefined) throw new Error(`${where}: store is only for unknown-type columns (this one is ${s.type})`);
+  let carried: { readonly [key: string]: Json } | undefined;
+  if (s.carried !== undefined) {
+    const c = copyJson(s.carried, `${where}: column ${s.name}: carried`);
+    if (c === null || typeof c !== "object" || Array.isArray(c)) throw new Error(`${where}: column ${s.name}: carried is not a dictionary`);
+    carried = c as { readonly [key: string]: Json };
+  }
+  // carried 里只放程序没读懂的：声明的骨架（哪张表、叫什么、数在哪）不在里面；程序自己读了的那一栏（认识的种类的 type、of、unit、names）不在里面。
+  //   inherit 可以两边都有：carried.inherit = 文件里那一份这个程序不认识的，inherit = 程序照着办的。
+  if (carried) for (const k of Object.keys(carried)) {
+    if (k === "domain" || k === "name" || k === "array") throw new Error(`${where}: column ${s.name}: carried cannot hold ${show(k)} (the declaration keeps it for itself)`);
+    if (k === "type" ? !unknown : (k === "of" && s.type === "index") || (k === "unit" && (s.type === "floatWithUnit" || s.type === "intWithUnit")) || (k === "names" && s.type === "enum")) throw new Error(`${where}: column ${s.name}: carried cannot hold ${show(k)} (a ${s.type} column says it itself)`);
+  }
+  if (unknown) {
+    const word = carried?.type;
+    if (typeof word !== "string" || !word || Object.prototype.hasOwnProperty.call(STORE, word)) throw new Error(`${where}: an unknown-type column needs carried.type (the type word as the file says it: a non-empty string that is not one of the known types), got ${show(word as never)}`);
+  }
+  const maxWidth = unknown ? 64 : TYPES[storeOf(s)].maxWidth;   // 不认识的种类：宽只照骨架（1..64），不照存法另收紧
   const w = s.width ?? 1;
-  if (!Number.isInteger(w) || w < 1 || w > t.maxWidth) throw new Error(`${where}: width ${w} is not 1..${t.maxWidth} for ${s.type}`);
+  if (!Number.isInteger(w) || w < 1 || w > maxWidth) throw new Error(`${where}: width ${w} is not 1..${maxWidth} for ${s.type}`);
   if (s.type === "index") { if (typeof s.of !== "string" || !s.of) throw new Error(`${where}: an index column needs of (a non-empty string naming what its numbers are rows of), got ${show(s.of)}`); }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
   const withUnit = s.type === "floatWithUnit" || s.type === "intWithUnit";
@@ -170,15 +208,19 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     if (d) throw new Error(`${where}: column ${s.name}: ${d}`);
     inherit = Object.freeze({ merge: s.inherit.merge, grown: s.inherit.grown, differ: s.inherit.differ });
   }
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(inherit ? { inherit } : {}) };
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(inherit ? { inherit } : {}), ...(carried ? { carried } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
   if (vals.length !== n) throw new Error(`${where}: ${vals.length} values, expected ${n}`);
   // 写紧一刀：数组的种类本来就保证合的整段不查（Int32Array 进 i32、Uint8Array 进 u8）；Float64Array 进 f64 内联查有限
   //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样；只对 Float64Array，普通清单里可能夹着别的，照旧一个一个问）。抛的那句话一样。
-  const st = STORE[spec.type];
+  const st = storeOf(spec);
   if (st === "i32" && vals instanceof Int32Array) return;
+  if (spec.type === "unknown" && st === "f64") {   // 不认识的种类：不查数的意思（有限不有限），只查是数；整数的存法装不进的照旧在下面拒
+    if (!(vals instanceof Float64Array)) for (let i = 0; i < n; i++) if (typeof vals[i] !== "number") throw new Error(`${where}: [${i}] ${show(vals[i] as never)} is not a number`);
+    return;
+  }
   if (st === "f64" && vals instanceof Float64Array) {
     for (let i = 0; i < n; i++) { const x = vals[i]; if (x - x !== 0) throw new Error(`${where}: [${i}] ${x} is not a finite number`); }
     return;
@@ -220,7 +262,7 @@ class CellBook {
   vals: Typed;
   constructor(col: Col, kind: number, id: number) {
     this.col = col; this.kind = kind; this.id = id;
-    this.vals = TYPES[STORE[col.spec.type]].make(8 * col.w);
+    this.vals = TYPES[storeOf(col.spec)].make(8 * col.w);
   }
   /** 这一格在这本账里还没记过 = 记下它现在的值。 */
   note(r: number): void {
@@ -229,7 +271,7 @@ class CellBook {
     st[r] = this.id;
     if (this.n === this.rows.length) {
       const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
-      const v = TYPES[STORE[c.spec.type]].make(m * c.w); v.set(this.vals); this.vals = v;
+      const v = TYPES[storeOf(c.spec)].make(m * c.w); v.set(this.vals); this.vals = v;
     }
     const i = this.n++, w = c.w;
     this.rows[i] = r;
@@ -252,7 +294,7 @@ class CellBook {
     while (m < need) m *= 2;
     if (m !== this.rows.length) {
       const rr = new Int32Array(m); rr.set(this.rows); this.rows = rr;
-      const v = TYPES[STORE[c.spec.type]].make(m * w); v.set(this.vals); this.vals = v;
+      const v = TYPES[storeOf(c.spec)].make(m * w); v.set(this.vals); this.vals = v;
     }
     const out = this.rows, vals = this.vals, data = c.data;
     let n = this.n, i = 0;
@@ -448,9 +490,19 @@ export class Arrays implements WorkpieceComponent<Rec> {
   // —— 落定时填洞 ——
   /** 上一次发布以来填洞搬过的行（表 → [从, 到, …]）。 */
   private _movedPub = new Map<Tab, number[]>();
+  /** 最近一次落定填洞之前，每张表在 _movedPub 里已经记了多少个数（发布之后 = null）。
+   *  落定之后、发布之前这一步又被撤回（别的组件落定时抛了，核心把封了的对调回去；自己落定抛在填洞之后，核心叫回到开头）= 这一次填洞搬的行也回去了，
+   *  照这里记的把 _movedPub 退回去，不然取消的那一次发布会报一批并没有搬的行。（2026-12-04，Claude Fable 5.2：公共的随机乱走换了一条路之后走到。） */
+  private _movedSealStart: Map<Tab, number> | null = null;
+  private _undoSealMoves(): void {
+    if (!this._movedSealStart) return;
+    for (const [tab, n] of this._movedSealStart) { const m = this._movedPub.get(tab); if (!m) continue; m.length = n; if (!n) this._movedPub.delete(tab); }
+    this._movedSealStart = null;
+  }
   /** 这一步里删过行的每张挂着的表：洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，指着被搬行的格照反查改过去，末尾收到活行数。
    *  全是记账的普通写。只看这一步活不活的账上的行和末尾那一截，不扫整张表。 */
   private _compact(): void {
+    const start = (this._movedSealStart = new Map<Tab, number>());
     for (const [tab, ab] of this._step.alive) {
       if (!tab.dead || this._tables.get(tab.name) !== tab) continue;
       const where = `arrays ${this.name}.${tab.name}`, L = tab.count, end = tab.end;
@@ -458,6 +510,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (let i = 0; i < ab.n; i++) { const r = ab.rows[i]; if (r < L && tab._alive[r] === 2) holes.push(r); }
       holes.sort((x, y) => x - y);
       const moved = this._movedPub.get(tab) ?? [];
+      if (!start.has(tab)) start.set(tab, moved.length);
       const pointing = this._ixTo.get(tab.name);
       let m = end - 1;
       for (const h of holes) {
@@ -743,6 +796,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(this._book(K_SEG)); }
   rewindTo(k: number): void {
     this._dropViews();
+    if (k === 0) this._undoSealMoves();
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`arrays ${this.name}: no mark ${k}`);
     this._rewinding = true;
@@ -789,7 +843,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
     for (const b of this._step.cells.values()) {
       const col = b.col;
-      if (STORE[col.spec.type] !== "f64" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;
+      if (storeOf(col.spec) !== "f64" || col.spec.type === "unknown" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;   // 不认识的种类不查有限
       for (let i = 0; i < b.n; i++) {
         const r = b.rows[i];
         if (!col.tab.alive(r)) continue;
@@ -814,6 +868,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     return rec ? { rec } : null;
   }
   swap(rec: Rec): Rec {
+    this._undoSealMoves();
     const back: Rec = { tables: [], tableOrder: rec.tableOrder ? this.names().slice() : null, per: [] };
     for (const { name } of rec.tables) back.tables.push({ name, tab: this._tables.get(name) });
     for (const p of rec.per) {
@@ -831,7 +886,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       if (p.alive) p.alive.rows.forEach((r, i) => { const cur = p.tab._alive[r] ?? 0, to = p.alive!.bits[i]; if (cur === 1 && to !== 1) leaving.push(r); else if (cur !== 1 && to === 1) arriving.add(r); });
       const seen = new Set<Col>(p.tab._cols.values());
       if (leaving.length) for (const col of p.tab._cols.values()) {
-        const w = col.w, vals = TYPES[STORE[col.spec.type]].make(leaving.length * w);
+        const w = col.w, vals = TYPES[storeOf(col.spec)].make(leaving.length * w);
         leaving.forEach((r, i) => { for (let j = 0; j < w; j++) vals[i * w + j] = col.data[r * w + j]; });
         this._zeroRows(col, leaving);
         bp.cells.push({ col, rows: Int32Array.from(leaving), vals });
@@ -843,7 +898,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
         const col = c.col, w = col.w;
         let n = c.rows.length;
         if (arriving.size) for (const r of c.rows) if (arriving.has(r)) n--;
-        const rows = n === c.rows.length ? c.rows : new Int32Array(n), cur = TYPES[STORE[col.spec.type]].make(n * w);
+        const rows = n === c.rows.length ? c.rows : new Int32Array(n), cur = TYPES[storeOf(col.spec)].make(n * w);
         let m = 0;
         c.rows.forEach((r, i) => {
           col.tab._fit(r + 1, col);
@@ -898,7 +953,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     for (let i = 0; i < bk.n; i++) { const r = bk.rows[i]; if ((ab ? ab.before(r) : (tab._alive[r] ?? 0)) === 1) idx.push(i); }
     if (!idx.length) return null;
     idx.sort((x, y) => bk.rows[x] - bk.rows[y]);
-    const rows = new Int32Array(idx.length), values = TYPES[STORE[col.spec.type]].make(idx.length * w);
+    const rows = new Int32Array(idx.length), values = TYPES[storeOf(col.spec)].make(idx.length * w);
     for (let x = 0; x < idx.length; x++) { const i = idx[x]; rows[x] = bk.rows[i]; for (let j = 0; j < w; j++) values[x * w + j] = bk.vals[i * w + j]; }
     return Object.freeze({ rows, values, width: w });
   }
@@ -907,7 +962,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
     let ch = diff(this, base);
-    if (since === "publish") { ch = withMoved(this, ch, this._movedPub); this._movedPub = new Map(); if (this._devChecks) this._checkReverse(); this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
+    if (since === "publish") { ch = withMoved(this, ch, this._movedPub); this._movedPub = new Map(); this._movedSealStart = null; if (this._devChecks) this._checkReverse(); this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
     return ch;
   }
 }
@@ -1045,7 +1100,7 @@ function buildRec(a: Arrays, base: Base): Rec | null {
       const bk = base.cells.get(col), w = col.w;
       // 攒在定长的数组里（够装下账上的行 + 搬走的行；第二十五刀第 3 段），最后交刚好这么长的一份
       const cap = (bk ? bk.n : 0) + (atStart ? leaving.size : 0);
-      const rows = new Int32Array(cap), vals = TYPES[STORE[col.spec.type]].make(cap * w);
+      const rows = new Int32Array(cap), vals = TYPES[storeOf(col.spec)].make(cap * w);
       let m = 0;
       const take = (r: number, src: ArrayLike<number>, off: number) => { rows[m] = r; for (let j = 0; j < w; j++) vals[m * w + j] = src[off + j]; m++; };
       if (bk) for (let i = 0; i < bk.n; i++) {
@@ -1136,7 +1191,7 @@ class Tab implements ArrayTable {
   /** 死行数：这一步里删掉的行。 */
   get dead(): number { return this._dead; }
   /** 一行占多少字节：活不活一格 + 每一列（宽 × 每格字节）。不看容量。 */
-  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * ELEM_BYTES[STORE[c.spec.type]]; return n; }
+  get rowBytes(): number { let n = 1; for (const c of this._cols.values()) n += c.w * ELEM_BYTES[storeOf(c.spec)]; return n; }
   alive(row: number): boolean { return this._alive[row] === 1 && row < this._end; }
   columns(): readonly ColumnSpec[] { return [...this._cols.values()].map((c) => c.spec); }
   column(name: string): ReadonlyNumbers { const c = this._col(name); return c.data.subarray(0, this._end * c.w); }
@@ -1207,7 +1262,7 @@ class Tab implements ArrayTable {
   touch(pass: WritePass, column: string, rows: ArrayLike<number>): TouchView {
     this._live("touch");
     const col = this._col(column);
-    if (STORE[col.spec.type] !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only float columns (this one is ${col.spec.type})`);
+    if (storeOf(col.spec) !== "f64") throw new Error(`arrays ${this._a.name}.${this.name} touch ${column}: only float columns (this one is ${col.spec.type})`);
     const rs = this._rowsOk(rows, `touch ${column}`, false);
     // 去重，照给的先后。严格递增 = 不可能有重复，原样用（_rowsOk 交回的本来就是新的一份；第二十五刀第 1 段）
     let out = rs, up = true;
@@ -1270,7 +1325,7 @@ class Tab implements ArrayTable {
 
   /** @internal 造一列：data 的长度 = end × width。 */
   _makeCol(spec: ColumnSpec, data: ArrayLike<number>): Col {
-    const w = spec.width ?? 1, arr = TYPES[STORE[spec.type]].make(this._cap * w);
+    const w = spec.width ?? 1, arr = TYPES[storeOf(spec)].make(this._cap * w);
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     return { spec, w, data: arr, tab: this, site: Object.freeze({ table: this.name, column: spec.name }), stamps: new Stamps(), to: spec.type === "index" ? this._a._target(this.name, spec.of!) : null, rev: null };
   }
@@ -1325,8 +1380,8 @@ class Tab implements ArrayTable {
   private _fitCol(c: Col): void {
     if (c.data.length >= this._cap * c.w) return;
     c.rev = null;   // 反查的数组和列等长：列长大了就扔掉，下次问到重建
-    const d = TYPES[STORE[c.spec.type]].make(this._cap * c.w); d.set(c.data);
-    if (this._a._devChecks) c.data.fill(STORE[c.spec.type] === "f64" ? NaN : STORE[c.spec.type] === "i32" ? 2147483647 : STORE[c.spec.type] === "index" ? -1 : 255);   // 换下来的旧数组填毒值
+    const d = TYPES[storeOf(c.spec)].make(this._cap * c.w); d.set(c.data);
+    if (this._a._devChecks) c.data.fill(storeOf(c.spec) === "f64" ? NaN : storeOf(c.spec) === "i32" ? 2147483647 : storeOf(c.spec) === "index" ? -1 : 255);   // 换下来的旧数组填毒值
     c.data = d;
   }
   /** @internal */ _bytes(): number { let n = this._alive.byteLength; for (const c of this._cols.values()) n += c.data.byteLength; return n; }

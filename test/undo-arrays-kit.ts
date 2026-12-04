@@ -17,23 +17,46 @@ export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; read
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
 const W = (s: U.ColumnSpec) => s.width ?? 1;
-const TYPES = ["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt"] as const;   // 列的种类七种（上岸表第 97 件）
-const isFloat = (t: U.ColumnSpec["type"]) => t === "floatWithUnit" || t === "genericFloat";
+const TYPES = ["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt", "unknown"] as const;   // 列的种类：认识的七种（上岸表第 97 件）+ 不认识的种类（文件协议收尾，2026-12-04）
+/** 这一列的数照哪一种存法来（不认识的种类看声明里的 store）。 */
+const storeOf = (s: U.ColumnSpec): "f64" | "i32" | "u8" | "bool" | "enum" | "index" =>
+  s.type === "unknown" ? s.store! : s.type === "floatWithUnit" || s.type === "genericFloat" ? "f64" : s.type === "intWithUnit" || s.type === "genericInt" ? "i32" : s.type;
+const isFloat = (s: U.ColumnSpec) => storeOf(s) === "f64";
 const ENUM_NAMES = ["a", "b", "c", "d"];
+const FLOAT_SPEC: U.ColumnSpec = { name: "", type: "genericFloat" };
 
-function randVal(t: U.ColumnSpec["type"], rnd: () => number): number {
-  switch (t) {
-    case "floatWithUnit": case "genericFloat": return Math.round((rnd() * 20 - 10) * 4) / 4 || 0;
-    case "intWithUnit": case "genericInt": return Math.floor(rnd() * 7) - 3;
+function randVal(s: U.ColumnSpec, rnd: () => number): number {
+  switch (storeOf(s)) {
+    case "f64": return Math.round((rnd() * 20 - 10) * 4) / 4 || 0;
+    case "i32": return Math.floor(rnd() * 7) - 3;
+    case "u8": return Math.floor(rnd() * 250);
     case "enum": return Math.floor(rnd() * 4);
     case "bool": return rnd() < 0.5 ? 0 : 1;
     case "index": return Math.floor(rnd() * 8) - 1;   // −1 = 不指着任何一行
   }
 }
-const BAD: Record<U.ColumnSpec["type"], number[]> = { floatWithUnit: [Number.NaN, Infinity], genericFloat: [Number.NaN, Infinity], intWithUnit: [1.5, 2 ** 31], genericInt: [1.5, 2 ** 31], enum: [4, -1], bool: [2, 0.5], index: [-2, 1.5] };
+/** 这一列收不下的数。不认识的种类不查数的意思：f64 存法的没有收不下的数（空的）；整数的存法装不进的照旧拒。 */
+function badOf(s: U.ColumnSpec): number[] {
+  switch (storeOf(s)) {
+    case "f64": return s.type === "unknown" ? [] : [Number.NaN, Infinity];
+    case "i32": return [1.5, 2 ** 31];
+    case "u8": return [256, -1];
+    case "enum": return [4, -1];
+    case "bool": return [2, 0.5];
+    case "index": return [-2, 1.5];
+  }
+}
 function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   const type = pick(TYPES, rnd), w = type === "bool" ? 1 : 1 + Math.floor(rnd() * 3);
-  return { name, type, ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}) };
+  // 带着的键：不认识的种类必带那个词；别的种类有时带一两个不认识的键
+  const extra: Record<string, U.Json> = rnd() < 0.3 ? { hint: pick(["colour", "angle"], rnd), nested: { a: [1, 2, null] } } : {};
+  const carried: Record<string, U.Json> = type === "unknown" ? { type: pick(["quaternion", "colour"], rnd), ...extra } : rnd() < 0.3 ? extra : {};
+  return {
+    name, type,
+    ...(type === "unknown" ? { store: pick(["f64", "i32", "u8", "bool"] as const, rnd) } : {}),
+    ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}),
+    ...(Object.keys(carried).length ? { carried } : {}),
+  };
 }
 const endOf = (t: STab) => t.end;
 
@@ -106,7 +129,7 @@ function makeTable(h: ArraysH, name: string, rnd: () => number): { rows: number;
   const names = ["p", "q", "r", "s"].filter(() => rnd() < 0.6);
   for (const cn of names) {
     const spec = randSpec(cn, rnd), w = W(spec);
-    const data = Array.from({ length: rows * w }, () => randVal(spec.type, rnd));
+    const data = Array.from({ length: rows * w }, () => randVal(spec, rnd));
     cols.push({ spec, data });
     const vals = new Map<number, number[]>();
     for (let r = 0; r < rows; r++) vals.set(r, data.slice(r * w, r * w + w));
@@ -183,7 +206,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     const want = Array.from({ length: k }, (_, i) => st.end + i);
     // 上岸表第 127 件：每一列随机给或不给；不给 = 新行那一格是默认值（行号列 −1，别的 0）
     const values: Record<string, number[]> = {};
-    for (const c of st.cols) if (rnd() < 0.6) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec.type, rnd));
+    for (const c of st.cols) if (rnd() < 0.6) values[c.spec.name] = Array.from({ length: k * W(c.spec) }, () => randVal(c.spec, rnd));
     const got = t.addRows(pass, k, values);
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`addRows(${k}) gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
     st.end += got.length;
@@ -202,7 +225,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
     const cn = pick(["p", "q", "r", "s"].filter((n) => !st.cols.some((c) => c.spec.name === n)), rnd);
     if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", width: 2 }), "bool width 2");
     const spec = randSpec(cn, rnd), w = W(spec), end = t.end;
-    const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec.type, rnd)) : undefined;
+    const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec, rnd)) : undefined;
     t.addColumn(pass, spec, data);
     const real = t.columns().find((s) => s.name === cn)!;
     const c: SCol = { uid: ++h.next, spec: real, vals: new Map() };
@@ -215,20 +238,20 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (!st.cols.length || !alive.length) return expectThrow(() => t.set(pass, "nope", [0], [0]), "set on a missing column");
   const c = pick(st.cols, rnd), w = W(c.spec);
   // 成批直接改（大刀第四刀第 1 节）：声明几行、直接写进整列；有时声明了不改，有时写回原值
-  if (q < 0.54 && isFloat(c.spec.type)) {
+  if (q < 0.54 && isFloat(c.spec)) {
     const ok = alive;
     if (!ok.length || rnd() < 0.1) return expectThrow(() => t.touch(pass, c.spec.name, [endOf(st) + 3]), "touch a dead row");
     const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(ok, rnd));
     const v = t.touch(pass, c.spec.name, rs);
     for (const x of v.rows) {
       if (rnd() < 0.3) continue;
-      const nv = rnd() < 0.2 ? c.vals.get(x)!.slice() : Array.from({ length: w }, () => randVal("genericFloat", rnd));
+      const nv = rnd() < 0.2 ? c.vals.get(x)!.slice() : Array.from({ length: w }, () => randVal(FLOAT_SPEC, rnd));
       for (let j = 0; j < w; j++) v.data[x * w + j] = nv[j];
       c.vals.set(x, nv);
     }
     return "ok";
   }
-  if (q < 0.54 && !isFloat(c.spec.type)) return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
+  if (q < 0.54 && !isFloat(c.spec)) return expectThrow(() => t.touch(pass, c.spec.name, [alive[0]]), "touch a column that is not f64");
   if (q < 0.6) {
     // 一批格写回原来的数 / 写成默认值（原来的 setHas 那一格；上岸表第 127 件之后都是普通的写）
     const rs = alive.filter(() => rnd() < 0.5), same = rnd() < 0.5;
@@ -239,12 +262,13 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (q < 0.64) {
     const pickBad = rnd();
     if (pickBad < 0.3) return expectThrow(() => t.set(pass, c.spec.name, [endOf(st) + 2], new Array(w).fill(0)), "set on a dead row");
-    if (pickBad < 0.6) return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], [pick(BAD[c.spec.type], rnd), ...new Array(w - 1).fill(0)]), "set a bad value");
+    const bad = badOf(c.spec);
+    if (pickBad < 0.6 && bad.length) return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], [pick(bad, rnd), ...new Array(w - 1).fill(0)]), "set a bad value");
     return expectThrow(() => t.set(pass, c.spec.name, [alive[0]], new Array(w + 1).fill(0)), "set with the wrong number of values");
   }
   // 换一批格子（同一行可以出现两次，后面的算数）
   const rs = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => pick(alive, rnd));
-  const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec.type, rnd)));
+  const vals = rs.flatMap(() => Array.from({ length: w }, () => randVal(c.spec, rnd)));
   t.set(pass, c.spec.name, rs, vals);
   rs.forEach((x, i) => { c.vals.set(x, vals.slice(i * w, i * w + w)); });
   return "ok";

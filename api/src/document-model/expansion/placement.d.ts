@@ -13,7 +13,9 @@ export interface Transform {
     };
     scale?: Vec3;
 }
-/** 认得出 = 交回各样；认不出 = null。 */
+/** 认得出 = 交回各样；认不出 = null。
+ *  这个块里多出来的、这个程序不认识的键不算认不出（文件协议收尾，2026-12-04；user 12-04：「内核里面带着不认识的键，可以」）：读认识的三样，别的键留在原处不看；
+ *  rotation 里面同样只读 axis、angle。认识的键的值样子不对才算认不出。 */
 export declare function parseTransform(v: Json): Transform | null;
 /** 一项部件（根 = null）的摆放用哪一份：它的 override 里有 transform 这个键 = 用盖的（整个为单位，认不出也算盖了）；没有 = 它摆的那个 asset 自己的。 */
 export declare function placementValue(override: {

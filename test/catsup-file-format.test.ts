@@ -154,7 +154,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       ["文件头的 attributes 不是 JSON", st({ "pt.p": T("I32", [1], [0]) }, { attributes: "{" }), /header key attributes is not JSON/],
       ["attributes 不是清单", st({ "pt.p": T("I32", [1], [0]) }, { attributes: "{}" }), /header key attributes is not a list/],
       ["一列的声明不是字典", st({ "pt.p": T("I32", [1], [0]) }, { attributes: "[3]" }), /\[0\] is not a dictionary/],
-      ["列的种类不是七种里的", st({ "pt.p": T("I32", [1], [0]) }, { attributes: '[{"domain":"pt","name":"p","type":"i32","array":"pt.p"}]' }), /type "i32" is not one of bool, enum, index, floatWithUnit, genericFloat, intWithUnit, genericInt/],
+      ["列的种类那一栏不是字符串", st({ "pt.p": T("I32", [1], [0]) }, { attributes: '[{"domain":"pt","name":"p","type":3,"array":"pt.p"}]' }), /type 3 is not a non-empty string/],
       ["有一列没有声明", st({ "pt.p": T("I32", [1], [0]), "pt.q": T("I32", [1], [0]) }, { attributes: '[{"domain":"pt","name":"p","type":"genericInt","array":"pt.p"}]' }), /array "pt\.q" is not named by any declaration in the header key attributes/],
       ["一条声明都没有", st({ "pt.p": T("I32", [1], [0]) }, { attributes: "[]" }), /array "pt\.p" is not named by any declaration/],
       ["声明点到的列不在", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.q": "pt" }), /column pt\.q names array "missing:pt\.q", which is not in this geometry/],
@@ -164,7 +164,6 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       ["of 说的种类没有", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.p": "ed" }), /of "ed" is not a domain in this geometry/],
       ["行号列里有比 −1 小的号", st({ "pt.p": T("I32", [1], [-2]) }, {}, { "pt.p": "pt" }), /column pt\.p: \[0\] -2 is not a row number/],
       ["带量纲的列没写单位", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": { type: "floatWithUnit" } }), /a floatWithUnit column needs unit/],
-      ["不带单位的种类写了单位", st({ "pt.p": T("F64", [1], [0]) }, {}, { "pt.p": { type: "genericFloat", unit: "1" } }), /a genericFloat column has no "unit"/],
       ["行号列没写 of", st({ "pt.p": T("I32", [1], [0]) }, {}, { "pt.p": { type: "index" } }), /index column needs of/],
       ["枚举列没有名字表", st({ "pt.p": T("U8", [1], [0]) }, {}, { "pt.p": { type: "enum" } }), /names is not 1\.\.256 non-empty strings/],
       ["枚举列的数不在名字表里", st({ "pt.p": T("U8", [1], [2]) }, {}, { "pt.p": { type: "enum", names: ["a", "b"] } }), /column pt\.p: \[0\] 2 is not one of its 2 enum values/],
@@ -177,6 +176,42 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     const h = new TextEncoder().encode('{"pt.p":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}');
     const raw = new Uint8Array(8 + h.length + 4); new DataView(raw.buffer).setBigUint64(0, BigInt(h.length), true); raw.set(h, 8);
     const g = readGeometry(raw); assert(typeof g === "string" && /F32; F64 \/ I32 \/ U8 \/ BOOL are read/.test(g), String(g));
+  });
+  // 文件协议收尾（2026-12-04，Claude Fable 5.2；user 12-04：「你有不认识的列的时候，一定是必须得通过的」）
+  it("不认识的种类照数组自己写的类型当成数读、不查数的意思；声明里不认识的键、样子不认识的继承规则带着；写回去那几样原样在", () => {
+    const attributes = JSON.stringify([
+      { domain: "pt", name: "q", type: "quaternion", basis: "xyzw", array: "a" },                                   // 不认识的种类（F64，宽 4），带一个不认识的键
+      { domain: "pt", name: "tag", type: "genericInt", unit: "1", hint: { ui: ["slider", 3] }, array: "b" },        // 认识的种类：用不上的 unit、不认识的 hint 都带着
+      { domain: "pt", name: "w", type: "genericFloat", inherit: { merge: "average", weight: 2 }, array: "c" },       // 继承规则不是「三栏都是字符串的字典」：原样带着
+      { domain: "pt", name: "m", type: "mask8", array: "d" },                                                       // 不认识的种类（U8）
+      { domain: "pt", name: "on", type: "flag2", array: "e" },                                                      // 不认识的种类（BOOL，两维）
+    ]);
+    const bytes = st({ a: T("F64", [2, 4], [0, 0, 0, 1, NaN, Infinity, -0.5, 2]), b: T("I32", [2], [7, -3]), c: T("F64", [2], [1, 2]), d: T("U8", [2], [255, 0]), e: T("BOOL", [2, 2], [1, 0, 0, 1]) }, { attributes });
+    const g = readGeometry(bytes);
+    if (typeof g === "string") throw new Error(g);
+    const spec = (n: string) => g.domains.get("pt")!.columns.find((c) => c.spec.name === n)!;
+    eq(JSON.stringify(spec("q").spec), '{"name":"q","type":"unknown","store":"f64","width":4,"carried":{"type":"quaternion","basis":"xyzw"}}');
+    assert(Number.isNaN(spec("q").data[4]) && spec("q").data[5] === Infinity, "不认识的种类：不是有限的数也读进来");
+    eq(JSON.stringify(spec("tag").spec), '{"name":"tag","type":"genericInt","carried":{"unit":"1","hint":{"ui":["slider",3]}}}');
+    eq(JSON.stringify(spec("w").spec), '{"name":"w","type":"genericFloat","carried":{"inherit":{"merge":"average","weight":2}}}');
+    eq(JSON.stringify(spec("m").spec), '{"name":"m","type":"unknown","store":"u8","carried":{"type":"mask8"}}');
+    eq(JSON.stringify(spec("on").spec), '{"name":"on","type":"unknown","store":"bool","width":2,"carried":{"type":"flag2"}}');
+    // 放进元婴、再写出来、再读：声明和数都一样（数组的名字换成 "0".."4" 不算）
+    const k = loadInto(bytes), back = readGeometry(writeGeometry(sourceOf(k.aw.reader), gid(1)));
+    if (typeof back === "string") throw new Error(back);
+    for (const c of g.domains.get("pt")!.columns) {
+      const b = back.domains.get("pt")!.columns.find((x) => x.spec.name === c.spec.name)!;
+      eq(JSON.stringify(b.spec), JSON.stringify(c.spec), `${c.spec.name} 的声明`);
+      eq(Array.from(b.data, String).join(), Array.from(c.data, String).join(), `${c.spec.name} 的数`);
+    }
+    // 不认识的种类照常维护行：加一行，没给值的格是 0
+    cmds(k, "加一行", [["asset.addElements", { guid: gid(1), domain: "pt", count: 1 }]]);
+    const t = k.aw.reader.table(gid(1), "pt")!;
+    eq([8, 9, 10, 11].map((i) => t.column("q")[i]).join(), "0,0,0,0", "新行填 0");
+    eq(t.column("m")[2], 0);
+    // 认识的种类照旧查：数组的类型对不上 = 读不懂
+    const bad = readGeometry(st({ a: T("F64", [1], [0]) }, { attributes: '[{"domain":"pt","name":"p","type":"bool","array":"a"}]' }));
+    assert(typeof bad === "string" && /declared bool/.test(bad), String(bad));
   });
   it("说明里和某一列同名、长得像声明的，只是说明（那一列照 attributes 里写的读）；写出去每一列都带声明、照键排；没有列 = 不写这个键", () => {
     const g = readGeometry(st({ "pt.p": T("I32", [1], [0]) }, { "pt.p": '{"index_of":"pt"}' }));
