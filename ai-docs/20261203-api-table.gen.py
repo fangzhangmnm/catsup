@@ -19,15 +19,17 @@ def plain(*names): return [("plain", n) for n in names]
 def todo(*names): return [("todo", n) for n in names]   # 没做，名字也还没起
 
 BANDS = [
-  dict(title="用户态的操作", sub=["文档的开和存、现在在哪一层、相机、", "手上的工具：工作台和 app 壳里的东西。"], groups=[
-    dict(name="交互的动作（现成；没有清点过，这里只列几样）", note="", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "进一层 / 退一层", "全选 / 反选 …")),
-  ]),
-  dict(title="只用 API 写的算法", sub=["user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "判据（AI 提的）：只叫 API 这条线", "下面的东西就写得出来。对着 Blender 的", "LoopTools 插件（用 Python 的 API 写的）。", "住哪、叫什么没定。"], groups=[
-    dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；搬上来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
-    dict(name="要造面的两条", note="搬上来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
+  dict(title="用户态", sub=["从设备事件进来，到叫 API 为止。", "这里的东西只叫 API 这条线下面的。"], groups=[
+    dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
+    dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="要不要立成系统层的一家、进 API：user 12-03 让辩证地想，排在部件后面（上岸表第 168 件）", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
+    dict(name="写视图（不是命令、不进撤销）", note="", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
   ]),
   dict(title="系统层 · 对选区下指令", sub=["selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
     dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
+  ]),
+  dict(title="系统层 · 盖在自由建模上面的算法", sub=["user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "AI 的看法：搬到 API 这条线上面就成了", "用户态，MCP 叫不到；留在系统层、盖在", "自由建模上面、只叫它的命令和问法。", "对着 Blender 的 LoopTools 插件。没定。"], groups=[
+    dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；分出来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
+    dict(name="要造面的两条", note="分出来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
   ]),
   dict(title="系统层 · 糖和算法", sub=["用基础拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
@@ -51,7 +53,7 @@ BANDS = [
 ]
 
 # 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
-SEPS = {1: ("API", "系统层和用户态之间的接口（user 2026-12-03）。用户态、MCP、「只用 API 写的算法」只叫这条线下面的命令和问法。"),
+SEPS = {0: ("API", "系统层和用户态之间的接口（user 2026-12-03）。用户态和 MCP 只叫这条线下面的命令和问法。"),
         4: ("Kernel API", "元婴往上暴露给系统层的那一层（user 2026-12-03）。系统层只经它写真相。")}
 
 classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
@@ -72,8 +74,8 @@ out = []
 def text(x, y, s, size=13, fill="#1f2328", weight="400", mono=False, anchor="start", italic=False):
     out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" font-family="{MONO if mono else FONT}" text-anchor="{anchor}"{" font-style=\"italic\"" if italic else ""}>{html.escape(s)}</text>')
 
-BAND_FILL = ["#f4f1fb", "#fdf6e9", "#e6f3f1", "#eef6f0", "#eef4fb", "#f3f3f5"]
-BAND_EDGE = ["#8a6fd1", "#d49a2a", "#2f8f85", "#4d9a66", "#4a7fc4", "#7a7f8a"]
+BAND_FILL = ["#f4f1fb", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
+BAND_EDGE = ["#8a6fd1", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
 CH, GAPX, GAPY, CPAD = 24, 7, 7, 9
 
 def chip_style(kind, name):
@@ -89,7 +91,7 @@ text(PAD, y + 46, f"生成的：现成的命令照 api/commands.md（{len(existi
 y += 64
 # 图例
 lx = PAD
-for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的操作（不是命令）")]:
+for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的东西（不是命令）")]:
     st = chip_style(kind, name); sample = "part.xxx" if kind == "cmd" else ("addPoints" if kind == "inner" else ("变换选中的" if kind == "todo" else "doc.save"))
     w = tw(sample, 12, st["mono"]) + 2 * CPAD
     out.append(f'<rect x="{lx}" y="{y}" width="{w:.1f}" height="{CH}" rx="6" fill="{st["fill"]}" stroke="{st["stroke"]}" stroke-width="1.3"{" stroke-dasharray=\"" + st["dash"] + "\"" if st["dash"] else ""}/>')
@@ -153,7 +155,7 @@ fy = y + 6
 notes = [
   f"现在的样子：元婴以上的 {len([n for n in existing if not n.startswith('history.') and n not in {k for k in existing if k.startswith('asset.') and k not in ('asset.shallowCopy','asset.remapUsers')}])} 条命令（part.*、mesh.*、asset.shallowCopy、asset.remapUsers）写数据时都是直接拿元婴的写入口，没有一条是叫原子写的。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫下面的命令；自由建模的底座是要收进 adapter 的那一处。",
-  "「更上面」那一档搬不搬、叫什么、住哪，user 12-03 说没想明白，这张图只是把候选摆出来。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md。",
+  "黄色那一档分不分出来、叫什么、住哪，user 12-03 说没想明白，这张图只是把候选摆出来。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md。",
 ]
 for i, s in enumerate(notes):
     text(PAD + 4, fy + 18 + 22 * i, s, 13, fill="#3a3f4a")
