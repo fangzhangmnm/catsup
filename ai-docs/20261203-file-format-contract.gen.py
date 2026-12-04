@@ -8,7 +8,7 @@
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1800, 1738
+W, H = 1800, 2424
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
 GRAY = ("#6e7781", "#f6f8fa")
@@ -246,17 +246,17 @@ def gate(X, Y):
 
 # ───────────────────────── 四、名字的一生 ─────────────────────────
 def names(X, Y):
-    Wd, Hd = 1744, 356
+    Wd, Hd = 1744, 372
     R(X, Y, Wd, Hd, ORANGE, sw=1.8, rx=14, fill="#ffffff")
     T(X + 20, Y + 30, "名字的一生", 17, 700)
-    T(X + 116, Y + 30, "字段的名字、转租出去的位置的名字，都一样。改名、搬家只限同一个客户里面。", 13, fill=SUB)
+    T(X + 116, Y + 30, "字段的名字、转租出去的位置的名字，都一样。同一个 JSON 文件里可以跨客户搬。", 13, fill=SUB)
     steps = [
         ("加", "客户在自己的代码里声明字段。下一次升补丁号，脚本把新名字追加进「出过门的名字」。"),
-        ("改名、搬家", "表里加一行：老名字 → 新名字。读的时候认老名字，写的时候只写新名字。值不动，不留两处，不出提示。"),
+        ("改名、搬家", "表里加一行：老名字 → 新名字，同一个 JSON 文件里可以跨客户。读认老名字，写只写新名字。值不动，不留两处，不出提示。"),
         ("不要了", "表里标成退役。老文件里的值带着。这个名字永远不许装别的意思。"),
         ("加回来", "意思一样：把退役那一行拿掉，带着的值自己活过来。意思不一样：换一个新名字。"),
     ]
-    bw, bh, gap = 264, 150, 22
+    bw, bh, gap = 264, 166, 22
     x = X + 20
     for i, (t, d) in enumerate(steps):
         R(x, Y + 50, bw, bh, ORANGE, sw=1.2, rx=10)
@@ -268,7 +268,7 @@ def names(X, Y):
     y2 = Y + 50 + bh + 16
     half = (4 * bw + 3 * gap - 16) // 2
     R(X + 20, y2, half, 120, RED, sw=1.2, rx=10)
-    T(X + 34, y2 + 28, "要换算的合并、拆分；搬到别的客户里", 15, 700)
+    T(X + 34, y2 + 28, "要换算的合并、拆分；搬到别的文件里", 15, 700)
     para(X + 34, y2 + 52, "不进这张表。这个客户升 major、写「读旧 major」的代码、弹框；或者不救，值留在老名字下面带着。", half - 28, 13, lh=19)
     R(X + 36 + half, y2, half, 120, GREEN, sw=1.2, rx=10)
     T(X + 50 + half, y2 + 28, "默认值", 15, 700)
@@ -284,7 +284,7 @@ def names(X, Y):
         (0, "判断和换名字的通用代码", "一份，所有客户共用"),
         (0, "<客户>/", "每个客户一个子文件夹"),
         (1, "出过门的名字", "数据，只增不减。升补丁号的脚本每次追加，运行时不读"),
-        (1, "改名和退役的表", "手写的数据。读文件时照它换名字"),
+        (1, "改名和退役的表", "手写的数据，很小。连着改的自动并成一步"),
         (1, "读旧 major 的代码", "升过 major 才有"),
     ]
     ty = Y + 130
@@ -317,33 +317,31 @@ def carried(X, Y):
 
 
 def clients(X, Y):
-    Wd, Hd = 984, 226
+    Wd, Hd = 1744, 208
     R(X, Y, Wd, Hd, GRAY, sw=1.8, rx=14, fill="#ffffff")
     T(X + 20, Y + 30, "客户", 19, 700)
-    T(X + 70, Y + 30, "一个抽象类。子类里没有和历史有关的代码。", 13, fill=SUB)
+    T(X + 70, Y + 30, "唯一的概念，一个抽象类。子类里没有和历史有关的代码。", 13, fill=SUB)
     w3 = (Wd - 40 - 32) // 3
     boxes = [
-        (BLUE, "每个客户交四样", "占哪块地方 · 现在的号 · 有哪些字段 · 读和写（写的时候交最低需要的号）"),
+        (BLUE, "每个客户交四样", "占哪块地方 · 现在的号 · 有哪些字段 · 读和写（写的时候交「这份内容最低需要的号」）"),
         (GREEN, "可以转租", "把自己的地方分给下一层客户。对每个租客做三样：原样交给它 · 没人认的原样带着 · 留一个格子放它的号。里面是什么不看。"),
         (RED, "离不了谁", "声明自己离不了哪几个租客。离不了的被封着，自己也封着；一路传到最外面 = 整份不开。"),
     ]
     for i, (tone, t, d) in enumerate(boxes):
         x = X + 20 + i * (w3 + 16)
-        R(x, Y + 46, w3, 104, tone, sw=1.2, rx=10)
+        R(x, Y + 46, w3, 96, tone, sw=1.2, rx=10)
         T(x + 14, Y + 72, t, 15, 700)
-        para(x + 14, Y + 94, d, w3 - 28, 13, lh=19)
-    # 转租的链
+        para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
     chains = [
         [("zip 容器", GRAY), ("三维内核", BLUE), ("一个 asset", BLUE), ("一种 property", BLUE)],
+        [("zip 容器", GRAY), ("三维内核", BLUE), ("一种列的种类", BLUE)],
         [("zip 容器", GRAY), ("工作台", GREEN), ("配置", GREEN), ("一个配置组", GREEN)],
         [("zip 容器", GRAY), ("参考窗", PURPLE)],
     ]
-    T(X + 20, Y + 176, "转租的链", 13, 700, SUB)
+    T(X + 20, Y + 178, "转租的链", 13, 700, SUB)
     x = X + 96
-    for ci, chain in enumerate(chains):
-        yy = Y + 176 + (0 if ci < 2 else 30) if False else Y + 176
-        if ci == 2:
-            x = X + 96; yy = Y + 206
+    yy = Y + 178
+    for chain in chains:
         for i, (name, tone) in enumerate(chain):
             w = int(sum(width_of(c) for c in name) * 13 + 20)
             R(x, yy - 16, w, 24, tone, sw=1.2, rx=12)
@@ -352,7 +350,64 @@ def clients(X, Y):
             if i < len(chain) - 1:
                 arrow(x + 3, yy - 4, x + 21, yy - 4, SUB)
                 x += 24
-        x += 34
+        x += 40
+
+
+def tables(X, Y):
+    Wd, Hd = 984, 236
+    R(X, Y, Wd, Hd, BLUE, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 20, Y + 30, "表里面", 19, 700)
+    T(X + 86, Y + 30, "geometry.safetensors 的三层。只有骨架归内核。", 13, fill=SUB)
+    w3 = (Wd - 40 - 32) // 3
+    boxes = [
+        (GRAY, "骨架（归内核）", "文件头是一串列的声明。每条说五样：哪种图元 · 叫什么 · 一格多大 · 指不指向别的行 · 行合并、新长出来时怎么办。"),
+        (BLUE, "列的种类（内核的客户）", "行号、带单位的数、枚举、布尔……各有各的号。不认识的种类：这一列带着，并且照骨架跟着行增删，表照常能改。"),
+        (GREEN, "声明里多出来的键", "单位、显示用的提示这一类。不认识的带着。"),
+    ]
+    for i, (tone, t, d) in enumerate(boxes):
+        x = X + 20 + i * (w3 + 16)
+        R(x, Y + 46, w3, 132, tone, sw=1.2, rx=10)
+        T(x + 14, Y + 72, t, 15, 700)
+        para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
+    para(X + 20, Y + 204, "一列真相是不认识的种类 → 这种几何离不了它 → 这个几何封着。封的是一个几何，不是整份文件。不认识的列名本来就照常读、照常维护。", Wd - 40, 13, INK, lh=19)
+
+
+def approvals(X, Y):
+    Wd, Hd = 1744, 318
+    R(X, Y, Wd, Hd, PURPLE, sw=1.8, rx=14, fill="#ffffff")
+    T(X + 20, Y + 30, "两个问题，取贵的那个定档", 17, 700)
+    T(X + 236, Y + 30, "正确性由机器保证；user 只批意图和承诺。", 13, fill=SUB)
+    T(X + 20, Y + 56, "文件：做错了，老文件和老程序那边改不改得回来？　　结构：放错了地方，以后整理时挪不挪得动？", 13, fill=INK)
+    lw = 930
+    rows = [
+        ("不说", GREEN, "字段：加、改名、改默认、退役、在同一个 JSON 文件里搬。AI 直接做。"),
+        ("说一声", YELLOW, "多一种 property、多一个配置组、工作台多一个模块；老程序会看不见的新东西；选了「不救」。AI 做完不等批，攒到整理那一页。"),
+        ("先批", RED, "要改大局图的：多一种 asset 类型、几何类型、列的种类，zip 顶层多一个客户，改「离不了谁」。任何客户升 major；转换的弹框、转换工具。"),
+    ]
+    y = Y + 72
+    for name, tone, d in rows:
+        h = 72
+        R(X + 20, y, lw, h, tone, sw=1.2, rx=8)
+        out.append(f'<rect x="{X+20}" y="{y}" width="96" height="{h}" rx="8" fill="{tone[0]}"/>')
+        T(X + 68, y + 43, name, 17, 700, "#ffffff", "middle")
+        para(X + 132, y + 28, d, lw - 130, 13, lh=20)
+        y += h + 8
+    cx = X + 20 + lw + 16
+    cw = (X + Wd - 20 - cx - 16) // 2
+    R(cx, Y + 72, cw, 232, GRAY, sw=1.2, rx=10)
+    T(cx + 14, Y + 98, "要批，靠检查变红", 15, 700)
+    para(cx + 14, Y + 122, "不靠 AI 自己判断。三种红，红了绕不过去：", cw - 28, 13, SUB, lh=19)
+    yy = Y + 166
+    for t in ["出过门的名字，形状变了", "给出过门的客户加了更严的规矩，或者一列真相", "动了离不了的客户的骨架"]:
+        out.append(f'<circle cx="{cx+20}" cy="{yy-5}" r="4" fill="{RED[0]}"/>')
+        yy = para(cx + 32, yy, t, cw - 46, 13, lh=19) + 8
+    rx_ = cx + cw + 16
+    R(rx_, Y + 72, cw, 232, GRAY, sw=1.2, rx=10)
+    T(rx_ + 14, Y + 98, "user 只在两个时刻被叫到", 15, 700)
+    T(rx_ + 14, Y + 126, "major", 13, 700, mono=True)
+    para(rx_ + 14, Y + 146, "当场问，一次只问这一件。", cw - 28, 13, lh=19)
+    T(rx_ + 14, Y + 180, "整理那一页", 13, 700)
+    para(rx_ + 14, Y + 200, "user 随时可以叫，发正式版前必有一次。按客户分组：新加的名字和客户 · 哪些算 minor · 这一期批过的 major。", cw - 28, 13, lh=19)
 
 
 def badge(x, y, n, tone):
@@ -362,15 +417,16 @@ def badge(x, y, n, tone):
 
 def summary():
     items = [
-        ("1", BLUE, "结构", "只有一个概念：客户。客户可以转租，每个客户有自己的号，不认识的原样带着。"),
+        ("1", BLUE, "结构", "只有一个概念：客户。客户可以转租，各有各的号，不认识的原样带着。"),
         ("2", GREEN, "号", "号对不上只有三种后果：照常用、说一句、封着带走。判断只在一个文件夹里。"),
         ("3", ORANGE, "名字", "名字可以改：改名表管读得回来，类型检查管一个都不漏。"),
+        ("4", PURPLE, "谁来批", "正确性归机器。user 只批改不回来的事，只在两个时刻被叫到。"),
     ]
-    w = (W - 56 - 32) // 3
+    w = (W - 56 - 48) // 4
     for i, (n, tone, t, d) in enumerate(items):
         x = 28 + i * (w + 16)
-        R(x, 92, w, 62, tone, sw=1.4, rx=12)
-        badge(x + 14, 130, n, tone)
+        R(x, 92, w, 76, tone, sw=1.4, rx=12)
+        badge(x + 14, 136, n, tone)
         T(x + 56, 118, t, 17, 700)
         para(x + 56, 140, d, w - 70, 13, lh=18)
 
@@ -386,16 +442,19 @@ def main():
     T(28, 50, "三维（CatsUp）文件协议", 28, 700)
     T(28, 76, "设计稿 · 2026-12-03", 13, fill=SUB)
     summary()
-    group(28, 192, "1", BLUE, "结构：客户和转租")
-    zip_picture(28, 206)
-    clients(28, 1022)
-    group(1034, 192, "2", GREEN, "号：对不上的时候怎么办")
-    three_numbers(1034, 206)
-    gate(1034, 578)
-    beats(1034, 1086)
-    carried(1034, 1236)
-    group(28, 1334, "3", ORANGE, "名字：怎么改")
-    names(28, 1348)
+    group(28, 206, "1", BLUE, "结构：客户和转租")
+    clients(28, 220)
+    zip_picture(28, 444)
+    tables(28, 1260)
+    group(1034, 468, "2", GREEN, "号：对不上的时候怎么办")
+    three_numbers(1034, 482)
+    gate(1034, 852)
+    beats(1034, 1360)
+    carried(1034, 1510)
+    group(28, 1614, "3", ORANGE, "名字：怎么改")
+    names(28, 1628)
+    group(28, 2038, "4", PURPLE, "谁来批")
+    approvals(28, 2052)
     T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
