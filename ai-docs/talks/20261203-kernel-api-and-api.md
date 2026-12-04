@@ -373,3 +373,5 @@ user（照抄）：
 - AI 的建议：不套。`document.` 已经标出了文件模型那一档，不带它的就是系统层的命令，再套一层没有多出信息；`ops.part.transform` 会让熟 Blender 的人当成看选区的那种；要多改五十来条名字。要套的话是机械的，可以跟着部件引擎工单第 1 刀一起改。
 - 假如套，不该放进去的：文件模型 API、读的问法、写视图、文档的操作（`doc.*`）、`history`、小库的纯算法。该放进去的有两种——参数写明的（`part.*`、`mesh.*`）和看选区的（selection-broadcasting 的指令），语义不一样，同一个前缀下面还得再分。
 - 顺带提的：selection-broadcasting 的指令照「前缀 = 对哪一种东西做」可以叫 `selection.transform`、`selection.duplicate`、`selection.delete`、`selection.hide`；放在它的接口提案（工单第 4 刀）里定。
+
+**定了（2026-12-04）**：user：「不加，是我理解错blender的意思了。」——系统层的命令不套 `ops.` 前缀。命名的规矩到这里是：`document.` 开头 = 文件模型 API；别的 = 系统层的命令，前缀是「对哪一种东西做」，单数（`part.`、`mesh.`、`history.`）。
