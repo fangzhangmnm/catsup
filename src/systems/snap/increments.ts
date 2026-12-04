@@ -57,3 +57,10 @@ export const gridSnap = {
  * （2026-11-12：求解器的「整数长度」以前被旋转、量角器当成具体的东西，开着吸附时 15° 档根本轮不到——probe-grid-snap 抓到的。）
  */
 export const snapIsGridOnly = (kind: string | null | undefined): boolean => kind == null || kind === "grid-point" || kind === "increment" || kind === "on-face";
+
+/**
+ * 吸到的这一下盖不盖过取整（2026-12-04，Claude Opus 5.5；user 12-03「有严重的吸附到自己的问题，导致取整被自我吸附给覆盖」）：取整开着时，只有具体的东西（snapIsGridOnly 说不是的）才盖过取整；
+ * 取整关着 = 吸到什么都算。锁着轴 / 面时，吸到坐标轴的线（axis-*）当没吸到（方向由锁定；同硬表面 editor.ts applyLock）。自由建模的工具都问这一处，不各自写「吸到就不取整」。
+ */
+export const snapWins = (kind: string | null | undefined, rounding: boolean, locked = false): boolean =>
+  kind != null && !(rounding && snapIsGridOnly(kind)) && !(locked && kind.startsWith("axis-"));

@@ -34,6 +34,7 @@ import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { axisNameOf, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
+import { snapWins } from "../../systems/snap/increments.ts";
 
 type Target = { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] };
 /** 一帧的结果：沿各自法向走多远（世界）或者整体平移（世界）。 */
@@ -115,7 +116,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const s = { ...raw, ...fine.at(raw) };   // 拖了多少量虚光标；吸到哪照真的光标
     // 吸附（UX 表第 86 件）：总开关开着时照勾着的那几种——吸到几何 = 落到吸到的点上；取整 = 挤出的距离取吸附长度的整数倍（吸到了具体的东西就不再取整）。
     const snapOn = c.snaps(raw) && typed === null, so = c.config.options, Ls = Number(so.snapLength) > 0 ? Number(so.snapLength) : 0.2;
-    const snapT = snapOn && so.snapToGeometry !== false ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+    const snap0 = snapOn && so.snapToGeometry !== false ? c.snapFreeform(raw, { has: (e) => e.asset === layer && e.domain === "point" && moving.has(e.row) }) : null;
+    const snapT = snap0 && snapWins(snap0.kind, so.snapToGrid === true, !!(ax || pn)) ? snap0 : null;   // 取整开着时落在面上不盖过取整；锁着时吸到坐标轴的线不算（systems/snap/increments.ts snapWins；2026-12-04）
     c.mark(snapT ? { at: snapT.p, kind: snapT.kind, on: snapT.on ?? null } : null);
     const top = s.pf.ray(s.x, 0, s.vp), bot = s.pf.ray(s.x, s.vp.h, s.vp);
     const d = snapT ? sub3(snapT.p, handle) : dragDelta(r0, s.pf.ray(s.x, s.y, s.vp), grab, { axis: ax, plane: pn }, dragMaxLen(r0, top, bot, grab)).d;

@@ -571,6 +571,28 @@ describe("工具的底座（第三十八刀）", () => {
     assert(Math.hypot(m3.x - m1.x, m3.y - m1.y) < 1e-9, "换回「自定义」= 又绕那个角");
     base.close(); snap.close();
   });
+  it("⑫ 开着取整时光标压在模型上拖：落在面上不盖过取整，挪的量 = 吸附长度的整数倍（2026-12-04，user「取整被自我吸附给覆盖」）", () => {
+    const opts = cfgWith(["transform", "snapToGrid", true], ["transform", "snapToGeometry", true]), L = Number(opts.get(optionGroup("transform", "snapLength")!, "snapLength"));
+    assert(L > 0, "吸附长度有一档");
+    for (const lock of ["x", "y"] as const) {
+      const d = makeDoc(), r = rig(d, ALL, opts);
+      r.cam.pitch = 1.35;   // 几乎朝下看：光标射线穿过手里的顶面、打到不动的底面（斜着看会从侧面出去，侧面也在手里）
+      const top = r.cam.project({ x: 0, y: 0, z: 1 }, VP)!;
+      r.base.setTool("select");
+      r.pointer(r.P("down", top.x, top.y)); r.pointer(r.P("up", top.x, top.y));   // 选顶面
+      const p0 = pointsFrom(d, 0);
+      r.base.enterShortcutTool("move", { ...r.P("move", top.x, top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+      r.key(lock);
+      const w = r.cam.project({ x: lock === "x" ? 0.33 : 0.04, y: lock === "y" ? 0.33 : 0.04, z: 1 }, VP)!, to = { x: w.x + 3, y: w.y + 2 };   // 沿锁的那根轴拖约 0.33 m（不在一档上）
+      r.pointer(r.P("move", to.x, to.y)); r.pointer(r.P("down", to.x, to.y)); r.pointer(r.P("up", to.x, to.y));
+      const p1 = pointsFrom(d, 0), k = lock === "x" ? "x" : "y";
+      const moved = p1.map((p, i) => p[k] - p0[i][k]).filter((v) => Math.abs(v) > 1e-9);
+      assert(moved.length === 4, `锁 ${lock}：顶面四个点挪了（${moved.length}）`);
+      const n = moved[0] / L;
+      assert(Math.abs(n - Math.round(n)) < 1e-6, `锁 ${lock}：挪了 ${moved[0]} m，不是吸附长度 ${L} m 的整数倍`);
+      r.base.close(); r.snap.close();
+    }
+  });
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。
