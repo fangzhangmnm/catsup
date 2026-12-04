@@ -1,4 +1,6 @@
 # 三维大局图的生成脚本：python3 ai-docs/20261130-big-picture.gen.py → ai-docs/20261130-big-picture.svg
+# edited 2026-12-04 by Claude Fable 5.2（user 12-04：「理论上系统层和以下是一个，除了注入的少数白名单的少数浏览器依赖，是一个不需要浏览器的比如可以Nodejs跑的包……总之就是一个headless，只通过mcp交流的东西，你大局图也帮我画好这个线」）：
+#   用户态和系统层之间画一条线 = API（user 12-03：「我们的api就是系统层和用户态之间的接口」）= 无头骑士的边界；基础设施层的小标题下面写明哪两家要浏览器、是注入的。
 # edited 2026-11-30 by Claude Opus 5.5：回到一整张大局图，不分用户态、内核态大局图（user 11-30：「是不是还是画一整张大局图，然后交互专门拆一张图，更好。不分用户态和内核态，到时候灵活一点」）。
 #   ① 用户态从门户换回粗的几格（app 壳、交互、界面、画风 / 相机 / VR），交互只留一格、细节在 ai-docs/20261130-gesture-base.svg；
 #   画风从系统层挪到用户态（user「画风 用户态同意」）；渲染引擎 Minccino 挪到基础设施层（user「小老鼠 基础设施同意」：它只 import 随仓带的 three）；显示 src/workpiece-view 留在系统层（user「同意」）。
@@ -262,6 +264,18 @@ def vflow(x, y0, y1, color, label, anchor):
     text(tx, (y0 + y1) / 2 + 5, label, 13, color, anchor=anchor)
 
 
+def api_line(y):
+    """用户态和系统层之间的那条线：API，也是无头骑士的边界。交回占的高度。"""
+    svg.append(f'<line x1="{PAD}" y1="{y + 18}" x2="{W - PAD}" y2="{y + 18}" stroke="#111827" stroke-width="4"/>')
+    name = "API  ·  无头骑士的边界"
+    lw = tw(name, 17) + 34
+    svg.append(f'<rect x="{PAD + 150}" y="{y + 1}" width="{lw}" height="34" rx="17" fill="#111827"/>')
+    text(PAD + 167, y + 24, name, 17, "#ffffff", True)
+    text(PAD, y + 58, "这条线 = 系统层和用户态之间的接口（user 12-03）。线以下的系统层、数据基座、基础设施层是一个无头的包：不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流（user 12-04）。", 13.5, "#111827")
+    text(PAD, y + 79, "浏览器的东西只有白名单里注入的几样：现在是渲染引擎（WebGL）和 PWA 容器；以后文档这一家的文件接口也从口递进来。现状（读代码，12-04）：线以下往上 import 的只有两处——src/freeform/index.ts 拿着用户态的类型（没搬完），显示拿着渲染引擎的接口类型。", 13.5, "#111827")
+    return 108
+
+
 def between(y, down, up):
     vflow(PAD + 70, y + 4, y + 40, DOWN, down, "start")
     vflow(W - PAD - 70, y + 40, y + 4, UP, up, "end")
@@ -341,6 +355,7 @@ LOOKS = [
 ]
 y += groups_row([("app 壳", SHELL, 1.1), ("交互", INTERACT, 1.1), ("界面", UI, 0.9), ("画风、相机、VR", LOOKS, 0.9)], PAD, body_w, y) + 10
 y += between(y, "命令进各家系统", "画面回到页面；工具要点中什么、吸到哪也问系统")
+y += api_line(y)
 
 # ② 系统：拆成小框。一个虚线小框 = 一个系统，里面从上到下 = 它自己的高层到底层
 
