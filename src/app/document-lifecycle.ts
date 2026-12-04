@@ -204,7 +204,8 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
   const groups = new Map<string, { n: number; text: string }>();
   for (const x of notes) {
     const col = `${x.domain}.${x.column}`;
-    const text = x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
+    const text = x.code === "truthColumnRestored" ? "文件里没有这一列，照别的列恢复了，存的时候写进文件"
+      : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
       : x.code === "inheritNotRecognized" ? "继承规则这个程序不认识，文件里原样留着"
       : x.code === "columnTypeNotKnown" ? `列的种类「${x.type}」这个程序不认识，当成普通的数带着`
       : x.code === "columnKeysCarried" ? `声明里有这个程序不认识的键（${x.keys}），带着没读`

@@ -33,11 +33,35 @@ import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
 export type MeshDomain = "point" | "corner" | "face" | "edge";
 const DOMAINS: readonly MeshDomain[] = Object.freeze(["point", "corner", "face", "edge"] as const);
 
+/** 角的 edge 照别的真相列恢复（user 2026-12-04：这一列丢了由程序恢复）。规矩「角的边」= 角指着的边的两头正是这个角的点和下一个角的点，规矩「边」= 一对点最多一行边，
+ *  所以有了角的 point、next 和边的 point，每个角的边只有一个答案。找不到那条边的角填 −1（进门之后「角的边」那条规矩照旧查，会点出来）。
+ *  反过来不行：不在任何面上的边，两头从角推不回来，所以边的 point 是必须有的那一列。数还没有人查过：行号不在范围里的当成找不到。 */
+function restoreCornerEdge(read: (domain: string, column: string) => ArrayLike<number> | null, rows: (domain: string) => number): number[] | null {
+  const cp = read("corner", "point"), cn = read("corner", "next"), ep = read("edge", "point");
+  const nC = rows("corner"), nE = rows("edge"), nP = rows("point");
+  if (!cp || !cn || !ep || cp.length !== nC || cn.length !== nC || ep.length !== 2 * nE) return null;
+  const point = (p: number): boolean => Number.isInteger(p) && p >= 0 && p < nP;
+  const key = (a: number, b: number): number => (a < b ? a * nP + b : b * nP + a);
+  const edgeOf = new Map<number, number>();
+  for (let e = 0; e < nE; e++) {
+    const a = ep[2 * e], b = ep[2 * e + 1];
+    if (point(a) && point(b) && !edgeOf.has(key(a, b))) edgeOf.set(key(a, b), e);
+  }
+  const out = new Array<number>(nC).fill(-1);
+  for (let c = 0; c < nC; c++) {
+    const n = cn[c];
+    if (!Number.isInteger(n) || n < 0 || n >= nC) continue;
+    const p = cp[c], q = cp[n];
+    if (point(p) && point(q)) out[c] = edgeOf.get(key(p, q)) ?? -1;
+  }
+  return out;
+}
+// 六列都是内核（在的时候元婴照规矩查）。必须有的是五列；角的 edge 推得回来，不是必须有的（restore）。user 2026-12-04：「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」。
 const TRUTH: readonly TruthColumn[] = Object.freeze([
   Object.freeze({ domain: "point", column: "position", type: "floatWithUnit", width: 3, quantity: "length", newUnit: POINT_POSITION_UNIT } as const),
   Object.freeze({ domain: "corner", column: "point", type: "index", width: 1, of: "point" } as const),
   Object.freeze({ domain: "corner", column: "next", type: "index", width: 1, of: "corner" } as const),
-  Object.freeze({ domain: "corner", column: "edge", type: "index", width: 1, of: "edge" } as const),
+  Object.freeze({ domain: "corner", column: "edge", type: "index", width: 1, of: "edge", restore: restoreCornerEdge } as const),
   Object.freeze({ domain: "face", column: "corner", type: "index", width: 1, of: "corner" } as const),
   Object.freeze({ domain: "edge", column: "point", type: "index", width: 2, of: "point" } as const),
 ]);

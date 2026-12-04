@@ -12,6 +12,12 @@
 
 > **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
 
+## 2026-12-04 晚 文件协议收尾工单第 2 刀（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第七、八轮）
+
+- **几何类型的登记里，一列真相列多一个可以不写的口 `restore(read, rows)`**（`TruthColumn`）：写了 = 这一列不是必须有的。打开文件时这一列不在、它那张表在，登记册（`GeometryTypes.tablesAtDoor`）叫它照别的真相列恢复，放进表里，进门说的事多一个代号 `truthColumnRestored`（domain、column）。恢复不了 = 不放，照旧算缺了这一列。mesh 只有角的 `edge` 写了。行为是 user 12-04 定的（「如果这一列丢了可以自愈。我们承诺这个」「自动做，顶多提示里说一下」）；这个口的样子做完报给 user、等 user 回。
+- **规矩 `attribute-unit` 拿掉了**（user 12-04：「原样带着」）：标准的登记单里没有这一张了，`ATTRIBUTE_UNIT_RULE` 没了。`src/document-model/attribute-unit` 只剩列的种类的名单和 `quantityOf`（这一列是哪一类量；单位没登记过 = null）。真相列的 `quantity`（点的 `position` 必须是长度）照旧由几何类型查。
+- 下面一节里「规矩『带量纲的列写的单位要登记过』照旧」那一句以这一节为准。
+
 ## 2026-12-04 文件协议收尾加的口（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第五、六轮）
 
 头两处 user 12-04 批了（「元婴开口可以」）；后四处是做「没写继承规则的列照默认表补、并且披露」（user 12-04 让做的）时加的，做完报给 user、等 user 回。

@@ -11,9 +11,11 @@
 //   已经有数的列，单位不能直接改写。
 // 分工：
 //   一列是哪一种、它的 of / unit / names，写在这一列自己的声明里（ColumnSpec，src/document-model/undo/arrays.ts）；声明的样子（哪种带哪几栏、枚举的数在不在名字表里）由容器当场查。
-//   这一层查容器不认的那一件：unit 是不是登记过的（ATTRIBUTE_UNIT_RULE，落定前查这一步新加的列，打开文件时整份查）。
 //   列的声明建了就不改，所以「已经有数的列单位不能直接改写」不用另拦；换单位的那个明着的动作现在没有人用，没有做。
-import type { AssetChange, AssetChanges, AssetReader, Guid, Rule, RuleProblem } from "../asset-workpiece/index.ts";
+// 2026-12-04（文件协议收尾工单第 2 刀，Claude Fable 5.2）：规矩 attribute-unit（单位那句话必须登记过；不过 = 这样东西过不了规矩）拿掉了，别再找 ATTRIBUTE_UNIT_RULE。
+//   user 12-04：「程序对不认识的列应该是不做检查的，因为他不知道是谁在用」；问「一列写成带量纲的种类、单位那句话程序没登记过，是照旧过不了规矩，还是照数读、单位那句话原样带着」，user：「原样带着」。
+//   现在：单位那句话程序没登记过的列照常能加、能开、能改，数照原样读，那句话原样带着、原样写回（quantityOf 对它交 null）。
+//   内核的列里带单位的只有 mesh 的 point.position：它必须是长度，由几何类型查（真相列的 quantity），照旧。上面「单位那句话必须是度量衡小库登记过的」那一句（11-29）以这一段为准。
 import type { ColumnSpec, ColumnType } from "../undo/index.ts";
 import { unitEntry, type Quantity } from "../../utilities/units/index.ts";
 
@@ -24,41 +26,3 @@ export const COLUMN_TYPES: readonly ColumnType[] = Object.freeze(["bool", "enum"
 export const hasUnit = (type: ColumnType): boolean => type === "floatWithUnit" || type === "intWithUnit";
 /** 这一列是哪一类量：带量纲、单位登记过 = 那一类；别的（不带单位的种类、单位没登记）= null。几何类型要求「这一列必须是长度」时问它。 */
 export function quantityOf(spec: ColumnSpec): Quantity | null { return hasUnit(spec.type) ? unitEntry(spec.unit)?.quantity ?? null : null; }
-
-export const ATTRIBUTE_UNIT_RULE_NAME = "attribute-unit";
-function unitProblem(domain: string, spec: ColumnSpec): string | null {
-  if (!hasUnit(spec.type) || unitEntry(spec.unit)) return null;
-  return `${domain}.${spec.name}: unit ${JSON.stringify(spec.unit)} is not a registered unit`;
-}
-/** 一样东西：a = 这一步的差里它那一份（null = 从头查）。第一处毛病，没有 = null。列的声明不改，所以照差查只看这一步新加的表和新加的列。 */
-function checkOne(r: AssetReader, guid: Guid, a: AssetChange | null): string | null {
-  for (const domain of r.domains(guid)) {
-    const t = r.table(guid, domain)!;
-    const all = a === null || a.tablesAdded.includes(domain), added = all ? null : a.tables.get(domain)?.columnsAdded;
-    if (!all && !added?.length) continue;
-    for (const spec of t.columns()) {
-      if (!all && !added!.includes(spec.name)) continue;
-      const d = unitProblem(domain, spec);
-      if (d) return d;
-    }
-  }
-  return null;
-}
-/** 规矩：带量纲的列写的单位是度量衡小库登记过的。changes = null 从头查全部；不是 = 只查这一步新加的表和列。 */
-export const ATTRIBUTE_UNIT_RULE: Rule = Object.freeze({
-  name: ATTRIBUTE_UNIT_RULE_NAME,
-  check(r: AssetReader, ch: AssetChanges | null): readonly RuleProblem[] {
-    const out: RuleProblem[] = [];
-    if (ch === null) {
-      for (const g of [...r.guids()].sort()) { const d = checkOne(r, g, null); if (d) out.push({ rule: ATTRIBUTE_UNIT_RULE_NAME, guid: g, detail: d }); }
-      return out;
-    }
-    for (const [g, a] of ch.assets) {
-      if (!a.tables.size && !a.tablesAdded.length) continue;
-      if (!r.has(g)) continue;
-      const d = checkOne(r, g, a);
-      if (d) out.push({ rule: ATTRIBUTE_UNIT_RULE_NAME, guid: g, detail: d });
-    }
-    return out;
-  },
-});

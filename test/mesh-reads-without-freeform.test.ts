@@ -104,22 +104,23 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
   });
 });
 
-// 上岸表第 97 件 attribute-unit（created 2026-11-29 by Claude Fable 5.2）：列的单位那句话必须是度量衡小库登记过的；规矩跟着标准的登记单装上，落定前查。
-describe("上岸表第 97 件：attribute-unit 的规矩（标准的登记单自带）", () => {
+// 上岸表第 97 件 attribute-unit（created 2026-11-29 by Claude Fable 5.2）。2026-12-04 改（文件协议收尾工单第 2 刀）：规矩「单位那句话必须登记过」拿掉了——
+//   user 12-04：一列写成带量纲的种类、单位那句话程序没登记过 =「原样带着」。内核的列 point.position 必须是长度照旧由几何类型查。
+describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
   const add = (d: Document, spec: Record<string, unknown>): string => {
     try { d.runGesture([{ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec: { inherit: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
     catch (e) { return String(e instanceof Error ? e.message : e); }
   };
   const col = (d: Document, name: string) => JSON.stringify(d.reader.table(BOX, "point")!.columns().find((c) => c.name === name));
-  it("带量纲的列：单位登记过 = 加得上、声明原样读得到；没登记过 = 这一步被拒，列没加上", () => {
+  it("带量纲的列：单位登记过、没登记过都加得上，声明原样读得到（没登记过的那句话原样带着）", () => {
     const d = scene();
     eq(add(d, { name: "radius", type: "floatWithUnit", unit: "1e-6 m" }), "ok");
     eq(col(d, "radius"), '{"name":"radius","type":"floatWithUnit","unit":"1e-6 m","inherit":{"merge":"same","grown":"empty","differ":"say"}}');
     eq(add(d, { name: "weight", type: "floatWithUnit", unit: "1" }), "ok", "无量纲是明写的一句单位");
     eq(add(d, { name: "count", type: "intWithUnit", unit: "1" }), "ok");
-    const why = add(d, { name: "far", type: "floatWithUnit", unit: "furlong" });
-    assert(/attribute-unit.*point\.far: unit "furlong" is not a registered unit/.test(why), why);
-    eq(col(d, "far"), undefined, "没加上");
+    eq(add(d, { name: "far", type: "floatWithUnit", unit: "furlong" }), "ok", "程序没登记过的单位：照收");
+    eq(col(d, "far"), '{"name":"far","type":"floatWithUnit","unit":"furlong","inherit":{"merge":"same","grown":"empty","differ":"say"}}');
+    eq(d.checkRules().length, 0, "规矩都过");
   });
   it("带量纲的不写单位、不带单位的种类写了单位、枚举不带名字表 = 容器当场拒；枚举的数不在名字表里 = 拒", () => {
     const d = scene();

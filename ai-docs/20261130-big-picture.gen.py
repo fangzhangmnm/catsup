@@ -28,6 +28,7 @@
 # edited 2026-11-29 by Claude Fable 5.2（上岸表第 97 件）：元婴里「列的单位（attribute-unit）」那一格从「还没有」改成有了；度量衡那一格的话照登记册改。
 # edited 2026-12-03 by Claude Opus 5.5（上岸表第 163 件）：小库加一格 NURBS src/utilities/nurbs。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
+# edited 2026-12-04 晚 by Claude Fable 5.2（文件协议收尾工单第 2 刀）：列的单位那一格——规矩「单位要登记过」拿掉了；几何类型那一格加「必须有是另一件事、角的 edge 进门时恢复」。
 # edited 2026-12-04 by Claude Fable 5.2（上岸表第 171 件）：工件那一格写上版本不对拒读的东西；文档的口那一格写上各家交的 property 的定义；
 #   文件库、文件协议的判断、开存文件三格照「号归客户自己管」「坏了的和版本不对的分开」改。
 # edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：文件库、开存文件两格照新的包重写（zip 容器 2.0.0 → 三维内核 21.0.0 → asset 类型 → property / 几何类型；工作台、参考窗是容器转租出去的客户；
@@ -429,13 +430,14 @@ ftop = y
 YUAN = YUAN_TOP + YUAN_BOTTOM
 GEOTYPE = dict(status="green", title="几何类型（geometry type）", where="src/document-model/geometry-type 2 个",
                body=["注册制；登记着 mesh、brep（只有名字）、empty。知道每种类型的真相列、内置列的声明（含继承规则；自由建模和选择系统都来这里拿）和「表和表之间怎么连」的规矩；知道数据结构，不知道怎么改。mesh 的四张表上每一列都要写继承规则；进门时没写的（打开文件、命令加列）照 mesh 的默认继承规则表（图元 × 列的种类）补进声明，说一声。",
+                     "真相列在的时候都照规矩查；必须有是另一件事：mesh 必须有五列，角的 edge 文件里没有 = 打开时照另外五列恢复，说一声。",
                      "规矩 geometry-type：每条命令之后只查这条命令碰过的行，打开文件时整份查。没写或者写的不是登记过的名字 = unknown-type，它的 attribute 不能写。",
                      "和部件和展开并排：谁也不 import 谁。"])
 yuan_rows = [
     [pick(YUAN, "文档的口")],
     [pick(YUAN, "部件和展开"), GEOTYPE],
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
-     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 64 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt；文件里写的是别的词 = 不认识的种类。带量纲的两种必须写一句度量衡小库登记过的单位；无量纲是明写的一条。"])],
+     dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 28 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt；文件里写的是别的词 = 不认识的种类。带量纲的两种必须写一句单位，无量纲是明写的一条；那句话程序没登记过 = 照数读、原样带着（不查）。"])],
     [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
     [dict(status="green", title="检查点（checkpoint）", where="src/document-model/checkpoint",
           body=["记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有、哪些不一样、钉、回话。",

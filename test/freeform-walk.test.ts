@@ -10,6 +10,7 @@ import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, U
 import { savedFiles } from "./document-file-kit.ts";
 import { documentBuild, inspectPackage } from "../src/app/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
+import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layout/index.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { SNAP_SEEN } from "./snap-check.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
@@ -229,18 +230,42 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     for (let i = 0; i < TWINS; i++) eq(userLook(given[i]), userLook(twins[i]), `第 ${SEEDS[i]} 组：带着用户挂的列走完，和孪生的不一样`);
     for (const domain of USER_DOMAINS) for (const name of USER_COLUMN_NAMES) assert((USER_WRITES[`${domain}.${name}`] ?? 0) >= 5, `${domain}.${name} 真写过不是 0 的值：${J(USER_WRITES)}`);
   });
-  it("用户挂的列：每一份走完存了再开，不挡、不问丢不丢，每一张表每一列的声明和数一样", async () => {
+  // 2026-12-04（文件协议收尾工单第 2 刀）：同一个包里每个 mesh 的几何去掉角的 edge 那一列再开一遍——打开时照别的真相列恢复，开回来的表和存之前的一样（每个角的边只有一个答案）。
+  it("用户挂的列：每一份走完存了再开，不挡、不问丢不丢，每一张表每一列的声明和数一样；包里去掉角的 edge 再开也一样", async () => {
+    /** 包里每个 mesh 的几何去掉角的 edge（声明和数组）；交回新的包和去掉了几份。 */
+    const withoutCornerEdge = (files: Map<string, Uint8Array>): { files: Map<string, Uint8Array>; stripped: number } => {
+      const out = new Map(files); let stripped = 0;
+      for (const [path, bytes] of files) {
+        if (!path.endsWith("/geometry.safetensors")) continue;
+        const { header, tensors } = readSafetensors(bytes);
+        const list = JSON.parse(header.meta.attributes) as { domain: string; name: string; array: string }[], has = (domain: string, name: string) => list.find((x) => x.domain === domain && x.name === name);
+        const gone = has("corner", "edge");
+        if (!gone || !has("corner", "point") || !has("corner", "next") || !has("edge", "point") || !has("face", "corner") || !has("point", "position")) continue;
+        const rest = new Map(tensors); rest.delete(gone.array);
+        out.set(path, writeSafetensors(rest, { ...header.meta, attributes: JSON.stringify(list.filter((x) => x !== gone)) }));
+        stripped++;
+      }
+      return { files: out, stripped };
+    };
+    let strippedAll = 0;
     let n = 0;
     const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] };
     const full = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, [...d.reader.domains(g)].sort().map((domain) => { const t = d.reader.table(g, domain)!; return [domain, t.end, [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c, Array.from(t.column(c.name), String).join()])]; })]));
     for (let i = 0; i < given.length; i++) {
       const d = given[i];
       if (d.gestureOpen) d.cancelGesture();
-      const door = await inspectPackage(memoryFiles(await savedFiles(d)), { build: documentBuild(opts) });
+      const saved = await savedFiles(d);
+      const door = await inspectPackage(memoryFiles(saved), { build: documentBuild(opts) });
       eq(J([door.blocking, door.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：存了再开`);
       eq(J(door.columnNotes.filter((x) => x.code !== "columnTypeNotKnown" && x.code !== "columnKeysCarried")), "[]", `第 ${SEEDS[i]} 组：继承规则都明写在文件里，进门没有补的`);
       eq(full(door.open().document), full(d), `第 ${SEEDS[i]} 组：开回来的表和存之前的一样`);
+      const cut = withoutCornerEdge(saved), door2 = await inspectPackage(memoryFiles(cut.files), { build: documentBuild(opts) });
+      eq(J([door2.blocking, door2.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：去掉角的 edge 再开`);
+      eq(door2.columnNotes.filter((x) => x.code === "truthColumnRestored").length, cut.stripped, `第 ${SEEDS[i]} 组：去掉了几份就说了几句`);
+      eq(full(door2.open().document), full(d), `第 ${SEEDS[i]} 组：角的 edge 恢复出来的和存之前的一样`);
+      strippedAll += cut.stripped;
     }
+    assert(strippedAll >= 14, `真去掉过：${strippedAll} 份`);
   });
 });
 

@@ -17,6 +17,12 @@ export interface TruthColumn {
     readonly newUnit?: string;
     readonly of?: string;
     readonly quantity?: Quantity;
+    /** 这一列进门时不在、可以照别的真相列恢复的才写（文件协议收尾工单第 2 刀，user 2026-12-04：「我记得真相六列里面有一列是可以推导的。如果这一列丢了可以自愈。我们承诺这个」
+     *  「自动做，顶多提示里说一下」）。写了 = 这一列不是必须有的：打开文件时它不在（它那张表在），登记册叫这个口恢复、放进表里、说一声。
+     *  read(表, 列) = 进门的那一份里这一列的数（不在 = null；数还没有人查过，行号可能指着不在的行）；rows(表) = 那张表几行（表不在 = 0）。
+     *  交回这一列的数（它那张表的行数 × width 个）；恢复不了 = null（照旧算缺了这一列）。
+     *  「是不是必须有」和「在的时候查不查」是两件事（user 同日：「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」）：恢复出来的、文件里写着的，进门之后照同一条规矩查。 */
+    readonly restore?: (read: (domain: string, column: string) => ArrayLike<number> | null, rows: (domain: string) => number) => number[] | null;
 }
 /** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
 export interface BuiltinColumn {
@@ -50,7 +56,7 @@ export interface GeometryTypeEntry {
      *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
     check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
-/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在四个：inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ）、
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在五个：truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ）、
  *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
 export type DoorNote = {
     readonly code: string;
@@ -82,7 +88,8 @@ export declare class GeometryTypes {
     of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
     /** 这种几何类型的定义上，这一列进门时该补的继承规则；不补 = null：这一列已经写了、是真相列、这种类型没登记或者没有默认表、这张表不归它管。 */
     defaultInheritance(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
-    /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。只动声明，不动数。
+    /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。文件里写着的数不动。
+     *  · 这种几何类型的一列真相列不在、登记里写了怎么恢复（TruthColumn.restore）、它那张表在：照别的真相列恢复、放进表里，说一声。恢复不了 = 不放（进门之后照旧算缺了这一列）。
      *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inherit（存的时候原样写回），这一列当成没写。
      *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
      *  · 不认识的种类、声明里带着不认识的键：不动，说一声。

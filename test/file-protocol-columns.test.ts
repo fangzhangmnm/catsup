@@ -7,6 +7,8 @@
 //   三、手改包里的文件头：去掉一列的继承规则、把一列的继承规则换成不认识的词、加一个不认识的键 → 照开；没写的照表补上、不认识的原样带着，
 //       进门各说一句；再存，补上的写进了文件、带着的原样在文件里。
 //   四、内核的块 transform 里多一个不认识的键：摆放照读认识的那几样。
+//   五（文件协议收尾工单第 2 刀，2026-12-04）：角的 edge 这一列文件里没有 = 打开时照别的真相列恢复，说一句，表和存之前一样；边的 point 没有 = 不恢复（推不回来）。
+//       带量纲的列单位那句话程序没登记过：照收、原样带着（上面那几列里的 spawn_rate）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 import { documentBuild, inspectPackage } from "../src/app/document-file.ts";
@@ -15,6 +17,7 @@ import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layou
 import { meshDefaultInheritance } from "../src/document-model/geometry-type/index.ts";
 import { parseTransform } from "../src/document-model/expansion/placement.ts";
 import { savedFiles } from "./document-file-kit.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -47,8 +50,8 @@ function started(): { d: Document } {
   d.runGesture([
     { name: "asset.addElements", args: { guid: A, domain: "point", count: 2, values: { position: [0, 0, 0, 1e6, 0, 0] } } },
     { name: "asset.addElements", args: { guid: A, domain: "face", count: 1 } },
-    // 用户挂的列：没写继承规则。（单位写的是登记过的「1」：「单位要登记过」这条规矩对用户的列查不查，user 12-04 还没定，这里不碰它。）
-    { name: "asset.addAttribute", args: { guid: A, domain: "face", spec: { name: "spawn_rate", type: "floatWithUnit", unit: "1" }, values: [0.25] } },
+    // 用户挂的列：没写继承规则。单位那句话是程序没登记过的（user 12-04：「原样带着」）。
+    { name: "asset.addAttribute", args: { guid: A, domain: "face", spec: { name: "spawn_rate", type: "floatWithUnit", unit: "spawns/min" }, values: [0.25] } },
     { name: "asset.addAttribute", args: { guid: A, domain: "face", spec: { name: "is_trigger", type: "bool" } } },
     { name: "asset.addAttribute", args: { guid: A, domain: "point", spec: { name: "weight", type: "genericFloat", carried: { ui: { widget: "slider" } } }, values: [0.5, 2] } },
     // 不认识的种类（照存法带着）
@@ -69,7 +72,7 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   });
   it("命令加列没写继承规则 = 照表补进声明；不认识的种类、带着的键照收", () => {
     const { d } = started(), c = columns(d, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"1","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}');
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}');
     eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say"}}');
     eq(J(c["point.weight"][0]), '{"name":"weight","type":"genericFloat","inherit":{"merge":"first","grown":"empty","differ":"say"},"carried":{"ui":{"widget":"slider"}}}');
     eq(J(c["point.q"][0]), '{"name":"q","type":"unknown","store":"f64","width":4,"inherit":{"merge":"first","grown":"empty","differ":"say"},"carried":{"type":"quaternion"}}');
@@ -105,7 +108,7 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
       J(["inheritDefaulted", "face.is_trigger", "any"]), J(["inheritDefaulted", "face.spawn_rate", "first"]), J(["inheritNotRecognized", "face.is_trigger", ""]),
     ].sort()));
     const d2 = door.open().document, c = columns(d2, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"1","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}', "照表补上了");
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}', "照表补上了");
     eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say"},"carried":{"inherit":{"merge":"majority","grown":"empty","differ":"say"}}}', "不认识的那一份带着，程序照默认办");
     eq(J(c["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet"},"carried":{"plugin_version":"2.1"}}');
     eq(d2.checkRules().length, 0);
@@ -114,6 +117,34 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     eq(J(dec(again, "face", "is_trigger").inherit), '{"merge":"majority","grown":"empty","differ":"say"}', "不认识的继承规则原样写回");
     eq(dec(again, "edge", "crease").plugin_version, "2.1", "不认识的键原样写回");
     eq(dec(again, "point", "q").type, "quaternion", "不认识的种类的词原样写回");
+  });
+  it("角的 edge 文件里没有：打开时照别的真相列恢复，说一句，表和存之前一样，再存写进文件；边的 point 没有：不恢复，这样东西在门口列出来", async () => {
+    const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] });
+    const d = createDocument(opts());
+    d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: "a", geometry_type: "mesh" } } }]);
+    d.runGesture([{ name: "mesh.addPrimitive", args: { guid: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
+    // 一条不在任何面上的边（从角推不回来的那一种）
+    const n = d.reader.table(A, "point")!.end;
+    d.runGesture([{ name: "asset.addElements", args: { guid: A, domain: "point", count: 2, values: { position: [5e6, 0, 0, 6e6, 0, 0] } } }, { name: "asset.addElements", args: { guid: A, domain: "edge", count: 1, values: { point: [n, n + 1] } } }]);
+    eq(d.checkRules().length, 0);
+    const before = columns(d, A), saved = await savedFiles(d);
+    /** 包里那份几何去掉一列：声明和它的数组都拿走。 */
+    const without = (domain: string, name: string): Map<string, Uint8Array> => {
+      const { header, tensors } = readSafetensors(saved.get(GEOMETRY)!);
+      const list = JSON.parse(header.meta.attributes) as Record<string, unknown>[], gone = dec(list, domain, name), rest = new Map(tensors);
+      rest.delete(gone.array as string);
+      return new Map(saved).set(GEOMETRY, writeSafetensors(rest, { ...header.meta, attributes: JSON.stringify(list.filter((x) => x !== gone)) }));
+    };
+    const door = await inspectPackage(memoryFiles(without("corner", "edge")), { build: documentBuild(opts()) });
+    eq(J([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
+    eq(J(door.columnNotes.map((x) => [x.code, x.domain, x.column])), '[["truthColumnRestored","corner","edge"]]', "说一句");
+    const d2 = door.open().document;
+    eq(J(columns(d2, A)), J(before), "恢复出来的和存之前的一样（每个角的边只有一个答案）");
+    eq(d2.checkRules().length, 0);
+    assert(declarationsOf(await savedFiles(d2)).some((x) => x.domain === "corner" && x.name === "edge"), "再存：这一列写进了文件");
+    const bad = await inspectPackage(memoryFiles(without("edge", "point")), { build: documentBuild(opts()) });
+    eq(bad.columnNotes.length, 0, "边的 point 不恢复");
+    assert(bad.blocking.length + bad.droppable.length > 0, "缺了必须有的一列：这样东西在门口列出来");
   });
   it("内核的块 transform 里多出不认识的键：照读认识的那几样（rotation 里面同样）", () => {
     eq(J(parseTransform({ position: [1, 2, 3], pivot: [0, 0, 0], rotation: { axis: [0, 0, 1], angle: 90, order: "xyz" } })), '{"position":[1,2,3],"rotation":{"axis":[0,0,1],"angle":90}}');

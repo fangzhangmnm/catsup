@@ -12,6 +12,8 @@
 #     号对得上、内容读不懂 = 坏了 = 知道的事：不带着，作品里的问人丢不丢，别的说一句、存的时候换成这一版的。
 # edited 2026-12-04（收尾）by Claude Fable 5.2（user 12-04 第二到五轮；经过 = ai-docs/talks/20261204-remaining-three-file-protocol-workorders.md）：
 #   · 最上面加一条核心承诺：asset、property、attribute 是泛型的宿主；一共两档，内核和用户。
+#   · 2026-12-04 晚（文件协议收尾工单第 2 刀，Claude Fable 5.2）：内核的定义照 user 改——「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」；
+#     加「必须有」一行和内核的名单；用户那一行写上单位没登记过的列原样带着（user：「原样带着」）。
 #   · 「表里面」重画：列的种类只是词（不是客户、没有号）；不认识的种类照数组自己写的类型当成数带着、照常维护行；声明里不认识的键带着；
 #     没写继承规则的列进门时照默认继承规则表补上、明写、说一声。转租的链里「一种列的种类」那一条拿掉。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
@@ -19,7 +21,7 @@
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1800, 2424 + 110 + 26
+W, H = 1800, 2424 + 198 + 26
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
 GRAY = ("#6e7781", "#f6f8fa")
@@ -425,14 +427,22 @@ def approvals(X, Y):
 def promise(X, Y):
     """最上面的一条：核心承诺和两档。"""
     Wd = W - 56
-    R(X, Y, Wd, 96, YELLOW, sw=2, rx=14)
+    R(X, Y, Wd, 184, YELLOW, sw=2, rx=14)
     T(X + 20, Y + 30, "核心承诺", 19, 700)
     T(X + 110, Y + 30, "asset、property、attribute 是泛型的宿主：用户和插件可以往上面挂任何自定义的东西。程序不认识的 = 用户数据：带着、照常能改、不检查、不因此拒读。", 14, 700)
     T(X + 20, Y + 58, "一共两档", 14, 700)
     T(X + 96, Y + 58, "内核", 14, 700, BLUE[0])
-    T(X + 130, Y + 58, "= 元婴层要用的、有正确性保证的那几样，范围很小。元婴查它；property 有号（小表里一行），列跟着几何类型那一行。", 13)
+    T(X + 130, Y + 58, "= 可以没有，但是有了一定得对：在的时候元婴照规矩查。范围很小。property 有号（小表里一行），列跟着几何类型那一行。", 13)
     T(X + 96, Y + 80, "用户", 14, 700, GREEN[0])
-    T(X + 130, Y + 80, "= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；没有号，插件要版本写在自己的值里自己管。", 13)
+    T(X + 130, Y + 80, "= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；带量纲的列写的单位程序没登记过 = 照数读、那句话原样带着。", 13)
+    T(X + 20, Y + 106, "必须有", 14, 700)
+    T(X + 96, Y + 106, "是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。必须有的只有 mesh 的五列。", 13)
+    T(X + 20, Y + 132, "内核的名单", 14, 700)
+    T(X + 110, Y + 132, "列", 13, 700, BLUE[0])
+    T(X + 130, Y + 132, "mesh 的真相六列。必须有的五列：点的 position，角的 point、next，面的 corner，边的 point。角的 edge 推得回来：文件里没有 = 打开时照另外五列恢复，说一句。", 13)
+    T(X + 130, Y + 152, "点、边、面的 select 和 active 表（Active Selection 的三条规矩）：没有 = 没选。", 13)
+    T(X + 110, Y + 174, "property", 13, 700, BLUE[0])
+    T(X + 176, Y + 174, "parts、transform、hidden、locked、select_locked、layer、geometry_type：都可以不写（不写 = 各自的默认），写了就查。", 13)
 
 
 def badge(x, y, n, tone):
@@ -465,10 +475,10 @@ def main():
     out.append(f'<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>')
     out.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
     T(28, 50, "三维（CatsUp）文件协议", 28, 700)
-    T(28, 76, "设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里 · 核心承诺和两档 · 不认识的列照常带着）", 13, fill=SUB)
+    T(28, 76, "设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里 · 核心承诺和两档 · 不认识的列照常带着 · 内核和必须有是两件事）", 13, fill=SUB)
     summary()
     promise(28, 180)
-    D = 110   # 核心承诺那一条占的高度：下面的整体往下挪
+    D = 198   # 核心承诺那一条占的高度：下面的整体往下挪
     group(28, 206 + D, "1", BLUE, "结构：客户和转租")
     clients(28, 220 + D)
     zip_picture(28, 444 + D)
@@ -482,7 +492,7 @@ def main():
     names(28, 1628 + D + 26)
     group(28, 2038 + D + 26, "4", PURPLE, "谁来批")
     approvals(28, 2052 + D + 26)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过两次（第二次 = 收尾：核心承诺、表里面）。", 12, fill=SUB)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过三次（第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")

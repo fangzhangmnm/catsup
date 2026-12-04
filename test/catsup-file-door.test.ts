@@ -4,7 +4,6 @@
 //   坏了的（号对得上、内容读不懂）和过不了元婴规矩的：丢掉就能开，问人。每一格的期望照大局图第二组那张表。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。只经公开的面（src/catsup-file/index.ts）。
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
-import { ATTRIBUTE_UNIT_RULE } from "../src/document-model/attribute-unit/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { formatObject, memoryFiles } from "../src/catsup-file/index.ts";
 import { OpenRefusedError, inspect, type FileOptions } from "./catsup-file-kit.ts";
@@ -233,7 +232,6 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     ["声明点到的列不在", badGeo(st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.b": "pt" })), /geometry: .*column pt\.b names array/],
     ["行号列不是 I32", badGeo(st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": "pt" })), /geometry: .*not I32/],
     ["of 说的那种这份几何里没有", badGeo(st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.a": "zz" })), /geometry: .*"zz" is not a domain in this geometry/],
-    ["规矩：带量纲的列写的单位没登记过", badGeo(st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": { type: "floatWithUnit", unit: "furlong" } })), /^attribute-unit: pt\.a: unit "furlong" is not a registered unit$/, opts({ rules: [ATTRIBUTE_UNIT_RULE] })],
     ["规矩：号指着越界的行", badGeo(st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, {}, { "fc.v": "pt" })), /^index: fc\.v row 0: 5 is not a live row of pt$/],
   ];
   for (const [name, files, re, o] of broken) it(`丢掉就能开：${name}`, async () => {
