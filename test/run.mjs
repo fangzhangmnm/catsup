@@ -9,6 +9,7 @@ import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库
 import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
 import "./catsup-file-save.test.ts";   // 大刀第五刀第 4 段：文件库的改没改过、钉、回话（2026-11-22 Opus）
 import "./catsup-file-walk.test.ts";   // 大刀第五刀第 5 段：文件库的随机走（二十个种子 × 三百步）（2026-11-22 Opus）
+import "./backward-compatibility.test.ts";   // 上岸表第 164 件：三个数、判断的函数逐格、客户转租 / 离不了谁 / 带着不认识的东西（2026-12-03 Fable）
 import "./undo.test.ts";   // 大刀第一刀：新的撤销库 src/document-model/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
 import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（2026-11-26 Opus）

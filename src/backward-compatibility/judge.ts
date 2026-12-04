@@ -1,0 +1,50 @@
+// src/backward-compatibility/judge.ts —— 判断：文件里一个客户的号，对上程序里这个客户现在的号，怎么办。
+// created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件；文件协议大局图第二组那张表，一格一格照着写）。
+//
+//                          文件比程序老                              文件比程序新
+//   minor 不一样           读。没写的按现在的默认补。不说话。          读看得懂的；看不懂的字段带着。提示一句。
+//   （major 相同）
+//   major 不一样           客户声明了「老的可以直接读」：照读。        封着带走，一个字节不动。提示一句。
+//   （别的客户）           有「读旧 major」的代码：弹框，同意了才转。
+//                          都没有：封着带走，提示一句。
+//   major 不一样           走转换工具；没有工具就整份不开。            整份不开：要更新的程序。
+//   （离不了的：容器、内核）
+//
+// patch 那一位不参与。全仓的版本判断只有这一个函数。
+
+import type { Version } from "./version.ts";
+
+export type Judgement =
+  /** 读。不说话。 */
+  | { readonly kind: "read" }
+  /** 读看得懂的，看不懂的字段带着。提示一句。 */
+  | { readonly kind: "read-with-notice" }
+  /** 走「读旧 major」的代码：弹框，同意了才转。 */
+  | { readonly kind: "read-old-major" }
+  /** 封着带走，一个字节不动。提示一句。 */
+  | { readonly kind: "sealed"; readonly why: "older-major" | "newer-major" }
+  /** 整份不开。 */
+  | { readonly kind: "refused"; readonly why: "older-major" | "newer-major" };
+
+/** 判断时要知道的、这个客户自己声明的三件事。 */
+export interface JudgedClient {
+  /** 离不了的：从它一路到最外面的客户，每一层都声明了离不了下一层（容器、内核）。它封着 = 整份不开。 */
+  readonly essential: boolean;
+  /** 客户声明的「老的 major 可以直接读」：是哪几个 major。 */
+  readonly oldMajorsReadDirectly: readonly number[];
+  /** 这个客户有「读旧 major」的代码的那几个 major。 */
+  readonly oldMajorsWithReader: readonly number[];
+}
+
+export function judge(file: Version, program: Version, client: JudgedClient): Judgement {
+  if (file.major === program.major) return file.minor > program.minor ? { kind: "read-with-notice" } : { kind: "read" };
+  if (file.major > program.major) return { kind: client.essential ? "refused" : "sealed", why: "newer-major" };
+  if (client.oldMajorsReadDirectly.includes(file.major)) return { kind: "read" };
+  if (client.oldMajorsWithReader.includes(file.major)) return { kind: "read-old-major" };
+  return { kind: client.essential ? "refused" : "sealed", why: "older-major" };
+}
+
+/** 写的时候：客户交的「这份内容最低需要的号」不许比客户现在的号新，major 要一样。不对 = 程序写错了。 */
+export function needsIsWritable(needs: Version, program: Version): boolean {
+  return needs.major === program.major && (needs.minor < program.minor || (needs.minor === program.minor && needs.patch <= program.patch));
+}
