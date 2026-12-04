@@ -51,7 +51,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
-import { AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
+import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import { keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
@@ -60,7 +60,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -264,8 +264,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const fields = optionEntries(owner, row, mode, actions.selectionShape())
       .map((e): UserConfigField => {
         const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
-        return { group, key: e.key, def: e.def, value: snapped ? snapOnce : e.value, once: snapped || e.key in once, ...ro };
+        const custom = (e.key === "orient" && st.customFrame?.orient) || (e.key === "pivot" && st.customFrame?.pivot);   // 改过的轴（UX 表第 76 件）：那一格显示「自定义」、空心（只管这一次变换）
+        return { group, key: e.key, def: e.def, value: custom ? "custom" : snapped ? snapOnce : e.value, once: !!custom || snapped || e.key in once, ...ro };
       });
+    // 改轴钮：工具仪表盘条上单独一格，挨着朝向那一格前面（这把工具有朝向那一格才有；手势里不出）
+    const oi = fields.findIndex((f) => f.key === "orient");
+    if (oi >= 0 && !st.gesture && !st.shortcutTool) fields.splice(oi, 0, { group: AXIS_EDIT_GROUP, key: "editing", def: AXIS_EDIT_TOGGLE, value: st.axisEdit, once: false });   // 不画空心：它不是「只管这一下」的值，亮 = 正等着改轴
     // 锁轴那一格：只披露（手势里按了 X / Y / Z、抓了哪个把手）。这一下工具读过锁，或者正抓着带轴的把手才有。
     const hot = st.gesture ? base.marks.handles?.hot ?? null : null, grip = hot && /^[mrs][xyz]$/.test(hot) ? hot[1] : hot && /^p(xy|yz|zx|xz)$/.test(hot) ? (hot.slice(1) === "xz" ? "zx" : hot.slice(1)) : null;
     const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
@@ -364,6 +368,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
+      if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
+      if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档
       if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
       else if (!base.setOption(group, key, value)) wb.config.set(group, key, value);   // 不合法 = 配置不收，什么都不变
       stale = true;

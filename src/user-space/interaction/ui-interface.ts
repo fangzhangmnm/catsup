@@ -145,6 +145,8 @@ export interface ToolConfigDisplay {
   readonly bar: readonly UserConfigField[];
   readonly more: readonly UserConfigField[];
 }
+/** 改轴钮交回 set 时写的配置组（保留的名字，不是配置里的组；UX 表第 76 件）：set(AXIS_EDIT_GROUP, "editing", true / false) = 进 / 出等着改轴的那一下。 */
+export const AXIS_EDIT_GROUP = "axisEdit";
 /** 马后炮的参数交回 set 时写的配置组（保留的名字，不是配置里的组）。 */
 export const LAST_STEP_EDIT_GROUP = "lastStepEdit";
 /** 马后炮的三个交互操作项：展开「…」、折叠、关掉。 */

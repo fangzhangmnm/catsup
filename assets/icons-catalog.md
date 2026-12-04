@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-165 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+168 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`orient-axes`、`orient-normal`、`orient-object`、`orient-world`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`orient-axes`、`orient-normal`、`orient-object`、`orient-world`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`axis-edit`、`orient-custom`、`pivot-custom`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -110,6 +110,9 @@
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 | `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
+| `axis-edit` 👁待过目 | 改轴——三根彩色轴加右下一支铅笔【CatsUp 自由建模右下角工具仪表盘上单独一格的改轴钮（Ctrl + .；UX 表第 76 件，user 2026-12-03「编辑轴需要一个单独好按的按钮」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `orient-custom` 👁待过目 | 朝向：自定义——三根彩色轴歪着（改过的），身后虚线是原来的轴，右上一个转动的小箭头【CatsUp 自由建模右下角工具仪表盘「朝向」下拉里「自定义」那一档：改轴之后、落定之前显示（UX 表第 76 件，user 2026-12-03「轴和朝向如果定轴了，会临时显示变成自定义」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `pivot-custom` 👁待过目 | 变换中心：自定义——变换中心一家那只盒子缩小、淡掉，中心的点用虚线挪到盒子外面一颗带准星的实心点【CatsUp 自由建模右下角工具仪表盘「变换中心」下拉里「自定义」那一档（UX 表第 76 件）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 
 ## image-processing
 

@@ -498,6 +498,46 @@ describe("工具的底座（第三十八刀）", () => {
     eq(base.marks.handles, null, "点空处 = 选区清掉、手柄跟着没");
     base.close(); snap.close();
   });
+  // UX 表第 76 件（created 2026-12-03 by Claude Opus 5.5；讨论 ai-docs/talks/20261203-gizmo-axis-edit.md）：改过的轴只活在这一次变换里。
+  it("⑩ 改轴：点点 = 中心挪过去、点面 = Z 沿法向；没点中 = 不改；Esc 分两层（拖到一半 = 只取消这一拖、改过的轴留着；没手势 = 丢掉改过的轴）；落定 = 回到规则档", () => {
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap"), opts = openConfig(CONFIG_GROUPS);
+    const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => false, options: (t: string) => toolRow(t, opts.get), setHandleSetting: (gr, k, v) => { opts.set(gr, k, v); } });
+    let t = 0;
+    const J = (x: unknown): string => JSON.stringify(x);
+    const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false } } });
+    const pointer = feeder(base), at = (p: { x: number; y: number; z: number }) => cam.project(p, VP)!;
+    const tap = (p: { x: number; y: number; z: number }): void => { const q = at(p); pointer(P("down", q.x, q.y)); pointer(P("up", q.x, q.y)); };
+    const esc = (): void => base.key({ kind: "down", key: "Escape", mods: { shift: false, ctrl: false, alt: false } });
+    const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, why: string): void => assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-6, `${why}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+    base.setTool("transform");
+    tap({ x: 0, y: 0, z: 1 });   // 变换（①a）：点一下顶面 = 选上它
+    near(base.marks.handles!.origin, { x: 0, y: 0, z: 1 }, "规则档：中间 = 顶面的中心");
+    base.axisEdit();
+    eq(base.state.axisEdit, true, "进了等着改轴");
+    tap({ x: 0.5, y: 0.5, z: 1 });   // 点一个点
+    eq(base.state.axisEdit, false, "一下就完");
+    eq(J(base.state.customFrame), J({ orient: false, pivot: true }), "点点 = 只改中心");
+    near(base.marks.handles!.origin, { x: 0.5, y: 0.5, z: 1 }, "把手摆到点上");
+    esc();
+    eq(base.state.customFrame, null, "没手势时 Esc = 丢掉改过的轴");
+    near(base.marks.handles!.origin, { x: 0, y: 0, z: 1 }, "回到规则档");
+    base.axisEdit(); tap(GROUND);
+    eq(J([base.state.axisEdit, base.state.customFrame]), J([false, null]), "没点中 = 不改、也退出");
+    base.axisEdit(); tap({ x: 0.2, y: 0.1, z: 1 });   // 点面
+    eq(J(base.state.customFrame), J({ orient: true, pivot: true }), "点面 = 中心、朝向都改");
+    near(base.marks.handles!.origin, { x: 0.2, y: 0.1, z: 1 }, "中心在点中处");
+    near(base.marks.handles!.axes.z, { x: 0, y: 0, z: 1 }, "Z = 面的法向");
+    const s0 = steps(d), l0 = look(d), o = at({ x: 0.2, y: 0.1, z: 1 });
+    pointer(P("down", o.x, o.y)); pointer(P("move", o.x + 40, o.y + 20)); pointer(P("move", o.x + 60, o.y + 30));
+    assert(d.gestureOpen && look(d) !== l0, "拖中心 = 挪着（预演）");
+    esc(); pointer(P("up", o.x + 60, o.y + 30));
+    eq(J([look(d), steps(d)]), J([l0, s0]), "拖到一半 Esc：一个字不变");
+    eq(J(base.state.customFrame), J({ orient: true, pivot: true }), "拖到一半 Esc：改过的轴留着");
+    pointer(P("down", o.x, o.y)); pointer(P("move", o.x + 40, o.y + 20)); pointer(P("up", o.x + 40, o.y + 20));
+    eq(steps(d), s0 + 1, "拖完 = 落定一步");
+    eq(base.state.customFrame, null, "落定 = 改过的轴没了");
+    base.close(); snap.close();
+  });
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。

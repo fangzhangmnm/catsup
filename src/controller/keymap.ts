@@ -67,7 +67,7 @@ export const GLOBAL: Layer = {
     B("g", "component.make", "建组件"),
     B("h", "hide", "隐藏选中", notWalking),
     B("shift+z", "view.zoomExtents", "缩放到全部"),
-    B(".", "view.zoomTo", "缩放到选区"),
+    B(".", "view.zoomTo", "缩放到选区"), B("ctrl+.", "axis.edit", "改轴（这一次变换的中心和朝向；Blender Ctrl+. = 只动原点）", (c) => !c.gesture),
     B("shift+tab", "grid.toggle", "格点吸附开 / 关"),
     B("\\", "ui.hideWindows", "藏起 / 叫回所有窗（手指 = 四指轻点）"),   // user 10-30「一键藏起所有窗，像 Procreate 四指轻点全屏。 现在就可以做」
     // L / Shift+L = 选连着的一块 / 拿掉（Blender；user 11-13 批：两个建模工作台都是，硬表面画线只剩 K）；手势进行中、步行、画画里不响应

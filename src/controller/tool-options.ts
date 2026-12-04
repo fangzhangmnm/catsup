@@ -231,13 +231,18 @@ const FRAME = {
     { id: "object", label: "物体", hint: "这个网格体自己的轴", icon: "orient-object" },
     { id: "world", label: "世界", hint: "世界的 X / Y / Z", icon: "orient-world" },
     { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）", icon: "orient-normal" },
+    { id: "custom", label: "自定义", hint: "改过的轴：只管这一次变换，落定就回到原来那一档", icon: "orient-custom", disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的" },
   ], def: "object", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
   pivot: { kind: "enum", label: "变换中心", values: [
     { id: "object", label: "物体", hint: "这一层的原点", icon: "pivot-object" },
     { id: "center", label: "中间", hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）", icon: "pivot-center" },
     { id: "bottom", label: "底面中间", hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对", icon: "pivot-bottom" },
+    { id: "custom", label: "自定义", hint: "改过的变换中心：只管这一次变换，落定就回到原来那一档", icon: "pivot-custom", disabled: "按改轴（Ctrl + .）改过中心才有；点别的档 = 丢掉改过的" },
   ], def: "center", scope: "session", modes: ["freeform"], section: "把手", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
+/** 改轴钮（UX 表第 76 件，2026-12-03；user「编辑轴需要一个单独好按的按钮」「先放仪表盘试一下吧」）：工具仪表盘条上单独一格，挨着朝向、变换中心。
+ *  不是配置：值 = 底座这一刻是不是等着改轴；改它 = 交互内核转给底座（配置组写保留的 AXIS_EDIT_GROUP，同马后炮）。 */
+export const AXIS_EDIT_TOGGLE = { kind: "bool", label: "改轴", def: false, scope: "session", icon: "axis-edit", section: "把手", onBar: true } as const satisfies OptionDef;
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { points: boolean; edges: boolean; faces: boolean } | null {
   if (!("pickVerts" in row)) return null;

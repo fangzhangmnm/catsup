@@ -329,6 +329,7 @@ export function openActions(d: ActionDeps): Actions {
       if (gesture) return false;   // 下面的都是动作外的
       switch (a) {
         case "repeat.last": d.say(d.repeatLast(layerNow())); return true;   // Blender Shift+R = Repeat Last
+        case "axis.edit": base.axisEdit(); return true;   // 改轴（UX 表第 76 件；Ctrl + .、仪表盘上的改轴钮）：进 / 出等着改轴的那一下
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
         case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
@@ -361,6 +362,7 @@ export function openActions(d: ActionDeps): Actions {
         case "escape": {
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
           if (base.state.shortcutTool) return false;   // 进着快捷工具（还没按下）= 交给底座退出（UX 表第 40 件）
+          if (base.state.axisEdit || base.state.customFrame) return false;   // 等着改轴、改过轴 = 交给底座（Esc 先丢这些，再退一层；UX 表第 76 件）
           const lp = layerPath();
           if (!sceneNow() || lp.length === 0) return false;
           wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）

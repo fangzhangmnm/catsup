@@ -13,7 +13,7 @@ import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hit
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../../controller/feel.ts";
-import type { ToolCtx } from "./tool.ts";
+import type { PointerSample, ToolCtx } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心）/ 变换（三家合租）。 */
@@ -38,10 +38,16 @@ export type Pivot = "object" | "center" | "bottom";
 /** 这一刻的手柄（和相机无关的那一半）：哪一家、原点、三根轴、悬停 / 正抓着的那个。画的时候 handleDraw 按相机算像素尺寸。 */
 /** 工具挂的手柄（大刀第四十七刀，统筹定的「甲」）：哪一家 + 这一刻的原点和三根轴由工具交（有选区才有；没有 = null）。底座只画、只抓把手，不读网格。 */
 export interface ToolHandles { readonly family: HandleFamily; gizmo(ctx: ToolCtx, orient: Orient, pivot: Pivot): HandleGizmo | null;
+  /** 改轴时点了一下（UX 表第 76 件，2026-12-03）：照点中的东西给新的变换中心、朝向（点 = 只挪中心；边 = 中心在边上、最贴着这条边的那根轴顺着边；面 = 中心在点中处、Z = 面的法向）。
+   *  cur = 这一刻的手柄（已经带着改过的轴）。点空 / 认不出 = null。不写 = 这一家没法改轴。读网格的事归引擎（自由建模 = handle-gizmo.ts 的 freeformAlignTo）。 */
+  alignTo?(ctx: ToolCtx, at: PointerSample, cur: HandleGizmo): CustomFrame | null;
   /** 这副把手拖下去不是这一家平常的意思：copy = 复制出一份再照这个把手做（复制工具挂的变换那一整家）。写了 = 把手的中心画成圆圈加号、提示行照这个意思说
    *  （user 2026-12-02「复制的gizmos要披露是复制，不要和变换搞混」）。有哪几种归交互；记号长什么样归画风。 */
   readonly purpose?: HandlePurpose }
 export type HandlePurpose = "copy";
+/** 改过的轴（UX 表第 76 件；讨论 = ai-docs/talks/20261203-gizmo-axis-edit.md）：只活在这一次变换里——落定、换选区、换工具、没手势时按 Esc = 没了（底座管）。
+ *  origin = 改过的变换中心（世界）；axes = 改过的三根轴（世界、单位长、右手系）。null = 那一样照规则档。不进配置、不进文件。 */
+export interface CustomFrame { readonly origin: Pt3 | null; readonly axes: Readonly<Record<AxisName, Pt3>> | null }
 /** 工具交的手柄：原点 + 三根轴，外加这一次提供哪几种操作（不给 = 这一家全有）。选区只有一个点时变换工具只给「挪」——转和缩绕的就是这个点本身，做了等于没做（2026-11-30，user「对于点的情况能不能把rotate scale不显示」）。
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
 export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。不给 = 屏幕上固定大小（和变换把手的环一样大）。 */ readonly radius?: number;

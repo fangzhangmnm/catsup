@@ -42,7 +42,7 @@ import type { Call } from "../../document-model/undo/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
 import { type M34, applyM as apply, invM as inv, layerGeom, pointsOf } from "./layer-points.ts";
-import { freeformGizmo } from "./handle-gizmo.ts";
+import { freeformAlignTo, freeformGizmo } from "./handle-gizmo.ts";
 import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
@@ -93,7 +93,7 @@ const scl = (f: number, ax: Pt3 | null, pn: Pt3 | null): number[] => {
 /** 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S，基于选区的快捷工具）。没有模式工具的变体：左栏上是「变换」（user 2026-12-02）。
  *  笔、手指进的（gizmo 范式，UX 表第 41 件）出各自那一家把手（变换那三家合租的那三家），拖把手 = 同一份 startXform 从 ctx.grip 读锁。 */
 function makeTool(kind: Kind): ToolClass {
-  return { id: kind, shortcut: { kind: "selection-based", handles: { family: kind, gizmo: freeformGizmo }, start(ctx, at) { return startXform(kind, ctx, at, true); } } };
+  return { id: kind, shortcut: { kind: "selection-based", handles: { family: kind, gizmo: freeformGizmo, alignTo: freeformAlignTo }, start(ctx, at) { return startXform(kind, ctx, at, true); } } };
 }
 
 /** 变换（见文件头）：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为，提示行上那几格也由底座拼。 */
@@ -103,7 +103,7 @@ export const TRANSFORM_TOOL: ToolClass = {
   mode: {
     kind: "select-and-gizmos",
     keys: TRANSFORM_KEYS,
-    handles: { family: "transform", gizmo: freeformGizmo },
+    handles: { family: "transform", gizmo: freeformGizmo, alignTo: freeformAlignTo },
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
     begin(ctx, at) {
       const op = ctx.grip?.op;
@@ -134,10 +134,10 @@ export const COPY_TOOL: ToolClass = {
     kind: "immediate-selection-command",
     keys: COPY_KEYS,
     hover(ctx, at) { ctx.preselect(preselectHit(ctx, at)); },
-    handles: { family: "transform", gizmo: freeformGizmo, purpose: "copy" },   // 有选区就挂着变换那一整家（user 2026-12-02「复制的助残就是全量transform的gizmos」）：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩
+    handles: { family: "transform", gizmo: freeformGizmo, alignTo: freeformAlignTo, purpose: "copy" },   // 有选区就挂着变换那一整家（user 2026-12-02「复制的助残就是全量transform的gizmos」）：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩
     begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); },   // 拖图元 = 复制出一份挪开（点一下归默认选择行为，底座判）
   },
-  shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo, purpose: "copy" }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
+  shortcut: { kind: "selection-based", handles: { family: "transform", gizmo: freeformGizmo, alignTo: freeformAlignTo, purpose: "copy" }, start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },   // 笔、手指进的：助残 gizmo = 变换那一整家
 };
 
 function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, /** 按在选区外的东西上只动它、选区不换（挪）。 */ keepSelection = false): ToolGesture | null {
@@ -168,6 +168,8 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
       const o = ctx.config.options, frame = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: tgt }), String(o.orient ?? "object") as Orient, String(o.pivot ?? "center") as Pivot);
       let c0 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
       const pivot = frame?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
+      /** 改过的变换中心（UX 表第 76 件）：这一步记着它，再做一次上一步（Shift+R）照样绕它；没改过 = null（Shift+R 绕那时选区的中心，同原来）。 */
+      const fixedPivot = ctx.customFrame?.origin ? pivot : null;
       const grab = own && hit ? hit.at : pivot;
       let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点
       let prim = 0;   // 离按下处最近的被挪的点（下标）：沿边滑的主点
@@ -392,10 +394,10 @@ function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boole
           repeat: (v, now) => { const d = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; return fin(d.x, d.y, d.z) ? repeatWith(c, now, () => translate(d)) : null; } };
         if (d0.k === "rotate") return { title: verb, fields: [{ key: "angle", def: num("角度", d0.th, -100 * Math.PI, 100 * Math.PI, Math.PI / 180, "angle") }], values: { angle: d0.th },
           changed: (v) => { const th = Number(v.angle); return fin(th) ? callsFor((w) => around(pivot, rot(d0.axis, th * w)), c) : null; },
-          repeat: (v, now) => { const th = Number(v.angle); return fin(th) ? repeatWith(c, now, (ctr) => around(ctr, rot(d0.axis, th))) : null; } };
+          repeat: (v, now) => { const th = Number(v.angle); return fin(th) ? repeatWith(c, now, (ctr) => around(fixedPivot ?? ctr, rot(d0.axis, th))) : null; } };
         if (d0.k === "scale") return { title: verb, fields: [{ key: "factor", def: num("倍数", d0.f, 0.0001, 10000, 0.01, "factor") }], values: { factor: d0.f },
           changed: (v) => { const f = Number(v.factor); if (!(f > 0)) return null; const A = around(pivot, scl(f, d0.ax, d0.pn)); return callsFor((w) => A.map((x, i) => (1 - w) * IDENT[i] + w * x), c); },
-          repeat: (v, now) => { const f = Number(v.factor); return f > 0 ? repeatWith(c, now, (ctr) => around(ctr, scl(f, d0.ax, d0.pn))) : null; } };
+          repeat: (v, now) => { const f = Number(v.factor); return f > 0 ? repeatWith(c, now, (ctr) => around(fixedPivot ?? ctr, scl(f, d0.ax, d0.pn))) : null; } };
         return { title: "沿边滑", fields: [{ key: "t", def: num("比例", d0.t, 0, 1, 0.01) }], values: { t: d0.t },
           changed: (v) => { const t = Number(v.t); return fin(t) && rails?.pick ? slideAt(Math.max(0, Math.min(1, t))) : null; } };
       };
