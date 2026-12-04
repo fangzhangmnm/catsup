@@ -221,7 +221,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
  *  · 选区里有边或面 = 倒边；只有点 = 倒点。Ctrl+B = 倒边（含选中的面的边），Ctrl+Shift+B = 倒点：快捷工具的变体，起法照键表 modal:bevel[:points]。
  *  · 配置 = 配置表 bevel 那一行（量法、段数、形状……，仪表盘上；从插入那一行搬过来）。 */
 /** 倒角的把手：挂在最后点的那条边（Active Selection 是边就用它，不然选着的最后一条；选着面 = 它的第一条边）的正中，每边一块比较宽的实心三角（楔子），
- *  平躺在那一边的面上，底边和边平行、贴近边，尖朝面里（user 2026-12-03 画的草图：「这样，用比较宽的实心三角」）；
+ *  底边和边平行、贴近边，尖朝外（user 2026-12-03 画的草图：「这样，用比较宽的实心三角」）；朝向 = 贴着那一边的面和预测的斜面之间的角平分线（同日「按照斜面的简单预测和贴面的角平分线画」）；
  *  只选着点 = 挂在最后那个点上，沿连着的每条边各一根。方向都在世界里、单位长。 */
 function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
   const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null, sel = ctx.selection;
@@ -242,7 +242,11 @@ function splitGizmo(ctx: ToolCtx): HandleGizmo | null {
       const v = sub3(ctr, mid), d = unit(sub3(v, scale3(t, v.x * t.x + v.y * t.y + v.z * t.z)));   // 面的中心去掉沿边的那一份 = 贴着这张面、垂直于边往外
       if (d) dirs.push(d);
     }
-    return dirs.length ? { origin: mid, axes, dirs, wedgeAlong: t } : null;   // 每边一块实心楔子：平躺在那一边的面上，底边沿边，尖朝面里（user 12-03 的草图）
+    if (!dirs.length) return null;
+    // 每边一块实心楔子，底边沿边、尖朝外（user 12-03 的草图）。朝向 = 贴着这张面的方向和预测的斜面方向的角平分线（user 12-03「如果不贴着面呢，按照斜面的简单预测和贴面的角平分线画怎么样」）：
+    //   预测的斜面 = 两边各倒同样宽，斜面在截面里的方向 = 两张面的方向相减；这一边那一头 = 朝这一边。只挨一张面 = 贴着它
+    const tilted = dirs.length >= 2 ? dirs.slice(0, 2).map((d, i) => { const s = unit(sub3(d, dirs[1 - i])); return s ? unit(add3(d, s)) ?? d : d; }) : dirs;
+    return { origin: mid, axes, dirs: tilted, wedgeAlong: t };
   }
   const pt = act && act.domain === "point" && sel.point.includes(act.row) ? act.row : sel.point.length ? sel.point[sel.point.length - 1] : -1;
   if (pt < 0) return null;
