@@ -8,7 +8,7 @@
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1800, 1690
+W, H = 1800, 1738
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
 GRAY = ("#6e7781", "#f6f8fa")
@@ -142,13 +142,13 @@ def zip_picture(X, Y):
         T(jx + 14, yy, n, 13, mono=not n.startswith("这"), fill=INK if tone is BLUE else SUB)
         pill(jx + jw - 74, yy, v, tone, 12)
     T(jx + 12, jy + jh + 0, "", 12)
-    sx, sy, sw_, sh = ax + 350, ay + 96, 214, 104
+    sx, sy, sw_, sh = ax + 350, ay + 78, 214, 148
     R(sx, sy, sw_, sh, BLUE, sw=1, rx=8)
     T(sx + 12, sy + 24, "geometry.safetensors", 13, 700, mono=True)
-    para(sx + 12, sy + 46, "没有自己的号。跟着 mesh 那一行。", 190, 13, SUB)
+    para(sx + 12, sy + 46, "没有自己的号，跟着 mesh 那一行。每一列在文件头里自己声明；声明里不认识的键带着。", 190, 13, SUB)
     arrow(jx + jw - 2, jy + 84 + 2 * 26 - 5, sx - 2, sy + 40, BLUE[0])
-    para(ax + 350, ay + 222, "不认识的那一行：原样带着，不读。", 210, 12, SUB)
-    T(ax + 350, ay + 60, "表里的名字和数是例子", 12, fill=SUB)
+    para(ax + 350, ay + 246, "不认识的那一行：原样带着，不读。", 210, 12, SUB)
+    T(ax + 350, ay + 56, "表里的名字和数是例子", 12, fill=SUB)
 
     # 一个 material
     mx, my, mh = ax, ay + ah + 12, 76
@@ -218,7 +218,7 @@ def three_numbers(X, Y):
 
 # ───────────────────────── 三、打开文件时的判断 ─────────────────────────
 def gate(X, Y):
-    Wd, Hd = 738, 444
+    Wd, Hd = 738, 492
     R(X, Y, Wd, Hd, GRAY, sw=1.8, rx=14, fill="#ffffff")
     T(X + 18, Y + 30, "判断只在一处", 19, 700)
     T(X + 150, Y + 30, "src/backward-compatibility/", 16, 700, mono=True)
@@ -228,14 +228,14 @@ def gate(X, Y):
     T(c2 + cw / 2, Y + 84, "文件比程序新  ▶", 14, 700, anchor="middle")
     rows = [
         ("minor 不一样", "（major 相同）", GREEN, "读。没写的按现在的默认补。不说话。", YELLOW, "读看得懂的；看不懂的字段带着。提示一句。"),
-        ("major 不一样", "（别的客户）", PURPLE, "有「读旧 major」的代码：弹框，同意了才转。没有：封着带走，提示一句。", PURPLE, "封着带走，一个字节不动。提示一句。"),
+        ("major 不一样", "（别的客户）", PURPLE, "客户声明了「老的可以直接读」：照读。有「读旧 major」的代码：弹框，同意了才转。都没有：封着带走，提示一句。", PURPLE, "封着带走，一个字节不动。提示一句。"),
         ("major 不一样", "（离不了的：容器、内核）", RED, "走转换工具；没有工具就整份不开。", RED, "整份不开：要更新的程序。"),
     ]
     y = Y + 98
     for a, b, t1, s1, t2, s2 in rows:
-        h = 88
-        T(lx, y + 38, a, 14, 700)
-        T(lx, y + 58, b, 12, fill=SUB)
+        h = 104
+        T(lx, y + 46, a, 14, 700)
+        T(lx, y + 66, b, 12, fill=SUB)
         R(c1, y, cw, h, t1, sw=1.2, rx=8)
         para(c1 + 12, y + 26, s1, cw - 24, 13, lh=20)
         R(c2, y, cw, h, t2, sw=1.2, rx=8)
@@ -392,10 +392,10 @@ def main():
     group(1034, 192, "2", GREEN, "号：对不上的时候怎么办")
     three_numbers(1034, 206)
     gate(1034, 578)
-    beats(1034, 1038)
-    carried(1034, 1188)
-    group(28, 1286, "3", ORANGE, "名字：怎么改")
-    names(28, 1300)
+    beats(1034, 1086)
+    carried(1034, 1236)
+    group(28, 1334, "3", ORANGE, "名字：怎么改")
+    names(28, 1348)
     T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
