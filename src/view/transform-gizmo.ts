@@ -94,6 +94,13 @@ export function slideArrowSegs(G: XformGizmoGeom): readonly (readonly [Pt3, Pt3]
 export function splitArrowSegs(G: XformGizmoGeom, dirs: readonly Pt3[]): readonly (readonly [Pt3, Pt3, Pt3])[] {
   return dirs.map((d0) => { const d = normalize3(d0); return [G.origin, add3(G.origin, scale3(d, SPLIT_ARROW_LEN * G.cubeHalf)), d] as const; });   // 从边上起（user 2026-12-03「箭头要初始于边」）
 }
+/** 分开那一家画成楔子（倒角；user 2026-12-03 画的草图「这样，用比较宽的实心三角」）：每个方向一块实心三角，平躺在「沿边 along × 这个方向」张成的平面里，
+ *  底边和边平行、离边一小段，尖朝这个方向。交回每块的三个角 [底左, 底右, 尖] 和方向。大小照小方块的大小定（CSS 像素固定）。画和抓用同一份。 */
+export const WEDGE_GAP = 1.5, WEDGE_HALF_BASE = 7, WEDGE_HEIGHT = 6;
+export function splitWedges(G: XformGizmoGeom, dirs: readonly Pt3[], along: Pt3): readonly (readonly [Pt3, Pt3, Pt3, Pt3])[] {
+  const t = normalize3(along), k = G.cubeHalf;
+  return dirs.map((d0) => { const d = normalize3(d0), b = add3(G.origin, scale3(d, WEDGE_GAP * k)); return [add3(b, scale3(t, -WEDGE_HALF_BASE * k)), add3(b, scale3(t, WEDGE_HALF_BASE * k)), add3(b, scale3(d, WEDGE_HEIGHT * k)), d] as const; });
+}
 /** 屏幕上一点到一条折线（世界里的点）最近多少像素；整条都投不出来 = null。 */
 export function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number, sy: number, pts: readonly Pt3[]): number | null {
   let best: number | null = null;

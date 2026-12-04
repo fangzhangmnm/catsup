@@ -9,7 +9,7 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { worldPerPx } from "../../view/camera.ts";
-import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, slideArrowSegs, splitArrowSegs, xformGizmoGeom } from "../../view/transform-gizmo.ts";
+import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, slideArrowSegs, splitArrowSegs, splitWedges, xformGizmoGeom } from "../../view/transform-gizmo.ts";
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../../controller/feel.ts";
@@ -46,8 +46,8 @@ export type HandlePurpose = "copy";
  *  只筛变换那一家（别的家一个把手一种做法，操作看工具）。 */
 export interface HandleGizmo extends XformGizmo { readonly ops?: readonly HandleOp[]; /** 环那一家：环的半径（世界长度；环躺在 X、Y 平面里，Z = 法向）。不给 = 屏幕上固定大小（和变换把手的环一样大）。 */ readonly radius?: number;
   /** 分开那一家：几根箭头的方向（世界、单位长），从原点往外。 */ readonly dirs?: readonly Pt3[];
-  /** 分开那一家：箭头头部画成扁的、平躺在法向是它的那个平面里（倒角 = 垂直于边的截面）；不给 = 圆锥头。 */ readonly flatIn?: Pt3 }
-export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number; readonly dirs?: readonly Pt3[]; readonly flatIn?: Pt3 }
+  /** 分开那一家：给了 = 每个方向画成一块实心的楔子（三角），底边沿这个方向（倒角 = 边）；不给 = 圆锥头的箭头。 */ readonly wedgeAlong?: Pt3 }
+export interface HandleFrame { readonly family: HandleFamily; readonly origin: Pt3; readonly axes: Readonly<Record<AxisName, Pt3>>; readonly hot: string | null; readonly ops?: readonly HandleOp[]; readonly purpose?: HandlePurpose; readonly radius?: number; readonly dirs?: readonly Pt3[]; readonly wedgeAlong?: Pt3 }
 
 /** 每一家有哪几样把手（设计稿 §1：移动 = 箭头、旋转 = 环、缩放 = 方头；中心 = 默认做法；平面块 = 在两根轴张成的面里，移动和缩放都有）。 */
 const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
@@ -91,7 +91,13 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   if (family === "split") {   // 分开的几根箭头：离哪一根够近就抓哪一根，axis = 它的方向
     const hitPx = pf.eps?.(vp).hit ?? HIT_PX, G = xformGizmoGeom(g, pf, vp);
     let best: { d: number; dir: Pt3 } | null = null;
-    for (const [a, b, dir] of splitArrowSegs(G, g.dirs ?? [])) { const d = screenDistToPolyline(pf, vp, sx, sy, [a, b]); if (d !== null && d <= hitPx && (!best || d < best.d)) best = { d, dir }; }
+    if (g.wedgeAlong) for (const [l, r, tip, dir] of splitWedges(G, g.dirs ?? [], g.wedgeAlong)) {   // 楔子：按在三角里 = 0，不然离三条边多远
+      const P = [l, r, tip].map((p) => pf.project?.(p, vp));
+      const inside = P.every(Boolean) && insideTri(sx, sy, P as { x: number; y: number }[]);
+      const d = inside ? 0 : screenDistToPolyline(pf, vp, sx, sy, [l, r, tip, l]);
+      if (d !== null && d <= hitPx && (!best || d < best.d)) best = { d, dir };
+    }
+    else for (const [a, b, dir] of splitArrowSegs(G, g.dirs ?? [])) { const d = screenDistToPolyline(pf, vp, sx, sy, [a, b]); if (d !== null && d <= hitPx && (!best || d < best.d)) best = { d, dir }; }
     return best ? { id: "mx", axis: best.dir, plane: null, say: "往外拖 = 宽" } : null;
   }
   if (family === "plusSlide") {   // 圆圈加号 + 两根滑动箭头：先看加号，再看箭头
@@ -138,6 +144,12 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
         : "手柄：拖箭头 = 沿法向挤、拖圆点 = 任意拖";
 }
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
+/** 屏幕上一点在不在一个三角里（三个角都是屏幕坐标）。 */
+const insideTri = (x: number, y: number, [a, b, c]: readonly { x: number; y: number }[]): boolean => {
+  const s = (p: { x: number; y: number }, q: { x: number; y: number }): number => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
+  const d1 = s(a, b), d2 = s(b, c), d3 = s(c, a);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+};
 /** 只有一种拖法的几家（不分三根轴）：画成橙、指着变黄（user 2026-12-03「以后把手都橙色吧」）。 */
 const SINGLE: ReadonlySet<HandleFamily> = new Set(["pull", "plus", "plusSlide", "ring", "split"]);
 /** 环那一家没给半径时环多大（CSS 像素）：照 Blender 插入工具的圆圈（VIEW3D_GGT_tool_generic_handle_free 的 radius 75）。2026-12-03，user「默认的环是不是应该大一点好」（原来借变换把手的环，约 57）。 */
@@ -146,5 +158,5 @@ const RING_PX = 100;   // 75（Blender 插入工具的圆圈）试过，user 12-
 const ringRadius = (g: XformGizmo, pf: PointerFrame, vp: Viewport): number => RING_PX * (worldPerPx(pf, vp, g.origin) ?? 0.01);
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
   const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
-  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}), ...(h.dirs ? { splitDirs: h.dirs } : {}), ...(h.flatIn ? { splitFlatIn: h.flatIn } : {}) };   // 画和拾取用同一张筛过的表
+  return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}), ...(h.dirs ? { splitDirs: h.dirs } : {}), ...(h.wedgeAlong ? { splitWedgeAlong: h.wedgeAlong } : {}) };   // 画和拾取用同一张筛过的表
 }

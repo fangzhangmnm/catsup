@@ -6,7 +6,7 @@
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, splitArrowSegs, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, splitArrowSegs, splitWedges, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
@@ -23,8 +23,8 @@ export interface HandleDraw extends XformGizmoGeom {
   readonly single?: true;
   /** 分开那一家：几根箭头的方向（世界）。 */
   readonly splitDirs?: readonly Pt3[];
-  /** 分开那一家：箭头头部扁平、平躺在法向是它的平面里；没有 = 圆锥头。 */
-  readonly splitFlatIn?: Pt3;
+  /** 分开那一家：给了 = 每个方向一块实心楔子，底边沿它；没有 = 圆锥头的箭头。 */
+  readonly splitWedgeAlong?: Pt3;
   /** dragRing 那一圈环的半径（世界长度）：环躺在 X、Y 张成的平面里。 */
   readonly dragRadius?: number;
 }
@@ -75,17 +75,17 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
       out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: onlyNormal ? (xg.hot === `m${ax}` ? "gizmoOneHot" : "gizmo") : xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
     }
   }
-  if (xg.splitDirs?.length) {   // 分开的几根箭头（倒角）：杆 + 锥，抓着那一下整组变黄
+  if (xg.splitDirs?.length && xg.splitWedgeAlong) {   // 分开的楔子（倒角）：每边一块实心三角，平躺在那一边的面上、底边沿边、尖朝外；抓着那一下整组变黄
+    const c: AuxColor = xg.hot === "mx" ? "gizmoOneHot" : "gizmo";
+    splitWedges(xg, xg.splitDirs, xg.splitWedgeAlong).forEach(([l, r, tip], i) => {
+      out.push({ kind: "tris", role: "xgFlatHead", id: `xgWedge${i}`, key: `${r6(l)}/${r6(r)}/${r6(tip)}/${c}`, positions: [l.x, l.y, l.z, r.x, r.y, r.z, tip.x, tip.y, tip.z], color: c });
+    });
+  } else if (xg.splitDirs?.length) {   // 分开的几根箭头（倒点）：杆 + 锥，抓着那一下整组变黄
     const c: AuxColor = xg.hot === "mx" ? "gizmoOneHot" : "gizmo", hl = xg.cubeHalf * NORMAL_CONE, spos: number[] = [];
     splitArrowSegs(xg, xg.splitDirs).forEach(([a, b, d], i) => {
       const e = { x: b.x - d.x * hl, y: b.y - d.y * hl, z: b.z - d.z * hl };
       spos.push(a.x, a.y, a.z, e.x, e.y, e.z);
-      const n = xg.splitFlatIn;
-      if (n) {   // 扁平的三角头：尖在 b，底边在 e 处、沿「截面里垂直于箭头」的方向张开
-        const px = n.y * d.z - n.z * d.y, py = n.z * d.x - n.x * d.z, pz = n.x * d.y - n.y * d.x, pl = hypot(px, py, pz) || 1, w = hl * 0.42;
-        const L = { x: e.x + px / pl * w, y: e.y + py / pl * w, z: e.z + pz / pl * w }, R = { x: e.x - px / pl * w, y: e.y - py / pl * w, z: e.z - pz / pl * w };
-        out.push({ kind: "tris", role: "xgFlatHead", id: `xgSplitHead${i}`, key: `${r6(b)}/${r6(L)}/${r6(R)}/${c}`, positions: [b.x, b.y, b.z, L.x, L.y, L.z, R.x, R.y, R.z], color: c });
-      } else out.push({ kind: "marker", role: "xgCone", id: `xgSplit${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
+      out.push({ kind: "marker", role: "xgCone", id: `xgSplit${i}`, at: { x: b.x - d.x * hl / 2, y: b.y - d.y * hl / 2, z: b.z - d.z * hl / 2 }, scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: c, orient: { kind: "upTo", dir: d } });
     });
     out.push({ kind: "lines", role: "xformGizmo", id: "xformSplit", key: `${r6(xg.origin)}/${xg.splitDirs.map(r6).join(";")}/${xg.arrow.toExponential(3)}/${c}`, positions: spos, color: c });
   }
