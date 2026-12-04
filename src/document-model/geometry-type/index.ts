@@ -20,6 +20,7 @@ import type { ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
 import { quantityOf } from "../attribute-unit/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+import { version, type Version } from "../../backward-compatibility/index.ts";
 
 /** 定义的 property：这个定义是哪一种几何类型。 */
 export const GEOMETRY_TYPE_KEY = "geometry_type";
@@ -48,6 +49,8 @@ export interface BuiltinTable {
 /** 一种几何类型的登记：名字、真相列、内置列、内置的表、规矩。 */
 export interface GeometryTypeEntry {
   readonly name: string;
+  /** 这种几何类型现在的号（文件协议：几何的文件没有自己的号，跟着这样东西的小表里这种几何类型的那一行；升哪一位看文件协议大局图第二组）。 */
+  readonly version: Version;
   readonly truthColumns: readonly TruthColumn[];
   /** 内置列的声明（上岸表第 114 件）。没有 = 这种类型没有内置列。 */
   readonly builtinColumns?: readonly BuiltinColumn[];
@@ -61,9 +64,9 @@ export interface GeometryTypeEntry {
 export type { MeshDomain } from "./mesh.ts";
 export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
 /** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
-export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", truthColumns: Object.freeze([]) });
+export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", version: version(1, 0, 0), truthColumns: Object.freeze([]) });
 /** empty：算一种。没有真相列。 */
-export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", truthColumns: Object.freeze([]) });
+export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", version: version(1, 0, 0), truthColumns: Object.freeze([]) });
 
 /** 这种类型在这张表上叫这个名字的内置列的声明；没有 = null。 */
 export function builtinColumnOf(entry: GeometryTypeEntry, domain: string, name: string): ColumnSpec | null {
@@ -86,7 +89,7 @@ export class GeometryTypes {
   readonly #byName = new Map<string, GeometryTypeEntry>();
   /** 登记一种。名字重了、样子不对 = 抛。 */
   register(entry: GeometryTypeEntry): this {
-    if (!entry || typeof entry.name !== "string" || !entry.name || !Array.isArray(entry.truthColumns)) throw new Error("GeometryTypes.register: an entry is { name: non-empty string, truthColumns, check? }");
+    if (!entry || typeof entry.name !== "string" || !entry.name || !entry.version || !Array.isArray(entry.truthColumns)) throw new Error("GeometryTypes.register: an entry is { name: non-empty string, version, truthColumns, check? }");
     if (entry.name === "unknown") throw new Error("GeometryTypes.register: the name \"unknown\" is taken (it is what of() says for unknown-type)");
     if (this.#byName.has(entry.name)) throw new Error(`GeometryTypes.register: ${entry.name} is already registered`);
     const seen = new Set<string>();
@@ -200,8 +203,10 @@ export function geometryTypeRule(types: GeometryTypes): Rule {
     },
   });
 }
-/** 交给文档的口的登记单：只交规矩。 */
-export function geometryTypeRegistration(types: GeometryTypes): { readonly name: string; rules(): readonly Rule[] } {
+/** property geometry_type 的定义：名字 → 现在的号（定这个 property 的意思的是这一家）。 */
+export const GEOMETRY_TYPE_PROPERTY_DEFINITIONS: Readonly<Record<string, Version>> = Object.freeze({ [GEOMETRY_TYPE_KEY]: version(1, 0, 0) });
+/** 交给文档的口的登记单：规矩；这一家定义的 property（geometry_type）；登记过的每种几何类型的号。 */
+export function geometryTypeRegistration(types: GeometryTypes): { readonly name: string; rules(): readonly Rule[]; readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>> } {
   const rule = geometryTypeRule(types);
-  return Object.freeze({ name: "geometry-type", rules: () => [rule] });
+  return Object.freeze({ name: "geometry-type", rules: () => [rule], properties: GEOMETRY_TYPE_PROPERTY_DEFINITIONS, geometryTypes: Object.freeze(Object.fromEntries(types.names().map((n) => [n, types.get(n)!.version]))) });
 }

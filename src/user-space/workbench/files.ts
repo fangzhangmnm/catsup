@@ -7,30 +7,46 @@
 // 这个文件是「每个模块叫什么文件名、是谁、现在的号、文件里长什么样」的唯一主人。转租的链：
 //   容器 → 工作台（占 workbench/）→ 配置（config.json）→ 一个配置组
 //                                 → 视图（view.json）、AppState（app-state.json）
-// 存的样子：
-//   workbench/<模块>.json   { "version": 这个模块这份内容最低需要的号, "content": 模块自己的内容 }   （version = 工作台给模块留的放号的格子）
-//   配置的内容              { "groups": { 配置组: { "version": 号, "values": { 键: 值 } } } }          住文件的键全部明写
-//   视图、AppState 的内容   { 键: { scope: 值 } }                                                        登记的键全部明写（没有值 = {}）
-// 读的规矩（都由 open 办）：文件不在 = 这个模块照默认；号对不上、样子不对的模块 / 配置组 = 封着带走，这个模块 / 配置组照默认，别的照读；
-//   不认识的模块、配置组、键 = 带着；带着的存的时候原样写回，它那一格这一版不写。值不合法 = 只这一格不读、照默认（交回一条，叫的人说一句）；不替人修。
+// 存的样子（号归客户自己管，user 2026-12-04：每个客户的号写在自己的内容里；上岸表第 169 件）：
+//   workbench/workbench.json  { "workbench": 工作台自己的号 }
+//   workbench/<模块>.json     { "version": 这个模块自己的号, "content": 模块的内容 }
+//   配置的内容                { "groups": { 配置组: { "version": 号, "values": { 键: 值 } } } }   住文件的键全部明写。
+//                             配置组是配置里的成员（小到没有自己的头）：它的号写在配置的这张表里，配置只保管、不解释。
+//   视图、AppState 的内容     { 键: { scope: 值 } }                                                 登记的键全部明写（没有值 = {}）
+// 读的规矩（都由 src/backward-compatibility 的 open 办）：
+//   · 文件不在 = 这个模块照默认。
+//   · 版本不对的（号这个程序不认识、号读不出来）模块 / 配置组、不认识的模块、配置组、键 = 拒读，原样带着；这个模块 / 配置组照默认，别的照读；
+//     存的时候带着的原样写回，它那一格这一版不写。
+//   · 坏了的（号对得上、内容不是这一版写得出来的样子）模块 / 配置组 = 不读、不带着，照默认，说一句；存的时候换成这一版的。
+//   · 值不合法 = 只这一格不读、照默认（交回一条，叫的人说一句）；不替人修。
 // 本机那一家（配置里住本机的键）用同一个配置的客户：deviceConfigPort。
-import { Client, Unreadable, formatVersion, open, parseVersion, save, version, type AnyClient, type Carried, type Lease, type Notice, type Parts, type ReadParts, type Version, type Written } from "../../backward-compatibility/index.ts";
+import { Client, Unreadable, formatVersion, open, parseVersion, save, version, type AnyClient, type Carried, type Damaged, type Lease, type Notice, type Parts, type ReadParts, type Version, type Written } from "../../backward-compatibility/index.ts";
 import type { Json, Workbench, WorkbenchKey } from "./index.ts";
 import type { ConfigDevicePort, ConfigGroupDecl, ConfigHome, ConfigValues } from "./config.ts";
 
 /** 没读的一样：at = 哪里（模块，后面可以跟配置组、键），why = 为什么。 */
 export interface WorkbenchUnread { readonly at: string; readonly why: string }
-/** 工作台存进文件的值：模块（是谁）→ 这个模块的值。文件里没有、封着的模块不在里面。 */
+/** 工作台存进文件的值：模块（是谁）→ 这个模块的值。文件里没有、没读的模块不在里面。 */
 export type WorkbenchStored = Readonly<Record<string, unknown>>;
 
 type Obj = { readonly [k: string]: Json };
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const utf8 = new TextEncoder();
 
-/** 一个配置组：字段 = 住这个家的键。 */
+/** 一个模块的文件 = { version, content }：号在自己的文件里，自己读、自己写。 */
+function envelope(bytes: Uint8Array, who: string): Obj {
+  let e: unknown;
+  try { e = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { throw new Unreadable(`${who} is not UTF-8 JSON`); }
+  if (!isObj(e)) throw new Unreadable(`${who} is not a JSON object`);
+  return e;
+}
+const sealEnvelope = (needs: Version | null, content: Json): Uint8Array => utf8.encode(JSON.stringify({ version: formatVersion(needs!), content }));
+
+/** 一个配置组：配置里的成员（号在配置的表里）；字段 = 住这个家的键。 */
 class ConfigGroupClient extends Client<Json, Readonly<Record<string, unknown>>> {
   readonly who: string;
   readonly version: Version;
+  override readonly numberFrom = "landlord" as const;
   override readonly fields: readonly string[];
   constructor(decl: ConfigGroupDecl, home: ConfigHome) {
     super();
@@ -42,8 +58,8 @@ class ConfigGroupClient extends Client<Json, Readonly<Record<string, unknown>>> 
   read(parts: ReadParts): Readonly<Record<string, unknown>> { return parts.fields; }
   write(value: Readonly<Record<string, unknown>>): Written { return { fields: value, tenants: [], needs: this.version }; }
 }
-/** 配置（一个家的那一份）：转租给每个配置组。 */
-class ConfigClient extends Client<Json, ConfigValues> {
+/** 配置（一个家的那一份）：一个模块的文件；里面的每个配置组是它的成员。 */
+class ConfigClient extends Client<Uint8Array, ConfigValues> {
   readonly who = "config";
   readonly version = version(1, 0, 0);
   override readonly tenants: readonly AnyClient[];
@@ -51,22 +67,26 @@ class ConfigClient extends Client<Json, ConfigValues> {
     super();
     this.tenants = groups.map((g) => new ConfigGroupClient(g, home)).filter((c) => c.fields.length > 0);
   }
-  part(raw: Json): Parts {
-    if (!isObj(raw) || !isObj(raw.groups)) throw new Unreadable("config is not { groups }");
+  override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
+  part(raw: Uint8Array): Parts {
+    const content = envelope(raw, this.who).content;
+    if (!isObj(content) || !isObj(content.groups)) throw new Unreadable("config is not { groups }");
     const leases: Lease[] = [];
-    for (const [name, e] of Object.entries(raw.groups)) {
-      const v = isObj(e) && Object.keys(e).every((k) => k === "version" || k === "values") ? parseVersion(e.version) : null;
-      if (!isObj(e) || v === null || !Object.prototype.hasOwnProperty.call(e, "values")) throw new Unreadable(`config group ${name} is not { version, values }`);
+    for (const [name, e] of Object.entries(content.groups)) {
+      if (!isObj(e) || Object.keys(e).some((k) => k !== "version" && k !== "values") || !Object.prototype.hasOwnProperty.call(e, "values")) throw new Unreadable(`config group ${name} is not { version, values }`);
+      // 配置组的号在配置的这张表里：有这一行就得读得成三个数；没有这一行 = 不知道是哪一版
+      const v = Object.prototype.hasOwnProperty.call(e, "version") ? parseVersion(e.version) : null;
+      if (Object.prototype.hasOwnProperty.call(e, "version") && v === null) throw new Unreadable(`config group ${name}: version is not a version`);
       leases.push({ place: name, who: name, version: v, raw: e.values });
     }
     const fields: Record<string, Json> = {};
-    for (const [k, v] of Object.entries(raw)) if (k !== "groups") fields[k] = v;
+    for (const [k, v] of Object.entries(content)) if (k !== "groups") fields[k] = v;
     return { fields, leases };
   }
-  join(parts: Parts): Json {
+  join(parts: Parts, needs: Version | null): Uint8Array {
     const groups: Record<string, Json> = {};
-    for (const l of parts.leases) groups[l.place] = { version: formatVersion(l.version!), values: l.raw as Json };
-    return { ...(parts.fields as Obj), groups };
+    for (const l of parts.leases) groups[l.place] = l.version == null ? { values: l.raw as Json } : { version: formatVersion(l.version), values: l.raw as Json };
+    return sealEnvelope(needs, { ...(parts.fields as Obj), groups });
   }
   read(parts: ReadParts): ConfigValues {
     const out: Record<string, Readonly<Record<string, unknown>>> = {};
@@ -77,39 +97,48 @@ class ConfigClient extends Client<Json, ConfigValues> {
     return { fields: {}, tenants: Object.entries(value).map(([name, values]) => ({ place: name, who: name, value: values })), needs: this.version };
   }
 }
-/** 一张键的表（视图、AppState）：字段 = 登记的、住文件的键；一个键的值 = { scope: 值 }。 */
-class KeysClient extends Client<Json, Obj> {
+/** 一张键的表（视图、AppState）：一个模块的文件；字段 = 登记的、住文件的键；一个键的值 = { scope: 值 }。 */
+class KeysClient extends Client<Uint8Array, Obj> {
   readonly who: string;
   readonly version = version(1, 0, 0);
   override readonly fields: readonly string[];
   constructor(who: string, keys: readonly WorkbenchKey<unknown>[]) { super(); this.who = who; this.fields = keys.filter((k) => k.home === "file").map((k) => k.name); }
-  part(raw: Json): Parts { if (!isObj(raw)) throw new Unreadable(`${this.who} is not a dictionary of keys`); return { fields: raw, leases: [] }; }
-  join(parts: Parts): Json { return parts.fields as Obj; }
+  override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
+  part(raw: Uint8Array): Parts {
+    const content = envelope(raw, this.who).content;
+    if (!isObj(content)) throw new Unreadable(`${this.who} is not a dictionary of keys`);
+    return { fields: content, leases: [] };
+  }
+  join(parts: Parts, needs: Version | null): Uint8Array { return sealEnvelope(needs, parts.fields as Obj); }
   read(parts: ReadParts): Obj { return parts.fields as Obj; }
   write(value: Obj): Written { return { fields: Object.fromEntries(this.fields.map((k) => [k, value[k] ?? {}])), tenants: [], needs: this.version }; }
 }
 
-/** 工作台：占 workbench/，一个模块一个文件 <模块>.json。Raw = 那个目录下面的文件（相对路径 → 字节）。 */
+const HEADER = "workbench.json";
+/** 工作台：占 workbench/。它自己的头 workbench.json 里是它自己的号；一个模块一个文件 <模块>.json，原样交给那个模块。 */
 class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchStored> {
   readonly who = "catsup-workbench";
   readonly version = version(1, 0, 0);
   override readonly tenants: readonly AnyClient[];
   constructor(modules: readonly AnyClient[]) { super(); this.tenants = modules; }
-  part(raw: ReadonlyMap<string, Uint8Array>): Parts {
-    const leases: Lease[] = [];
-    for (const [path, bytes] of raw) {
-      const m = /^([^/]+)\.json$/.exec(path);
-      let e: unknown = null;
-      if (m) try { e = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { e = null; }
-      const v = isObj(e) && Object.keys(e).length === 2 && Object.prototype.hasOwnProperty.call(e, "content") ? parseVersion(e.version) : null;
-      if (m && v !== null) leases.push({ place: path, who: m[1], version: v, raw: (e as Obj).content });
-      else leases.push({ place: path, who: "", version: null, raw: bytes });   // 不是一个模块的文件的样子：字节原样带着
-    }
-    return { fields: {}, leases };
+  override numberOf(raw: ReadonlyMap<string, Uint8Array>): Version | null {
+    const head = raw.get(HEADER);
+    if (head === undefined) throw new Unreadable(`no workbench/${HEADER}`);
+    return parseVersion(envelope(head, HEADER).workbench);
   }
-  join(parts: Parts): ReadonlyMap<string, Uint8Array> {
-    const out = new Map<string, Uint8Array>();
-    for (const l of parts.leases) out.set(l.place, l.who === "" || l.version === null ? (l.raw as Uint8Array) : utf8.encode(JSON.stringify({ version: formatVersion(l.version), content: l.raw })));
+  part(raw: ReadonlyMap<string, Uint8Array>): Parts {
+    const leases: Lease[] = [], fields: Record<string, Json> = {};
+    for (const [k, v] of Object.entries(envelope(raw.get(HEADER)!, HEADER))) if (k !== "workbench") fields[k] = v;
+    for (const [path, bytes] of raw) {
+      if (path === HEADER) continue;
+      const m = /^([^/]+)\.json$/.exec(path);
+      leases.push({ place: path, who: m ? m[1] : "", raw: bytes });   // 不是 <模块>.json 的：没人认领，字节原样带着
+    }
+    return { fields, leases };
+  }
+  join(parts: Parts, needs: Version | null): ReadonlyMap<string, Uint8Array> {
+    const out = new Map<string, Uint8Array>([[HEADER, utf8.encode(JSON.stringify({ workbench: formatVersion(needs!), ...(parts.fields as Obj) }))]]);
+    for (const l of parts.leases) out.set(l.place, l.raw as Uint8Array);
     return out;
   }
   read(parts: ReadParts): WorkbenchStored {
@@ -142,25 +171,31 @@ export function importWorkbench(wb: Workbench, stored: WorkbenchStored): readonl
   return unread;
 }
 
-/** 配置里住本机的那一家：把一格本机键值（读出、写进一个 JSON）接成配置要的小口。存的样子 = { version, content }，content = 配置的内容（同文件里的）。
- *  读不了的（号对不上、样子不对）= 照默认，那一格不动（之后也不往里写），onNotice 说一句。带着的（不认识的配置组、键）写的时候原样放回。 */
-export function deviceConfigPort(cell: { read(): Json | null; write(stored: Json): void }, groups: readonly ConfigGroupDecl[], onNotice: (notices: readonly Notice[]) => void): ConfigDevicePort {
+/** 配置里住本机的那一家：把一格本机键值（读出、写进一个 JSON）接成配置要的小口。那一格里存的 = 配置这个模块的文件的样子 { version, content }。
+ *  版本不对的（号这个程序不认识、读不出来）= 照默认，那一格不动（之后也不往里写），onNotice 说一句。坏了的 = 照默认，说一句，下次写的时候换成这一版的。
+ *  带着的（不认识的配置组、键）写的时候原样放回。 */
+export function deviceConfigPort(cell: { read(): Json | null; write(stored: Json): void }, groups: readonly ConfigGroupDecl[], onNotice: (notices: readonly Notice[], damaged: readonly Damaged[]) => void): ConfigDevicePort {
   const client = new ConfigClient(groups, "device");
-  let carried: Carried | undefined, sealed = false;
+  let carried: Carried | undefined, notMine = false;
   return {
     read() {
       const j = cell.read();
       if (j === null) return null;
-      const r = open(client, { version: isObj(j) ? parseVersion(j.version) : null, raw: isObj(j) ? (j.content ?? null) : null });
-      if (r.kind !== "opened") { sealed = true; if (r.kind === "refused") onNotice([r.cause]); return null; }
+      const r = open(client, { raw: utf8.encode(JSON.stringify(j)) });
+      if (r.kind !== "opened") {
+        // 整格没读：坏了的 = 以后换成这一版的；版本不对的 = 那一格不动
+        notMine = !(r.kind === "cannot-open" && r.damaged);
+        if (r.kind === "cannot-open") onNotice([r.cause], []);
+        return null;
+      }
       carried = r.carried;
-      if (r.notices.length) onNotice(r.notices);
+      if (r.notices.length || r.damaged.length) onNotice(r.notices, r.damaged);
       return r.value;
     },
     write(values) {
-      if (sealed) return;
+      if (notMine) return;
       const out = save(client, values, carried);
-      cell.write({ version: formatVersion(out.needs), content: out.raw });
+      cell.write(JSON.parse(new TextDecoder().decode(out.raw)) as Json);
     },
   };
 }

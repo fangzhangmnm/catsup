@@ -38,8 +38,40 @@ import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiec
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { ArraysChanges, ArraysWriteSite, CellsBefore, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
-/** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
-export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp"]);
+/** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
+export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp", "_not_read"]);
+
+// ───────────── 版本不对拒读的东西（上岸表第 169 件，2026-12-04，Claude Fable 5.2；user 12-04 定：住工件这一层、只知道三件事） ─────────────
+// 文件里的一块内容，它的号这个程序不认识（或者读不出号、不认识它的类型）：程序不读它、不改它。它住在一样东西的 JSON 里一个保留的键 _not_read 下面。
+// 这一层对它只知道三件事，不知道为什么（不知道号、不知道文件）：
+//   1. 它占着一个身份：
+//        整样拒读的东西   { _type: 类型的名字（可以不是登记过的类型）, _etag, _timestamp, _not_read: { asset: 一包不看的 JSON } }，
+//                         它那包不看的字节放在这样东西的 blob 的位置上（不管这种类型平常能不能带内容）。它占着它的 GUID。
+//        拒读的 property  一样读得懂的东西上：_not_read: { properties: { property 名: 一包不看的 JSON } }。它占着这个名字。
+//   2. 它读不了、写不了：往整样拒读的东西上写任何东西（property、表、表的说明、内容）、往被占着的名字上写（放、插、删）= 当场抛，什么都没动。
+//      _not_read 本身是保留的键，经放、插、删写不到。
+//   3. 抄、删、撤销的时候整个跟着走：copy 把 _not_read 和那包字节一起抄；remove 整样拿掉；撤销重做照常。
+// 放进来只有开文件那一个口（load.asset 的 doc 里带着 _not_read；整样拒读的那包字节经 load.blob）。单独清掉一个被占着的名字的命令还没有（UX 表第 92 件）。
+/** 一样东西上版本不对拒读的东西（doc._not_read 的样子）。 */
+export interface NotRead { readonly asset?: Json; readonly properties?: Readonly<Record<string, Json>> }
+/** 这样东西上版本不对拒读的东西；没有 = undefined。 */
+export function notReadOf(reader: AssetReader, guid: Guid): NotRead | undefined {
+  return reader.find(guid, ["_not_read"]) as NotRead | undefined;
+}
+/** 这样东西是不是整样拒读的。 */
+export const isNotReadAsset = (reader: AssetReader, guid: Guid): boolean => notReadOf(reader, guid)?.asset !== undefined;
+const notReadIn = (d: AssetDoc): NotRead | undefined => (d as { readonly _not_read?: NotRead })._not_read;
+/** doc 里 _not_read 的样子对不对；不对 = 一句原因。 */
+function badNotRead(doc: Readonly<Record<string, unknown>>): string | null {
+  if (!Object.prototype.hasOwnProperty.call(doc, "_not_read")) return null;
+  const n = doc._not_read;
+  if (!isPlainObject(n) || Object.keys(n).some((k) => k !== "asset" && k !== "properties") || Object.keys(n).length !== 1) return "_not_read is { asset } or { properties }";
+  if (n.properties !== undefined) {
+    if (!isPlainObject(n.properties) || !Object.keys(n.properties).length) return "_not_read.properties is a non-empty dictionary of property names";
+    for (const name of Object.keys(n.properties)) if (RESERVED_KEYS.has(name) || Object.prototype.hasOwnProperty.call(doc, name)) return `_not_read.properties.${name}: the name is reserved or the asset also has a readable property of that name`;
+  } else if (Object.keys(doc).some((k) => !RESERVED_KEYS.has(k))) return "an asset that is not read as a whole has no readable properties";
+  return null;
+}
 /** 账上一样东西的那一份（大刀第二十三刀第 2 节）。没要的那一栏是空的（json 空、tables 空、notes / blob false）。 */
 export interface AssetTouched {
   /** JSON 的哪里被写过（保留的键上的不列）。 */
@@ -463,12 +495,23 @@ class Writer extends Reader implements AssetWriter {
     if (typeof name !== "string") throw new Error(`${what}: a property name is a string, got ${JSON.stringify(name)}`);
     if (RESERVED_KEYS.has(name)) throw new Error(`${what}: ${name} is reserved (only the asset workpiece writes it)`);
   }
-  /** 三种动作的地址：这样东西得在；头三个保留的键不许碰（at 空 = ids 里不许有；at 不空 = 第一步不许是）。交回 JSON 组件那边的 at。 */
+  /** 这样东西得在，而且不是整样拒读的（整样拒读的东西写不了；抄和删不走这里）。 */
+  #writable(guid: Guid, what: string): AssetDoc {
+    const d = this.#need(guid, what);
+    if (notReadIn(d)?.asset !== undefined) throw new Error(`${what}: this asset is content this program does not read (its version is not one it knows); it cannot be written`);
+    return d;
+  }
+  /** 三种动作的地址：这样东西得在、不是整样拒读的；保留的键、被拒读的东西占着的 property 名不许碰（at 空 = ids 里不许有；at 不空 = 第一步不许是）。交回 JSON 组件那边的 at。 */
   #at(guid: Guid, at: JsonPath, ids: readonly JsonId[] | null, what: string): JsonPath {
-    this.#need(guid, what);
+    const taken = notReadIn(this.#writable(guid, what))?.properties;
+    const check = (name: unknown): void => {
+      if (typeof name !== "string") return;
+      if (RESERVED_KEYS.has(name)) throw new Error(`${what}: ${name} is reserved (only the asset workpiece writes it)`);
+      if (taken !== undefined && Object.prototype.hasOwnProperty.call(taken, name)) throw new Error(`${what}: the property name ${name} is held by content this program does not read (its version is not one it knows); it cannot be written`);
+    };
     if (!Array.isArray(at)) throw new Error(`${what}: at is an array of steps`);
-    if (at.length) { if (typeof at[0] === "string" && RESERVED_KEYS.has(at[0])) throw new Error(`${what}: ${at[0]} is reserved (only the asset workpiece writes it)`); }
-    else if (ids && Array.isArray(ids)) for (const id of ids) if (typeof id === "string" && RESERVED_KEYS.has(id)) throw new Error(`${what}: ${id} is reserved (only the asset workpiece writes it)`);
+    if (at.length) check(at[0]);
+    else if (ids && Array.isArray(ids)) for (const id of ids) check(id);
     return [guid, ...at];
   }
 
@@ -506,7 +549,7 @@ class Writer extends Reader implements AssetWriter {
   }
   addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable {
     const what = `addTable ${String(guid)}`;
-    this.#carries(this.#need(guid, what), "tables", what); needDomain(domain, what);
+    this.#carries(this.#writable(guid, what), "tables", what); needDomain(domain, what);
     const name = `${guid}/${domain}`;
     if (this.#in.tables.table(name)) throw new Error(`${what}: domain ${domain} is already there`);
     this.#in.tables.addTable(pass, name, rows, columns);
@@ -522,13 +565,13 @@ class Writer extends Reader implements AssetWriter {
   }
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void {
     const what = `setBlob ${String(guid)}`;
-    const d = this.#need(guid, what);
+    const d = this.#writable(guid, what);
     if (blob !== undefined) this.#carries(d, "blob", what);
     this.#in.blobs.set(pass, guid, blob);
   }
   setBlobBytes(pass: WritePass, guid: Guid, format: string, bytes: Uint8Array): void {
     const what = `setBlobBytes ${String(guid)}`;
-    this.#carries(this.#need(guid, what), "blob", what);
+    this.#carries(this.#writable(guid, what), "blob", what);
     if (!(bytes instanceof Uint8Array)) throw new Error(`${what}: bytes must be a Uint8Array`);
     this.#in.blobs.set(pass, guid, new RangedBytes(bytes, format));
   }
@@ -542,7 +585,7 @@ class Writer extends Reader implements AssetWriter {
   }
   /** 这样东西现在的字节，得是按范围改的那一种。 */
   #ranged(guid: Guid, what: string): RangedBytes {
-    this.#need(guid, what);
+    this.#writable(guid, what);
     const b = this.#in.blobs.get(guid);
     if (b === undefined) throw new Error(`${what}: it has no bytes`);
     if (!(b instanceof RangedBytes)) throw new Error(`${what}: its bytes (format ${JSON.stringify(b.format)}) are not the kind written by range`);
@@ -550,7 +593,7 @@ class Writer extends Reader implements AssetWriter {
   }
   setTableNote(pass: WritePass, guid: Guid, key: string, value: string | undefined): void {
     const what = `setTableNote ${String(guid)}`;
-    const d = this.#need(guid, what);
+    const d = this.#writable(guid, what);
     if (value !== undefined) this.#carries(d, "tables", what);
     if (typeof key !== "string" || !key) throw new Error(`${what}: a note key is a non-empty string, got ${JSON.stringify(key)}`);
     if (key === ATTRIBUTES_NOTE) throw new Error(`${what}: the note key ${show(ATTRIBUTES_NOTE)} is kept for the declarations of the columns, not a note`);
@@ -570,6 +613,7 @@ class Writer extends Reader implements AssetWriter {
     needGuid(to, what);
     if (this.#in.assets.has(to)) throw new Error(`${what}: ${to} is already there`);
     const doc: Record<string, unknown> = { _type: d._type, _etag: null, _timestamp: null };
+    if (notReadIn(d) !== undefined) def(doc, "_not_read", notReadIn(d));   // 版本不对拒读的东西跟着抄
     for (const k of Object.keys(d)) if (!RESERVED_KEYS.has(k)) def(doc, k, d[k]);
     // 表先在外面拼好（不写），拼的时候抛 = 什么都没动
     const tables: { name: string; rows: number; cols: ColumnInit[]; dead: number[] }[] = [];
@@ -741,6 +785,8 @@ export class AssetWorkpiece {
         if (ks[0] !== "_type" || ks[1] !== "_etag" || ks[2] !== "_timestamp") throw new Error(`load ${what}: the doc starts with _type, _etag, _timestamp (got ${ks.slice(0, 3).join(", ")})`);
         if (typeof doc._type !== "string" || !doc._type) throw new Error(`load ${what}: _type is a non-empty string`);
         for (const k of ["_etag", "_timestamp"] as const) if (doc[k] !== null && typeof doc[k] !== "string") throw new Error(`load ${what}: ${k} is a string or null`);
+        const bad = badNotRead(doc);
+        if (bad !== null) throw new Error(`load ${what}: ${bad}`);
         inner.assets.load(guid, doc as Json);
       },
       table: (guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void => {
@@ -748,7 +794,7 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`); needDomain(domain, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
-        if (!inner.types.get(d._type)!.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
+        if (notReadIn(d)?.asset !== undefined || !inner.types.get(d._type)?.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
         inner.tables.loadTable(`${guid}/${domain}`, rows, columns);
         inner.domains.add(domain);
       },
@@ -757,7 +803,8 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
-        if (!inner.types.get(d._type)!.blob) throw new Error(`load ${what}: type ${d._type} does not carry a blob`);
+        // 整样拒读的东西：它那包不看的字节放在 blob 的位置上，不管类型
+        if (notReadIn(d)?.asset === undefined && !inner.types.get(d._type)?.blob) throw new Error(`load ${what}: type ${d._type} does not carry a blob`);
         inner.blobs.load(guid, blob);
       },
       tableNotes: (guid: Guid, notes: Readonly<Record<string, string>>): void => {
@@ -765,7 +812,7 @@ export class AssetWorkpiece {
         idle(what); needGuid(guid, `load ${what}`);
         const d = inner.assets.get(guid) as AssetDoc | undefined;
         if (!d) throw new Error(`load ${what}: load the asset first`);
-        if (!inner.types.get(d._type)!.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
+        if (notReadIn(d)?.asset !== undefined || !inner.types.get(d._type)?.tables) throw new Error(`load ${what}: type ${d._type} does not carry tables`);
         if (!isPlainObject(notes) || !Object.keys(notes).length) throw new Error(`load ${what}: notes is a non-empty plain object`);
         for (const k of Object.keys(notes)) if (typeof notes[k] !== "string") throw new Error(`load ${what}: note ${JSON.stringify(k)} is not a string`);
         inner.notes.load(guid, notes as Json);

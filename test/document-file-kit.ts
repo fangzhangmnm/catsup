@@ -17,17 +17,7 @@ export async function inspectDocument(source: FileSource, opts: Omit<DocumentOpt
   return { blocking: door.blocking, droppable: door.droppable, open: (drop) => { const f = door.open(drop); FILES.set(f.document, f); return f.document; } };
 }
 
-/** 钉一份、交出整个包的文件。顺手查一条（上岸表第 165 件）：程序自己写出去的每个 property 都在 src/app/kernel-versions.ts 的名单上
- *  （= 每个 property 在小表里都有一行号）。漏登记的 property 存出去没有号。known = 这一份测试自己放进去的、名单外的 property 名。 */
-export async function savedFiles(d: Document, known: readonly string[] = []): Promise<Map<string, Uint8Array>> {
-  const files = new Map(await fileOf(d).freeze().files());
-  const missing: string[] = [];
-  for (const [path, bytes] of files) {
-    if (!/^workpiece\/[^/]+\/[^/]+\/[^/]+\.json$/.test(path)) continue;
-    const j = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-    const rows = (j._needs as { properties: Record<string, string> }).properties;
-    for (const k of Object.keys(j)) if (k !== "_etag" && k !== "_timestamp" && k !== "_needs" && !(k in rows) && !known.includes(k)) missing.push(`${path}: ${k}`);
-  }
-  if (missing.length) throw new Error(`properties written without a version (register them in src/app/kernel-versions.ts): ${[...new Set(missing.map((m) => m.split(": ")[1]))].join(", ")}\n${missing.slice(0, 5).join("\n")}`);
-  return files;
+/** 钉一份、交出整个包的文件。known 不用了（上岸表第 169 件：没有定义的 property 是公共的，没有号，不算漏登记）。 */
+export async function savedFiles(d: Document, _known: readonly string[] = []): Promise<Map<string, Uint8Array>> {
+  return new Map(await fileOf(d).freeze().files());
 }

@@ -5,6 +5,9 @@
 // 一样东西的 JSON 最上面的 parts 键 = 一张对着 guid 的清单：[{ guid, asset: { ref }, override?: {…}, …别的键 }]。
 // 没有 parts 这个键 = 没有部件；不是数组、或者有一项认不出 = 整张认不出（不认一半）。guid 重不重读的时候不查（那是一条规矩）。
 import type { Guid } from "../asset-workpiece/index.ts";
+import { version, type Version } from "../../backward-compatibility/index.ts";
+/** property parts 的定义：名字 → 现在的号。 */
+export const PARTS_DEFINITION: Readonly<Record<string, Version>> = Object.freeze({ parts: version(1, 0, 0) });
 import type { Json } from "../undo/index.ts";
 
 export interface PartItem { readonly guid: Guid; readonly asset: { readonly ref: Guid }; readonly override?: { readonly [name: string]: Json }; readonly [k: string]: Json | undefined }

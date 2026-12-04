@@ -27,6 +27,7 @@ import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
 import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { DerivedData } from "../../derived-data/base.ts";
+import type { Version } from "../../backward-compatibility/index.ts";
 
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
@@ -40,7 +41,15 @@ export interface Registration {
    *  大刀第四十七刀（edited 2026-11-26 by Claude Opus 5.5，统筹定）：以前只许交那三个名字；别的也在这里登，和命令在同一张注册单里。
    *  上岸表第 78 件（edited 2026-11-29 by Claude Fable 5.2；user 11-29 同意拿掉）：「每样东西照戳留一份」的口 src.addPerAsset 没了——肉身的派生数据继承 src/derived-data/base.ts，自己订阅变动、自己登名单。 */
   derived?(src: DerivedSource): { readonly [name: string]: unknown };
+  /** 这一家定义的 property：名字 → 它的定义现在的号（上岸表第 169 件，user 2026-12-04：「谁定义谁交号」，不要中心的一张表）。
+   *  给 property 定意思的那一家交（照它办事的那一家，不一定是写它的那一家）；定义写在那一家自己的文件里、名字常量旁边。
+   *  没有人定义的 property 是公共的：没有号，谁都能读写。两张登记单定义了同一个名字 = 抛。文档的口只把它们收成一张表交出去，不比号。 */
+  readonly properties?: Readonly<Record<string, Version>>;
+  /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
+  readonly geometryTypes?: Readonly<Record<string, Version>>;
 }
+/** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
+export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>> }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
 /** 自带的三张登记单交出来的读法。 */
@@ -139,6 +148,8 @@ export interface Document {
   /** 锁着没有（第六十刀，名字暂定，edited 2026-11-27 by Claude Opus 5.5）：setWriteLock 交了门 = true，交 null = false。
    *  只是问；拦照旧是写入的门、落定的门、撤销重做的门各自拦，不靠问的人。 */
   readonly writeLocked: boolean;
+  /** 各家登记单交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号（上岸表第 169 件）。这里不比号；谁要比去问 src/backward-compatibility。 */
+  readonly definitions: Definitions;
   // ---- 读（这一刀原样交现成的面，不改名）----
   readonly reader: AssetReader;
   readonly dependency: DepReads;
@@ -193,6 +204,8 @@ interface Assembly {
   readonly built: { dependency?: DependencyGraph; parts?: PartGraph; instances?: InstanceTables };
   /** 第 4 步各张注册单的 derived 钩子交回的，照名字（含上面三个）。 */
   readonly named: Map<string, unknown>;
+  /** 各家交的定义收成的一张表。 */
+  readonly definitions: Definitions;
   ready: boolean;
 }
 
@@ -207,7 +220,19 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (names.has(r.name)) throw new Error(`${who}: two registrations named ${r.name}`);
     names.add(r.name);
   }
-  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), ready: false };
+  // 各家定义的 property、登记的几何类型：收成一张表（两家交了同一个名字 = 抛）
+  const gathered = { properties: {} as Record<string, Version>, geometryTypes: {} as Record<string, Version> };
+  for (const r of regs as readonly Registration[]) for (const k of ["properties", "geometryTypes"] as const) {
+    const given = r[k];
+    if (given === undefined) continue;
+    if (!isPlain(given)) throw new Error(`${who}: registration ${r.name}: ${k} is { name: version }`);
+    for (const [name, v] of Object.entries(given)) {
+      if (Object.prototype.hasOwnProperty.call(gathered[k], name)) throw new Error(`${who}: two registrations define the ${k === "properties" ? "property" : "geometry type"} ${name}`);
+      gathered[k][name] = v as Version;
+    }
+  }
+  const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes) });
+  const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), definitions, ready: false };
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
@@ -295,12 +320,14 @@ class Doc implements Document {
   readonly #a: Assembly;
   readonly #broken = new Set<(e: Broken) => void>();
   readonly reader: AssetReader;
+  readonly definitions: Definitions;
   readonly checkpoint: Document["checkpoint"];
   readonly derived: Document["derived"];
 
   constructor(aw: AssetWorkpiece, cp: Checkpoint, a: Assembly) {
     this.#aw = aw; this.#a = a;
     this.reader = aw.reader;
+    this.definitions = a.definitions;
     // 检查点只转手：从这里摸不到工件
     this.checkpoint = Object.freeze({
       get dirty() { return cp.dirty; },

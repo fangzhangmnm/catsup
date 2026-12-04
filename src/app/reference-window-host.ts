@@ -15,14 +15,13 @@ import "@internal/reference-window";
 import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice } from "@internal/reference-window";
 import { encodeDeck, decodeDeck, deckDir, mimeForName, DeckManifestTooNewError } from "@internal/reference-window/deck";
 import { togglePopupMenu } from "./ui/popup-menu.ts";
-import { version } from "../backward-compatibility/index.ts";
 
 const APP = "catsup";
 /** 牌组在包里的目录（库照 app 的名字定的；以 "/" 结尾）。 */
 export const REFERENCE_DIRECTORY = `${deckDir(APP)}/`.replace(/\/+$/, "/");
-/** 参考窗在容器的清单里那一行：是谁、号（上岸表第 165 件：参考窗是容器转租出去的一个客户）。
- *  这个号管的是「这个目录是一份牌组」；牌组的清单里库自己还有一个格式的号，读不读得了由库定（见上面「读不了的」）。 */
-export const REFERENCE_CLIENT = Object.freeze({ who: "reference-window", version: version(1, 0, 0) });
+/** 参考窗在容器的清单里那一行写的名字（参考窗是容器转租出去的一个客户）。清单里不写号、这里也不编号（user 2026-12-04：号归客户自己管）：
+ *  牌组的格式和号归参考窗的库，读不读得了由库说（见上面「读不了的」）。 */
+export const REFERENCE_CLIENT = Object.freeze({ who: "reference-window" });
 const KINDS = ["image", "text", "audio", "video"] as const;
 /** 单张超过这么多字节先问（家族的提醒线）。 */
 export const ASK_ABOVE = 4 * 1024 * 1024;

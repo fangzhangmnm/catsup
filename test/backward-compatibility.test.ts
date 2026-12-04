@@ -3,8 +3,8 @@
 // created 2026-12-03 by Claude Fable 5.2。只经公开的面（src/backward-compatibility/index.ts）；客户是这里照定义编的假客户。
 import { describe, it, eq, assert } from "./runner.mjs";
 import {
-  Client, compareVersions, formatVersion, judge, listCarried, newestVersion, open, parseVersion, save, sizeOf, version,
-  type AnyClient, type Judgement, type OldMajorReader, type Parts, type ReadParts, type Version, type Written,
+  Client, Unreadable, compareVersions, formatVersion, judge, listCarried, member, newestVersion, open, parseVersion, save, sizeOf, version,
+  type AnyClient, type Judgement, type KeptLease, type Lease, type OldMajorReader, type Parts, type ReadParts, type Version, type Written,
 } from "../src/backward-compatibility/index.ts";
 
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string; readdirSync(p: string, o?: { recursive: true }): string[] };
@@ -52,25 +52,26 @@ describe("判断的函数：大局图第二组那张表，逐格", () => {
     row("2.9.9", { ...plain, oldMajorsReadDirectly: [2] }, "read", "声明了 2 可以直接读");
     row("2.9.9", { ...plain, oldMajorsWithReader: [2] }, "read-old-major", "有读 2 的代码");
     row("2.9.9", { ...plain, oldMajorsReadDirectly: [2], oldMajorsWithReader: [2] }, "read", "两样都有：照读，不用转");
-    row("2.9.9", plain, "sealed:older-major", "都没有");
-    row("1.0.0", { ...plain, oldMajorsReadDirectly: [2], oldMajorsWithReader: [2] }, "sealed:older-major", "声明的、有代码的是 2，文件是 1：封着");
+    row("2.9.9", plain, "not-read:older-major", "都没有");
+    row("1.0.0", { ...plain, oldMajorsReadDirectly: [2], oldMajorsWithReader: [2] }, "not-read:older-major", "声明的、有代码的是 2，文件是 1：封着");
   });
   it("major 不一样（别的客户）、文件比程序新：封着带走", () => {
-    row("4.0.0", plain, "sealed:newer-major", "新一个 major");
-    row("4.0.0", { ...plain, oldMajorsReadDirectly: [2, 4], oldMajorsWithReader: [4] }, "sealed:newer-major", "声明和代码只管老的");
+    row("4.0.0", plain, "not-read:newer-major", "新一个 major");
+    row("4.0.0", { ...plain, oldMajorsReadDirectly: [2, 4], oldMajorsWithReader: [4] }, "not-read:newer-major", "声明和代码只管老的");
   });
   it("major 不一样（离不了的）、文件比程序老：走转换工具；没有工具就整份不开", () => {
     row("2.0.0", { ...needed, oldMajorsWithReader: [2] }, "read-old-major", "有工具");
-    row("2.0.0", needed, "refused:older-major", "没有工具");
+    row("2.0.0", needed, "cannot-open:older-major", "没有工具");
     row("2.0.0", { ...needed, oldMajorsReadDirectly: [2] }, "read", "客户自己声明了老的可以直接读");
   });
-  it("major 不一样（离不了的）、文件比程序新：整份不开", () => { row("4.0.0", needed, "refused:newer-major", "要更新的程序"); });
+  it("major 不一样（离不了的）、文件比程序新：整份不开", () => { row("4.0.0", needed, "cannot-open:newer-major", "要更新的程序"); });
 });
 
 // ── 假客户：地方 = { fields, leases }，号在格子里写成「1.0.0」 ─────────────────
 interface Raw { fields: Record<string, unknown>; leases: { place: string; who: string; version: unknown; raw: unknown }[] }
 interface Val { fields: Record<string, unknown>; tenants: { place: string; who: string; value: unknown }[]; carried?: { place: string; who: string }[] }
 class Fake extends Client<Raw, Val> {
+  override readonly numberFrom = "landlord" as const;   // 这一组假客户的号都写在房东的格子里（成员的那一种）；号在自己内容里的客户另有一组测试
   who: string; version: Version; fields: readonly string[]; tenants: readonly AnyClient[]; cannotDoWithout: readonly string[]; oldMajorsReadDirectly: readonly number[];
   needs: Version | null = null;
   omit: string | null = null;
@@ -80,7 +81,7 @@ class Fake extends Client<Raw, Val> {
     this.cannotDoWithout = o.cannotDoWithout ?? []; this.oldMajorsReadDirectly = o.oldMajorsReadDirectly ?? [];
   }
   part(raw: Raw): Parts { return { fields: raw.fields, leases: raw.leases.map((l) => ({ ...l, version: parseVersion(l.version) })) }; }
-  join(parts: Parts): Raw { return { fields: { ...parts.fields }, leases: parts.leases.map((l) => ({ place: l.place, who: l.who, version: l.version === null ? null : formatVersion(l.version), raw: l.raw })) }; }
+  join(parts: Parts): Raw { return { fields: { ...parts.fields }, leases: parts.leases.map((l) => ({ place: l.place, who: l.who, version: l.version == null ? null : formatVersion(l.version), raw: l.raw })) }; }
   read(parts: ReadParts): Val {
     const fields: Record<string, unknown> = {};
     for (const name of this.fields) fields[name] = name in parts.fields ? parts.fields[name] : `default of ${name}`;   // 没写的按现在的默认补
@@ -128,7 +129,7 @@ describe("客户和转租：读进来、写出去", () => {
     const kernel = r.value.tenants[0].value as Val;
     same(kernel.fields, { units: "m", handedness: "right" }, "内核的字段");
     const out = save(f.container, r.value, r.carried);
-    same(out.raw, file, "写出去 = 读进来"); eq(formatVersion(out.needs), "2.0.0", "最外面的客户最低需要的号交给叫的人");
+    same(out.raw, file, "写出去 = 读进来"); eq(formatVersion(out.needs!), "2.0.0", "最外面的客户最低需要的号交给叫的人");
   });
   it("文件比程序老（minor）：没写的按现在的默认补，不说话；存的时候认识的字段全部明写，格子里的号 = 客户交的最低需要的号", () => {
     const f = family(), file = plainFile();
@@ -147,7 +148,7 @@ describe("客户和转租：读进来、写出去", () => {
     slot(file, "workpiece/", "definitions/A/", "transform").version = "2.5.0";
     at(file, "workpiece/", "definitions/A/", "transform").fields.shear = [0, 1];
     const r = opened(open(f.container, { version: v("2.0.0"), raw: copy(file) }));
-    same(r.notices.map((n) => [n.where.join("|"), n.who, n.kind, formatVersion(n.file!), formatVersion(n.program)]), [["workpiece/|definitions/A/|transform", "transform", "newer-minor", "2.5.0", "2.1.0"]], "提示一句");
+    same(r.notices.map((n) => [n.where.join("|"), n.who, n.kind, formatVersion(n.file!), formatVersion(n.program!)]), [["workpiece/|definitions/A/|transform", "transform", "newer-minor", "2.5.0", "2.1.0"]], "提示一句");
     same(listCarried(r.carried).map((e) => [e.where.join("|"), e.kind, e.name, e.why, e.bytes]), [["workpiece/|definitions/A/|transform", "field", "shear", "unknown-field", sizeOf([0, 1])]], "单子：是什么、多大");
     same(at(save(f.container, r.value, r.carried).raw, "workpiece/", "definitions/A/", "transform").fields, { matrix: [1, 0, 0, 1], shear: [0, 1] }, "写回去还在");
   });
@@ -188,14 +189,14 @@ describe("客户和转租：读进来、写出去", () => {
     slot(file, "workpiece/", "definitions/A/", "mesh", "corner.vert").version = "2.0.0";
     const r = opened(open(f.container, { version: v("2.0.0"), raw: copy(file) }));
     same(r.notices.map((n) => [n.where.join("|"), n.who, n.kind]), [["workpiece/|definitions/A/|mesh|corner.vert", "index-column", "newer-major"]], "只说起头的那一格");
-    same(listCarried(r.carried).map((e) => [e.where.join("|"), e.name, e.why]), [["workpiece/|definitions/A/", "mesh", "needs-sealed-tenant"]], "带着的是整个 mesh");
+    same(listCarried(r.carried).map((e) => [e.where.join("|"), e.name, e.why]), [["workpiece/|definitions/A/", "mesh", "needs-not-read-tenant"]], "带着的是整个 mesh");
     same(slot(save(f.container, r.value, r.carried).raw, "workpiece/", "definitions/A/", "mesh"), slot(file, "workpiece/", "definitions/A/", "mesh"), "mesh 原样写回");
   });
   it("一路传到最外面的客户 = 整份不开", () => {
     const refusal = (edit: (file: Raw) => void, root: unknown = "2.0.0") => {
       const f = family(), file = plainFile(); edit(file);
       const r = open(f.container, { version: parseVersion(root), raw: file });
-      if (r.kind !== "refused") throw new Error(`开了：${r.kind}`);
+      if (r.kind !== "cannot-open") throw new Error(`开了：${r.kind}`);
       return [r.cause.where.join("|"), r.cause.who, r.cause.kind].join(" ");
     };
     eq(refusal((file) => { slot(file, "workpiece/").version = "22.0.0"; }), "workpiece/ kernel newer-major", "内核比程序新");
@@ -242,9 +243,9 @@ describe("「读旧 major」的代码：弹框，同意了才转；一次打开�
     eq(open(family().container, { version: v("2.0.0"), raw: file() }, { readers }).kind, "needs-consent", "等人同意");
     eq(open(family().container, { version: v("2.0.0"), raw: file() }, { readers, conversions: "allowed" }).kind, "opened", "同意了");
     const no = open(family().container, { version: v("2.0.0"), raw: file() }, { readers, conversions: "declined" });
-    eq(no.kind === "refused" ? `${no.cause.who} ${no.cause.kind}` : no.kind, "kernel conversion-declined", "没同意");
+    eq(no.kind === "cannot-open" ? `${no.cause.who} ${no.cause.kind}` : no.kind, "kernel conversion-declined", "没同意");
     const both = oldFile(); slot(both, "workpiece/").version = "22.0.0";
-    eq(open(family().container, { version: v("2.0.0"), raw: both }, { readers }).kind, "refused", "内核比程序新：直接整份不开");
+    eq(open(family().container, { version: v("2.0.0"), raw: both }, { readers }).kind, "cannot-open", "内核比程序新：直接整份不开");
   });
   it("登记处现在是空的：不给 readers 时，老 major 的别的客户封着带走", () => {
     const r = opened(open(family().container, { version: v("2.0.0"), raw: oldFile() }));
@@ -276,6 +277,111 @@ describe("写出去：客户写错了当场抛", () => {
     const out = save(f.container, c.value, c.carried);
     same(out.skipped, [{ where: [], place: "workbench/", who: "workbench" }], "让给带着的");
     same(slot(out.raw, "workbench/"), slot(file, "workbench/"), "带着的那一格一个字节不动");
+  });
+});
+
+// ── 上岸表第 169 件（2026-12-04）：号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子 ─────────────
+// 号在自己内容里的假客户：地方 = { version: "1.0.0", fields, leases: [{ place, who, raw }] }。房东的格子里没有号。
+interface OwnRaw { version?: unknown; fields?: Record<string, unknown>; leases?: { place: string; who: string; version?: string; raw: unknown }[] }
+interface OwnVal { fields: Record<string, unknown>; tenants: { place: string; who: string; value: unknown }[]; kept: KeptLease[] }
+class Own extends Client<OwnRaw, OwnVal> {
+  who: string; version: Version; fields: readonly string[]; tenants: readonly AnyClient[]; cannotDoWithout: readonly string[];
+  keepsAll = false;
+  constructor(who: string, ver: string, o: { fields?: string[]; tenants?: AnyClient[]; cannotDoWithout?: string[] } = {}) {
+    super(); this.who = who; this.version = v(ver); this.fields = o.fields ?? []; this.tenants = o.tenants ?? []; this.cannotDoWithout = o.cannotDoWithout ?? [];
+  }
+  numberOf(raw: OwnRaw): Version | null { if (typeof raw !== "object" || raw === null) throw new Unreadable("not even a header"); return parseVersion(raw.version); }
+  part(raw: OwnRaw): Parts {
+    if (!raw.fields || !raw.leases) throw new Unreadable("no fields");
+    return { fields: raw.fields, leases: raw.leases.map((l) => (l.version === undefined ? { place: l.place, who: l.who, raw: l.raw } : { place: l.place, who: l.who, version: parseVersion(l.version), raw: l.raw })) };
+  }
+  join(parts: Parts, needs: Version | null): OwnRaw {
+    return { version: formatVersion(needs!), fields: { ...parts.fields }, leases: parts.leases.map((l) => (l.version == null ? { place: l.place, who: l.who, raw: l.raw } : { place: l.place, who: l.who, version: formatVersion(l.version), raw: l.raw })) };
+  }
+  keeps(_l: Lease): boolean { return this.keepsAll; }
+  read(parts: ReadParts): OwnVal { return { fields: { ...parts.fields }, tenants: [...parts.tenants].map(([place, t]) => ({ place, ...t })), kept: [...parts.kept] }; }
+  write(value: OwnVal): Written { return { fields: value.fields, tenants: value.tenants, verbatim: value.kept.map(({ why: _w, detail: _d, ...l }) => l), needs: this.version }; }
+}
+/** 没有号的概念的假客户：一张「图」（一个字符串），自己说读不读得了。 */
+class Picture extends Client<string, string> {
+  readonly who = "picture"; readonly version = null; override readonly fields = ["bytes"];
+  part(raw: string): Parts { return { fields: { bytes: raw }, leases: [] }; }
+  join(parts: Parts): string { return parts.fields.bytes as string; }
+  read(parts: ReadParts): string { if (!String(parts.fields.bytes).startsWith("PNG")) throw new Unreadable("not a picture"); return parts.fields.bytes as string; }
+  write(value: string): Written { return { fields: { bytes: value }, tenants: [], needs: null }; }
+}
+describe("号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子（上岸表第 169 件）", () => {
+  const house = () => {
+    const kernel = new Own("kernel", "21.0.0", { fields: ["units"], tenants: [member("hidden", v("1.2.0"))] });
+    const notes = new Own("notes", "1.0.0", { fields: ["text"] });
+    const root = new Own("container", "2.0.0", { tenants: [kernel, notes, new Picture()], cannotDoWithout: ["kernel"] });
+    return { root, kernel, notes };
+  };
+  const file = (): OwnRaw => ({ version: "2.0.0", fields: {}, leases: [
+    { place: "k/", who: "kernel", raw: { version: "21.0.0", fields: { units: "m" }, leases: [{ place: "hidden", who: "hidden", version: "1.2.0", raw: true }] } },
+    { place: "n/", who: "notes", raw: { version: "1.0.0", fields: { text: "hi" }, leases: [] } },
+    { place: "thumb", who: "picture", raw: "PNG…" },
+  ] });
+  const ok = <T>(r: ReturnType<typeof open<OwnRaw, T>>) => { if (r.kind !== "opened") throw new Error(`没开：${JSON.stringify(r)}`); return r; };
+  const lease = (raw: OwnRaw, place: string) => raw.leases!.find((l) => l.place === place)!;
+  /** 格子的先后没有意思：比之前照占哪里排好。 */
+  const sorted = (raw: unknown): unknown => {
+    if (raw === null || typeof raw !== "object" || !Array.isArray((raw as OwnRaw).leases)) return raw;
+    const r = raw as OwnRaw;
+    return { ...r, leases: [...r.leases!].sort((a, b) => (a.place < b.place ? -1 : 1)).map((l) => ({ ...l, raw: sorted(l.raw) })) };
+  };
+
+  it("每个客户自己读自己的号、自己写回去；房东的格子里没有租客的号；成员的号在装着它的客户的表里；没有号的概念的不编号", () => {
+    const h = house(), f = file(), r = ok(open(h.root, { raw: copy(f) }));
+    same([r.notices, listCarried(r.carried), r.damaged], [[], [], []], "什么都不说、不带着、没有坏的");
+    same((r.value as OwnVal).tenants.map((t) => t.who), ["kernel", "notes", "picture"], "三个租客都读了");
+    same(sorted(save(h.root, r.value, r.carried).raw), sorted(f), "写出去 = 读进来");
+  });
+  it("租客的号这个程序不认识（它自己读出来的）、号读不出来：拒读，原样带着，原样写回；带着的单子上没有号", () => {
+    for (const [ver, why] of [["2.0.0", "newer-major"], ["0.9.0", "older-major"], ["twenty", "unreadable-version"]] as const) {
+      const h = house(), f = file(); (lease(f, "n/").raw as OwnRaw).version = ver;
+      const r = ok(open(h.root, { raw: copy(f) }));
+      same(listCarried(r.carried).map((e) => [e.name, e.who, e.why, e.version]), [["n/", "notes", why, null]], `${ver}：带着`);
+      same(r.damaged, [], "不是坏了");
+      same(sorted(save(h.root, r.value, r.carried).raw), sorted(f), `${ver}：原样写回`);
+    }
+    const h = house(), f = file(); lease(f, "n/").raw = "garbage";
+    const r = ok(open(h.root, { raw: copy(f) }));
+    same(listCarried(r.carried).map((e) => [e.name, e.why]), [["n/", "unreadable-content"]], "连头都读不出来 = 不知道是哪一版 = 拒读带着");
+    same(r.notices.map((n) => [n.who, n.kind, n.detail]), [["notes", "unreadable-content", "not even a header"]], "说一句");
+  });
+  it("号对得上、内容读不懂 = 坏了：不带着、不读，交出一张单子；存的时候不放回去", () => {
+    const h = house(), f = file(); delete (lease(f, "n/").raw as OwnRaw).fields;
+    const r = ok(open(h.root, { raw: copy(f) }));
+    same(r.damaged, [{ where: ["n/"], who: "notes", detail: "no fields" }], "坏了的单子");
+    same([listCarried(r.carried), r.notices], [[], []], "不带着，也不算版本不对");
+    same((r.value as OwnVal).tenants.map((t) => t.who), ["kernel", "picture"], "值里没有它");
+    same((save(h.root, r.value, r.carried).raw as OwnRaw).leases!.map((l) => l.place), ["k/", "thumb"], "存出来没有它（叫的人没写这一格）");
+  });
+  it("没有号的概念的客户读不懂 = 不知道是什么 = 拒读带着（不算坏了）", () => {
+    const h = house(), f = file(); lease(f, "thumb").raw = "JPG…";
+    const r = ok(open(h.root, { raw: copy(f) }));
+    same(listCarried(r.carried).map((e) => [e.name, e.why]), [["thumb", "unreadable-content"]], "带着");
+    same(r.damaged, [], "不算坏了");
+    same(sorted(save(h.root, r.value, r.carried).raw), sorted(f), "原样写回");
+  });
+  it("离不了的租客坏了、版本不对 = 整份不开；最外面的客户自己的号读不出来 = 整份不开", () => {
+    const cause = (edit: (f: OwnRaw) => void) => { const f = file(); edit(f); const r = open(house().root, { raw: f }); return r.kind === "cannot-open" ? `${r.cause.who} ${r.cause.kind}` : r.kind; };
+    eq(cause((f) => { delete (lease(f, "k/").raw as OwnRaw).fields; }), "container unreadable-content", "内核坏了");
+    eq(cause((f) => { (lease(f, "k/").raw as OwnRaw).version = "22.0.0"; }), "kernel newer-major", "内核比程序新");
+    eq(cause((f) => { f.version = 20; }), "container unreadable-version", "以前的整数");
+    eq(cause((f) => { f.version = "3.0.0"; }), "container newer-major", "容器比程序新");
+  });
+  it("成员的号对不上：拒读；客户说自己拿着（keeps）= 原样交给客户、存的时候客户原样交回，读这一份的人手里没有", () => {
+    const h = house(), f = file(); (lease(f, "k/").raw as OwnRaw).leases![0].version = "2.0.0";
+    const r1 = ok(open(h.root, { raw: copy(f) }));
+    same(listCarried(r1.carried).map((e) => [e.where.join("|"), e.name, e.why, e.version && formatVersion(e.version)]), [["k/", "hidden", "newer-major", "2.0.0"]], "默认：读这一份的人带着");
+    h.kernel.keepsAll = true;
+    const r2 = ok(open(h.root, { raw: copy(f) }));
+    same(listCarried(r2.carried), [], "客户自己拿着：单子上没有");
+    const kept = ((r2.value as OwnVal).tenants[0].value as OwnVal).kept;
+    same(kept.map((k) => [k.place, k.who, k.why, k.raw]), [["hidden", "hidden", "newer-major", true]], "原样交给客户，带着为什么");
+    same(sorted(save(h.root, r2.value, r2.carried).raw), sorted(f), "客户原样交回，写出去 = 读进来");
   });
 });
 

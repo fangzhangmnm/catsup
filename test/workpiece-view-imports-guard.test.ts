@@ -644,7 +644,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
 // 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了（次数表 PairCounts 跟着搬到 src/derived-data/pair-counts.ts）。
 //   反过来 src/document-model/ 现在也 import src/derived-data/（标准登记单建部件图、依赖图；user 11-29 知道这是互相 import）。
-const DD_MAY = ["src/document-model/asset-workpiece", "src/document-model/geometry-type", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+const DD_MAY = ["src/backward-compatibility",   /* 文件协议的三个数（纯模块）：派生数据给自己定意思的 property 写定义的号（上岸表第 169 件） */ "src/document-model/asset-workpiece", "src/document-model/geometry-type", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }

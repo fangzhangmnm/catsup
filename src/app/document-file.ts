@@ -9,18 +9,22 @@
 //   内容的字节怎么建回 blob（blobs）也在这里：文件库交字节，文档的口收 blob。
 //   容器转租出去的别的客户（工作台、注册的目录；上岸表第 165 件）只从这里过手：叫的人递「占哪里、是哪个客户」（opts.tenants），
 //   打开时每个客户读出来的值原样挂在门上（door.tenants：是谁 → 值），存的时候叫的人把每个客户的值递进 freeze / copy；这里和文件库都不看里面。
-//   带着的东西（封着的、不认识的；door.carried 是它的单子）跟着这一份开着的文档走，存的时候原样写回；不挡打开、不算改过。
+//   版本不对拒读的东西、不认识的东西（上岸表第 169 件，user 2026-12-04）：作品里整样拒读的东西、拒读的 property 在这里翻成元婴里的样子放进文档
+//   （工件的 _not_read：它占着它的 GUID / 那个 property 名，读不了、写不了，抄删撤销跟着走），存的时候从文档里取回来原样写回；
+//   别的（没人认领的路径、清单里不认识的键……；door.carried 是它的单子）跟着这一份开着的文档走，存的时候原样写回。都不挡打开、不算改过。
+//   坏了的（号对得上、内容读不懂）不带着：作品里的 = 丢掉就能开的（door.droppable，和过不了规矩的一样问人）；别的客户里的（工作台的一个模块）
+//   = door.damagedElsewhere，说一句，存的时候换成这一版的。
+//   每个有定义的 property、每种几何类型现在的号 = 文档的口收的那张表（document.definitions），从这里递给文件库。
 //   这里没有版本的判断：号对不对得上只在 src/backward-compatibility/。
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
-import { DirectoryClient, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Json, type MainDoc, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
+import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
 import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/index.ts";
-import { isGuid, type AssetDoc, type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
+import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { geometryTypeName } from "../document-model/geometry-type/index.ts";
-import { GEOMETRY_TYPE_VERSIONS, PROPERTY_VERSIONS } from "./kernel-versions.ts";
-import { DocumentLoadError, createDocument, type CheckpointPin, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
+import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
 
 export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
@@ -34,9 +38,11 @@ export async function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uin
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
 export function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource> { return zipFiles(memorySource(bytes), codec); }
 
-/** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
+/** 这个模块向「文档」要的四样：读法、各家交的定义的表、检查点、问规矩。Document 满足它。 */
 export interface FileSide {
   readonly reader: AssetReader;
+  /** 每个有定义的 property、每种登记过的几何类型现在的号（文档的口从各家的登记单收的）。 */
+  readonly definitions: Definitions;
   readonly checkpoint: Document["checkpoint"];
   checkRules(): readonly RuleProblem[];
 }
@@ -83,13 +89,16 @@ export interface PackageDoor<D extends FileSide> {
   /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
   readonly droppable: readonly Problem[];
   /** 整份不开：起头的那一格（是谁、在哪、为什么；oldContract = 清单里是以前那个整数的契约号）。开得了 = null。 */
-  readonly refused: PackageRead["refused"];
-  /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么这里不看。 */
+  readonly cannotOpen: PackageRead["cannotOpen"];
+  /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、没读的不在里面）。里面是什么这里不看。 */
   readonly tenants: ReadonlyMap<string, unknown>;
-  /** 带着的东西的单子（封着的、不认识的；是什么、多大）。不挡打开、不用人选；存的时候原样写回。 */
+  /** 带着的东西的单子（版本不对拒读的、不认识的；是什么、多大）。不挡打开、不用人选；存的时候原样写回。
+   *  放进文档里的那些（整样拒读的东西、拒读的 property）也在这张单子上。 */
   readonly carried: readonly CarriedEntry[];
-  /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+  /** 要对人说一句的事（文件比程序新、有版本不对拒读的）。 */
   readonly notices: readonly Notice[];
+  /** 作品外面坏了的（号对得上、内容读不懂；工作台的一个模块、一个配置组）：at 是包里的路径。没读、没带着，存的时候换成这一版的。 */
+  readonly damagedElsewhere: readonly Problem[];
   /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
   open(drop?: readonly string[]): DocumentFile<D>;
 }
@@ -100,8 +109,23 @@ function deepFreeze<T>(v: T): T {
   if (v !== null && typeof v === "object") { for (const x of Object.values(v as object)) deepFreeze(x); Object.freeze(v); }
   return v;
 }
-/** 包的样子：什么算 GUID 问元婴；每种 property、几何类型现在的号 = src/app/kernel-versions.ts；容器还转租给谁 = 叫的人递的。 */
-const formatOf = (tenants: readonly ContainerTenant[] = []): PackageFormat => ({ isGuid, properties: PROPERTY_VERSIONS, geometryTypes: GEOMETRY_TYPE_VERSIONS, tenants });
+/** 包的样子：什么算 GUID 问元婴；每个有定义的 property、每种几何类型现在的号 = 文档的口收的那张表；容器还转租给谁 = 叫的人递的。 */
+const formatOf = (definitions: Definitions, tenants: readonly ContainerTenant[] = []): PackageFormat => ({ isGuid, properties: definitions.properties, geometryTypes: definitions.geometryTypes, tenants });
+
+/** 整样拒读的一样东西的那包字节在元婴里的样子：它那个文件夹里的文件，原样。元婴不看里面；只有这个模块放进去、取出来。 */
+export class NotReadFiles {
+  readonly format = "not-read";
+  readonly inside = null;
+  readonly files: Files;
+  constructor(files: Files) { this.files = files; }
+  toBytes(): Promise<Uint8Array> { return Promise.reject(new Error("not-read content is written back as the files it came as, not as one blob")); }
+  memoryBytes(): number { let n = 0; for (const b of this.files.values()) n += b.byteLength; return n; }
+  release(): void { /* 字节由垃圾回收收 */ }
+  /** 同一份（永远不变，两边共用也互不影响）。 */
+  clone(): NotReadFiles { return new NotReadFiles(this.files); }
+}
+/** 版本不对拒读的一个 property 放进元婴的那包不看的 JSON：原样的值、小表里它那一行的号、为什么没读。 */
+interface NotReadPayload { readonly value: Json; readonly row: string | null; readonly why: string }
 function checkOptions<D extends FileSide>(o: DocumentFileOptions<D>, who: string): void {
   if (!o || typeof o !== "object" || typeof o.build !== "function") throw new Error(`${who}: opts is { build, blobs?, tenants? }`);
   if (o.blobs !== undefined && (o.blobs === null || typeof o.blobs !== "object" || Object.values(o.blobs).some((f) => typeof f !== "function"))) throw new Error(`${who}: opts.blobs is { <format>: (bytes) => blob }`);
@@ -116,17 +140,40 @@ function makeBlob(blobs: BlobFactories | undefined, format: string, bytes: Uint8
 /** 文件库读出来的一样东西 → 文档的口收的样子。两边的形状在这里对上：列的声明里各栏许哪几个词，元婴放进去的时候查。
  *  trial = 进门时试的那一份：内容一律放 RawBytes（不叫工厂，免得建一个用完就扔的画）。 */
 function toLoaded(a: ReadAsset, blobs: BlobFactories | undefined, trial: boolean): LoadedAsset {
+  let doc = a.doc as AssetDoc;
+  if (a.notRead.length) {
+    // 版本不对拒读的 property：放进保留的键 _not_read（它占着这个名字），不放在读得到的 property 里
+    const { _type, _etag, _timestamp, ...rest } = a.doc;
+    const properties = Object.fromEntries(a.notRead.map((p) => [p.name, { value: p.value, row: p.row, why: p.why } satisfies NotReadPayload]));
+    doc = { _type, _etag, _timestamp, _not_read: { properties } satisfies NotRead, ...rest } as unknown as AssetDoc;
+  }
   return {
-    guid: a.guid, doc: a.doc as AssetDoc,
+    guid: a.guid, doc,
     domains: a.domains as unknown as LoadedAsset["domains"] satisfies ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>,
     notes: a.notes,
     blob: a.content ? (trial ? new RawBytes(a.content.bytes, a.content.format) : makeBlob(blobs, a.content.format, a.content.bytes)) : null,
   };
 }
-/** 文档的读法 → 文件库写的时候要的读法。 */
+/** 整样拒读的一样东西 → 文档的口收的样子：只有类型的名字和 _not_read；它那包字节放在 blob 的位置上。 */
+function notReadLoaded(a: NotReadAsset): LoadedAsset {
+  return { guid: a.guid, doc: { _type: a.type, _etag: null, _timestamp: null, _not_read: { asset: { why: a.why, ...(a.detail !== undefined ? { detail: a.detail } : {}) } } } as unknown as AssetDoc, domains: new Map(), notes: null, blob: new NotReadFiles(a.files) };
+}
+/** 文档的读法 → 文件库写的时候要的读法。版本不对拒读的东西从元婴里取回来，原样交给文件库。 */
 export function sourceOf(r: AssetReader): AssetSource {
   return {
-    doc: (g) => r.find(g, []) as MainDoc | undefined,
+    doc: (g) => {
+      const d = r.find(g, []) as (MainDoc & { readonly _not_read?: NotRead }) | undefined;
+      if (d === undefined || d._not_read === undefined) return d;
+      const { _not_read: _n, ...rest } = d;
+      return rest as MainDoc;
+    },
+    notReadAsset: (g) => {
+      if (notReadOf(r, g)?.asset === undefined) return undefined;
+      const b = r.blob(g);
+      if (!(b instanceof NotReadFiles)) throw new Error(`document-file: ${g} is not read as a whole but its files are not where they were put`);
+      return { type: (r.find(g, ["_type"]) as string), files: b.files };
+    },
+    notReadProperties: (g) => Object.entries(notReadOf(r, g)?.properties ?? {}).map(([name, p]) => ({ name, value: (p as unknown as NotReadPayload).value, row: (p as unknown as NotReadPayload).row })),
     domains: (g) => r.domains(g),
     table: (g, domain) => r.table(g, domain),
     tableNotes: (g) => r.tableNotes(g),
@@ -141,22 +188,25 @@ export function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>
   if (!manifest || typeof manifest !== "object") throw new Error("newDocumentFile: manifest is { conventions, writtenBy }");
   if (!isPlain(manifest.conventions)) throw new Error("newDocumentFile: conventions is a JSON object");
   if (typeof manifest.writtenBy !== "string") throw new Error("newDocumentFile: writtenBy is a string");
-  return new DocumentFile(opts.build([]), manifest, formatOf(opts.tenants));
+  return new DocumentFile(opts.build([]), manifest, opts.tenants);
 }
 
 /** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
 export async function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>> {
   checkOptions(opts, "inspectPackage");
-  opts.build([]);   // 建文档的选项不对 = 当场抛（还没读）
-  const format = formatOf(opts.tenants);
-  const read = await readPackage(source, format);
-  const blocking: Problem[] = [...read.blocking], droppable: Problem[] = [];
-  const usable = [...read.assets];
-  const folderOfGuid = new Map(usable.map((a) => [a.guid, a.folder]));
+  const empty = opts.build([]);   // 建文档的选项不对 = 当场抛（还没读）；各家交的定义的表也从这一份拿
+  const read = await readPackage(source, formatOf(empty.definitions, opts.tenants));
+  // 坏了的：作品里的 = 丢掉就能开的（问人）；别的客户里的 = 说一句，存的时候换成这一版的
+  const blocking: Problem[] = [...read.blocking], droppable: Problem[] = read.damaged.filter((p) => p.at.startsWith(KERNEL.place)), elsewhere = read.damaged.filter((p) => !p.at.startsWith(KERNEL.place));
+  const usable = [...read.assets], notRead = [...read.notReadAssets];
+  const folderOfGuid = new Map([...usable, ...notRead].map((a) => [a.guid, a.folder]));
+  /** 建一份文档用的内容：读得懂的东西，加上整样拒读的东西（它们占着 GUID，指着它们的引用指得到）。 */
+  const contents = (trial: boolean, keep: (folder: string) => boolean = () => true): LoadedAsset[] =>
+    [...usable.filter((a) => keep(a.folder)).map((a) => toLoaded(a, opts.blobs, trial)), ...notRead.filter((a) => keep(a.folder)).map(notReadLoaded)];
   // 规矩：拿读得懂的那些建一份试的文档，从头查。放不进去的（读的时候没查到、元婴放的时候拒的）照那个文件夹丢得掉报，再试
   let trial: D;
   for (;;) {
-    try { trial = opts.build(usable.map((a) => toLoaded(a, opts.blobs, true))); break; }
+    try { trial = opts.build(contents(true)); break; }
     catch (e) {
       const i = e instanceof DocumentLoadError ? usable.findIndex((a) => a.guid === e.guid) : -1;
       if (i < 0) throw e;
@@ -171,9 +221,16 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
   }
   const sortP = (ps: Problem[]) => Object.freeze(ps.sort((a, b) => byStr(a.at, b.at) || byStr(a.reason, b.reason)).map((p) => Object.freeze(p)));
   const B = sortP(blocking), D = sortP(droppable);
+  // 带着的东西的单子：读这一份的人带着的，加上放进文档里的（整样拒读的东西、拒读的 property）
+  const place = (folder: string): { where: string[]; name: string } => { const rest = folder.slice(KERNEL.place.length); return { where: [KERNEL.place], name: rest }; };
+  const carriedList: CarriedEntry[] = [
+    ...read.carriedList,
+    ...notRead.map((a): CarriedEntry => ({ ...place(a.folder), kind: "tenant", who: a.type, version: null, why: a.why, bytes: new NotReadFiles(a.files).memoryBytes() })),
+    ...usable.flatMap((a) => a.notRead.map((p): CarriedEntry => ({ where: [KERNEL.place, a.folder.slice(KERNEL.place.length)], kind: "tenant", name: p.name, who: p.name, version: null, why: p.why as CarriedEntry["why"], bytes: new TextEncoder().encode(JSON.stringify(p.value) ?? "").length }))),
+  ];
   let opened = false;
   return Object.freeze({
-    blocking: B, droppable: D, refused: read.refused, tenants: read.tenants, carried: read.carriedList, notices: read.notices,
+    blocking: B, droppable: D, cannotOpen: read.cannotOpen, tenants: read.tenants, carried: carriedList, notices: read.notices, damagedElsewhere: sortP(elsewhere),
     open: (drop: readonly string[] = []): DocumentFile<D> => {
       if (opened) throw new Error("door: already opened once");
       if (!Array.isArray(drop) || drop.some((d) => typeof d !== "string")) throw new Error("door.open: drop is a list of paths");
@@ -181,12 +238,12 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
       const unsolved = [...B, ...D.filter((p) => !want.has(p.at))];
       const stray = [...want].filter((d) => !ats.has(d)).map((d) => ({ at: d, reason: "in drop but not a droppable problem" }));
       if (unsolved.length || stray.length) throw new OpenRefusedError([...unsolved, ...stray]);
-      const doc = opts.build(usable.filter((a) => !want.has(a.folder)).map((a) => toLoaded(a, opts.blobs, false)));
+      const doc = opts.build(contents(false, (folder) => !want.has(folder)));
       const ps = doc.checkRules();
       if (ps.length) throw new OpenRefusedError(ps.map((p) => ({ at: p.guid === null ? "workpiece/" : folderOfGuid.get(p.guid) ?? "workpiece/", reason: `${p.rule}: ${p.detail}` })));
       opened = true;
       const kept = usable.filter((a) => !want.has(a.folder));
-      return new DocumentFile(doc, read.manifest!, format, { dropped: [...want].sort(byStr), carried: read.carried, rows: new Map(kept.filter((a) => a.rows.size > 0).map((a) => [a.guid, a.rows])) });
+      return new DocumentFile(doc, read.manifest!, opts.tenants, { dropped: [...want].sort(byStr), carried: read.carried, rows: new Map(kept.filter((a) => a.rows.size > 0).map((a) => [a.guid, a.rows])) });
     },
   });
 }
@@ -203,19 +260,19 @@ export class DocumentFile<D extends FileSide> {
   #dropped: readonly string[];
   /** 包的样子（什么算 GUID、容器还转租给谁）：读和写用同一份。 */
   readonly #format: PackageFormat;
-  /** 打开时带着的东西（封着的、不认识的）：不算改过；每次存原样写回。新建的 = 没有。 */
+  /** 打开时带着的东西（读这一份的人带着的那些；放进元婴的不在这里）：不算改过；每次存原样写回。新建的 = 没有。 */
   readonly #carried: Carried | undefined;
-  /** 打开时名单上没有的 property 在文件小表里的那一行（GUID → property 名 → 原样的字符串）：存的时候原样递回去。 */
+  /** 打开时没有定义的 property 在文件小表里带着的那一行（GUID → property 名 → 原样的字符串）：存的时候原样递回去。 */
   readonly #rows: ReadonlyMap<string, ReadonlyMap<string, string>>;
   #pending: Snapshot | null = null;
 
   /** 这个文件里用（newDocumentFile / inspectPackage 造）；测试也直接造。 */
-  constructor(document: D, manifest: { readonly conventions: Json; readonly writtenBy: string }, format: PackageFormat = formatOf(),
+  constructor(document: D, manifest: { readonly conventions: Json; readonly writtenBy: string }, tenants: readonly ContainerTenant[] = [],
     opened: { readonly dropped?: readonly string[]; readonly carried?: Carried; readonly rows?: ReadonlyMap<string, ReadonlyMap<string, string>> } = {}) {
     this.document = document;
     this.#conventions = deepFreeze(JSON.parse(JSON.stringify(manifest.conventions)) as Json);
     this.#writtenBy = manifest.writtenBy;
-    this.#format = format;
+    this.#format = formatOf(document.definitions, tenants);
     this.#dropped = Object.freeze((opened.dropped ?? []).slice());
     this.#carried = opened.carried;
     this.#rows = opened.rows ?? new Map();

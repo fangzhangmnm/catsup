@@ -272,7 +272,9 @@ describe("第二十一刀测试第 8 条：打开文件也走 document", () => {
     eq(e.canUndo(), false, "历史从打开那一刻起");
   });
   it("包里有一处摆出圈：进门检查报得出来，不丢就打不开；不带部件那张登记单进门 = 没人查这一条", async () => {
-    const noParts = STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts");
+    // 不带部件那张登记单的规矩和命令，可是 parts 这些 property 的定义照旧交（上岸表第 169 件：没有定义的 property 是公共的、存出去没有号，
+    //   带着部件的规矩再开这个包时 parts 就成了版本不对拒读的）
+    const noParts = [...STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts"), { name: "parts-definitions-only", properties: STANDARD_REGISTRATIONS.find((r) => r.name === "parts")!.properties! }];
     const d = started(noParts);
     d.runGesture([LOOP]);
     const files = await saved(d);

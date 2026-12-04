@@ -4,7 +4,7 @@
 import { registerAssetCommands } from "../asset-commands/index.ts";
 import { ATTRIBUTE_UNIT_RULE } from "../attribute-unit/index.ts";
 import { DependencyGraph, registerDependencyCommands } from "../dependency/index.ts";
-import { InstanceTables, PartGraph, partRules, registerPartCommands } from "../expansion/index.ts";
+import { InstanceTables, PART_PROPERTY_DEFINITIONS, PartGraph, partRules, registerPartCommands } from "../expansion/index.ts";
 import { geometryTypeRegistration, standardGeometryTypes } from "../geometry-type/index.ts";
 import type { AssetTypeSpec } from "../asset-workpiece/index.ts";
 import type { Registration } from "./index.ts";
@@ -16,7 +16,7 @@ const LIST: Registration[] = [
   { name: "asset-commands", commands: (reg) => registerAssetCommands(reg, { afterAdd: (w, pass, guid) => GEOMETRY_TYPES.addTruthColumns(w, pass, guid) }) },
   { name: "attribute-unit", rules: () => [ATTRIBUTE_UNIT_RULE] },   // 列的单位（上岸表第 97 件）：和底层的命令、管引用的并排
   { name: "dependency", commands: registerDependencyCommands, derived: (src) => ({ dependency: new DependencyGraph(src) }) },
-  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), instances: new InstanceTables(src) }) },
+  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), instances: new InstanceTables(src) }), properties: PART_PROPERTY_DEFINITIONS },
   geometryTypeRegistration(GEOMETRY_TYPES),   // 几何类型（上岸表第 99 件，added 2026-11-29 by Claude Fable 5.2）：和部件和展开并排；登记着 mesh、brep、empty
 ];
 export const STANDARD_REGISTRATIONS: readonly Registration[] = Object.freeze(LIST.map((r) => Object.freeze(r)));

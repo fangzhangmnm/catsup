@@ -12,7 +12,8 @@
 //   · 导出一份副本：家不变，不清「改过没存」。
 //   · 工作台（上岸表第 133、165 件）：容器转租给它的一个客户（d.workbenchTenant）。存、导出的时候向装着的那一份要它的值（d.workbench()），顺手带进包；
 //     改了视图、AppState、配置不算改过文档。打开时把包里读到的值原样递给装的那一步（show 的 start.workbench）。这个文件不看里面。
-//   · 带着的东西（上岸表第 165 件）：包里封着的、这个程序不认识的，打开时说一句、每一条进控制台，存的时候原样写回；不挡打开、不算改过。
+//   · 带着的东西（上岸表第 165、169 件）：包里版本不对拒读的、这个程序不认识的，打开时说一句、每一条进控制台，存的时候原样写回；不挡打开、不算改过。
+//     坏了的（号对得上、内容读不懂）不带着：作品里的和过不了规矩的一样问人丢不丢；工作台里的说一句，存的时候换成这一版的。
 //     这个文件里没有版本的判断（号对不对得上只在 src/backward-compatibility/）；它只把交回来的结果说成话。
 //     包里 workpiece/ 外面没读的、工作台里没读的 = 不弹框，说一句（user 2026-12-02 夜）；每一条另外进控制台。
 //   · 做不成要说出来：出错 = 说一句为什么，并且照样进控制台。
@@ -32,7 +33,7 @@
 //     它每变一次换一个数（rev），这里记着上次存的那一刻的数——不一样 = 改过没存（和文档写过一样：关页问、崩溃影子拍、锁着时不算）。不进撤销。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type ZipCodec } from "./document-file.ts";
-import { formatVersion, type Version } from "../backward-compatibility/index.ts";
+import { formatVersion } from "../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { createEditLock, type LockState } from "./edit-lock.ts";
@@ -41,7 +42,7 @@ import { createCrashShadow, type Leftover, type ShadowPorts, type ShadowSubject 
 export type { Leftover };
 
 export type OpenOutcome =
-  | { readonly k: "opened"; readonly name: string; readonly dropped: readonly string[]; /** 没读的每一条：带着的东西（封着的、不认识的，存的时候原样写回）、工作台里值不合法的。 */ readonly unread: readonly string[] }
+  | { readonly k: "opened"; readonly name: string; readonly dropped: readonly string[]; /** 没读的每一条：带着的东西（版本不对拒读的、不认识的，存的时候原样写回）、工作台里值不合法的。 */ readonly unread: readonly string[] }
   | { readonly k: "refused"; readonly name: string; readonly problems: readonly Problem[] }   // 契约号不对、老程序的文件、读不懂
   | { readonly k: "cancelled" };
 
@@ -75,10 +76,8 @@ export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
 export interface RegisteredDirectory {
   /** 包里的目录，以 "/" 结尾（"plugin/data/"）。 */
   readonly dir: string;
-  /** 是谁：容器的清单里这一行写的名字。 */
+  /** 是谁：容器的清单里这一行写的名字。这个目录里的格式和号归注册的人自己管（清单里不写号，这里不判断）。 */
   readonly who: string;
-  /** 这个目录里的东西现在的号。文件里的号对不上（major 不一样）= 这个目录封着带走：load 拿到空的，存的时候原来的字节原样写回、files() 交的不写。 */
-  readonly version: Version;
   /** 换了一份文档：这个目录下读到的文件（整条路径 → 字节；新建的、文件里没有 = 空的）。这一下不算变了。 */
   load(files: RegisteredFiles): void;
   /** 现在这个目录的全部文件（存、导出、崩溃影子拍的时候要）。叫的那一刻的样子。 */
@@ -169,10 +168,10 @@ export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportC
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核封着）；没有 = 别的原因。 */
-export function explainRefusal(problems: readonly Problem[], refused: PackageDoor<FileSide>["refused"] = null): string {
+/** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
+export function explainRefusal(problems: readonly Problem[], refused: PackageDoor<FileSide>["cannotOpen"] = null): string {
   if (refused !== null) {
-    const now = formatVersion(refused.program), who = refused.where.length === 0 ? "zip 容器" : `${placeSaid(refused.where)}（${refused.who}）`;
+    const now = refused.program ? formatVersion(refused.program) : "?", who = refused.where.length === 0 ? "zip 容器" : `${placeSaid(refused.where)}（${refused.who}）`;
     if (refused.where.length === 0 && refused.kind === "unreadable-version") {
       return refused.oldContract !== null
         ? `这个文件是用以前那种整数的契约号存的（契约号 ${refused.oldContract}）。这个程序只读 zip 容器 ${now} 起的文件，以前的整数契约号不认，没有转换，打不开。`
@@ -190,15 +189,17 @@ export function explainRefusal(problems: readonly Problem[], refused: PackageDoo
 const placeSaid = (parts: readonly string[]): string => parts.reduce((acc, p, i) => acc + p + (p.endsWith("/") || i === parts.length - 1 ? "" : "："), "");
 const CARRIED_WHY: Readonly<Record<CarriedEntry["why"], string>> = {
   "unknown-tenant": "这个程序不认识", "unknown-field": "不认识的字段", "older-major": "是更早的大版本存的", "newer-major": "是更新的程序存的",
-  "unreadable-version": "它的号读不出来", "unreadable-content": "读不懂", "conversion-declined": "没有转换", "needs-sealed-tenant": "它离不了的东西封着",
+  "unreadable-version": "它的号读不出来", "unreadable-content": "连它的号都读不出来", "conversion-declined": "没有转换", "needs-not-read-tenant": "它离不了的东西版本不对",
 };
 /** 带着的一样，给人看的一句：在哪：为什么。 */
 const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.name])}：${CARRIED_WHY[e.why]}，带着没读`;
 /** 文件比程序新（minor）的一句。 */
-const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}：是更新的一版存的（${n.file ? formatVersion(n.file) : "?"}，这个程序是 ${formatVersion(n.program)}），读了看得懂的`;
+const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}：是更新的一版存的（${n.file ? formatVersion(n.file) : "?"}，这个程序是 ${n.program ? formatVersion(n.program) : "?"}），读了看得懂的`;
+/** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
+const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;
 
 export function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle {
-  /** 上一次存成的那一下，没写进文件的格子（那一格里带着封着的东西）。 */
+  /** 上一次存成的那一下，没写进文件的格子（那一格里带着版本不对拒读的东西）。 */
   let unwritten: readonly string[] = [];
   /** 开着的那一份。start() 之前 = null。 */
   let cur: DocumentFile<Document> | null = null;
@@ -219,7 +220,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   let savedRev = dirs.map((r) => r.rev()), shotRev = savedRev.slice();
   const dirsChanged = (): boolean => dirs.some((r, i) => r.rev() !== savedRev[i]);
   /** 容器除了三维内核之外转租给谁：工作台、每个注册的目录。 */
-  const tenants: readonly ContainerTenant[] = [d.workbenchTenant, ...dirs.map((r) => ({ place: r.dir, client: new DirectoryClient(r.who, r.version) }))];
+  const tenants: readonly ContainerTenant[] = [d.workbenchTenant, ...dirs.map((r) => ({ place: r.dir, client: new DirectoryClient(r.who) }))];
   /** 路径在「包里的整条路径」和「相对那个目录」之间来回。 */
   const within = (r: RegisteredDirectory, files: RegisteredFiles): RegisteredFiles => new Map([...files].map(([p, b]) => {
     if (!p.startsWith(r.dir)) throw new Error(`document-lifecycle: ${JSON.stringify(p)} is not a file under registered directory ${r.dir}`);
@@ -228,7 +229,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const whole = (r: RegisteredDirectory, files: RegisteredFiles): RegisteredFiles => new Map([...files].map(([p, b]) => [r.dir + p, b]));
   /** 顺手带上的：工作台的值、注册的目录现在的文件。 */
   const carried = (): TenantValues => ({ [d.workbenchTenant.client.who]: d.workbench(), ...Object.fromEntries(dirs.map((r) => [r.who, r.files().then((f) => within(r, f))])) });
-  /** 换了一份文档：每个注册的目录拿到自己那一份（没有、封着 = 空的），从这一刻起算变没变。 */
+  /** 换了一份文档：每个注册的目录拿到自己那一份（没有、没读 = 空的），从这一刻起算变没变。 */
   const loadDirs = (read: ReadonlyMap<string, unknown> | null): void => {
     for (const r of dirs) { const f = read?.get(r.who) as RegisteredFiles | undefined; r.load(f ? whole(r, f) : new Map()); }
     savedRev = dirs.map((r) => r.rev()); shotRev = savedRev.slice();
@@ -243,10 +244,11 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         bytes: () => packageBytes(snap, d.codec),
         confirm: () => {
           f.confirm(snap); savedRev = revs;
-          // 文档里有一格带着封着的东西、这一版又往那一格写了：封着的原样留着，这一版写的没进文件。说出来（工作台、注册的目录里封着的模块不算：那是整个模块照默认）
+          // 文档里有一格带着版本不对拒读的东西、这一版又往那一格写了：带着的原样留着，这一版写的没进文件。说出来（工作台、注册的目录里拒读的模块不算：那是整个模块照默认）。
+          // 整样拒读的东西、拒读的 property 住在元婴里，写不进去，走不到这里；走得到的只有文件夹里这种类型没有的文件、不认识的几何类型的几何。
           const outside = new Set([d.workbenchTenant.place, ...dirs.map((r) => r.dir)]);
           unwritten = snap.skipped().filter((x) => x.where.length > 0 && !outside.has(x.where[0])).map((x) => placeSaid([...x.where, x.place]));
-          for (const u of unwritten) console.warn(`not written (the place holds sealed content): ${u}`);
+          for (const u of unwritten) console.warn(`not written (the place holds content this program does not read): ${u}`);
         },
         discard: () => f.discard(snap),
       };
@@ -339,7 +341,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     else if (what !== null) say(what);
   }
 
-  async function refuse(name: string, problems: readonly Problem[], refused: PackageDoor<FileSide>["refused"] = null): Promise<OpenOutcome> {
+  async function refuse(name: string, problems: readonly Problem[], refused: PackageDoor<FileSide>["cannotOpen"] = null): Promise<OpenOutcome> {
     say(`没打开 ${name}`);
     await d.ask.refused(name, explainRefusal(problems, refused), problems);
     return { k: "refused", name, problems };
@@ -350,7 +352,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
     try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants }); }
     catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
-    if (door.blocking.length) return refuse(p.name, door.blocking, door.refused);
+    if (door.blocking.length) return refuse(p.name, door.blocking, door.cannotOpen);
     const drop = [...new Set(door.droppable.map((x) => x.at))];
     if (drop.length && !(await d.ask.droppable(p.name, door.droppable))) return { k: "cancelled" };
     let file: DocumentFile<Document>;
@@ -358,17 +360,17 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     catch (e) { if (e instanceof OpenRefusedError) return refuse(p.name, e.problems); throw e; }
     const why = d.fits(file.document);
     if (why !== null) return refuse(p.name, [{ at: "workpiece/", reason: why }]);
-    const outside = [...door.notices.filter((n) => n.kind === "newer-minor").map(newerSaid), ...door.carried.map(carriedSaid)];
+    const outside = [...door.notices.filter((n) => n.kind === "newer-minor").map(newerSaid), ...door.carried.map(carriedSaid), ...door.damagedElsewhere.map(damagedSaid)];
     logUnread(outside);
     const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${outside.length ? "；带着的存的时候原样写回" : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回" : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
   const sayOfSave = (r: SaveOutcome): string => {
     switch (r.k) {
       case "blank": return "新的文档，一笔没动：没什么可存";
-      case "written": return `存好了：${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是封着带走的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}`;
+      case "written": return `存好了：${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是版本不对拒读的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}`;
       case "downloaded": return `存成了 ${r.name}（下载或者分享出去的那一份）`;
       case "locked": return "锁着，没存：一个字节都没写。点「接着改」之后才存得回这个文件；导出一份副本随时可以";
       case "declined": return "没存：文件在外面被改过，没有覆盖";

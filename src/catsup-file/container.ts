@@ -1,14 +1,15 @@
-// src/catsup-file/container.ts —— zip 容器：最外面的客户，不认识 app（文件协议大局图第一组；上岸表第 165 件）。
-// created 2026-12-03 by Claude Fable 5.2。
+// src/catsup-file/container.ts —— zip 容器：最外面的客户，不认识 app（文件协议大局图第一组；上岸表第 165、169 件）。
+// created 2026-12-03 by Claude Fable 5.2。edited 2026-12-04（上岸表第 169 件；user 12-04：号归客户自己管，房东只做两件事）。
 // 包（路径 → 字节）里容器自己的只有一个文件 manifest.json：
-//   { "container": "2.0.0", "tenants": [ { "place": "workpiece/", "who": "catsup-kernel", "version": "21.0.0" }, … ] }
-//   container = 容器这份内容最低需要的号（最外面的客户没有房东，这个号由叫的人取、叫的人写：numberOf / stamp）。
-//   tenants = 转租出去的每个客户一行：占哪里（一个目录，以 "/" 结尾）· 是谁 · 号。容器把那个目录下的文件原样交给它，里面是什么不看。
+//   { "container": "2.0.0", "tenants": [ { "place": "workpiece/", "who": "catsup-kernel" }, … ] }
+//   container = 容器自己的号（这份内容最低需要的号）：容器自己读、自己写。
+//   tenants = 这块地方给了谁，每个客户一行：占哪里（一个目录，以 "/" 结尾）· 是谁。不写租客的号：号是租客自己的事。
+//   容器对每个租客只做两件事：记下这块地方给了谁；把那个目录下的文件原样交给它。里面是什么不看。
 //   没人认领的路径（不在任何一行的目录下面）、清单里不认识的键：原样带着，原样写回。
 // 留好的一个位置（上岸表第 140 件接）：清单里的键 thumbnail（缩略图）。别的东西不许用这个名字。
 // 加密不在这里（user 2026-12-04）：整份文件的加密在这个文件外面，由家族的加密库再包一层，文件库和容器不知道；单个 blob 的加密归它的主人。
 // 转租给谁由装的人递进来（三维内核、工作台、注册的目录……）；容器不认识其中任何一个。
-// 清单的样子不对（不是 JSON、一行缺一栏、号读不成三个数、两行的目录一个套着一个）= Unreadable = 整份不开。
+// 没有清单、清单解不开 = 号都读不出来；号对得上、清单的样子不对（一行缺一栏、两行的目录一个套着一个）= 坏了：容器是最外面的，两种都是整份不开。
 import { Client, Unreadable, formatVersion, parseVersion, type AnyClient, type Lease, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";
 import { formatObject } from "./format.ts";
 import type { Json } from "./shapes.ts";
@@ -32,19 +33,9 @@ function parseManifest(raw: Files): Record<string, Json> {
   if (!isObj(v)) throw new Unreadable(`${MANIFEST} is not a JSON object`);
   return v;
 }
-/** 文件里写着的容器的号。没有清单、读不成三个数（以前的整数契约号也是）= null。 */
-export function numberOf(raw: Files): Version | null {
-  try { return parseVersion(parseManifest(raw).container); } catch { return null; }
-}
 /** 清单里有没有以前那个整数的契约号（只用来把「为什么不开」说清楚）。 */
 export function oldContractOf(raw: Files): number | null {
   try { const c = parseManifest(raw).contract; return typeof c === "number" ? c : null; } catch { return null; }
-}
-/** 把容器这份内容最低需要的号写进清单（join 出来的那一份上）。 */
-export function stamp(raw: Files, needs: Version): Map<string, Uint8Array> {
-  const out = new Map(raw), m = parseManifest(raw);
-  out.set(MANIFEST, utf8.encode(formatObject([["container", formatVersion(needs)], ...Object.entries(m).filter(([k]) => k !== "container")])));
-  return out;
 }
 
 /** 读出来 / 要写的：是谁 → 这个客户的值。 */
@@ -57,7 +48,7 @@ export class ContainerClient extends Client<Files, ContainerValue> {
   override readonly cannotDoWithout: readonly string[];
   readonly #places: ReadonlyMap<string, string>;
 
-  /** essential = 离不了谁（是谁的名字）：它封着、文件里没有它 = 整份不开。 */
+  /** essential = 离不了谁（是谁的名字）：它拒读、它坏了、文件里没有它 = 整份不开。 */
   constructor(tenants: readonly ContainerTenant[], essential: readonly string[]) {
     super();
     const why = badPlaces(tenants.map((t) => t.place));
@@ -70,43 +61,44 @@ export class ContainerClient extends Client<Files, ContainerValue> {
     this.#places = new Map(tenants.map((t) => [t.client.who, t.place]));
   }
 
+  override numberOf(raw: Files): Version | null { return parseVersion(parseManifest(raw).container); }
+
   part(raw: Files): Parts {
     const m = parseManifest(raw), rows = m.tenants;
     if (!Array.isArray(rows)) throw new Unreadable(`${MANIFEST}: tenants is not a list`);
-    const leases: Lease[] = [];
+    const leases: (Lease & { raw: Map<string, Uint8Array> | Uint8Array })[] = [];
     for (const [n, r] of rows.entries()) {
-      if (!isObj(r) || Object.keys(r).some((k) => k !== "place" && k !== "who" && k !== "version")) throw new Unreadable(`${MANIFEST}: tenants[${n}] is not { place, who, version }`);
-      const v = parseVersion(r.version);
-      if (typeof r.place !== "string" || typeof r.who !== "string" || !r.who || v === null) throw new Unreadable(`${MANIFEST}: tenants[${n}] is not { place, who, version }`);
-      leases.push({ place: r.place, who: r.who, version: v, raw: new Map<string, Uint8Array>() });
+      if (!isObj(r) || Object.keys(r).some((k) => k !== "place" && k !== "who") || typeof r.place !== "string" || typeof r.who !== "string" || !r.who) throw new Unreadable(`${MANIFEST}: tenants[${n}] is not { place, who }`);
+      leases.push({ place: r.place, who: r.who, raw: new Map<string, Uint8Array>() });
     }
     const why = badPlaces(leases.map((l) => l.place));
     if (why !== null) throw new Unreadable(`${MANIFEST}: tenants: ${why}`);
     if (new Set(leases.map((l) => l.who)).size !== leases.length) throw new Unreadable(`${MANIFEST}: tenants: a name is listed twice`);
+    const claimed = leases.slice();
     for (const path of [...raw.keys()].sort(byStr)) {
       if (path === MANIFEST) continue;
-      const l = leases.find((x) => path.startsWith(x.place));
+      const l = claimed.find((x) => path.startsWith(x.place));
       if (l) (l.raw as Map<string, Uint8Array>).set(path.slice(l.place.length), raw.get(path)!);
-      else leases.push({ place: path, who: "", version: null, raw: raw.get(path)! });   // 没人认领的路径
+      else leases.push({ place: path, who: "", raw: raw.get(path)! });   // 没人认领的路径
     }
     const fields: Record<string, Json> = {};
     for (const [k, v] of Object.entries(m)) if (k !== "container" && k !== "tenants") fields[k] = v;
     return { fields, leases };
   }
 
-  join(pieces: Parts): Files {
+  join(pieces: Parts, needs: Version | null): Files {
     const out = new Map<string, Uint8Array>(), rows: Json[] = [];
     const put = (path: string, bytes: Uint8Array): void => {
       if (out.has(path) || path === MANIFEST) throw new Error(`container: two things want the path ${JSON.stringify(path)}`);
       out.set(path, bytes);
     };
     for (const l of [...pieces.leases].sort((a, b) => byStr(a.place, b.place))) {
-      if (l.who === "" || l.version === null) { put(l.place, l.raw as Uint8Array); continue; }
-      rows.push({ place: l.place, who: l.who, version: formatVersion(l.version) });
+      if (l.who === "") { put(l.place, l.raw as Uint8Array); continue; }
+      rows.push({ place: l.place, who: l.who });
       for (const [rel, bytes] of l.raw as Files) put(l.place + rel, bytes);
     }
-    out.set(MANIFEST, utf8.encode(formatObject([...Object.entries(pieces.fields as Record<string, Json>), ["tenants", rows]])));
-    return out;
+    out.set(MANIFEST, utf8.encode(formatObject([["container", formatVersion(needs!)], ...Object.entries(pieces.fields as Record<string, Json>), ["tenants", rows]])));
+    return new Map([...out].sort((a, b) => byStr(a[0], b[0])));
   }
 
   read(pieces: ReadParts): ContainerValue {
@@ -126,18 +118,19 @@ export class ContainerClient extends Client<Files, ContainerValue> {
   }
 }
 
-/** 一个目录原样交给它的主人的客户（注册的目录）：值 = 那个目录下面的文件，里面是什么文件库不看；是谁、号由注册的人交。 */
+/** 一个目录原样交给它的主人的客户（注册的目录）：值 = 那个目录下面的文件。没有号的概念：格式和号由它的主人自己管，
+ *  文件库不看里面、不编号；读不读得了由主人拿到文件之后自己说。 */
 export class DirectoryClient extends Client<Files, Files> {
   readonly who: string;
-  readonly version: Version;
+  readonly version = null;
   override readonly fields = ["files"];
-  constructor(who: string, version: Version) { super(); this.who = who; this.version = version; }
+  constructor(who: string) { super(); this.who = who; }
   part(raw: Files): Parts { return { fields: { files: raw }, leases: [] }; }
   join(pieces: Parts): Files { return pieces.fields.files as Files; }
   read(pieces: ReadParts): Files { return pieces.fields.files as Files; }
   write(value: Files): Written {
     if (!(value instanceof Map)) throw new Error(`${this.who}: its files are a Map from path to bytes`);
     for (const [path, bytes] of value) if (typeof path !== "string" || !path || path.endsWith("/") || !(bytes instanceof Uint8Array)) throw new Error(`${this.who}: ${JSON.stringify(path)} is not a file path with bytes`);
-    return { fields: { files: value }, tenants: [], needs: this.version };
+    return { fields: { files: value }, tenants: [], needs: null };
   }
 }

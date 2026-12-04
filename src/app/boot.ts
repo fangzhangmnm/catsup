@@ -64,6 +64,8 @@ import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { documentBuild } from "./document-file.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
+import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
+import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
 import { showNotice } from "./ui/notice.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 
@@ -111,7 +113,7 @@ let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
 referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
 /** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
 const referenceDirectory = {
-  dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who, version: REFERENCE_CLIENT.version,
+  dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who,
   load: (files: ReadonlyMap<string, Uint8Array>) => referenceHost.load(files),
   files: () => referenceHost.files(),
   rev: () => referenceHost.rev(),
@@ -137,7 +139,7 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
 function documentOptions(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED };
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）
 }
 /** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（方块那一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
  *  四样东西的 GUID 每份新文档现铸（上岸表第 132 件：存成文件之后，两份文件里的东西不该是同一个身份）。 */
@@ -161,7 +163,7 @@ const DEVICE_CONFIG_KEY = "workbench.config";
 const deviceConfig: ConfigDevicePort = deviceConfigPort(
   { read: () => deviceKvGetJson<Json | null>(DEVICE_CONFIG_KEY, null), write: (stored) => deviceKvSetJson(DEVICE_CONFIG_KEY, stored) },
   WORKBENCH_KEYS.config,
-  (notices) => { for (const n of notices) console.info(`device config: ${n.who} ${n.where.join(" / ")}: ${n.kind}`); },
+  (notices, damaged) => { for (const n of notices) console.info(`device config: ${n.who} ${n.where.join(" / ")}: ${n.kind}`); for (const d of damaged) console.info(`device config: ${d.who} ${d.where.join(" / ")}: damaged (${d.detail})`); },
 );
 /** 装着的那一份的工作台的值（存、导出的时候文档的生命周期来要）。没装着 = 抛。 */
 function workbenchStored(): WorkbenchStored {

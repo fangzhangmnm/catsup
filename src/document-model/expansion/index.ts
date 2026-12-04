@@ -13,6 +13,11 @@ import type { Json } from "../undo/index.ts";
 import { TRANSFORM, composeChild, placementOf, placementValue } from "./placement.ts";
 import { partsIn, type PartItem } from "./parts-read.ts";
 import { HIDDEN, I34, LAYER, LOCKED, SELECT_LOCKED, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "./flags.ts";
+import { FLAG_DEFINITIONS } from "./flags.ts";
+import { PARTS_DEFINITION } from "./parts-read.ts";
+import { TRANSFORM_DEFINITION } from "./placement.ts";
+/** 部件和展开这一家定义的 property：名字 → 现在的号（parts、transform、hidden、locked、select_locked、layer）。每个定义写在它的名字常量旁边。 */
+export const PART_PROPERTY_DEFINITIONS = Object.freeze({ ...PARTS_DEFINITION, ...TRANSFORM_DEFINITION, ...FLAG_DEFINITIONS });
 export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";   // 层那样东西自己的 select_locked 由摆放表读（同一个读法）；藏起、显示的动作写 hidden
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";   // 上岸表第 93 件：部件图是派生数据，住在 src/derived-data/part-graph

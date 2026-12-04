@@ -25,6 +25,7 @@
 //     查不到的只有一种：已有的一张面的「第一个角」被改写到别的圈上，原来那一圈还活着——规矩的口不给旧值，找不到原来那一圈。所以这一步只要可能改写了已有的面的第一个角，就整份查。
 // 不抛（数不对、行号指着不在的行都当毛病说）；不写。只 import 类型。
 import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
+import { version } from "../../backward-compatibility/index.ts";
 import type { ArrayTable, ColumnSpec, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
 import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
 import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
@@ -310,6 +311,7 @@ function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string 
 /** 几何类型 mesh 的登记。 */
 export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
+  version: version(1, 0, 0),
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
   builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),

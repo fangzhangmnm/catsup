@@ -4,7 +4,7 @@
 // 这个文件夹里有什么：
 //   version.ts            三个数（major.minor.patch）：类型、文件里的写法、比较
 //   judge.ts              判断的函数：文件里一个客户的号 × 程序里这个客户现在的号 → 怎么办（大局图第二组那张表）
-//   client.ts             客户的抽象类：占哪块地方、现在的号、有哪些字段、读和写；转租；离不了谁
+//   client.ts             客户的抽象类：占哪块地方、现在的号、有哪些字段、读和写；转租；离不了谁；号归客户自己管；成员（member）
 //   tree.ts               照客户的声明读进来（open）、写出去（save）；带着的东西和它的单子
 //   old-major-readers.ts  「读旧 major」的代码的登记处（现在是空的；代码按客户分子文件夹 <客户>/）
 // 纯模块：不 import 这个文件夹外面的任何东西，不碰 DOM、不碰文件。别处不许出现版本的比较。
@@ -16,9 +16,9 @@ export { version, parseVersion, formatVersion, compareVersions, newestVersion } 
 export type { Version } from "./version.ts";
 export { judge } from "./judge.ts";
 export type { Judgement, JudgedClient } from "./judge.ts";
-export { Client, Unreadable, sizeOf } from "./client.ts";
-export type { AnyClient, Lease, Parts, ReadParts, Written } from "./client.ts";
+export { Client, Unreadable, member, sizeOf } from "./client.ts";
+export type { AnyClient, KeptLease, Lease, NotReadWhy, Parts, ReadParts, Written } from "./client.ts";
 export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
-export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Notice, OpenOptions, Opened, SealedWhy, Skipped } from "./tree.ts";
+export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Damaged, Notice, OpenOptions, Opened, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";

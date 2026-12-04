@@ -9,10 +9,13 @@
 //   自由建模的命令 2026-11-28 已经不借老内核，但 src/freeform 里还有约一百处直接用 Math 的开方、三角函数（没走数学小库），
 //   所以命令算出来的位置在不同机器上仍不保证逐位一样；改用数学小库 = 上岸表第 52 件。（edited 2026-11-28 by Claude Opus 5.5）
 import type { Json } from "../undo/index.ts";
+import { version, type Version } from "../../backward-compatibility/index.ts";
 import { cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 /** 摆放的那个 property 的名字。 */
 export const TRANSFORM = "transform";
+/** property transform 的定义：名字 → 现在的号。 */
+export const TRANSFORM_DEFINITION: Readonly<Record<string, Version>> = Object.freeze({ [TRANSFORM]: version(1, 0, 0) });
 
 export type Vec3 = [number, number, number];
 export interface Transform { position?: Vec3; rotation?: { axis: Vec3; angle: number }; scale?: Vec3 }

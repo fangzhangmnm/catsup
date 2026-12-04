@@ -1,13 +1,15 @@
 // test/catsup-file-door.test.ts —— 文件库的进门：手写的包来回逐字节一样、不开 / 带着 / 丢掉就能开的一张表、丢（大刀第五刀第 8 节第 1、10、11 条）。
-// rewritten 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：包换成文件协议大局图的样子。原来「丢掉就能开」的文件本身的毛病，现在一律带着（封着的、不认识的）、
-//   存的时候原样写回；「丢掉就能开」只剩过不了元婴规矩的那几样东西。每一格的期望照大局图第二组那张表。
+// rewritten 2026-12-03 / 12-04 by Claude Fable 5.2（上岸表第 165、169 件）：包是文件协议大局图的样子。
+//   版本不对的（号这个程序不认识、号读不出来）和不认识的：拒读，原样带着、原样写回；作品里的住进元婴（占着 GUID / property 名）。
+//   坏了的（号对得上、内容读不懂）和过不了元婴规矩的：丢掉就能开，问人。每一格的期望照大局图第二组那张表。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段）。只经公开的面（src/catsup-file/index.ts）。
 // 期望照施工单第五刀第 4、5 节写；样本在 catsup-file-kit.ts 里照定义新编。
 import { ATTRIBUTE_UNIT_RULE } from "../src/document-model/attribute-unit/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { formatObject, memoryFiles } from "../src/catsup-file/index.ts";
 import { OpenRefusedError, inspect, type FileOptions } from "./catsup-file-kit.ts";
-import type { AssetDoc, Rule } from "../src/document-model/asset-workpiece/index.ts";
+import { isNotReadAsset, notReadOf, type AssetDoc, type Rule } from "../src/document-model/asset-workpiece/index.ts";
+import { doCall } from "./gesture-kit.ts";
 import { RawBytes } from "../src/document-model/undo/index.ts";
 import { PNG, T, boxEntries, boxPack, dec, enc, gid, holePack, housePack, mapDiff, materialPack, openClean, opts, oraPack, pack, st } from "./catsup-file-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -80,7 +82,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
   });
 });
 
-describe("进门的一张表：不开、带着、丢掉就能开（每一格造一个包）", () => {
+describe("进门的一张表：不开、版本不对拒读带着、坏了的丢掉就能开（每一格造一个包）", () => {
   const G = gid(1), DEF = `workpiece/definitions/${G}/`, MAIN = `${DEF}properties.json`, GEO = `${DEF}geometry.safetensors`;
   type Entries = Record<string, Uint8Array | string>;
   /** 改没过 pack 的样子（一样东西的 property、几何、多放的文件）。 */
@@ -90,24 +92,24 @@ describe("进门的一张表：不开、带着、丢掉就能开（每一格造�
   const raw = (path: string, bytes: Uint8Array | string | null) => { const m = boxPack(); if (bytes === null) m.delete(path); else m.set(path, typeof bytes === "string" ? enc(bytes) : bytes); return m; };
   const nullRule: Rule = { name: "whole-file", check: () => [{ rule: "whole-file", guid: null, detail: "the whole file is wrong" }] };
 
-  // ── 整份不开：容器、内核封着 ──
-  const refused: [string, Map<string, Uint8Array>, RegExp][] = [
-    ["没有 manifest.json", raw("manifest.json", null), /catsup-container: unreadable-version/],
-    ["manifest 不是 JSON", raw("manifest.json", "{"), /catsup-container: unreadable-version/],
+  // ── 整份不开：容器、内核的号对不上、读不出来、坏了 ──
+  const cannot: [string, Map<string, Uint8Array>, RegExp][] = [
+    ["没有 manifest.json", raw("manifest.json", null), /catsup-container: unreadable-content \(no manifest\.json\)/],
+    ["manifest 不是 JSON", raw("manifest.json", "{"), /catsup-container: unreadable-content/],
     ["以前的整数契约号（20）", raw("manifest.json", '{"contract":20,"written_by":"x","conventions":{}}'), /catsup-container: unreadable-version/],
     ["容器的号比这一版新一个 major", json("manifest.json", (j) => { j.container = "3.0.0"; }), /catsup-container: newer-major/],
     ["容器的号比这一版老一个 major", json("manifest.json", (j) => { j.container = "1.9.0"; }), /catsup-container: older-major/],
-    ["清单里 tenants 不是一张清单", json("manifest.json", (j) => { j.tenants = {}; }), /catsup-container: unreadable-content \(manifest\.json: tenants is not a list\)/],
-    ["清单里一行缺一栏", json("manifest.json", (j) => { delete j.tenants[0].version; }), /tenants\[0\] is not \{ place, who, version \}/],
+    ["清单坏了：tenants 不是一张清单", json("manifest.json", (j) => { j.tenants = {}; }), /catsup-container: unreadable-content \(manifest\.json: tenants is not a list\)/],
+    ["清单坏了：一行里多一栏（房东的格子里不写租客的号）", json("manifest.json", (j) => { j.tenants[0].version = "21.0.0"; }), /tenants\[0\] is not \{ place, who \}/],
     ["清单里没有内核那一行", json("manifest.json", (j) => { j.tenants = []; }), /no tenant catsup-kernel/],
-    ["内核的号比这一版新一个 major", json("manifest.json", (j) => { j.tenants[0].version = "22.0.0"; }), /catsup-kernel at workpiece\/: newer-major/],
-    ["内核的号比这一版老一个 major", json("manifest.json", (j) => { j.tenants[0].version = "20.0.0"; }), /catsup-kernel at workpiece\/: older-major/],
+    ["内核的号（在内核自己的头里）比这一版新一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "22.0.0"; }), /catsup-kernel at workpiece\/: newer-major/],
+    ["内核的号比这一版老一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "20.0.0"; }), /catsup-kernel at workpiece\/: older-major/],
+    ["内核的头里没有读得出来的号", json("workpiece/kernel.json", (j) => { j.kernel = 21; }), /catsup-kernel at workpiece\/: unreadable-version/],
     ["没有内核的头", raw("workpiece/kernel.json", null), /catsup-kernel at workpiece\/: unreadable-content \(no workpiece\/kernel\.json\)/],
-    ["内核的头缺 written_by", json("workpiece/kernel.json", (j) => { delete j.written_by; }), /written_by is missing or not a string/],
-    ["内核的头里 conventions 不是对象", json("workpiece/kernel.json", (j) => { j.conventions = []; }), /conventions is missing or not an object/],
-    ["内核的头里一种类型的号读不成三个数", json("workpiece/kernel.json", (j) => { j.asset_types.definitions = 1; }), /asset_types\.definitions is not a version/],
+    ["内核的头坏了：缺 written_by", json("workpiece/kernel.json", (j) => { delete j.written_by; }), /written_by is missing or not a string/],
+    ["内核的头坏了：conventions 不是对象", json("workpiece/kernel.json", (j) => { j.conventions = []; }), /conventions is missing or not an object/],
   ];
-  for (const [name, files, re] of refused) it(`不开：${name}`, async () => {
+  for (const [name, files, re] of cannot) it(`不开：${name}`, async () => {
     const d = await inspect(memoryFiles(files), opts());
     assert(d.blocking.length === 1 && re.test(d.blocking[0].reason), JSON.stringify(d.blocking));
     eq(d.droppable.length, 0);
@@ -120,84 +122,130 @@ describe("进门的一张表：不开、带着、丢掉就能开（每一格造�
     assert(whole.blocking.length === 1 && /^whole-file: the whole file is wrong$/.test(whole.blocking[0].reason), JSON.stringify(whole.blocking));
   });
 
-  // ── 带着：开得了，单子上有它，存出来这些字节原样在 ──
-  /** [名字, 包, 单子上那一行的「在哪 + 名字」, 为什么, 盒子这样东西还在不在内存里, 存出来和原来逐字节一样吗] */
+  // ── 版本不对拒读的、不认识的：开得了，单子上有它，存出来这些字节原样在 ──
+  /** [名字, 包, 单子上那一行的「在哪 + 名字」, 为什么, 盒子这样东西在内存里是什么样（read = 读得到；not-read = 整样拒读、占着 GUID）, 存出来和原来逐字节一样吗] */
   const M2 = `workpiece/materials/${gid(2)}/`, T2 = `workpiece/textures/${gid(2)}/`, UP = G.replace(/1$/, "A");
-  const badGeo = (bytes: Uint8Array): Map<string, Uint8Array> => raw(GEO, bytes);
-  const carried: [string, Map<string, Uint8Array>, string, string, boolean, boolean][] = [
-    ["清单里不认识的键", json("manifest.json", (j) => ({ container: j.container, extra: { a: 1 }, tenants: j.tenants })), "extra", "unknown-field", true, true],
-    ["内核的头里不认识的键", json("workpiece/kernel.json", (j) => { j.extra = 1; }), "workpiece/extra", "unknown-field", true, false],
-    ["容器外面没人认领的路径", made((e) => { e["extras/readme.txt"] = "hi"; }), "extras/readme.txt", "unknown-tenant", true, true],
-    ["清单里一行是不认识的客户", (() => { const m = made((e) => { e["plugin/a.bin"] = "a"; }); return json("manifest.json", (j) => { j.tenants.unshift({ place: "plugin/", who: "some-plugin", version: "4.2.0" }); }, m); })(), "plugin/", "unknown-tenant", true, true],
-    ["workpiece/ 里面的路径少一段", made((e) => { e["workpiece/readme.txt"] = "hi"; }), "workpiece/readme.txt", "unknown-tenant", true, true],
-    ["一样东西的文件夹里多一层", made((e) => { e[`${DEF}sub/x.json`] = "{}"; }), `${DEF}f:sub/x.json`, "unknown-tenant", true, true],
-    ["不认识的 asset 类型", made((e) => { e[`workpiece/stuff/${gid(2)}/stuff.json`] = "{}"; }), `workpiece/stuff/${gid(2)}/`, "unknown-tenant", true, true],
-    ["GUID 不是小写的", made((e) => { e[`workpiece/layers/${UP}/layer.json`] = "{}"; }), `workpiece/layers/${UP}/layer.json`, "unknown-tenant", true, true],
-    ["文件夹里没有主 JSON", made((e) => { e[`${M2}other.txt`] = "x"; e[`workpiece/materials/${gid(3)}/material.json`] = "{}"; }), M2, "unreadable-content", true, true],
-    ["主 JSON 不是 UTF-8", raw(MAIN, Uint8Array.of(0xff, 0xfe)), DEF, "unreadable-content", false, true],
-    ["主 JSON 不是 JSON", raw(MAIN, "{x"), DEF, "unreadable-content", false, true],
-    ["主 JSON 不是对象", raw(MAIN, "[]"), DEF, "unreadable-content", false, true],
-    ["_etag 不是字符串", json(MAIN, (j) => { j._etag = 1; }), DEF, "unreadable-content", false, true],
-    ["主 JSON 里有 _type", json(MAIN, (j) => { j._type = "definitions"; }), DEF, "unreadable-content", false, true],
-    ["没有小表", json(MAIN, (j) => { delete j._needs; }), DEF, "unreadable-content", false, true],
-    ["小表里多一行（不是这样东西的 property）", json(MAIN, (j) => { j._needs.properties.ghost = "1.0.0"; }), DEF, "unreadable-content", false, true],
-    ["名单上的 property 在小表里没有号", json(MAIN, (j) => { delete j._needs.properties.name; }), DEF, "unreadable-content", false, true],
-    ["有几何，小表里没有几何类型的那一行", json(MAIN, (j) => { delete j._needs.geometry_type; }), DEF, "unreadable-content", false, true],
-    ["这种 asset 类型在内核的头里没有号", json("workpiece/kernel.json", (j) => { j.asset_types = {}; }), DEF, "unreadable-version", false, true],
-    ["这种 asset 类型的号比这一版新一个 major", json("workpiece/kernel.json", (j) => { j.asset_types.definitions = "2.0.0"; }), DEF, "newer-major", false, true],
-    ["一种 property 的号比这一版新一个 major：只封这一个 property", json(MAIN, (j) => { j._needs.properties.name = "2.0.0"; }), `${DEF}p:name`, "newer-major", true, false],
-    ["几何类型的号比这一版新一个 major：封这样东西", json(MAIN, (j) => { j._needs.geometry_type = { "unknown-type": "2.0.0" }; }), DEF, "needs-sealed-tenant", false, true],
-    ["不认识的几何类型：几何带着，这样东西照开", json(MAIN, (j) => { j._needs.geometry_type = { nurbs: "1.0.0" }; }), `${DEF}f:geometry.safetensors`, "unknown-tenant", true, true],
-    ["几何本身坏：封这样东西", badGeo(Uint8Array.of(1, 2, 3)), DEF, "needs-sealed-tenant", false, true],
-    ["几何里的数组是 F32", badGeo(f32()), DEF, "needs-sealed-tenant", false, true],
-    ["有一个数组没有声明点到", badGeo(st({ p: T("F64", [1], [1]) })), DEF, "needs-sealed-tenant", false, true],
-    ["同一种的列不一样长", badGeo(st({ "pt.a": T("F64", [2], [1, 2]), "pt.b": T("F64", [3], [1, 2, 3]) })), DEF, "needs-sealed-tenant", false, true],
-    ["文件头的 attributes 不是 JSON", badGeo(st({ "pt.a": T("I32", [1], [0]) }, { attributes: "{" })), DEF, "needs-sealed-tenant", false, true],
-    ["行号列不是 I32", badGeo(st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": "pt" })), DEF, "needs-sealed-tenant", false, true],
-    ["不能带几何的类型有几何文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}geometry.safetensors`] = st({ "pt.a": T("F64", [1], [1]) }); }), `${M2}f:geometry.safetensors`, "unknown-tenant", true, true],
-    ["不能带内容的类型有内容文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}image.png`] = PNG; }), `${M2}f:image.png`, "unknown-tenant", true, true],
-    ["两个内容文件（第二个起带着）", made((e) => { e[`${T2}texture.json`] = "{}"; e[`${T2}image.ora`] = "o"; e[`${T2}image.png`] = PNG; }), `${T2}f:image.png`, "unknown-tenant", true, true],
-    ["这种类型没有的文件", made((e) => { e[`${DEF}notes.txt`] = "x"; }), `${DEF}f:notes.txt`, "unknown-tenant", true, true],
+  const carried: [string, Map<string, Uint8Array>, string, string, "read" | "not-read", boolean][] = [
+    ["清单里不认识的键", json("manifest.json", (j) => ({ container: j.container, extra: { a: 1 }, tenants: j.tenants })), "extra", "unknown-field", "read", true],
+    ["内核的头里不认识的键", json("workpiece/kernel.json", (j) => { j.extra = 1; }), "workpiece/extra", "unknown-field", "read", true],
+    ["容器外面没人认领的路径", made((e) => { e["extras/readme.txt"] = "hi"; }), "extras/readme.txt", "unknown-tenant", "read", true],
+    ["清单里一行是不认识的客户", (() => { const m = made((e) => { e["plugin/a.bin"] = "a"; }); return json("manifest.json", (j) => { j.tenants.unshift({ place: "plugin/", who: "some-plugin" }); }, m); })(), "plugin/", "unknown-tenant", "read", true],
+    ["workpiece/ 里面的路径少一段", made((e) => { e["workpiece/readme.txt"] = "hi"; }), "workpiece/readme.txt", "unknown-tenant", "read", true],
+    ["一样东西的文件夹里多一层", made((e) => { e[`${DEF}sub/x.json`] = "{}"; }), `${DEF}f:sub/x.json`, "unknown-tenant", "read", true],
+    ["不认识的 asset 类型：占着它的 GUID", made((e) => { e[`workpiece/stuff/${gid(2)}/stuff.json`] = "{}"; }), `workpiece/stuff/${gid(2)}/`, "unknown-tenant", "read", true],
+    ["GUID 不是小写的", made((e) => { e[`workpiece/layers/${UP}/layer.json`] = "{}"; }), `workpiece/layers/${UP}/layer.json`, "unknown-tenant", "read", true],
+    ["文件夹里没有主 JSON：号读不出来", made((e) => { e[`${M2}other.txt`] = "x"; }), M2, "unreadable-content", "read", true],
+    ["主 JSON 不是 UTF-8：号读不出来", raw(MAIN, Uint8Array.of(0xff, 0xfe)), DEF, "unreadable-content", "not-read", true],
+    ["主 JSON 不是 JSON：号读不出来", raw(MAIN, "{x"), DEF, "unreadable-content", "not-read", true],
+    ["主 JSON 不是对象：号读不出来", raw(MAIN, "[]"), DEF, "unreadable-content", "not-read", true],
+    ["没有小表：号读不出来", json(MAIN, (j) => { delete j._needs; }), DEF, "unreadable-version", "not-read", true],
+    ["小表里没有这样东西的类型的号", json(MAIN, (j) => { delete j._needs.type; }), DEF, "unreadable-version", "not-read", true],
+    ["这样东西的类型的号比这一版新一个 major", json(MAIN, (j) => { j._needs.type = "2.0.0"; }), DEF, "newer-major", "not-read", true],
+    ["这样东西的类型的号比这一版老一个 major", json(MAIN, (j) => { j._needs.type = "0.9.0"; }), DEF, "older-major", "not-read", true],
+    ["一个 property 的号比这一版新一个 major：只拒读这一个 property", json(MAIN, (j) => { j._needs.properties.name = "2.0.0"; }), `${DEF}name`, "newer-major", "read", false],
+    ["有定义的 property 在小表里没有号：不知道是哪一版，拒读这一个", json(MAIN, (j) => { delete j._needs.properties.name; }), `${DEF}name`, "unreadable-version", "read", false],
+    ["几何类型的号比这一版新一个 major：这样东西整样拒读", json(MAIN, (j) => { j._needs.geometry_type = { "unknown-type": "2.0.0" }; }), DEF, "needs-not-read-tenant", "not-read", true],
+    ["不认识的几何类型：几何带着，这样东西照开", json(MAIN, (j) => { j._needs.geometry_type = { nurbs: "1.0.0" }; }), `${DEF}f:geometry.safetensors`, "unknown-tenant", "read", true],
+    ["不能带几何的类型有几何文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}geometry.safetensors`] = st({ "pt.a": T("F64", [1], [1]) }); }), `${M2}f:geometry.safetensors`, "unknown-tenant", "read", true],
+    ["不能带内容的类型有内容文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}image.png`] = PNG; }), `${M2}f:image.png`, "unknown-tenant", "read", true],
+    ["两个内容文件（第二个起带着）", made((e) => { e[`${T2}texture.json`] = "{}"; e[`${T2}image.ora`] = "o"; e[`${T2}image.png`] = PNG; }), `${T2}f:image.png`, "unknown-tenant", "read", true],
+    ["这种类型没有的文件", made((e) => { e[`${DEF}notes.txt`] = "x"; }), `${DEF}f:notes.txt`, "unknown-tenant", "read", true],
   ];
-  for (const [name, files, at, why, boxIn, identical] of carried) it(`带着：${name}`, async () => {
+  for (const [name, files, at, why, box, identical] of carried) it(`带着：${name}`, async () => {
     const d = await inspect(memoryFiles(files), opts());
     eq(d.blocking.length + d.droppable.length, 0, `不挡打开、不用人选：${JSON.stringify([d.blocking, d.droppable])}`);
     const hit = d.carried.filter((c) => [...c.where, c.name].join("") === at && c.why === why);
     assert(hit.length === 1, `单子上有 ${at}（${why}）：${JSON.stringify(d.carried.map((c) => [[...c.where, c.name].join(""), c.why]))}`);
-    const f = d.open();
+    const f = d.open(), r = f.workpiece.reader;
     eq(f.dirty, false, "带着东西不算改过");
-    eq(f.workpiece.reader.has(G), boxIn, "盒子这样东西在不在内存里");
+    eq(r.has(G), true, "盒子占着它的 GUID");
+    eq(isNotReadAsset(r, G) ? "not-read" : "read", box, "盒子这样东西读不读得到");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
     if (identical) { const diff = mapDiff(out, files); assert(diff === null, `存出来和原来逐字节一样：${diff}`); }
     const again = await inspect(memoryFiles(out), opts());
     eq(JSON.stringify(again.carried.map((c) => [c.where, c.name, c.why, c.bytes])), JSON.stringify(d.carried.map((c) => [c.where, c.name, c.why, c.bytes])), "存了再开，带着的还是那些、一样大");
   });
-  it("带着的封着的 property：值和它的号原样写回；这一版往同一个 property 里写的让给带着的", async () => {
+
+  // ── 元婴里的版本不对拒读的东西：占着身份、读不了写不了、抄删撤销跟着走 ──
+  it("拒读的 property：不在读得到的 property 里；往这个名字上写当场拒；抄的时候跟着；值和它的号原样写回", async () => {
     const files = json(MAIN, (j) => { j._needs.properties.name = "2.3.0"; j.name = { future: ["shape"] }; });
     const f = (await inspect(memoryFiles(files), opts())).open(), r = f.workpiece.reader;
-    eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,size", "封着的不进内存");
+    eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read,size", "拒读的不在读得到的 property 里");
+    eq(Object.keys(notReadOf(r, G)!.properties!).join(","), "name", "它占着 name 这个名字");
+    await rejects(() => doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "name", value: "mine" } as never }), /held by content this program does not read/, "往被占着的名字上写");
+    await rejects(() => doCall(f.workpiece.gestures, { name: "asset.setPropertyValues", args: { guid: G, at: [], ids: ["_not_read"], values: [null] } as never }), /reserved/, "保留的键写不到");
+    doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "size", value: [2, 2, 2] } as never });   // 别的 property 照常写
+    doCall(f.workpiece.gestures, { name: "asset.copy", args: { from: G, to: gid(77) } as never });
+    eq(Object.keys(notReadOf(r, gid(77))!.properties!).join(","), "name", "抄的那一份也带着");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
-    const j = JSON.parse(dec(out.get(MAIN)!));
-    eq(JSON.stringify(j.name), '{"future":["shape"]}'); eq(j._needs.properties.name, "2.3.0"); eq(s.skipped().length, 0);
+    for (const g of [G, gid(77)]) {
+      const j = JSON.parse(dec(out.get(`workpiece/definitions/${g}/properties.json`)!));
+      eq(JSON.stringify(j.name), '{"future":["shape"]}', "值原样"); eq(j._needs.properties.name, "2.3.0", "它的号原样"); eq(JSON.stringify(j.size), "[2,2,2]");
+    }
+    eq(s.skipped().length, 0, "没有让开的格子：写不进去的状态做不出来");
   });
-  it("文件比程序新一个 minor：读看得懂的，说一句；名单上没有的 property 连它的那一行原样来回", async () => {
+  it("整样拒读的东西：占着 GUID；写不了；删、撤销、抄整个跟着走；存的时候原样写回", async () => {
+    const files = json(MAIN, (j) => { j._needs.type = "2.0.0"; });
+    const f = (await inspect(memoryFiles(files), opts())).open(), aw = f.workpiece, r = aw.reader;
+    eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read", "只有类型的名字和保留的键");
+    eq(r.domains(G).length, 0, "没有表");
+    for (const [name, args] of [["setProp", { guid: G, name: "x", value: 1 }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
+      await rejects(() => doCall(aw.gestures, { name, args: args as never }), /content this program does not read/, `${name}：写不了`);
+    doCall(aw.gestures, { name: "asset.copy", args: { from: G, to: gid(78) } as never });
+    eq(isNotReadAsset(r, gid(78)), true, "抄出来的也是整样拒读的");
+    doCall(aw.gestures, { name: "remove", args: { guid: G } as never });
+    eq(r.has(G), false, "删得掉");
+    aw.history.undo();
+    eq(isNotReadAsset(r, G), true, "撤销回来还是它");
+    const s = f.freeze(), out = await s.files(); f.confirm(s);
+    eq(dec(out.get(MAIN)!), dec(files.get(MAIN)!), "主 JSON 一个字节不动");
+    eq(Array.from(out.get(GEO)!).join(), Array.from(files.get(GEO)!).join(), "几何一个字节不动");
+    eq(dec(out.get(`workpiece/definitions/${gid(78)}/properties.json`)!), dec(files.get(MAIN)!), "抄的那一份写出来是同样的字节");
+  });
+  it("文件比程序新一个 minor：读看得懂的，说一句；没有定义的 property（公共的）没有号，带着的那一行原样来回", async () => {
     const files = json(MAIN, (j) => { j._needs.properties.name = "1.4.0"; j._needs.properties.size = "3.1.0"; });
     const d = await inspect(memoryFiles(files), opts());
     eq(d.carried.length, 0); eq(d.notices.map((n) => `${n.who} ${n.kind}`).join(","), "name newer-minor");
     const f = d.open();
-    eq(JSON.stringify((f.workpiece.reader.find(G, []) as Record<string, unknown>).size), "[1,1,1]", "名单上没有的 property 照旧进内存");
+    eq(JSON.stringify((f.workpiece.reader.find(G, []) as Record<string, unknown>).size), "[1,1,1]", "没有定义的 property 照旧进内存");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
     const j = JSON.parse(dec(out.get(MAIN)!));
-    eq(j._needs.properties.size, "3.1.0", "它那一行原样"); eq(j._needs.properties.name, "1.0.0", "认识的写这一版最低需要的号");
+    eq(j._needs.properties.size, "3.1.0", "别的程序给它写的那一行原样"); eq(j._needs.properties.name, "1.0.0", "有定义的写这一版最低需要的号");
+    const plain = JSON.parse(dec((await (await openClean(boxPack())).freeze().files()).get(MAIN)!));
+    eq(JSON.stringify(plain._needs.properties), '{"name":"1.0.0"}', "没有定义的 property 没有号");
   });
 
-  // ── 丢掉就能开：过不了元婴的规矩的 ──
-  it("丢掉就能开：带量纲的列写的单位没登记过；号指着越界的行", async () => {
-    const unit = await inspect(memoryFiles(raw(GEO, st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": { type: "floatWithUnit", unit: "furlong" } }))), opts({ rules: [ATTRIBUTE_UNIT_RULE] }));
-    assert(unit.blocking.length === 0 && unit.droppable.length === 1 && unit.droppable[0].at === DEF && /^attribute-unit: pt\.a: unit "furlong" is not a registered unit$/.test(unit.droppable[0].reason), JSON.stringify(unit.droppable));
-    const index = await inspect(memoryFiles(raw(GEO, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, {}, { "fc.v": "pt" }))), opts());
-    assert(index.droppable.length === 1 && index.droppable[0].at === DEF && /^index: fc\.v row 0: 5 is not a live row of pt$/.test(index.droppable[0].reason), JSON.stringify(index.droppable));
-    await rejects(() => index.open([]), /refused to open/, "没解决 = 打不开");
+  // ── 坏了的（号对得上、内容读不懂）和过不了规矩的：丢掉就能开，问人 ──
+  const badGeo = (bytes: Uint8Array): Map<string, Uint8Array> => raw(GEO, bytes);
+  const broken: [string, Map<string, Uint8Array>, RegExp, FileOptions?][] = [
+    ["_etag 不是字符串", json(MAIN, (j) => { j._etag = 1; }), /_etag is not a string/],
+    ["主 JSON 里有 _type", json(MAIN, (j) => { j._type = "definitions"; }), /has a _type key/],
+    ["小表里多一行（不是这样东西的 property）", json(MAIN, (j) => { j._needs.properties.ghost = "1.0.0"; }), /_needs\.properties\.ghost is not the version of a property of this asset/],
+    ["小表里一个 property 的号读不成三个数", json(MAIN, (j) => { j._needs.properties.name = "one"; }), /_needs\.properties\.name is not a version/],
+    ["有几何，小表里没有几何类型的那一行", json(MAIN, (j) => { delete j._needs.geometry_type; }), /_needs\.geometry_type does not match/],
+    ["几何本身坏", badGeo(Uint8Array.of(1, 2, 3)), /geometry: /],
+    ["几何里的数组是 F32", badGeo(f32()), /geometry: .*F32/],
+    ["有一个数组没有声明点到", badGeo(st({ p: T("F64", [1], [1]) })), /geometry: array "p" is not named by any declaration/],
+    ["BOOL 是二维", badGeo(st({ "pt.b": T("BOOL", [1, 1], [1]) })), /geometry: /],
+    ["同一种的列不一样长", badGeo(st({ "pt.a": T("F64", [2], [1, 2]), "pt.b": T("F64", [3], [1, 2, 3]) })), /geometry: /],
+    ["宽度超过上限", badGeo(st({ "pt.a": T("F64", [1, 65], new Array(65).fill(0)) })), /geometry: /],
+    ["文件头的 attributes 不是 JSON", badGeo(st({ "pt.a": T("I32", [1], [0]) }, { attributes: "{" })), /geometry: the header key attributes is not JSON/],
+    ["声明点到的列不在", badGeo(st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.b": "pt" })), /geometry: .*column pt\.b names array/],
+    ["行号列不是 I32", badGeo(st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": "pt" })), /geometry: .*not I32/],
+    ["of 说的那种这份几何里没有", badGeo(st({ "pt.a": T("I32", [1], [0]) }, {}, { "pt.a": "zz" })), /geometry: .*"zz" is not a domain in this geometry/],
+    ["规矩：带量纲的列写的单位没登记过", badGeo(st({ "pt.a": T("F64", [1], [0]) }, {}, { "pt.a": { type: "floatWithUnit", unit: "furlong" } })), /^attribute-unit: pt\.a: unit "furlong" is not a registered unit$/, opts({ rules: [ATTRIBUTE_UNIT_RULE] })],
+    ["规矩：号指着越界的行", badGeo(st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, {}, { "fc.v": "pt" })), /^index: fc\.v row 0: 5 is not a live row of pt$/],
+  ];
+  for (const [name, files, re, o] of broken) it(`丢掉就能开：${name}`, async () => {
+    const d = await inspect(memoryFiles(files), o ?? opts());
+    const hit = d.droppable.filter((p) => p.at === DEF && re.test(p.reason));
+    assert(hit.length === 1 && d.droppable.length === 1 && d.blocking.length === 0, `落在丢掉就能开的、at = ${DEF}：${JSON.stringify(d)}`);
+    eq(d.carried.length, 0, "坏了的不带着");
+    await rejects(() => d.open([]), /refused to open/, "没解决 = 打不开");
+    const f = d.open([DEF]);
+    eq(f.workpiece.reader.has(G), false, "丢了 = 不在内存里"); eq(f.dirty, true, "丢过 = 不干净");
+    const s = f.freeze(), out = await s.files(); f.confirm(s);
+    eq([...out.keys()].filter((p) => p.startsWith(DEF)).length, 0, "存出来没有它");
   });
   it("说明里和某一列同名、长得像声明的只是说明；那一列照 attributes 里写的读成普通整数列，指着越界的号也开得了", async () => {
     const files = raw(GEO, st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, { "fc.v": '{"index_of":"pt"}' }));

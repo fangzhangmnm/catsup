@@ -54,7 +54,7 @@ describe("第五刀第 3 条：改一样东西的一个 property", () => {
     const next = await applySnapshot(base, s);
     f.discard(s);
     assert(mapDiff(next, await fullNow(f)) === null, "applySnapshot = 整份");
-    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{\n  "_etag": "m1",\n  "_timestamp": "n1",\n  "_needs": { "properties": { "name": "1.0.0" }, "geometry_type": { "unknown-type": "1.0.0" } },\n  "name": "crate",\n  "size": [1, 1, 1]\n}`);
+    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{\n  "_etag": "m1",\n  "_timestamp": "n1",\n  "_needs": { "type": "1.0.0", "geometry_type": { "unknown-type": "1.0.0" }, "properties": { "name": "1.0.0" } },\n  "name": "crate",\n  "size": [1, 1, 1]\n}`);
   });
 });
 
@@ -79,7 +79,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" }, "asset_types": { "definitions": "1.0.0" } }', "谁写的在内核的头里");
+    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "kernel": "21.0.0", "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" } }', "谁写的在内核的头里");
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });

@@ -12,6 +12,7 @@
 //   网格没有「藏点」的列（藏面、藏边有）：活着的点都交；藏着的面、边上的点照样交。
 // 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；smooth_default 的样子不对；太大。
 import type { AssetDoc, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { version } from "../../backward-compatibility/index.ts";
 import { markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
@@ -27,6 +28,8 @@ const READ_COLUMNS: ReadonlySet<string> = new Set([
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
 /** 这份做法读的 property。 */
 export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["smooth_default"]);
+/** smooth_default 的意思是这份做法定的：它的定义（名字 → 现在的号）。总接线把这张登记单递给文档的口。 */
+export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ smooth_default: version(1, 0, 0) }) });
 /** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。 */
 function meshTouched(a: AssetTouched): boolean {
   if (a.notes) return true;

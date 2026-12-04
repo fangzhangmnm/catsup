@@ -185,7 +185,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
   const enc = (j: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(j));
   const dec = (b: Uint8Array): Json => JSON.parse(new TextDecoder().decode(b)) as Json;
   const outside = async (bytes: Uint8Array): Promise<string> => [...(await unpack(bytes)).keys()].filter((p) => !p.startsWith("workpiece/")).sort().join();
-  const ALL = "manifest.json,workbench/app-state.json,workbench/config.json,workbench/view.json";
+  const ALL = "manifest.json,workbench/app-state.json,workbench/config.json,workbench/view.json,workbench/workbench.json";
   /** 动工作台的三个顶层对象各一样：相机、手上的工具、吸附锁。 */
   const touch = (w: Workbench): void => {
     w.view.set(EDITOR_CAMERA, { ...w.view.get(EDITOR_CAMERA, SCENE), yaw: 1.25, halfH: 7 }, SCENE);
@@ -231,7 +231,11 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     const saved = d.files.get("house.catsup")!.bytes;
     const fresh = exportWorkbench(openWorkbench(WORKBENCH_KEYS));
 
-    d.files.set("bare.catsup", { bytes: await repack(saved, (m) => { for (const p of [...m.keys()]) if (p.startsWith("workbench/")) m.delete(p); }), mtime: 1 });
+    d.files.set("bare.catsup", { bytes: await repack(saved, (m) => {
+      for (const p of [...m.keys()]) if (p.startsWith("workbench/")) m.delete(p);
+      const manifest = dec(m.get("manifest.json")!) as { container: string; tenants: { place: string; who: string }[] };
+      m.set("manifest.json", enc({ ...manifest, tenants: manifest.tenants.filter((t) => t.place !== "workbench/") }));   // 清单里也没有工作台那一行
+    }), mtime: 1 });
     const b = shell(d, script());
     b.life.start();
     const ob = (await b.life.openPicked(d.picked("bare.catsup")))!;
@@ -260,10 +264,51 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     c.life.unlock();
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);
-    eq(await outside(d.files.get("odd.catsup")!.bytes), "extras/readme.txt,manifest.json,workbench/app-state.json,workbench/config.json,workbench/panels.json,workbench/view.json", "带着的原样写回");
+    eq(await outside(d.files.get("odd.catsup")!.bytes), "extras/readme.txt,manifest.json,workbench/app-state.json,workbench/config.json,workbench/panels.json,workbench/view.json,workbench/workbench.json", "带着的原样写回");
     eq(JSON.stringify(dec(back.get("extras/readme.txt")!)), '"hi"'); eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}');
     eq(JSON.stringify(dec(back.get("workbench/view.json")!)), '{"version":"9.0.0","content":{"future":1}}', "封着的模块一个字节不动；这一版的视图不写进去");
     eq(JSON.stringify((dec(back.get("workbench/config.json")!) as { content: { groups: Record<string, Json> } }).content.groups.nosuch), '{"version":"1.0.0","values":{"a":1}}', "不认识的配置组原样");
+  });
+});
+
+describe("上岸表第 169 件：工作台里坏了的和版本不对的分开（从 app 壳这一层走）", () => {
+  const SCENE_OF = (doc: Document): string => [...doc.reader.guids()].find((g) => (doc.reader.find(g, ["_type"]) as string) === "editor_scenes")!;
+  async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), out = new Map<string, Uint8Array>();
+    for (const p of z.paths()) out.set(p, await z.read(p));
+    return out;
+  }
+  async function repack(bytes: Uint8Array, edit: (m: Map<string, Uint8Array>) => void): Promise<Uint8Array> {
+    const m = await unpack(bytes); edit(m);
+    const sink = memorySink(); await writeZip(m, sink, streamZipCodec);
+    return sink.bytes();
+  }
+  const enc = (j: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(j));
+  const dec = (b: Uint8Array): Json => JSON.parse(new TextDecoder().decode(b)) as Json;
+  it("模块的号对得上、内容读不懂 = 坏了：不带着，照默认，说一句，存的时候换成这一版的；号这个程序不认识 = 原样带着，这一版的不写进去", async () => {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house");
+    a.wb().appState.set(TOOL, "move", SCENE_OF(a.doc()));
+    await a.life.save();
+    d.files.set("broken.catsup", { bytes: await repack(d.files.get("house.catsup")!.bytes, (m) => {
+      m.set("workbench/app-state.json", enc({ version: "1.0.0", content: [1, 2] }));   // 这一版认识的号，内容不是一张键的表：坏了
+      m.set("workbench/view.json", enc({ version: "7.0.0", content: { whatever: 1 } }));   // 更新的大版本：版本不对
+    }), mtime: 1 });
+    const b = shell(d, script());
+    b.life.start();
+    const o = (await b.life.openPicked(d.picked("broken.catsup")))!;
+    if (o.k !== "opened") throw new Error(JSON.stringify(o));
+    assert(!b.log.some((l) => l.startsWith("droppable?")), "工作台里坏了的不问人");
+    assert(o.unread.some((u) => u.startsWith("workbench/app-state.json：读不懂")), `坏了的说一句：${JSON.stringify(o.unread)}`);
+    assert(o.unread.some((u) => u.startsWith("workbench/view.json：是更新的程序存的")), `版本不对的说一句：${JSON.stringify(o.unread)}`);
+    eq(b.wb().appState.get(TOOL, SCENE_OF(b.doc())), "select", "坏了的模块照默认");
+    b.life.unlock(); edit(b.doc(), "house 2");
+    b.wb().appState.set(TOOL, "move", SCENE_OF(b.doc()));
+    eq((await b.life.save())!.k, "written");
+    const out = await unpack(d.files.get("broken.catsup")!.bytes);
+    const app = dec(out.get("workbench/app-state.json")!) as { version: string; content: Record<string, Record<string, Json>> };
+    eq(app.version, "1.0.0"); eq(Object.values(app.content.tool)[0], "move", "坏了的那个文件换成了这一版的");
+    eq(JSON.stringify(dec(out.get("workbench/view.json")!)), '{"version":"7.0.0","content":{"whatever":1}}', "版本不对的一个字节不动");
   });
 });
 
@@ -349,7 +394,7 @@ describe("注册的目录：容器转租出去的客户（从 app 壳这一层�
     let files = new Map<string, Uint8Array>(), rev = 0, changed: () => void = () => {};
     const loads: string[][] = [];
     const port: RegisteredDirectory = {
-      dir, who: `plugin:${dir}`, version: version(1, 0, 0),
+      dir, who: `plugin:${dir}`,
       load: (f) => { files = new Map(f); loads.push([...f.keys()].sort()); },
       files: async () => new Map(files),
       rev: () => rev,

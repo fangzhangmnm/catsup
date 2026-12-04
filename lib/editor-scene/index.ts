@@ -12,6 +12,10 @@
 // 认不出 = null（照 partsOf：不修、不补）。路径断了 = 当作没选中，不清、不修。
 import type { AssetDoc, AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { partsOf } from "../../src/document-model/expansion/index.ts";
+import { version } from "../../src/backward-compatibility/index.ts";
+
+/** 编辑器场景这一家定义的 property：名字 → 现在的号（root、view_layer）。总接线把这张登记单递给文档的口。 */
+export const EDITOR_SCENE_REGISTRATION = Object.freeze({ name: "editor-scene", properties: Object.freeze({ root: version(1, 0, 0), view_layer: version(1, 0, 0) }) });
 
 export interface EditorScene {
   readonly root: Guid;
