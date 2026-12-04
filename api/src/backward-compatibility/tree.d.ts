@@ -39,6 +39,11 @@ export interface CarriedEntry {
 }
 /** 带着的东西的单子：拒读的客户、不认识的客户、不认识的字段，一样一行。 */
 export declare function listCarried(carried: Carried, where?: readonly string[]): CarriedEntry[];
+/** 单子上的一行指的是哪一样：在哪、是字段还是一格、叫什么。 */
+export type CarriedPick = Pick<CarriedEntry, "where" | "kind" | "name">;
+/** 从带着的东西里拿掉几样（人点了清理的；文件协议收尾工单第 5 刀，2026-12-04）：交回新的一份，原来那一份不动。
+ *  单子上没有的 = 不管。拿掉之后存的时候不再写回：那一格 / 那个字段从文件里没了（那一格这一版会写的话，这一版写的进文件）。 */
+export declare function withoutCarried(carried: Carried, picks: readonly CarriedPick[]): Carried;
 /** 要对人说一句的事。说什么话不在这里定。 */
 export interface Notice {
     /** 在哪：从最外面的客户一路进来经过的每一格的名字（最外面的客户自己 = 空）。 */

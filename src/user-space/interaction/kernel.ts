@@ -93,6 +93,8 @@ export interface DocumentPort {
     readonly lock: "none" | "locked" | "unlocked";
     /** 锁着时人按了存、被拒的次数。 */
     readonly lockFlash: number;
+    /** 这一份里有没有程序没读、原样带着的东西（有 = ☰ 里出「带着的东西…」；文件协议收尾工单第 5 刀）。 */
+    readonly carried: boolean;
   };
   /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
   cursor(): { take(): boolean; close(): void };
@@ -100,7 +102,7 @@ export interface DocumentPort {
   act(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"]);
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"]);
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc;
   readonly scene: Guid;
@@ -300,6 +302,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "doc.save", label: "保存", ...key("doc.save") },
         { id: "doc.exportCopy", label: "导出一份副本" },
         { id: "doc.rename", label: "改名…" },
+        ...(s.carried ? [{ id: "doc.carried", label: "带着的东西…" }] : []),
         ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
       ],
     };

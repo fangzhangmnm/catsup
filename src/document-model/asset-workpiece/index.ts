@@ -51,7 +51,7 @@ export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_t
 //   2. 它读不了、写不了：往整样拒读的东西上写任何东西（property、表、表的说明、内容）、往被占着的名字上写（放、插、删）= 当场抛，什么都没动。
 //      _not_read 本身是保留的键，经放、插、删写不到。
 //   3. 抄、删、撤销的时候整个跟着走：copy 把 _not_read 和那包字节一起抄；remove 整样拿掉；撤销重做照常。
-// 放进来只有开文件那一个口（load.asset 的 doc 里带着 _not_read；整样拒读的那包字节经 load.blob）。单独清掉一个被占着的名字的命令还没有（UX 表第 92 件）。
+// 放进来只有开文件那一个口（load.asset 的 doc 里带着 _not_read；整样拒读的那包字节经 load.blob）。单独清掉被占着的名字 = 写的面的 deleteNotReadProperties（底层命令 asset.deleteNotReadProperties；文件协议收尾工单第 5 刀）。
 /** 一样东西上版本不对拒读的东西（doc._not_read 的样子）。 */
 export interface NotRead { readonly asset?: Json; readonly properties?: Readonly<Record<string, Json>> }
 /** 这样东西上版本不对拒读的东西；没有 = undefined。 */
@@ -140,6 +140,9 @@ export interface AssetWriter extends AssetReader {
   put(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
   insert(pass: WritePass, guid: Guid, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void;
   delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void;
+  /** 清掉这样东西上版本不对拒读的 property（文件协议收尾工单第 5 刀，2026-12-04）：那包不看的内容整个拿掉，名字空出来，之后照常能写。
+   *  names 里每一个都得是被拒读的东西占着的名字（一个不是 = 抛，什么都没动）。进撤销：撤了 = 那包内容原样回来、名字又被占着。整样拒读的东西不走这里（删 = remove）。 */
+  deleteNotReadProperties(pass: WritePass, guid: Guid, names: readonly string[]): void;
   addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
   removeTable(pass: WritePass, guid: Guid, domain: string): void;
   setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
@@ -542,6 +545,15 @@ class Writer extends Reader implements AssetWriter {
   }
   delete(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
     this.#in.assets.delete(pass, this.#at(guid, at, ids, `delete ${String(guid)}`), ids, opts);
+  }
+  deleteNotReadProperties(pass: WritePass, guid: Guid, names: readonly string[]): void {
+    const what = `deleteNotReadProperties ${String(guid)}`;
+    const taken = notReadIn(this.#need(guid, what))?.properties;
+    if (!Array.isArray(names) || names.length === 0 || new Set(names).size !== names.length) throw new Error(`${what}: names is a non-empty list of distinct property names`);
+    for (const n of names) if (typeof n !== "string" || taken === undefined || !Object.prototype.hasOwnProperty.call(taken, n)) throw new Error(`${what}: ${JSON.stringify(n)} is not a property name held by content this program does not read`);
+    // 全清 = 保留的键 _not_read 整个拿掉（它不许是空的）；不然只拿掉这几个名字
+    if (names.length === Object.keys(taken!).length) this.#in.assets.delete(pass, [guid], ["_not_read"]);
+    else this.#in.assets.delete(pass, [guid, "_not_read", "properties"], names);
   }
   /** 这样东西的类型能不能带 kind（表 / 内容）；不能 = 抛（上岸表第 117 件：存不出去的状态在做的时候就拒）。 */
   #carries(d: AssetDoc, kind: "tables" | "blob", what: string): void {

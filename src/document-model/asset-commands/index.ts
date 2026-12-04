@@ -97,6 +97,12 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
       w.delete(p, a.guid as Guid, a.at as JsonPath, a.ids as JsonId[], opts(a));
     } });
 
+  reg.define({ name: "asset.deleteNotReadProperties", tier: "low", doc: "Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. Undoing brings the content back as it was.",
+    params: { guid: GUID, names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Property names held by content this program does not read." } },
+    run(w, p, a) {
+      w.deleteNotReadProperties(p, a.guid as Guid, a.names as string[]);
+    } });
+
   reg.define({ name: "asset.delete", tier: "low", doc: "Removes the given assets; their users are left pointing at nothing.",
     params: { guids: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." } },
     run(w, p, a): number {

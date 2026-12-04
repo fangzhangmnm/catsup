@@ -4,7 +4,7 @@ export { judge } from "./judge.ts";
 export type { Judgement, JudgedClient } from "./judge.ts";
 export { Client, Unreadable, member, sizeOf } from "./client.ts";
 export type { AnyClient, KeptLease, Lease, NotReadWhy, Parts, ReadParts, Written } from "./client.ts";
-export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
+export { open, save, listCarried, withoutCarried, NOTHING_CARRIED } from "./tree.ts";
 export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Damaged, Notice, OpenOptions, Opened, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";

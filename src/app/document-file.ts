@@ -16,11 +16,16 @@
 //   = door.damagedElsewhere，说一句，存的时候换成这一版的。
 //   每个有定义的 property、每种几何类型现在的号 = 文档的口收的那张表（document.definitions），从这里递给文件库。
 //   这里没有版本的判断：号对不对得上只在 src/backward-compatibility/。
+//   带着的单子（文件协议收尾工单第 5 刀，2026-12-04）：DocumentFile.carried() 现算一张，三个来处——元婴里的（整样拒读的东西、拒读的 property）、
+//   列的声明里的（不认识的种类的列、声明里带着的键）、这里带着的（上面「别的」那些）。每一行写着怎么清：
+//     元婴里的、不认识的种类的列 = 一串命令（叫的人照平常跑成一步，进撤销）；
+//     这里带着的 = clearCarried(id)：从这一刻起存的时候不再写回，所以算改过；存成之前 restoreCarried(id) 放得回去，存成之后就没了（不进撤销历史：它们不在元婴里）；
+//     列的声明里带着的键 = 这一版清不了（没有改一列的声明的口）。
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
 import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
-import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/index.ts";
+import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../backward-compatibility/index.ts";
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { geometryTypeName } from "../document-model/geometry-type/index.ts";
@@ -254,8 +259,32 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
   });
 }
 
-/** 钉的那一下顺带记下的（只在这个文件里）。 */
-const META = new WeakMap<Snapshot, { readonly pin: CheckpointPin; readonly writtenBy: string }>();
+/** 钉的那一下顺带记下的（只在这个文件里）。cleared = 那一刻人清掉了、这一份里没写回的带着的东西。 */
+const META = new WeakMap<Snapshot, { readonly pin: CheckpointPin; readonly writtenBy: string; readonly cleared: readonly string[] }>();
+
+/** 带着的单子上的一行（DocumentFile.carried() 现算的）。 */
+export interface CarriedItem {
+  /** 这一行的身份（这一份开着的文档里不重）。 */
+  readonly id: string;
+  /** 在哪：从包的最外面一路进来经过的每一格。 */
+  readonly where: readonly string[];
+  /** 这一格 / 这个字段 / 这个 property / 这一列的名字。 */
+  readonly name: string;
+  /** 是哪一种：整样拒读的东西、拒读的 property、不认识的种类的列、列的声明里带着的键、读这一份的人带着的一格（tenant）或者一个字段（field）。 */
+  readonly kind: "not-read-asset" | "not-read-property" | "column-type" | "column-keys" | "tenant" | "field";
+  /** 为什么没读（列的两种 = null）。 */
+  readonly why: CarriedEntry["why"] | null;
+  /** column-type = 文件里写的那个种类的词；column-keys = 带着的键的名字。 */
+  readonly detail?: string;
+  readonly bytes: number;
+  /** 人清掉了、还没存（只有 tenant / field 会是 true：别的清了就不在单子上了）。 */
+  readonly cleared: boolean;
+  /** 怎么清：一串命令 = 跑成一步；"on-save" = clearCarried / restoreCarried；null = 这一版清不了。 */
+  readonly clean: readonly { readonly name: string; readonly args: Json }[] | "on-save" | null;
+}
+const STORE_BYTES: Readonly<Record<string, number>> = { f64: 8, i32: 4, u8: 1, bool: 1 };
+const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? "").length;
+const pickId = (e: Pick<CarriedEntry, "where" | "kind" | "name">): string => JSON.stringify(["file", e.where, e.kind, e.name]);
 
 /** 一份开着的文档和它那个包的关系：约定、谁写的、改没改过、钉一份要写的、写成之后回话。 */
 export class DocumentFile<D extends FileSide> {
@@ -267,7 +296,9 @@ export class DocumentFile<D extends FileSide> {
   /** 包的样子（什么算 GUID、容器还转租给谁）：读和写用同一份。 */
   readonly #format: PackageFormat;
   /** 打开时带着的东西（读这一份的人带着的那些；放进元婴的不在这里）：不算改过；每次存原样写回。新建的 = 没有。 */
-  readonly #carried: Carried | undefined;
+  #carried: Carried | undefined;
+  /** 人清掉了、还没存成的带着的东西（单子上那一行的 id）：存的时候不写回；存成了才真的从 #carried 里拿掉。 */
+  readonly #cleared = new Set<string>();
   /** 打开时没有定义的 property 在文件小表里带着的那一行（GUID → property 名 → 原样的字符串）：存的时候原样递回去。 */
   readonly #rows: ReadonlyMap<string, ReadonlyMap<string, string>>;
   #pending: Snapshot | null = null;
@@ -286,13 +317,14 @@ export class DocumentFile<D extends FileSide> {
 
   get conventions(): Json { return this.#conventions; }
   get writtenBy(): string { return this.#writtenBy; }
-  /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
-  get dirty(): boolean { return this.document.checkpoint.dirty || this.#dropped.length > 0; }
+  /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存，或者清掉了带着的东西还没存。 */
+  get dirty(): boolean { return this.document.checkpoint.dirty || this.#dropped.length > 0 || this.#cleared.size > 0; }
   get pending(): Snapshot | null { return this.#pending; }
 
   differences(): readonly Difference[] {
     const out: Difference[] = this.document.checkpoint.differences().map((d) => ({ at: folderOf(d.type, d.guid), guid: d.guid, how: d.how }));
     for (const p of this.#dropped) out.push({ at: p, guid: null, how: "dropped" });
+    for (const e of this.#clearedEntries(this.#cleared)) out.push({ at: [...e.where, e.name].join(""), guid: null, how: "dropped" });
     return Object.freeze(out.sort((a, b) => byStr(a.at, b.at) || byStr(a.how, b.how)).map((x) => Object.freeze(x)));
   }
 
@@ -307,7 +339,7 @@ export class DocumentFile<D extends FileSide> {
     try {
       const writtenBy = opts.writtenBy ?? this.#writtenBy;
       const snap = this.#snapshot(writtenBy, opts.tenants);
-      META.set(snap, { pin, writtenBy });
+      META.set(snap, { pin, writtenBy, cleared: [...this.#cleared] });
       this.#pending = snap;
       return snap;
     } catch (e) { cp.discard(pin); throw e; }
@@ -320,7 +352,56 @@ export class DocumentFile<D extends FileSide> {
 
   #snapshot(writtenBy: string, tenants: TenantValues | undefined): Snapshot {
     const r = this.document.reader;
-    return snapshot(sourceOf(r), this.#format, { write: [...r.guids()], manifest: { conventions: this.#conventions, writtenBy }, rows: (g) => this.#rows.get(g), tenants, carried: this.#carried });
+    return snapshot(sourceOf(r), this.#format, { write: [...r.guids()], manifest: { conventions: this.#conventions, writtenBy }, rows: (g) => this.#rows.get(g), tenants, carried: this.#carriedToWrite(this.#cleared) });
+  }
+
+  #clearedEntries(ids: Iterable<string>): CarriedEntry[] {
+    const want = new Set(ids);
+    return want.size === 0 || !this.#carried ? [] : listCarried(this.#carried).filter((e) => want.has(pickId(e)));
+  }
+  /** 这里带着的东西，去掉人清掉的那几样。 */
+  #carriedToWrite(ids: Iterable<string>): Carried | undefined {
+    return this.#carried && withoutCarried(this.#carried, this.#clearedEntries(ids));
+  }
+
+  /** 带着的单子，现算（文件协议收尾工单第 5 刀）：这一刻这份文档里程序没读、原样带着的每一样。先后 = 元婴里的东西照 GUID，再是这里带着的。 */
+  carried(): readonly CarriedItem[] {
+    const r = this.document.reader, out: CarriedItem[] = [];
+    for (const g of [...r.guids()].sort(byStr)) {
+      const type = r.find(g, ["_type"]) as string, nr = notReadOf(r, g);
+      let folder: string;
+      try { folder = folderOf(type, g); } catch { folder = `${KERNEL.place}${type}/${g}/`; }   // 不认识的类型：文件库没有它的放法，照它来的时候的样子说
+      const where = [KERNEL.place, folder.startsWith(KERNEL.place) ? folder.slice(KERNEL.place.length) : folder];
+      if (nr?.asset !== undefined) {
+        const b = r.blob(g), why = (nr.asset as { readonly why?: CarriedEntry["why"] }).why ?? null;
+        out.push({ id: JSON.stringify(["asset", g]), where: [KERNEL.place], name: where[1], kind: "not-read-asset", why, bytes: b ? b.memoryBytes() : 0, cleared: false, clean: [{ name: "asset.delete", args: { guids: [g] } }] });
+        continue;
+      }
+      for (const [name, p] of Object.entries(nr?.properties ?? {})) {
+        const payload = p as unknown as NotReadPayload;
+        out.push({ id: JSON.stringify(["property", g, name]), where, name, kind: "not-read-property", why: payload.why as CarriedEntry["why"], bytes: jsonBytes(payload.value), cleared: false, clean: [{ name: "asset.deleteNotReadProperties", args: { guid: g, names: [name] } }] });
+      }
+      for (const domain of r.domains(g)) {
+        const t = r.table(g, domain)!;
+        for (const spec of t.columns()) {
+          const col = `${domain}.${spec.name}`;
+          if (spec.type === "unknown") out.push({ id: JSON.stringify(["column-type", g, col]), where, name: col, kind: "column-type", why: null, detail: String(spec.carried?.type ?? ""), bytes: t.end * (spec.width ?? 1) * (STORE_BYTES[spec.store ?? ""] ?? 0), cleared: false, clean: [{ name: "asset.deleteAttribute", args: { guid: g, domain, name: spec.name } }] });
+          const keys = Object.keys(spec.carried ?? {}).filter((k) => !(k === "type" && spec.type === "unknown"));
+          if (keys.length) out.push({ id: JSON.stringify(["column-keys", g, col]), where, name: col, kind: "column-keys", why: null, detail: keys.join(", "), bytes: jsonBytes(Object.fromEntries(keys.map((k) => [k, spec.carried![k]]))), cleared: false, clean: null });
+        }
+      }
+    }
+    if (this.#carried) for (const e of listCarried(this.#carried)) { const id = pickId(e); out.push({ id, where: e.where, name: e.name, kind: e.kind, why: e.why, bytes: e.bytes, cleared: this.#cleared.has(id), clean: "on-save" }); }
+    return Object.freeze(out.map((x) => Object.freeze(x)));
+  }
+  /** 清掉这里带着的一样（单子上 clean 是 "on-save" 的一行）：从这一刻起存的时候不写回。不是这样的一行、已经清掉了 = 抛。 */
+  clearCarried(id: string): void {
+    if (this.#cleared.has(id) || this.#clearedEntries([id]).length !== 1) throw new Error("clearCarried: not a carried thing this file holds, or already cleared");
+    this.#cleared.add(id);
+  }
+  /** 把清掉、还没存成的一样放回去。没清过（或者已经存成了）= 抛。 */
+  restoreCarried(id: string): void {
+    if (!this.#cleared.delete(id)) throw new Error("restoreCarried: not a cleared carried thing (once saved it is gone)");
   }
 
   /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
@@ -328,6 +409,9 @@ export class DocumentFile<D extends FileSide> {
     if (snapshot !== this.#pending || this.#pending === null) throw new Error("confirm: that is not the pending snapshot");
     const m = META.get(snapshot)!;
     this.document.checkpoint.confirm(m.pin);
+    // 钉的那一刻清掉的带着的东西：文件里没有它们了，这里也不再带着（钉了之后才清的还等下一次存）
+    this.#carried = this.#carriedToWrite(m.cleared);
+    for (const id of m.cleared) this.#cleared.delete(id);
     this.#dropped = Object.freeze([]);
     this.#writtenBy = m.writtenBy;
     this.#pending = null;

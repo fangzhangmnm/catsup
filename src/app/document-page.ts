@@ -4,6 +4,7 @@
 // 给人看的话：
 //   · 拿不到句柄时的下载面板照写歌的做法（提案第三节）：一行「文件名 · 大小。下载或分享到『文件』里；以后从菜单『打开』」，钮 = 分享（触屏设备、能分享文件时才有）、下载、关。
 //   · 整份拒开、丢掉就能开的：先一段人话，下面照原样列每一条（包里的路径：原因）。
+//   · 带着的单子（文件协议收尾工单第 5 刀）：一行一样（在哪 / 是什么、多大、点一下会怎样），点一行 = 清掉或者放回去，点完单子再出来；每一行的话由文档的生命周期拼。
 //   · 关页：改过没存 = 浏览器的挽留框。不写家。
 //   · 崩溃影子（上岸表第 135 件）：规矩在 src/app/crash-shadow.ts，这里只接三样浏览器的东西——
 //     一秒一次的钟和「页面到后台了」；行李牌拿在这一页手里（Web Locks：页面崩了、关了浏览器自己放，所以别的窗口里开着的文档的帧不会被当成上次留下来的）；
@@ -13,7 +14,7 @@ import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp } from "../config
 import { crashStore, mintLuggageTag } from "./crash-store.ts";
 import type { ShadowPorts } from "./crash-shadow.ts";
 import { showNotice } from "./ui/notice.ts";
-import { initSheets, openChoiceSheet, openConfirmSheet, openInputSheet } from "./ui/sheets.ts";
+import { initSheets, openChoiceSheet, openConfirmSheet, openInputSheet, openRowsSheet } from "./ui/sheets.ts";
 import { deliverFile, downloadFile, preferShare } from "./share-or-download.ts";
 import { streamZipCodec } from "./zip-codec.ts";
 import * as localFile from "./local-file.ts";
@@ -58,6 +59,9 @@ const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
   droppable: (fileName, problems) => openConfirmSheet(`${fileName} 里有读不懂的东西`,
     `下面这些读不懂。丢掉它们就能打开；丢掉的东西在下次存的时候才从文件里拿掉，不存 = 文件不变。\n\n${listOf(problems)}`, { okLabel: "丢掉这些，打开", cancelLabel: "不打开", warning: true }),
   refused: async (fileName, why, problems) => { await openConfirmSheet(`打不开 ${fileName}`, `${why}\n\n${listOf(problems)}`, { okLabel: "知道了", noCancel: true }); },
+  carried: (fileName, rows, more) => openRowsSheet(`${fileName} 里带着的东西`,
+    `这个程序没读、原样带着的。留着 = 存的时候原样写回，认识它的程序还读得到；清掉 = 从文件里拿掉。${more ? `下面是前 ${rows.length} 样，还有 ${more} 样没列出来。` : ""}`,
+    rows.map((r) => ({ label: r.label, value: r.id, note: r.note, blocked: r.blocked }))),
   rename: (now) => openInputSheet("改名", { message: "下次存的时候用这个名字。", defaultValue: now, okLabel: "改" }),
 };
 

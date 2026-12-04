@@ -32,7 +32,7 @@
 //     换了一份文档 = 把那个目录下读到的文件交给它（load；新建的 = 空的）；存、导出、崩溃影子拍的时候向它要现在的文件（files）；
 //     它每变一次换一个数（rev），这里记着上次存的那一刻的数——不一样 = 改过没存（和文档写过一样：关页问、崩溃影子拍、锁着时不算）。不进撤销。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
-import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type ZipCodec } from "./document-file.ts";
+import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type ZipCodec } from "./document-file.ts";
 import { formatVersion } from "../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
@@ -61,11 +61,18 @@ export interface DocumentState {
   readonly lock: LockState;
   /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
   readonly lockFlash: number;
+  /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = ☰ 里出「带着的东西…」）。 */
+  readonly carried: boolean;
 }
+
+/** 带着的单子上给人看的一行（文件协议收尾工单第 5 刀）：label = 在哪；note = 是什么、多大、点一下会怎样；blocked = 这一行点不了的原因。 */
+export interface CarriedRow { readonly id: string; readonly label: string; readonly note: string; readonly blocked: string | null }
 
 /** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」和「开一本文档写过没有的账」（崩溃影子用：take() 不是 null = 上次取过之后写过）。Document 满足它。 */
 export type LifecycleDocument = FileSide & {
   readonly gestureOpen: boolean;
+  /** 跑一串命令 = 一步（带着的单子上清掉元婴里的东西用；进撤销）。 */
+  runGesture(commands: readonly { readonly name: string; readonly args?: never }[], opts?: { readonly label?: string }): unknown;
   subscribeChanges(want: { readonly json: true; readonly tables: true; readonly blob: true }): { take(): unknown; close(): void };
 };
 
@@ -116,6 +123,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     refused(fileName: string, why: string, problems: readonly Problem[]): Promise<void>;
     /** 改名：问新的名字（now = 现在不带后缀的名字）。null = 取消。 */
     rename(now: string): Promise<string | null>;
+    /** 带着的单子：列给人看（more = 没列出来的还有几样）。交回人点的那一行的 id；null = 关了。 */
+    carried(fileName: string, rows: readonly CarriedRow[], more: number): Promise<string | null>;
   };
   /** 导出一份副本：把这份字节交给人（下载或者分享）。交回要说的一句；人取消了 = null。 */
   deliver(bytes: Uint8Array, fileName: string): Promise<string | null>;
@@ -136,7 +145,7 @@ export interface DocumentLifecycle {
   state(): DocumentState;
   /** 开一本账：take() = 上次取过以后 state 变过没有（改过没存那一格跟着文档变的不算，读的人自己听文档）。 */
   cursor(): { take(): boolean; close(): void };
-  /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.unlock / doc.lock。不认识的 = 抛。 */
+  /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.carried / doc.unlock / doc.lock。不认识的 = 抛。 */
   act(id: string): void;
   /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
   unlock(): void;
@@ -153,6 +162,8 @@ export interface DocumentLifecycle {
   save(): Promise<SaveOutcome | null>;
   exportCopy(): Promise<void>;
   rename(): Promise<void>;
+  /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
+  carriedList(): Promise<void>;
   /** 崩溃影子：隔一会儿叫一次（一秒）；页面要到后台了叫 shadowFlush。拍不拍、删不删由 src/app/crash-shadow.ts 定。 */
   shadowTick(): Promise<void>;
   shadowFlush(): Promise<void>;
@@ -164,7 +175,7 @@ export interface DocumentLifecycle {
   forget(l: Leftover): Promise<void>;
 }
 
-export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"] as const;
+export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"] as const;
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -191,6 +202,24 @@ const CARRIED_WHY: Readonly<Record<CarriedEntry["why"], string>> = {
   "unknown-tenant": "这个程序不认识", "unknown-field": "不认识的字段", "older-major": "是更早的大版本存的", "newer-major": "是更新的程序存的",
   "unreadable-version": "它的号读不出来", "unreadable-content": "连它的号都读不出来", "conversion-declined": "没有转换", "needs-not-read-tenant": "它离不了的东西版本不对",
 };
+/** 带着的单子一次最多列几行。 */
+const CARRIED_ROWS = 30;
+const bytesSaid = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** 单子上的一行是什么。 */
+const itemSaid = (x: CarriedItem): string =>
+  x.kind === "not-read-asset" ? `整样没读：${x.why ? CARRIED_WHY[x.why] : "版本不对"}`
+  : x.kind === "not-read-property" ? `这个 property 没读：${x.why ? CARRIED_WHY[x.why] : "版本不对"}`
+  : x.kind === "column-type" ? `这一列的种类「${x.detail}」这个程序不认识，当成普通的数带着`
+  : x.kind === "column-keys" ? `这一列的声明里有这个程序不认识的键（${x.detail}）`
+  : x.kind === "field" ? "不认识的字段" : CARRIED_WHY[x.why!];
+const itemPlace = (x: CarriedItem): string => placeSaid([...x.where, x.kind === "column-type" || x.kind === "column-keys" ? `列 ${x.name}` : x.name]);
+function carriedRow(x: CarriedItem): CarriedRow {
+  const head = `${itemSaid(x)} · ${bytesSaid(x.bytes)}`;
+  if (x.clean === null) return { id: x.id, label: itemPlace(x), note: "", blocked: `${head} · 列还在用，声明里的这几个键这一版清不了；存的时候原样写回` };
+  return { id: x.id, label: itemPlace(x), blocked: null, note: x.cleared ? `${head} · 清掉了、还没存 · 点一下 = 放回去`
+    : x.clean === "on-save" ? `${head} · 点一下 = 清掉（存的时候才从文件里拿掉，存之前能放回去）`
+    : x.kind === "column-type" ? `${head} · 点一下 = 删掉这一列（一步，能撤销）` : `${head} · 点一下 = 清掉（一步，能撤销）` };
+}
 /** 带着的一样，给人看的一句：在哪：为什么。 */
 const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.name])}：${CARRIED_WHY[e.why]}，带着没读`;
 /** 文件比程序新（minor）的一句。 */
@@ -227,6 +256,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   /** 这一份是从崩溃影子恢复出来的、还没存过：算改过没存。 */
   let restored = false;
   let busy = false, version = 0, noteN = 0, lockFlash = 0;
+  /** 这一份里有没有带着的东西：装上时、每次看过单子之后数一次。 */
+  let anyCarried = false;
   let note: DocumentState["note"] = null;
   const bump = (): void => { version++; };
   const say = (text: string): void => { note = { n: ++noteN, text }; bump(); };
@@ -342,13 +373,14 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       d.hide();
       const f = freshFile();
       home.load({ kind: "none" }, d.defaultName());
-      cur = f.file; everSaved = false; restored = false;
+      cur = f.file; everSaved = false; restored = false; anyCarried = false;
       loadDirs(null);
       d.show(f.file.document, { activePath: f.activePath });
       followShadow();
       throw e;
     }
     followShadow();
+    anyCarried = file.carried().length > 0;
     bump();
     logUnread(unread);
     return unread;
@@ -385,7 +417,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回，☰ 里「带着的东西…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -401,7 +433,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   };
 
   const self: DocumentLifecycle = {
-    state: () => ({ name: home.fileName(), home: home.home.kind, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash }),
+    state: () => ({ name: home.fileName(), home: home.home.kind, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash, carried: anyCarried }),
     cursor() {
       let seen = version, open = true;
       return { take() { if (!open || seen === version) return false; seen = version; return true; }, close() { open = false; } };
@@ -412,6 +444,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       else if (id === "doc.save") void self.save();
       else if (id === "doc.exportCopy") void self.exportCopy();
       else if (id === "doc.rename") void self.rename();
+      else if (id === "doc.carried") void self.carriedList();
       else if (id === "doc.unlock") self.unlock();
       else if (id === "doc.lock") void self.lockUp();
       else throw new Error(`document-lifecycle: no action "${id}"`);
@@ -457,6 +490,31 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         lock.lock();
         bump();
         say("锁上了：在这里改了不会存回文件；点「接着改」再存得回去");
+      });
+    },
+    async carriedList() {
+      await exclusive("带着的东西", async () => {
+        const f = need();
+        if (f.document.gestureOpen) { say("手上的这一步做完再看带着的东西"); return; }
+        try {
+          for (;;) {
+            const items = f.carried();
+            if (items.length === 0) { say("这一份里没有带着的东西"); return; }
+            const id = await d.ask.carried(home.fileName(), items.slice(0, CARRIED_ROWS).map(carriedRow), Math.max(0, items.length - CARRIED_ROWS));
+            if (id === null) return;
+            const x = items.find((i) => i.id === id);
+            if (!x || x.clean === null) continue;
+            const at = itemPlace(x);
+            if (x.clean === "on-save") {
+              if (x.cleared) { f.restoreCarried(id); say(`放回去了：${at}`); }
+              else { f.clearCarried(id); say(`清掉了 ${at}：${lock.state() === "locked" ? "锁着，不会存回文件" : "存的时候才从文件里拿掉"}；存之前在「带着的东西…」里放得回去`); }
+            } else {
+              // 元婴里的：照平常跑成一步。被拒（规矩不过、被门挡了）= 什么都没变，说一句
+              try { f.document.runGesture(x.clean as never, { label: x.kind === "column-type" ? "删掉不认识的种类的列" : "清掉带着的东西" }); say(`${x.kind === "column-type" ? "删掉了" : "清掉了"} ${at}（撤销 = 原样回来）`); }
+              catch (e) { say(`没清掉 ${at}：${messageOf(e)}`); }
+            }
+          }
+        } finally { anyCarried = f.carried().length > 0; bump(); }
       });
     },
     async exportCopy() {

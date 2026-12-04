@@ -1,5 +1,5 @@
 import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type PackageRead, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
-import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/index.ts";
+import { type Carried, type CarriedEntry, type Notice } from "../backward-compatibility/index.ts";
 import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../document-model/undo/index.ts";
 import { type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../document-model/document/index.ts";
@@ -90,6 +90,29 @@ export declare function newDocumentFile<D extends FileSide>(opts: DocumentFileOp
 }): DocumentFile<D>;
 /** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
 export declare function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>>;
+/** 带着的单子上的一行（DocumentFile.carried() 现算的）。 */
+export interface CarriedItem {
+    /** 这一行的身份（这一份开着的文档里不重）。 */
+    readonly id: string;
+    /** 在哪：从包的最外面一路进来经过的每一格。 */
+    readonly where: readonly string[];
+    /** 这一格 / 这个字段 / 这个 property / 这一列的名字。 */
+    readonly name: string;
+    /** 是哪一种：整样拒读的东西、拒读的 property、不认识的种类的列、列的声明里带着的键、读这一份的人带着的一格（tenant）或者一个字段（field）。 */
+    readonly kind: "not-read-asset" | "not-read-property" | "column-type" | "column-keys" | "tenant" | "field";
+    /** 为什么没读（列的两种 = null）。 */
+    readonly why: CarriedEntry["why"] | null;
+    /** column-type = 文件里写的那个种类的词；column-keys = 带着的键的名字。 */
+    readonly detail?: string;
+    readonly bytes: number;
+    /** 人清掉了、还没存（只有 tenant / field 会是 true：别的清了就不在单子上了）。 */
+    readonly cleared: boolean;
+    /** 怎么清：一串命令 = 跑成一步；"on-save" = clearCarried / restoreCarried；null = 这一版清不了。 */
+    readonly clean: readonly {
+        readonly name: string;
+        readonly args: Json;
+    }[] | "on-save" | null;
+}
 /** 一份开着的文档和它那个包的关系：约定、谁写的、改没改过、钉一份要写的、写成之后回话。 */
 export declare class DocumentFile<D extends FileSide> {
     #private;
@@ -105,7 +128,7 @@ export declare class DocumentFile<D extends FileSide> {
     });
     get conventions(): Json;
     get writtenBy(): string;
-    /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存。 */
+    /** 改过没有 = 检查点说改过，或者打开时丢过东西还没存，或者清掉了带着的东西还没存。 */
     get dirty(): boolean;
     get pending(): Snapshot | null;
     differences(): readonly Difference[];
@@ -120,6 +143,12 @@ export declare class DocumentFile<D extends FileSide> {
         readonly writtenBy?: string;
         readonly tenants?: TenantValues;
     }): Snapshot;
+    /** 带着的单子，现算（文件协议收尾工单第 5 刀）：这一刻这份文档里程序没读、原样带着的每一样。先后 = 元婴里的东西照 GUID，再是这里带着的。 */
+    carried(): readonly CarriedItem[];
+    /** 清掉这里带着的一样（单子上 clean 是 "on-save" 的一行）：从这一刻起存的时候不写回。不是这样的一行、已经清掉了 = 抛。 */
+    clearCarried(id: string): void;
+    /** 把清掉、还没存成的一样放回去。没清过（或者已经存成了）= 抛。 */
+    restoreCarried(id: string): void;
     /** 回话：写成了。检查点挪到钉的那一刻；打开时丢过的那几样从此不算。 */
     confirm(snapshot: Snapshot): void;
     /** 回话：没写成。什么都不动。 */

@@ -1662,3 +1662,16 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 |---|---|---|
 | 钉 | 同 12-03；多一件：整样拒读的东西、拒读的 property 从元婴里取回来（`sourceOf`），原样交给文件库 | 整份文档 |
 | 写出去 | 每个客户把自己的号写进自己的内容（`join` 收到的 `needs`）；成员的号由装着它的客户写进自己的表；客户自己拿着的没读的格子原样放回（`verbatim`）；坏了的不放回去 | 整个包 |
+
+## 追记 2026-12-04 夜（文件协议收尾工单第 5 刀，Claude Fable 5.2）：带着的单子
+
+**看和清**（☰「带着的东西…」→ 动作 `doc.carried` → 文档的生命周期 `carriedList`）
+
+| 步骤 | 走哪 | 碰多少 |
+|---|---|---|
+| 现算单子 | `DocumentFile.carried()`：每样东西读保留的键 `_not_read`、每张表读每一列的声明；加上 app 壳带着的那一份的单子（`listCarried`） | 东西的个数 × 列的个数（不看行） |
+| 给人看、等人点一行 | 文档的生命周期拼每一行的话 → `src/app/document-page.ts` 的面板 | 最多 30 行 |
+| 清元婴里的 | `document.runGesture`：`asset.delete` / `asset.deleteNotReadProperties` / `asset.deleteAttribute`，一步，进撤销 | 那一样东西 |
+| 清 app 壳带着的 | `DocumentFile.clearCarried(id)`：只记一个 id，算改过没存；`restoreCarried(id)` 放回去 | 一个 id |
+
+**存**多一步：钉的时候 app 壳带着的那一份先去掉清掉的（`withoutCarried`）再交给文件库；写成了（`confirm`）才真的从 `DocumentFile` 手里拿掉。

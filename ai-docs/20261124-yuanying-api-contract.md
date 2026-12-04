@@ -36,7 +36,7 @@
 - **版本不对拒读的东西**（工件这一层）：一样东西的 JSON 里多一个保留的键 `_not_read`，和 `_type`、`_etag`、`_timestamp` 并排，只有工件写。
   - 整样拒读的东西：`{ _type: 类型的名字（可以不是登记过的类型）, _etag, _timestamp, _not_read: { asset: 一包不看的 JSON } }`，它那包不看的字节放在这样东西的字节的位置上。它占着它的 GUID。
   - 拒读的 property：`_not_read: { properties: { property 名: 一包不看的 JSON } }`。它占着这个名字。
-  - 放进来只有读入那一个口（`load.asset` 的内容里带着 `_not_read`）。读：照常读这个键（`notReadOf(reader, guid)`、`isNotReadAsset(reader, guid)` 是两个读它的小函数）。写：往整样拒读的东西上写任何东西、往被占着的名字上写，当场抛。抄、删、撤销整个跟着走。
+  - 放进来只有读入那一个口（`load.asset` 的内容里带着 `_not_read`）。读：照常读这个键（`notReadOf(reader, guid)`、`isNotReadAsset(reader, guid)` 是两个读它的小函数）。写：往整样拒读的东西上写任何东西、往被占着的名字上写，当场抛。抄、删、撤销整个跟着走。清掉拒读的 property = 底层命令 `asset.deleteNotReadProperties`（guid、names；写的面 `deleteNotReadProperties`；文件协议收尾工单第 5 刀，2026-12-04，user「一口气做」）：那包不看的内容整个拿掉、名字空出来，names 里有一个不是被占着的名字 = 拒；撤销 = 原样回来。整样拒读的东西清掉 = `asset.delete`。
   - 没有加命令。单独清掉一个被占着的名字的命令归 UX 表第 92 件。
 - **登记单多两栏**（文档的口）：`properties`（这一家定义的 property：名字 → 号）、`geometryTypes`（这一家登记的几何类型：名字 → 号）。文档的口把各家交的收成一张表 `document.definitions`，不比号。两家交了同一个名字 = 建文档时抛。几何类型的登记多一个 `version`。
 

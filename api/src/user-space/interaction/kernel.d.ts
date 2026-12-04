@@ -44,6 +44,8 @@ export interface DocumentPort {
         readonly lock: "none" | "locked" | "unlocked";
         /** 锁着时人按了存、被拒的次数。 */
         readonly lockFlash: number;
+        /** 这一份里有没有程序没读、原样带着的东西（有 = ☰ 里出「带着的东西…」；文件协议收尾工单第 5 刀）。 */
+        readonly carried: boolean;
     };
     /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
     cursor(): {

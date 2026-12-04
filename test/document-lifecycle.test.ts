@@ -5,7 +5,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { openDocumentLifecycle, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
+import { openDocumentLifecycle, type CarriedRow, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
 import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
@@ -51,6 +51,8 @@ function disk() {
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
 function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[]) {
   const log: string[] = [];
+  /** 带着的单子：每出来一次，点 label 里有 picks 里下一个词的那一行；picks 空了 = 关掉。rows = 最后一次出来的那几行。 */
+  const picks: string[] = [], carriedRows: { last: readonly CarriedRow[] } = { last: [] };
   let shown: Document | null = null, wb: Workbench | null = null;
   const deps: LifecycleDeps<Document> = {
     codec: streamZipCodec, build: () => documentBuild(options()), seed, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
@@ -76,6 +78,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
       droppable: async (n, ps) => { log.push(`droppable? ${n} ${ps.length}`); return s.droppable; },
       refused: async (n, why) => { log.push(`refused ${n}: ${why}`); },
       rename: async () => null,
+      carried: async (_n, rows) => { carriedRows.last = rows; const want = picks.shift(); if (want === undefined) return null; const r = rows.find((x) => x.label.includes(want)); if (!r) throw new Error(`带着的单子上没有 ${want}：${rows.map((x) => x.label).join(" | ")}`); return r.id; },
     },
     deliver: async (b, n) => { d.files.set(n, { bytes: b, mtime: 0 }); return `delivered ${n}`; },
     defaultName: () => "20261202-abcd", stamp: () => "20261202-2359", suffix: ".catsup",
@@ -84,7 +87,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
     ...(directories ? { directories } : {}),
   };
   const life = openDocumentLifecycle(deps);
-  return { life, log, doc: () => shown!, wb: () => wb!, script: s };
+  return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows };
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
@@ -493,5 +496,102 @@ describe("注册的目录：容器转租出去的客户（从 app 壳这一层�
     const bad = (dirs: string[]): boolean => badPlaces(["workpiece/", "workbench/", ...dirs]) !== null;
     eq(bad([".catsup/references/", "plug/a/"]), false);
     for (const d of [["plug"], ["/plug/"], ["plug//a/"], ["../plug/"], ["workpiece/x/"], ["workbench/refs/"], ["plug/", "plug/a/"], ["plug/a/", "plug/a/"], [""]]) eq(bad(d), true, JSON.stringify(d));
+  });
+});
+
+describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清得掉", () => {
+  const enc = (j: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(j));
+  const dec = (b: Uint8Array): Json => JSON.parse(new TextDecoder().decode(b)) as Json;
+  async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), m = new Map<string, Uint8Array>();
+    for (const p of z.paths()) m.set(p, await z.read(p));
+    return m;
+  }
+  async function repack(bytes: Uint8Array, f: (m: Map<string, Uint8Array>) => void): Promise<Uint8Array> {
+    const m = await unpack(bytes); f(m);
+    const sink = memorySink(); await writeZip(m, sink, streamZipCodec);
+    return sink.bytes();
+  }
+  type Main = { _needs: { properties: Record<string, string> } } & Record<string, Json>;
+  const mainOf = (m: Map<string, Uint8Array>): string => [...m.keys()].find((p) => p.startsWith(`workpiece/definitions/${BOX}/`) && p.endsWith(".json"))!;
+  /** 一个带着四样东西的包：没人认领的路径、工作台里不认识的模块、方块上一个更新的大版本存的 property（hidden）、内核的头里一个不认识的键。 */
+  async function odd(d: ReturnType<typeof disk>): Promise<void> {
+    const a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house");
+    await a.life.save();
+    d.files.set("odd.catsup", { bytes: await repack(d.files.get("house.catsup")!.bytes, (m) => {
+      m.set("extras/readme.txt", enc("hi"));
+      m.set("workbench/panels.json", enc({ version: "1.0.0", content: { left: 1 } }));
+      const main = dec(m.get(mainOf(m))!) as unknown as Main;
+      m.set(mainOf(m), enc({ ...main, hidden: { future: true }, _needs: { ...main._needs, properties: { ...main._needs.properties, hidden: "9.0.0" } } }));
+      m.set("workpiece/kernel.json", enc({ ...(dec(m.get("workpiece/kernel.json")!) as Record<string, Json>), plugin_note: "kept" }));
+    }), mtime: 1 });
+  }
+  const labels = (rows: readonly CarriedRow[]): string => rows.map((r) => r.label).sort().join(" | ");
+
+  it("单子上列着每一样；清掉文件带着的 = 算改过、存的时候才拿掉、存之前放得回去；清掉拒读的 property = 一步、撤销回得来；没清的原样写回", async () => {
+    const d = disk();
+    await odd(d);
+    const c = shell(d, script());
+    c.life.start();
+    eq(c.life.state().carried, false, "新的文档里没有带着的东西");
+    const o = (await c.life.openPicked(d.picked("odd.catsup")))!;
+    if (o.k !== "opened") throw new Error(JSON.stringify(o));
+    eq(c.life.state().carried, true, "有带着的东西 = 菜单里出那一项");
+    c.life.unlock();
+
+    // 只看不点：四样都在，什么都没变
+    await c.life.carriedList();
+    eq(labels(c.carriedRows.last), `extras/readme.txt | workbench/panels.json | workpiece/definitions/${BOX}/hidden | workpiece/plugin_note`, "单子上的四样");
+    eq(c.life.state().dirty, false, "看单子不算改过");
+
+    // 清掉没人认领的路径，再放回去：不算改过了
+    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    eq(c.life.state().dirty, true, "清掉了文件带着的 = 改过没存");
+    assert(c.carriedRows.last.find((r) => r.label === "extras/readme.txt")!.note.includes("放回去"), "清掉的那一行还在单子上，写着能放回去");
+    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    eq(c.life.state().dirty, false, "放回去了 = 没改过");
+
+    // 清掉没人认领的路径和内核的头里不认识的键；清掉拒读的 property，撤销一次回来，再清一次
+    c.picks.push("extras/readme.txt", "plugin_note", "/hidden"); await c.life.carriedList();
+    eq(Object.keys(c.doc().reader.find(BOX, []) as object).includes("_not_read"), false, "拒读的 property 清掉了");
+    assert(c.doc().undo(), "清掉是一步");
+    await c.life.carriedList();
+    assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
+    c.picks.push("/hidden"); await c.life.carriedList();
+    c.doc().runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [true] } }] as never, { label: "名字空出来了，照常能写" });
+
+    eq((await c.life.save())!.k, "written");
+    const back = await unpack(d.files.get("odd.catsup")!.bytes);
+    assert(!back.has("extras/readme.txt"), "清掉的路径存了之后从文件里没了");
+    eq("plugin_note" in (dec(back.get("workpiece/kernel.json")!) as object), false, "清掉的键没了");
+    eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}', "没清的原样写回");
+    const main = dec(back.get(mainOf(back))!) as unknown as Main;
+    eq(JSON.stringify(main.hidden), "true", "那个名字现在是这一版写的值");
+    await c.life.carriedList();
+    eq(labels(c.carriedRows.last), "workbench/panels.json", "存成之后单子上只剩没清的");
+    eq(c.life.state().dirty, false);
+
+    // 另一处打开：和上面说的一样
+    const e = shell(d, script());
+    e.life.start();
+    const oe = (await e.life.openPicked(d.picked("odd.catsup")))!;
+    assert(oe.k === "opened" && oe.unread.length === 1 && oe.unread[0].startsWith("workbench/panels.json"), JSON.stringify(oe));
+  });
+
+  it("钉了之后、写成之前才清的，等下一次存；锁着时清了不存回文件", async () => {
+    const d = disk();
+    await odd(d);
+    const c = shell(d, script());
+    c.life.start();
+    await c.life.openPicked(d.picked("odd.catsup"));
+    // 锁着：清得了（内存里），存一个字节都不写
+    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    const before = d.files.get("odd.catsup")!.bytes;
+    eq((await c.life.save())!.k, "locked"); eq(d.files.get("odd.catsup")!.bytes, before, "锁着，没写");
+    c.life.unlock();
+    eq(c.life.state().dirty, true, "解开之后成了改过没存的");
+    eq((await c.life.save())!.k, "written");
+    assert(!(await unpack(d.files.get("odd.catsup")!.bytes)).has("extras/readme.txt"));
   });
 });

@@ -19,12 +19,18 @@
 # edited 2026-12-04 夜 by Claude Fable 5.2（文件协议收尾工单第 3、4 刀；user 12-04「一起做」）：第三组、第四组照做出来的样子改——
 #   · 砍掉三样：编译时的类型检查（换成一条测试：守卫）、「形状变了也不过」、「出过门的规矩」（只留真相列的声明）。
 #   · 「放在哪」照程序：出过门的名字、改名和退役的表各是一份数据（里面按客户分）；子文件夹只放读旧 major 的代码。
+# edited 2026-12-04 夜（文件协议收尾工单第 5、6 刀）by Claude Fable 5.2：
+#   · 「带着的单子」那一格照做出来的样子写：在哪看、每一种怎么清。
+#   · 最下面加第 5 组「文件里长什么样」（user 12-04：「把json长什么样safetensors长什么样给说清楚」）：清单和头、一样东西的主 JSON、
+#     geometry.safetensors、每个 property 的值的样子（user 同晚：「property长什么样也写一下」；照各家读它的那个函数抄）。照文件库现在真写出来的字节抄的（一个方块存出来的包）；文件库的写法变了，这一组跟着改。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
 # 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
 import os
 from xml.sax.saxutils import escape
 
-W, H = 1800, 2424 + 198 + 26
+PROPS_H = 398
+SHAPES_H = 620 + PROPS_H
+W, H = 1800, 2424 + 198 + 26 + SHAPES_H
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
 GRAY = ("#6e7781", "#f6f8fa")
@@ -74,7 +80,7 @@ def wrap(text, units):
 
 
 def T(x, y, s, size=14, weight=400, fill=INK, anchor="start", mono=False):
-    fam = f' font-family="{MONO}"' if mono else ""
+    fam = f' font-family="{MONO}" xml:space="preserve"' if mono else ""
     out.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}"{fam}>{escape(s)}</text>')
 
 
@@ -328,9 +334,9 @@ def beats(X, Y):
 
 def carried(X, Y):
     Wd = 738
-    R(X, Y, Wd, 78, GRAY, sw=1.4, rx=12, dash="6 5", fill="#ffffff")
+    R(X, Y, Wd, 78, GRAY, sw=1.4, rx=12, fill="#ffffff")
     T(X + 18, Y + 26, "带着的单子", 15, 700)
-    para(X + 110, Y + 26, "【版本不对拒读的东西】（号这个程序不认识、号读不出来）、不认识的客户和字段、列的声明里带着的键、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。坏了的不在这里。", Wd - 128, 13, lh=19)
+    para(X + 110, Y + 26, "☰ 里「带着的东西…」（有带着的才出现），现算：拒读的东西和 property、不认识的客户和字段、不认识的种类的列、列的声明里带着的键。点一行 = 清掉：元婴里的 = 一步，能撤销；别的 = 存的时候才从文件里拿掉，存之前放得回去；声明里的键清不了。坏了的不在这里。", Wd - 128, 12, lh=17)
 
 
 def clients(X, Y):
@@ -453,6 +459,135 @@ def badge(x, y, n, tone):
     T(x + 15, y, n, 17, 700, "#ffffff", "middle")
 
 
+# ───────────────────────── 五、文件里长什么样 ─────────────────────
+def code(x, y, lines, size=12, lh=17):
+    """一段等宽的字。一行 = 字符串，或者 (字, 旁边的说明)。交回下一行的 y。"""
+    for ln in lines:
+        s, note = ln if isinstance(ln, tuple) else (ln, None)
+        T(x, y, s, size, mono=True)
+        if note:
+            T(x + int(len(s) * size * 0.62) + 14, y, "← " + note, size, fill=SUB)
+        y += lh
+    return y
+
+
+def shapes(X, Y):
+    Hd = SHAPES_H - PROPS_H - 60
+    cw = [520, 560, 648]
+    xs = [X, X + cw[0] + 8, X + cw[0] + cw[1] + 16]
+    for x, w in zip(xs, cw):
+        R(x, Y, w, Hd, GRAY, sw=1.4, rx=12, fill="#ffffff")
+    # 甲：清单和头
+    x = xs[0] + 16
+    T(x, Y + 28, "清单和头（JSON）", 16, 700)
+    y = Y + 56
+    T(x, y, "manifest.json", 13, 700, mono=True); T(x + 120, y, "zip 容器的清单", 12, fill=SUB)
+    y = code(x, y + 20, ['{ "container": "2.0.0",', '  "tenants": [', '    { "place": "workpiece/", "who": "catsup-kernel" },', '    { "place": "workbench/", "who": "catsup-workbench" } ] }'])
+    y = para(x, y + 2, "tenants 每行只有占哪里、是谁，没有号。", cw[0] - 32, 12, SUB) + 12
+    T(x, y, "workpiece/kernel.json", 13, 700, mono=True); T(x + 180, y, "内核的头", 12, fill=SUB)
+    y = code(x, y + 20, ['{ "kernel": "21.0.0",', '  "written_by": "CatsUp v0.20.2-…",', '  "conventions": { "up": "+Z", "length": "m",', '                   "angle": "deg", "color": "sRGB" } }'])
+    y += 14
+    T(x, y, "workbench/workbench.json", 13, 700, mono=True); T(x + 204, y, "工作台的头", 12, fill=SUB)
+    y = code(x, y + 20, ['{ "workbench": "1.0.0" }'])
+    y += 14
+    T(x, y, "workbench/<模块>.json", 13, 700, mono=True); T(x + 180, y, "config · view · app-state", 12, fill=SUB)
+    y = code(x, y + 20, ['{ "version": "1.0.0", "content": { … } }'])
+    y = para(x, y + 2, "模块自己的号在自己的文件里。config 的 content：", cw[0] - 32, 12, SUB)
+    y = code(x, y + 2, ['{ "groups": { "<配置组>": {', '    "version": "1.0.0",', '    "values": { "<键>": <值>, … } } } }'])
+    para(x, y + 2, "配置组是配置里的成员，号写在这张表里；住文件的键全部明写。", cw[0] - 32, 12, SUB)
+    # 乙：一样东西的主 JSON
+    x = xs[1] + 16
+    T(x, Y + 28, "一样东西的主 JSON", 16, 700)
+    y = Y + 56
+    T(x, y, "workpiece/definitions/<GUID>/properties.json", 13, 700, mono=True)
+    y = code(x, y + 20, [
+        '{',
+        '  "_etag": "…", "_timestamp": "…",',
+        '  "_needs": {',
+        ('    "type": "1.0.0",', "这样东西的类型的号"),
+        ('    "geometry_type": { "mesh": "1.0.0" },', "有几何文件的才有"),
+        '    "properties": {',
+        ('      "geometry_type": "1.0.0",', "有定义的 property"),
+        ('      "parts": "1.0.0" } },', "一个一行"),
+        ('  "name": "house",', "公共的 property：没有号"),
+        '  "geometry_type": "mesh",',
+        '  "parts": [ { "guid": "<部件的 GUID>",',
+        '               "asset": { "ref": "<GUID>" } } ]',
+        '}'])
+    y += 6
+    for t in ["类型不写在 JSON 里：文件夹的名字就是类型（definitions/、editor_scenes/ ……），GUID 是下一层文件夹的名字。主 JSON 的文件名每种类型一个（definitions = properties.json）。",
+              "_needs 里写的都是「读这份内容最低需要哪一版」。小表之外，最上面一层的每个键 = 一个 property。",
+              "引用 = 恰好一个键 ref 的字典。",
+              "这个程序不认识号的 property：值原样留在原处，小表里它那一行原样留着；不认识的键 = 公共的 property，照常读写。",
+              "同一个文件夹里还可以有 geometry.safetensors（右边）和内容文件（贴图、声音、文字的字节）。"]:
+        T(x, y + 14, "·", 13, 700)
+        y = para(x + 14, y + 14, t, cw[1] - 46, 12, SUB, lh=17) - 14 + 4
+    # 丙：safetensors
+    x = xs[2] + 16
+    T(x, Y + 28, "geometry.safetensors（一样东西的全部表）", 16, 700)
+    y = Y + 56
+    y = code(x, y, [("8 个字节", "头有多长（u64，小端）"), ("头（JSON）", "下面这一段"), ("数据", "一个数组接一个；data_offsets 从数据开头算")], 13, 19)
+    y += 10
+    y = code(x, y, [
+        '{ "0":  { "dtype": "F64",  "shape": [8, 3],  "data_offsets": [0, 192] },',
+        '  "1":  { "dtype": "I32",  "shape": [24, 1], "data_offsets": [192, 288] },',
+        '  "2":  { "dtype": "BOOL", "shape": [8],     "data_offsets": [288, 296] },',
+        '  …',
+        '  "__metadata__": { "attributes": "<一段 JSON 文字>" } }'])
+    y = para(x, y + 4, "数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽。dtype 四种：F64、I32、U8、BOOL。", cw[2] - 32, 12, SUB, lh=17) + 10
+    T(x, y, "attributes：每一列一条声明", 13, 700)
+    y = code(x, y + 20, [
+        '{ "domain": "point", "name": "position",',
+        '  "type": "floatWithUnit", "unit": "1e-6 m", "array": "0" }',
+        '{ "domain": "corner", "name": "next",',
+        '  "type": "index", "of": "corner", "array": "1" }',
+        '{ "domain": "point", "name": "select", "type": "bool",',
+        '  "inherit": { "merge": "any", "grown": "empty", "differ": "quiet" },',
+        '  "array": "2" }'])
+    y += 6
+    for t in ["domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array = 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。",
+              "type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。别的词 = 不认识的种类，照数组的 dtype 当成普通的数带着。",
+              "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则三栏）跟着种类走；别的键程序不读、原样带着。",
+              "读的时候只照声明认，不从数组的名字里拆任何东西。"]:
+        T(x, y + 14, "·", 13, 700)
+        y = para(x + 14, y + 14, t, cw[2] - 46, 12, SUB, lh=17) - 14 + 4
+
+
+def properties(X, Y):
+    """property 长什么样（user 12-04：「property长什么样也写一下」）。照各家读它的那个函数抄的。"""
+    Wd, Hd = 1744, PROPS_H - 14
+    R(X, Y, Wd, Hd, GRAY, sw=1.4, rx=12, fill="#ffffff")
+    T(X + 16, Y + 28, "property 长什么样", 16, 700)
+    T(X + 172, Y + 28, "一个 property = 主 JSON 最上面一层的一个键，值是任何 JSON；指着别的东西 = { \"ref\": \"<GUID>\" }。有定义的在 _needs.properties 里有一行号；没有定义的（公共的）没有号。", 12, fill=SUB)
+    cols = [X + 16, X + 196, X + 880, X + 1010]
+    y = Y + 54
+    for x, h in zip(cols, ["名字", "值的样子", "内核 · 定义", "意思"]):
+        T(x, y, h, 12, 700, SUB)
+    rows = [
+        ("geometry_type", '"mesh"', "内核", "这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。"),
+        ("parts", '[ { "guid": "<部件的 GUID>", "asset": { "ref": "<GUID>" }, "override": { "<名字>": <值> } } ]', "内核", "部件清单。override 可以不写：这一个部件盖掉的 property，整个 property 为单位。"),
+        ("transform", '{ "position": [x, y, z], "rotation": { "axis": [x, y, z], "angle": a }, "scale": [x, y, z] }', "内核", "摆放。三样都可以不写；多出来的键留在原处、不看。"),
+        ("hidden", "true", "内核", "藏。只有 true 算开，别的值、没写 = 没藏。"),
+        ("locked", "true", "内核", "不能改。同上。"),
+        ("select_locked", "true", "内核", "锁定选择。同上。"),
+        ("layer", '{ "ref": "<层的 GUID>" }', "内核", "在哪一层。"),
+        ("root", '{ "ref": "<根的 GUID>" }', "有定义", "编辑器场景的根（editor_scenes 上）。"),
+        ("view_layer", '{ "selected": [ ["<部件的 GUID>", …], … ], "active": ["<部件的 GUID>", …] | null }', "有定义", "选了哪些部件，每一个 = 从根下来的路径；最后选的那一个。不算改过。"),
+        ("smooth_default", '{ "mode": "hard", "angle": 30 }', "有定义", "网格的显示做法定的：没单独标的边怎么算软硬。"),
+        ("name ……", "任何 JSON", "公共的", "没有定义的名字都在这一档：没有号，谁都能读写，永远带着、不拒读。"),
+    ]
+    y += 8
+    for name, shape, tier, mean in rows:
+        y += 25
+        out.append(f'<line x1="{X + 16}" y1="{y - 17}" x2="{X + Wd - 16}" y2="{y - 17}" stroke="#d0d7de" stroke-width="1"/>')
+        T(cols[0], y, name, 13, 700, mono=True)
+        T(cols[1], y, shape, 12, mono=True)
+        tone = BLUE if tier == "内核" else GREEN if tier == "有定义" else GRAY
+        pill(cols[2], y, tier, tone, 11)
+        T(cols[3], y, mean, 12, fill=SUB)
+    para(X + 16, y + 30, "内核的七个都可以不写（「可以没有，但是有了一定得对」）：写了、样子不对 = 过不了元婴的规矩。内核的七个也都有定义（有号）；「有定义」那三个不是内核，元婴不查它们的样子。", Wd - 32, 12, SUB)
+
+
 def summary():
     items = [
         ("1", BLUE, "结构", "只有一个概念：客户。客户可以转租，号归客户自己管，不认识的原样带着。"),
@@ -495,7 +630,10 @@ def main():
     names(28, 1628 + D + 26)
     group(28, 2038 + D + 26, "4", PURPLE, "谁来批")
     approvals(28, 2052 + D + 26)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过三次（第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
+    group(28, H - SHAPES_H + 16, "5", GRAY, "文件里长什么样（文件库现在真写出来的）")
+    shapes(28, H - SHAPES_H + 32)
+    properties(28, H - PROPS_H - 20)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过四次（第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")

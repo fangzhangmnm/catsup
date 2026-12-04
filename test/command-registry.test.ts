@@ -155,7 +155,8 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
 const SIXTEEN = ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.remapUsers", "asset.setPropertyValues", "asset.shallowCopy", "part.add", "part.delete", "part.makeUnique", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
 /** 第二十刀：底层的命令照工件写的面一一对应，住 src/document-model/asset-commands；第二十一刀改名、多 asset.copy：底层六条，其余十条上层。 */
 /** 第二十八刀乙：几何和字节的十二条（名字 user 批的），都是底层。上岸表第 127 件：asset.deleteAttributeValues 退役，剩十一条。 */
-const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
+const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength",
+  "asset.deleteNotReadProperties"];   // 文件协议收尾工单第 5 刀（2026-12-04）：清掉拒读的 property
 const LOW = new Set(["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12]);
 const ALL = [...SIXTEEN, ...GEOM12].sort();
 
@@ -166,7 +167,7 @@ describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表
     const L = reg.list();
     eq(J(L.map((c) => c.name)), J(ALL), "正好这二十七条，照名字排");
     eq(J([...reg.table.names()].sort()), J(ALL), "底下那张表里也正好这二十七条");
-    eq(L.filter((c) => c.tier === "low").length, 17, "底层十七条");
+    eq(L.filter((c) => c.tier === "low").length, 18, "底层十八条");
     for (const c of L) {
       eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
       eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（底层十九条：asset.add / copy / delete / deletePropertyValues / insertPropertyItems / setPropertyValues + 几何和字节十二条 + packRows，其余十条上层）`);

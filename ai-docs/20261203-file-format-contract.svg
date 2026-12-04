@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 2648" width="1800" height="2648" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 3666" width="1800" height="3666" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
-<rect width="1800" height="2648" fill="#ffffff"/>
+<rect width="1800" height="3666" fill="#ffffff"/>
 <text x="28" y="50" font-size="28" font-weight="700" fill="#1f2328" text-anchor="start">三维（CatsUp）文件协议</text>
 <text x="28" y="76" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">设计稿 · 2026-12-03 · 2026-12-04 改过（号归客户自己管 · property 不是客户 · 加密不在这里 · 核心承诺和两档 · 不认识的列照常带着 · 内核和必须有是两件事）</text>
 <rect x="28" y="92" width="424" height="76" rx="12" fill="#eef5fe" stroke="#0969da" stroke-width="1.4"/>
@@ -85,21 +85,21 @@
 <rect x="924" y="580" width="59" height="24" rx="12" fill="#f6f1fe" stroke="#8250df" stroke-width="1.2"/>
 <text x="953.5" y="597" font-size="13" font-weight="700" fill="#1f2328" text-anchor="middle">参考窗</text>
 <rect x="28" y="642" width="984" height="800" rx="14" fill="#f6f8fa" stroke="#6e7781" stroke-width="2.2"/>
-<text x="48" y="674" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">某个文件.catsup</text>
+<text x="48" y="674" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">某个文件.catsup</text>
 <text x="224" y="674" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start">zip 容器</text>
 <rect x="310" y="657" width="54" height="22" rx="11" fill="#6e7781"/>
-<text x="337.0" y="673" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">2.0.0</text>
+<text x="337.0" y="673" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">2.0.0</text>
 <text x="48" y="698" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">最外面的客户，不认识 app。只管两样：这块地方给了谁、缩略图。2.0.0 之前的整数不认。</text>
 <rect x="48" y="714" width="500" height="112" rx="10" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
 <text x="62" y="738" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">容器的清单</text>
 <text x="150" y="738" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">这块地方给了谁，每个客户一行：占哪里 · 是谁（不写号）</text>
-<text x="62" y="762" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workpiece/</text>
+<text x="62" y="762" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/</text>
 <text x="278" y="762" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">三维内核</text>
 <text x="534" y="762" font-size="12" font-weight="400" fill="#57606a" text-anchor="end">号在内核的头里</text>
-<text x="62" y="784" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workbench/</text>
+<text x="62" y="784" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/</text>
 <text x="278" y="784" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">工作台</text>
 <text x="534" y="784" font-size="12" font-weight="400" fill="#57606a" text-anchor="end">号在每个模块的文件里</text>
-<text x="62" y="806" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">.catsup/references/</text>
+<text x="62" y="806" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">.catsup/references/</text>
 <text x="278" y="806" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">参考窗</text>
 <text x="534" y="806" font-size="12" font-weight="400" fill="#57606a" text-anchor="end">不编号，库自己读</text>
 <rect x="564" y="714" width="214" height="112" rx="10" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
@@ -112,44 +112,44 @@
 <text x="808" y="774" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">密库再包一层，这里谁都不知道。</text>
 <text x="808" y="790" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">blob 自己的加密归它的主人。</text>
 <rect x="48" y="842" width="610" height="580" rx="10" fill="#eef5fe" stroke="#0969da" stroke-width="1.8"/>
-<text x="64" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workpiece/</text>
+<text x="64" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/</text>
 <text x="176" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">客户：三维内核</text>
 <rect x="300" y="853" width="61" height="22" rx="11" fill="#0969da"/>
-<text x="330.5" y="869" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">21.0.0</text>
+<text x="330.5" y="869" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">21.0.0</text>
 <text x="64" y="892" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">管 GUID、asset 怎么存、目录结构。基本不动。</text>
 <rect x="64" y="904" width="578" height="38" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1"/>
 <text x="78" y="928" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">内核的头</text>
 <text x="152" y="928" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">内核的号、约定（单位、左右手）</text>
 <rect x="64" y="954" width="578" height="268" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1"/>
-<text x="78" y="978" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">definitions/&lt;GUID&gt;/</text>
+<text x="78" y="978" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">definitions/&lt;GUID&gt;/</text>
 <text x="260" y="978" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">一个 asset 一个文件夹</text>
 <rect x="78" y="992" width="318" height="216" rx="8" fill="#eef5fe" stroke="#0969da" stroke-width="1"/>
-<text x="90" y="1014" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">properties.json</text>
+<text x="90" y="1014" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">properties.json</text>
 <text x="90" y="1034" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">里面一张小表：这样东西的类型、几何类型、每种</text>
 <text x="90" y="1050" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">property 各一行，写「读它最低需要哪一版」</text>
 <line x1="90" y1="1059" x2="384" y2="1059" stroke="#d0d7de"/>
-<text x="92" y="1076" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">definitions（类型）</text>
+<text x="92" y="1076" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">definitions（类型）</text>
 <rect x="322" y="1061" width="51" height="21" rx="10" fill="#0969da"/>
-<text x="347.5" y="1076" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.0.0</text>
+<text x="347.5" y="1076" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.0</text>
 <line x1="90" y1="1085" x2="384" y2="1085" stroke="#d0d7de"/>
-<text x="92" y="1102" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">mesh（几何类型）</text>
+<text x="92" y="1102" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">mesh（几何类型）</text>
 <rect x="322" y="1087" width="51" height="21" rx="10" fill="#0969da"/>
-<text x="347.5" y="1102" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.0.0</text>
+<text x="347.5" y="1102" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.0</text>
 <line x1="90" y1="1111" x2="384" y2="1111" stroke="#d0d7de"/>
-<text x="92" y="1128" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">parts</text>
+<text x="92" y="1128" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">parts</text>
 <rect x="322" y="1113" width="51" height="21" rx="10" fill="#0969da"/>
-<text x="347.5" y="1128" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.2.0</text>
+<text x="347.5" y="1128" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.2.0</text>
 <line x1="90" y1="1137" x2="384" y2="1137" stroke="#d0d7de"/>
-<text x="92" y="1154" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">hidden</text>
+<text x="92" y="1154" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">hidden</text>
 <rect x="322" y="1139" width="51" height="21" rx="10" fill="#0969da"/>
-<text x="347.5" y="1154" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.0.1</text>
+<text x="347.5" y="1154" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.1</text>
 <line x1="90" y1="1163" x2="384" y2="1163" stroke="#d0d7de"/>
 <text x="92" y="1180" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">这一版不认识的</text>
 <rect x="322" y="1165" width="51" height="21" rx="10" fill="#6e7781"/>
-<text x="347.5" y="1180" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">3.1.0</text>
+<text x="347.5" y="1180" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">3.1.0</text>
 <text x="90" y="1208" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start"></text>
 <rect x="414" y="1032" width="214" height="148" rx="8" fill="#eef5fe" stroke="#0969da" stroke-width="1"/>
-<text x="426" y="1056" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">geometry.safetensors</text>
+<text x="426" y="1056" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">geometry.safetensors</text>
 <text x="426" y="1078" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">没有自己的号，跟着 mesh 那一</text>
 <text x="426" y="1097" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">行。每一列在文件头里自己声明；</text>
 <text x="426" y="1116" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">声明里不认识的键带着。</text>
@@ -157,32 +157,32 @@
 <text x="414" y="1200" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">不认识的那一行：原样带着，不读。</text>
 <text x="414" y="1010" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">表里的名字和数是例子</text>
 <rect x="64" y="1234" width="578" height="76" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1"/>
-<text x="78" y="1258" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">materials/&lt;GUID&gt;/</text>
-<text x="78" y="1286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">material.json</text>
+<text x="78" y="1258" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">materials/&lt;GUID&gt;/</text>
+<text x="78" y="1286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">material.json</text>
 <text x="194" y="1286" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">小表只有一行：</text>
-<text x="286" y="1286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">material</text>
+<text x="286" y="1286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">material</text>
 <rect x="360" y="1271" width="51" height="21" rx="10" fill="#0969da"/>
-<text x="385.5" y="1286" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.0.0</text>
+<text x="385.5" y="1286" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.0</text>
 <text x="64" y="1338" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同</text>
 <text x="64" y="1358" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">一个样子：每个 asset 一个文件夹，主 JSON 里一张小表。每种 asset 类型、每种几何类型是内</text>
 <text x="64" y="1378" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">核的客户；每种 property 有自己的号，不是客户。号都写在这样东西自己的小表里。</text>
 <rect x="674" y="842" width="318" height="250" rx="10" fill="#eefaf1" stroke="#1a7f37" stroke-width="1.8"/>
-<text x="690" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">workbench/</text>
+<text x="690" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/</text>
 <text x="800" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">客户：工作台</text>
 <rect x="690" y="882" width="54" height="22" rx="11" fill="#1a7f37"/>
-<text x="717.0" y="898" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">1.0.0</text>
+<text x="717.0" y="898" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.0</text>
 <text x="758" y="897" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">自己的拍子</text>
 <rect x="690" y="914" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
-<text x="702" y="934" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">config.json</text>
+<text x="702" y="934" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">config.json</text>
 <text x="702" y="952" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置：每个配置组各有各的号</text>
 <rect x="690" y="970" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
-<text x="702" y="990" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">view.json</text>
+<text x="702" y="990" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">view.json</text>
 <text x="702" y="1008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">视图：相机、现在在哪一层</text>
 <rect x="690" y="1026" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
-<text x="702" y="1046" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">app-state.json</text>
+<text x="702" y="1046" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">app-state.json</text>
 <text x="702" y="1064" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">手上的工具、模式</text>
 <rect x="674" y="1108" width="318" height="112" rx="10" fill="#f6f1fe" stroke="#8250df" stroke-width="1.8"/>
-<text x="690" y="1136" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">.catsup/references/</text>
+<text x="690" y="1136" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">.catsup/references/</text>
 <text x="690" y="1160" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">客户：参考窗</text>
 <text x="690" y="1184" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">格式和号它自己管。容器只把字节原样交给它。</text>
 <rect x="674" y="1236" width="318" height="118" rx="10" fill="#ffffff" stroke="#6e7781" stroke-width="1.6" stroke-dasharray="6 5"/>
@@ -226,7 +226,7 @@
 <text x="1626" y="752" font-size="12" font-weight="700" fill="#57606a" text-anchor="start">对人</text>
 <rect x="1034" y="764" width="738" height="70" rx="8" fill="#eefaf1" stroke="#1a7f37" stroke-width="1.2"/>
 <rect x="1034" y="764" width="92" height="70" rx="8" fill="#1a7f37"/>
-<text x="1080" y="806" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">patch</text>
+<text x="1080" y="806" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">patch</text>
 <text x="1142" y="788" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">无伤大雅的 bug，或者影响不大的行为变化。不是数</text>
 <text x="1142" y="807" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">学等价：猫娘加一个发型字段、一把工具整个重做，</text>
 <text x="1142" y="826" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">都可以只是 patch。</text>
@@ -234,13 +234,13 @@
 <text x="1626" y="788" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">不说</text>
 <rect x="1034" y="842" width="738" height="70" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
 <rect x="1034" y="842" width="92" height="70" rx="8" fill="#9a6700"/>
-<text x="1080" y="884" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">minor</text>
+<text x="1080" y="884" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">minor</text>
 <text x="1142" y="866" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">会丢东西、看不见，或者和人在意的预期行为不对。</text>
 <text x="1464" y="866" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">照常用</text>
 <text x="1626" y="866" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">提示行一句</text>
 <rect x="1034" y="920" width="738" height="70" rx="8" fill="#ffefef" stroke="#cf222e" stroke-width="1.2"/>
 <rect x="1034" y="920" width="92" height="70" rx="8" fill="#cf222e"/>
-<text x="1080" y="962" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">major</text>
+<text x="1080" y="962" font-size="18" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">major</text>
 <text x="1142" y="944" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">会出重大安全事故：把人写的东西弄坏、弄丢。</text>
 <text x="1464" y="944" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">不许碰：拒读，原样带着</text>
 <text x="1626" y="944" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">转换要弹框，一次打开</text>
@@ -248,7 +248,7 @@
 <text x="1034" y="1014" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">文件里写的号 = 读这份内容最低需要哪一版，不是写它的程序是哪一版。patch 那一位不参与判断。</text>
 <rect x="1034" y="1050" width="738" height="536" rx="14" fill="#ffffff" stroke="#6e7781" stroke-width="1.8"/>
 <text x="1052" y="1080" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start">判断只在一处</text>
-<text x="1184" y="1080" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">src/backward-compatibility/</text>
+<text x="1184" y="1080" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">src/backward-compatibility/</text>
 <text x="1052" y="1102" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">每个客户自己从自己的内容里读出号，拿来问这里。比较、决定怎么读只在这个文件夹里；别处不许出现版本比较。</text>
 <text x="1338.0" y="1134" font-size="14" font-weight="700" fill="#1f2328" text-anchor="middle">◀  文件比程序老</text>
 <text x="1620.0" y="1134" font-size="14" font-weight="700" fill="#1f2328" text-anchor="middle">文件比程序新  ▶</text>
@@ -285,10 +285,11 @@
 <text x="1126" y="1664" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">只有 major 会动，要 user 批。同一个会话里改多少次主意，号都不动。开发版不承诺稳定。</text>
 <text x="1052" y="1712" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">发正式版</text>
 <text x="1126" y="1712" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">拿前后两次的登记比：该告诉人的算 minor，别的算 patch。</text>
-<rect x="1034" y="1752" width="738" height="78" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="1034" y="1752" width="738" height="78" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
 <text x="1052" y="1778" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">带着的单子</text>
-<text x="1144" y="1778" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">【版本不对拒读的东西】（号这个程序不认识、号读不出来）、不认识的客户和字段、列的声明里带着的</text>
-<text x="1144" y="1797" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">键、退役名字下面的值，都列在这张看得见的单子上；清理的命令在那里。坏了的不在这里。</text>
+<text x="1144" y="1778" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">☰ 里「带着的东西…」（有带着的才出现），现算：拒读的东西和 property、不认识的客户和字段、不认识的种类</text>
+<text x="1144" y="1795" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">的列、列的声明里带着的键。点一行 = 清掉：元婴里的 = 一步，能撤销；别的 = 存的时候才从文件里拿掉，存</text>
+<text x="1144" y="1812" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">之前放得回去；声明里的键清不了。坏了的不在这里。</text>
 <circle cx="43" cy="1832" r="15" fill="#bc4c00"/>
 <text x="43" y="1838" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
 <text x="68" y="1838" font-size="20" font-weight="700" fill="#1f2328" text-anchor="start">名字：怎么改</text>
@@ -327,7 +328,7 @@
 <text x="631" y="2155" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">用。改默认不动老文件。</text>
 <rect x="1190" y="1902" width="562" height="302" rx="10" fill="#f6f8fa" stroke="#6e7781" stroke-width="1.4"/>
 <text x="1206" y="1928" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">放在哪、怎么查</text>
-<text x="1206" y="1956" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">src/backward-compatibility/</text>
+<text x="1206" y="1956" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">src/backward-compatibility/</text>
 <path d="M1206 1964 V1977 H1215" fill="none" stroke="#8c959f" stroke-width="1.4"/>
 <text x="1218" y="1982" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">判断和换名字的通用代码</text>
 <text x="1416" y="1982" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">一份，所有客户共用</text>
@@ -338,7 +339,7 @@
 <text x="1218" y="2034" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">改名和退役的表</text>
 <text x="1416" y="2034" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">手写的数据，按主人分；照写的先后挨个做</text>
 <path d="M1206 2042 V2055 H1215" fill="none" stroke="#8c959f" stroke-width="1.4"/>
-<text x="1218" y="2060" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">&lt;客户&gt;/</text>
+<text x="1218" y="2060" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">&lt;客户&gt;/</text>
 <text x="1416" y="2060" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">每个客户一个子文件夹</text>
 <path d="M1232 2068 V2081 H1241" fill="none" stroke="#8c959f" stroke-width="1.4"/>
 <text x="1244" y="2086" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">读旧 major 的代码</text>
@@ -378,10 +379,183 @@
 <text x="1026" y="2496" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">动了离不了的客户的骨架</text>
 <rect x="1381" y="2348" width="371" height="232" rx="10" fill="#f6f8fa" stroke="#6e7781" stroke-width="1.2"/>
 <text x="1395" y="2374" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">user 只在两个时刻被叫到</text>
-<text x="1395" y="2402" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">major</text>
+<text x="1395" y="2402" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">major</text>
 <text x="1395" y="2422" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">当场问，一次只问这一件。</text>
 <text x="1395" y="2456" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">整理那一页</text>
 <text x="1395" y="2476" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">user 随时可以叫，发正式版前必有一次。按客户分组：新</text>
 <text x="1395" y="2495" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">加的名字和客户 · 哪些算 minor · 这一期批过的 major。</text>
-<text x="28" y="2636" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过三次（第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。</text>
+<circle cx="43" cy="2658" r="15" fill="#6e7781"/>
+<text x="43" y="2664" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="68" y="2664" font-size="20" font-weight="700" fill="#1f2328" text-anchor="start">文件里长什么样（文件库现在真写出来的）</text>
+<rect x="28" y="2680" width="520" height="560" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
+<rect x="556" y="2680" width="560" height="560" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
+<rect x="1124" y="2680" width="648" height="560" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
+<text x="44" y="2708" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">清单和头（JSON）</text>
+<text x="44" y="2736" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">manifest.json</text>
+<text x="164" y="2736" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">zip 容器的清单</text>
+<text x="44" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "container": "2.0.0",</text>
+<text x="44" y="2773" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "tenants": [</text>
+<text x="44" y="2790" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workpiece/", "who": "catsup-kernel" },</text>
+<text x="44" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workbench/", "who": "catsup-workbench" } ] }</text>
+<text x="44" y="2826" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">tenants 每行只有占哪里、是谁，没有号。</text>
+<text x="44" y="2856" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/kernel.json</text>
+<text x="224" y="2856" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">内核的头</text>
+<text x="44" y="2876" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "kernel": "21.0.0",</text>
+<text x="44" y="2893" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "written_by": "CatsUp v0.20.2-…",</text>
+<text x="44" y="2910" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "conventions": { "up": "+Z", "length": "m",</text>
+<text x="44" y="2927" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">                   "angle": "deg", "color": "sRGB" } }</text>
+<text x="44" y="2958" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/workbench.json</text>
+<text x="248" y="2958" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">工作台的头</text>
+<text x="44" y="2978" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "workbench": "1.0.0" }</text>
+<text x="44" y="3009" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/&lt;模块&gt;.json</text>
+<text x="224" y="3009" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">config · view · app-state</text>
+<text x="44" y="3029" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "version": "1.0.0", "content": { … } }</text>
+<text x="44" y="3048" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">模块自己的号在自己的文件里。config 的 content：</text>
+<text x="44" y="3068" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "groups": { "&lt;配置组&gt;": {</text>
+<text x="44" y="3085" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "version": "1.0.0",</text>
+<text x="44" y="3102" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "values": { "&lt;键&gt;": &lt;值&gt;, … } } } }</text>
+<text x="44" y="3121" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置组是配置里的成员，号写在这张表里；住文件的键全部明写。</text>
+<text x="572" y="2708" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">一样东西的主 JSON</text>
+<text x="572" y="2736" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/definitions/&lt;GUID&gt;/properties.json</text>
+<text x="572" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{</text>
+<text x="572" y="2773" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "_etag": "…", "_timestamp": "…",</text>
+<text x="572" y="2790" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "_needs": {</text>
+<text x="572" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "type": "1.0.0",</text>
+<text x="734" y="2807" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">← 这样东西的类型的号</text>
+<text x="572" y="2824" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "geometry_type": { "mesh": "1.0.0" },</text>
+<text x="891" y="2824" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">← 有几何文件的才有</text>
+<text x="572" y="2841" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "properties": {</text>
+<text x="572" y="2858" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">      "geometry_type": "1.0.0",</text>
+<text x="816" y="2858" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">← 有定义的 property</text>
+<text x="572" y="2875" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">      "parts": "1.0.0" } },</text>
+<text x="786" y="2875" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">← 一个一行</text>
+<text x="572" y="2892" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "name": "house",</text>
+<text x="719" y="2892" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">← 公共的 property：没有号</text>
+<text x="572" y="2909" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "geometry_type": "mesh",</text>
+<text x="572" y="2926" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "parts": [ { "guid": "&lt;部件的 GUID&gt;",</text>
+<text x="572" y="2943" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">               "asset": { "ref": "&lt;GUID&gt;" } } ]</text>
+<text x="572" y="2960" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">}</text>
+<text x="572" y="2997" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="586" y="2997" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">类型不写在 JSON 里：文件夹的名字就是类型（definitions/、editor_scenes/ ……），</text>
+<text x="586" y="3014" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">GUID 是下一层文件夹的名字。主 JSON 的文件名每种类型一个（definitions =</text>
+<text x="586" y="3031" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">properties.json）。</text>
+<text x="572" y="3052" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="586" y="3052" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">_needs 里写的都是「读这份内容最低需要哪一版」。小表之外，最上面一层的每个键 = 一个</text>
+<text x="586" y="3069" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">property。</text>
+<text x="572" y="3090" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="586" y="3090" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">引用 = 恰好一个键 ref 的字典。</text>
+<text x="572" y="3111" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="586" y="3111" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">这个程序不认识号的 property：值原样留在原处，小表里它那一行原样留着；不认识的键 = 公</text>
+<text x="586" y="3128" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">共的 property，照常读写。</text>
+<text x="572" y="3149" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="586" y="3149" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">同一个文件夹里还可以有 geometry.safetensors（右边）和内容文件（贴图、声音、文字的字</text>
+<text x="586" y="3166" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">节）。</text>
+<text x="1140" y="2708" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">geometry.safetensors（一样东西的全部表）</text>
+<text x="1140" y="2736" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">8 个字节</text>
+<text x="1194" y="2736" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">← 头有多长（u64，小端）</text>
+<text x="1140" y="2755" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">头（JSON）</text>
+<text x="1210" y="2755" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">← 下面这一段</text>
+<text x="1140" y="2774" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">数据</text>
+<text x="1170" y="2774" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">← 一个数组接一个；data_offsets 从数据开头算</text>
+<text x="1140" y="2803" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "0":  { "dtype": "F64",  "shape": [8, 3],  "data_offsets": [0, 192] },</text>
+<text x="1140" y="2820" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "1":  { "dtype": "I32",  "shape": [24, 1], "data_offsets": [192, 288] },</text>
+<text x="1140" y="2837" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "2":  { "dtype": "BOOL", "shape": [8],     "data_offsets": [288, 296] },</text>
+<text x="1140" y="2854" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  …</text>
+<text x="1140" y="2871" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "__metadata__": { "attributes": "&lt;一段 JSON 文字&gt;" } }</text>
+<text x="1140" y="2892" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽。dtype 四种：F64、I32、U8、</text>
+<text x="1140" y="2909" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">BOOL。</text>
+<text x="1140" y="2936" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">attributes：每一列一条声明</text>
+<text x="1140" y="2956" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "point", "name": "position",</text>
+<text x="1140" y="2973" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "floatWithUnit", "unit": "1e-6 m", "array": "0" }</text>
+<text x="1140" y="2990" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "corner", "name": "next",</text>
+<text x="1140" y="3007" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "index", "of": "corner", "array": "1" }</text>
+<text x="1140" y="3024" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "point", "name": "select", "type": "bool",</text>
+<text x="1140" y="3041" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "inherit": { "merge": "any", "grown": "empty", "differ": "quiet" },</text>
+<text x="1140" y="3058" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "array": "2" }</text>
+<text x="1140" y="3095" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="1154" y="3095" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array</text>
+<text x="1154" y="3112" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">= 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。</text>
+<text x="1140" y="3133" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="1154" y="3133" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、</text>
+<text x="1154" y="3150" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">genericInt。别的词 = 不认识的种类，照数组的 dtype 当成普通的数带着。</text>
+<text x="1140" y="3171" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="1154" y="3171" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则三栏）跟着种类</text>
+<text x="1154" y="3188" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">走；别的键程序不读、原样带着。</text>
+<text x="1140" y="3209" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
+<text x="1154" y="3209" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">读的时候只照声明认，不从数组的名字里拆任何东西。</text>
+<rect x="28" y="3248" width="1744" height="384" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
+<text x="44" y="3276" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">property 长什么样</text>
+<text x="200" y="3276" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">一个 property = 主 JSON 最上面一层的一个键，值是任何 JSON；指着别的东西 = { "ref": "&lt;GUID&gt;" }。有定义的在 _needs.properties 里有一行号；没有定义的（公共的）没有号。</text>
+<text x="44" y="3302" font-size="12" font-weight="700" fill="#57606a" text-anchor="start">名字</text>
+<text x="224" y="3302" font-size="12" font-weight="700" fill="#57606a" text-anchor="start">值的样子</text>
+<text x="908" y="3302" font-size="12" font-weight="700" fill="#57606a" text-anchor="start">内核 · 定义</text>
+<text x="1038" y="3302" font-size="12" font-weight="700" fill="#57606a" text-anchor="start">意思</text>
+<line x1="44" y1="3318" x2="1756" y2="3318" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3335" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">geometry_type</text>
+<text x="224" y="3335" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">"mesh"</text>
+<rect x="908" y="3321" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3335" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3335" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。</text>
+<line x1="44" y1="3343" x2="1756" y2="3343" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3360" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">parts</text>
+<text x="224" y="3360" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">[ { "guid": "&lt;部件的 GUID&gt;", "asset": { "ref": "&lt;GUID&gt;" }, "override": { "&lt;名字&gt;": &lt;值&gt; } } ]</text>
+<rect x="908" y="3346" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3360" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3360" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">部件清单。override 可以不写：这一个部件盖掉的 property，整个 property 为单位。</text>
+<line x1="44" y1="3368" x2="1756" y2="3368" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3385" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">transform</text>
+<text x="224" y="3385" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "position": [x, y, z], "rotation": { "axis": [x, y, z], "angle": a }, "scale": [x, y, z] }</text>
+<rect x="908" y="3371" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3385" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3385" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">摆放。三样都可以不写；多出来的键留在原处、不看。</text>
+<line x1="44" y1="3393" x2="1756" y2="3393" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3410" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">hidden</text>
+<text x="224" y="3410" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">true</text>
+<rect x="908" y="3396" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3410" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3410" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">藏。只有 true 算开，别的值、没写 = 没藏。</text>
+<line x1="44" y1="3418" x2="1756" y2="3418" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3435" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">locked</text>
+<text x="224" y="3435" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">true</text>
+<rect x="908" y="3421" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3435" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3435" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">不能改。同上。</text>
+<line x1="44" y1="3443" x2="1756" y2="3443" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3460" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">select_locked</text>
+<text x="224" y="3460" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">true</text>
+<rect x="908" y="3446" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3460" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3460" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">锁定选择。同上。</text>
+<line x1="44" y1="3468" x2="1756" y2="3468" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3485" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">layer</text>
+<text x="224" y="3485" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "ref": "&lt;层的 GUID&gt;" }</text>
+<rect x="908" y="3471" width="40" height="20" rx="10" fill="#0969da"/>
+<text x="928.0" y="3485" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
+<text x="1038" y="3485" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">在哪一层。</text>
+<line x1="44" y1="3493" x2="1756" y2="3493" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3510" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">root</text>
+<text x="224" y="3510" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "ref": "&lt;根的 GUID&gt;" }</text>
+<rect x="908" y="3496" width="51" height="20" rx="10" fill="#1a7f37"/>
+<text x="933.5" y="3510" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">有定义</text>
+<text x="1038" y="3510" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">编辑器场景的根（editor_scenes 上）。</text>
+<line x1="44" y1="3518" x2="1756" y2="3518" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3535" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">view_layer</text>
+<text x="224" y="3535" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "selected": [ ["&lt;部件的 GUID&gt;", …], … ], "active": ["&lt;部件的 GUID&gt;", …] | null }</text>
+<rect x="908" y="3521" width="51" height="20" rx="10" fill="#1a7f37"/>
+<text x="933.5" y="3535" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">有定义</text>
+<text x="1038" y="3535" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">选了哪些部件，每一个 = 从根下来的路径；最后选的那一个。不算改过。</text>
+<line x1="44" y1="3543" x2="1756" y2="3543" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3560" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">smooth_default</text>
+<text x="224" y="3560" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "mode": "hard", "angle": 30 }</text>
+<rect x="908" y="3546" width="51" height="20" rx="10" fill="#1a7f37"/>
+<text x="933.5" y="3560" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">有定义</text>
+<text x="1038" y="3560" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">网格的显示做法定的：没单独标的边怎么算软硬。</text>
+<line x1="44" y1="3568" x2="1756" y2="3568" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="3585" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">name ……</text>
+<text x="224" y="3585" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">任何 JSON</text>
+<rect x="908" y="3571" width="51" height="20" rx="10" fill="#6e7781"/>
+<text x="933.5" y="3585" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">公共的</text>
+<text x="1038" y="3585" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">没有定义的名字都在这一档：没有号，谁都能读写，永远带着、不拒读。</text>
+<text x="44" y="3615" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">内核的七个都可以不写（「可以没有，但是有了一定得对」）：写了、样子不对 = 过不了元婴的规矩。内核的七个也都有定义（有号）；「有定义」那三个不是内核，元婴不查它们的样子。</text>
+<text x="28" y="3654" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过四次（第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。</text>
 </svg>

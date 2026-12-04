@@ -81,6 +81,21 @@ export function listCarried(carried: Carried, where: readonly string[] = []): Ca
   return out;
 }
 
+/** 单子上的一行指的是哪一样：在哪、是字段还是一格、叫什么。 */
+export type CarriedPick = Pick<CarriedEntry, "where" | "kind" | "name">;
+
+/** 从带着的东西里拿掉几样（人点了清理的；文件协议收尾工单第 5 刀，2026-12-04）：交回新的一份，原来那一份不动。
+ *  单子上没有的 = 不管。拿掉之后存的时候不再写回：那一格 / 那个字段从文件里没了（那一格这一版会写的话，这一版写的进文件）。 */
+export function withoutCarried(carried: Carried, picks: readonly CarriedPick[]): Carried {
+  if (picks.length === 0) return carried;
+  const here = picks.filter((p) => p.where.length === 0), deeper = new Map<string, CarriedPick[]>();
+  for (const p of picks) if (p.where.length > 0) { const l = deeper.get(p.where[0]) ?? []; l.push({ ...p, where: p.where.slice(1) }); deeper.set(p.where[0], l); }
+  const gone = (kind: CarriedPick["kind"], name: string): boolean => here.some((p) => p.kind === kind && p.name === name);
+  const tenants = new Map<string, Carried>();
+  for (const [place, sub] of carried.tenants) { const s = withoutCarried(sub, deeper.get(place) ?? []); if (!carriesNothing(s)) tenants.set(place, s); }
+  return { fields: carried.fields.filter((f) => !gone("field", f.name)), leases: carried.leases.filter((l) => !gone("tenant", l.place)), tenants };
+}
+
 // ── 读进来 ──────────────────────────────────────────────────────────────────
 
 /** 要对人说一句的事。说什么话不在这里定。 */

@@ -34,10 +34,26 @@ export interface DocumentState {
     readonly lock: LockState;
     /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
     readonly lockFlash: number;
+    /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = ☰ 里出「带着的东西…」）。 */
+    readonly carried: boolean;
+}
+/** 带着的单子上给人看的一行（文件协议收尾工单第 5 刀）：label = 在哪；note = 是什么、多大、点一下会怎样；blocked = 这一行点不了的原因。 */
+export interface CarriedRow {
+    readonly id: string;
+    readonly label: string;
+    readonly note: string;
+    readonly blocked: string | null;
 }
 /** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」和「开一本文档写过没有的账」（崩溃影子用：take() 不是 null = 上次取过之后写过）。Document 满足它。 */
 export type LifecycleDocument = FileSide & {
     readonly gestureOpen: boolean;
+    /** 跑一串命令 = 一步（带着的单子上清掉元婴里的东西用；进撤销）。 */
+    runGesture(commands: readonly {
+        readonly name: string;
+        readonly args?: never;
+    }[], opts?: {
+        readonly label?: string;
+    }): unknown;
     subscribeChanges(want: {
         readonly json: true;
         readonly tables: true;
@@ -102,6 +118,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
         refused(fileName: string, why: string, problems: readonly Problem[]): Promise<void>;
         /** 改名：问新的名字（now = 现在不带后缀的名字）。null = 取消。 */
         rename(now: string): Promise<string | null>;
+        /** 带着的单子：列给人看（more = 没列出来的还有几样）。交回人点的那一行的 id；null = 关了。 */
+        carried(fileName: string, rows: readonly CarriedRow[], more: number): Promise<string | null>;
     };
     /** 导出一份副本：把这份字节交给人（下载或者分享）。交回要说的一句；人取消了 = null。 */
     deliver(bytes: Uint8Array, fileName: string): Promise<string | null>;
@@ -124,7 +142,7 @@ export interface DocumentLifecycle {
         take(): boolean;
         close(): void;
     };
-    /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.unlock / doc.lock。不认识的 = 抛。 */
+    /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.carried / doc.unlock / doc.lock。不认识的 = 抛。 */
     act(id: string): void;
     /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
     unlock(): void;
@@ -141,6 +159,8 @@ export interface DocumentLifecycle {
     save(): Promise<SaveOutcome | null>;
     exportCopy(): Promise<void>;
     rename(): Promise<void>;
+    /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
+    carriedList(): Promise<void>;
     /** 崩溃影子：隔一会儿叫一次（一秒）；页面要到后台了叫 shadowFlush。拍不拍、删不删由 src/app/crash-shadow.ts 定。 */
     shadowTick(): Promise<void>;
     shadowFlush(): Promise<void>;
@@ -151,7 +171,7 @@ export interface DocumentLifecycle {
     /** 人明说丢掉一帧。 */
     forget(l: Leftover): Promise<void>;
 }
-export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"];
+export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"];
 /** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
 export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["cannotOpen"]): string;
 export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;

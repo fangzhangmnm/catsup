@@ -82,6 +82,9 @@ export interface AssetWriter extends AssetReader {
         readonly by?: string;
         readonly sub?: JsonPath;
     }): void;
+    /** 清掉这样东西上版本不对拒读的 property（文件协议收尾工单第 5 刀，2026-12-04）：那包不看的内容整个拿掉，名字空出来，之后照常能写。
+     *  names 里每一个都得是被拒读的东西占着的名字（一个不是 = 抛，什么都没动）。进撤销：撤了 = 那包内容原样回来、名字又被占着。整样拒读的东西不走这里（删 = remove）。 */
+    deleteNotReadProperties(pass: WritePass, guid: Guid, names: readonly string[]): void;
     addTable(pass: WritePass, guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): ArrayTable;
     removeTable(pass: WritePass, guid: Guid, domain: string): void;
     setBlob(pass: WritePass, guid: Guid, blob: WorkpieceBlob | undefined): void;
