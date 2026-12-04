@@ -68,4 +68,3 @@
 - `20261203-reference-window-registered-directories.md` —— 接参考窗：文件契约 20（注册的目录）、加卡删卡算改过没存（照 WeebPaint）、锁不拦内存所以不接 `canEdit`、变了的那一路在注册的时候注入（user 12-03 定，做了）
 - `20261203-file-format-contract-archaeology.md` —— 文件格式的契约：考古（11-16 到 12-03 契约号的经过、user 的原话、程序现在的样子、没定的）；图 = `../20261203-file-format-contract.svg`；user 12-03 说自己重新理文件契约
 - `20261203-file-protocol-design.md` —— 文件协议的设计（user 12-03 晚开始设计）：major.minor.patch 的意思、不认 app 的 zip 容器 2.0.0、内核 21.0.0、每种 property 各自的拍子、不认识的带着、判断集中在 src/backward-compatibility、改名表；哪些定了哪些没回写在页尾；图 = `../20261203-file-format-contract.svg`
-- `20261203-physics-surfaces-from-skeletons.md` —— 骨架上长出来的物理曲面：任意配边的放样为什么不行、弦场论和 Calabi–Yau（user 否了）、肥皂膜怎么算和凸的做法（Wang–Chern）、开弦和 Y 边界的物理、等于号、悬挂的重膜、枕头和气球（探索，没拍；要做的在愿望单第 14–18 件）
