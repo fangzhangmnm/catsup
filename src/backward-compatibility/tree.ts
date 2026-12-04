@@ -18,10 +18,12 @@
 // save：客户写认识的；带着的原样放回原来的格子，号不动。一格里带着东西、客户又往这一格写 = 带着的留下，客户写的不进文件，记进 skipped
 //   （拒读的一个字节不动）。
 // 带着的东西（Carried）跟着这一份开着的内容走：open 交出来，save 时原样递回来。
+// edited 2026-12-04 by Claude Fable 5.2（文件协议收尾工单第 4 刀）：读进来时照改名和退役的表换名字（name-changes.ts）；写出去不用管，客户只写现在的名字。
 
 import type { AnyClient, Client, KeptLease, Lease, NotReadWhy } from "./client.ts";
 import { Unreadable, sizeOf } from "./client.ts";
 import { judge, needsIsWritable } from "./judge.ts";
+import { NAME_CHANGES, tenantNames, type NameChange, type NameChanges } from "./name-changes.ts";
 import { OLD_MAJOR_READERS, type OldMajorReader } from "./old-major-readers.ts";
 import { formatVersion, type Version } from "./version.ts";
 
@@ -112,6 +114,8 @@ export interface OpenOptions {
   readonly conversions?: "ask" | "allowed" | "declined";
   /** 「读旧 major」的代码。默认 = 登记处 old-major-readers.ts 里的。 */
   readonly readers?: readonly OldMajorReader[];
+  /** 改名和退役的表。默认 = name-changes.ts 里的。 */
+  readonly names?: NameChanges;
 }
 
 export type Opened<Value> =
@@ -151,6 +155,59 @@ type Inner =
 interface Ctx {
   readonly conversions: "ask" | "allowed" | "declined";
   readonly readers: readonly OldMajorReader[];
+  readonly names: NameChanges;
+}
+
+// ── 换名字（改名和退役的表里 field 的行）──────────────────────────────────────
+// 一个主人的内容拆开（part）之后、交给它（read）之前做。路上的成员用它自己的 part / join 拆开、装回去，所以这里不认识任何一种内容的样子。
+
+type Open = { fields: Record<string, unknown>; leases: Lease[] };
+/** 走到一条路说的那个成员里面：一层一层拆开。走不到（没有这个成员、它不是成员、号不对、拆不开）= null。 */
+function descend(client: AnyClient, top: Open, members: readonly string[], names: NameChanges): { client: AnyClient; parts: Open; at: number }[] | null {
+  const frames = [{ client, parts: top, at: -1 }];
+  for (const who of members) {
+    const cur = frames[frames.length - 1];
+    const tenant = cur.client.tenants.find((t) => t.who === who), at = cur.parts.leases.findIndex((l) => l.who === who);
+    if (tenant === undefined || at < 0 || tenant.numberFrom !== "landlord" || tenant.version === null) return null;
+    const lease = cur.parts.leases[at];
+    if (lease.version == null) return null;
+    // 版本不对拒读的东西不换；要走「读旧 major」的也不换（转完再说是那段代码的事）
+    const j = judge(lease.version, tenant.version, { essential: false, oldMajorsReadDirectly: tenant.oldMajorsReadDirectly, oldMajorsWithReader: [] });
+    if (j.kind !== "read" && j.kind !== "read-with-notice") return null;
+    let p: ReturnType<AnyClient["part"]>;
+    try { p = tenant.part(lease.raw, tenantNames(names[tenant.who] ?? [])); }
+    catch (e) { if (e instanceof Unreadable) return null; throw e; }
+    frames.push({ client: tenant, parts: { fields: { ...p.fields }, leases: p.leases.slice() }, at });
+  }
+  return frames;
+}
+/** 里面改完了，一层一层装回去。 */
+function ascend(frames: { client: AnyClient; parts: Open; at: number }[]): void {
+  for (let k = frames.length - 1; k > 0; k--) {
+    const f = frames[k], up = frames[k - 1].parts, l = up.leases[f.at];
+    up.leases[f.at] = { ...l, raw: f.client.join(f.parts, l.version ?? null) };
+  }
+}
+function moveFields(client: AnyClient, parts: ReturnType<AnyClient["part"]>, changes: readonly NameChange[], names: NameChanges): ReturnType<AnyClient["part"]> {
+  const rows = changes.filter((c) => c.kind === "field");
+  if (rows.length === 0) return parts;
+  const top: Open = { fields: { ...parts.fields }, leases: parts.leases.slice() };
+  for (const row of rows) {
+    if (row.from.length === 0 || row.to.length === 0) throw new Error(`backward-compatibility: name change of "${client.who}": a field path is empty`);
+    const name = row.from[row.from.length - 1], next = row.to[row.to.length - 1];
+    // 先看两头：老名字在、新名字不在，才搬
+    const to = descend(client, top, row.to.slice(0, -1), names);
+    if (to === null || Object.hasOwn(to[to.length - 1].parts.fields, next)) continue;
+    const from = descend(client, top, row.from.slice(0, -1), names);
+    if (from === null || !Object.hasOwn(from[from.length - 1].parts.fields, name)) continue;
+    const value = from[from.length - 1].parts.fields[name];
+    delete from[from.length - 1].parts.fields[name];
+    ascend(from);
+    const again = descend(client, top, row.to.slice(0, -1), names)!;   // 拿走之后再走一遍：两头可能在同一个成员里
+    again[again.length - 1].parts.fields[next] = value;
+    ascend(again);
+  }
+  return top;
 }
 
 function openOne(client: AnyClient, lease: Lease, where: readonly string[], essential: boolean, ctx: Ctx): Inner {
@@ -189,8 +246,10 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
     }
   }
 
+  // 改名和退役的表：租客的名字在 part 里面换（客户把读到的名字过一遍 current），字段在 part 之后换。客户看不到老名字。
+  const changes = ctx.names[client.who] ?? [];
   let parts: ReturnType<AnyClient["part"]>;
-  try { parts = client.part(raw); }
+  try { parts = moveFields(client, client.part(raw, tenantNames(changes)), changes, ctx.names); }
   catch (e) { if (e instanceof Unreadable) return unreadable(e.message); throw e; }
   const known: Record<string, unknown> = {}, carriedFields: CarriedField[] = [];
   for (const [name, value] of Object.entries(parts.fields)) {
@@ -249,7 +308,7 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
  * 它要是一个成员（号在房东的表里），由叫的人当房东，把号放在 outermost.version 上。
  */
 export function open<Raw, Value>(root: Client<Raw, Value>, outermost: { readonly raw: Raw; readonly version?: Version | null }, options: OpenOptions = {}): Opened<Value> {
-  const ctx: Ctx = { conversions: options.conversions ?? "ask", readers: options.readers ?? OLD_MAJOR_READERS };
+  const ctx: Ctx = { conversions: options.conversions ?? "ask", readers: options.readers ?? OLD_MAJOR_READERS, names: options.names ?? NAME_CHANGES };
   const r = openOne(root, { place: "", who: root.who, version: outermost.version, raw: outermost.raw }, [], true, ctx);
   if (r.kind === "damaged") return { kind: "cannot-open", damaged: true, cause: { where: [], who: root.who, kind: "unreadable-content", file: null, program: root.version, detail: r.detail } };
   if (r.kind === "not-read" && !r.provisional) return { kind: "cannot-open", damaged: false, cause: r.notices[0] };

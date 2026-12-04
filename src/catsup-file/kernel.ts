@@ -19,7 +19,7 @@
 // 坏了的（号对得上、内容不是这一版写得出来的样子：戳不是字符串、小表和里面的东西对不上、几何解不开）：不带着，
 //   由 src/backward-compatibility 的 open 交一张单子，叫的人在门口问人。内核的头坏了 = 整份不开。
 // 这个文件不 import 元婴；什么样的名字算 GUID、每个有定义的 property 和每种几何类型现在的号由叫的人递进来。
-import { Client, Unreadable, formatVersion, member, parseVersion, type AnyClient, type KeptLease, type Lease, type NotReadWhy, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";
+import { Client, Unreadable, formatVersion, member, parseVersion, type AnyClient, type KeptLease, type Lease, type NotReadWhy, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../backward-compatibility/index.ts";
 import { formatObject, readGeometry, type ReadGeometry } from "./format.ts";
 import type { Files } from "./container.ts";
 import type { Json } from "./shapes.ts";
@@ -128,22 +128,25 @@ class AssetTypeClient extends Client<Files, AssetValue> {
   /** 拒读的 property 自己拿着（交给叫的人放进元婴）；文件夹里别的没读的东西由读这一份的人带着。 */
   override keeps(lease: Lease): boolean { return lease.place.startsWith(P); }
 
-  part(raw: Files): Parts {
+  part(raw: Files, current: TenantNames): Parts {
     const T = this.#T, v = this.#main(raw);
     if (own(v, "_type")) throw new Unreadable(`${T.main} has a _type key (the type is the folder)`);
     for (const k of ["_etag", "_timestamp"]) if (own(v, k) && typeof v[k] !== "string") throw new Unreadable(`${T.main}: ${k} is not a string`);
     // 小表：和里面的东西对不上（多一栏、多一行、号读不成三个数）= 坏了，不猜
     const needs = v[NEEDS] as Record<string, Json>;
     if (Object.keys(needs).some((k) => k !== "type" && k !== "properties" && k !== "geometry_type") || !isObj(needs.properties) || (own(needs, "geometry_type") && !isObj(needs.geometry_type))) throw new Unreadable(`${T.main}: ${NEEDS} is not { type, geometry_type?, properties }`);
-    const rows = needs.properties, names = Object.keys(v).filter((k) => k !== "_etag" && k !== "_timestamp" && k !== NEEDS);
-    for (const [k, r] of Object.entries(rows)) if (typeof r !== "string" || !names.includes(k)) throw new Unreadable(`${T.main}: ${NEEDS}.properties.${k} is not the version of a property of this asset`);
+    const rows = needs.properties, inFile = Object.keys(v).filter((k) => k !== "_etag" && k !== "_timestamp" && k !== NEEDS);
+    for (const [k, r] of Object.entries(rows)) if (typeof r !== "string" || !inFile.includes(k)) throw new Unreadable(`${T.main}: ${NEEDS}.properties.${k} is not the version of a property of this asset`);
+    // property 的名字照改名和退役的表换成现在的（值、小表里那一行照文件里的名字取）；之后只用现在的名字
+    const now = current(inFile), names = inFile.map(now);
     const leases: Lease[] = [], unlisted: Record<string, { value: Json; row: string | null }> = {};
-    for (const name of names) {
-      if (!this.#listed.has(name)) { unlisted[name] = { value: v[name], row: own(rows, name) ? (rows[name] as string) : null }; continue; }
+    for (const was of inFile) {
+      const name = now(was);
+      if (!this.#listed.has(name)) { unlisted[name] = { value: v[was], row: own(rows, was) ? (rows[was] as string) : null }; continue; }
       // 有定义的 property：号在小表里那一行。没有那一行 = 不知道是哪一版（拒读）；那一行读不成三个数 = 小表坏了
-      const version = own(rows, name) ? parseVersion(rows[name]) : null;
-      if (own(rows, name) && version === null) throw new Unreadable(`${T.main}: ${NEEDS}.properties.${name} is not a version`);
-      leases.push({ place: P + name, who: name, version, raw: v[name] });
+      const version = own(rows, was) ? parseVersion(rows[was]) : null;
+      if (own(rows, was) && version === null) throw new Unreadable(`${T.main}: ${NEEDS}.properties.${was} is not a version`);
+      leases.push({ place: P + name, who: name, version, raw: v[was] });
     }
     const geo = Object.entries(needs.geometry_type ?? {});
     const hasGeo = T.geometry && raw.has(GEOMETRY_FILE);
@@ -155,7 +158,7 @@ class AssetTypeClient extends Client<Files, AssetValue> {
       if (name === GEOMETRY_FILE && hasGeo) {
         const version = parseVersion(geo[0][1]);
         if (version === null) throw new Unreadable(`${T.main}: ${NEEDS}.geometry_type.${geo[0][0]} is not a version`);
-        leases.push({ place: F + name, who: geo[0][0], version, raw: bytes });
+        leases.push({ place: F + name, who: current([geo[0][0]])(geo[0][0]), version, raw: bytes });
         continue;
       }
       const dot = name.indexOf(".");
@@ -263,16 +266,19 @@ export class KernelClient extends Client<Files, KernelValue> {
   /** 整样没读的东西（一个 <类型>/<GUID>/ 文件夹）内核自己拿着，交给叫的人放进元婴；别的路径由读这一份的人带着。 */
   override keeps(lease: Lease): boolean { return lease.who !== ""; }
 
-  part(raw: Files): Parts {
+  part(raw: Files, current: TenantNames): Parts {
     const head = this.#head(raw);
     const folders = new Map<string, { who: string; files: Map<string, Uint8Array> }>(), leases: Lease[] = [];
+    const split = (path: string): RegExpExecArray | null => { const m = /^([^/]+)\/([^/]+)\/(.+)$/.exec(path); return m && this.#isGuid(m[2]) ? m : null; };
+    // asset 类型的名字（文件夹名）照改名和退役的表换成现在的；这一格占哪里跟着现在的名字
+    const now = current([...raw.keys()].flatMap((path) => { const m = split(path); return m ? [m[1]] : []; }));
     for (const path of [...raw.keys()].sort(byStr)) {
       if (path === KERNEL_HEADER) continue;
-      const m = /^([^/]+)\/([^/]+)\/(.+)$/.exec(path);
-      if (!m || !this.#isGuid(m[2])) { leases.push({ place: path, who: "", raw: raw.get(path)! }); continue; }   // 不是 <类型>/<GUID>/…：带着
-      const place = folder(m[1], m[2]);
+      const m = split(path);
+      if (!m) { leases.push({ place: path, who: "", raw: raw.get(path)! }); continue; }   // 不是 <类型>/<GUID>/…：带着
+      const type = now(m[1]), place = folder(type, m[2]);
       let e = folders.get(place);
-      if (!e) folders.set(place, (e = { who: m[1], files: new Map() }));
+      if (!e) folders.set(place, (e = { who: type, files: new Map() }));
       e.files.set(m[3], raw.get(path)!);
     }
     for (const [place, e] of folders) leases.push({ place, who: e.who, raw: e.files });

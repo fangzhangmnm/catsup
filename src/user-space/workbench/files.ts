@@ -20,7 +20,7 @@
 //   · 坏了的（号对得上、内容不是这一版写得出来的样子）模块 / 配置组 = 不读、不带着，照默认，说一句；存的时候换成这一版的。
 //   · 值不合法 = 只这一格不读、照默认（交回一条，叫的人说一句）；不替人修。
 // 本机那一家（配置里住本机的键）用同一个配置的客户：deviceConfigPort。
-import { Client, Unreadable, formatVersion, open, parseVersion, save, version, type AnyClient, type Carried, type Damaged, type Lease, type Notice, type Parts, type ReadParts, type Version, type Written } from "../../backward-compatibility/index.ts";
+import { Client, Unreadable, formatVersion, open, parseVersion, save, version, type AnyClient, type Carried, type Damaged, type Lease, type Notice, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../../backward-compatibility/index.ts";
 import type { Json, Workbench, WorkbenchKey } from "./index.ts";
 import type { ConfigDevicePort, ConfigGroupDecl, ConfigHome, ConfigValues } from "./config.ts";
 
@@ -68,11 +68,12 @@ class ConfigClient extends Client<Uint8Array, ConfigValues> {
     this.tenants = groups.map((g) => new ConfigGroupClient(g, home)).filter((c) => c.fields.length > 0);
   }
   override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
-  part(raw: Uint8Array): Parts {
+  part(raw: Uint8Array, current: TenantNames): Parts {
     const content = envelope(raw, this.who).content;
     if (!isObj(content) || !isObj(content.groups)) throw new Unreadable("config is not { groups }");
-    const leases: Lease[] = [];
-    for (const [name, e] of Object.entries(content.groups)) {
+    const leases: Lease[] = [], now = current(Object.keys(content.groups));   // 配置组的名字照改名和退役的表换成现在的
+    for (const [was, e] of Object.entries(content.groups)) {
+      const name = now(was);
       if (!isObj(e) || Object.keys(e).some((k) => k !== "version" && k !== "values") || !Object.prototype.hasOwnProperty.call(e, "values")) throw new Unreadable(`config group ${name} is not { version, values }`);
       // 配置组的号在配置的这张表里：有这一行就得读得成三个数；没有这一行 = 不知道是哪一版
       const v = Object.prototype.hasOwnProperty.call(e, "version") ? parseVersion(e.version) : null;
@@ -126,13 +127,17 @@ class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchS
     if (head === undefined) throw new Unreadable(`no workbench/${HEADER}`);
     return parseVersion(envelope(head, HEADER).workbench);
   }
-  part(raw: ReadonlyMap<string, Uint8Array>): Parts {
+  part(raw: ReadonlyMap<string, Uint8Array>, current: TenantNames): Parts {
     const leases: Lease[] = [], fields: Record<string, Json> = {};
     for (const [k, v] of Object.entries(envelope(raw.get(HEADER)!, HEADER))) if (k !== "workbench") fields[k] = v;
+    const module = (path: string): string | null => /^([^/]+)\.json$/.exec(path)?.[1] ?? null;
+    // 模块的名字（文件名）照改名和退役的表换成现在的；这一格占哪里跟着现在的名字
+    const now = current([...raw.keys()].flatMap((path) => { const m = path === HEADER ? null : module(path); return m === null ? [] : [m]; }));
     for (const [path, bytes] of raw) {
       if (path === HEADER) continue;
-      const m = /^([^/]+)\.json$/.exec(path);
-      leases.push({ place: path, who: m ? m[1] : "", raw: bytes });   // 不是 <模块>.json 的：没人认领，字节原样带着
+      const m = module(path);
+      if (m === null) leases.push({ place: path, who: "", raw: bytes });   // 不是 <模块>.json 的：没人认领，字节原样带着
+      else leases.push({ place: `${now(m)}.json`, who: now(m), raw: bytes });
     }
     return { fields, leases };
   }

@@ -19,7 +19,7 @@
 <circle cx="937" cy="130" r="15" fill="#bc4c00"/>
 <text x="937" y="136" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
 <text x="964" y="118" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start">名字</text>
-<text x="964" y="140" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">名字可以改：改名表管读得回来，类型检查管一个都不漏。</text>
+<text x="964" y="140" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">名字可以改：改名表管读得回来，守卫管一个都不漏。</text>
 <rect x="1348" y="92" width="424" height="76" rx="12" fill="#f6f1fe" stroke="#8250df" stroke-width="1.4"/>
 <circle cx="1377" cy="130" r="15" fill="#8250df"/>
 <text x="1377" y="136" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
@@ -332,20 +332,21 @@
 <text x="1218" y="1982" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">判断和换名字的通用代码</text>
 <text x="1416" y="1982" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">一份，所有客户共用</text>
 <path d="M1206 1990 V2003 H1215" fill="none" stroke="#8c959f" stroke-width="1.4"/>
-<text x="1218" y="2008" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">&lt;客户&gt;/</text>
-<text x="1416" y="2008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">每个客户一个子文件夹</text>
-<path d="M1232 2016 V2029 H1241" fill="none" stroke="#8c959f" stroke-width="1.4"/>
-<text x="1244" y="2034" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">出过门的名字</text>
-<text x="1416" y="2034" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">数据，只增不减。升补丁号的脚本每次追加，运行时不读</text>
-<path d="M1232 2042 V2055 H1241" fill="none" stroke="#8c959f" stroke-width="1.4"/>
-<text x="1244" y="2060" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">改名和退役的表</text>
-<text x="1416" y="2060" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">手写的数据，很小。连着改的自动并成一步</text>
+<text x="1218" y="2008" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">出过门的名字</text>
+<text x="1416" y="2008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">数据，按客户分，只增不减；升补丁号时追加</text>
+<path d="M1206 2016 V2029 H1215" fill="none" stroke="#8c959f" stroke-width="1.4"/>
+<text x="1218" y="2034" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">改名和退役的表</text>
+<text x="1416" y="2034" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">手写的数据，按主人分；照写的先后挨个做</text>
+<path d="M1206 2042 V2055 H1215" fill="none" stroke="#8c959f" stroke-width="1.4"/>
+<text x="1218" y="2060" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace">&lt;客户&gt;/</text>
+<text x="1416" y="2060" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">每个客户一个子文件夹</text>
 <path d="M1232 2068 V2081 H1241" fill="none" stroke="#8c959f" stroke-width="1.4"/>
 <text x="1244" y="2086" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">读旧 major 的代码</text>
 <text x="1416" y="2086" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">升过 major 才有</text>
-<rect x="1206" y="2108" width="530" height="62" rx="8" fill="#eef5fe" stroke="#0969da" stroke-width="1.2"/>
-<text x="1218" y="2130" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">类型检查（编译时）</text>
-<text x="1218" y="2150" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">出过门的每个名字，要么还在客户的字段声明里，要么在表里有去向。形状变了也不过。</text>
+<rect x="1206" y="2108" width="530" height="78" rx="8" fill="#eef5fe" stroke="#0969da" stroke-width="1.2"/>
+<text x="1218" y="2130" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">守卫（一条测试）</text>
+<text x="1218" y="2150" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">出过门的每个名字，要么还声明着，要么在表里有去向；老名字不许再声明；真相列在同一个</text>
+<text x="1218" y="2167" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">major 里不许变。</text>
 <circle cx="43" cy="2256" r="15" fill="#8250df"/>
 <text x="43" y="2262" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
 <text x="68" y="2262" font-size="20" font-weight="700" fill="#1f2328" text-anchor="start">谁来批</text>
@@ -370,9 +371,9 @@
 <text x="1008" y="2374" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">要批，靠检查变红</text>
 <text x="1008" y="2398" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">不靠 AI 自己判断。三种红，红了绕不过去：</text>
 <circle cx="1014" cy="2437" r="4" fill="#cf222e"/>
-<text x="1026" y="2442" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">出过门的名字，形状变了</text>
+<text x="1026" y="2442" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">出过门的名字没了去向，或者被拿去装别的意思</text>
 <circle cx="1014" cy="2464" r="4" fill="#cf222e"/>
-<text x="1026" y="2469" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">给出过门的客户加了更严的规矩，或者一列真相</text>
+<text x="1026" y="2469" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">一列真相列变了，几何类型的 major 没动</text>
 <circle cx="1014" cy="2491" r="4" fill="#cf222e"/>
 <text x="1026" y="2496" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">动了离不了的客户的骨架</text>
 <rect x="1381" y="2348" width="371" height="232" rx="10" fill="#f6f8fa" stroke="#6e7781" stroke-width="1.2"/>

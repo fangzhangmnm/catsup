@@ -1,0 +1,121 @@
+// test/name-changes.test.ts —— 名字：出过门的名字的守卫（文件协议收尾工单第 3 刀）、改名和退役的表存了再开（第 4 刀）。
+// created 2026-12-04 by Claude Fable 5.2。
+//   守卫：登记（src/backward-compatibility/names-out-the-door.json）里的每个名字，要么产品还声明着，要么在改名和退役的表里有去向；
+//         表里的老名字没有再被声明；真相列在同一个 major 里没变。不过 = 在 src/backward-compatibility/name-changes.ts 加一行（改名 / 搬 / 退役），或者升那个 major。
+//   存了再开：拿现在的程序写出来的包，把里面的名字改成编出来的老名字，递一张「老名字 → 现在的名字」的表打开，再存：
+//         存出来的和原来的包逐字节一样（对照是算出来的，不是手抄的）。经真的客户走（内核、asset 类型、工作台、配置、配置组）。
+import { describe, it, eq, assert } from "./runner.mjs";
+import { listCarried, open, save, namesUsedAgain, namesWithoutDestination, frozenProblems, type NameChanges } from "../src/backward-compatibility/index.ts";
+import { containerOf } from "../src/catsup-file/read.ts";
+import { isGuid } from "../src/document-model/asset-workpiece/index.ts";
+import { openWorkbench } from "../src/user-space/workbench/index.ts";
+import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { exportWorkbench, workbenchClient } from "../src/user-space/workbench/files.ts";
+import { KIT_DEFINITIONS, dec, enc, housePack, mapDiff } from "./catsup-file-kit.ts";
+import { problems, productNames, recordedNames } from "../scripts/names-out-the-door.mts";
+
+type Files = Map<string, Uint8Array>;
+type Obj = Record<string, unknown>;
+const json = (files: ReadonlyMap<string, Uint8Array>, path: string): Obj => JSON.parse(dec(files.get(path)!)) as Obj;
+/** JSON 文件里键的先后不算数（搬过来的键排在最后）：每个 .json 换成键排过序的写法再比。 */
+const sortKeys = (v: unknown): unknown => (Array.isArray(v) ? v.map(sortKeys) : v !== null && typeof v === "object" ? Object.fromEntries(Object.keys(v as Obj).sort().map((k) => [k, sortKeys((v as Obj)[k])])) : v);
+const anyOrder = (files: ReadonlyMap<string, Uint8Array>): Files => new Map([...files].map(([p, b]) => [p, p.endsWith(".json") ? enc(JSON.stringify(sortKeys(JSON.parse(dec(b))))) : b]));
+/** 一个字典里把一个键换个名字，先后不动。 */
+const rekey = (o: Obj, from: string, to: string): Obj => Object.fromEntries(Object.entries(o).map(([k, v]) => [k === from ? to : k, v]));
+
+describe("出过门的名字：守卫", () => {
+  it("登记里的每个名字还声明着、或者在改名和退役的表里有去向；老名字没有再被声明；真相列在同一个 major 里没变", () => {
+    eq(problems().join("\n"), "", "不过的地方");
+  });
+  it("故意拿掉一个登记过的字段、一个租客，改一列真相列：守卫说得出是哪一个；表里给了去向就过", () => {
+    const recorded = recordedNames(), now = productNames();
+    const kernel = now.declared["catsup-kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
+    const declared = { ...now.declared, "catsup-kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
+    eq(namesWithoutDestination(recorded, declared, {}).join("\n"), `catsup-kernel: tenant ${gone.tenant}\ncatsup-kernel: field ${gone.field}`, "没有去向的");
+    const rows: NameChanges = { "catsup-kernel": [{ kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
+    eq(namesWithoutDestination(recorded, declared, rows).join("\n"), "", "表里有去向");
+    eq(namesUsedAgain(declared, rows).join("\n"), "", "老名字没被再声明");
+    assert(namesUsedAgain(now.declared, rows).length === 2, "老名字、退役的名字又被声明 = 两处都报");
+    const mesh = now.frozen.find((f) => f.items.length > 0)!;
+    const changed = now.frozen.map((f) => (f === mesh ? { ...f, items: [{ text: `${f.items[0].text} (changed)`, optional: false }, ...f.items.slice(1)] } : f));
+    eq(frozenProblems(recorded, changed).length, 2, "一列真相列变了：登记过的那一条不在了、多出来的一条老文件里没有");
+    eq(frozenProblems(recorded, changed.map((f) => ({ ...f, major: f.major + 1 }))).join("\n"), "", "升了 major 就不查");
+  });
+});
+
+describe("改名和退役的表：老名字的包开得回来，存出去是现在的名字", () => {
+  it("内核：asset 类型的文件夹、内核的头里的字段、一个有定义的 property 改过名字", () => {
+    const container = containerOf({ isGuid, properties: KIT_DEFINITIONS.properties, geometryTypes: KIT_DEFINITIONS.geometryTypes });
+    const first = open(container, { raw: housePack() });
+    if (first.kind !== "opened") throw new Error("样本包打得开");
+    const now = save(container, first.value, first.carried).raw as Files;
+
+    // 把现在的名字改成编出来的老名字：文件夹 definitions → defs_old，头里 written_by → author_old，property name → label_old
+    const old: Files = new Map();
+    for (const [path, bytes] of now) {
+      if (path === "workpiece/kernel.json") { old.set(path, enc(JSON.stringify(rekey(json(now, path), "written_by", "author_old")))); continue; }
+      const m = /^workpiece\/definitions\/(.+\/properties\.json)$/.exec(path);
+      if (!m) { old.set(path, bytes); continue; }
+      const o = json(now, path), needs = o._needs as Obj;
+      old.set(`workpiece/defs_old/${m[1]}`, enc(JSON.stringify({ ...rekey(o, "name", "label_old"), _needs: { ...needs, properties: rekey(needs.properties as Obj, "name", "label_old") } })));
+    }
+    assert([...old.keys()].some((p) => p.startsWith("workpiece/defs_old/")) && [...old.values()].some((b) => dec(b).includes("label_old")), "老名字的包编出来了");
+    const names: NameChanges = {
+      "catsup-kernel": [{ kind: "tenant", from: "defs_old", to: "definitions" }, { kind: "field", from: ["author_old"], to: ["written_by"] }],
+      definitions: [{ kind: "tenant", from: "label_old", to: "name" }],
+    };
+
+    const withoutTable = open(container, { raw: old });
+    assert(withoutTable.kind === "cannot-open", "没有表：头里少了 written_by，内核读不成");
+    const r = open(container, { raw: old }, { names });
+    if (r.kind !== "opened") throw new Error(`有表：打得开（${r.kind}）`);
+    eq(listCarried(r.carried).length, 0, "没有带着的东西：老名字都认出来了");
+    eq(r.notices.length, 0, "不出提示");
+    eq(mapDiff(save(container, r.value, r.carried).raw as Files, now), null, "存出去 = 现在的名字的那个包，逐字节");
+  });
+
+  it("工作台：一个模块的文件、一个配置组、AppState 的一个键改过名字，配置里一个键从一个组搬到另一个组", () => {
+    const client = workbenchClient(WORKBENCH_KEYS);
+    const now = save(client, exportWorkbench(openWorkbench(WORKBENCH_KEYS))).raw as Files;
+    const config = json(now, "config.json"), groups = (config.content as Obj).groups as Record<string, { version: string; values: Obj }>;
+    const [a, b] = Object.keys(groups).filter((g) => Object.keys(groups[g].values).length > 0);
+    const key = Object.keys(groups[a].values)[0], state = json(now, "app-state.json"), stateKey = Object.keys(state.content as Obj)[0];
+
+    // 老名字：view.json → viewport_old.json；配置组 b → b_old，里面多一个 moved_old（= 现在 a 组的 key）；AppState 的第一个键 → state_old
+    const oldGroups: Obj = {};
+    for (const [g, e] of Object.entries(groups)) {
+      if (g === a) oldGroups[g] = { ...e, values: Object.fromEntries(Object.entries(e.values).filter(([k]) => k !== key)) };
+      else if (g === b) oldGroups[`${b}_old`] = { ...e, values: { ...e.values, moved_old: groups[a].values[key] } };
+      else oldGroups[g] = e;
+    }
+    const old: Files = new Map(now);
+    old.set("config.json", enc(JSON.stringify({ ...config, content: { ...(config.content as Obj), groups: oldGroups } })));
+    old.set("app-state.json", enc(JSON.stringify({ ...state, content: rekey(state.content as Obj, stateKey, "state_old") })));
+    old.set("viewport_old.json", old.get("view.json")!); old.delete("view.json");
+    const names: NameChanges = {
+      "catsup-workbench": [{ kind: "tenant", from: "viewport_old", to: "view" }],
+      config: [{ kind: "tenant", from: `${b}_old`, to: b }, { kind: "field", from: [b, "moved_old"], to: [a, key] }],
+      "app-state": [{ kind: "field", from: ["state_old"], to: [stateKey] }],
+    };
+
+    const r = open(client, { raw: old }, { names });
+    if (r.kind !== "opened") throw new Error(`打得开（${r.kind}）`);
+    eq(listCarried(r.carried).length, 0, "没有带着的东西");
+    eq(r.notices.length + r.damaged.length, 0, "不出提示，没有坏了的");
+    eq(mapDiff(anyOrder(save(client, r.value, r.carried).raw as Files), anyOrder(now)), null, "存出去 = 现在的名字的那一份（键的先后不算）");
+
+    // 没有表：老名字下面的就是不认识的，带着；存的时候原样写回
+    const plain = open(client, { raw: old });
+    if (plain.kind !== "opened") throw new Error("没有表也打得开");
+    const carried = listCarried(plain.carried).map((e) => e.name).sort().join(", ");
+    eq(carried, [`${b}_old`, "state_old", "viewport_old.json"].sort().join(", "), "没有表：老名字下面的带着");
+
+    // 新名字在文件里已经有了：不换，老名字下面的照不认识的带着
+    const both: Files = new Map(old);
+    both.set("view.json", now.get("view.json")!);
+    const kept = open(client, { raw: both }, { names });
+    if (kept.kind !== "opened") throw new Error("两处都在也打得开");
+    eq(listCarried(kept.carried).map((e) => e.name).join(", "), "viewport_old.json", "两处都在：老名字的那一份带着");
+    assert((save(client, kept.value, kept.carried).raw as Files).has("viewport_old.json"), "带着的原样写回");
+  });
+});

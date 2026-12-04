@@ -600,7 +600,7 @@ const FF = "src/freeform";
 const FF_ENTRY = "src/freeform/index.ts";
 const DD = "src/derived-data";
 /** 可以 import 模块的：boot、开发页、命令清单的生成脚本（读注册单里的命令）。测试的夹具（test/）不在扫的范围里。 */
-const FF_IMPORTERS: ReadonlySet<string> = new Set(["src/app/boot.ts", "scripts/engine-view/main.ts", "scripts/gen-commands.mts", "scripts/gen-command-shelf.mts"]);   // 上架清单的脚本（UX 表第 5 件）同命令清单脚本
+const FF_IMPORTERS: ReadonlySet<string> = new Set(["src/app/boot.ts", "scripts/engine-view/main.ts", "scripts/gen-commands.mts", "scripts/gen-command-shelf.mts", "scripts/names-out-the-door.mts"]);   // 上架清单的脚本（UX 表第 5 件）同命令清单脚本；出过门的名字的登记脚本（文件协议收尾工单第 3 刀）照总接线装登记单，读的是登记单交的定义
 /** 一个 src/freeform 之外的文件里不合模块边界的地方。 */
 function ffBad(f: string, src: string): string[] {
   const out: string[] = [];

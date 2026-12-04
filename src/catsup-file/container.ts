@@ -10,7 +10,7 @@
 // 加密不在这里（user 2026-12-04）：整份文件的加密在这个文件外面，由家族的加密库再包一层，文件库和容器不知道；单个 blob 的加密归它的主人。
 // 转租给谁由装的人递进来（三维内核、工作台、注册的目录……）；容器不认识其中任何一个。
 // 没有清单、清单解不开 = 号都读不出来；号对得上、清单的样子不对（一行缺一栏、两行的目录一个套着一个）= 坏了：容器是最外面的，两种都是整份不开。
-import { Client, Unreadable, formatVersion, parseVersion, type AnyClient, type Lease, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";
+import { Client, Unreadable, formatVersion, parseVersion, type AnyClient, type Lease, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../backward-compatibility/index.ts";
 import { formatObject } from "./format.ts";
 import type { Json } from "./shapes.ts";
 import { CONTAINER, badPlaces } from "./types.ts";
@@ -63,14 +63,16 @@ export class ContainerClient extends Client<Files, ContainerValue> {
 
   override numberOf(raw: Files): Version | null { return parseVersion(parseManifest(raw).container); }
 
-  part(raw: Files): Parts {
+  part(raw: Files, current: TenantNames): Parts {
     const m = parseManifest(raw), rows = m.tenants;
     if (!Array.isArray(rows)) throw new Unreadable(`${MANIFEST}: tenants is not a list`);
-    const leases: (Lease & { raw: Map<string, Uint8Array> | Uint8Array })[] = [];
+    const listed: { place: string; who: string }[] = [];
     for (const [n, r] of rows.entries()) {
       if (!isObj(r) || Object.keys(r).some((k) => k !== "place" && k !== "who") || typeof r.place !== "string" || typeof r.who !== "string" || !r.who) throw new Unreadable(`${MANIFEST}: tenants[${n}] is not { place, who }`);
-      leases.push({ place: r.place, who: r.who, raw: new Map<string, Uint8Array>() });
+      listed.push({ place: r.place, who: r.who });
     }
+    const now = current(listed.map((r) => r.who));   // 租客的名字照改名和退役的表换成现在的；占哪里是清单里写的，不动
+    const leases: (Lease & { raw: Map<string, Uint8Array> | Uint8Array })[] = listed.map((r) => ({ place: r.place, who: now(r.who), raw: new Map<string, Uint8Array>() }));
     const why = badPlaces(leases.map((l) => l.place));
     if (why !== null) throw new Unreadable(`${MANIFEST}: tenants: ${why}`);
     if (new Set(leases.map((l) => l.who)).size !== leases.length) throw new Unreadable(`${MANIFEST}: tenants: a name is listed twice`);

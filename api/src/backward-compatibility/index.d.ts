@@ -8,3 +8,7 @@ export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
 export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Damaged, Notice, OpenOptions, Opened, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";
+export { NAME_CHANGES, tenantNames } from "./name-changes.ts";
+export type { NameChange, NameChanges, TenantNames } from "./name-changes.ts";
+export { declaredNames, recordNames, namesWithoutDestination, namesUsedAgain, frozenProblems } from "./out-the-door.ts";
+export type { DeclaredNames, FrozenDeclaration, NamesOutTheDoor } from "./out-the-door.ts";

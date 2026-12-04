@@ -1,4 +1,5 @@
 import type { Client, Lease, NotReadWhy } from "./client.ts";
+import { type NameChanges } from "./name-changes.ts";
 import { type OldMajorReader } from "./old-major-readers.ts";
 import { type Version } from "./version.ts";
 /** 带着的一样为什么没读：没读的一格（NotReadWhy），或者不认识的字段。 */
@@ -67,6 +68,8 @@ export interface OpenOptions {
     readonly conversions?: "ask" | "allowed" | "declined";
     /** 「读旧 major」的代码。默认 = 登记处 old-major-readers.ts 里的。 */
     readonly readers?: readonly OldMajorReader[];
+    /** 改名和退役的表。默认 = name-changes.ts 里的。 */
+    readonly names?: NameChanges;
 }
 export type Opened<Value> = {
     readonly kind: "opened";

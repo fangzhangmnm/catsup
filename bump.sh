@@ -3,5 +3,7 @@
 set -e
 NEW="${1:?usage: ./bump.sh vM.m.p-YYYY-MM-DD}"
 cd "$(dirname "$0")"
+# 出过门的名字（文件协议收尾工单第 3 刀）：先对着登记查，都过了把现在声明的名字追加进登记；有不过的 = 停在这里，不升号。
+node scripts/names-out-the-door.mts
 sed -i "s/APP_VERSION = \"[^\"]*\"/APP_VERSION = \"$NEW\"/" src/version.ts
 echo "bumped to $NEW:"; grep -H "APP_VERSION" src/version.ts

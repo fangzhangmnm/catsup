@@ -1,4 +1,4 @@
-import { Client, type AnyClient, type Lease, type NotReadWhy, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";
+import { Client, type AnyClient, type Lease, type NotReadWhy, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../backward-compatibility/index.ts";
 import { type ReadGeometry } from "./format.ts";
 import type { Files } from "./container.ts";
 import type { Json } from "./shapes.ts";
@@ -72,7 +72,7 @@ export declare class KernelClient extends Client<Files, KernelValue> {
     numberOf(raw: Files): Version | null;
     /** 整样没读的东西（一个 <类型>/<GUID>/ 文件夹）内核自己拿着，交给叫的人放进元婴；别的路径由读这一份的人带着。 */
     keeps(lease: Lease): boolean;
-    part(raw: Files): Parts;
+    part(raw: Files, current: TenantNames): Parts;
     join(pieces: Parts, needs: Version | null): Files;
     read(pieces: ReadParts): KernelValue;
     write(value: KernelValue): Written;

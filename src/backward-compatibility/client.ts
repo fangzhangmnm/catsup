@@ -16,6 +16,7 @@
 // 子类里没有和历史有关的代码，也没有版本的比较：子类只说自己现在的样子（声明 + 几个动作），
 // 号对不对得上、读不读、带不带着，全部由 tree.ts 的 open / save 照 judge.ts 办。
 
+import type { TenantNames } from "./name-changes.ts";
 import type { Version } from "./version.ts";
 
 /** 一个租客在房东的地方里占的一格：占哪里 · 是谁 · 号 · 里面的东西（房东不看）。 */
@@ -98,8 +99,10 @@ export abstract class Client<Raw = unknown, Value = unknown> {
   /** 「老的 major 可以直接读」：是哪几个 major。 */
   readonly oldMajorsReadDirectly: readonly number[] = [];
 
-  /** 占哪块地方（结构）：把自己的地方拆成字段和转租出去的每一格。不看租客里面，不看号。样子不对 = 抛 Unreadable。 */
-  abstract part(raw: Raw): Parts;
+  /** 占哪块地方（结构）：把自己的地方拆成字段和转租出去的每一格。不看租客里面，不看号。样子不对 = 抛 Unreadable。
+   *  current = 换租客名字的函数（改名和退役的表，name-changes.ts）：从自己内容里读到的租客的名字（是谁那一栏、一个键、一个文件名、一个文件夹名）
+   *  先把一份内容里的那一批兄弟一起交给它，拿回来的名字再去定这一格占哪里、是谁。客户不用知道有哪些老名字；没有租客的客户不用管这个参数。 */
+  abstract part(raw: Raw, current: TenantNames): Parts;
   /** 占哪块地方（结构）：part 的反面。给的字段和格子都要原样放回去，带着的也在里面。
    *  needs = 这份内容最低需要的号：号在自己内容里的客户（numberFrom = "own"）把它写进自己的头；别的客户不用看。 */
   abstract join(parts: Parts, needs: Version | null): Raw;

@@ -10,7 +10,9 @@
 // 纯模块：不 import 这个文件夹外面的任何东西，不碰 DOM、不碰文件。别处不许出现版本的比较。
 // 接到这里的客户（上岸表第 165 件，2026-12-03）：zip 容器、三维内核、每种 asset 类型、每种 property、每种几何类型（src/catsup-file/）；
 //   工作台、工作台的三个模块、每个配置组（src/user-space/workbench/files.ts）；参考窗（src/app/reference-window-host.ts 交是谁和号）。
-// 名字的登记和改名表没做（第 167 件）。
+//   name-changes.ts       改名和退役的表（手写的数据）；换租客名字的函数（文件协议收尾工单第 4 刀）
+//   out-the-door.ts       出过门的名字：走一遍客户的树数名字、往登记里追加、对着登记查（文件协议收尾工单第 3 刀；运行时不叫）
+//   names-out-the-door.json  出过门的名字的登记（生成的数据，只增不减；升补丁号的脚本追加；运行时不读）
 
 export { version, parseVersion, formatVersion, compareVersions, newestVersion } from "./version.ts";
 export type { Version } from "./version.ts";
@@ -22,3 +24,7 @@ export { open, save, listCarried, NOTHING_CARRIED } from "./tree.ts";
 export type { Carried, CarriedEntry, CarriedField, CarriedLease, CarriedWhy, Conversion, Damaged, Notice, OpenOptions, Opened, Skipped } from "./tree.ts";
 export { OLD_MAJOR_READERS } from "./old-major-readers.ts";
 export type { OldMajorReader } from "./old-major-readers.ts";
+export { NAME_CHANGES, tenantNames } from "./name-changes.ts";
+export type { NameChange, NameChanges, TenantNames } from "./name-changes.ts";
+export { declaredNames, recordNames, namesWithoutDestination, namesUsedAgain, frozenProblems } from "./out-the-door.ts";
+export type { DeclaredNames, FrozenDeclaration, NamesOutTheDoor } from "./out-the-door.ts";

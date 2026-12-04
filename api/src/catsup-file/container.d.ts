@@ -1,4 +1,4 @@
-import { Client, type AnyClient, type Parts, type ReadParts, type Version, type Written } from "../backward-compatibility/index.ts";
+import { Client, type AnyClient, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../backward-compatibility/index.ts";
 /** 包里的文件：路径 → 字节。客户拿到的是自己那个目录下面的（路径相对那个目录）。 */
 export type Files = ReadonlyMap<string, Uint8Array>;
 /** 容器转租出去的一个客户：占哪个目录（以 "/" 结尾）、是谁。它的 Raw = 那个目录下面的文件（Files）。 */
@@ -20,7 +20,7 @@ export declare class ContainerClient extends Client<Files, ContainerValue> {
     /** essential = 离不了谁（是谁的名字）：它拒读、它坏了、文件里没有它 = 整份不开。 */
     constructor(tenants: readonly ContainerTenant[], essential: readonly string[]);
     numberOf(raw: Files): Version | null;
-    part(raw: Files): Parts;
+    part(raw: Files, current: TenantNames): Parts;
     join(pieces: Parts, needs: Version | null): Files;
     read(pieces: ReadParts): ContainerValue;
     write(value: ContainerValue): Written;

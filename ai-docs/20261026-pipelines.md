@@ -1625,6 +1625,7 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 |---|---|---|
 | 拆 zip、每个文件读一遍 | `src/app/document-file.ts` 的 `packageSource` → 文件库 `readPackage` | 整个包 |
 | 从容器往里走，每一格照号判断：读、读并说一句、封着带走、整份不开 | `src/backward-compatibility/tree.ts` 的 `open`，判断只有 `judge.ts` 一个函数；每个客户（`src/catsup-file/container.ts`、`kernel.ts`，`src/user-space/workbench/files.ts`）只交结构和现在的号 | 整个包 |
+| 每个客户的内容拆开时照改名和退役的表换名字：租客的名字在客户的 `part` 里过一遍换名字的函数，字段在 `part` 之后换；表现在是空的（2026-12-04，文件协议收尾工单第 4 刀） | `src/backward-compatibility/tree.ts` 的 `open`、`name-changes.ts` | 整个包 |
 | 读不懂、不认识的 | 一律带着（`Carried`）：没人认领的路径、不认识的客户和字段、号对不上的、样子不对的；离不了的（容器、内核）封着 = 整份不开 | 带着的那些 |
 | 几何的文件头里每一列的声明（2026-12-04 文件协议收尾） | 文件库 `src/catsup-file/format.ts`：骨架（哪种图元、叫什么、数在哪个数组、数组自己写的类型和形状）读不懂 = 这份几何读不懂；不认识的键、不认识的种类的词、样子不认识的继承规则放进这一列的 `carried`；不认识的种类照数组的类型定存法 | 列数 |
 | 读好的内容进门（2026-12-04） | 文档的口 `finish` 里各家登记单的 `atDoor`：现在只有几何类型（`GeometryTypes.tablesAtDoor`）——继承规则的词容器不认识的挪进 `carried.inherit`；没写继承规则的列照 mesh 的默认继承规则表补进声明；要说的事收进 `document.doorNotes`；这种几何类型的一列真相列不在、登记里写了怎么恢复（mesh 的角的 `edge`）= 照别的真相列恢复、放进表里（2026-12-04 晚） | 列数 |
