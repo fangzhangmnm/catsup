@@ -511,6 +511,8 @@ Lofts a smooth NURBS surface through two or more edge loops (sections) and meshe
   - `closed`（可省）：boolean — Connect the last loop back to the first (three loops or more; default false).
   - `degree`（可省）：number — Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight).
   - `method`（可省）：string — How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns).
+  - `sections`（可省）：list of numbers<i32> — Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sectionsClosed.
+  - `sectionsClosed`（可省）：boolean — With sections: each section is closed (its last point joins its first).
 
 ### mesh.makeCircle
 

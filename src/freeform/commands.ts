@@ -33,7 +33,7 @@ import { transformPoints } from "./ops/transform-points.ts";
 import { loopCut } from "./ops/loop-cut.ts";
 import { bridgeEdgeLoops, BridgeRefused, type BridgeType } from "./ops/bridge.ts";
 import { EdgeringRefused, type EdgeringInterp } from "./ops/subdivide-edgering.ts";
-import { loft, LoftRefused } from "./ops/loft.ts";
+import { loft, loftThrough, LoftRefused } from "./ops/loft.ts";
 import { knifeCut, type KnifeEdge, type KnifeVert } from "./ops/knife.ts";
 import type { SubdivideFalloff } from "./ops/subdivide-edges.ts";
 import { centerOf, collapseEdges, pointMerge, removeDoubles, type MergeResult } from "./ops/merge.ts";
@@ -752,16 +752,34 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
     closed: { shape: { kind: "boolean" }, optional: true, doc: "Connect the last loop back to the first (three loops or more; default false)." },
     degree: { shape: NUM, optional: true, doc: "Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight)." },
     method: { shape: { kind: "string" }, optional: true, doc: "How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns)." },
+    // 2026-12-03（Claude Opus 5.5）：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」——选择没记住先后，以后由交互把先后递进来
+    sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sectionsClosed." },
+    sectionsClosed: { shape: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
     const degree = has(a, "degree") ? intIn(C, "degree", a.degree, 1, 7) : 3;
     const method = has(a, "method") ? a.method : "chord";
     if (method !== "chord" && method !== "centripetal") fail(C, `method: ${String(method)} is not one of chord, centripetal`);
     const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
-    const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
-    if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
+    const given = has(a, "sections");
+    if (given && (has(a, "edges") || has(a, "faces"))) fail(C, "sections: give either sections or edges / faces, not both");
+    if (given && !has(a, "sectionsClosed")) fail(C, "sectionsClosed: say whether the given sections are closed");
+    if (!given && has(a, "sectionsClosed")) fail(C, "sectionsClosed: only goes with sections");
+    const opts = { cuts, closed: a.closed === true, degree, method: method as "chord" | "centripetal" };
     let r: ReturnType<typeof loft>;
-    try { r = loft(mesh, es, fs, { cuts, closed: a.closed === true, degree, method }); }
+    if (given) {
+      const secs = (a.sections as readonly ArrayLike<number>[]).map((x, k) => rowsOf(C, mesh, "point", x, `sections[${k}]`, "refuse"));
+      try { r = loftThrough(mesh, secs, a.sectionsClosed === true, opts); }
+      catch (e) {
+        if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
+        return refuse(C, msg(e));
+      }
+      atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+      return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
+    }
+    const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops, or sections");
+    try { r = loft(mesh, es, fs, opts); }
     catch (e) {
       if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
       return refuse(C, msg(e));

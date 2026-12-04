@@ -1607,6 +1607,7 @@ k≈N（全选再做）：除拉普拉斯外都是整份过一遍；拉普拉斯
 | 桥接：焊 | `weldPoints` 一次 | O(n) |
 | 桥接：切几刀 | `ops/subdivide-edgering.ts`（bmo_subdivide_edgering.cc）：找边沿、配对、切边、连面、按直线 / 路径 / 曲面摆点 | O(n × 刀数) |
 | **放样** 对齐 | 第一对 `orientPair`（含绕向），之后每圈只对着前一圈 | O(K × n)；闭的加起点 O(K × n²) |
+| 放样：截面直接给（`sections`，口子） | `ops/loft.ts` 的 `loftThrough`：只查个数一样、点没给两次，不挖面、不排先后、不对齐，直接进下一步 | O(K × n) |
 | 放样：插值、取点 | NURBS 小库 `src/utilities/nurbs/`：每一列（K 个点）共用一组参数和节点做三次插值，截面之间按参数均分取点 | 每列开的 O(K)、闭的 O(K³)；取点 O(K × 刀数 × n) |
 | 放样：建面 | 一次 `buildFaces` | O(K × 刀数 × n) |
 | 选区 | 命令层 `selectOnly`：先全不选（这份几何选着的），再选新面连带边和点（Blender 同） | 选着的个数 + 新面数 |

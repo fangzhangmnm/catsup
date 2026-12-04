@@ -33,7 +33,7 @@ export interface LoftResult {
   readonly removedFaces: number;
 }
 
-export type LoftRefusal = "needTwoLoops" | "closedNeedsThree" | "countsDiffer" | "mixedOpenClosed";
+export type LoftRefusal = "needTwoLoops" | "closedNeedsThree" | "countsDiffer" | "mixedOpenClosed" | "tooFewPoints" | "pointGivenTwice";
 export class LoftRefused extends Error {
   readonly code: LoftRefusal;
   readonly loops: number;
@@ -51,7 +51,7 @@ function firstFaceOfPair(A: MeshView, a: number, b: number): number {
  * 交回新面、新边、新点。
  */
 export function loft(A: EditMesh, edges: readonly number[], faces: readonly number[], o: LoftOptions = {}): LoftResult {
-  const cuts = o.cuts ?? 4, closedV = o.closed === true;
+  const closedV = o.closed === true;
   const { tagged, kill } = loopInput(A, edges, faces);
   let loops = findEdgeLoops(A, tagged);
   const K = loops.length;
@@ -72,8 +72,14 @@ export function loft(A: EditMesh, edges: readonly number[], faces: readonly numb
     if (closedU) bestRotation(A, loops[k - 1], loops[k]);
   }
 
+  return { ...skinSections(A, loops.map((L) => L.verts), closedU, o), removedFaces: kill.size };
+}
+
+/** 蒙皮、取点、建面（两条路共用）：loops = 排好先后、对齐好的截面，每个一串点（个数一样）；closedU = 截面是不是闭的。 */
+function skinSections(A: EditMesh, loops: readonly (readonly number[])[], closedU: boolean, o: LoftOptions): { faces: number[]; edges: number[]; points: number[] } {
+  const cuts = o.cuts ?? 4, closedV = o.closed === true, K = loops.length, n = loops[0].length;
   // 每一列：K 个截面上的同一号点
-  const cols = Array.from({ length: n }, (_, i) => { const c: number[] = []; for (const L of loops) c.push(...at(A, L.verts[i])); return c; });
+  const cols = Array.from({ length: n }, (_, i) => { const c: number[] = []; for (const L of loops) c.push(...at(A, L[i])); return c; });
   const q = effectiveDegree(K, o.degree ?? 3), method = o.method ?? "chord";
   const v = averageParams(cols, closedV, method);
   const V = closedV ? periodicKnots(v, q) : averagedKnots(v, q);
@@ -81,7 +87,7 @@ export function loft(A: EditMesh, edges: readonly number[], faces: readonly numb
 
   // 一排一排的点：截面原来的点，截面之间按参数均分取 cuts 排新点
   const spans = closedV ? K : K - 1;
-  const rows: number[][] = [loops[0].verts];
+  const rows: (readonly number[])[] = [loops[0]];
   const newPoints: number[] = [];
   const spanOfRow: number[] = [];   // 每一排（从第 1 排起）属于哪一段
   for (let s = 0; s < spans; s++) {
@@ -93,13 +99,13 @@ export function loft(A: EditMesh, edges: readonly number[], faces: readonly numb
       newPoints.push(...ps);
       rows.push(ps); spanOfRow.push(s);
     }
-    rows.push(loops[(s + 1) % K].verts); spanOfRow.push(s);
+    rows.push(loops[(s + 1) % K]); spanOfRow.push(s);
   }
 
   // 每一段「照着」哪张面：同桥接，先看这一段起头那一圈的边上的面，再看结尾那一圈的
   const exampleOf = (s: number, i: number): number => {
     const ni = (i + 1) % n, a = loops[s], b = loops[(s + 1) % K];
-    for (const L of [a, b]) { const f = firstFaceOfPair(A, L.verts[i], L.verts[ni]); if (f >= 0) return f; }
+    for (const L of [a, b]) { const f = firstFaceOfPair(A, L[i], L[ni]); if (f >= 0) return f; }
     return -1;
   };
   const rings: number[][] = [], how: (FaceHow | undefined)[] = [];
@@ -116,10 +122,26 @@ export function loft(A: EditMesh, edges: readonly number[], faces: readonly numb
   }
   const built = A.buildFaces(rings, how);
   const loopEdgeSet = new Set<number>();
-  for (const L of loops) for (let i = 0; i < n; i++) { const j = i + 1; if (j >= n && !closedU) break; const e = A.edgeRowsOfPair(L.verts[i], L.verts[j % n])[0]; if (e !== undefined) loopEdgeSet.add(e); }
+  for (const L of loops) for (let i = 0; i < n; i++) { const j = i + 1; if (j >= n && !closedU) break; const e = A.edgeRowsOfPair(L[i], L[j % n])[0]; if (e !== undefined) loopEdgeSet.add(e); }
   const es = new Set<number>();
   for (const f of built.faces) for (const c of A.ringCorners(f)) { const e = A.cornerEdge(c); if (e >= 0 && !loopEdgeSet.has(e)) es.add(e); }
-  return { faces: [...built.faces].sort((x, y) => x - y), edges: [...es].sort((x, y) => x - y), points: newPoints, removedFaces: kill.size };
+  return { faces: [...built.faces].sort((x, y) => x - y), edges: [...es].sort((x, y) => x - y), points: newPoints };
 }
 
-
+/**
+ * 放样，截面直接给（不猜）：sections = 排好先后的截面，每个一串有先后的点，第 k 个截面的第 i 个点连到第 k + 1 个截面的第 i 个点；
+ * sectionsClosed = 截面是闭的（最后一个点接回第一个）。不排先后、不翻、不找起点，照给的建面；面的朝向也照给的先后（同上一个函数的建面先后）。
+ * 点之间不要求本来连着边（缺的边建面时补上）。做不了 = 抛 LoftRefused（抛之前一格没写）。
+ * 2026-12-03 Claude Opus 5.5：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」（1 = 命令可以直接给一串有先后的截面，选择没记住先后时由交互来给）。
+ */
+export function loftThrough(A: EditMesh, sections: readonly (readonly number[])[], sectionsClosed: boolean, o: LoftOptions = {}): LoftResult {
+  const K = sections.length;
+  if (K < 2) throw new LoftRefused("needTwoLoops", K);
+  if (o.closed === true && K < 3) throw new LoftRefused("closedNeedsThree", K);
+  const n = sections[0].length;
+  if (sections.some((S) => S.length !== n)) throw new LoftRefused("countsDiffer", K);
+  if (n < (sectionsClosed ? 3 : 2)) throw new LoftRefused("tooFewPoints", K);
+  const seen = new Set<number>();
+  for (const S of sections) for (const p of S) { if (seen.has(p)) throw new LoftRefused("pointGivenTwice", K); seen.add(p); }
+  return { ...skinSections(A, sections, sectionsClosed, o), removedFaces: 0 };
+}

@@ -5,7 +5,7 @@ import { openInMemory } from "../src/freeform/kernel/edit-mesh-in-memory.ts";
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { faceNormal } from "../src/freeform/kernel/face-geometry.ts";
 import { bridgeEdgeLoops, BridgeRefused } from "../src/freeform/ops/bridge.ts";
-import { loft, LoftRefused } from "../src/freeform/ops/loft.ts";
+import { loft, loftThrough, LoftRefused } from "../src/freeform/ops/loft.ts";
 
 const empty = () => openInMemory({ points: [], edges: [], faces: [], faceCorners: [], corners: [] });
 type M = ReturnType<typeof empty>;
@@ -195,5 +195,24 @@ describe("放样（NURBS 蒙皮）", () => {
     const c = ring(A, 6, 1, 3);
     ok(refusedWith(() => loft(A, [...a.e, ...c.e], [], { closed: true }), "closedNeedsThree"), "两圈要闭");
     eq(census(A, m), "26 points, 25 edges, 0 faces", "一格没动");
+  });
+  it("截面直接给（loftThrough）：照给的先后连，不排序 —— 给 下、上、中，就有跨两层（下 → 上）的面", () => {
+    const m = empty(), A = m.mesh, lo = ring(A, 6, 1, 0), hi = ring(A, 6, 1, 2), mid = ring(A, 6, 1, 1);
+    const r = loftThrough(A, [lo.p, hi.p, mid.p], true, { cuts: 0 });
+    eq(r.faces.length, 12, "两段 × 6");
+    ok(r.faces.some((f) => { const zs = A.ringPoints(f).map((p) => A.pointAt(p)[2]); return Math.max(...zs) - Math.min(...zs) === 2; }), "下 → 上那一段在");
+  });
+  it("截面直接给：起点错开半圈也照给的连，不对齐 —— 两圈之间正中的点都落到轴上", () => {
+    const m = empty(), A = m.mesh, a = ring(A, 8, 1, 0), b = ring(A, 8, 1, 2);
+    const shifted = [...b.p.slice(4), ...b.p.slice(0, 4)];
+    const r = loftThrough(A, [a.p, shifted], true, { cuts: 1 });
+    for (const q of r.points.map((x) => A.pointAt(x))) ok(Math.hypot(q[0], q[1]) < 1e-12 && Math.abs(q[2] - 1) < 1e-12, "在轴上");
+  });
+  it("截面直接给：说一句、一格不动 —— 同一个点给两次 / 点不够 / 个数不一样", () => {
+    const m = empty(), A = m.mesh, a = ring(A, 4, 1, 0), b = ring(A, 4, 1, 1);
+    ok(refusedWith(() => loftThrough(A, [a.p, [b.p[0], b.p[1], b.p[2], a.p[0]]], true), "pointGivenTwice"), "两次");
+    ok(refusedWith(() => loftThrough(A, [a.p.slice(0, 2), b.p.slice(0, 2)], true), "tooFewPoints"), "闭的要三个点");
+    ok(refusedWith(() => loftThrough(A, [a.p, b.p.slice(0, 3)], true), "countsDiffer"), "个数不一样");
+    eq(census(A, m), "8 points, 8 edges, 0 faces", "一格没动");
   });
 });

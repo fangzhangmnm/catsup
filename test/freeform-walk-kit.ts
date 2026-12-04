@@ -153,6 +153,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
       if (rnd() < 0.2) o.closed = true;
       if (rnd() < 0.3) o.degree = 1 + Math.floor(rnd() * 4);
       if (rnd() < 0.2) o.method = "centripetal";
+      if (rnd() < 0.2) return { name, args: { guid: g, sections: [uniq(rows("point", 4)), uniq(rows("point", 4)), ...(rnd() < 0.5 ? [uniq(rows("point", 4))] : [])], sectionsClosed: rnd() < 0.5, ...o } };   // 截面直接给（口子，12-03）
       const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
       return { name, args: { guid: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
     }
