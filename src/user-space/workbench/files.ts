@@ -7,7 +7,7 @@
 // 这个文件是「每个模块叫什么文件名、是谁、现在的号、文件里长什么样」的唯一主人。转租的链：
 //   容器 → 工作台（占 workbench/）→ 配置（config.json）→ 一个配置组
 //                                 → 视图（view.json）、AppState（app-state.json）
-// 存的样子（号归客户自己管，user 2026-12-04：每个客户的号写在自己的内容里；上岸表第 169 件）：
+// 存的样子（号归客户自己管，user 2026-12-04：每个客户的号写在自己的内容里；上岸表第 171 件）：
 //   workbench/workbench.json  { "workbench": 工作台自己的号 }
 //   workbench/<模块>.json     { "version": 这个模块自己的号, "content": 模块的内容 }
 //   配置的内容                { "groups": { 配置组: { "version": 号, "values": { 键: 值 } } } }   住文件的键全部明写。

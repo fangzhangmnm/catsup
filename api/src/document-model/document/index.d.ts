@@ -21,7 +21,7 @@ export interface Registration {
     derived?(src: DerivedSource): {
         readonly [name: string]: unknown;
     };
-    /** 这一家定义的 property：名字 → 它的定义现在的号（上岸表第 169 件，user 2026-12-04：「谁定义谁交号」，不要中心的一张表）。
+    /** 这一家定义的 property：名字 → 它的定义现在的号（上岸表第 171 件，user 2026-12-04：「谁定义谁交号」，不要中心的一张表）。
      *  给 property 定意思的那一家交（照它办事的那一家，不一定是写它的那一家）；定义写在那一家自己的文件里、名字常量旁边。
      *  没有人定义的 property 是公共的：没有号，谁都能读写。两张登记单定义了同一个名字 = 抛。文档的口只把它们收成一张表交出去，不比号。 */
     readonly properties?: Readonly<Record<string, Version>>;
@@ -150,7 +150,7 @@ export interface Document {
     /** 锁着没有（第六十刀，名字暂定，edited 2026-11-27 by Claude Opus 5.5）：setWriteLock 交了门 = true，交 null = false。
      *  只是问；拦照旧是写入的门、落定的门、撤销重做的门各自拦，不靠问的人。 */
     readonly writeLocked: boolean;
-    /** 各家登记单交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号（上岸表第 169 件）。这里不比号；谁要比去问 src/backward-compatibility。 */
+    /** 各家登记单交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号（上岸表第 171 件）。这里不比号；谁要比去问 src/backward-compatibility。 */
     readonly definitions: Definitions;
     readonly reader: AssetReader;
     readonly dependency: DepReads;

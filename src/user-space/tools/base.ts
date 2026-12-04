@@ -243,18 +243,22 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let spent = false;
   /** 朝向、变换中心：每把工具各记各的（工具选项那一行的 orient / pivot，UX 表第 85 件）；这把工具没有这两格（挤出、插入：自己定）= 物体、中间。 */
   const origin = openSelectionOrigin();
-  /** 改过的轴（UX 表第 76 件；讨论 ai-docs/talks/20261203-gizmo-axis-edit.md）：sig = 改的那一刻的选区（换了选区 = 没了）。只活在这一次变换里：落定、换选区、换工具、没手势时按 Esc = 没了。 */
-  let custom: { sig: string; frame: CustomFrame } | null = null;
+  /** 改过的轴（UX 表第 76 件；讨论 ai-docs/talks/20261203-gizmo-axis-edit.md）：只活在这一次变换里，不进撤销（撤销只归元婴；user 12-04 选「甲」）。
+   *  规矩只有一条：文档一有变动 = 没了，改轴也一起关掉——变动只看撤销历史最上面那一步的号（top）：落定、换选区（选区在工件里）、撤销、重做、别人落定一步都会换号；
+   *  拖到一半的预演、取消不换号。不是文档变动的另算：换工具、没手势时按 Esc、换了一层（sig 里有现在在哪一层）。 */
+  let custom: { sig: string; top: unknown; frame: CustomFrame } | null = null;
   /** 正等着改轴的那一下。 */
   let axisEditing = false;
   /** 写改过的轴（null = 丢掉），连着 state 那两格。 */
   const setCustom = (frame: CustomFrame | null, sig?: string): void => {
-    custom = frame && (frame.origin || frame.axes) ? { sig: sig ?? custom?.sig ?? selectionSig(), frame } : null;
+    custom = frame && (frame.origin || frame.axes) ? { sig: sig ?? custom?.sig ?? selectionSig(), top: custom ? custom.top : doc.topHistoryStep(), frame } : null;
     hDirty = true;
     const cf = custom ? { orient: !!custom.frame.axes, pivot: !!custom.frame.origin } : null;
     if (JSON.stringify(cf) !== JSON.stringify(st.customFrame)) set({ customFrame: cf });
   };
-  const setAxisEditing = (on: boolean): void => { axisEditing = on; if (st.axisEdit !== on) set({ axisEdit: on }); };
+  /** 改轴钮按下那一刻历史最上面是哪一步（还没改过轴时，文档变了也要关掉改轴）。 */
+  let axisTop: unknown = null;
+  const setAxisEditing = (on: boolean): void => { axisEditing = on; if (on) axisTop = doc.topHistoryStep(); if (st.axisEdit !== on) set({ axisEdit: on }); };
   /** 选区的指纹：现在在哪一层 + 选着的点、边、面（selection-origin.ts 只比它变没变）。 */
   const selectionSig = (): string => { const s = ctxOf().selection; return `${layerPath().join('/')}|${s.point.join(',')}|${s.edge.join(',')}|${s.face.join(',')}`; };
   const frameOpts = (tool: string): { orient: Orient; pivot: Pivot } => { const o = optionsOf(tool); return { orient: String(o.orient ?? "object") as Orient, pivot: String(o.pivot ?? "center") as Pivot }; };
@@ -343,7 +347,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 手柄那一栏：文档的账、handles 那组选项、底座自己的变动，有一样变了才重算（取账 / 读 state 时叫；写的时候什么都不做）。 */
   const pullHandles = (): void => {
     if (!open) return;
-    if (custom && !g && selectionSig() !== custom.sig) { setCustom(null); if (axisEditing) setAxisEditing(false); }   // 换了选区 = 改过的轴没了
+    if (!g && (custom || axisEditing) && (custom ? custom.top : axisTop) !== doc.topHistoryStep() || custom && !g && selectionSig() !== custom.sig) { setCustom(null); if (axisEditing) setAxisEditing(false); }   // 文档有了变动（换了历史最上面那一步）/ 换了一层 = 改过的轴没了、改轴关掉
     const d = hdc.take(), o = JSON.stringify(frameOpts(assist ? st.shortcutTool! : using()));
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
@@ -413,7 +417,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false;
     if (axisDrag) setAxisEditing(false);   // 改轴的那一拖完了：回到变换的样子（一下就完）
-    else if (committed && !picked && custom) setCustom(null);   // 这一次变换落定了 = 改过的轴没了（落定的那一步自己记着当时的中心和朝向）
+    // 落定了 = 历史最上面换了一步，pullHandles 那一条规矩把改过的轴丢掉（落定的那一步自己记着当时的中心和朝向）
     if (committed && direct) origin.madeByDrag(selectionSig());
     else if (how === "commit" && picked) origin.reset();   // 默认选择行为的一下（点已经选着的，选区没变、历史不多一步也算）= 人选的：照常出   // 直接拖出来的选区 = 安静（不出把手、小页），直到选区再变
     marks = { m: null, gs: [], hint: null };   // 这一帧工具写了、还没交出去的提示和标记一起丢（不然下一下会盖掉「没做成」）

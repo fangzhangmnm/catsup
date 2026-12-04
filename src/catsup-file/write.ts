@@ -2,7 +2,7 @@
 // created 2026-11-30 by Claude Fable 5.2。写法从原来的 file.ts（2026-11-22 Claude Opus 5.5，CatsupFile.freeze）搬来。
 // 这里不带状态：改没改过、上次写到哪、钉和回话都不在文件库（改没改过归元婴的检查点 src/document-model/checkpoint；
 //   「约定」「谁写的」「打开时丢过东西」「带着的东西」由 app 壳的 src/app/document-file.ts 拿着）。导出也叫这里，叫了不影响任何人的改没改过。
-// edited 2026-12-04 by Claude Fable 5.2（上岸表第 169 件）：号由每个客户自己写进自己的内容；整样拒读的东西、拒读的 property 由叫的人原样递回来（AssetSource.notRead…）。
+// edited 2026-12-04 by Claude Fable 5.2（上岸表第 171 件）：号由每个客户自己写进自己的内容；整样拒读的东西、拒读的 property 由叫的人原样递回来（AssetSource.notRead…）。
 // rewritten 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：包照文件协议大局图的样子写（容器的清单、内核的头、每样东西的小表），
 //   经 src/backward-compatibility 的 save：认识的由客户写，带着的原样放回原来的格子。每次写整个包（原来「只写改过的」那一种没有人用，拿掉了）。
 //   排的那一下（snapshot，同步）定下来的：每样东西的 property、几何的字节；内容当场叫 toBytes。别的客户的值可以是还没到的，files() 里等。

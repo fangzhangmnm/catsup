@@ -99,7 +99,7 @@ export function opts(extra: Partial<FileOptions> = {}): FileOptions {
   return { sources: { mintEtag: () => `m${++n}`, now: () => `n${n}` }, commands: reg.table, devChecks: true, unstamped: FILE_UNSTAMPED, ...extra } as FileOptions;
 }
 
-/** 样本包的写法（上岸表第 165、169 件：样本照文件协议大局图的结构重出）：
+/** 样本包的写法（上岸表第 165、171 件：样本照文件协议大局图的结构重出）：
  *  下面每个样本只手写每样东西的 property 和几何；容器的清单 manifest.json、内核的头 workpiece/kernel.json、每样东西的小表 _needs 由 pack 照着补上
  *  （这样东西的类型一行、有定义的 property 各一行，都是 1.0.0；有 geometry.safetensors 的加几何类型的一行）。entries 里的 "manifest.json" 那一项只是个记号，不看它的值。
  *  一样东西的主 JSON 解不成对象（造坏的包）、自己写了 _needs = 原样；自己给了 workpiece/kernel.json = 原样。排版照文件库的 formatObject。 */

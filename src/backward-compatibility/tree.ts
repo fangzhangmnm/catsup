@@ -1,6 +1,6 @@
 // src/backward-compatibility/tree.ts —— 照着客户的声明，把一份内容读进来（open）、写出去（save）；带着的东西和它的单子。
 // created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件；文件协议大局图第一组、第二组）。
-// rewritten 2026-12-04 by Claude Fable 5.2（上岸表第 169 件；user 12-04 定的）：
+// rewritten 2026-12-04 by Claude Fable 5.2（上岸表第 171 件；user 12-04 定的）：
 //   · 号归客户自己管：号在自己内容里的客户自己读（numberOf）、自己写（join 的 needs）；没有号的概念的客户不判断；
 //     成员（没有自己的头）的号由装着它的客户从自己的表里取出来放在 Lease.version 上。房东不看租客的号。
 //   · 没读的一格由谁拿着：默认是读这一份的人（Carried）；客户说自己拿着的（keeps）原样交给客户、写的时候客户原样交回。

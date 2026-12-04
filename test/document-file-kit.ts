@@ -17,7 +17,7 @@ export async function inspectDocument(source: FileSource, opts: Omit<DocumentOpt
   return { blocking: door.blocking, droppable: door.droppable, open: (drop) => { const f = door.open(drop); FILES.set(f.document, f); return f.document; } };
 }
 
-/** 钉一份、交出整个包的文件。known 不用了（上岸表第 169 件：没有定义的 property 是公共的，没有号，不算漏登记）。 */
+/** 钉一份、交出整个包的文件。known 不用了（上岸表第 171 件：没有定义的 property 是公共的，没有号，不算漏登记）。 */
 export async function savedFiles(d: Document, _known: readonly string[] = []): Promise<Map<string, Uint8Array>> {
   return new Map(await fileOf(d).freeze().files());
 }

@@ -280,7 +280,7 @@ describe("写出去：客户写错了当场抛", () => {
   });
 });
 
-// ── 上岸表第 169 件（2026-12-04）：号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子 ─────────────
+// ── 上岸表第 171 件（2026-12-04）：号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子 ─────────────
 // 号在自己内容里的假客户：地方 = { version: "1.0.0", fields, leases: [{ place, who, raw }] }。房东的格子里没有号。
 interface OwnRaw { version?: unknown; fields?: Record<string, unknown>; leases?: { place: string; who: string; version?: string; raw: unknown }[] }
 interface OwnVal { fields: Record<string, unknown>; tenants: { place: string; who: string; value: unknown }[]; kept: KeptLease[] }
@@ -310,7 +310,7 @@ class Picture extends Client<string, string> {
   read(parts: ReadParts): string { if (!String(parts.fields.bytes).startsWith("PNG")) throw new Unreadable("not a picture"); return parts.fields.bytes as string; }
   write(value: string): Written { return { fields: { bytes: value }, tenants: [], needs: null }; }
 }
-describe("号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子（上岸表第 169 件）", () => {
+describe("号归客户自己管；坏了的和版本不对的分开；客户自己拿着没读的格子（上岸表第 171 件）", () => {
   const house = () => {
     const kernel = new Own("kernel", "21.0.0", { fields: ["units"], tenants: [member("hidden", v("1.2.0"))] });
     const notes = new Own("notes", "1.0.0", { fields: ["text"] });

@@ -41,7 +41,7 @@ const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/ut
   // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02 Claude Fable 5.2）：新的线里新写的六个文件（部署方式的叶子文件、压缩、浏览器的文件接口、家、文档的生命周期、它接到网页上的那一个），不是翻译层；
   //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；什么都不 import）
   "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts",
-  // 上岸表第 164、165、169 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层
+  // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层
   "src/backward-compatibility"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
 const ELSEWHERE = ["src", "tools", "lib"];
@@ -644,7 +644,7 @@ describe("大刀第四十七刀：自由建模这个模块的边", () => {
 // 上岸表第 79 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/expansion——摆放表、吸附的世界的上游是元婴里的实例表（user 11-29）。
 // 上岸表第 93 件（2026-11-29 Claude Fable 5.2）：加 src/document-model/dependency（什么算引用）——部件图、依赖图搬进来了（次数表 PairCounts 跟着搬到 src/derived-data/pair-counts.ts）。
 //   反过来 src/document-model/ 现在也 import src/derived-data/（标准登记单建部件图、依赖图；user 11-29 知道这是互相 import）。
-const DD_MAY = ["src/backward-compatibility",   /* 文件协议的三个数（纯模块）：派生数据给自己定意思的 property 写定义的号（上岸表第 169 件） */ "src/document-model/asset-workpiece", "src/document-model/geometry-type", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
+const DD_MAY = ["src/backward-compatibility",   /* 文件协议的三个数（纯模块）：派生数据给自己定意思的 property 写定义的号（上岸表第 171 件） */ "src/document-model/asset-workpiece", "src/document-model/geometry-type", "src/document-model/expansion", "src/document-model/dependency", "src/document-model/undo", "lib/mesh", "src/utilities/geometry", "src/utilities/units", "src/utilities/exact-math"];
 function ddBad(f: string, src: string): string[] {
   return importsOf(f, src).flatMap(({ to }) => (to.startsWith(DD + "/") || DD_MAY.some((m) => to === m || to.startsWith(m + "/")) ? [] : [`${f} → ${to}`]));
 }

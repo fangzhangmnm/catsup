@@ -271,7 +271,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
   });
 });
 
-describe("上岸表第 169 件：工作台里坏了的和版本不对的分开（从 app 壳这一层走）", () => {
+describe("上岸表第 171 件：工作台里坏了的和版本不对的分开（从 app 壳这一层走）", () => {
   const SCENE_OF = (doc: Document): string => [...doc.reader.guids()].find((g) => (doc.reader.find(g, ["_type"]) as string) === "editor_scenes")!;
   async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
     const z = await zipFiles(memorySource(bytes), streamZipCodec), out = new Map<string, Uint8Array>();

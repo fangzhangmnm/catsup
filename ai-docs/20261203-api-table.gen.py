@@ -21,40 +21,41 @@ def todo(*names): return [("todo", n) for n in names]   # 没做，名字也还�
 BANDS = [
   dict(title="用户态", sub=["从设备事件进来，到叫 API 为止。", "这里的东西只叫 API 这条线下面的。"], groups=[
     dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
-    dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="要不要立成系统层的一家、进 API：user 12-03 让辩证地想，排在部件后面（上岸表第 168 件）", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
+    dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="user 12-04 同意立成系统层的一家、doc.* 进 API；和无头骑士算单独的一期（上岸表第 168、169 件），排在部件后面", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
     dict(name="写视图（不是命令、不进撤销）", note="", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
   ]),
-  dict(title="系统层 · 对选区下指令", sub=["selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
+  dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
     dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
   ]),
-  dict(title="系统层 · 盖在自由建模上面的算法", sub=["user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "AI 的看法：搬到 API 这条线上面就成了", "用户态，MCP 叫不到；留在系统层、盖在", "自由建模上面、只叫它的命令和问法。", "对着 Blender 的 LoopTools 插件。没定。"], groups=[
+  dict(title="盖在自由建模上面的算法", sub=["系统层。","user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "AI 的看法：搬到 API 这条线上面就成了", "用户态，MCP 叫不到；留在系统层、盖在", "自由建模上面、只叫它的命令和问法。", "对着 Blender 的 LoopTools 插件。没定。"], groups=[
     dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；分出来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
     dict(name="要造面的两条", note="分出来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
   ]),
-  dict(title="系统层 · 糖和算法", sub=["用基础拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
+  dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
   ]),
-  dict(title="系统层 · 基础", sub=["一家引擎自己的基本动作：做完", "这一家的东西是对的，别的都用它们拼。"], groups=[
-    dict(name="部件引擎 src/systems/parts/", note="七条的代码现在住在元婴里（src/document-model/expansion/）；照三档要搬过来", items=cmd("part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty")),
-    dict(name="asset 这一级的两条", note="代码现在住在元婴里；归哪一家没定", items=cmd("asset.shallowCopy", "asset.remapUsers")),
+  dict(title="基础 API", sub=["系统层最下面一档（user 12-04 定的官方词）：", "每家引擎自己的基本动作；和元婴的原子", "签名一样的，系统专门包一层。"], groups=[
+    dict(name="文件模型 API 包一层（没做；包不包要看门开在哪）", note="user 12-04：「签名一样的系统可以专门包一层」「嗯那么门不开元婴上面」；包的话同一个动作有里外两份名字，AI 报了，等 user 回", items=todo("asset.* 签名照文件模型 API")),
+    dict(name="部件引擎 src/systems/parts/", note="代码现在住在元婴里；和文件模型 API 里的是同一个动作，留一份还是两份 user 12-04 在问（「是不是part重复了」）", items=cmd("part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty")),
     dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate")),
     dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
   ]),
-  dict(title="元婴的原子", sub=["单独叫一下，文档就是对的；", "一条对着一个最小的写动作。"], groups=[
+  dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法以后是 document.asset.add；", "现在代码里还叫 asset.add。"], groups=[
     dict(name="一样东西在不在", note="", items=cmd("asset.add", "asset.delete", "asset.copy")),
     dict(name="property（JSON）", note="", items=cmd("asset.setPropertyValues", "asset.deletePropertyValues", "asset.insertPropertyItems")),
     dict(name="geometry 的表", note="", items=cmd("asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.addElements", "asset.deleteElements", "asset.setGeometryNote", "asset.deleteGeometryNote")),
     dict(name="字节", note="", items=cmd("asset.setBlob", "asset.setBlobLength", "asset.setBlobRange", "asset.deleteBlob")),
+    dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("asset.shallowCopy", "asset.remapUsers")),
     dict(name="历史", note="", items=cmd("history.undo", "history.redo")),
     dict(name="读（问法）", note="现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件", items=inner("hasAsset", "listAssets", "readProperty", "listDomains", "readTable", "readGeometryNotes", "readBlob")),
   ]),
 ]
 
 # 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
-SEPS = {0: ("API", "系统层和用户态之间的接口（user 2026-12-03）。用户态和 MCP 只叫这条线下面的命令和问法。"),
-        4: ("Kernel API", "元婴往上暴露给系统层的那一层（user 2026-12-03）。系统层只经它写真相。")}
+SEPS = {0: ("API  ·  无头骑士的边界", "整个接口都叫 API，基础 API 是其中最下面一档（user 12-04）。线以下不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流（user 12-03、12-04）。"),
+        4: ("文件模型 API", "元婴对外的一层（12-03 叫过 Kernel API）。用户态、MCP 能不能直接叫它 = 门开不开在元婴上：user 12-04「嗯那么门不开元婴上面」，随后问 document.xxx 还要不要；等 user 回。")}
 
 classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
 left = [n for n in existing if n not in classified]
@@ -62,7 +63,7 @@ if left:
     BANDS[3]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
 
 # ---------- 画 ----------
-W, PAD, LEFT = 1640, 26, 300
+W, PAD, LEFT = 1640, 26, 340
 FONT = "'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif"
 MONO = "ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace"
 def tw(s, size, mono=False):
@@ -153,8 +154,8 @@ for bi, b in enumerate(BANDS):
 out.extend(x for x in body if x)
 fy = y + 6
 notes = [
-  f"现在的样子：元婴以上的 {len([n for n in existing if not n.startswith('history.') and n not in {k for k in existing if k.startswith('asset.') and k not in ('asset.shallowCopy','asset.remapUsers')}])} 条命令（part.*、mesh.*、asset.shallowCopy、asset.remapUsers）写数据时都是直接拿元婴的写入口，没有一条是叫原子写的。",
-  "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫下面的命令；自由建模的底座是要收进 adapter 的那一处。",
+  f"现在的样子：{len([n for n in existing if n.startswith(('part.', 'mesh.'))])} 条 part.*、mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
+  "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫下面的命令；自由建模的底座是要收进 adapter 的那一处。部件的七条照 user 12-04 的话是基础 API 这一层的包装。",
   "黄色那一档分不分出来、叫什么、住哪，user 12-03 说没想明白，这张图只是把候选摆出来。讨论 = ai-docs/talks/20261203-kernel-api-and-api.md。",
 ]
 for i, s in enumerate(notes):

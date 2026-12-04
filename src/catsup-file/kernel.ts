@@ -1,5 +1,5 @@
-// src/catsup-file/kernel.ts —— 三维内核和它转租出去的每种 asset 类型（文件协议大局图第一组；上岸表第 165、169 件）。
-// created 2026-12-03 by Claude Fable 5.2。rewritten 2026-12-04（上岸表第 169 件；user 12-04：号归客户自己管；property 不是客户）。
+// src/catsup-file/kernel.ts —— 三维内核和它转租出去的每种 asset 类型（文件协议大局图第一组；上岸表第 165、171 件）。
+// created 2026-12-03 by Claude Fable 5.2。rewritten 2026-12-04（上岸表第 171 件；user 12-04：号归客户自己管；property 不是客户）。
 // workpiece/ 下面（路径相对 workpiece/）：
 //   kernel.json                 内核的头 { "kernel": "21.0.0", "written_by", "conventions" }。kernel = 内核自己的号：自己读、自己写。
 //   <类型>/<GUID>/<主 JSON>     一样东西：{ "_etag"?, "_timestamp"?, "_needs": 小表, property…… }

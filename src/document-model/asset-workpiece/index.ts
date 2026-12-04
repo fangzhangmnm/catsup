@@ -41,7 +41,7 @@ import type { ArraysChanges, ArraysWriteSite, CellsBefore, ArrayTable, BlobsChan
 /** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp", "_not_read"]);
 
-// ───────────── 版本不对拒读的东西（上岸表第 169 件，2026-12-04，Claude Fable 5.2；user 12-04 定：住工件这一层、只知道三件事） ─────────────
+// ───────────── 版本不对拒读的东西（上岸表第 171 件，2026-12-04，Claude Fable 5.2；user 12-04 定：住工件这一层、只知道三件事） ─────────────
 // 文件里的一块内容，它的号这个程序不认识（或者读不出号、不认识它的类型）：程序不读它、不改它。它住在一样东西的 JSON 里一个保留的键 _not_read 下面。
 // 这一层对它只知道三件事，不知道为什么（不知道号、不知道文件）：
 //   1. 它占着一个身份：
