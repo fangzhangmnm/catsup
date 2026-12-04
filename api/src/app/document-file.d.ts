@@ -1,17 +1,19 @@
-import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Json, type PackageFormat, type PackageRead, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
+import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type PackageRead, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
 import type { Carried, CarriedEntry, Notice } from "../backward-compatibility/index.ts";
 import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../document-model/undo/index.ts";
-import { type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
+import { type Definitions, type Document, type DocumentOptions, type LoadedAsset } from "../document-model/document/index.ts";
 export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
 export declare function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource>;
-/** 这个模块向「文档」要的三样：读法、检查点、问规矩。Document 满足它。 */
+/** 这个模块向「文档」要的四样：读法、各家交的定义的表、检查点、问规矩。Document 满足它。 */
 export interface FileSide {
     readonly reader: AssetReader;
+    /** 每个有定义的 property、每种登记过的几何类型现在的号（文档的口从各家的登记单收的）。 */
+    readonly definitions: Definitions;
     readonly checkpoint: Document["checkpoint"];
     checkRules(): readonly RuleProblem[];
 }
@@ -47,17 +49,32 @@ export interface PackageDoor<D extends FileSide> {
     /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
     readonly droppable: readonly Problem[];
     /** 整份不开：起头的那一格（是谁、在哪、为什么；oldContract = 清单里是以前那个整数的契约号）。开得了 = null。 */
-    readonly refused: PackageRead["refused"];
-    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么这里不看。 */
+    readonly cannotOpen: PackageRead["cannotOpen"];
+    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、没读的不在里面）。里面是什么这里不看。 */
     readonly tenants: ReadonlyMap<string, unknown>;
-    /** 带着的东西的单子（封着的、不认识的；是什么、多大）。不挡打开、不用人选；存的时候原样写回。 */
+    /** 带着的东西的单子（版本不对拒读的、不认识的；是什么、多大）。不挡打开、不用人选；存的时候原样写回。
+     *  放进文档里的那些（整样拒读的东西、拒读的 property）也在这张单子上。 */
     readonly carried: readonly CarriedEntry[];
-    /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+    /** 要对人说一句的事（文件比程序新、有版本不对拒读的）。 */
     readonly notices: readonly Notice[];
+    /** 作品外面坏了的（号对得上、内容读不懂；工作台的一个模块、一个配置组）：at 是包里的路径。没读、没带着，存的时候换成这一版的。 */
+    readonly damagedElsewhere: readonly Problem[];
     /** 打开。还有 blocking、或者 droppable 里有没写进 drop 的 = 抛 OpenRefusedError，什么都没打开。一个门只能成功打开一次。 */
     open(drop?: readonly string[]): DocumentFile<D>;
 }
-/** 文档的读法 → 文件库写的时候要的读法。 */
+/** 整样拒读的一样东西的那包字节在元婴里的样子：它那个文件夹里的文件，原样。元婴不看里面；只有这个模块放进去、取出来。 */
+export declare class NotReadFiles {
+    readonly format = "not-read";
+    readonly inside: null;
+    readonly files: Files;
+    constructor(files: Files);
+    toBytes(): Promise<Uint8Array>;
+    memoryBytes(): number;
+    release(): void;
+    /** 同一份（永远不变，两边共用也互不影响）。 */
+    clone(): NotReadFiles;
+}
+/** 文档的读法 → 文件库写的时候要的读法。版本不对拒读的东西从元婴里取回来，原样交给文件库。 */
 export declare function sourceOf(r: AssetReader): AssetSource;
 /** 新建一份空的。conventions、writtenBy 都要给（这里不替人定默认）。 */
 export declare function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>, manifest: {
@@ -74,7 +91,7 @@ export declare class DocumentFile<D extends FileSide> {
     constructor(document: D, manifest: {
         readonly conventions: Json;
         readonly writtenBy: string;
-    }, format?: PackageFormat, opened?: {
+    }, tenants?: readonly ContainerTenant[], opened?: {
         readonly dropped?: readonly string[];
         readonly carried?: Carried;
         readonly rows?: ReadonlyMap<string, ReadonlyMap<string, string>>;

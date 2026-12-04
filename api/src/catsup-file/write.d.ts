@@ -4,7 +4,7 @@ import { type PackageFormat } from "./read.ts";
 export interface Snapshot {
     /** 整个包的文件（路径 → 字节，照路径排好）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
     files(): Promise<ReadonlyMap<string, Uint8Array>>;
-    /** files() 交出来之后：让给带着的东西、没写进文件的每一格（封着的一个字节不动）。之前 = 空的。 */
+    /** files() 交出来之后：让给带着的东西、没写进文件的每一格（拒读的一个字节不动）。之前 = 空的。 */
     skipped(): readonly Skipped[];
 }
 /** 写的单子。 */
@@ -12,7 +12,7 @@ export interface WritePlan {
     /** 要写的东西（GUID；都得在 source 里）= 这个包里的全部东西。 */
     readonly write: readonly string[];
     readonly manifest: Manifest;
-    /** 名单上没有的 property 在文件小表里的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
+    /** 没有定义的 property 在文件小表里带着的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
     rows?(guid: string): ReadonlyMap<string, string> | undefined;
     /** 容器转租出去的别的客户的值：是谁 → 值（可以是还没到的）。没给的客户 = 不写（它那一格带着东西的照旧放回去）。 */
     readonly tenants?: Readonly<Record<string, unknown>>;

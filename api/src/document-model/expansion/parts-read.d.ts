@@ -1,4 +1,7 @@
 import type { Guid } from "../asset-workpiece/index.ts";
+import { type Version } from "../../backward-compatibility/index.ts";
+/** property parts 的定义：名字 → 现在的号。 */
+export declare const PARTS_DEFINITION: Readonly<Record<string, Version>>;
 import type { Json } from "../undo/index.ts";
 export interface PartItem {
     readonly guid: Guid;

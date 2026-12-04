@@ -1,5 +1,4 @@
 import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type ZipCodec } from "./document-file.ts";
-import { type Version } from "../backward-compatibility/index.ts";
 import { type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { type LockState } from "./edit-lock.ts";
@@ -8,7 +7,7 @@ export type { Leftover };
 export type OpenOutcome = {
     readonly k: "opened";
     readonly name: string;
-    readonly dropped: readonly string[]; /** 没读的每一条：带着的东西（封着的、不认识的，存的时候原样写回）、工作台里值不合法的。 */
+    readonly dropped: readonly string[]; /** 没读的每一条：带着的东西（版本不对拒读的、不认识的，存的时候原样写回）、工作台里值不合法的。 */
     readonly unread: readonly string[];
 } | {
     readonly k: "refused";
@@ -55,10 +54,8 @@ export type RegisteredFiles = ReadonlyMap<string, Uint8Array>;
 export interface RegisteredDirectory {
     /** 包里的目录，以 "/" 结尾（"plugin/data/"）。 */
     readonly dir: string;
-    /** 是谁：容器的清单里这一行写的名字。 */
+    /** 是谁：容器的清单里这一行写的名字。这个目录里的格式和号归注册的人自己管（清单里不写号，这里不判断）。 */
     readonly who: string;
-    /** 这个目录里的东西现在的号。文件里的号对不上（major 不一样）= 这个目录封着带走：load 拿到空的，存的时候原来的字节原样写回、files() 交的不写。 */
-    readonly version: Version;
     /** 换了一份文档：这个目录下读到的文件（整条路径 → 字节；新建的、文件里没有 = 空的）。这一下不算变了。 */
     load(files: RegisteredFiles): void;
     /** 现在这个目录的全部文件（存、导出、崩溃影子拍的时候要）。叫的那一刻的样子。 */
@@ -155,6 +152,6 @@ export interface DocumentLifecycle {
     forget(l: Leftover): Promise<void>;
 }
 export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock"];
-/** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核封着）；没有 = 别的原因。 */
-export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["refused"]): string;
+/** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
+export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["cannotOpen"]): string;
 export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;

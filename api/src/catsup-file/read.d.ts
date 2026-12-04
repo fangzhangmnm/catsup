@@ -1,5 +1,5 @@
-import { type Carried, type CarriedEntry, type Notice, type Version } from "../backward-compatibility/index.ts";
-import { ContainerClient, type ContainerTenant } from "./container.ts";
+import { type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
+import { ContainerClient, type ContainerTenant, type Files } from "./container.ts";
 import type { Manifest, ReadAsset } from "./shapes.ts";
 import type { FileSource } from "./files.ts";
 export interface Problem {
@@ -7,10 +7,10 @@ export interface Problem {
     readonly reason: string;
 }
 /** 包的样子，读和写用同一份；都由叫的人递进来（文件库不认识 property 的名字、不 import 元婴）：
- *  什么样的名字算 GUID；每种 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
+ *  什么样的名字算 GUID；每个有定义的 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
 export interface PackageFormat {
     isGuid(s: string): boolean;
-    /** property 名 → 现在的号。不在里面的 property = 不认识的：值照旧交出去，它在小表里的那一行原样带着。 */
+    /** property 名 → 它的定义现在的号。不在里面的 property = 没有定义的（公共的）：没有号，值照旧交出去。 */
     readonly properties: Readonly<Record<string, Version>>;
     /** 几何类型 → 现在的号。 */
     readonly geometryTypes: Readonly<Record<string, Version>>;
@@ -18,10 +18,19 @@ export interface PackageFormat {
 }
 /** 照包的样子搭出最外面的客户。 */
 export declare function containerOf(format: PackageFormat): ContainerClient;
+/** 整样拒读的一样东西（号这个程序不认识、号读不出来、类型不认识）：它的文件夹、GUID、类型的名字、文件夹里的文件（原样）、为什么。 */
+export interface NotReadAsset {
+    readonly folder: string;
+    readonly guid: string;
+    readonly type: string;
+    readonly files: Files;
+    readonly why: NotReadWhy;
+    readonly detail?: string;
+}
 /** 读一个包的结果。 */
 export interface PackageRead {
     /** 整份不开：起头的那一格（是谁、在哪、为什么）。开了 = null。 */
-    readonly refused: (Notice & {
+    readonly cannotOpen: (Notice & {
         readonly oldContract: number | null;
     }) | null;
     /** 不开的（文件本身的）。at 是包里的路径。整份不开时也有一条（英文的原因）。 */
@@ -30,13 +39,17 @@ export interface PackageRead {
     readonly manifest: Manifest | null;
     /** 读得懂的东西（GUID 不重的）。放不放得进文档、过不过规矩，这里不知道。 */
     readonly assets: readonly ReadAsset[];
-    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、封着的不在里面）。里面是什么文件库不看。 */
+    /** 整样拒读的东西（GUID 不重的）：由叫的人放进文档（它占着它的 GUID），存的时候原样递回来。 */
+    readonly notReadAssets: readonly NotReadAsset[];
+    /** 坏了的（号对得上、内容读不懂）：at 是包里的路径（一个文件夹以 "/" 结尾，或者一个文件），reason 是哪里读不懂。没读、没带着。 */
+    readonly damaged: readonly Problem[];
+    /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、没读的不在里面）。里面是什么文件库不看。 */
     readonly tenants: ReadonlyMap<string, unknown>;
-    /** 带着的东西：存的时候原样递回来。 */
+    /** 带着的东西（由读这一份的人拿着的那些）：存的时候原样递回来。 */
     readonly carried: Carried;
     /** 带着的东西的单子（是什么、多大）。 */
     readonly carriedList: readonly CarriedEntry[];
-    /** 要对人说一句的事（文件比程序新、有封着带走的）。 */
+    /** 要对人说一句的事（文件比程序新、有拒读的）。 */
     readonly notices: readonly Notice[];
 }
 export declare function readPackage(source: FileSource, format: PackageFormat): Promise<PackageRead>;

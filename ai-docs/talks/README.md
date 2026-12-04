@@ -68,4 +68,4 @@
 - `20261203-reference-window-registered-directories.md` —— 接参考窗：文件契约 20（注册的目录）、加卡删卡算改过没存（照 WeebPaint）、锁不拦内存所以不接 `canEdit`、变了的那一路在注册的时候注入（user 12-03 定，做了）
 - `20261203-file-format-contract-archaeology.md` —— 文件格式的契约：考古（11-16 到 12-03 契约号的经过、user 的原话、程序现在的样子、没定的）；图 = `../20261203-file-format-contract.svg`；user 12-03 说自己重新理文件契约
 - `20261203-file-protocol-design.md` —— 文件协议的设计（user 12-03 晚开始设计）：major.minor.patch 的意思、不认 app 的 zip 容器 2.0.0、内核 21.0.0、每种 property 各自的拍子、不认识的带着、判断集中在 src/backward-compatibility、改名表；哪些定了哪些没回写在页尾；图 = `../20261203-file-format-contract.svg`
-- `20261203-sealed-things-and-who-declares-versions.md` —— 第 165 件之后的三处：封着的东西归谁拿着、property 的号谁来交、内核的号写几处（提案，没拍）
+- `20261203-sealed-things-and-who-declares-versions.md` —— 第 165 件之后：版本不对拒读的东西（改名、住工件那一层）、号归客户自己管、property 的定义归谁、坏了的和版本不对的分开、加密的考古（12-04 收束，做成了上岸表第 169 件；结论看最后一节）

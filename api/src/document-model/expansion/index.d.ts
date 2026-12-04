@@ -1,6 +1,10 @@
 import type { AssetReader, Guid } from "../asset-workpiece/index.ts";
 import type { Json } from "../undo/index.ts";
 import { type PartItem } from "./parts-read.ts";
+/** 部件和展开这一家定义的 property：名字 → 现在的号（parts、transform、hidden、locked、select_locked、layer）。每个定义写在它的名字常量旁边。 */
+export declare const PART_PROPERTY_DEFINITIONS: Readonly<{
+    [x: string]: import("../../backward-compatibility/version.ts").Version;
+}>;
 export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";

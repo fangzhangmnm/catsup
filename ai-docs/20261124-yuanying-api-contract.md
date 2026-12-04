@@ -12,6 +12,15 @@
 
 > **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
 
+## 2026-12-04 加的两处（上岸表第 169 件；user 12-04 批的概念，接口做之前在对话里报过）
+
+- **版本不对拒读的东西**（工件这一层）：一样东西的 JSON 里多一个保留的键 `_not_read`，和 `_type`、`_etag`、`_timestamp` 并排，只有工件写。
+  - 整样拒读的东西：`{ _type: 类型的名字（可以不是登记过的类型）, _etag, _timestamp, _not_read: { asset: 一包不看的 JSON } }`，它那包不看的字节放在这样东西的字节的位置上。它占着它的 GUID。
+  - 拒读的 property：`_not_read: { properties: { property 名: 一包不看的 JSON } }`。它占着这个名字。
+  - 放进来只有读入那一个口（`load.asset` 的内容里带着 `_not_read`）。读：照常读这个键（`notReadOf(reader, guid)`、`isNotReadAsset(reader, guid)` 是两个读它的小函数）。写：往整样拒读的东西上写任何东西、往被占着的名字上写，当场抛。抄、删、撤销整个跟着走。
+  - 没有加命令。单独清掉一个被占着的名字的命令归 UX 表第 92 件。
+- **登记单多两栏**（文档的口）：`properties`（这一家定义的 property：名字 → 号）、`geometryTypes`（这一家登记的几何类型：名字 → 号）。文档的口把各家交的收成一张表 `document.definitions`，不比号。两家交了同一个名字 = 建文档时抛。几何类型的登记多一个 `version`。
+
 ## 规矩
 
 1. 契约就是这一页的 API，分三块：写真相的、读真相的、读算出来的数据的。【你定的】

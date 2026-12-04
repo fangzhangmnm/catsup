@@ -1,6 +1,9 @@
 import type { Json } from "../undo/index.ts";
+import { type Version } from "../../backward-compatibility/index.ts";
 /** 摆放的那个 property 的名字。 */
 export declare const TRANSFORM = "transform";
+/** property transform 的定义：名字 → 现在的号。 */
+export declare const TRANSFORM_DEFINITION: Readonly<Record<string, Version>>;
 export type Vec3 = [number, number, number];
 export interface Transform {
     position?: Vec3;

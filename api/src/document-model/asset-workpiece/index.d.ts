@@ -1,8 +1,17 @@
 import { Gestures } from "../undo/index.ts";
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { CellsBefore, ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
-/** 保留的键（这一层自己写：类型、戳）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
+/** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export declare const RESERVED_KEYS: ReadonlySet<string>;
+/** 一样东西上版本不对拒读的东西（doc._not_read 的样子）。 */
+export interface NotRead {
+    readonly asset?: Json;
+    readonly properties?: Readonly<Record<string, Json>>;
+}
+/** 这样东西上版本不对拒读的东西；没有 = undefined。 */
+export declare function notReadOf(reader: AssetReader, guid: Guid): NotRead | undefined;
+/** 这样东西是不是整样拒读的。 */
+export declare const isNotReadAsset: (reader: AssetReader, guid: Guid) => boolean;
 /** 账上一样东西的那一份（大刀第二十三刀第 2 节）。没要的那一栏是空的（json 空、tables 空、notes / blob false）。 */
 export interface AssetTouched {
     /** JSON 的哪里被写过（保留的键上的不列）。 */

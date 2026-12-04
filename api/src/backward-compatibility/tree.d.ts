@@ -1,23 +1,10 @@
-import type { Client, Lease } from "./client.ts";
+import type { Client, Lease, NotReadWhy } from "./client.ts";
 import { type OldMajorReader } from "./old-major-readers.ts";
 import { type Version } from "./version.ts";
-/** 一格为什么封着。 */
-export type SealedWhy = 
-/** 文件里的 major 比程序老，没有声明可以直接读，也没有「读旧 major」的代码。 */
-"older-major"
-/** 文件里的 major 比程序新。 */
- | "newer-major"
-/** 放号的格子里的东西读不成三个数。 */
- | "unreadable-version"
-/** 里面的内容不是这个客户写出来的样子。 */
- | "unreadable-content"
-/** 有「读旧 major」的代码，人没同意转。 */
- | "conversion-declined"
-/** 它离不了的一个租客封着。 */
- | "needs-sealed-tenant";
-export type CarriedWhy = SealedWhy | "unknown-tenant" | "unknown-field";
+/** 带着的一样为什么没读：没读的一格（NotReadWhy），或者不认识的字段。 */
+export type CarriedWhy = NotReadWhy | "unknown-field";
 export interface CarriedLease extends Lease {
-    readonly why: Exclude<CarriedWhy, "unknown-field">;
+    readonly why: NotReadWhy;
     readonly bytes: number;
 }
 export interface CarriedField {
@@ -29,7 +16,7 @@ export interface CarriedField {
 export interface Carried {
     /** 不认识的字段。 */
     readonly fields: readonly CarriedField[];
-    /** 整格带着的租客：封着的、不认识的。 */
+    /** 整格带着的租客：拒读的、不认识的（客户自己拿着的不在这里）。 */
     readonly leases: readonly CarriedLease[];
     /** 读了的租客里面带着的：占哪里 → 它带着的。 */
     readonly tenants: ReadonlyMap<string, Carried>;
@@ -44,24 +31,24 @@ export interface CarriedEntry {
     readonly name: string;
     /** 是谁（字段 = null）。 */
     readonly who: string | null;
-    /** 文件里写的号（字段、读不出号的 = null）。 */
+    /** 文件里写的号（字段、不认识的租客、读不出号的 = null）。 */
     readonly version: Version | null;
     readonly why: CarriedWhy;
     readonly bytes: number;
 }
-/** 带着的东西的单子：封着的客户、不认识的客户、不认识的字段，一样一行。 */
+/** 带着的东西的单子：拒读的客户、不认识的客户、不认识的字段，一样一行。 */
 export declare function listCarried(carried: Carried, where?: readonly string[]): CarriedEntry[];
 /** 要对人说一句的事。说什么话不在这里定。 */
 export interface Notice {
     /** 在哪：从最外面的客户一路进来经过的每一格的名字（最外面的客户自己 = 空）。 */
     readonly where: readonly string[];
     readonly who: string;
-    /** newer-minor = 读了看得懂的；别的 = 封着带走的原因。 */
-    readonly kind: "newer-minor" | Exclude<SealedWhy, "needs-sealed-tenant">;
+    /** newer-minor = 读了看得懂的；别的 = 没读的原因。 */
+    readonly kind: "newer-minor" | Exclude<NotReadWhy, "needs-not-read-tenant" | "unknown-tenant">;
     /** 文件里写的号。 */
     readonly file: Version | null;
-    /** 程序里这个客户现在的号。 */
-    readonly program: Version;
+    /** 程序里这个客户现在的号（没有号的概念的客户 = null）。 */
+    readonly program: Version | null;
     /** unreadable-content：哪里读不懂（英文）。 */
     readonly detail?: string;
 }
@@ -75,7 +62,7 @@ export interface Conversion {
 export interface OpenOptions {
     /**
      * 「读旧 major」的转换：ask（默认）= 有要转的就不读，交出单子（needs-consent）；
-     * allowed = 人同意了，转；declined = 人没同意，要转的那几格封着带走。
+     * allowed = 人同意了，转；declined = 人没同意，要转的那几格拒读、原样带着。
      */
     readonly conversions?: "ask" | "allowed" | "declined";
     /** 「读旧 major」的代码。默认 = 登记处 old-major-readers.ts 里的。 */
@@ -89,25 +76,37 @@ export type Opened<Value> = {
     readonly notices: readonly Notice[];
     /** 这一次做了的转换。 */
     readonly converted: readonly Conversion[];
+    /** 坏了的每一格（没读、没带着）。 */
+    readonly damaged: readonly Damaged[];
 }
 /** 有要转的，等人同意：一次打开合成这一张单子。 */
  | {
     readonly kind: "needs-consent";
     readonly conversions: readonly Conversion[];
 }
-/** 整份不开。cause = 起头的那一格（是谁、在哪、为什么）。 */
+/** 整份不开。cause = 起头的那一格（是谁、在哪、为什么）。damaged = 最外面的客户坏了（号对得上、内容读不懂），不是版本不对。 */
  | {
-    readonly kind: "refused";
+    readonly kind: "cannot-open";
     readonly cause: Notice;
+    readonly damaged: boolean;
 };
+/** 坏了的一格：号这个程序认识，内容却不是这一版写得出来的样子。不带着；怎么办由叫的人定。 */
+export interface Damaged {
+    /** 在哪：从最外面的客户一路进来经过的每一格的名字，最后一段是它自己占的那一格。 */
+    readonly where: readonly string[];
+    readonly who: string;
+    /** 哪里读不懂（英文）。 */
+    readonly detail: string;
+}
 /**
- * 读进来。root = 最外面的客户；outermost = 它的地方和文件里写着的它的号（最外面的客户没有房东，号由叫的人从文件里取）。
+ * 读进来。root = 最外面的客户；outermost.raw = 它的地方。最外面的客户没有房东：它的号归它自己读（numberFrom = "own"）；
+ * 它要是一个成员（号在房东的表里），由叫的人当房东，把号放在 outermost.version 上。
  */
 export declare function open<Raw, Value>(root: Client<Raw, Value>, outermost: {
-    readonly version: Version | null;
     readonly raw: Raw;
+    readonly version?: Version | null;
 }, options?: OpenOptions): Opened<Value>;
-/** 存的时候没写进文件的一格：这一格里带着东西（封着的、不认识的），客户写的让给带着的。 */
+/** 存的时候没写进文件的一格：这一格里带着东西（拒读的、不认识的），客户写的让给带着的。 */
 export interface Skipped {
     readonly where: readonly string[];
     readonly place: string;
@@ -115,10 +114,10 @@ export interface Skipped {
 }
 /**
  * 写出去。carried = open 交出来的那一份（新建的内容不用给）。
- * 交回最外面的客户的地方，和它这份内容最低需要的号（最外面的客户没有房东，号由叫的人写进文件）；skipped = 让给带着的东西、没写进去的每一格。
+ * 交回最外面的客户的地方（号在自己内容里的客户已经把号写进去了），和它这份内容最低需要的号；skipped = 让给带着的东西、没写进去的每一格。
  */
 export declare function save<Raw, Value>(root: Client<Raw, Value>, value: Value, carried?: Carried): {
     raw: Raw;
-    needs: Version;
+    needs: Version | null;
     skipped: readonly Skipped[];
 };

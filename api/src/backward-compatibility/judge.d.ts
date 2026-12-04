@@ -12,19 +12,19 @@ export type Judgement =
  | {
     readonly kind: "read-old-major";
 }
-/** 封着带走，一个字节不动。提示一句。 */
+/** 拒读，原样带着，一个字节不动。提示一句。 */
  | {
-    readonly kind: "sealed";
+    readonly kind: "not-read";
     readonly why: "older-major" | "newer-major";
 }
 /** 整份不开。 */
  | {
-    readonly kind: "refused";
+    readonly kind: "cannot-open";
     readonly why: "older-major" | "newer-major";
 };
 /** 判断时要知道的、这个客户自己声明的三件事。 */
 export interface JudgedClient {
-    /** 离不了的：从它一路到最外面的客户，每一层都声明了离不了下一层（容器、内核）。它封着 = 整份不开。 */
+    /** 离不了的：从它一路到最外面的客户，每一层都声明了离不了下一层（容器、内核）。它拒读 = 整份不开。 */
     readonly essential: boolean;
     /** 客户声明的「老的 major 可以直接读」：是哪几个 major。 */
     readonly oldMajorsReadDirectly: readonly number[];

@@ -1,6 +1,7 @@
 import type { AssetChange, AssetReader, AssetWriter, CellsBefore, Guid, Rule } from "../asset-workpiece/index.ts";
 import type { ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
+import { type Version } from "../../backward-compatibility/index.ts";
 /** 定义的 property：这个定义是哪一种几何类型。 */
 export declare const GEOMETRY_TYPE_KEY = "geometry_type";
 /** 带几何类型的那种东西（asset 的类型）。 */
@@ -34,6 +35,8 @@ export interface BuiltinTable {
 /** 一种几何类型的登记：名字、真相列、内置列、内置的表、规矩。 */
 export interface GeometryTypeEntry {
     readonly name: string;
+    /** 这种几何类型现在的号（文件协议：几何的文件没有自己的号，跟着这样东西的小表里这种几何类型的那一行；升哪一位看文件协议大局图第二组）。 */
+    readonly version: Version;
     readonly truthColumns: readonly TruthColumn[];
     /** 内置列的声明（上岸表第 114 件）。没有 = 这种类型没有内置列。 */
     readonly builtinColumns?: readonly BuiltinColumn[];
@@ -76,8 +79,12 @@ export declare class GeometryTypes {
 export declare function standardGeometryTypes(): GeometryTypes;
 /** 这一本登记册的规矩。changes = null 从头查全部；不是 = 只查这一步碰过的东西。一样东西点名第一处。 */
 export declare function geometryTypeRule(types: GeometryTypes): Rule;
-/** 交给文档的口的登记单：只交规矩。 */
+/** property geometry_type 的定义：名字 → 现在的号（定这个 property 的意思的是这一家）。 */
+export declare const GEOMETRY_TYPE_PROPERTY_DEFINITIONS: Readonly<Record<string, Version>>;
+/** 交给文档的口的登记单：规矩；这一家定义的 property（geometry_type）；登记过的每种几何类型的号。 */
 export declare function geometryTypeRegistration(types: GeometryTypes): {
     readonly name: string;
     rules(): readonly Rule[];
+    readonly properties: Readonly<Record<string, Version>>;
+    readonly geometryTypes: Readonly<Record<string, Version>>;
 };
