@@ -356,3 +356,20 @@ user（照抄）：
 - 照这个：`history.undo`、`history.redo` 就叫 history，不加 `document.`——撤销不是改文件模型里的一样东西，是在步和步之间走。
 - `document.asset` 不建议省成 `asset`：前缀的用处是分档。以后系统层有 asset 这一家（清孤儿）、现在就有部件引擎，`document.part.add`（文件模型 API）和 `part.transform`（系统层）靠前缀一眼分得开；省了前缀，两档又混在同一个名字下面。Blender 也是 `bpy.data.objects` 和 `bpy.ops.object` 两个名字。
 - 等 user 回一句；部件引擎工单第 1 刀先照「history 不改名」写了。
+
+## 第九轮（2026-12-04）：history 不改名、document 留着；系统层的命令要不要套 `ops.`
+
+user（照抄）：
+
+> 「history不改名，document留着
+> 然后我们要不要也把散的放ops.part里面，transform的语义是这个吗？有没有不应该放ops里面的」
+
+**定了的**：`history.*` 不加 `document.`；文件模型 API 的 `document.` 前缀留着。
+
+**要不要把系统层的命令放进 `ops.`（比如 `ops.part.transform`）——AI 回的，user 没定**
+
+- Blender 里叫 ops 的有两种（AI 凭记忆）：`bpy.ops.*` 是看上下文和选区的操作（`bpy.ops.transform.translate` 挪的是选中的东西）；`bmesh.ops.*` 是参数写明的网格算法（`bmesh.ops.transform(bm, matrix, verts)`）。
+- 三维的 `part.transform`（给主人、给哪些部件、给矩阵）和全部 `mesh.*` 是后一种；selection-broadcasting 的「变换选中的」是前一种。所以「transform 的语义是不是 ops」：对 `bmesh.ops` 的意思是，对 `bpy.ops` 的意思不是。
+- AI 的建议：不套。`document.` 已经标出了文件模型那一档，不带它的就是系统层的命令，再套一层没有多出信息；`ops.part.transform` 会让熟 Blender 的人当成看选区的那种；要多改五十来条名字。要套的话是机械的，可以跟着部件引擎工单第 1 刀一起改。
+- 假如套，不该放进去的：文件模型 API、读的问法、写视图、文档的操作（`doc.*`）、`history`、小库的纯算法。该放进去的有两种——参数写明的（`part.*`、`mesh.*`）和看选区的（selection-broadcasting 的指令），语义不一样，同一个前缀下面还得再分。
+- 顺带提的：selection-broadcasting 的指令照「前缀 = 对哪一种东西做」可以叫 `selection.transform`、`selection.duplicate`、`selection.delete`、`selection.hide`；放在它的接口提案（工单第 4 刀）里定。

@@ -44,7 +44,7 @@
 user 12-04：「可以部件的第一刀解决做document.xxx，这个工作量应该不大比较机械吧」「写法是document.asset.add这样」。
 
 - 改名：十七条原子、浅拷贝、改指 `asset.*` → `document.asset.*`；部件清单的七条（add、delete、setOwner、reorder、setAsset、setProperty、revertProperty）`part.*` → `document.part.*`。
-- 不改名的：`part.makeUnique`（第 3 刀搬进部件引擎，名字不变）；`mesh.*`；`history.undo`、`history.redo`（user 12-04 问「history就叫history，不叫document.history，可以吗」；AI 照 Blender 的做法回的是可以——Blender 的撤销是 `bpy.ops.ed.undo`，不在数据那一层的名字下面；等 user 回一句）。
+- 不改名的：`part.makeUnique`（第 3 刀搬进部件引擎，名字不变）；`mesh.*`；`history.undo`、`history.redo`（user 12-04 定：「history不改名，document留着」）。系统层的命令（`part.*`、`mesh.*`）要不要再套一个 `ops.` 前缀，user 12-04 在问，AI 的建议是不套（讨论日记 `talks/20261203-kernel-api-and-api.md` 第九轮）；定了要套的话跟着这一刀一起改。
 - 读代码看到的量：`src`、`test`、`scripts` 里写着这些名字的地方约 384 处、三十多个文件。命令登记册现在把第一个点之前当成组名，名字变成三段之后要改成「最后一个点之前」。跟着改的：生成的命令清单 `api/commands.md`、上架清单、API 表的脚本（哪条归哪一档是照名字写的）、元婴的契约页、词典。
 - 开工时核一遍：命令的名字有没有被写进文件（AI 没看到——历史不进文件、崩溃影子存的是保存的字节——没逐处核）。
 - 做完应该是：仓里叫文件模型 API 的地方都是 `document.*`；老名字一处不留（不留两套名字）；全套测试绿；API 表重新生成。
