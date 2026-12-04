@@ -16,15 +16,18 @@ EXIST = set(existing)
 def cmd(*names): return [("cmd", n) for n in names]
 def inner(*names): return [("inner", n) for n in names]
 def plain(*names): return [("plain", n) for n in names]
+def todo(*names): return [("todo", n) for n in names]   # 没做，名字也还没起
 
 BANDS = [
-  dict(title="用户态的操作", sub=["看选区、看现在在哪一层。", "对着 Blender 的 bpy.ops。"], groups=[
-    dict(name="selection-broadcasting（对选区下指令；没做，上岸表第 158、159 件）", note="一条指令分给管各样东西的那一家引擎的命令", items=plain("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
+  dict(title="用户态的操作", sub=["文档的开和存、现在在哪一层、相机、", "手上的工具：工作台和 app 壳里的东西。"], groups=[
     dict(name="交互的动作（现成；没有清点过，这里只列几样）", note="", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "进一层 / 退一层", "全选 / 反选 …")),
   ]),
   dict(title="只用 API 写的算法", sub=["user 12-03 没想明白的那一档：", "「各种fancy的loft可以搬更上面？」", "判据（AI 提的）：只叫 API 这条线", "下面的东西就写得出来。对着 Blender 的", "LoopTools 插件（用 Python 的 API 写的）。", "住哪、叫什么没定。"], groups=[
     dict(name="现在住在自由建模里、只读点的位置和邻接、交回每个点的新位置的十条", note="照 LoopTools 和 Blender 搬的；搬上来要先有读的 API（上岸表第 161 件）", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
     dict(name="要造面的两条", note="搬上来要先把造面、切边这些基础动作变成照名字叫得到的命令", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
+  ]),
+  dict(title="系统层 · 对选区下指令", sub=["selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
+    dict(name="selection-broadcasting src/systems/selection-broadcasting/（没做，上岸表第 158、159 件）", note="读选区（选区在工件里），把一条指令分给部件引擎和自由建模各自的命令；它依赖这两家", items=todo("变换选中的", "选中的多来一份", "删除选中的", "藏起选中的")),
   ]),
   dict(title="系统层 · 糖和算法", sub=["用基础拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
@@ -49,12 +52,12 @@ BANDS = [
 
 # 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
 SEPS = {1: ("API", "系统层和用户态之间的接口（user 2026-12-03）。用户态、MCP、「只用 API 写的算法」只叫这条线下面的命令和问法。"),
-        3: ("Kernel API", "元婴往上暴露给系统层的那一层（user 2026-12-03）。系统层只经它写真相。")}
+        4: ("Kernel API", "元婴往上暴露给系统层的那一层（user 2026-12-03）。系统层只经它写真相。")}
 
 classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
 left = [n for n in existing if n not in classified]
 if left:
-    BANDS[2]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
+    BANDS[3]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
 
 # ---------- 画 ----------
 W, PAD, LEFT = 1640, 26, 300
@@ -69,12 +72,13 @@ out = []
 def text(x, y, s, size=13, fill="#1f2328", weight="400", mono=False, anchor="start", italic=False):
     out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" font-family="{MONO if mono else FONT}" text-anchor="{anchor}"{" font-style=\"italic\"" if italic else ""}>{html.escape(s)}</text>')
 
-BAND_FILL = ["#f4f1fb", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
-BAND_EDGE = ["#8a6fd1", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
+BAND_FILL = ["#f4f1fb", "#fdf6e9", "#e6f3f1", "#eef6f0", "#eef4fb", "#f3f3f5"]
+BAND_EDGE = ["#8a6fd1", "#d49a2a", "#2f8f85", "#4d9a66", "#4a7fc4", "#7a7f8a"]
 CH, GAPX, GAPY, CPAD = 24, 7, 7, 9
 
 def chip_style(kind, name):
     if kind == "inner": return dict(fill="#f0f0f2", stroke="#b5b8c0", dash="", color="#5a5f6a", italic=True, mono=True)
+    if kind == "todo": return dict(fill="#ffffff", stroke="#c2410c", dash="5 3", color="#9a3412", italic=False, mono=False)
     if kind == "plain": return dict(fill="#ffffff", stroke="#b5b8c0", dash="", color="#3a3f4a", italic=False, mono=False)
     if name in EXIST: return dict(fill="#ffffff", stroke="#3b6fd4", dash="", color="#17325f", italic=False, mono=True)
     return dict(fill="#ffffff", stroke="#c2410c", dash="5 3", color="#9a3412", italic=False, mono=True)
@@ -85,8 +89,8 @@ text(PAD, y + 46, f"生成的：现成的命令照 api/commands.md（{len(existi
 y += 64
 # 图例
 lx = PAD
-for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("plain", "x", "用户态的操作（不是命令）")]:
-    st = chip_style(kind, name); sample = "part.xxx" if kind == "cmd" else ("addPoints" if kind == "inner" else "变换选中的")
+for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的操作（不是命令）")]:
+    st = chip_style(kind, name); sample = "part.xxx" if kind == "cmd" else ("addPoints" if kind == "inner" else ("变换选中的" if kind == "todo" else "doc.save"))
     w = tw(sample, 12, st["mono"]) + 2 * CPAD
     out.append(f'<rect x="{lx}" y="{y}" width="{w:.1f}" height="{CH}" rx="6" fill="{st["fill"]}" stroke="{st["stroke"]}" stroke-width="1.3"{" stroke-dasharray=\"" + st["dash"] + "\"" if st["dash"] else ""}/>')
     text(lx + CPAD, y + 16.5, sample, 12, fill=st["color"], mono=st["mono"], italic=st["italic"])
