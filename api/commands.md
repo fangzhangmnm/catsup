@@ -10,21 +10,21 @@
 
 照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
 
-### asset.add
+### document.asset.add
 
 Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The new asset's guid (not in this file yet).
   - `type`（必有）：string — The asset type (one of the registered types).
   - `properties`（可省）：map string → json（可以空） — Its properties (default: none).
 
-### asset.addAttribute
+### document.asset.addAttribute
 
 Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -43,85 +43,85 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
     - `carried`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 
-### asset.addElements
+### document.asset.addElements
 
 Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `count`（必有）：number — How many elements to add.
   - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute).
 
-### asset.copy
+### document.asset.copy
 
 Copies an asset (its properties, tables and blob) to a new guid.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `from`（必有）：guid — The asset to copy.
   - `to`（必有）：guid — The new asset's guid (not in this file yet).
 
-### asset.delete
+### document.asset.delete
 
 Removes the given assets; their users are left pointing at nothing.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
 
-### asset.deleteAttribute
+### document.asset.deleteAttribute
 
 Removes an attribute (column) from one table of an asset. Removing the last one removes the table, and is refused while the table still has elements.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `name`（必有）：string — The attribute (column) name.
 
-### asset.deleteBlob
+### document.asset.deleteBlob
 
 Takes an asset's bytes away.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
 
-### asset.deleteElements
+### document.asset.deleteElements
 
 Removes elements (rows) from one table of an asset; the table stays even if it is left empty.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `rows`（必有）：numbers<i32> — Row numbers in that table.
 
-### asset.deleteGeometryNote
+### document.asset.deleteGeometryNote
 
 Removes one note from an asset's tables.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `key`（必有）：string
 
-### asset.deleteNotReadProperties
+### document.asset.deleteNotReadProperties
 
 Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. Undoing brings the content back as it was.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `names`（必有）：list of string（不许重） — Property names held by content this program does not read.
 
-### asset.deletePropertyValues
+### document.asset.deletePropertyValues
 
 Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
@@ -129,11 +129,11 @@ Removes children from one container of an asset's properties (keys of a dictiona
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-### asset.insertPropertyItems
+### document.asset.insertPropertyItems
 
 Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the list.
@@ -141,11 +141,11 @@ Inserts items into a list with ids in an asset's properties, before the item wit
   - `items`（必有）：list of json — The items to insert, in order.
   - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
 
-### asset.setAttributeValues
+### document.asset.setAttributeValues
 
 Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -153,50 +153,50 @@ Sets one attribute's values on the given elements (rows x width numbers, in the 
   - `rows`（必有）：numbers<i32> — Row numbers in that table.
   - `values`（必有）：numbers<f64> — rows x width numbers.
 
-### asset.setBlob
+### document.asset.setBlob
 
 Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `format`（必有）：string — What the bytes are.
   - `bytes`（必有）：numbers<u8>（可以空）
 
-### asset.setBlobLength
+### document.asset.setBlobLength
 
 Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `length`（必有）：number
 
-### asset.setBlobRange
+### document.asset.setBlobRange
 
 Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `offset`（必有）：number
   - `bytes`（必有）：numbers<u8>
 
-### asset.setGeometryNote
+### document.asset.setGeometryNote
 
 Sets one note on an asset's tables (key to text).
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `key`（必有）：string
   - `value`（必有）：string
 
-### asset.setPropertyValues
+### document.asset.setPropertyValues
 
 Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
@@ -210,22 +210,96 @@ Sets values in one container of an asset's properties: one value per child (`val
 
 一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
 
-### asset.remapUsers
+### document.asset.remapUsers
 
 Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `map`（必有）：map guid → guid — Old asset guid to new asset guid; the old one may be gone, the new one must be in this file.
   - `within`（可省）：list of guid（不许重） — Only edit these users (default: every user of an old asset).
 
-### asset.shallowCopy
+### document.asset.shallowCopy
 
 Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
 
-- 组：asset
+- 组：document.asset
 - 参数：
   - `pairs`（必有）：list of tuple [guid, guid] — [old guid, new guid] pairs.
+
+### document.part.add
+
+Adds one part to the owner's parts list, before the given part or at the end.
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：record { guid, asset, override? }
+    - `guid`（必有）：guid
+    - `asset`（必有）：guid — The asset this part places.
+    - `override`（可省）：map string → json（可以空） — This part's own property values (each a dictionary of fields); each covers the property of the same name on the asset it uses.
+  - `before`（可省）：string — A part's guid (a non-empty string).
+
+### document.part.delete
+
+Removes the given parts from the owner's parts list.
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+
+### document.part.reorder
+
+Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：string — A part's guid (a non-empty string).
+  - `before`（可省）：string — A part's guid (a non-empty string).
+
+### document.part.revertProperty
+
+Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `name`（必有）：string — The property name.
+
+### document.part.setAsset
+
+Makes the given parts place another asset.
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `asset`（必有）：guid — The asset the parts will place.
+
+### document.part.setOwner
+
+Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use document.part.reorder).
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：string — A part's guid (a non-empty string).
+  - `to`（必有）：guid — The new owner (not the current one).
+
+### document.part.setProperty
+
+Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).
+
+- 组：document.part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `name`（必有）：string — The property name.
+  - `values`（可省）：list of json — One value per part, in the same order.
+  - `value`（可省）：json — One value for every part.
 
 ### mesh.addPrimitive
 
@@ -832,28 +906,6 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
-### part.add
-
-Adds one part to the owner's parts list, before the given part or at the end.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `part`（必有）：record { guid, asset, override? }
-    - `guid`（必有）：guid
-    - `asset`（必有）：guid — The asset this part places.
-    - `override`（可省）：map string → json（可以空） — This part's own property values (each a dictionary of fields); each covers the property of the same name on the asset it uses.
-  - `before`（可省）：string — A part's guid (a non-empty string).
-
-### part.delete
-
-Removes the given parts from the owner's parts list.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-
 ### part.makeUnique
 
 Copies the one asset the given parts place to a new guid and makes those parts place the copy.
@@ -863,58 +915,6 @@ Copies the one asset the given parts place to a new guid and makes those parts p
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `guid`（必有）：guid — The new guid for the copy.
-
-### part.reorder
-
-Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `part`（必有）：string — A part's guid (a non-empty string).
-  - `before`（可省）：string — A part's guid (a non-empty string).
-
-### part.revertProperty
-
-Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `name`（必有）：string — The property name.
-
-### part.setAsset
-
-Makes the given parts place another asset.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `asset`（必有）：guid — The asset the parts will place.
-
-### part.setOwner
-
-Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use part.reorder).
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `part`（必有）：string — A part's guid (a non-empty string).
-  - `to`（必有）：guid — The new owner (not the current one).
-
-### part.setProperty
-
-Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `name`（必有）：string — The property name.
-  - `values`（可省）：list of json — One value per part, in the same order.
-  - `value`（可省）：json — One value for every part.
 
 ## 历史（2 条）
 

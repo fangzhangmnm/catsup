@@ -4,7 +4,7 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：测试第 3 条（清单 = 底下那张表的名字、组对）、第 6 条（lib、src 里只有登记册叫底下那张表的 define）；
 //   第 3 条经 src/document-model/expansion、src/document-model/dependency 的出口登记十一条命令（第 3 段：asset.removeOrphans 删了、两条改名；第 4 段：part.move、part.setOverride 各拆成两条）。
 //   第二十刀第 3 段：再经 src/document-model/asset-commands 登记底层四条（asset.remove 也搬到那边），共十五条。
-//   第二十一刀第 1 段（edited 2026-11-25 by Claude Opus 5.5，Catsup小弟）：改名 + 多 asset.copy，共十六条（底层六、上层十）。
+//   第二十一刀第 1 段（edited 2026-11-25 by Claude Opus 5.5，Catsup小弟）：改名 + 多 document.asset.copy，共十六条（底层六、上层十）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十九刀 ②）：查参数不过不再抛，改查 lastComments 里那一句 badArgs（saysBad）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 2 段）：级 tier 必给、list() 带着；第十种样子 union、list 的 allowEmpty（对的、错的、写错的样子）。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -31,10 +31,11 @@ const spec = (name: string, more: Partial<CommandSpec<AssetWriter>> = {}): Comma
 describe("大刀第十八刀测试第 1 条：define 拒", () => {
   it("名字不是「组.动作」、重名、说明空、没有 run、参数表不是字典 = 抛；拒了的不进清单也不进底下那张表", () => {
     const reg = new CommandRegistry<AssetWriter>();
-    for (const n of ["part", "a.b.c", "1a.b", "a.1b", ".b", "a.", "", "a b.c", "a-b.c", "a._b"]) throwsRe(() => reg.define(spec(n)), /is not "<group>\.<action>"/, `名字 ${J(n)}`);
+    for (const n of ["part", "a..b", "a.b.", "a.b.1c", "1a.b", "a.1b", ".b", "a.", "", "a b.c", "a-b.c", "a._b"]) throwsRe(() => reg.define(spec(n)), /is not "<group>\.<action>"/, `名字 ${J(n)}`);
     throwsRe(() => reg.define(spec(3 as never)), /is not "<group>\.<action>"/, "名字不是字符串");
-    reg.define(spec("part.add"));
-    throwsRe(() => reg.define(spec("part.add")), /already defined/, "重名");
+    reg.define(spec("document.part.add"));
+    eq(reg.list().find((c) => c.name === "document.part.add")?.group, "document.part", "三段的名字：组 = 最后一个点之前");
+    throwsRe(() => reg.define(spec("document.part.add")), /already defined/, "重名");
     throwsRe(() => reg.define(spec("part.x", { doc: "" })), /doc is a non-empty sentence/, "说明空");
     throwsRe(() => reg.define(spec("part.x", { doc: "  " })), /doc is a non-empty sentence/, "说明只有空白");
     throwsRe(() => reg.define(spec("part.x", { run: undefined as never })), /no run/, "没有 run");
@@ -43,8 +44,8 @@ describe("大刀第十八刀测试第 1 条：define 拒", () => {
     throwsRe(() => reg.define(spec("part.x", { tier: undefined as never })), /tier is "low" or "high"/, "没给级");
     throwsRe(() => reg.define(spec("part.x", { tier: "mid" as never })), /tier is "low" or "high"/, "级不认识");
     throwsRe(() => reg.define(spec("part.x", { tier: "HIGH" as never })), /tier is "low" or "high"/, "级大写");
-    eq(J(reg.list().map((c) => c.name)), J(["part.add"]), "清单里只有登记成了的");
-    eq(J(reg.table.names()), J(["part.add"]), "底下那张表也只有它");
+    eq(J(reg.list().map((c) => c.name)), J(["document.part.add"]), "清单里只有登记成了的");
+    eq(J(reg.table.names()), J(["document.part.add"]), "底下那张表也只有它");
   });
   it("样子写错 = 抛（说是哪一处）", () => {
     const reg = new CommandRegistry<AssetWriter>();
@@ -152,16 +153,16 @@ describe("大刀第十八刀测试第 2 条（第二十刀：十种）：样子�
   });
 });
 
-const SIXTEEN = ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.remapUsers", "asset.setPropertyValues", "asset.shallowCopy", "part.add", "part.delete", "part.makeUnique", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
-/** 第二十刀：底层的命令照工件写的面一一对应，住 src/document-model/asset-commands；第二十一刀改名、多 asset.copy：底层六条，其余十条上层。 */
+const SIXTEEN = ["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.remapUsers", "document.asset.setPropertyValues", "document.asset.shallowCopy", "document.part.add", "document.part.delete", "part.makeUnique", "document.part.reorder", "document.part.revertProperty", "document.part.setAsset", "document.part.setOwner", "document.part.setProperty"];
+/** 第二十刀：底层的命令照工件写的面一一对应，住 src/document-model/asset-commands；第二十一刀改名、多 document.asset.copy：底层六条，其余十条上层。 */
 /** 第二十八刀乙：几何和字节的十二条（名字 user 批的），都是底层。上岸表第 127 件：asset.deleteAttributeValues 退役，剩十一条。 */
-const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength",
-  "asset.deleteNotReadProperties"];   // 文件协议收尾工单第 5 刀（2026-12-04）：清掉拒读的 property
-const LOW = new Set(["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12]);
+const GEOM12: readonly string[] = ["document.asset.addElements", "document.asset.deleteElements", "document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote", "document.asset.setBlob", "document.asset.deleteBlob", "document.asset.setBlobRange", "document.asset.setBlobLength",
+  "document.asset.deleteNotReadProperties"];   // 文件协议收尾工单第 5 刀（2026-12-04）：清掉拒读的 property
+const LOW = new Set(["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.setPropertyValues", ...GEOM12]);
 const ALL = [...SIXTEEN, ...GEOM12].sort();
 
-describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 点前面那一段", () => {
-  it("二十七条命令登记进一个空的登记册（第二十刀多了底层四条；第二十一刀多 asset.copy；第二十八刀多几何和字节十二条；上岸表第 127 件少一条 asset.deleteAttributeValues）", () => {
+describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表的名字；组 = 最后一个点前面那一段", () => {
+  it("二十七条命令登记进一个空的登记册（第二十刀多了底层四条；第二十一刀多 document.asset.copy；第二十八刀多几何和字节十二条；上岸表第 127 件少一条 asset.deleteAttributeValues）", () => {
     const reg = new CommandRegistry<AssetWriter>();
     registerPartCommands(reg); registerDependencyCommands(reg); registerAssetCommands(reg);
     const L = reg.list();
@@ -169,12 +170,12 @@ describe("大刀第十八刀测试第 3 条：list() 的名字 = 底下那张表
     eq(J([...reg.table.names()].sort()), J(ALL), "底下那张表里也正好这二十七条");
     eq(L.filter((c) => c.tier === "low").length, 18, "底层十八条");
     for (const c of L) {
-      eq(c.group, c.name.slice(0, c.name.indexOf(".")), `${c.name} 的组`);
-      eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（底层十九条：asset.add / copy / delete / deletePropertyValues / insertPropertyItems / setPropertyValues + 几何和字节十二条 + packRows，其余十条上层）`);
+      eq(c.group, c.name.slice(0, c.name.lastIndexOf(".")), `${c.name} 的组`);
+      eq(c.tier, LOW.has(c.name) ? "low" : "high", `${c.name} 的级（底层十九条：document.asset.add / copy / delete / deletePropertyValues / insertPropertyItems / setPropertyValues + 几何和字节十二条 + packRows，其余十条上层）`);
       assert(c.doc.trim().length > 0 && /^[\x20-\x7e]+$/.test(c.doc), `${c.name} 的说明是一句英文`);
       assert(reg.get(c.name) === c, `${c.name}：get 和 list 是同一份`);
     }
-    eq(J([...new Set(L.map((c) => c.group))]), J(["asset", "part"]), "两个组");
+    eq(J([...new Set(L.map((c) => c.group))]), J(["document.asset", "document.part", "part"]), "三个组（part.makeUnique 不改名，留在 part）");
     eq(reg.get("part.nope"), undefined, "没有的 = undefined");
     assert(Object.isFrozen(L) && L.every((c) => Object.isFrozen(c)), "交出去的是冻住的");
   });
@@ -206,7 +207,7 @@ describe("大刀第十八刀测试第 6 条：守卫——lib、src 里只有 sr
     const bad = files.filter((f) => !EXEMPT.some((d) => f.startsWith(d)) && !f.startsWith("src/document-model/command-registry/")).flatMap((f) => tableDefines(f, fs.readFileSync(f, "utf8")));
     eq(bad.join("\n"), "", "各家只经登记册");
     eq(tableDefines("src/document-model/command-registry/index.ts", fs.readFileSync("src/document-model/command-registry/index.ts", "utf8")).length, 1, "登记册自己那一处点得出来");
-    eq(tableDefines("x.ts", 'table.define("part.add", { run() {} });\nreg.table.define(name, def);\nt.define(N, d);').length, 3, "对照：三种写法都点得出来");
-    eq(tableDefines("x.ts", 'reg.define({ name: "part.add", doc: "d", params: {}, run() {} });\ncustomElements.define("x-y", C);\nObject.defineProperty(o, "k", {});').length, 0, "对照：登记册的 define、customElements、defineProperty 不算");
+    eq(tableDefines("x.ts", 'table.define("document.part.add", { run() {} });\nreg.table.define(name, def);\nt.define(N, d);').length, 3, "对照：三种写法都点得出来");
+    eq(tableDefines("x.ts", 'reg.define({ name: "document.part.add", doc: "d", params: {}, run() {} });\ncustomElements.define("x-y", C);\nObject.defineProperty(o, "k", {});').length, 0, "对照：登记册的 define、customElements、defineProperty 不算");
   });
 });

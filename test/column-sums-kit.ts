@@ -221,39 +221,39 @@ export function lowCall(d: Document, rnd: () => number): Call {
     switch (Math.floor(rnd() * 10)) {
       case 0: return { name: "testCols.removeTable", args: { guid: tg, kind } };
       // 第三十刀：能换成正式的 asset.* 命令的都换了；testCols.* 只留一条命令造不出来的（一下造三列带行的表、删还有行的表、经视图写、同一步删加再指）
-      case 1: { const n = 1 + Math.floor(rnd() * 3); return { name: "asset.addElements", args: { guid: tg, domain: kind, count: n, values: mustValues(t, n) } }; }
-      case 2: return { name: "asset.deleteElements", args: { guid: tg, domain: kind, rows: [row()] } };
+      case 1: { const n = 1 + Math.floor(rnd() * 3); return { name: "document.asset.addElements", args: { guid: tg, domain: kind, count: n, values: mustValues(t, n) } }; }
+      case 2: return { name: "document.asset.deleteElements", args: { guid: tg, domain: kind, rows: [row()] } };
       case 3: { const c = pick(cols.length ? cols : ["p"]), w = t.columns().find((x) => x.name === c)?.width ?? 1;
-        return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
+        return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
       case 4: { const rs = [row(), row()];
-        if (rnd() < 0.5) return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map(() => 0) } };
+        if (rnd() < 0.5) return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map(() => 0) } };
         const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
-        return { name: "asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
+        return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "testCols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
-      case 7: return { name: "asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
-      case 8: return { name: "asset.deleteAttribute", args: { guid: tg, domain: kind, name: pick(["q", "o"]) } };
+      case 7: return { name: "document.asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
+      case 8: return { name: "document.asset.deleteAttribute", args: { guid: tg, domain: kind, name: pick(["q", "o"]) } };
       default: {
-        if (rnd() >= 0.3) return { name: "asset.copy", args: { from: tg, to: to() } };
+        if (rnd() >= 0.3) return { name: "document.asset.copy", args: { from: tg, to: to() } };
         const have = Object.keys(d.reader.tableNotes(tg) ?? {});   // 删的多半挑真有的那条
-        return have.length && rnd() < 0.5 ? { name: "asset.deleteGeometryNote", args: { guid: tg, key: rnd() < 0.85 ? pick(have) : "nope" } }
-          : { name: "asset.setGeometryNote", args: { guid: tg, key: pick(["unit.pt.p", "author"]), value: pick(["1e-6 m", "hand"]) } };
+        return have.length && rnd() < 0.5 ? { name: "document.asset.deleteGeometryNote", args: { guid: tg, key: rnd() < 0.85 ? pick(have) : "nope" } }
+          : { name: "document.asset.setGeometryNote", args: { guid: tg, key: pick(["unit.pt.p", "author"]), value: pick(["1e-6 m", "hand"]) } };
       }
     }
   };
   // 上岸表第 117 件：内容只有能带内容的类型收，所以落到一张贴图上（没有贴图、或者乱来的那一成 = 照旧对着 g，多半被拒）
   const textures = have.filter((x) => d.reader.find(x, ["_type"]) === "textures").sort();
-  const putBytes = (): Call => { const n = Math.floor(rnd() * 40); return { name: "asset.setBlob", args: { guid: wild || !textures.length ? g : textures[0], format: "bin", bytes: Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255) } }; };
+  const putBytes = (): Call => { const n = Math.floor(rnd() * 40); return { name: "document.asset.setBlob", args: { guid: wild || !textures.length ? g : textures[0], format: "bin", bytes: Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255) } }; };
   // 字节上的命令：挑一份真有的分段字节
   const onBytes = (): Call => {
     if (!bytes.length || wild) return putBytes();
     const bg = pick(bytes), len = (d.reader.blob(bg) as RangedBytes).length;
     const at = () => Math.max(0, Math.floor(rnd() * (len - 1)));
     switch (Math.floor(rnd() * 5)) {
-      case 0: case 1: return rnd() < 0.5 ? { name: "asset.setBlobRange", args: { guid: bg, offset: at(), bytes: len >= 2 ? [9, 8] : [] } }
+      case 0: case 1: return rnd() < 0.5 ? { name: "document.asset.setBlobRange", args: { guid: bg, offset: at(), bytes: len >= 2 ? [9, 8] : [] } }
         : { name: "testCols.writeBytes", args: { guid: bg, offsets: len >= 2 ? [at(), at()] : [], pieces: len >= 2 ? [[9, 8], [Math.floor(rnd() * 256)]] : [] } };   // 一步写两段只有直接写得出   // 位置最大 len − 2：两个字节放得下
-      case 2: return { name: "asset.setBlobLength", args: { guid: bg, length: Math.floor(rnd() * 60) } };
-      case 3: return { name: "asset.deleteBlob", args: { guid: bg } };
-      default: return { name: "asset.copy", args: { from: bg, to: to() } };
+      case 2: return { name: "document.asset.setBlobLength", args: { guid: bg, length: Math.floor(rnd() * 60) } };
+      case 3: return { name: "document.asset.deleteBlob", args: { guid: bg } };
+      default: return { name: "document.asset.copy", args: { from: bg, to: to() } };
     }
   };
   if (rnd() < 0.15) return putBytes();
@@ -318,13 +318,13 @@ export function indexCall(d: Document, rnd: () => number): Call {
   switch (Math.floor(rnd() * 7)) {
     case 0: case 1: {
       const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
-      return { name: "asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+      return { name: "document.asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
     }
     case 2: {
       const mine = ixHere.filter((x) => x[0] === kind);
       if (!mine.length || !live.length) return lowCall(d, rnd);
       const [, col, of] = pick(mine);
-      return { name: "asset.setAttributeValues", args: { guid: g, domain: kind, name: col, rows: [pick(live)], values: [value(of, rnd() < 0.5)] } };
+      return { name: "document.asset.setAttributeValues", args: { guid: g, domain: kind, name: col, rows: [pick(live)], values: [value(of, rnd() < 0.5)] } };
     }
     case 3: {
       if (!live.length) return lowCall(d, rnd);
@@ -337,7 +337,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
       if (!ixHere.length) return lowCall(d, rnd);
       const [k2, col, of] = pick(ixHere), x = d.reader.table(g, k2)!, src = liveOf(x);
       if (!src.length || !d.reader.table(g, of)) return lowCall(d, rnd);
-      return { name: "asset.deleteElements", args: { guid: g, domain: of, rows: [x.column(col)[pick(src)]] } };
+      return { name: "document.asset.deleteElements", args: { guid: g, domain: of, rows: [x.column(col)[pick(src)]] } };
     }
   }
 }
@@ -375,7 +375,7 @@ export function deadIndexCell(d: Document): string | null {
 export function indexActions(): { actions: readonly WalkAction[]; stats: { refusedByIndex: number; committedWithIndex: number; changedAfterRefusal: string[]; deadCells: string[] } } {
   const stats = { refusedByIndex: 0, committedWithIndex: 0, changedAfterRefusal: [] as string[], deadCells: [] as string[] };
   const IDX = new Set(["testCols.deleteThenAdd", "testCols.replaceTable"]);
-  const withIndex = (c: Call) => IDX.has(c.name) || (c.name === "asset.addAttribute" && (c.args as { spec?: { type?: string } }).spec?.type === "index");
+  const withIndex = (c: Call) => IDX.has(c.name) || (c.name === "document.asset.addAttribute" && (c.args as { spec?: { type?: string } }).spec?.type === "index");
   const one: WalkAction = Object.freeze({ name: "testIdx", run: (d: Document, rnd: () => number) => {
     if (d.gestureOpen) { const c = indexCall(d, rnd); d.appendCommand(c.name, c.args); return; }
     const dead = deadIndexCell(d);

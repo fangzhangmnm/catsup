@@ -37,9 +37,9 @@ function makeDoc(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never);
   return d;
@@ -635,7 +635,7 @@ describe("工具的底座（第三十八刀）", () => {
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
   const prim = (g: string): Call[] => [
-    { name: "asset.add", args: { guid: g, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { guid: g, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never;
   it("没有壳：命令问过的那样东西，反查建了就留着；有壳：落定之后不是当前这一层的被放掉，撤销重做之后也一样；放了再改照样对", () => {

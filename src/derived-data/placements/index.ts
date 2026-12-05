@@ -116,7 +116,7 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
         if (this.#layers.has(g)) layer = true;
         if (mark.kept(g) && !this.#r.has(g)) mark(g, "gone");
         // 部件的先后（上岸表第 117 件时公共乱走照出来的，2026-11-30 Claude Fable 5.2）：全场那一份照「孩子照部件的先后」排，
-        //   而调先后（part.reorder）不生、不死、不改任何一行，实例表的账不报。所以一样东西的部件清单被写过 = 全场那一份重算（多报不要紧）。
+        //   而调先后（document.part.reorder）不生、不死、不改任何一行，实例表的账不报。所以一样东西的部件清单被写过 = 全场那一份重算（多报不要紧）。
         if (!order) for (const t of a.json) if (t.at.length ? t.at[0] === "parts" : t.children === null || t.children.by !== null || t.children.ids.includes("parts")) { order = true; break; }
       }
       if (layer || order) mark(SCENE, "rebuild");

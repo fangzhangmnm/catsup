@@ -4,7 +4,7 @@
 //   名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比（交给显示的三角形和线也在名单上）。
 // 这个文件不 import src/freeform。
 // 上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，角和面分两条底层命令加的话，中间那一刻「角不在任何面的圈上」，当条被拒；
-//   所以方块用一条测试命令 testkit.box 一次写进去（真相六列是 asset.add 建定义时建好的）。
+//   所以方块用一条测试命令 testkit.box 一次写进去（真相六列是 document.asset.add 建定义时建好的）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
@@ -49,9 +49,9 @@ function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "testkit.box", args: { guid: BOX } },
-    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: { items: [{ guid: pid(1), asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: { items: [{ guid: pid(1), asset: { ref: BOX } }] } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -73,13 +73,13 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     const a = src.geometry(BOX);
     eq(src.geometry(BOX) === a, true, "留着的那一份");
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }));
-    d.runGesture([{ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "position", rows: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
+    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "position", rows: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
     eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
     const b = src.geometry(BOX);
     eq(b !== a && b !== null, true, "重算了一份");
     // 上岸表第 99 件：几何类型不能直接改写（原来这里把它改成别的名字、看显示跟不跟；现在这一步落不了定）
     let refused = "";
-    try { d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: [{ value: "other" }] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
+    try { d.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: [{ value: "other" }] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
     eq(/geometry-type .*geometry_type cannot be rewritten directly/.test(refused), true, refused);
     cur.take();   // 被拒的一步退回去时账上可以多报，不比
     eq(src.geometry(BOX) !== null, true, "被拒之后照样是形状");
@@ -108,7 +108,7 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
 //   user 12-04：一列写成带量纲的种类、单位那句话程序没登记过 =「原样带着」。内核的列 point.position 必须是长度照旧由几何类型查。
 describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
   const add = (d: Document, spec: Record<string, unknown>): string => {
-    try { d.runGesture([{ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec: { inherit: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
+    try { d.runGesture([{ name: "document.asset.addAttribute", args: { guid: BOX, domain: "point", spec: { inherit: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
     catch (e) { return String(e instanceof Error ? e.message : e); }
   };
   const col = (d: Document, name: string) => JSON.stringify(d.reader.table(BOX, "point")!.columns().find((c) => c.name === name));
@@ -130,7 +130,7 @@ describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
     eq(add(d, { name: "kind", type: "enum", names: ["soft", "hard"] }), "ok");
     eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"],"inherit":{"merge":"same","grown":"empty","differ":"say"}}');
     let why = "ok";
-    try { d.runGesture([{ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "kind", rows: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
+    try { d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "kind", rows: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
     assert(/2 is not one of its 2 enum values/.test(why), why);
   });
   it("点的位置的单位在这一列的声明里；表的说明里没有单位的键", () => {

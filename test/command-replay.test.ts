@@ -4,7 +4,7 @@
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第十八刀第 4 段）：十一条（part.move、part.setOverride 各拆成两条），十二下调用。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 3 段）：十五条（多了底层四条；asset.remove 搬到 src/document-model/asset-commands），十八下调用。
-// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，第二十一刀第 1 段）：改名、多 asset.copy：十六条，十九下调用。
+// edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，第二十一刀第 1 段）：改名、多 document.asset.copy：十六条，十九下调用。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，第二十刀第 4 段）：清单按级分两段（底层在前），一条命令一节降成 ###。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，第二十一刀第 4 段）：清单第三段「历史（2 条）」不过期，两行对得上 document 的 undo / redo。
 // 只经公开的面：src/document-model/document 的出口，
@@ -15,20 +15,20 @@ import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument
 
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string };
 const J = (v: unknown) => JSON.stringify(v);
-const SIXTEEN = ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.remapUsers", "asset.setPropertyValues", "asset.shallowCopy", "part.add", "part.delete", "part.makeUnique", "part.reorder", "part.revertProperty", "part.setAsset", "part.setOwner", "part.setProperty"];
+const SIXTEEN = ["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.remapUsers", "document.asset.setPropertyValues", "document.asset.shallowCopy", "document.part.add", "document.part.delete", "part.makeUnique", "document.part.reorder", "document.part.revertProperty", "document.part.setAsset", "document.part.setOwner", "document.part.setProperty"];
 
 describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
   it(`${OUT} = scripts/gen-commands.mts 现在生成的那一页（不一样 = 重跑 node scripts/gen-commands.mts）`, () => {
     const now = commandsPage(), file = fs.readFileSync(OUT, "utf8");
     eq(file === now, true, `${OUT} 过期了：重跑 node scripts/gen-commands.mts`);
     for (const n of SIXTEEN) assert(now.includes(`\n### ${n}\n`), `清单里有 ${n}`);
-    assert(now.replace("### part.add", "### part.adds") !== file, "对照：改一个字就点得出来");
-    // 第二十刀第 5 节第 5 条：按级分两段，底层在前；底层六条（第二十一刀多 asset.copy）都在底层那一段里，上层十条都在上层那一段里
+    assert(now.replace("### document.part.add", "### part.adds") !== file, "对照：改一个字就点得出来");
+    // 第二十刀第 5 节第 5 条：按级分两段，底层在前；底层六条（第二十一刀多 document.asset.copy）都在底层那一段里，上层十条都在上层那一段里
     const lo = now.search(/\n## 底层命令（\d+ 条）\n/), hi = now.search(/\n## 上层命令（\d+ 条）\n/);   // 第三十刀：条数不写死（mesh.* 十二条进来了）
     assert(lo > 0 && hi > lo, "两段都在，底层在前");
     // 第二十八刀乙：几何和字节十二条也在底层那一段
-    const GEOM12: readonly string[] = ["asset.addElements", "asset.deleteElements", "asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.setGeometryNote", "asset.deleteGeometryNote", "asset.setBlob", "asset.deleteBlob", "asset.setBlobRange", "asset.setBlobLength"];
-    for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > 0, `清单里有 ${n}`); const low = at < hi; eq(low, ["asset.add", "asset.copy", "asset.delete", "asset.deletePropertyValues", "asset.insertPropertyItems", "asset.setPropertyValues", ...GEOM12].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
+    const GEOM12: readonly string[] = ["document.asset.addElements", "document.asset.deleteElements", "document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote", "document.asset.setBlob", "document.asset.deleteBlob", "document.asset.setBlobRange", "document.asset.setBlobLength"];
+    for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > 0, `清单里有 ${n}`); const low = at < hi; eq(low, ["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.setPropertyValues", ...GEOM12].includes(n), `${n} 在${low ? "底层" : "上层"}那一段`); }
     // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 src/document-model/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
     const hs = now.indexOf("\n## 历史（2 条）\n");
     assert(hs > hi, "第三段在上层那一段后面");

@@ -6,11 +6,11 @@
 > 记号：**现成** = 代码里已经是这样；**新** = 统筹新提的名字或者口，要你批；**拿掉** = 提议从契约里拿掉；**定不了** = 现在还不配进契约，写明等什么。
 > 这一页以后是契约本身：加一个口、改一个名字，都先改这一页、你批了再做。
 
-> **上岸表第 127 件之后（2026-12-02，Claude Fable 5.2；做了，在本地 main）：每一格永远有值，照 Blender。** user 2026-11-30：「has建议拿掉，太浪费空间了，照着blender来」。下面各节里写着「可以空着的列」「`has(name)`」「`setHas`」「`asset.setAttributeHas`」「`asset.deleteAttributeValues`」的地方都不再成立，以这一条为准：① 列的声明（`ColumnSpec`）没有 `optional` 一栏；② 表的读法没有 `has(name)`，写法没有 `setHas`；`ColumnInit`、`CellsBefore` 没有 `has`；③ 底层命令 `asset.deleteAttributeValues` 退役，`asset.addAttribute` 的 `spec` 里没有 `optional`；④ 行号列的一格 = −1（不指着任何一行）或者一个行号；工件自带的规矩 `index`、行号反查、落定时填洞都认 −1；⑤ 加行（`addRows` / `asset.addElements`）、加列（`addColumn` / `asset.addAttribute`）没给值的格填默认值：行号列 −1，别的 0（bool = false，enum = 第 0 个名字）；容器多一个读默认值的口 `defaultOf(spec)`；⑥ mesh 的内置列（选中、棱、平滑、不画线、藏、接缝）是普通的布尔，0 = 关；Active Selection 的三格没有 = −1；⑦ 列的继承规则的词没改：`grown: "empty"` = 填默认值，`merge: "same"` 不一样 = 填默认值，`merge: "all"` 不是都有 = 取头一个是 0 的那一格；⑧ 文件的契约号 17 → 18：文件头里一列只声明一个数组，契约 17 的整份拒开。第 ⑤ 条（没给值填什么）开工时报给了 user，照 Blender 先做了，user 没逐条回。
+> **上岸表第 127 件之后（2026-12-02，Claude Fable 5.2；做了，在本地 main）：每一格永远有值，照 Blender。** user 2026-11-30：「has建议拿掉，太浪费空间了，照着blender来」。下面各节里写着「可以空着的列」「`has(name)`」「`setHas`」「`asset.setAttributeHas`」「`asset.deleteAttributeValues`」的地方都不再成立，以这一条为准：① 列的声明（`ColumnSpec`）没有 `optional` 一栏；② 表的读法没有 `has(name)`，写法没有 `setHas`；`ColumnInit`、`CellsBefore` 没有 `has`；③ 底层命令 `asset.deleteAttributeValues` 退役，`document.asset.addAttribute` 的 `spec` 里没有 `optional`；④ 行号列的一格 = −1（不指着任何一行）或者一个行号；工件自带的规矩 `index`、行号反查、落定时填洞都认 −1；⑤ 加行（`addRows` / `document.asset.addElements`）、加列（`addColumn` / `document.asset.addAttribute`）没给值的格填默认值：行号列 −1，别的 0（bool = false，enum = 第 0 个名字）；容器多一个读默认值的口 `defaultOf(spec)`；⑥ mesh 的内置列（选中、棱、平滑、不画线、藏、接缝）是普通的布尔，0 = 关；Active Selection 的三格没有 = −1；⑦ 列的继承规则的词没改：`grown: "empty"` = 填默认值，`merge: "same"` 不一样 = 填默认值，`merge: "all"` 不是都有 = 取头一个是 0 的那一格；⑧ 文件的契约号 17 → 18：文件头里一列只声明一个数组，契约 17 的整份拒开。第 ⑤ 条（没给值填什么）开工时报给了 user，照 Blender 先做了，user 没逐条回。
 >
 > **上岸表第 126 件之后（2026-12-02，Claude Fable 5.2；做了；下面四处的形状和名字 user 12-02 批了：「12345同意」）**：① 几何类型的登记（`GeometryTypeEntry`）多一栏 `builtinTables`（内置的表：表名、每一列的声明、建定义时建几行）；`addTruthColumns` 建真相列时一起建内置的表；多一个问法 `builtinTableOf`。② mesh 登记一张内置的表 `active`（三列行号列 `point` / `edge` / `face`，可以空着，建定义时带一行）；读法 `activeSelectionOf(reader, guid)`。③ `mesh.selectShortestPath` 的 `from` 从必给变成可以不给，`mesh.selectNth` 的起点从「正好给一个」变成「最多给一个」：没给 = 读 Active Selection，没有 = 说一句 `noActiveSelection`、什么都不改。④ 不算改过的地方（`STANDARD_UNSTAMPED`）加 `active.point` / `active.edge` / `active.face` 三列。没有新加命令。
 
-> **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
+> **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `document.asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
 
 ## 2026-12-04 晚 文件协议收尾工单第 2 刀（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第七、八轮）
 
@@ -23,9 +23,9 @@
 头两处 user 12-04 批了（「元婴开口可以」）；后四处是做「没写继承规则的列照默认表补、并且披露」（user 12-04 让做的）时加的，做完报给 user、等 user 回。
 
 - **列的声明多一格 `carried`**（容器的 `ColumnSpec`）：这一列的声明里程序没读懂的键和值，一本 JSON 的字典；容器不解释，原样带着、原样交出来，抄、删、撤销跟着这一列走。里面不许有声明的骨架（`domain`、`name`、`array`）和这一列自己读了的那一栏（认识的种类的 `type`、`of`、`unit`、`names`）。`inherit` 可以两边都有：`carried.inherit` = 文件里那一份这个程序不认识的，`inherit` = 程序照着办的。
-- **列的种类多第八种 `unknown`（不认识的种类）**，带一格 `store`（`f64` / `i32` / `u8` / `bool`）：文件里写的那个种类的词程序不认识。照存法当成普通的数带着，加行、删行、并行照常维护（没给值的格填 0），宽 1..64；不查数的意思（`f64` 的不查有限）；那个词放在 `carried.type`。底层命令 `asset.addAttribute` 的 `spec` 跟着多 `store`、`carried` 两栏。
+- **列的种类多第八种 `unknown`（不认识的种类）**，带一格 `store`（`f64` / `i32` / `u8` / `bool`）：文件里写的那个种类的词程序不认识。照存法当成普通的数带着，加行、删行、并行照常维护（没给值的格填 0），宽 1..64；不查数的意思（`f64` 的不查有限）；那个词放在 `carried.type`。底层命令 `document.asset.addAttribute` 的 `spec` 跟着多 `store`、`carried` 两栏。
 - **几何类型的登记多一栏 `defaultInheritance(domain, spec)`**：这种类型的定义上，一列没写继承规则时补什么。mesh 交的是默认继承规则表（`meshDefaultInheritance`，图元 × 列的种类；表在 `src/document-model/geometry-type/mesh.ts`）。登记册多两个问法：`GeometryTypes.defaultInheritance(几何类型的名字, 表, 声明)`、`GeometryTypes.tablesAtDoor(guid, 几何类型的名字, 表)`（一个定义的表进门时把每一列的声明整理成元婴收得下的样子，交回整理过的和要说的事）。
-- **底层命令的登记多一个钩子 `defaultInheritance`**（`registerAssetCommands` 的第二个参数里，和 `afterAdd` 并排）：`asset.addAttribute` 的 `spec` 没写 `inherit` 时问一次，交回三栏 = 同一条命令里补进声明，并且经 `comment` 说一句 `inheritDefaulted`（domain、column、merge、grown、differ）。标准的登记单接的是几何类型的默认继承规则表。
+- **底层命令的登记多一个钩子 `defaultInheritance`**（`registerAssetCommands` 的第二个参数里，和 `afterAdd` 并排）：`document.asset.addAttribute` 的 `spec` 没写 `inherit` 时问一次，交回三栏 = 同一条命令里补进声明，并且经 `comment` 说一句 `inheritDefaulted`（domain、column、merge、grown、differ）。标准的登记单接的是几何类型的默认继承规则表。
 - **登记单多一栏 `atDoor(读好的一样东西)`**（文档的口）：建文档时，读好的内容放进工件之前，各家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，不许改人写的值——交回整理过的那一份和要说的事。现在只有几何类型交。
 - **文档的口多一个读法 `document.doorNotes`**：建这份文档时进门说的事的清单（一小块普通数据：代号、哪样东西、几个字段），建好之后不变。代号四个：`inheritDefaulted`、`inheritNotRecognized`、`columnTypeNotKnown`、`columnKeysCarried`。
 - 没改的：mesh 的规矩「四张表上真相列之外每一列都带 `inherit`」照旧（进门时补，所以元婴里面照旧成立）；规矩「带量纲的列写的单位要登记过」照旧（对用户的列查不查 user 没定）；引用照旧是恰好一个键 `ref` 的字典。
@@ -36,7 +36,7 @@
 - **版本不对拒读的东西**（工件这一层）：一样东西的 JSON 里多一个保留的键 `_not_read`，和 `_type`、`_etag`、`_timestamp` 并排，只有工件写。
   - 整样拒读的东西：`{ _type: 类型的名字（可以不是登记过的类型）, _etag, _timestamp, _not_read: { asset: 一包不看的 JSON } }`，它那包不看的字节放在这样东西的字节的位置上。它占着它的 GUID。
   - 拒读的 property：`_not_read: { properties: { property 名: 一包不看的 JSON } }`。它占着这个名字。
-  - 放进来只有读入那一个口（`load.asset` 的内容里带着 `_not_read`）。读：照常读这个键（`notReadOf(reader, guid)`、`isNotReadAsset(reader, guid)` 是两个读它的小函数）。写：往整样拒读的东西上写任何东西、往被占着的名字上写，当场抛。抄、删、撤销整个跟着走。清掉拒读的 property = 底层命令 `asset.deleteNotReadProperties`（guid、names；写的面 `deleteNotReadProperties`；文件协议收尾工单第 5 刀，2026-12-04，user「一口气做」）：那包不看的内容整个拿掉、名字空出来，names 里有一个不是被占着的名字 = 拒；撤销 = 原样回来。整样拒读的东西清掉 = `asset.delete`。
+  - 放进来只有读入那一个口（`load.asset` 的内容里带着 `_not_read`）。读：照常读这个键（`notReadOf(reader, guid)`、`isNotReadAsset(reader, guid)` 是两个读它的小函数）。写：往整样拒读的东西上写任何东西、往被占着的名字上写，当场抛。抄、删、撤销整个跟着走。清掉拒读的 property = 底层命令 `document.asset.deleteNotReadProperties`（guid、names；写的面 `deleteNotReadProperties`；文件协议收尾工单第 5 刀，2026-12-04，user「一口气做」）：那包不看的内容整个拿掉、名字空出来，names 里有一个不是被占着的名字 = 拒；撤销 = 原样回来。整样拒读的东西清掉 = `document.asset.delete`。
   - 没有加命令。单独清掉一个被占着的名字的命令归 UX 表第 92 件。
 - **登记单多两栏**（文档的口）：`properties`（这一家定义的 property：名字 → 号）、`geometryTypes`（这一家登记的几何类型：名字 → 号）。文档的口把各家交的收成一张表 `document.definitions`，不比号。两家交了同一个名字 = 建文档时抛。几何类型的登记多一个 `version`。
 
@@ -131,9 +131,9 @@
 
 | 命令 | 意思 | |
 |---|---|---|
-| `asset.add(guid, type, properties?)` | 新建一样东西 | 现成 |
-| `asset.delete(guids)` | 删。不连删；用着它的变成找不到 | 现成；现在叫 `asset.remove`。user 1.605：删用 delete |
-| `asset.copy(from, to)` | 抄一样：property、geometry、几何的说明都抄，**字节也抄**（user 1.611：和表同一个策略；第二十三刀已改，c268b544）。抄出来的还指着原来指着的那些 | 加（user 1.605 列了它）。写的面上有这个动作，第二十一刀登记成命令 |
+| `document.asset.add(guid, type, properties?)` | 新建一样东西 | 现成 |
+| `document.asset.delete(guids)` | 删。不连删；用着它的变成找不到 | 现成；现在叫 `asset.remove`。user 1.605：删用 delete |
+| `document.asset.copy(from, to)` | 抄一样：property、geometry、几何的说明都抄，**字节也抄**（user 1.611：和表同一个策略；第二十三刀已改，c268b544）。抄出来的还指着原来指着的那些 | 加（user 1.605 列了它）。写的面上有这个动作，第二十一刀登记成命令 |
 
 - **「抄」当原子的好处**（回 user 1.595；统筹读代码）：不是为了正确性——不当原子也拼得出来（新建，再一种一种图元加回去）。好处在两处：① 只有容器自己知道「这是抄那一份」，以后才做得了「先共用、写到才抄」；拼出来的抄法一定是把数读出来再写进去，容器看不出新旧是同一份。**今天还没兑现**：现在的抄是整份抄的。② 一样东西有哪几部分（JSON、表、说明、字节），只有工件知道；抄和删一样，在一处做不会漏。
 
@@ -141,9 +141,9 @@
 
 | 命令 | 意思 | |
 |---|---|---|
-| `asset.setPropertyValues(guid, at, ids, values 或 value, by?, sub?)` | 照路放值。一批目标；一人一个值，或者一个值给全部 | 现成；现在叫 `asset.setValues`，照你说的改名 |
-| `asset.insertPropertyItems(guid, at, by, items, before?)` | 往带身份的清单里插几项 | 现成；现在叫 `asset.insertItems`，改名 |
-| `asset.deletePropertyValues(guid, at, ids, by?, sub?)` | 照路删 | 现成；现在叫 `asset.removeValues`，改名 |
+| `document.asset.setPropertyValues(guid, at, ids, values 或 value, by?, sub?)` | 照路放值。一批目标；一人一个值，或者一个值给全部 | 现成；现在叫 `asset.setValues`，照你说的改名 |
+| `document.asset.insertPropertyItems(guid, at, by, items, before?)` | 往带身份的清单里插几项 | 现成；现在叫 `asset.insertItems`，改名 |
+| `document.asset.deletePropertyValues(guid, at, ids, by?, sub?)` | 照路删 | 现成；现在叫 `asset.removeValues`，改名 |
 
 这三条单独用保证正确：落定前过规矩（摆出圈、重号会被拒），保留的键写不了，非数进不来。它们能把部件清单写成认不出，那是允许的样子，不传染。
 
@@ -153,15 +153,15 @@
 
 | 命令 | 意思 | |
 |---|---|---|
-| `asset.setBlob(guid, format, bytes)` | 放上或者整个换掉这样东西的字节 | 新 |
+| `document.asset.setBlob(guid, format, bytes)` | 放上或者整个换掉这样东西的字节 | 新 |
 | `asset.removeBlob(guid)` | 拿掉 | 新 |
-| `asset.setBlobRange(guid, offset, bytes)` | 只盖写一段：从第几个字节起，盖上这么多。长度不变；超出现在的长度 = 拒 | 新 |
+| `document.asset.setBlobRange(guid, offset, bytes)` | 只盖写一段：从第几个字节起，盖上这么多。长度不变；超出现在的长度 = 拒 | 新 |
 
 - **范围 = 从第几个字节起、多长。** 元婴不知道字节里面是什么，所以它认识的范围只能是这个。
 - 读也带范围（第二块）；账也记到范围（第三块）；撤销只记被盖掉的那一段。
 - 这三条单独用都保证正确：字节对元婴是不透明的，只查不越界。
 - 现在的样子（统筹读的）：普通的字节是「里面永远不变」的，只能整个换。里面能改的字节已经有一套口（画用的就是它），变了哪几块由那份字节自己说。带范围的普通字节可以做成这套口的又一种，容器不用动。
-- 要你定：要不要也能改长度（中间插一段、删一段）。不要的话，改长度 = 整个换。 **→ user 1.611（11-25）：字节可以改长度。命令名统筹提 `asset.setBlobLength`，等他点头；「中间插一段、删一段」没定。**
+- 要你定：要不要也能改长度（中间插一段、删一段）。不要的话，改长度 = 整个换。 **→ user 1.611（11-25）：字节可以改长度。命令名统筹提 `document.asset.setBlobLength`，等他点头；「中间插一段、删一段」没定。**
 - **画不走这里。** 一张画里面怎么改是画画内核自己的事，范围是它自己的块。它在同一步里改，撤销带得回去，但这一步在历史里没有可以重放的命令。这是现在唯一不经命令的写。
 
 ### 原子：geometry 的表这一层
@@ -191,13 +191,13 @@
 | 命令 | 意思 | 对着现在写的面上的 |
 |---|---|---|
 | ~~`asset.addDomain`、`asset.removeDomain`~~ | **不要这两条**（user 1.605 问「有必要吗」；总账里他 11-19 定过「表不需要声明」）。往一种图元里加第一个图元或者第一列，它就有了；细节到 attribute 那一刀定 | |
-| `asset.addElements(guid, domain, count, values?)` | 加几个图元，可以连值一起给。交回行号 | `addRows` |
+| `document.asset.addElements(guid, domain, count, values?)` | 加几个图元，可以连值一起给。交回行号 | `addRows` |
 | `asset.removeElements(guid, domain, rows)` | 删几个图元。别的行号不变；还有人指着 = 拒 | `removeRows` |
-| `asset.addAttribute(guid, domain, spec, values?)` | 加一列 | `addColumn` |
+| `document.asset.addAttribute(guid, domain, spec, values?)` | 加一列 | `addColumn` |
 | `asset.removeAttribute(guid, domain, name)` | 删一列 | `removeColumn` |
-| `asset.setAttributeValues(guid, domain, name, rows, values)` | 写一列里的几格 | `set` |
+| `document.asset.setAttributeValues(guid, domain, name, rows, values)` | 写一列里的几格 | `set` |
 | `asset.setAttributeHas(guid, domain, name, rows, has)` | 可以空着的列：把几格标成有 / 没有 | `setHas` |
-| `asset.setGeometryNote(guid, key, value)`、`asset.removeGeometryNote(guid, key)` | 几何的说明（单位；哪一列指着哪种图元） | `setTableNote` |
+| `document.asset.setGeometryNote(guid, key, value)`、`asset.removeGeometryNote(guid, key)` | 几何的说明（单位；哪一列指着哪种图元） | `setTableNote` |
 
 - 都是新的按名字叫的命令（写的面上的动作是现成的）。参数里有一串数，登记册要加这一种样子。
 - **整列直接写的快路（`touch`）不是原子，只在命令里面用。** 它交出去的是能写的整列，是存法露得最多的一处。
@@ -233,18 +233,18 @@
 
 | 命令 | 拆开是什么 | 拆开之后中间 |
 |---|---|---|
-| `part.add` | 没有清单就先放一张空的；插一项 | 多一张空清单 |
+| `document.part.add` | 没有清单就先放一张空的；插一项 | 多一张空清单 |
 | `part.remove` | 删几项 | 一下 |
-| `part.setAsset` | 放一批值 | 一下 |
-| `part.setProperty` | 有覆盖的放进去；没有的整个放一个 | 一半部件写了 |
-| `part.revertProperty` | 删一批 | 一下 |
-| `part.reorder` | 删这一项；插回去 | 这个部件不在了 |
-| `part.setOwner` | 从原来的主人删；插进新的主人 | 这个部件不在了 |
-| `asset.remapUsers` | 每个 user 放一次改好的值 | 改了一半 |
-| `asset.shallowCopy` | 抄一组；再把新的一组里互相指着的改成指着新的 | 新的一组还指着旧的一组 |
+| `document.part.setAsset` | 放一批值 | 一下 |
+| `document.part.setProperty` | 有覆盖的放进去；没有的整个放一个 | 一半部件写了 |
+| `document.part.revertProperty` | 删一批 | 一下 |
+| `document.part.reorder` | 删这一项；插回去 | 这个部件不在了 |
+| `document.part.setOwner` | 从原来的主人删；插进新的主人 | 这个部件不在了 |
+| `document.asset.remapUsers` | 每个 user 放一次改好的值 | 改了一半 |
+| `document.asset.shallowCopy` | 抄一组；再把新的一组里互相指着的改成指着新的 | 新的一组还指着旧的一组 |
 | `part.makeUnique` | 抄一样；把这几个部件改指新抄的 | 多一份没人用的 |
 
-每一个中间的样子都是一份合法的文档（过得了规矩），所以照规矩第 3、4 条，这十条都是糖。「这个部件不在了」「改了一半」不是文档不对，是这条命令还没做完；它们要么全做、要么全不做，靠的是整条在一步里跑。前提：`asset.copy` 进原子（后两条要用它）。
+每一个中间的样子都是一份合法的文档（过得了规矩），所以照规矩第 3、4 条，这十条都是糖。「这个部件不在了」「改了一半」不是文档不对，是这条命令还没做完；它们要么全做、要么全不做，靠的是整条在一步里跑。前提：`document.asset.copy` 进原子（后两条要用它）。
 
 ## 第二块：读真相的
 
@@ -312,11 +312,11 @@
 
 已经回了的：「正确性包不包括不丢东西」撤掉（1.593）；字节加带范围的、几何要解决（1.594）。
 
-1. **名字**：`beginGesture`、`commitGesture`、`asset.setPropertyValues` 你批了（1.600）；`doCommand` 换成 `runGesture`，你批了（1.604）。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
+1. **名字**：`beginGesture`、`commitGesture`、`document.asset.setPropertyValues` 你批了（1.600）；`doCommand` 换成 `runGesture`，你批了（1.604）。同一路的（`cancelGesture`、`reopenGesture`、`runCommand`、`markGesture`、`backToMark`、`document.asset.insertPropertyItems`、`asset.removePropertyValues`）我照同一条规矩用。还没点头的：读的口、开账和登记表的口、字节和几何的原子、`publishFrame`。
 1½. **两条糖留不留**：`runGesture`（原来的 `doCommand`）、`previewCommand`。它们都拼得出来。
 2. **「一种图元」叫 domain**：查了，Blender 就这么叫（attribute domain）。用它；你还觉得怪再说。
-3. **加一条原子 `asset.copy`。** 不加的话，「抄」只能在糖里面叫，外面够不着。
-4. **`asset.copy` 不抄字节**，是不是你要的。抄一张贴图，新的那一份没有图。 **→ user 1.611（11-25）：字节和 attribute 用同一个策略 = 也抄。**
+3. **加一条原子 `document.asset.copy`。** 不加的话，「抄」只能在糖里面叫，外面够不着。
+4. **`document.asset.copy` 不抄字节**，是不是你要的。抄一张贴图，新的那一份没有图。 **→ user 1.611（11-25）：字节和 attribute 用同一个策略 = 也抄。**
 5. **修改门叫 `setWriteGate`** 行不行。
 6. **字节带范围：要不要也能改长度**（中间插一段、删一段）。不要的话只有「盖写一段」，改长度 = 整个换。 **→ user 1.611（11-25）：可以改长度。**
 7. （已回，1.598）网格成不成形元婴不管，只管下标。剩下一件下标的事没定：「一段到哪为止」那种数怎么办，在 attribute 的规范第六节。
@@ -325,9 +325,9 @@
 10. **「各层的解释」那四个算契约、其余算糖**，认不认。网格的「认不认得出」以后也是这一类。 **→ user 1.684、1.685（11-26）：四样（什么算一个引用、什么算一个部件、部件盖过之后怎么生效、物体怎么一个个展开）是契约，而且归元婴——「它也是在免疫系统里面有正确性的要求」。四个口的名字还没给 user 过目。**
 
 
-> **11-25 第二十三刀之后（Claude Fable 5.2）**：开账的口（document 上的 `cursor`，名字没定）样子变了——开账时说要哪几样（`{ json?, tables?, blob? }`，至少一样），`take()` 交回「哪样东西 → JSON 写过哪里、哪张表写过什么（整张 / 行 / 列加减 / 写过的列名）、表的说明写没写过、字节写没写过」。`asset.copy`、`asset.shallowCopy` 现在连字节一起抄；哪一种字节不会抄 = 整条被拒。表和字节的正式命令还没登记（名字等 user）。
+> **11-25 第二十三刀之后（Claude Fable 5.2）**：开账的口（document 上的 `cursor`，名字没定）样子变了——开账时说要哪几样（`{ json?, tables?, blob? }`，至少一样），`take()` 交回「哪样东西 → JSON 写过哪里、哪张表写过什么（整张 / 行 / 列加减 / 写过的列名）、表的说明写没写过、字节写没写过」。`document.asset.copy`、`document.asset.shallowCopy` 现在连字节一起抄；哪一种字节不会抄 = 整条被拒。表和字节的正式命令还没登记（名字等 user）。
 
-> **11-25 夜 user 1.617**：`reopenGesture` 进 document 的口（第二十四刀做：`reopenGesture(): boolean`，交回打没打开）。`asset.setBlobLength` 这个名字批了（字节那一组命令到登记时一起做）。列的类型「行号」在代码里叫 `"index"`、带 `of`，文件头里的声明是保留的键 `index_of`——这两个是统筹起的，已报 user。
+> **11-25 夜 user 1.617**：`reopenGesture` 进 document 的口（第二十四刀做：`reopenGesture(): boolean`，交回打没打开）。`document.asset.setBlobLength` 这个名字批了（字节那一组命令到登记时一起做）。列的类型「行号」在代码里叫 `"index"`、带 `of`，文件头里的声明是保留的键 `index_of`——这两个是统筹起的，已报 user。
 
 > **11-26 凌晨 user 1.625、1.627、1.628**：行号列一律可以空着（每行一个字节的「有没有」，行号从 0 数）；「没写的格就是 0」改掉（不可以空着的列加行、加列时必须把值一起给；第二十六刀）。上面几何和字节那两张原子表里的名字照 1.605 改：`removeElements` → `deleteElements`、`removeAttribute` → `deleteAttribute`、`removeBlob` → `deleteBlob`、`removeGeometryNote` → `deleteGeometryNote`；`setAttributeHas` 换成 `deleteAttributeValues`（把几格变成空着；变成有只能靠写值）。这张表 user 说要定（1.628），统筹报了，等他点头。写真相的口收成一个：他说要；画怎么办（收窄成「只能写一张画的里面」的手势，还是一笔做成命令）等他定。
 
@@ -418,5 +418,5 @@ user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个
 - **新开的两个口**（user 批）：
   - 核心：`Step.changedSinceMark()`——最近一个记号到现在变了什么（组件的 `changes("mark")`）。
   - 规矩：`check(reader, changes, before)` 的第三个参数 `before(guid, domain, column)`——那一段里被动过、那一段开头时活着的格，行号和那时候的值（底下是表的容器的 `cellsBefore`）。
-- **跟着加的接法**（不是新命令）：`Gestures` 建的时候可以交 `afterCommand`（工件拿它查规矩）；`registerAssetCommands(reg, { afterAdd })`（标准的登记单接几何类型的 `addTruthColumns`：`asset.add` 建完定义，同一条命令里建那种几何类型的真相列）。
+- **跟着加的接法**（不是新命令）：`Gestures` 建的时候可以交 `afterCommand`（工件拿它查规矩）；`registerAssetCommands(reg, { afterAdd })`（标准的登记单接几何类型的 `addTruthColumns`：`document.asset.add` 建完定义，同一条命令里建那种几何类型的真相列）。
 - 拖动预演那一段原来写的「拖的过程中经过一个不合规矩的位置，落定被拒」不再会发生：不合规矩的那一帧的命令当条被拒，样子留在上一条。

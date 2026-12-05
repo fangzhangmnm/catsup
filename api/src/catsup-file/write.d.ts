@@ -12,8 +12,6 @@ export interface WritePlan {
     /** 要写的东西（GUID；都得在 source 里）= 这个包里的全部东西。 */
     readonly write: readonly string[];
     readonly manifest: Manifest;
-    /** 没有定义的 property 在文件小表里带着的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
-    rows?(guid: string): ReadonlyMap<string, string> | undefined;
     /** 容器转租出去的别的客户的值：是谁 → 值（可以是还没到的）。没给的客户 = 不写（它那一格带着东西的照旧放回去）。 */
     readonly tenants?: Readonly<Record<string, unknown>>;
     /** 带着的东西（读的时候交出来的那一份）。新建的不用给。 */

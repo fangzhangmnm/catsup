@@ -1671,7 +1671,7 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 |---|---|---|
 | 现算单子 | `DocumentFile.carried()`：每样东西读保留的键 `_not_read`、每张表读每一列的声明；加上 app 壳带着的那一份的单子（`listCarried`） | 东西的个数 × 列的个数（不看行） |
 | 给人看、等人点一行 | 文档的生命周期拼每一行的话 → `src/app/document-page.ts` 的面板 | 最多 30 行 |
-| 清元婴里的 | `document.runGesture`：`asset.delete` / `asset.deleteNotReadProperties` / `asset.deleteAttribute`，一步，进撤销 | 那一样东西 |
+| 清元婴里的 | `document.runGesture`：`document.asset.delete` / `document.asset.deleteNotReadProperties` / `document.asset.deleteAttribute`，一步，进撤销 | 那一样东西 |
 | 清 app 壳带着的 | `DocumentFile.clearCarried(id)`：只记一个 id，算改过没存；`restoreCarried(id)` 放回去 | 一个 id |
 
 **存**多一步：钉的时候 app 壳带着的那一份先去掉清掉的（`withoutCarried`）再交给文件库；写成了（`confirm`）才真的从 `DocumentFile` 手里拿掉。

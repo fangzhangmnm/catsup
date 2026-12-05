@@ -9,7 +9,7 @@ import re, os, html
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-existing = re.findall(r"(?m)^### ([a-zA-Z]+\.[a-zA-Z]+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
+existing = re.findall(r"(?m)^### ([a-zA-Z]+(?:\.[a-zA-Z]+)+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
 EXIST = set(existing)
 
 # 一格的三种样子：cmd = 命令（在清单里 = 现成，不在 = 没做）；inner = 现在只是内部的接口，照名字叫不到；plain = 只是文字
@@ -46,13 +46,14 @@ BANDS = [
     dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate")),
     dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
   ]),
-  dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法以后是 document.asset.add；", "现在代码里还叫 asset.add。", "用户态、MCP 可以直接叫。"], groups=[
-    dict(name="一样东西在不在", note="", items=cmd("asset.add", "asset.delete", "asset.copy")),
-    dict(name="property（JSON）", note="", items=cmd("asset.setPropertyValues", "asset.deletePropertyValues", "asset.insertPropertyItems")),
-    dict(name="geometry 的表", note="", items=cmd("asset.addAttribute", "asset.deleteAttribute", "asset.setAttributeValues", "asset.addElements", "asset.deleteElements", "asset.setGeometryNote", "asset.deleteGeometryNote")),
-    dict(name="字节", note="", items=cmd("asset.setBlob", "asset.setBlobLength", "asset.setBlobRange", "asset.deleteBlob")),
-    dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("asset.shallowCopy", "asset.remapUsers")),
-    dict(name="部件清单的七条（以后写成 document.part.*）", note="只有这一份，部件引擎不再包一遍", items=cmd("part.add", "part.delete", "part.setOwner", "part.reorder", "part.setAsset", "part.setProperty", "part.revertProperty")),
+  dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法是 document.asset.add。", "用户态、MCP 可以直接叫。"], groups=[
+    dict(name="一样东西在不在", note="", items=cmd("document.asset.add", "document.asset.delete", "document.asset.copy")),
+    dict(name="property（JSON）", note="", items=cmd("document.asset.setPropertyValues", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems")),
+    dict(name="geometry 的表", note="", items=cmd("document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.addElements", "document.asset.deleteElements", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote")),
+    dict(name="字节", note="", items=cmd("document.asset.setBlob", "document.asset.setBlobLength", "document.asset.setBlobRange", "document.asset.deleteBlob")),
+    dict(name="拒读的东西", note="", items=cmd("document.asset.deleteNotReadProperties")),
+    dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("document.asset.shallowCopy", "document.asset.remapUsers")),
+    dict(name="部件清单的七条", note="只有这一份，部件引擎不再包一遍", items=cmd("document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty")),
     dict(name="历史", note="", items=cmd("history.undo", "history.redo")),
     dict(name="读（问法）", note="现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件", items=inner("hasAsset", "listAssets", "readProperty", "listDomains", "readTable", "readGeometryNotes", "readBlob")),
   ]),
@@ -97,7 +98,7 @@ text(PAD, y + 46, f"生成的：现成的命令照 api/commands.md（{len(existi
 y += 64
 # 图例
 lx = PAD
-for kind, name, label in [("cmd", "asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的东西（不是命令）")]:
+for kind, name, label in [("cmd", "document.asset.add", "现成的命令"), ("cmd", "__todo__", "没做的命令"), ("inner", "x", "现在只是内部的接口，照名字叫不到"), ("todo", "x", "没做、名字也没起的"), ("plain", "x", "用户态的东西（不是命令）")]:
     st = chip_style(kind, name); sample = "part.xxx" if kind == "cmd" else ("addPoints" if kind == "inner" else ("变换选中的" if kind == "todo" else "doc.save"))
     w = tw(sample, 12, st["mono"]) + 2 * CPAD
     out.append(f'<rect x="{lx}" y="{y}" width="{w:.1f}" height="{CH}" rx="6" fill="{st["fill"]}" stroke="{st["stroke"]}" stroke-width="1.3"{" stroke-dasharray=\"" + st["dash"] + "\"" if st["dash"] else ""}/>')

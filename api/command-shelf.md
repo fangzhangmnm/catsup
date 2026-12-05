@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 75 条命令：上架了 21 条，没上架 34 条，不上架 20 条。
+一共 75 条命令：上架了 21 条，没上架 54 条，不上架 0 条。
 
 ## 上架了（21 条）
 
@@ -33,10 +33,37 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（34 条）
+## 没上架：还没有不靠键盘的入口（54 条）
 
 | 命令 | 做什么 |
 | --- | --- |
+| `document.asset.add` | Adds a new asset with the given type and properties. |
+| `document.asset.addAttribute` | Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. |
+| `document.asset.addElements` | Adds elements (rows) to one table of an asset; gives back their row numbers. |
+| `document.asset.copy` | Copies an asset (its properties, tables and blob) to a new guid. |
+| `document.asset.delete` | Removes the given assets; their users are left pointing at nothing. |
+| `document.asset.deleteAttribute` | Removes an attribute (column) from one table of an asset. |
+| `document.asset.deleteBlob` | Takes an asset's bytes away. |
+| `document.asset.deleteElements` | Removes elements (rows) from one table of an asset; the table stays even if it is left empty. |
+| `document.asset.deleteGeometryNote` | Removes one note from an asset's tables. |
+| `document.asset.deleteNotReadProperties` | Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. |
+| `document.asset.deletePropertyValues` | Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each. |
+| `document.asset.insertPropertyItems` | Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end. |
+| `document.asset.remapUsers` | Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one. |
+| `document.asset.setAttributeValues` | Sets one attribute's values on the given elements (rows x width numbers, in the order of rows). |
+| `document.asset.setBlob` | Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range. |
+| `document.asset.setBlobLength` | Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range. |
+| `document.asset.setBlobRange` | Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length. |
+| `document.asset.setGeometryNote` | Sets one note on an asset's tables (key to text). |
+| `document.asset.setPropertyValues` | Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two. |
+| `document.asset.shallowCopy` | Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). |
+| `document.part.add` | Adds one part to the owner's parts list, before the given part or at the end. |
+| `document.part.delete` | Removes the given parts from the owner's parts list. |
+| `document.part.reorder` | Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out. |
+| `document.part.revertProperty` | Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped. |
+| `document.part.setAsset` | Makes the given parts place another asset. |
+| `document.part.setOwner` | Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. |
+| `document.part.setProperty` | Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. |
 | `mesh.bevelEdges` | Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. |
 | `mesh.bevelPoints` | Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. |
 | `mesh.bridgeEdgeLoops` | Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. |
@@ -63,18 +90,11 @@
 | `mesh.spaceEvenly` | Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay. |
 | `mesh.straighten` | Moves points onto a straight line (S X 0 S Y 0 in Blender). |
 | `mesh.toSphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
-| `part.add` | Adds one part to the owner's parts list, before the given part or at the end. |
-| `part.delete` | Removes the given parts from the owner's parts list. |
 | `part.makeUnique` | Copies the one asset the given parts place to a new guid and makes those parts place the copy. |
-| `part.reorder` | Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out. |
-| `part.revertProperty` | Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped. |
-| `part.setAsset` | Makes the given parts place another asset. |
-| `part.setOwner` | Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. |
-| `part.setProperty` | Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. |
 
-## 不上架（20 条）
+## 不上架（0 条）
 
-`asset.add`、`asset.addAttribute`、`asset.addElements`、`asset.copy`、`asset.delete`、`asset.deleteAttribute`、`asset.deleteBlob`、`asset.deleteElements`、`asset.deleteGeometryNote`、`asset.deleteNotReadProperties`、`asset.deletePropertyValues`、`asset.insertPropertyItems`、`asset.remapUsers`、`asset.setAttributeValues`、`asset.setBlob`、`asset.setBlobLength`、`asset.setBlobRange`、`asset.setGeometryNote`、`asset.setPropertyValues`、`asset.shallowCopy`
+
 
 ## 历史（2 个动作，不是命令）
 

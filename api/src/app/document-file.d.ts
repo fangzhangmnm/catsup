@@ -124,7 +124,6 @@ export declare class DocumentFile<D extends FileSide> {
     }, tenants?: readonly ContainerTenant[], opened?: {
         readonly dropped?: readonly string[];
         readonly carried?: Carried;
-        readonly rows?: ReadonlyMap<string, ReadonlyMap<string, string>>;
     });
     get conventions(): Json;
     get writtenBy(): string;

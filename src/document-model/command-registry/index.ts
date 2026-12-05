@@ -51,7 +51,7 @@ export interface CommandSpec<W> {
 }
 export interface CommandInfo { readonly name: string; readonly group: string; readonly tier: Tier; readonly doc: string; readonly params: { readonly [key: string]: Param } }
 
-const NAME_RE = /^[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/;
+const NAME_RE = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isDict = (v: unknown): v is { [k: string]: unknown } => v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 const isDictJson = (v: unknown): v is { readonly [k: string]: Arg } => v !== null && typeof v === "object" && !Array.isArray(v) && !isNumbers(v);
@@ -205,7 +205,7 @@ export class CommandRegistry<W> {
   define(spec: CommandSpec<W>): void {
     if (!spec || typeof spec !== "object") throw new Error("define: a command is { name, doc, params, run }");
     const name = spec.name;
-    if (typeof name !== "string" || !NAME_RE.test(name)) throw new Error(`define: name ${JSON.stringify(name)} is not "<group>.<action>" (two parts, each starting with a letter)`);
+    if (typeof name !== "string" || !NAME_RE.test(name)) throw new Error(`define: name ${JSON.stringify(name)} is not "<group>.<action>" (two or more dot-separated parts, each starting with a letter; the group is everything before the last dot)`);
     if (this.#infos.has(name)) throw new Error(`define: ${name} is already defined`);
     if (typeof spec.doc !== "string" || !spec.doc.trim()) throw new Error(`define ${name}: doc is a non-empty sentence`);
     const tier = spec.tier;
@@ -227,7 +227,7 @@ export class CommandRegistry<W> {
         }
       },
     });
-    this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.indexOf(".")), tier, doc: spec.doc, params }));
+    this.#infos.set(name, Object.freeze({ name, group: name.slice(0, name.lastIndexOf(".")), tier, doc: spec.doc, params }));
   }
   /** 全部命令，照名字排；冻住的。 */
   list(): readonly CommandInfo[] { return Object.freeze([...this.#infos.keys()].sort(byStr).map((n) => this.#infos.get(n)!)); }

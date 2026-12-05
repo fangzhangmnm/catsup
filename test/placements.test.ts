@@ -12,10 +12,10 @@ import { clickCalls } from "../src/systems/select/index.ts";
 import { gid, pid, SCENE } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), GROUP = gid(2), LAYER = gid(4), BOX = gid(5), BOX2 = gid(6);
-const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "asset.add", args: { guid: g, type: "definitions", properties } as never });
+const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { guid: g, type: "definitions", properties } as never });
 const part = (p: number, asset: string, more: Record<string, unknown> = {}) => ({ guid: pid(p), asset: { ref: asset }, ...more });
-const partProp = (owner: string, p: number, name: string, value: unknown): Call => ({ name: "part.setProperty", args: { owner, parts: [pid(p)], name, value } as never });
-const assetProp = (g: string, name: string, value: unknown): Call => ({ name: "asset.setPropertyValues", args: { guid: g, at: [], ids: [name], values: [value] } as never });
+const partProp = (owner: string, p: number, name: string, value: unknown): Call => ({ name: "document.part.setProperty", args: { owner, parts: [pid(p)], name, value } as never });
+const assetProp = (g: string, name: string, value: unknown): Call => ({ name: "document.asset.setPropertyValues", args: { guid: g, at: [], ids: [name], values: [value] } as never });
 const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } as never });
 
 /** 根 1 摆：方块 5（pid 1，原点）、一组 2（pid 2，x = 5）；组 2 里摆方块 5（pid 3）。层 = 4（只是一样东西，部件的 layer 指着它）。 */
@@ -25,7 +25,7 @@ function scene(): Document {
   d.runGesture([def(LAYER, { name: { value: "layer" } }), def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(BOX2, { name: { value: "box2" }, geometry_type: { value: "mesh" } }),
     def(GROUP, { parts: { items: [part(3, BOX)] } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, GROUP)] } }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -63,7 +63,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     eq(w.count, 2, "照样吸得到、挡得住");
     eq(w.selectLocked(k), true); eq(w.selectLocked(k1), false); eq(w.locked(k), false, "「不能改」是另一回事");
     const hit = (path: string[], selectLocked: boolean) => ({ path, asset: BOX, domain: "face" as const, row: 0, at: { x: 0, y: 0, z: 0 }, locked: false, selectLocked });
-    const selected = (cs: readonly Call[]): string => JSON.stringify(cs.filter((c) => c.name !== "asset.setAttributeValues"));
+    const selected = (cs: readonly Call[]): string => JSON.stringify(cs.filter((c) => c.name !== "document.asset.setAttributeValues"));
     eq(/\[".*"\]/.test(selected(clickCalls(d.reader, SCENE, [], hit([pid(1)], false), "replace"))), true, "没锁的：选得中那个部件");
     eq(selected(clickCalls(d.reader, SCENE, [], hit([pid(2), pid(3)], true), "replace")), "[]", "锁定选择的：这一下什么都没选中");
     eq(selected(clickCalls(d.reader, SCENE, [], hit([pid(2), pid(3)], true), "toggle")), "[]");
@@ -118,7 +118,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     const kept = (name: string): string[] => Object.keys(d.derived.photos().find((p) => p.name === name)!.snapshot as Record<string, unknown>);
     snap.world(ROOT, []); src.placements(BOX);   // 问一遍：三样都留着方块 5 那一份
     eq(kept("DerivedTriMesh:mesh").includes(BOX), true); eq(kept("SnapTarget").includes(BOX), true); eq(kept(`Placements:${ROOT}`).includes(BOX), true);
-    run(d, { name: "asset.delete", args: { guids: [BOX] } as never });
+    run(d, { name: "document.asset.delete", args: { guids: [BOX] } as never });
     eq(kept("DerivedTriMesh:mesh").includes(BOX), false, "三角形的缓存放了"); eq(kept("SnapTarget").includes(BOX), false, "吸附对象放了");
     eq(kept(`Placements:${ROOT}`).includes(BOX), false, "摆放表里按几何留的那一份放了");
     eq(rowsOf(d, BOX).length, 0, "不在了的几何：没有画的行");

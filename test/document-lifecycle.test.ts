@@ -28,9 +28,9 @@ function options(): DocumentOptions {
 }
 function seed(doc: Document): { activePath: readonly string[] } {
   doc.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never, { label: "新的文档" });
   doc.clearHistory();
@@ -91,7 +91,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
-const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
+const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
 
 describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 壳这一层走）", () => {
   it("新建 → 一笔没动 = 没什么可存；改 → 存成硬盘上的文件 → 另一处打开 = 和内存里一样；再改再存 = 写回原文件", async () => {
@@ -559,7 +559,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     await c.life.carriedList();
     assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
     c.picks.push("/hidden"); await c.life.carriedList();
-    c.doc().runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
+    c.doc().runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
 
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);

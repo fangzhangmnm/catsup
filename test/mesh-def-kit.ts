@@ -1,7 +1,7 @@
 // test/mesh-def-kit.ts —— 测试用：建一个「几何类型是 mesh、还没有几何」的定义（上岸表第 99 件）。
 // created 2026-11-29 by Claude Fable 5.2。
-// 几何类型的规矩：mesh 的定义每条命令之后真相六列都在（可以一行都没有）。上岸表第 112 件（2026-11-30）起标准的登记单里 asset.add 在同一条命令里把六列建好，
-//   emptyMeshCalls 只剩那一条 asset.add；testkit.newMesh 给不走 asset.add 的测试命令用（自己建，已经在的不动）。
+// 几何类型的规矩：mesh 的定义每条命令之后真相六列都在（可以一行都没有）。上岸表第 112 件（2026-11-30）起标准的登记单里 document.asset.add 在同一条命令里把六列建好，
+//   emptyMeshCalls 只剩那一条 document.asset.add；testkit.newMesh 给不走 document.asset.add 的测试命令用（自己建，已经在的不动）。
 import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
@@ -16,8 +16,8 @@ const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
 /** 一个手势里跑的几条命令：建一个 mesh 的定义，带着一行都没有的真相六列。properties = 别的 property（名字、部件……）。 */
 export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {
   return [
-    // 上岸表第 112 件（2026-11-30）：标准的登记单里 asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 asset.addAttribute
-    { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
+    // 上岸表第 112 件（2026-11-30）：标准的登记单里 document.asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 document.asset.addAttribute
+    { name: "document.asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
   ];
 }
 /** 往写的面上建一个 mesh 的定义（真相六列在、一行都没有）。这样东西已经在 = 什么都不做，交回 false。 */

@@ -276,7 +276,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
@@ -288,7 +288,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
@@ -302,7 +302,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
+    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
@@ -324,7 +324,7 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];

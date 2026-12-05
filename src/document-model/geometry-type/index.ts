@@ -179,7 +179,7 @@ export class GeometryTypes {
   }
   /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
    *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
-   *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
+   *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——document.asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
   addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void {
     const type = this.of(w, guid);
     if (type === undefined || type === "unknown") return;

@@ -42,13 +42,13 @@ const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now
 // 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：根和 BOX 出生时都是 mesh（探针后面给根自己也加一个方块；几何类型不能中途改写），
 //   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。
 const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
-  { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
-  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "asset.addAttribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
+  { name: "document.asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "document.asset.addAttribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
 ];
 doc.runGesture([
   ...emptyMesh(BOX, { name: { value: "box" } }),
   ...emptyMesh(ROOT, { name: { value: "root" }, parts: { items: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } }),
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+  { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;
 /** 现在在哪一层：住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着。进一层 / 退一层不是命令。 */

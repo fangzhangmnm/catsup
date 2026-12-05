@@ -69,7 +69,7 @@ export const isPropertyName = (name: unknown): name is string => typeof name ===
 //   2. 它读不了、写不了：往整样拒读的东西上写任何东西（property、表、表的说明、内容）、往被占着的名字上写（放、插、删）= 当场抛，什么都没动。
 //      _not_read 本身是保留的键，经放、插、删写不到。
 //   3. 抄、删、撤销的时候整个跟着走：copy 把 _not_read 和那包字节一起抄；remove 整样拿掉；撤销重做照常。
-// 放进来只有开文件那一个口（load.asset 的 doc 里带着 _not_read；整样拒读的那包字节经 load.blob）。单独清掉被占着的名字 = 写的面的 deleteNotReadProperties（底层命令 asset.deleteNotReadProperties；文件协议收尾工单第 5 刀）。
+// 放进来只有开文件那一个口（load.asset 的 doc 里带着 _not_read；整样拒读的那包字节经 load.blob）。单独清掉被占着的名字 = 写的面的 deleteNotReadProperties（底层命令 document.asset.deleteNotReadProperties；文件协议收尾工单第 5 刀）。
 /** 一样东西上版本不对拒读的东西（doc._not_read 的样子）。 */
 export interface NotRead { readonly asset?: Json; readonly properties?: Readonly<Record<string, Json>> }
 /** 这样东西上版本不对拒读的东西；没有 = undefined。 */
@@ -302,7 +302,7 @@ function tableColumnsCheckOne(r: AssetReader, guid: Guid, domains: Iterable<stri
   return null;
 }
 /** 自带的规矩（上岸表第 117 件，added 2026-11-30 by Claude Fable 5.2）：一张表至少有一列。
- *  表在不在只看有没有列（统筹 11-26）：行数没有自己的住处，一列都没有的表存了再开就没了。原来只有底层命令 asset.deleteAttribute 和文件库写出去时各查一道。
+ *  表在不在只看有没有列（统筹 11-26）：行数没有自己的住处，一列都没有的表存了再开就没了。原来只有底层命令 document.asset.deleteAttribute 和文件库写出去时各查一道。
  *  changes = null 从头查全部；不是 = 只查那一段里新加的表、删过列的表。 */
 const TABLE_COLUMNS_RULE: Rule = Object.freeze({
   name: TABLE_COLUMNS_RULE_NAME,

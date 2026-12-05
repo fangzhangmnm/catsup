@@ -11,9 +11,9 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { gid, pid, SCENE } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), BOX = gid(5);
-const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "asset.add", args: { guid: g, type: "definitions", properties } as never });
+const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { guid: g, type: "definitions", properties } as never });
 const part = (p: number, asset: string) => ({ guid: pid(p), asset: { ref: asset } });
-const partProp = (owner: string, p: number, name: string, value: unknown): Call => ({ name: "part.setProperty", args: { owner, parts: [pid(p)], name, value } as never });
+const partProp = (owner: string, p: number, name: string, value: unknown): Call => ({ name: "document.part.setProperty", args: { owner, parts: [pid(p)], name, value } as never });
 const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } as never });
 
 /** 根 1 摆两份方块 5：pid 1 在原点，pid 2 在 x = 3。 */
@@ -22,7 +22,7 @@ function scene(): Document {
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, BOX)] } }), box(BOX),
     partProp(ROOT, 2, "transform", { position: [3, 0, 0] }),
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   ] as never, { label: "scene" });
   return d;
 }

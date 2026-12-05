@@ -1,4 +1,4 @@
-import type { AssetChange, AssetReader, AssetWriter, CellsBefore, Guid, Rule } from "../asset-workpiece/index.ts";
+import { type AssetChange, type AssetReader, type AssetWriter, type CellsBefore, type Guid, type Rule } from "../asset-workpiece/index.ts";
 import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { type Version } from "../../backward-compatibility/index.ts";
@@ -73,6 +73,9 @@ export declare const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry;
 export declare function builtinColumnOf(entry: GeometryTypeEntry, domain: string, name: string): ColumnSpec | null;
 /** 这种类型叫这个名字的内置的表的声明；没有 = null。 */
 export declare function builtinTableOf(entry: GeometryTypeEntry, domain: string): BuiltinTable | null;
+/** property geometry_type 的值里写着的几何类型的名字：值 = { "value": 名字 }（只有一个值的 property；user 2026-12-04：property 的值是字典）。
+ *  没写、不是这个样子、名字不是字符串 = null。文件那一侧也用这一个读法（app 壳递给文件库：几何的字节跟着哪种几何类型）。 */
+export declare function geometryTypeNameIn(value: unknown): string | null;
 /** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
 export declare function geometryTypeName(reader: AssetReader, guid: Guid): string | null;
 /** 登记册。 */
@@ -106,7 +109,7 @@ export declare class GeometryTypes {
     } | null;
     /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
      *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
-     *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
+     *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——document.asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
     addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void;
 }
 /** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */

@@ -25,12 +25,12 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
     assert((r.done.testIdx ?? 0) > 270, `行号动作做得够（上岸表第 99 件之后随机的先后变了，约 299）：${J(r.done)}`);
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
-    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
+    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 document.asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -71,7 +71,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -96,18 +96,18 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : null; }));
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 3 } },
       { name: "testCols.addColumn", args: { guid: G, kind: "pt", column: "tag" } },
-      { name: "asset.setAttributeValues", args: { guid: G, domain: "pt", name: "tag", rows: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
+      { name: "document.asset.setAttributeValues", args: { guid: G, domain: "pt", name: "tag", rows: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [0, 4, 3] } },
     ]);
     const before = look(G);
     // 删 1 号、2 号（没人指着），同一步里拷贝：这时源表里 1、2 是洞
     d.runGesture([
-      { name: "asset.deleteElements", args: { guid: G, domain: "pt", rows: [1, 2] } },
-      { name: "asset.copy", args: { from: G, to: H } },
+      { name: "document.asset.deleteElements", args: { guid: G, domain: "pt", rows: [1, 2] } },
+      { name: "document.asset.copy", args: { from: G, to: H } },
     ]);
     const after = look(G);
     eq(look(H), after, "新的那一份和原来那一份逐格一样");

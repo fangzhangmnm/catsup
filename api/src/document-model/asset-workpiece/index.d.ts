@@ -3,6 +3,16 @@ import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { CellsBefore, ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 /** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export declare const RESERVED_KEYS: ReadonlySet<string>;
+/** 只有一个值的 property，那一个字段的名字。 */
+export declare const VALUE = "value";
+/** 只有一个值的 property 的那个值；不是这个样子 = undefined。 */
+export declare function valueIn(v: Json | undefined): Json | undefined;
+/** 只有一个值的 property 的值的写法。 */
+export declare function single(x: Json): {
+    readonly value: Json;
+};
+/** 一个名字能不能当 property 的名字：字符串、不是保留的键、不以下划线开头。 */
+export declare const isPropertyName: (name: unknown) => name is string;
 /** 一样东西上版本不对拒读的东西（doc._not_read 的样子）。 */
 export interface NotRead {
     readonly asset?: Json;

@@ -375,18 +375,18 @@ export class DocumentFile<D extends FileSide> {
       const where = [KERNEL.place, folder.startsWith(KERNEL.place) ? folder.slice(KERNEL.place.length) : folder];
       if (nr?.asset !== undefined) {
         const b = r.blob(g), why = (nr.asset as { readonly why?: CarriedEntry["why"] }).why ?? null;
-        out.push({ id: JSON.stringify(["asset", g]), where: [KERNEL.place], name: where[1], kind: "not-read-asset", why, bytes: b ? b.memoryBytes() : 0, cleared: false, clean: [{ name: "asset.delete", args: { guids: [g] } }] });
+        out.push({ id: JSON.stringify(["asset", g]), where: [KERNEL.place], name: where[1], kind: "not-read-asset", why, bytes: b ? b.memoryBytes() : 0, cleared: false, clean: [{ name: "document.asset.delete", args: { guids: [g] } }] });
         continue;
       }
       for (const [name, p] of Object.entries(nr?.properties ?? {})) {
         const payload = p as unknown as NotReadPayload;
-        out.push({ id: JSON.stringify(["property", g, name]), where, name, kind: "not-read-property", why: payload.why as CarriedEntry["why"], bytes: jsonBytes(payload.value), cleared: false, clean: [{ name: "asset.deleteNotReadProperties", args: { guid: g, names: [name] } }] });
+        out.push({ id: JSON.stringify(["property", g, name]), where, name, kind: "not-read-property", why: payload.why as CarriedEntry["why"], bytes: jsonBytes(payload.value), cleared: false, clean: [{ name: "document.asset.deleteNotReadProperties", args: { guid: g, names: [name] } }] });
       }
       for (const domain of r.domains(g)) {
         const t = r.table(g, domain)!;
         for (const spec of t.columns()) {
           const col = `${domain}.${spec.name}`;
-          if (spec.type === "unknown") out.push({ id: JSON.stringify(["column-type", g, col]), where, name: col, kind: "column-type", why: null, detail: String(spec.carried?.type ?? ""), bytes: t.end * (spec.width ?? 1) * (STORE_BYTES[spec.store ?? ""] ?? 0), cleared: false, clean: [{ name: "asset.deleteAttribute", args: { guid: g, domain, name: spec.name } }] });
+          if (spec.type === "unknown") out.push({ id: JSON.stringify(["column-type", g, col]), where, name: col, kind: "column-type", why: null, detail: String(spec.carried?.type ?? ""), bytes: t.end * (spec.width ?? 1) * (STORE_BYTES[spec.store ?? ""] ?? 0), cleared: false, clean: [{ name: "document.asset.deleteAttribute", args: { guid: g, domain, name: spec.name } }] });
           const keys = Object.keys(spec.carried ?? {}).filter((k) => !(k === "type" && spec.type === "unknown"));
           if (keys.length) out.push({ id: JSON.stringify(["column-keys", g, col]), where, name: col, kind: "column-keys", why: null, detail: keys.join(", "), bytes: jsonBytes(Object.fromEntries(keys.map((k) => [k, spec.carried![k]]))), cleared: false, clean: null });
         }

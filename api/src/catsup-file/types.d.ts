@@ -10,11 +10,11 @@ export declare const KERNEL: Readonly<{
     place: "workpiece/";
     version: Version;
 }>;
-/** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（叫的人交不出名字，或者交的不是登记过的）：它的 geometry.safetensors 跟着这一行。
- *  （元婴的说法：unknown-type。）每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
+/** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（没有那个 property，或者它说的不是登记过的名字）：它的 geometry.safetensors 照声明读。
+ *  （元婴的说法：unknown-type。）没有号的概念，不编号（2026-12-04 夜：几何的号住在说几何是哪一种的那个 property 的值里；没有哪一种 = 没有号）。
+ *  每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
 export declare const UNKNOWN_GEOMETRY_TYPE: Readonly<{
     who: "unknown-type";
-    version: Version;
 }>;
 export interface FileType {
     readonly main: string;

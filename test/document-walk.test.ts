@@ -74,11 +74,11 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
   it("手势里摆出圈 = 那一条命令被 no-place-loop 拒、手势照旧开着、checkRules() 是空的（上岸表第 112 件：规矩挂在每条指令之后）；取消之后是空的；photos 照名单的先后、每张两份", () => {
     const d = maker([]);
     const A = gid(1), B = gid(2);
-    d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: {} } }, { name: "asset.add", args: { guid: B, type: "definitions", properties: {} } }, { name: "part.add", args: { owner: A, part: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
+    d.runGesture([{ name: "document.asset.add", args: { guid: A, type: "definitions", properties: {} } }, { name: "document.asset.add", args: { guid: B, type: "definitions", properties: {} } }, { name: "document.part.add", args: { owner: A, part: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
     eq(J(d.checkRules()), "[]", "落定的样子合规矩");
     d.beginGesture("loop");
     let why = "";
-    try { d.appendCommand("part.add", { owner: B, part: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
+    try { d.appendCommand("document.part.add", { owner: B, part: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
     assert(/no-place-loop/.test(why), `摆出圈的那一条被拒：${why}`);
     eq(d.gestureOpen, true, "手势照旧开着");
     eq(J(d.gestureCommands), "[]", "那一条没加上");
@@ -93,8 +93,8 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
 
 describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发布的那一下就被报出来；关着不报", () => {
   const X = gid(0x10);
-  const add = { name: "asset.add", args: { guid: X, type: "definitions", properties: { name: { value: "x" } } } };
-  const del = { name: "asset.delete", args: { guids: [X] } };
+  const add = { name: "document.asset.add", args: { guid: X, type: "definitions", properties: { name: { value: "x" } } } };
+  const del = { name: "document.asset.delete", args: { guids: [X] } };
   it("开着：删的那一下落定就抛，错里有表的名字，落定本身做完了；撤销那一下也抛", () => {
     const d = maker([assetSet("TestAssetSet", true)], true);
     eq(threw(() => d.runGesture([add])), null, "加的时候两张照片一样");
@@ -110,7 +110,7 @@ describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发
     const off = maker([assetSet("TestAssetSet", true)], false);
     eq(threw(() => { off.runGesture([add]); off.runGesture([del]); off.undo(); off.redo(); }), null, "关着不报");
     const ok = maker([assetSet("TestAssetSet", false)], true);
-    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); ok.beginGesture("g"); ok.appendCommand("asset.add", { guid: gid(0x11), type: "definitions", properties: {} }); ok.publishFrame(); ok.cancelGesture(); }), null, "写对的表开着也不报");
+    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); ok.beginGesture("g"); ok.appendCommand("document.asset.add", { guid: gid(0x11), type: "definitions", properties: {} }); ok.publishFrame(); ok.cancelGesture(); }), null, "写对的表开着也不报");
   });
 });
 const J = (v: unknown) => JSON.stringify(v);

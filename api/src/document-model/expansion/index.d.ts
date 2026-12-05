@@ -5,7 +5,7 @@ import { type PartItem } from "./parts-read.ts";
 export declare const PART_PROPERTY_DEFINITIONS: Readonly<{
     [x: string]: import("../../backward-compatibility/version.ts").Version;
 }>;
-export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";
+export { HIDDEN, SELECT_LOCKED, hiddenOf, selectLockedOf } from "./flags.ts";
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";

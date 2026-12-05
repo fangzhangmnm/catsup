@@ -20,8 +20,8 @@ const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e
 /** 开一步命令的手势（第三十刀之前：直接写的手势退出这里，改走十二条 asset.* 命令）。 */
 const openStep = (f: CatsupFile) => f.workpiece.gestures.begin({ label: "命令" });
 type Step = ReturnType<typeof openStep>;
-const del = (x: Step, guid: string, domain: string, rows: number[]) => x.run({ name: "asset.deleteElements", args: { guid, domain, rows } as never });
-const setV = (x: Step, guid: string, domain: string, name: string, rows: number[], values: number[]) => x.run({ name: "asset.setAttributeValues", args: { guid, domain, name, rows, values } as never });
+const del = (x: Step, guid: string, domain: string, rows: number[]) => x.run({ name: "document.asset.deleteElements", args: { guid, domain, rows } as never });
+const setV = (x: Step, guid: string, domain: string, name: string, rows: number[], values: number[]) => x.run({ name: "document.asset.setAttributeValues", args: { guid, domain, name, rows, values } as never });
 const doCmd = (f: CatsupFile, name: string, args: Record<string, unknown>) => doCall(f.workpiece.gestures, { name, args: args as never });
 /** 同一刻的整份（钉完 discard）。 */
 async function fullNow(f: CatsupFile): Promise<ReadonlyMap<string, Uint8Array>> { const s = f.freeze(); const m = await s.files(); f.discard(s); return m; }
@@ -114,7 +114,7 @@ describe("上岸表第 117 件：往不带表 / 不带内容的类型上放 = �
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
     ["材质加表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "genericFloat" }] }), /type materials does not carry tables/],
-    ["材质加一条表的说明", (f) => doCmd(f, "asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /type materials does not carry tables/],
+    ["材质加一条表的说明", (f) => doCmd(f, "document.asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /type materials does not carry tables/],
     ["材质放 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /type materials does not carry a blob/],
   ];
   for (const [what, act, re] of cases) it(what, async () => {
@@ -232,7 +232,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
         } else if (u === 1) {   // 加一行（同一步里先删一行没人指着的，新行不会拿到它的号）并让一格指过去
           const free = rows.filter((y) => pointing(kind, y).length === 0);
           if (free.length > 1) del(x, gid(1), kind, [free[int(free.length)]]);
-          const [nw] = x.run({ name: "asset.addElements", args: { guid: gid(1), domain: kind, count: 1, values: { lab: [label++] } } as never }) as number[];   // 第二十六刀：lab 不可空，值跟着新行递
+          const [nw] = x.run({ name: "document.asset.addElements", args: { guid: gid(1), domain: kind, count: 1, values: { lab: [label++] } } as never }) as number[];   // 第二十六刀：lab 不可空，值跟着新行递
           if (kind === "pt") { const e = live(r.table(gid(1), "ed")!); setV(x, gid(1), "ed", "o", [e[int(e.length)]], [nw]); }
           else {
             setV(x, gid(1), "ed", "v", [nw], [lp[int(lp.length)], lp[int(lp.length)]]);   // 新行的行号格空着（第二十六刀）：自己写上
@@ -265,9 +265,9 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
 describe("第五刀第 9 条：几何的说明", () => {
   it("setTableNote 之后写出去再读回来一样；copy 带着；删列之后那条备注还在", async () => {
     const f = await openClean(holePack()), g = gid(2);
-    let x = openStep(f); x.run({ name: "asset.setGeometryNote", args: { guid: g, key: "author", value: "hand" } as never }); x.run({ name: "asset.setGeometryNote", args: { guid: g, key: "fc.hole", value: "which ring is the hole" } as never }); x.commit();
-    x = openStep(f); x.run({ name: "asset.copy", args: { from: g, to: gid(40) } as never }); x.commit();
-    x = openStep(f); x.run({ name: "asset.deleteAttribute", args: { guid: g, domain: "fc", name: "hole" } as never }); x.commit();
+    let x = openStep(f); x.run({ name: "document.asset.setGeometryNote", args: { guid: g, key: "author", value: "hand" } as never }); x.run({ name: "document.asset.setGeometryNote", args: { guid: g, key: "fc.hole", value: "which ring is the hole" } as never }); x.commit();
+    x = openStep(f); x.run({ name: "document.asset.copy", args: { from: g, to: gid(40) } as never }); x.commit();
+    x = openStep(f); x.run({ name: "document.asset.deleteAttribute", args: { guid: g, domain: "fc", name: "hole" } as never }); x.commit();
     const before = JSON.stringify(f.workpiece.reader.tableNotes(g));
     eq(JSON.stringify(f.workpiece.reader.tableNotes(gid(40))), before, "copy 带着（删列不动说明，所以两样一样）");
     eq(JSON.parse(before)["fc.hole"], "which ring is the hole", "和删掉的那一列同名的说明还在");
@@ -354,7 +354,7 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     const step = (name: string, args: Record<string, unknown>) => {
       return doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
     };
-    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
+    doCmd(f, "document.asset.add", { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
     const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
     eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
     const loop = step("mesh.cutLoop", { edge: box.edges[0] });

@@ -109,7 +109,7 @@ export function openActions(d: ActionDeps): Actions {
   /** 选着的、这一层的直接部件（路径比 active_path 多一段）。 */
   const directParts = (s: Sel): string[] => { const sc = sceneNow()!; return sc.selected.filter((p) => p.length === s.layerPath.length + 1 && s.layerPath.every((x, i) => x === p[i])).map((p) => p[p.length - 1]); };
   const viewSelected = (selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
-    ({ name: "asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
+    ({ name: "document.asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
   /** 从选区里拿掉这一层的这几个直接部件。 */
   const dropFromSelection = (lp: readonly string[], guids: readonly string[]): Call[] => {
     const sc = sceneNow()!, gone = (p: readonly string[]) => p.length === lp.length + 1 && guids.includes(p[p.length - 1]) && lp.every((x, i) => x === p[i]);
@@ -165,7 +165,7 @@ export function openActions(d: ActionDeps): Actions {
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     const calls: Call[] = [];
     if (hasRows(s)) calls.push({ name: kind === "delete" ? "mesh.deleteElements" : "mesh.dissolve", args: { guid: layer, ...rowsOf(s) } });
-    if (parts.length) { calls.push(...dropFromSelection(s.layerPath, parts)); calls.push({ name: "part.delete", args: { owner: layer, parts } }); }
+    if (parts.length) { calls.push(...dropFromSelection(s.layerPath, parts)); calls.push({ name: "document.part.delete", args: { owner: layer, parts } }); }
     step(calls, kind === "delete" ? "删除" : "溶解", { done: kind === "delete" ? "删除了选中的" : "溶解了选中的" });
   }
   function deleteMenu(): void {
@@ -265,7 +265,7 @@ export function openActions(d: ActionDeps): Actions {
       return;
     }
     const guids = chosen.map((p) => p.guid);
-    const calls: Call[] = [...(which === "showAll" ? [] : dropFromSelection(s.layerPath, guids)), { name: "part.setProperty", args: { owner: layer, parts: guids, name: HIDDEN, value: { value: which !== "showAll" } } } as Call];
+    const calls: Call[] = [...(which === "showAll" ? [] : dropFromSelection(s.layerPath, guids)), { name: "document.part.setProperty", args: { owner: layer, parts: guids, name: HIDDEN, value: { value: which !== "showAll" } } } as Call];
     const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });
   }

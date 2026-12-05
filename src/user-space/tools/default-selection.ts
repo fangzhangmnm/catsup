@@ -198,7 +198,7 @@ function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "
       inv[0] * d.x + inv[1] * d.y + inv[2] * d.z, inv[4] * d.x + inv[5] * d.y + inv[6] * d.z, inv[8] * d.x + inv[9] * d.y + inv[10] * d.z];
   }
   // 替换时这一层直接选着的部件也清（clickCalls 空处 replace 的部件那一半；网格自己的选区由命令清，清之前它要数「已经选着没有」）
-  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "asset.setPropertyValues") : [];
+  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "document.asset.setPropertyValues") : [];
   const what = hit.domain === "face" ? "面环" : ring ? "边圈" : "边环";
   return { label: `选${what}`, calls: [...parts, { name: "mesh.selectLoop", args: args as Call["args"] }] };
 }

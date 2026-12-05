@@ -9,7 +9,7 @@
 //   · 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：corner.edge（这个角起头的那条边）是真相的第六列，进文件、进撤销记录；这里每个动作顺手写好。
 //     读只有一条路：直接读表里的列，反查一律问元婴（原来「不在编辑态的只读 = 现算一份挂在这一次读上」那条路没有了；元婴不再有编辑态）。
 //     开的时候不查：只对几何类型是 mesh 的定义开，真相六列、单位、圈、角的边、边由几何类型在每条命令之后和打开文件时查过（上岸表第 100 件，edited 2026-11-29 by Claude Opus 5.5；第 112 件之后改成每条命令之后）。
-//     不建表：mesh 的定义从建出来那一条命令起真相六列就在（asset.add 照几何类型的登记建；上岸表第 112 件）。
+//     不建表：mesh 的定义从建出来那一条命令起真相六列就在（document.asset.add 照几何类型的登记建；上岸表第 112 件）。
 //   · 前提各有一个主人（上岸表第 113 件，user 2026-11-30 定；ai-docs/talks/20261130-freeform-preconditions-one-owner-each.md）：
 //       行活不活 = 外面递进来的命令层查、写和删由元婴的容器查、读不查；同一行给了两遍 = 命令层和容器（删行）；写进表的数是不是有限数 = 容器；
 //       改完之后的拓扑（圈、角的边、边、一圈不少于三个点、一圈不经过同一个点两次、一对点一行边）= 每条命令之后的行号规矩和 mesh 规矩。
@@ -128,7 +128,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   /** 角从它的边上摘下来。 */
   const detach = (c: number): void => { if (opt(CO(), "edge", c) !== null) put(CO(), "edge", c, null); };
   const cornerPointCol = (): ArrayLike<number> => CO().column("point");
-  // 「缺的表当场建」（ensureTables）拿掉了（上岸表第 112 件，2026-11-30）：规矩挂在每条指令之后，mesh 的定义从建出来那一条命令起真相六列就在（asset.add 照几何类型的登记建）。
+  // 「缺的表当场建」（ensureTables）拿掉了（上岸表第 112 件，2026-11-30）：规矩挂在每条指令之后，mesh 的定义从建出来那一条命令起真相六列就在（document.asset.add 照几何类型的登记建）。
   // 读不查活不活（第 113 件，user 11-30「读死行不查 同意」）：体内的行号是命令层查过的、顺着表走出来的、这条命令自己加的；读错了写不坏文件（写的时候容器查、写完规矩查）。
   const col = (d: BaseDomain, name: string, x: number): number => must(d).column(name)[x];
   const cornerPoint = (c: number) => col("corner", "point", c);

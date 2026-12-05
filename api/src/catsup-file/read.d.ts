@@ -1,6 +1,6 @@
 import { type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
 import { ContainerClient, type ContainerTenant, type Files } from "./container.ts";
-import type { Manifest, ReadAsset } from "./shapes.ts";
+import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import type { FileSource } from "./files.ts";
 export interface Problem {
     readonly at: string;
@@ -10,10 +10,16 @@ export interface Problem {
  *  什么样的名字算 GUID；每个有定义的 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
 export interface PackageFormat {
     isGuid(s: string): boolean;
-    /** property 名 → 它的定义现在的号。不在里面的 property = 没有定义的（公共的）：没有号，值照旧交出去。 */
+    /** property 名 → 它的定义现在的号。不在里面的 property = 没有定义的：没有号，值原样交出去。 */
     readonly properties: Readonly<Record<string, Version>>;
     /** 几何类型 → 现在的号。 */
     readonly geometryTypes: Readonly<Record<string, Version>>;
+    /** 说「这样东西的几何是哪一种」的那个 property：名字（得是有定义的），和从它的值里读出几何类型的名字的读法。
+     *  几何的号住在这个 property 的值里。不给 = 没有哪份几何跟着登记过的几何类型。 */
+    readonly geometryTypeProperty?: {
+        readonly name: string;
+        nameIn(value: Json): string | null;
+    };
     readonly tenants?: readonly ContainerTenant[];
 }
 /** 照包的样子搭出最外面的客户。 */

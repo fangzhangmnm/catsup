@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="2467" viewBox="0 0 1640 2467">
-<rect width="1640" height="2467" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="2593" viewBox="0 0 1640 2593">
+<rect width="1640" height="2593" fill="#ffffff"/>
 <rect x="26" y="132" width="1588" height="348" rx="10" fill="#f4f1fb" stroke="#8a6fd1" stroke-width="1.5"/>
 <text x="42" y="162" font-size="17" font-weight="700" fill="#8a6fd1" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态</text>
 <text x="42" y="186" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">从设备事件进来，到叫 API 为止。</text>
@@ -33,14 +33,13 @@
 <text x="42" y="1616" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">各家系统自己的基本动作，一条命令里</text>
 <text x="42" y="1635" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">几张表一起写（造面、切边……）。</text>
 <text x="42" y="1654" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API 不在这里再包一份。</text>
-<rect x="26" y="1793" width="1588" height="566" rx="10" fill="#f3f3f5" stroke="#7a7f8a" stroke-width="1.5"/>
+<rect x="26" y="1793" width="1588" height="692" rx="10" fill="#f3f3f5" stroke="#7a7f8a" stroke-width="1.5"/>
 <text x="42" y="1823" font-size="17" font-weight="700" fill="#7a7f8a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API（document-model API）</text>
 <text x="42" y="1847" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">user 12-04 定的官方词。元婴层。</text>
 <text x="42" y="1866" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">正确性元婴保证：单独叫一下，</text>
 <text x="42" y="1885" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文档就是对的。</text>
-<text x="42" y="1904" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">写法以后是 document.asset.add；</text>
-<text x="42" y="1923" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">现在代码里还叫 asset.add。</text>
-<text x="42" y="1942" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态、MCP 可以直接叫。</text>
+<text x="42" y="1904" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">写法是 document.asset.add。</text>
+<text x="42" y="1923" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态、MCP 可以直接叫。</text>
 <line x1="26" y1="506" x2="1614" y2="506" stroke="#111827" stroke-width="2.5"/>
 <rect x="40" y="492" width="198.2" height="28" rx="14" fill="#111827"/>
 <text x="53" y="511.5" font-size="15" font-weight="700" fill="#ffffff" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">API  ·  无头骑士的边界</text>
@@ -52,7 +51,7 @@
 <rect x="169.60000000000002" y="1752" width="916.0" height="22" fill="#ffffff"/>
 <text x="177.60000000000002" y="1767.5" font-size="12.5" fill="#24292f" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。</text>
 <text x="26.0" y="48.0" font-size="24" fill="#1f2328" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">三维的 API 表（草稿）</text>
-<text x="26.0" y="72.0" font-size="13" fill="#57606a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">生成的：现成的命令照 api/commands.md（76 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。</text>
+<text x="26.0" y="72.0" font-size="13" fill="#57606a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">生成的：现成的命令照 api/commands.md（77 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。</text>
 <rect x="26" y="90" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="35.0" y="106.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.xxx</text>
 <text x="110.6" y="106.5" font-size="12.5" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现成的命令</text>
@@ -304,86 +303,89 @@
 <rect x="1057.7" y="1697" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
 <text x="1066.7" y="1713.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">dropUnused</text>
 <text x="366.0" y="1822.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">一样东西在不在</text>
-<rect x="366.0" y="1833" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.add</text>
-<rect x="456.9" y="1833" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="465.9" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.delete</text>
-<rect x="569.7" y="1833" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="578.7" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.copy</text>
+<rect x="366.0" y="1833" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.add</text>
+<rect x="522.8" y="1833" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="531.8" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.delete</text>
+<rect x="701.5" y="1833" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="710.5" y="1849.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.copy</text>
 <text x="366.0" y="1886.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">property（JSON）</text>
-<rect x="366.0" y="1897" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setPropertyValues</text>
-<rect x="559.4" y="1897" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="568.4" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.deletePropertyValues</text>
-<rect x="774.7" y="1897" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="783.7" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.insertPropertyItems</text>
+<rect x="366.0" y="1897" width="252.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setPropertyValues</text>
+<rect x="625.2" y="1897" width="274.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="634.2" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deletePropertyValues</text>
+<rect x="906.4" y="1897" width="266.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="915.4" y="1913.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.insertPropertyItems</text>
 <text x="366.0" y="1950.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">geometry 的表</text>
-<rect x="366.0" y="1961" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.addAttribute</text>
-<rect x="522.8" y="1961" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="531.8" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.deleteAttribute</text>
-<rect x="701.5" y="1961" width="193.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="710.5" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setAttributeValues</text>
-<rect x="902.2" y="1961" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="911.2" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.addElements</text>
-<rect x="1051.6" y="1961" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1060.6" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.deleteElements</text>
-<rect x="1223.0" y="1961" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1232.0" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setGeometryNote</text>
-<rect x="1401.7" y="1961" width="193.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1410.7" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.deleteGeometryNote</text>
-<text x="366.0" y="2014.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">字节</text>
-<rect x="366.0" y="2025" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2041.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setBlob</text>
-<rect x="486.2" y="2025" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="495.2" y="2041.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setBlobLength</text>
-<rect x="650.2" y="2025" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="659.2" y="2041.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.setBlobRange</text>
-<rect x="807.0" y="2025" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="816.0" y="2041.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.deleteBlob</text>
-<text x="366.0" y="2078.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">对正确性敏感的两条（user 12-04：「当然是在元婴层」）</text>
-<rect x="366.0" y="2089" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2105.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.shallowCopy</text>
-<rect x="515.4" y="2089" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="2105.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">asset.remapUsers</text>
-<text x="366.0" y="2142.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件清单的七条（以后写成 document.part.*）</text>
-<text x="366.0" y="2161.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">只有这一份，部件引擎不再包一遍</text>
-<rect x="366.0" y="2172" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.add</text>
-<rect x="449.6" y="2172" width="98.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="458.6" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.delete</text>
-<rect x="555.1" y="2172" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="564.1" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setOwner</text>
-<rect x="675.2" y="2172" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="684.2" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.reorder</text>
-<rect x="788.1" y="2172" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="797.1" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setAsset</text>
-<rect x="908.2" y="2172" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="917.2" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setProperty</text>
-<rect x="1050.4" y="2172" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1059.4" y="2188.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.revertProperty</text>
-<text x="366.0" y="2225.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">历史</text>
-<rect x="366.0" y="2236" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2252.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.undo</text>
-<rect x="478.8" y="2236" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="487.8" y="2252.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.redo</text>
-<text x="366.0" y="2289.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">读（问法）</text>
-<text x="366.0" y="2308.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件</text>
-<rect x="366.0" y="2319" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="375.0" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">hasAsset</text>
-<rect x="449.6" y="2319" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="458.6" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listAssets</text>
-<rect x="547.8" y="2319" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="556.8" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readProperty</text>
-<rect x="660.6" y="2319" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="669.6" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listDomains</text>
-<rect x="766.1" y="2319" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="775.1" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readTable</text>
-<rect x="857.0" y="2319" width="142.4" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="866.0" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readGeometryNotes</text>
-<rect x="1006.4" y="2319" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1015.4" y="2335.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readBlob</text>
-<text x="30.0" y="2395.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在的样子：47 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。</text>
-<text x="30.0" y="2417.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。</text>
-<text x="30.0" y="2439.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。</text>
+<rect x="366.0" y="1961" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addAttribute</text>
+<rect x="588.6" y="1961" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="597.6" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteAttribute</text>
+<rect x="833.2" y="1961" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="842.2" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setAttributeValues</text>
+<rect x="1099.8" y="1961" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1108.8" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addElements</text>
+<rect x="1315.1" y="1961" width="230.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1324.1" y="1977.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteElements</text>
+<rect x="366.0" y="1992" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2008.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setGeometryNote</text>
+<rect x="610.6" y="1992" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="619.6" y="2008.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteGeometryNote</text>
+<text x="366.0" y="2045.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">字节</text>
+<rect x="366.0" y="2056" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2072.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlob</text>
+<rect x="552.0" y="2056" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="561.0" y="2072.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobLength</text>
+<rect x="782.0" y="2056" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="791.0" y="2072.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobRange</text>
+<rect x="1004.6" y="2056" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1013.6" y="2072.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteBlob</text>
+<text x="366.0" y="2109.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">拒读的东西</text>
+<rect x="366.0" y="2120" width="296.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2136.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteNotReadProperties</text>
+<text x="366.0" y="2173.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">对正确性敏感的两条（user 12-04：「当然是在元婴层」）</text>
+<rect x="366.0" y="2184" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2200.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.shallowCopy</text>
+<rect x="581.3" y="2184" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="590.3" y="2200.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.remapUsers</text>
+<text x="366.0" y="2237.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件清单的七条</text>
+<text x="366.0" y="2256.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">只有这一份，部件引擎不再包一遍</text>
+<rect x="366.0" y="2267" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.add</text>
+<rect x="515.4" y="2267" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.delete</text>
+<rect x="686.8" y="2267" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="695.8" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setOwner</text>
+<rect x="872.9" y="2267" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="881.9" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.reorder</text>
+<rect x="1051.6" y="2267" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1060.6" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setAsset</text>
+<rect x="1237.6" y="2267" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1246.6" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setProperty</text>
+<rect x="366.0" y="2298" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2314.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.revertProperty</text>
+<text x="366.0" y="2351.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">历史</text>
+<rect x="366.0" y="2362" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2378.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.undo</text>
+<rect x="478.8" y="2362" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="487.8" y="2378.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.redo</text>
+<text x="366.0" y="2415.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">读（问法）</text>
+<text x="366.0" y="2434.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件</text>
+<rect x="366.0" y="2445" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">hasAsset</text>
+<rect x="449.6" y="2445" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="458.6" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listAssets</text>
+<rect x="547.8" y="2445" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="556.8" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readProperty</text>
+<rect x="660.6" y="2445" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="669.6" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listDomains</text>
+<rect x="766.1" y="2445" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="775.1" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readTable</text>
+<rect x="857.0" y="2445" width="142.4" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="866.0" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readGeometryNotes</text>
+<rect x="1006.4" y="2445" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1015.4" y="2461.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readBlob</text>
+<text x="30.0" y="2521.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在的样子：47 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。</text>
+<text x="30.0" y="2543.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。</text>
+<text x="30.0" y="2565.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。</text>
 </svg>

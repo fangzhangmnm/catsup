@@ -791,7 +791,7 @@
 <line x1="30" y1="2690" x2="1370" y2="2690" stroke="#e0e0e0"/>
 <text x="38" y="2682" font-size="13" fill="#222" font-weight="bold" text-anchor="start">删部件</text>
 <text x="248" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">X / Delete</text>
-<text x="398" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 part.delete</text>
+<text x="398" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有 document.part.delete</text>
 <text x="598" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>
 <text x="768" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start">物体</text>
 <text x="918" y="2682" font-size="13" fill="#222" font-weight="normal" text-anchor="start"></text>

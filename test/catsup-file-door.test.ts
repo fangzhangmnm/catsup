@@ -175,9 +175,9 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read,geometry_type,size", "拒读的不在读得到的 property 里");
     eq(Object.keys(notReadOf(r, G)!.properties!).join(","), "name", "它占着 name 这个名字");
     await rejects(() => doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "name", value: { value: "mine" } } as never }), /held by content this program does not read/, "往被占着的名字上写");
-    await rejects(() => doCall(f.workpiece.gestures, { name: "asset.setPropertyValues", args: { guid: G, at: [], ids: ["_not_read"], values: [null] } as never }), /reserved/, "保留的键写不到");
+    await rejects(() => doCall(f.workpiece.gestures, { name: "document.asset.setPropertyValues", args: { guid: G, at: [], ids: ["_not_read"], values: [null] } as never }), /reserved/, "保留的键写不到");
     doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "size", value: { value: [2, 2, 2] } } as never });   // 别的 property 照常写
-    doCall(f.workpiece.gestures, { name: "asset.copy", args: { from: G, to: gid(77) } as never });
+    doCall(f.workpiece.gestures, { name: "document.asset.copy", args: { from: G, to: gid(77) } as never });
     eq(Object.keys(notReadOf(r, gid(77))!.properties!).join(","), "name", "抄的那一份也带着");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
     for (const g of [G, gid(77)]) {
@@ -191,9 +191,9 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     const f = (await inspect(memoryFiles(files), opts())).open(), aw = f.workpiece, r = aw.reader;
     eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read", "只有类型的名字和保留的键");
     eq(r.domains(G).length, 0, "没有表");
-    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
+    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["document.asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
       await rejects(() => doCall(aw.gestures, { name, args: args as never }), /content this program does not read/, `${name}：写不了`);
-    doCall(aw.gestures, { name: "asset.copy", args: { from: G, to: gid(78) } as never });
+    doCall(aw.gestures, { name: "document.asset.copy", args: { from: G, to: gid(78) } as never });
     eq(isNotReadAsset(r, gid(78)), true, "抄出来的也是整样拒读的");
     doCall(aw.gestures, { name: "remove", args: { guid: G } as never });
     eq(r.has(G), false, "删得掉");

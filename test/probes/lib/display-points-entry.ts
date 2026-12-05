@@ -18,9 +18,9 @@ const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8
 let n = 0;
 const doc = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
 doc.runGesture([
-  { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-  { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
-  { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+  { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+  { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+  { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
 ] as never, { label: "开机" });
 const root = readEditorScene(doc.reader, SCENE)!.root;
@@ -43,8 +43,8 @@ function pointsOfBox(): { row: number; at: [number, number, number] }[] {
 /** 选这几行的点（照选的系统写 select 列的样子：没有列先加一列）。 */
 function selectPoints(rows: number[]): void {
   const calls: unknown[] = [];
-  if (!doc.reader.table(BOX, "point")!.columns().some((c) => c.name === "select")) calls.push({ name: "asset.addAttribute", args: { guid: BOX, domain: "point", spec: { name: "select", type: "bool", optional: true } } });
-  calls.push({ name: "asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "select", rows, values: rows.map(() => 1) } });
+  if (!doc.reader.table(BOX, "point")!.columns().some((c) => c.name === "select")) calls.push({ name: "document.asset.addAttribute", args: { guid: BOX, domain: "point", spec: { name: "select", type: "bool", optional: true } } });
+  calls.push({ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "select", rows, values: rows.map(() => 1) } });
   doc.runGesture(calls as never, { label: "选点" });
 }
 /** 换「现在在哪一层」：[] = 站在根上（方块那份摆放不是这一层）。 */
