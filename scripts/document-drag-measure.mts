@@ -26,7 +26,7 @@ U.Gestures.prototype.begin = function (this: U.Gestures<unknown>, opts) {
 
 let n = 0;
 const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS }, { conventions: {}, writtenBy: "document-drag-measure" });
-d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "points" } } }] as never);
+d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "points" } } } }] as never);
 d.runGesture([{ name: "asset.addAttribute", args: { guid: G, domain: "point", spec: { name: "position", type: "genericFloat", width: 3 } } }] as never);
 const s0 = performance.now();
 d.runGesture([{ name: "asset.addElements", args: { guid: G, domain: "point", count: N, values: { position: new Array<number>(3 * N).fill(0) } } }] as never);

@@ -56,8 +56,8 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
       if (path === "workpiece/kernel.json") { old.set(path, enc(JSON.stringify(rekey(json(now, path), "written_by", "author_old")))); continue; }
       const m = /^workpiece\/definitions\/(.+\/properties\.json)$/.exec(path);
       if (!m) { old.set(path, bytes); continue; }
-      const o = json(now, path), needs = o._needs as Obj;
-      old.set(`workpiece/defs_old/${m[1]}`, enc(JSON.stringify({ ...rekey(o, "name", "label_old"), _needs: { ...needs, properties: rekey(needs.properties as Obj, "name", "label_old") } })));
+      // property 的号在它的值里：改名只换那个键，号跟着值走
+      old.set(`workpiece/defs_old/${m[1]}`, enc(JSON.stringify(rekey(json(now, path), "name", "label_old"))));
     }
     assert([...old.keys()].some((p) => p.startsWith("workpiece/defs_old/")) && [...old.values()].some((b) => dec(b).includes("label_old")), "老名字的包编出来了");
     const names: NameChanges = {

@@ -42,7 +42,8 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
   it("盒子：类型、戳、property 的先后、列的种类宽度和数（二维宽 1 照旧是二维）、说明", async () => {
     const f = await roundTrip("盒子", boxPack()), r = f.workpiece.reader, g = gid(1);
     const d = (r.find(g, []) as AssetDoc | undefined)!;
-    eq(Object.keys(d).join(","), "_type,_etag,_timestamp,name,size");
+    eq(Object.keys(d).join(","), "_type,_etag,_timestamp,name,geometry_type,size");
+    eq(JSON.stringify([d.name, d.geometry_type, d.size]), '[{"value":"box"},{"value":"mesh"},{"value":[1,1,1]}]', "property 的值是字典；文件里的号不进内存");
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
     eq(r.domains(g).slice().sort().join(","), "fc,pt");
     eq(cols(f, g, "pt"), "p:genericFloatx3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:genericFloatx1=1,1,1,1,0.5,0.5,0.5,0.5");
@@ -55,16 +56,16 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     eq(cols(f, g, "fc"), "hole:index>rg=1 smooth:bool=0");
     eq(cols(f, g, "lp"), "v:index>pt=0,1,2,3,4,5,6,7"); eq(cols(f, g, "rg"), "start:index>lp=0,4");
   });
-  it("房子：放不进一行的 JSON、引用、下划线开头的普通 property、层和原点", async () => {
+  it("房子：放不进一行的 JSON、引用、没有定义的 property、层和原点", async () => {
     const f = await roundTrip("房子", housePack()), r = f.workpiece.reader;
     eq([...r.guids()].sort().join(","), [3, 4, 5, 7, 8].map(gid).join(","));
-    eq(((r.find(gid(5), []) as AssetDoc | undefined) as Record<string, unknown>)._note, "an underscore key is a plain property");
+    eq(JSON.stringify(((r.find(gid(5), []) as AssetDoc | undefined) as Record<string, unknown>).note), '{"value":"a property nobody defined"}');
     eq((r.find(gid(7), []) as AssetDoc | undefined)!._type, "layers"); eq((r.find(gid(8), []) as AssetDoc | undefined)!._type, "origins");
   });
   it("带 PNG 贴图的材质：没写戳的读进来是 null；中文的键和值；blob 的字节和格式名", async () => {
     const f = await roundTrip("材质", materialPack()), r = f.workpiece.reader, g = gid(11);
     eq(`${(r.find(g, []) as AssetDoc | undefined)!._etag} ${(r.find(g, []) as AssetDoc | undefined)!._timestamp}`, "null null");
-    eq(((r.find(g, []) as AssetDoc | undefined) as Record<string, unknown>)["中文的键"], "中文的值");
+    eq(JSON.stringify(((r.find(g, []) as AssetDoc | undefined) as Record<string, unknown>)["中文的键"]), '{"value":"中文的值"}');
     const b = r.blob(g)!;
     eq(b.format, "png"); assert(b instanceof RawBytes, "没登记的格式 = RawBytes");
     eq(Array.from(await b.toBytes()).join(","), Array.from(PNG).join(","));
@@ -137,14 +138,16 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     ["主 JSON 不是 UTF-8：号读不出来", raw(MAIN, Uint8Array.of(0xff, 0xfe)), DEF, "unreadable-content", "not-read", true],
     ["主 JSON 不是 JSON：号读不出来", raw(MAIN, "{x"), DEF, "unreadable-content", "not-read", true],
     ["主 JSON 不是对象：号读不出来", raw(MAIN, "[]"), DEF, "unreadable-content", "not-read", true],
-    ["没有小表：号读不出来", json(MAIN, (j) => { delete j._needs; }), DEF, "unreadable-version", "not-read", true],
-    ["小表里没有这样东西的类型的号", json(MAIN, (j) => { delete j._needs.type; }), DEF, "unreadable-version", "not-read", true],
-    ["这样东西的类型的号比这一版新一个 major", json(MAIN, (j) => { j._needs.type = "2.0.0"; }), DEF, "newer-major", "not-read", true],
-    ["这样东西的类型的号比这一版老一个 major", json(MAIN, (j) => { j._needs.type = "0.9.0"; }), DEF, "older-major", "not-read", true],
-    ["一个 property 的号比这一版新一个 major：只拒读这一个 property", json(MAIN, (j) => { j._needs.properties.name = "2.0.0"; }), `${DEF}name`, "newer-major", "read", false],
-    ["有定义的 property 在小表里没有号：不知道是哪一版，拒读这一个", json(MAIN, (j) => { delete j._needs.properties.name; }), `${DEF}name`, "unreadable-version", "read", false],
-    ["几何类型的号比这一版新一个 major：这样东西整样拒读", json(MAIN, (j) => { j._needs.geometry_type = { "unknown-type": "2.0.0" }; }), DEF, "needs-not-read-tenant", "not-read", true],
-    ["不认识的几何类型：几何带着，这样东西照开", json(MAIN, (j) => { j._needs.geometry_type = { nurbs: "1.0.0" }; }), `${DEF}f:geometry.safetensors`, "unknown-tenant", "read", true],
+    ["主 JSON 最上面没有 _version：号读不出来", json(MAIN, (j) => { delete j._version; }), DEF, "unreadable-version", "not-read", true],
+    ["主 JSON 最上面的 _version 读不成三个数", json(MAIN, (j) => { j._version = 1; }), DEF, "unreadable-version", "not-read", true],
+    ["这样东西的类型的号比这一版新一个 major", json(MAIN, (j) => { j._version = "2.0.0"; }), DEF, "newer-major", "not-read", true],
+    ["这样东西的类型的号比这一版老一个 major", json(MAIN, (j) => { j._version = "0.9.0"; }), DEF, "older-major", "not-read", true],
+    ["一个 property 的号（在它的值里）比这一版新一个 major：只拒读这一个 property", json(MAIN, (j) => { j.name._version = "2.0.0"; }), `${DEF}name`, "newer-major", "read", false],
+    ["有定义的 property 的值里没有号：不知道是哪一版，拒读这一个", json(MAIN, (j) => { delete j.name._version; }), `${DEF}name`, "unreadable-version", "read", false],
+    ["有定义的 property 的号读不成三个数：拒读这一个", json(MAIN, (j) => { j.name._version = "one"; }), `${DEF}name`, "unreadable-version", "read", false],
+    ["几何类型的号（在 geometry_type 的值里）比这一版新一个 major：这样东西整样拒读", json(MAIN, (j) => { j.geometry_type._geometry_version = "2.0.0"; }), DEF, "needs-not-read-tenant", "not-read", true],
+    ["不认识的几何类型：几何带着，这样东西照开", json(MAIN, (j) => { j.geometry_type.value = "nurbs"; }), `${DEF}f:geometry.safetensors`, "unknown-tenant", "read", true],
+    ["主 JSON 最上面不认识的下划线键：不是 property，带着", json(MAIN, (j) => { const { _version, _etag, _timestamp, ...rest } = j; return { _version, _etag, _timestamp, _future: { a: 1 }, ...rest }; }), `${DEF}_future`, "unknown-field", "read", true],
     ["不能带几何的类型有几何文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}geometry.safetensors`] = st({ "pt.a": T("F64", [1], [1]) }); }), `${M2}f:geometry.safetensors`, "unknown-tenant", "read", true],
     ["不能带内容的类型有内容文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}image.png`] = PNG; }), `${M2}f:image.png`, "unknown-tenant", "read", true],
     ["两个内容文件（第二个起带着）", made((e) => { e[`${T2}texture.json`] = "{}"; e[`${T2}image.ora`] = "o"; e[`${T2}image.png`] = PNG; }), `${T2}f:image.png`, "unknown-tenant", "read", true],
@@ -166,29 +169,29 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
   });
 
   // ── 元婴里的版本不对拒读的东西：占着身份、读不了写不了、抄删撤销跟着走 ──
-  it("拒读的 property：不在读得到的 property 里；往这个名字上写当场拒；抄的时候跟着；值和它的号原样写回", async () => {
-    const files = json(MAIN, (j) => { j._needs.properties.name = "2.3.0"; j.name = { future: ["shape"] }; });
+  it("拒读的 property：不在读得到的 property 里；往这个名字上写当场拒；抄的时候跟着；值（连同里面的号）原样写回", async () => {
+    const files = json(MAIN, (j) => { j.name = { _version: "2.3.0", future: ["shape"] }; });
     const f = (await inspect(memoryFiles(files), opts())).open(), r = f.workpiece.reader;
-    eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read,size", "拒读的不在读得到的 property 里");
+    eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read,geometry_type,size", "拒读的不在读得到的 property 里");
     eq(Object.keys(notReadOf(r, G)!.properties!).join(","), "name", "它占着 name 这个名字");
-    await rejects(() => doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "name", value: "mine" } as never }), /held by content this program does not read/, "往被占着的名字上写");
+    await rejects(() => doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "name", value: { value: "mine" } } as never }), /held by content this program does not read/, "往被占着的名字上写");
     await rejects(() => doCall(f.workpiece.gestures, { name: "asset.setPropertyValues", args: { guid: G, at: [], ids: ["_not_read"], values: [null] } as never }), /reserved/, "保留的键写不到");
-    doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "size", value: [2, 2, 2] } as never });   // 别的 property 照常写
+    doCall(f.workpiece.gestures, { name: "setProp", args: { guid: G, name: "size", value: { value: [2, 2, 2] } } as never });   // 别的 property 照常写
     doCall(f.workpiece.gestures, { name: "asset.copy", args: { from: G, to: gid(77) } as never });
     eq(Object.keys(notReadOf(r, gid(77))!.properties!).join(","), "name", "抄的那一份也带着");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
     for (const g of [G, gid(77)]) {
       const j = JSON.parse(dec(out.get(`workpiece/definitions/${g}/properties.json`)!));
-      eq(JSON.stringify(j.name), '{"future":["shape"]}', "值原样"); eq(j._needs.properties.name, "2.3.0", "它的号原样"); eq(JSON.stringify(j.size), "[2,2,2]");
+      eq(JSON.stringify(j.name), '{"_version":"2.3.0","future":["shape"]}', "值原样，它的号在里面、也原样"); eq(JSON.stringify(j.size), '{"value":[2,2,2]}');
     }
     eq(s.skipped().length, 0, "没有让开的格子：写不进去的状态做不出来");
   });
   it("整样拒读的东西：占着 GUID；写不了；删、撤销、抄整个跟着走；存的时候原样写回", async () => {
-    const files = json(MAIN, (j) => { j._needs.type = "2.0.0"; });
+    const files = json(MAIN, (j) => { j._version = "2.0.0"; });
     const f = (await inspect(memoryFiles(files), opts())).open(), aw = f.workpiece, r = aw.reader;
     eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read", "只有类型的名字和保留的键");
     eq(r.domains(G).length, 0, "没有表");
-    for (const [name, args] of [["setProp", { guid: G, name: "x", value: 1 }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
+    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
       await rejects(() => doCall(aw.gestures, { name, args: args as never }), /content this program does not read/, `${name}：写不了`);
     doCall(aw.gestures, { name: "asset.copy", args: { from: G, to: gid(78) } as never });
     eq(isNotReadAsset(r, gid(78)), true, "抄出来的也是整样拒读的");
@@ -201,17 +204,31 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     eq(Array.from(out.get(GEO)!).join(), Array.from(files.get(GEO)!).join(), "几何一个字节不动");
     eq(dec(out.get(`workpiece/definitions/${gid(78)}/properties.json`)!), dec(files.get(MAIN)!), "抄的那一份写出来是同样的字节");
   });
-  it("文件比程序新一个 minor：读看得懂的，说一句；没有定义的 property（公共的）没有号，带着的那一行原样来回", async () => {
-    const files = json(MAIN, (j) => { j._needs.properties.name = "1.4.0"; j._needs.properties.size = "3.1.0"; });
+  it("文件比程序新一个 minor：读看得懂的，说一句；没有定义的 property 没有号——它的值里有没有 _version 是写它的人自己的事，原样来回", async () => {
+    const files = json(MAIN, (j) => { j.name._version = "1.4.0"; j.size = { _version: "3.1.0", ...j.size }; });
     const d = await inspect(memoryFiles(files), opts());
     eq(d.carried.length, 0); eq(d.notices.map((n) => `${n.who} ${n.kind}`).join(","), "name newer-minor");
-    const f = d.open();
-    eq(JSON.stringify((f.workpiece.reader.find(G, []) as Record<string, unknown>).size), "[1,1,1]", "没有定义的 property 照旧进内存");
+    const f = d.open(), doc = f.workpiece.reader.find(G, []) as Record<string, unknown>;
+    eq(JSON.stringify(doc.size), '{"_version":"3.1.0","value":[1,1,1]}', "没有定义的 property 的值原样进内存");
+    eq(JSON.stringify(doc.name), '{"value":"box"}', "有定义的 property 的号不进内存");
     const s = f.freeze(), out = await s.files(); f.confirm(s);
     const j = JSON.parse(dec(out.get(MAIN)!));
-    eq(j._needs.properties.size, "3.1.0", "别的程序给它写的那一行原样"); eq(j._needs.properties.name, "1.0.0", "有定义的写这一版最低需要的号");
+    eq(j.size._version, "3.1.0", "别人写在没有定义的 property 的值里的原样"); eq(j.name._version, "1.0.0", "有定义的写这一版最低需要的号");
     const plain = JSON.parse(dec((await (await openClean(boxPack())).freeze().files()).get(MAIN)!));
-    eq(JSON.stringify(plain._needs.properties), '{"name":"1.0.0"}', "没有定义的 property 没有号");
+    eq(JSON.stringify(plain.size), '{"value":[1,1,1]}', "没有定义的 property 没有号");
+    eq(JSON.stringify(plain.geometry_type), '{"_version":"1.0.0","_geometry_version":"1.0.0","value":"mesh"}', "几何类型的号住在 geometry_type 的值里");
+    eq(Object.keys(plain).join(","), "_version,_etag,_timestamp,name,geometry_type,size", "没有小表：这样东西的类型的号在最上面");
+  });
+  it("没说几何类型的几何（unknown-type）没有号：照声明读，存了再开一样；读不懂 = 这样东西整样拒读、带着", async () => {
+    const untyped = () => made((e) => { e[MAIN] = `{ "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": { "value": "box" } }`; });
+    const f = await openClean(untyped());
+    eq(f.workpiece.reader.domains(G).slice().sort().join(","), "fc,pt", "表照样读进来");
+    const out = await f.freeze().files();
+    eq(dec(out.get(MAIN)!), `{ "_version": "1.0.0", "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": { "_version": "1.0.0", "value": "box" } }`, "没有哪一种 = 不写几何的号");
+    const bad = untyped(); bad.set(GEO, Uint8Array.of(1, 2, 3));
+    const d = await inspect(memoryFiles(bad), opts());
+    eq(d.blocking.length + d.droppable.length, 0, "不知道是什么的不算坏了");
+    eq(isNotReadAsset(d.open().workpiece.reader, G), true, "整样拒读，占着它的 GUID");
   });
 
   // ── 坏了的（号对得上、内容读不懂）和过不了规矩的：丢掉就能开，问人 ──
@@ -219,9 +236,9 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
   const broken: [string, Map<string, Uint8Array>, RegExp, FileOptions?][] = [
     ["_etag 不是字符串", json(MAIN, (j) => { j._etag = 1; }), /_etag is not a string/],
     ["主 JSON 里有 _type", json(MAIN, (j) => { j._type = "definitions"; }), /has a _type key/],
-    ["小表里多一行（不是这样东西的 property）", json(MAIN, (j) => { j._needs.properties.ghost = "1.0.0"; }), /_needs\.properties\.ghost is not the version of a property of this asset/],
-    ["小表里一个 property 的号读不成三个数", json(MAIN, (j) => { j._needs.properties.name = "one"; }), /_needs\.properties\.name is not a version/],
-    ["有几何，小表里没有几何类型的那一行", json(MAIN, (j) => { delete j._needs.geometry_type; }), /_needs\.geometry_type does not match/],
+    ["一个 property 的值不是字典", json(MAIN, (j) => { j.size = [1, 1, 1]; }), /the value of property size is not an object/],
+    ["有几何的号却没有几何文件", (() => { const m = boxPack(); m.delete(GEO); return m; })(), /geometry_type has _geometry_version but this folder has no geometry\.safetensors/],
+    ["有几何的号却没说是哪种几何类型", json(MAIN, (j) => { delete j.geometry_type.value; }), /geometry_type has _geometry_version but names no geometry type/],
     ["几何本身坏", badGeo(Uint8Array.of(1, 2, 3)), /geometry: /],
     ["几何里的数组是 F32", badGeo(f32()), /geometry: .*F32/],
     ["有一个数组没有声明点到", badGeo(st({ p: T("F64", [1], [1]) })), /geometry: array "p" is not named by any declaration/],
@@ -268,7 +285,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
 
 describe("第五刀第 11 条：丢（过不了规矩的那几样东西，人选了丢掉）", () => {
   const G = gid(1), DEF = `workpiece/definitions/${G}/`;
-  const withBad = () => { const e = boxEntries(); e[`workpiece/definitions/${gid(9)}/properties.json`] = '{ "name": "bad" }'; e[`workpiece/definitions/${gid(9)}/geometry.safetensors`] = st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, {}, { "fc.v": "pt" }); return pack(e); };
+  const withBad = () => { const e = boxEntries(); e[`workpiece/definitions/${gid(9)}/properties.json`] = '{ "name": { "value": "bad" } }'; e[`workpiece/definitions/${gid(9)}/geometry.safetensors`] = st({ "pt.p": T("F64", [2], [0, 1]), "fc.v": T("I32", [1], [5]) }, {}, { "fc.v": "pt" }); return pack(e); };
   const BAD = `workpiece/definitions/${gid(9)}/`;
   it("少写一条、多写一条 = 抛，带全部没解决的问题", async () => {
     const d = await inspect(memoryFiles(withBad()), opts());

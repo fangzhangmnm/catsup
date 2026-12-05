@@ -49,9 +49,9 @@ function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "testkit.box", args: { guid: BOX } },
-    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: [{ guid: pid(1), asset: { ref: BOX } }] } } },
+    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: { items: [{ guid: pid(1), asset: { ref: BOX } }] } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -79,7 +79,7 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     eq(b !== a && b !== null, true, "重算了一份");
     // 上岸表第 99 件：几何类型不能直接改写（原来这里把它改成别的名字、看显示跟不跟；现在这一步落不了定）
     let refused = "";
-    try { d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: ["other"] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
+    try { d.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: [{ value: "other" }] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
     eq(/geometry-type .*geometry_type cannot be rewritten directly/.test(refused), true, refused);
     cur.take();   // 被拒的一步退回去时账上可以多报，不比
     eq(src.geometry(BOX) !== null, true, "被拒之后照样是形状");

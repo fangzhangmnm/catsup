@@ -61,9 +61,9 @@ describe("大刀第十六刀测试第 7 条：守卫（带对照）", () => {
   });
   it("第十七刀第 3 节：账上的每一条只有 at、children（没有 plain）", () => {
     const { k } = wired(), A = k.aw, g = gid(1);
-    A.load.asset(g, { _type: "plain", _etag: null, _timestamp: null, n: 1, l: [{ id: 1 }] } as never);
+    A.load.asset(g, { _type: "plain", _etag: null, _timestamp: null, n: { value: 1 }, l: { items: [{ id: 1 }] } } as never);
     const c = A.subscribeChanges({ json: true }); c.take();
-    doCall(A.gestures, { name: "setProp", args: { guid: g, name: "n", value: 2 } });
+    doCall(A.gestures, { name: "setProp", args: { guid: g, name: "n", value: { value: 2 } } });
     const ts = c.take()?.get(g)?.json ?? [];
     assert(ts.length > 0, "账上记着");
     for (const t of ts) eq(J(Object.keys(t).sort()), J(["at", "children"]), "一条的键");

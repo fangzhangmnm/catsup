@@ -306,7 +306,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
-    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: "shape", geometry_type: "mesh" } } }, { name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
+    d.runGesture([{ name: "asset.add", args: { guid: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.addPrimitive", args: { guid: g, kind, frame, size, segments: 12 } }] as never);
     return { d, g };
   }
   it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", async () => {
@@ -357,7 +357,7 @@ describe("第 65 刀：拆边、拆点", () => {
   function doc(): Document {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-    d.runGesture(emptyMeshCalls(g, { name: "shape" }));
+    d.runGesture(emptyMeshCalls(g, { name: { value: "shape" } }));
     return d;
   }
   const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };

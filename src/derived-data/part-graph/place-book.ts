@@ -12,9 +12,9 @@
 import type { AssetDoc, AssetReader, AssetTouched, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json, JsonId } from "../../document-model/undo/index.ts";
 import { PairCounts } from "../pair-counts.ts";
-import { isObj, partChangesIn, partsIn, readableItem } from "../../document-model/expansion/parts-read.ts";
+import { PARTS_AT, isObj, partChangesIn, partListIn, partsIn, readableItem } from "../../document-model/expansion/parts-read.ts";
 
-const KEY = "parts", BY = "guid";
+const BY = "guid";
 export const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const EMPTY: readonly never[] = Object.freeze([]);
 /** 一项的身份是不是一个身份值（JSON 里的数一定是有限的，所以只看类型）。 */
@@ -69,9 +69,10 @@ export class PlaceBook {
 
   /** 照这份 JSON 记下 g 的每一项（g 那一行此时是空的）。 */
   #count(g: Guid, doc: unknown): void {
-    if (!isObj(doc) || !Object.prototype.hasOwnProperty.call(doc, KEY)) return;
-    const L = doc[KEY];
-    if (!Array.isArray(L)) { this.#own.set(g, { items: null, bad: 1 }); return; }
+    if (!isObj(doc)) return;
+    const L = partListIn(doc);
+    if (L === "none") return;
+    if (L === "unreadable") { this.#own.set(g, { items: null, bad: 1 }); return; }
     let items: Map<JsonId, Guid | null> | null = new Map(), bad = 0;
     for (const it of L) {
       const ok = readableItem(it);
@@ -93,7 +94,7 @@ export class PlaceBook {
   /** 只重来 ids 那几项。取到的一项身份对不上（说不出是哪一项）= false（叫的人整张重来）。 */
   #items(g: Guid, o: Own, items: Map<JsonId, Guid | null>, ids: ReadonlySet<Guid>, r: AssetReader): boolean {
     for (const id of ids) {
-      const v = r.find(g, [KEY, { by: BY, is: id }]);
+      const v = r.find(g, [...PARTS_AT, { by: BY, is: id }]);
       if (v !== undefined && (!isObj(v) || v[BY] !== id)) return false;
       const was = items.has(id) ? items.get(id)! : undefined;
       if (was !== undefined) { if (was === null) o.bad--; else this.#t.bump(g, was, -1); items.delete(id); }

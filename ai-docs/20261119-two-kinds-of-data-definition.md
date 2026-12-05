@@ -158,7 +158,8 @@
 
 1. 一份文件是一组 asset。每个 asset 有一个 GUID。GUID 的标准写法是小写的 UUID（8-4-4-4-12）；asset 的和部件的都是。【你定的；标准写法你 11-20 定的】
 2. 定义是 asset 的一种。定义 = 一个 GUID 对应两样东西：properties 和 geometry。两样都可以没有。【你定的】
-3. **properties**：一个个 property。名字任意，值的形状自由，不用声明。常见的几个都是可选的：`transform`、`parts`、`material_slots`、`scene`。【你定的】
+3. **properties**：一个个 property。名字任意（不以下划线开头），不用声明。常见的几个都是可选的：`transform`、`parts`、`material_slots`、`scene`。【你定的】
+   - **值是一个字典**（一栏一栏的字段，像 inspector 里的一个组件）；只有一个值的写成 `{ "value": … }`。〔2026-12-04 深夜改，user：「为什么property的val不是一个dict，这样以后可视化管理方便」；原来写的「值的形状自由」被读成了任何 JSON，和 11-19 的原话「就是 Unity 的 inspector window……它里面是一个相对比较自由的数据结构」对不上。字典里面的字段照旧自由。edited by Claude Opus 5.5〕
 4. **geometry**：一列一列 attribute，每个 attribute 是一条定宽稠密的数组。【你定的】
    - 名字是 `<图元的种类>.<列名>`。同一种图元的各列一样长；有多少个看长度。列和列之间用编号互相指，编号不出这个定义。种类和列都开放。【你定的】
    - 哪一列是指着别的图元的编号，写在这一列的说明里。**几何里的编号永远指着存在的图元**：删图元时还有编号指着它，拒。【你定的】

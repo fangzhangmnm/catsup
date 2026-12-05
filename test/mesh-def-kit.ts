@@ -17,13 +17,13 @@ const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
 export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {
   return [
     // 上岸表第 112 件（2026-11-30）：标准的登记单里 asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 asset.addAttribute
-    { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: "mesh" } } },
+    { name: "asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
   ];
 }
 /** 往写的面上建一个 mesh 的定义（真相六列在、一行都没有）。这样东西已经在 = 什么都不做，交回 false。 */
 export function newMeshInto(w: AssetWriter, p: Parameters<AssetWriter["add"]>[0], g: Guid): boolean {
   if (w.has(g)) return false;
-  w.add(p, g, "definitions", { name: "mesh", geometry_type: "mesh" });
+  w.add(p, g, "definitions", { name: { value: "mesh" }, geometry_type: { value: "mesh" } });
   for (const { domain, spec } of SPECS) {
     const t = w.table(g, domain);
     if (t) t.addColumn(p, spec as never); else w.addTable(p, g, domain, 0, [{ spec: spec as never, data: [] }]);

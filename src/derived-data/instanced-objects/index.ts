@@ -25,7 +25,7 @@
 import type { AssetDoc, AssetReader, AssetTouched, DocumentChangeSubscription, Guid, JsonTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { needPartSource, type PartSource } from "../part-graph/index.ts";
-import { partsIn, readableItem, type PartItem } from "../../document-model/expansion/parts-read.ts";
+import { ITEMS, PARTS, partListIn, partsIn, readableItem, type PartItem } from "../../document-model/expansion/parts-read.ts";
 import { TRANSFORM, composeChild, placementOf } from "../../document-model/expansion/placement.ts";
 import { HIDDEN, I34, LAYER, LOCKED, SELECT_LOCKED, hiddenOf, layerOf, lockedOf, overridden, selectLockedOf } from "../../document-model/expansion/flags.ts";
 import { walk } from "../../document-model/expansion/index.ts";
@@ -330,7 +330,7 @@ class InstanceTable implements InstancedObjects {
   #itemOf(s: number): PartItem | null {
     const p = this.#parent[s];
     if (p < 0) return null;
-    const L = (this.#r.find(this.#asset[p], []) as AssetDoc | undefined)?.parts;
+    const L = partListIn(this.#r.find(this.#asset[p], []) as AssetDoc | undefined);
     if (!Array.isArray(L)) return null;
     const at = this.#itemAt[s], g = this.#part[s];
     const it = L[at] as unknown;
@@ -416,31 +416,28 @@ class InstanceTable implements InstancedObjects {
 }
 
 /** 一样东西的 json 账上写到了哪里（可以多报，不许漏）：
- *  own = 写到 parts 之外（定义自己的 transform / display / edit……，或者整样东西）→ 它的每个实例自己那一行要重算；
- *  items = 写到 parts 里的哪几项（照 guid；任何深度都算，部件的盖里面的 hidden 也算）；"all" = parts 本身、整样东西、认不出是哪一项；null = 没写到 parts。
+ *  own = 写到 parts 之外（定义自己的 transform / hidden / locked……，或者整样东西）→ 它的每个实例自己那一行要重算；
+ *  items = 写到部件清单（parts 的 items）里的哪几项（照 guid；任何深度都算，部件的盖里面的 hidden 也算）；"all" = parts 本身、items 本身、整样东西、认不出是哪一项；null = 没写到部件清单。
  *  （部件图的 partChanges 不算盖里面深处的：它只管摆着谁；这里要藏 / 锁 / 层 / 摆放，所以自己扫一遍。） */
 function touched(json: readonly JsonTouched[]): { own: boolean; items: Set<Guid> | "all" | null } {
   let own = false, items: Set<Guid> | "all" | null = null;
   const all = (): void => { items = "all"; };
   const one = (g: unknown): void => { if (items === "all") return; if (typeof g !== "string") return all(); if (items === null) items = new Set(); (items as Set<Guid>).add(g); };
   const step = (x: unknown): void => { if (x && typeof x === "object" && (x as { by?: unknown }).by === "guid") one((x as { is?: unknown }).is); else all(); };
+  // 路的样子：["parts", "items", { by: "guid", is }, …]（2026-12-04 夜起清单住 parts 的 items 里）。parts 这个块里 items 之外的键不是部件的事，也不是定义自己那一行的事。
   for (const t of json) {
     const at = t.at, ch = t.children;
-    if (at.length === 0) {
-      if (ch === null) { own = true; all(); continue; }
-      for (const k of ch.ids) {
-        if (k !== "parts") { own = true; continue; }
-        if (ch.sub.length === 0) all(); else step(ch.sub[0]);
-      }
-      continue;
-    }
-    if (at[0] !== "parts") { own = true; continue; }
-    if (at.length === 1) {
-      if (ch === null) all();
-      else if (ch.by === "guid") for (const id of ch.ids) one(id); else all();
-      continue;
-    }
-    step(at[1]);
+    // 这一条写到的每一处，看它从最上面数的头三步：P = at + 孩子那一步 + sub（at 已经有三步 = 孩子那一步在更深处，只看 at）
+    const each = (P: readonly unknown[]): void => {
+      if (P.length === 0) { own = true; all(); return; }
+      if (P[0] !== PARTS) { own = true; return; }
+      if (P.length === 1) { all(); return; }
+      if (P[1] !== ITEMS) return;
+      if (P.length === 2) { all(); return; }
+      step(P[2]);
+    };
+    if (ch === null || at.length >= 3) { each(at); continue; }
+    for (const id of ch.ids) each([...at, ch.by === null ? id : { by: ch.by, is: id }, ...ch.sub]);
   }
   return { own, items };
 }

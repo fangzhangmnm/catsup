@@ -1,7 +1,8 @@
 // src/catsup-file/types.ts —— 文件库里每个客户是谁、现在的号；类型的九行（大刀第五刀第 3、4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
 // edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：以前那个整数的契约号没有了。包照文件协议的大局图 ai-docs/20261203-file-format-contract.svg：
-//   zip 容器 2.0.0 → 三维内核 21.0.0 → 每种 asset 类型 → 每种 property、每种几何类型，各有各的号（三个数），都从 1.0.0 起。
+//   zip 容器 2.0.0 → 三维内核 21.0.0 → 每种 asset 类型 → 每种有定义的 property、每种几何类型，各有各的号（三个数），都从 1.0.0 起。
+//   号写在文件里的哪：asset 类型的 = 主 JSON 最上面的 "_version"；property 的 = 它的值里的 "_version"；几何类型的 = 说几何是哪一种的那个 property 的值里的 "_geometry_version"（src/catsup-file/kernel.ts）。
 //   property、几何类型的名字和号不在文件库（文件库只认识类型、文件、字节）：由叫的人递进来。
 //   这里只写每个客户现在的号；号对不对得上、怎么读只在 src/backward-compatibility/。升哪一位看大局图第二组；任何客户升 major 要 user 先批。
 // 类型 = 放它的文件夹。main = 它自己那份 JSON 的文件名；geometry = 能不能带 geometry.safetensors；
@@ -13,9 +14,10 @@ export const CONTAINER = Object.freeze({ who: "catsup-container", version: versi
 /** 三维内核：占 workpiece/。管 GUID、asset 怎么存、目录结构。 */
 export const KERNEL = Object.freeze({ who: "catsup-kernel", place: "workpiece/", version: version(21, 0, 0) });
 
-/** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（叫的人交不出名字，或者交的不是登记过的）：它的 geometry.safetensors 跟着这一行。
- *  （元婴的说法：unknown-type。）每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
-export const UNKNOWN_GEOMETRY_TYPE = Object.freeze({ who: "unknown-type", version: version(1, 0, 0) });
+/** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（没有那个 property，或者它说的不是登记过的名字）：它的 geometry.safetensors 照声明读。
+ *  （元婴的说法：unknown-type。）没有号的概念，不编号（2026-12-04 夜：几何的号住在说几何是哪一种的那个 property 的值里；没有哪一种 = 没有号）。
+ *  每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
+export const UNKNOWN_GEOMETRY_TYPE = Object.freeze({ who: "unknown-type" });
 
 export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null; /** 这种 asset 类型现在的号。 */ readonly version: Version }
 const row = (main: string, geometry = false, content: string | null = null): FileType => Object.freeze({ main, geometry, content, version: version(1, 0, 0) });

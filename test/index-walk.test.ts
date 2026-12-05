@@ -30,7 +30,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -57,7 +57,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   });
   it("上岸表第 99 件（原来的「内置列删不掉」）：mesh 的真相列删掉、整张表拿掉 = 落定时被几何类型的规矩拒，什么都没变；自己加的列照删", () => {
     const d = maker([columnSums()]), G = gid(1);
-    d.runGesture([...emptyMeshCalls(G, { name: "x" }), { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } }]);
+    d.runGesture([...emptyMeshCalls(G, { name: { value: "x" } }), { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } }]);
     const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "testCols.removeColumn", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
     const before = tablesLook(d);
     assert(/geometry-type .*mesh: no point\.position/.test(rm("position")), rm("position"));
@@ -71,7 +71,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
       { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
@@ -96,7 +96,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : null; }));
     d.runGesture([
-      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "x", geometry_type: "empty" } } },
+      { name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
       { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },
       { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 3 } },
       { name: "testCols.addColumn", args: { guid: G, kind: "pt", column: "tag" } },

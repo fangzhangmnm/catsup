@@ -22,10 +22,10 @@ const box = (g: string): Call => ({ name: "mesh.addPrimitive", args: { guid: g, 
 function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-  d.runGesture([def(LAYER, { name: "layer" }), def(BOX, { name: "box", geometry_type: "mesh" }), def(BOX2, { name: "box2", geometry_type: "mesh" }),
-    def(GROUP, { parts: [part(3, BOX)] }), def(ROOT, { parts: [part(1, BOX), part(2, GROUP)] }),
+  d.runGesture([def(LAYER, { name: { value: "layer" } }), def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(BOX2, { name: { value: "box2" }, geometry_type: { value: "mesh" } }),
+    def(GROUP, { parts: { items: [part(3, BOX)] } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, GROUP)] } }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -47,7 +47,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
   it("藏着的一枝：行都在、都不画；按几何问不交它们；吸附的世界里没有它们", () => {
     const d = scene(), snap = openSnapCache(d, "Snap");
     eq(snap.world(ROOT, []).count, 2);
-    run(d, partProp(ROOT, 2, "hidden", true));
+    run(d, partProp(ROOT, 2, "hidden", { value: true }));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: SELECTABLE, [P(2, 3)]: SELECTABLE }));
     eq(rowsOf(d, BOX).join(" "), P(1));
     const w = snap.world(ROOT, []);
@@ -56,7 +56,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
   });
   it("锁定选择（物体的 select_locked，一路传下来）：照样画、照样在吸附的世界里，世界带着记号；选的那一步拒", () => {
     const d = scene(), snap = openSnapCache(d, "Snap");
-    run(d, partProp(ROOT, 2, "select_locked", true));
+    run(d, partProp(ROOT, 2, "select_locked", { value: true }));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }), "上一级锁了选择，下面跟着");
     eq(rowsOf(d, BOX).length, 2, "照样画");
     const w = snap.world(ROOT, []), k = w.find([pid(2), pid(3)]), k1 = w.find([pid(1)]);
@@ -71,16 +71,16 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
   });
   it("层的锁定选择（层那样东西自己的 select_locked，同一个 property 名）：这一层的行和它下面的都不能选；解了就能选", () => {
     const d = scene();
-    run(d, partProp(ROOT, 2, "layer", { ref: LAYER }));
+    run(d, partProp(ROOT, 2, "layer", { value: { ref: LAYER } }));
     eq(masks(d)[P(2, 3)], BOTH);
-    run(d, assetProp(LAYER, "select_locked", true));
+    run(d, assetProp(LAYER, "select_locked", { value: true }));
     eq(JSON.stringify(masks(d)), JSON.stringify({ "": BOTH, [P(1)]: BOTH, [P(2)]: DRAWN, [P(2, 3)]: DRAWN }));
-    run(d, assetProp(LAYER, "select_locked", false));
+    run(d, assetProp(LAYER, "select_locked", { value: false }));
     eq(masks(d)[P(2, 3)], BOTH);
   });
   it("层的眼睛（壳更新的参数）：关着的层不画——显示、吸附、拾取读的是同一条规矩；显示的账交摆着的每一份形状", () => {
     const d = scene(), snap = openSnapCache(d, "Snap"), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
-    run(d, partProp(ROOT, 2, "layer", { ref: LAYER }));
+    run(d, partProp(ROOT, 2, "layer", { value: { ref: LAYER } }));
     cur.take(); cur.take();
     eq(src.placements(BOX).count, 2); eq(snap.world(ROOT, []).count, 2);
     placementsOf(d, ROOT).eyes.set((l) => l !== LAYER);
@@ -97,7 +97,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     run(d, partProp(ROOT, 1, "transform", { position: [0, 2, 0] }));
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX] }));
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }), "没写 = 两个空的");
-    run(d, assetProp(GROUP, "parts", [part(3, BOX), part(4, BOX2)]));
+    run(d, assetProp(GROUP, "parts", { items: [part(3, BOX), part(4, BOX2)] }));
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX2] }), "方块 2 第一次摆进来");
     eq(src.placements(BOX2).count, 1);
     cur.close();

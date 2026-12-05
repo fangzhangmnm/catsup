@@ -45,33 +45,33 @@ describe("第五刀第 2 条：刚打开就钉", () => {
 });
 
 describe("第五刀第 3 条：改一样东西的一个 property", () => {
-  it("dirty；钉出来和同一刻再钉一份一样；戳在最前、小表跟着、别的先后不变", async () => {
+  it("dirty；钉出来和同一刻再钉一份一样；这样东西的号在最前、戳跟着、别的先后不变；有定义的 property 的号在它的值里", async () => {
     const base = boxPack(), f = await openClean(base);
-    doCmd(f, "setProp", { guid: gid(1), name: "name", value: "crate" });
+    doCmd(f, "setProp", { guid: gid(1), name: "name", value: { value: "crate" } });
     eq(f.dirty, true);
     eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `changed workpiece/definitions/${gid(1)}/`);
     const s = f.freeze();
     const next = await applySnapshot(base, s);
     f.discard(s);
     assert(mapDiff(next, await fullNow(f)) === null, "applySnapshot = 整份");
-    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{\n  "_etag": "m1",\n  "_timestamp": "n1",\n  "_needs": { "type": "1.0.0", "geometry_type": { "unknown-type": "1.0.0" }, "properties": { "name": "1.0.0" } },\n  "name": "crate",\n  "size": [1, 1, 1]\n}`);
+    eq(dec(next.get(`workpiece/definitions/${gid(1)}/properties.json`)!), `{\n  "_version": "1.0.0",\n  "_etag": "m1",\n  "_timestamp": "n1",\n  "name": { "_version": "1.0.0", "value": "crate" },\n  "geometry_type": { "_version": "1.0.0", "_geometry_version": "1.0.0", "value": "mesh" },\n  "size": { "value": [1, 1, 1] }\n}`);
   });
 });
 
 describe("第五刀第 4 条：存档点", () => {
   it("改 → 撤销 = 干净；改 → 钉 → 回话 = 干净 → 撤销 = 不干净 → 重做 = 干净", async () => {
     const f = await openClean(boxPack()), h = f.workpiece.history;
-    doCmd(f, "setProp", { guid: gid(1), name: "a", value: 1 }); eq(f.dirty, true);
+    doCmd(f, "setProp", { guid: gid(1), name: "a", value: { value: 1 } }); eq(f.dirty, true);
     h.undo(); eq(f.dirty, false, "撤销回到存档点");
-    doCmd(f, "setProp", { guid: gid(1), name: "a", value: 2 });
+    doCmd(f, "setProp", { guid: gid(1), name: "a", value: { value: 2 } });
     const s = f.freeze(); f.confirm(s); eq(f.dirty, false, "回话之后干净");
     h.undo(); eq(f.dirty, true, "撤销 = 离开存档点"); h.redo(); eq(f.dirty, false, "重做 = 回来");
   });
   it("钉和回话之间又改 = 回话之后还不干净；那一样照旧在 differences 里", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "setProp", { guid: gid(1), name: "a", value: 1 });
+    doCmd(f, "setProp", { guid: gid(1), name: "a", value: { value: 1 } });
     const s = f.freeze();
-    doCmd(f, "setProp", { guid: gid(1), name: "a", value: 2 });
+    doCmd(f, "setProp", { guid: gid(1), name: "a", value: { value: 2 } });
     f.confirm(s);
     eq(f.dirty, true); eq(f.differences().map((d) => d.how).join(","), "changed");
     eq(f.writtenBy, "hand");
@@ -129,7 +129,7 @@ describe("上岸表第 117 件：往不带表 / 不带内容的类型上放 = �
 describe("第五刀第 6 条：加一样、删一样", () => {
   it("differences、files() 各是什么；删了再撤销 = 干净", async () => {
     const base = materialPack(), f = await openClean(base);
-    doCmd(f, "add", { guid: gid(30), type: "layers", props: { name: "new" } });
+    doCmd(f, "add", { guid: gid(30), type: "layers", props: { name: { value: "new" } } });
     doCmd(f, "remove", { guid: gid(11) });
     eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `added workpiece/layers/${gid(30)}/ | removed workpiece/textures/${gid(11)}/`);
     const s = f.freeze();
@@ -200,7 +200,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
       const oHas = Array.from({ length: NE }, () => int(2));
       const f = await openClean(pack({
         "manifest.json": MANIFEST,
-        [`workpiece/definitions/${gid(1)}/properties.json`]: `{ "_etag": "e1", "_timestamp": "2026-11-26T00:00:00Z", "name": "g" }`,
+        [`workpiece/definitions/${gid(1)}/properties.json`]: `{ "_etag": "e1", "_timestamp": "2026-11-26T00:00:00Z", "name": { "value": "g" } }`,
         [`workpiece/definitions/${gid(1)}/geometry.safetensors`]: st({
           "pt.lab": T("F64", [NP], range(NP, 100)),
           "ed.lab": T("F64", [NE], range(NE, 200)), "ed.v": T("I32", [NE, 2], Array.from({ length: NE * 2 }, () => int(NP))),
@@ -284,9 +284,9 @@ describe("第五刀第 12 条：create → 加东西 → 钉 → zip → 打开"
   it("和内存里一样", async () => {
     const f = create(opts(), { conventions: { unit: "m" }, writtenBy: "test" });
     eq(f.dirty, false);
-    doCmd(f, "add", { guid: gid(1), type: "definitions", props: { name: "box", list: [1, "二", { deep: true }] } });
+    doCmd(f, "add", { guid: gid(1), type: "definitions", props: { name: { value: "box" }, list: { items: [1, "二", { deep: true }] } } });
     doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "genericFloat", width: 3, fill: 1.5 }, { name: "k", type: "genericInt" }] });
-    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: "tex" } });
+    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: { value: "tex" } } });
     doCmd(f, "setBlob", { guid: gid(2), tag: 9 });
     eq(f.dirty, true);
     const s = f.freeze(), files = await applySnapshot(new Map(), s); f.confirm(s);
@@ -319,7 +319,7 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
     cmds.define("setRanged", { run: (w, p, x) => { const o = x as unknown as Arg; w.setBlob(p, o.guid, new RangedBytes(Uint8Array.from(o.bytes), "bin")); } });
     cmds.define("writeRanged", { run: (w, p, x) => { const o = x as unknown as Arg; (w.blob(o.guid) as RangedBytes).write(p, [o.at ?? 0], [Uint8Array.from(o.bytes)]); } });
     const f = create(opts({ commands: cmds }), { conventions: { unit: "m" }, writtenBy: "t" });
-    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: "tex" } });
+    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: { value: "tex" } } });
     doCmd(f, "setRanged", { guid: gid(2), bytes: [1, 2, 3, 4] });
     const s1 = f.freeze();
     doCmd(f, "writeRanged", { guid: gid(2), at: 0, bytes: [9, 9] });   // 钉了之后、拿字节之前改
@@ -354,7 +354,7 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     const step = (name: string, args: Record<string, unknown>) => {
       return doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
     };
-    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
+    doCmd(f, "asset.add", { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
     const box = step("mesh.addPrimitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
     eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
     const loop = step("mesh.cutLoop", { edge: box.edges[0] });

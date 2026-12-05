@@ -15,7 +15,7 @@
 //   2. 登记过的类型：真相列都在、每列的种类对（所以删不掉）。
 //   3. 这种类型自己的规矩（GeometryTypeEntry.check）。
 // 只 import src/document-model/asset-workpiece、src/document-model/undo 的类型，src/document-model/attribute-unit，度量衡小库的类型。不 import 文档的口：交出去的登记单照它的形状写。
-import type { AssetChange, AssetChanges, AssetReader, AssetWriter, CellsBefore, Guid, Rule, RuleBefore, RuleProblem } from "../asset-workpiece/index.ts";
+import { valueIn, type AssetChange, type AssetChanges, type AssetReader, type AssetWriter, type CellsBefore, type Guid, type Rule, type RuleBefore, type RuleProblem } from "../asset-workpiece/index.ts";
 import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, Json, WritePass } from "../undo/index.ts";
 import { inheritanceProblem } from "../undo/index.ts";
 import { quantityOf } from "../attribute-unit/index.ts";
@@ -93,10 +93,15 @@ export function builtinTableOf(entry: GeometryTypeEntry, domain: string): Builti
   return entry.builtinTables?.find((t) => t.domain === domain) ?? null;
 }
 
+/** property geometry_type 的值里写着的几何类型的名字：值 = { "value": 名字 }（只有一个值的 property；user 2026-12-04：property 的值是字典）。
+ *  没写、不是这个样子、名字不是字符串 = null。文件那一侧也用这一个读法（app 壳递给文件库：几何的字节跟着哪种几何类型）。 */
+export function geometryTypeNameIn(value: unknown): string | null {
+  const v = valueIn(value as Json | undefined);
+  return typeof v === "string" ? v : null;
+}
 /** 这个定义写着的几何类型的名字，原样：没写、写的不是字符串、这样东西不在 = null。不查登没登记过（派生数据按名字挑自己的做法时用它）。 */
 export function geometryTypeName(reader: AssetReader, guid: Guid): string | null {
-  const v = reader.find(guid, [GEOMETRY_TYPE_KEY]);
-  return typeof v === "string" ? v : null;
+  return geometryTypeNameIn(reader.find(guid, [GEOMETRY_TYPE_KEY]));
 }
 
 /** 登记册。 */
@@ -276,7 +281,7 @@ export function geometryTypeRegistration(types: GeometryTypes): {
     /** 读好的一样东西进门：带着表的（只有定义带表）每一列照 tablesAtDoor 整理。 */
     atDoor<A extends AtDoor>(asset: A): { readonly asset: A; readonly notes: readonly DoorNote[] } | null {
       if (!asset.domains.size) return null;
-      const name = asset.doc._type === DEFINITION_ASSET_TYPE && typeof asset.doc[GEOMETRY_TYPE_KEY] === "string" ? asset.doc[GEOMETRY_TYPE_KEY] as string : null;
+      const name = asset.doc._type === DEFINITION_ASSET_TYPE ? geometryTypeNameIn(asset.doc[GEOMETRY_TYPE_KEY]) : null;
       const r = types.tablesAtDoor(asset.guid, name, asset.domains);
       return r ? { asset: { ...asset, domains: r.domains }, notes: r.notes } : null;
     },

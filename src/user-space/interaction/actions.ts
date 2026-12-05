@@ -8,7 +8,7 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { assetAtPath, readEditorScene } from "../../../lib/editor-scene/index.ts";
-import { HIDDEN, effectiveProperty, partsOf } from "../../document-model/expansion/index.ts";
+import { HIDDEN, effectiveProperty, hiddenOf, partsOf } from "../../document-model/expansion/index.ts";
 import { selectionView, wholeLayerCalls } from "../../systems/select/index.ts";
 import { pickAt } from "../../systems/pick/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/index.ts";
@@ -258,14 +258,14 @@ export function openActions(d: ActionDeps): Actions {
     const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
     if (!s || !layer) { d.say("现在这一层走不通"); return; }
     const ps = partsOf(doc.reader, layer), all = ps === "unreadable" ? [] : ps, sel = new Set(directParts(s));
-    const hiddenNow = (g: string, ref: Guid) => effectiveProperty(doc.reader, layer, g, ref, HIDDEN) === true;   // 物体的眼睛 = property hidden（自己一格，不和别的开关住在一起）
+    const hiddenNow = (g: string, ref: Guid) => hiddenOf(effectiveProperty(doc.reader, layer, g, ref, HIDDEN));   // 物体的眼睛 = property hidden（自己一格，不和别的开关住在一起）
     const chosen = which === "showAll" ? all.filter((p) => hiddenNow(p.guid, p.asset.ref)) : which === "selected" ? all.filter((p) => sel.has(p.guid)) : all.filter((p) => !sel.has(p.guid) && !hiddenNow(p.guid, p.asset.ref));
     if (!chosen.length) {
       d.say(which === "showAll" ? "没有藏着的物体" : which === "selected" && hasRows(s) ? "点、边、面还不能藏（网格还没有藏起来的功能）；藏的是物体" : which === "selected" ? "藏：没有选中的物体" : "没有别的物体可藏");
       return;
     }
     const guids = chosen.map((p) => p.guid);
-    const calls: Call[] = [...(which === "showAll" ? [] : dropFromSelection(s.layerPath, guids)), { name: "part.setProperty", args: { owner: layer, parts: guids, name: HIDDEN, value: which !== "showAll" } } as Call];
+    const calls: Call[] = [...(which === "showAll" ? [] : dropFromSelection(s.layerPath, guids)), { name: "part.setProperty", args: { owner: layer, parts: guids, name: HIDDEN, value: { value: which !== "showAll" } } } as Call];
     const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });
   }

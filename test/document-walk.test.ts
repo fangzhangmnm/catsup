@@ -93,7 +93,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
 
 describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发布的那一下就被报出来；关着不报", () => {
   const X = gid(0x10);
-  const add = { name: "asset.add", args: { guid: X, type: "definitions", properties: { name: "x" } } };
+  const add = { name: "asset.add", args: { guid: X, type: "definitions", properties: { name: { value: "x" } } } };
   const del = { name: "asset.delete", args: { guids: [X] } };
   it("开着：删的那一下落定就抛，错里有表的名字，落定本身做完了；撤销那一下也抛", () => {
     const d = maker([assetSet("TestAssetSet", true)], true);

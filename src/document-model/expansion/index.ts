@@ -1,7 +1,7 @@
 // src/document-model/expansion/index.ts —— 走法：从一样东西往下读场景（大刀第十刀第 1 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-20 by Claude Opus 5.5（Catsup小弟，第四刀第三段）；大刀第十刀（2026-11-23，Claude Opus 5.5，Catsup小弟）搬到新的线上：
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——字段、参数名、注释跟着改。
-//   只经 AssetReader 读；部件 = 一样东西的 JSON 最上面的 parts 那张对着 guid 的清单的一项；walk 多一个 into；读摆放只经 placement.ts 那一处。
+//   只经 AssetReader 读；部件 = 一样东西的 property parts 的 items 那张对着 guid 的清单的一项（2026-12-04 夜起；原来清单就是 parts 的值）；walk 多一个 into；读摆放只经 placement.ts 那一处。
 //   上一代那一版原样留在 src/workpiece-view/previous-walk.ts，只给显示用；大刀第十一刀（显示接到新的线上）删了。
 // 它认识：asset（只读）、部件、物体、摆的是谁、盖掉的 property、transform / display / edit 的意思。不认识：一步、通行证、历史、发布、戳、门。
 // 物体 = 根；或者（上一级的物体，上一级摆的那个 asset 的一个部件）。深度优先，孩子照部件的先后；每到一个物体问一次来的人。
@@ -18,7 +18,7 @@ import { PARTS_DEFINITION } from "./parts-read.ts";
 import { TRANSFORM_DEFINITION } from "./placement.ts";
 /** 部件和展开这一家定义的 property：名字 → 现在的号（parts、transform、hidden、locked、select_locked、layer）。每个定义写在它的名字常量旁边。 */
 export const PART_PROPERTY_DEFINITIONS = Object.freeze({ ...PARTS_DEFINITION, ...TRANSFORM_DEFINITION, ...FLAG_DEFINITIONS });
-export { HIDDEN, SELECT_LOCKED, selectLockedOf } from "./flags.ts";   // 层那样东西自己的 select_locked 由摆放表读（同一个读法）；藏起、显示的动作写 hidden
+export { HIDDEN, SELECT_LOCKED, hiddenOf, selectLockedOf } from "./flags.ts";   // 层那样东西自己的 select_locked 由摆放表读（同一个读法）；藏起、显示的动作写 hidden
 export type { PartItem } from "./parts-read.ts";
 export { PartGraph, type PartReads, type PartSource } from "../../derived-data/part-graph/index.ts";   // 上岸表第 93 件：部件图是派生数据，住在 src/derived-data/part-graph
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";

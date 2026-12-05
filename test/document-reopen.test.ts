@@ -19,8 +19,8 @@ function look(d: Document): string {
   const r = d.reader;
   return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
-const add = (guid: string, name: string): Call => ({ name: "asset.add", args: { guid, type: "definitions", properties: { name } } });
-const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [value] } });
+const add = (guid: string, name: string): Call => ({ name: "asset.add", args: { guid, type: "definitions", properties: { name: { value: name } } } });
+const set = (guid: string, key: string, value: Json): Call => ({ name: "asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [{ value }] } });   // 只有一个值的 property = { value }
 /** 能撤几条、能重做几条（撤到头再重做回来，样子不动）。 */
 function counts(d: Document): [number, number] {
   let u = 0, r = 0;
@@ -44,14 +44,14 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.reopenGesture(), true, "打开了");
     eq(d.gestureOpen, true);
     eq(J(d.gestureCommands), J([add(B, "b"), set(B, "name", "b1")]), "gestureCommands 就是那几条");
-    eq(d.reader.find(B, ["name"]), "b1", "重跑完的样子 = 原来那一条做完的样子（戳是落定时才盖的，手势里没有）");
+    eq(d.reader.find(B, ["name", "value"]), "b1", "重跑完的样子 = 原来那一条做完的样子（戳是落定时才盖的，手势里没有）");
     d.modifyPreviousCommand("asset.setPropertyValues", set(B, "name", "b2").args);
     eq(d.commitGesture(), "committed");
-    eq(d.reader.find(B, ["name"]), "b2", "样子是新的");
+    eq(d.reader.find(B, ["name", "value"]), "b2", "样子是新的");
     eq(J(counts(d)), J([u0, r0]), "能撤能重做的条数不变");
     d.undo();
     eq((d.reader.find(B, []) as AssetDoc | undefined), undefined, "撤一下 = 改过的那一条整条撤掉");
-    eq(d.reader.find(A, ["name"]), "a", "下面那一条不动");
+    eq(d.reader.find(A, ["name", "value"]), "a", "下面那一条不动");
   });
   it("打开 → 取消：和打开之前一样，能撤能重做的条数不变；重做照样到不了（没有可以重做的）", () => {
     const d = started(), start = look(d), [u0, r0] = counts(d);
@@ -66,10 +66,10 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.reopenGesture(), true);
     eq(d.insertMark(), 2, "两条命令 = 记号到 2");
     d.rollbackToMark(1);
-    eq(d.reader.find(B, ["name"]), "b", "回到第一条之后的样子");
+    eq(d.reader.find(B, ["name", "value"]), "b", "回到第一条之后的样子");
     eq(d.commitGesture(), "committed");
-    eq(d.reader.find(B, ["name"]), "b");
-    d.undo(); eq((d.reader.find(B, []) as AssetDoc | undefined), undefined); d.redo(); eq(d.reader.find(B, ["name"]), "b", "落定的是短了的那一条");
+    eq(d.reader.find(B, ["name", "value"]), "b");
+    d.undo(); eq((d.reader.find(B, []) as AssetDoc | undefined), undefined); d.redo(); eq(d.reader.find(B, ["name", "value"]), "b", "落定的是短了的那一条");
   });
   it("打不开 = false、什么都没动：没有历史；有手势开着；被门拒了；撤到底之后", () => {
     const d0 = make();
@@ -91,7 +91,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(look(d), start, "原来那一条回来，戳也是原来的");
     eq(J(counts(d)), J([2, 0]));
     eq(d.reopenGesture(), true); d.modifyPreviousCommand("asset.setPropertyValues", set(B, "name", "b9").args);
-    eq(d.commitGesture(), "committed", "改了 = 落定新的一条"); eq(d.reader.find(B, ["name"]), "b9");
+    eq(d.commitGesture(), "committed", "改了 = 落定新的一条"); eq(d.reader.find(B, ["name", "value"]), "b9");
   });
 });
 

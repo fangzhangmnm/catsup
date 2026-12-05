@@ -34,28 +34,28 @@ const prop = (owner: number, p: number, name: string, value: unknown): Call => (
  *  7 = 第二个根（谁都不摆它），也摆 5。编辑器场景站在 1 → 2 → 3（pid 3）= 5 的第一处摆放里，选着两张面（当前这一层不在根上）。 */
 const OPENING: readonly (readonly Call[])[] = [
   [
-    def(1, { parts: [part(1, 2)] }),
-    def(4, { name: "empty4" }),
-    def(5, { name: "shape5", geometry_type: "mesh" }),
-    def(6, { name: "table6", geometry_type: "empty" }),
-    def(3, { parts: [part(3, 5), part(5, 5, { transform: { position: [3, 0, 0] } }), part(8, 4), part(9, 6)] }),
-    def(2, { parts: [part(2, 3), part(4, 4), part(7, 8)] }),
-    def(7, { parts: [part(6, 5, { transform: { position: [0, 5, 0] } })] }),
+    def(1, { parts: { items: [part(1, 2)] } }),
+    def(4, { name: { value: "empty4" } }),
+    def(5, { name: { value: "shape5" }, geometry_type: { value: "mesh" } }),
+    def(6, { name: { value: "table6" }, geometry_type: { value: "empty" } }),
+    def(3, { parts: { items: [part(3, 5), part(5, 5, { transform: { position: [3, 0, 0] } }), part(8, 4), part(9, 6)] } }),
+    def(2, { parts: { items: [part(2, 3), part(4, 4), part(7, 8)] } }),
+    def(7, { parts: { items: [part(6, 5, { transform: { position: [0, 5, 0] } })] } }),
     // 上岸表第 99 件：mesh 的定义落定时真相六列都在，所以几何和定义同一步建
     { name: "mesh.addPrimitive", args: { guid: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ],
   [
-    prop(2, 4, "hidden", true),
-    prop(3, 8, "locked", true),
-    prop(3, 9, "layer", { ref: gid(4) }),
+    prop(2, 4, "hidden", { value: true }),
+    prop(3, 8, "locked", { value: true }),
+    prop(3, 9, "layer", { value: { ref: gid(4) } }),
     { name: "asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
     { name: "asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
-    { name: "asset.add", args: { guid: gid(11), type: "textures", properties: { name: "bytes11" } } },
+    { name: "asset.add", args: { guid: gid(11), type: "textures", properties: { name: { value: "bytes11" } } } },
     { name: "asset.setBlob", args: { guid: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1) }, view_layer: { selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1) } }, view_layer: { selected: [], active: null } } } },
     // 2026-12-02：新建基本体照 Blender 做完选上新的（选中那三列建出来就在、整只方块选着）；这里要的是只选两张面，先全不选（方块 = 8 点 12 边 6 面）
     { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "point", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
     { name: "asset.setAttributeValues", args: { guid: gid(5), domain: "edge", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
@@ -95,13 +95,13 @@ const ATTACKS: readonly ScriptStep[] = [
       return null;
     } },
   // 2. 藏起父亲那一枝再显——下面的行都在、都不画、再都画
-  { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", true)],
+  { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", { value: true })],
     check: (d) => {
       const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows under the hidden branch died: ${J(dead)}`;
       return placementsOf5(d).size === 0 ? null : `the hidden branch is still drawn: ${J([...placementsOf5(d).keys()])}`;
     } },
-  { name: "2 show it again", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", false)],
+  { name: "2 show it again", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", { value: false })],
     check: (d) => {
       const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows died after showing again: ${J(dead)}`;
@@ -141,7 +141,7 @@ const ATTACKS: readonly ScriptStep[] = [
       return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`;
     } },
   { name: "6 look from the other root (2), standing in the first placement", calls: [
-    { name: "asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["root"], values: [{ ref: gid(2) }] } },
+    { name: "asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["root"], values: [{ value: { ref: gid(2) } }] } },
   ],
     check: (d) => {
       const two = selectionPhoto(d, 2, [pid(2), pid(3)]), one = selectionPhoto(d, 1, [pid(2), pid(3)]);
@@ -200,8 +200,8 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
   // 命令自己做不成的（不在的东西、不在的部件、参数的样子不对）照合同不抛、说一句带代号的话、什么都没变（第四十九到五十一刀）
-  { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "hidden", true)] },
-  { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "hidden", true)] },
+  { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "hidden", { value: true })] },
+  { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "hidden", { value: true })] },
   { name: "10 an argument of the wrong shape", expect: { said: "badArgs" }, calls: [{ name: "part.add", args: { owner: gid(4), part: { guid: pid(10), asset: { ref: gid(1) } } } }] },
 ];
 

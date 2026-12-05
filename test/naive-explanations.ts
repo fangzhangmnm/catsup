@@ -36,13 +36,16 @@ export function naiveRefs(doc: V): string[] {
   return out;
 }
 
-// ---- 什么算一个认得出的部件：没有 parts 键 = 没有部件；不是数组、或者有一项认不出 = 整张认不出 ----
+// ---- 什么算一个认得出的部件：部件清单 = property parts 的 items（2026-12-04 夜：property 的值是字典）。
+//   没有 parts、parts 里没有 items = 没有部件；parts 不是字典、items 不是数组、或者有一项认不出 = 整张认不出 ----
 // 一项认得出：字典、guid 是非空字符串、asset 是一个引用（恰好一个键 ref、值是字符串）、override 没写或者是字典。
 type Item = { guid: string; asset: { ref: string }; override?: Dict };
 export function naiveParts(r: AssetReader, owner: string): Item[] | "unreadable" {
   const doc = r.find(owner, []);
   if (!dict(doc) || !own(doc, "parts")) return [];
-  const L = doc.parts;
+  if (!dict(doc.parts)) return "unreadable";
+  if (!own(doc.parts, "items")) return [];
+  const L = doc.parts.items;
   if (!Array.isArray(L)) return "unreadable";
   for (const it of L) {
     if (!dict(it) || typeof it.guid !== "string" || it.guid === "") return "unreadable";
@@ -85,9 +88,10 @@ export function naiveWalk(r: AssetReader, root: string, answer: (o: NaiveObject)
       let s = 0; for (let k = 0; k < 3; k++) s += P[4 * i + k] * L[4 * k + j];
       M.push(j === 3 ? s + P[4 * i + 3] : s);
     }
-    // 藏、锁、锁定选择、在哪一层各是一个 property（2026-12-02）
-    const layer = prop("layer");
-    const selfHidden = prop("hidden") === true, selfLocked = prop("locked") === true, selfSelectLocked = prop("select_locked") === true;
+    // 藏、锁、锁定选择、在哪一层各是一个 property（2026-12-02）；每个都是只有一个值的 property = { value: … }（2026-12-04 夜）
+    const one = (name: string): V => { const x = prop(name); return dict(x) ? x.value : undefined; };
+    const layer = one("layer");
+    const selfHidden = one("hidden") === true, selfLocked = one("locked") === true, selfSelectLocked = one("select_locked") === true;
     const lay = dict(layer) && Object.keys(layer).length === 1 && typeof layer.ref === "string" ? layer.ref : null;
     if (a && own(a, "transform") || (ov && own(ov, "transform"))) saw("walk: a transform");
     if (selfHidden) saw("walk: hidden"); if (selfLocked) saw("walk: locked"); if (lay) saw("walk: layer");

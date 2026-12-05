@@ -23,9 +23,9 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     const have = [...r.guids()], x = R();
     const ofType = (t: string) => have.filter((g) => (r.find(g, []) as AssetDoc | undefined)!._type === t);
     let ok = false;
-    if (x < 0.12) { const g = gid(50 + Math.floor(R() * 12)); if (!r.has(g)) ok = run("add", { guid: g, type: pick(TYPES), props: { n: i } }); }
+    if (x < 0.12) { const g = gid(50 + Math.floor(R() * 12)); if (!r.has(g)) ok = run("add", { guid: g, type: pick(TYPES), props: { n: { value: i } } }); }
     else if (x < 0.2 && have.length) ok = run("remove", { guid: pick(have) });
-    else if (x < 0.36 && have.length) ok = run("setProp", { guid: pick(have), name: pick(["a", "b", "名字"]), value: R() < 0.2 ? [i, { k: "v" }] : i });
+    else if (x < 0.36 && have.length) ok = run("setProp", { guid: pick(have), name: pick(["a", "b", "名字"]), value: R() < 0.2 ? { items: [i, { k: "v" }] } : { value: i } });
     else if (x < 0.44) { const ds = ofType("definitions").filter((g) => !r.domains(g).includes("k")); if (ds.length) ok = run("addGeo", { guid: pick(ds), kind: "k", rows: 1 + Math.floor(R() * 3), cols: [{ name: "v", type: "genericFloat", width: 2, fill: i }, { name: "o", type: "genericInt" }, { name: "s", type: "genericFloat" }] }); }   // k.s 在夹具的 unstamped 清单里（第八刀：原来是 view: true）
     else if (x < 0.54) { const ds = ofType("definitions").filter((g) => r.domains(g).includes("k")); if (ds.length) ok = run("addRows", { guid: pick(ds), kind: "k", n: 1 + Math.floor(R() * 2), column: "v", value: i }); }
     else if (x < 0.6) {
@@ -38,7 +38,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
     else if (x < 0.84) { aw.history.redo(); ok = true; }
     else if (x < 0.88 && have.length) {
       const s = aw.gestures.begin({ label: "取消的" });   // 第三十刀之前：直接写的手势退出这里，改走命令
-      try { s.run({ name: "setIn", args: { guid: pick(have), at: [], name: "zz", value: i } as never }); } catch { /* 不在了 */ }
+      try { s.run({ name: "setIn", args: { guid: pick(have), at: [], name: "zz", value: { value: i } } as never }); } catch { /* 不在了 */ }
       s.cancel(); ok = true;
     }
     if (ok) done++;

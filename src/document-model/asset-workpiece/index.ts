@@ -41,6 +41,24 @@ import type { ArraysChanges, ArraysWriteSite, CellsBefore, ArrayTable, BlobsChan
 /** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set(["_type", "_etag", "_timestamp", "_not_read"]);
 
+// ───────────── property 的样子（user 2026-12-04 夜定；讨论 = ai-docs/talks/20261203-sealed-things-and-who-declares-versions.md 第六轮） ─────────────
+// 一样东西的 JSON 里，除了下划线开头的键，每个键都是一个 property，一样对待（user：「一个json除了下划线之外就是一堆property，一视同仁」）。
+//   1. property 的名字不以下划线开头：下划线开头的键是这一层和文件那一侧自己的（类型、戳、拒读的东西、文件里的号）。
+//   2. property 的值是一个字典（user：「为什么property的val不是一个dict，这样以后可视化管理方便」）：一栏一栏的字段，像 inspector 里的一个组件。
+//      只有一个值的 property = { "value": 那个值 }（VALUE；user 12-04：「可以」）。那个值是什么意思这一层不看。
+//   3. 不是字典的值、下划线开头的名字，写的面和开文件的口当场拒（做得出来的状态都存得出去）。
+//   号不在内存里：文件里每个有定义的 property 的值里一个 "_version"，开文件时取走、存的时候盖上（src/catsup-file/kernel.ts）。
+/** 只有一个值的 property，那一个字段的名字。 */
+export const VALUE = "value";
+/** 只有一个值的 property 的那个值；不是这个样子 = undefined。 */
+export function valueIn(v: Json | undefined): Json | undefined {
+  return isPlainObject(v) ? (v as { readonly [k: string]: Json })[VALUE] : undefined;
+}
+/** 只有一个值的 property 的值的写法。 */
+export function single(x: Json): { readonly value: Json } { return { [VALUE]: x } as { readonly value: Json }; }
+/** 一个名字能不能当 property 的名字：字符串、不是保留的键、不以下划线开头。 */
+export const isPropertyName = (name: unknown): name is string => typeof name === "string" && !name.startsWith("_");
+
 // ───────────── 版本不对拒读的东西（上岸表第 171 件，2026-12-04，Claude Fable 5.2；user 12-04 定：住工件这一层、只知道三件事） ─────────────
 // 文件里的一块内容，它的号这个程序不认识（或者读不出号、不认识它的类型）：程序不读它、不改它。它住在一样东西的 JSON 里一个保留的键 _not_read 下面。
 // 这一层对它只知道三件事，不知道为什么（不知道号、不知道文件）：
@@ -497,6 +515,11 @@ class Writer extends Reader implements AssetWriter {
   #propName(name: unknown, what: string): asserts name is string {
     if (typeof name !== "string") throw new Error(`${what}: a property name is a string, got ${JSON.stringify(name)}`);
     if (RESERVED_KEYS.has(name)) throw new Error(`${what}: ${name} is reserved (only the asset workpiece writes it)`);
+    if (!isPropertyName(name)) throw new Error(`${what}: ${name} starts with "_" (keys that start with "_" are not properties)`);
+  }
+  /** 一个 property 整个的值：得是字典。 */
+  #propValue(name: string, v: unknown, what: string): void {
+    if (!isPlainObject(v)) throw new Error(`${what}: the value of property ${name} is a dictionary of fields (a single value is written { "${VALUE}": … }), got ${JSON.stringify(v)}`);
   }
   /** 这样东西得在，而且不是整样拒读的（整样拒读的东西写不了；抄和删不走这里）。 */
   #writable(guid: Guid, what: string): AssetDoc {
@@ -510,6 +533,7 @@ class Writer extends Reader implements AssetWriter {
     const check = (name: unknown): void => {
       if (typeof name !== "string") return;
       if (RESERVED_KEYS.has(name)) throw new Error(`${what}: ${name} is reserved (only the asset workpiece writes it)`);
+      if (!isPropertyName(name)) throw new Error(`${what}: ${name} starts with "_" (keys that start with "_" are not properties)`);
       if (taken !== undefined && Object.prototype.hasOwnProperty.call(taken, name)) throw new Error(`${what}: the property name ${name} is held by content this program does not read (its version is not one it knows); it cannot be written`);
     };
     if (!Array.isArray(at)) throw new Error(`${what}: at is an array of steps`);
@@ -525,7 +549,7 @@ class Writer extends Reader implements AssetWriter {
     if (typeof type !== "string" || !this.#in.types.has(type)) throw new Error(`${what}: type ${JSON.stringify(type)} is not registered`);
     if (properties !== undefined && !isPlainObject(properties)) throw new Error(`${what}: properties is a plain object`);
     const doc: Record<string, unknown> = { _type: type, _etag: null, _timestamp: null };
-    if (properties) for (const k of Object.keys(properties)) { this.#propName(k, what); def(doc, k, properties[k]); }
+    if (properties) for (const k of Object.keys(properties)) { this.#propName(k, what); this.#propValue(k, properties[k], what); def(doc, k, properties[k]); }
     this.#in.assets.put(pass, [], [guid], [doc as Json]);
   }
   remove(pass: WritePass, guid: Guid): void {
@@ -538,7 +562,10 @@ class Writer extends Reader implements AssetWriter {
     if (this.#in.notes.has(guid)) this.#in.notes.delete(pass, [], [guid]);
   }
   put(pass: WritePass, guid: Guid, at: JsonPath, ids: readonly JsonId[], values: readonly Json[], opts?: { readonly by?: string; readonly sub?: JsonPath }): void {
-    this.#in.assets.put(pass, this.#at(guid, at, ids, `put ${String(guid)}`), ids, values, opts);
+    const what = `put ${String(guid)}`, to = this.#at(guid, at, ids, what);
+    // 放的是一个 property 整个的值（at 空、没有 sub）：得是字典
+    if (Array.isArray(at) && at.length === 0 && !(opts?.sub?.length) && Array.isArray(ids) && Array.isArray(values)) ids.forEach((id, i) => { if (typeof id === "string" && i < values.length) this.#propValue(id, values[i], what); });
+    this.#in.assets.put(pass, to, ids, values, opts);
   }
   insert(pass: WritePass, guid: Guid, at: JsonPath, items: readonly Json[], opts: { readonly by: string; readonly before?: JsonId }): void {
     this.#in.assets.insert(pass, this.#at(guid, at, null, `insert ${String(guid)}`), items, opts);
@@ -799,6 +826,12 @@ export class AssetWorkpiece {
         for (const k of ["_etag", "_timestamp"] as const) if (doc[k] !== null && typeof doc[k] !== "string") throw new Error(`load ${what}: ${k} is a string or null`);
         const bad = badNotRead(doc);
         if (bad !== null) throw new Error(`load ${what}: ${bad}`);
+        // property 的样子：名字不以下划线开头，值是字典
+        for (const k of ks) {
+          if (RESERVED_KEYS.has(k)) continue;
+          if (!isPropertyName(k)) throw new Error(`load ${what}: ${k} starts with "_" (keys that start with "_" are not properties)`);
+          if (!isPlainObject(doc[k])) throw new Error(`load ${what}: the value of property ${k} is a dictionary of fields, got ${JSON.stringify(doc[k])}`);
+        }
         inner.assets.load(guid, doc as Json);
       },
       table: (guid: Guid, domain: string, rows: number, columns: readonly ColumnInit[]): void => {

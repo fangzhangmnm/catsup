@@ -2,7 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
 // 只读：不登记命令、不建表、不留东西。写全走现成的底层命令（asset.setPropertyValues、asset.addAttribute、asset.setAttributeValues）。
 // 编辑器场景 = 一样类型 editor_scenes 的东西：
-//   { "root": { "ref": <根的 GUID> },                         换根算改过
+//   { "root": { "value": { "ref": <根的 GUID> } },            换根算改过（只有一个值的 property = { value }；user 2026-12-04：property 的值是字典）
 //     "view_layer": {                                          整个 view_layer 不算改过（STANDARD_UNSTAMPED）
 //       "selected": [[部件 GUID, …], …],                       选了哪些部件，每一个都是从根下来的路径
 //       "active": [部件 GUID, …] | null } }                    最后选的那一个
@@ -10,7 +10,8 @@
 // 路径和 walk、PickHit.path、SceneSource.pathOf 交的是同一种：从根下来一层一层的部件 GUID（普通的字符串，不是引用）。
 // 图元的选区不在这里：在那份几何自己的 point / edge / face 表上一列 select（u8，0 / 1；没有这一列 = 那张表里没有选中的）。
 // 认不出 = null（照 partsOf：不修、不补）。路径断了 = 当作没选中，不清、不修。
-import type { AssetDoc, AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import { valueIn, type AssetDoc, type AssetReader, type Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import type { Json } from "../../src/document-model/undo/index.ts";
 import { partsOf } from "../../src/document-model/expansion/index.ts";
 import { version } from "../../src/backward-compatibility/index.ts";
 
@@ -30,7 +31,7 @@ const isPath = (v: unknown): v is readonly string[] => Array.isArray(v) && v.eve
 export function readEditorScene(reader: AssetReader, scene: Guid): EditorScene | null {
   const d = reader.find(scene, []) as AssetDoc | undefined;
   if (!d || d._type !== "editor_scenes") return null;
-  const root = (d as { readonly root?: unknown }).root, v = (d as { readonly view_layer?: unknown }).view_layer;
+  const root = valueIn((d as { readonly root?: Json }).root), v = (d as { readonly view_layer?: unknown }).view_layer;
   if (!isObj(root) || Object.keys(root).length !== 1 || typeof root.ref !== "string" || root.ref === "") return null;
   if (!isObj(v)) return null;
   const sel = v.selected, act = v.active;

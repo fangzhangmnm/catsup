@@ -276,7 +276,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
@@ -324,7 +324,7 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];

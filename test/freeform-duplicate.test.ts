@@ -76,7 +76,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
   function boxDoc(): Document {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
     return d;
   }
   const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { guid: G, ...args } as never }]);

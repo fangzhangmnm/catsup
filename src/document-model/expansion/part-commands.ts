@@ -6,7 +6,7 @@
 // 摆一份 = part.add；替换 = part.setAsset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
 // 不做（记着）：做成组件、炸开、挪进另一个定义时带几何的那几种；口岸的那几条；清孤儿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.2 节）：去掉每次现编的那张「主人的全部部件」表和整张的 partsIn——
-//   要哪一项就 w.find(owner, ["parts", { by: "guid", is: id }])，只查拿到的那几项认不认得出；清单里别的项（认不出的、重号的）命令不看（重号归规矩）。
+//   要哪一项就 w.find(owner, ["parts", "items", { by: "guid", is: id }])（清单的地址 = parts-read.ts 的 PARTS_AT；2026-12-04 夜起清单住 parts 的 items 里），只查拿到的那几项认不认得出；清单里别的项（认不出的、重号的）命令不看（重号归规矩）。
 //   代价（指导意见）：随参数里点到的那几项，不随清单长短。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的样子、run）。
 //   参数的样子（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
@@ -24,7 +24,7 @@
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry, type Param } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
-import { isObj, readableItem, type PartItem } from "./parts-read.ts";
+import { ITEMS, PARTS, PARTS_AT, isObj, partListIn, readableItem, type PartItem } from "./parts-read.ts";
 import { remapUsers } from "../dependency/refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -39,19 +39,19 @@ function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what
 function badArg(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
-/** owner 在、parts 没有这个键（= 没有部件）或者是一张清单；交回有没有 parts 这个键。不过清单里的项。 */
-function ownerOf(cmd: string, w: AssetWriter, owner: Guid, what = "owner"): { keyed: boolean } {
+/** owner 在；它的部件清单（property parts 的 items）没有（= 没有部件）或者是一张清单；交回有没有这张清单（keyed）、有没有 parts 这个 property（block）。不过清单里的项。 */
+function ownerOf(cmd: string, w: AssetWriter, owner: Guid, what = "owner"): { keyed: boolean; block: boolean } {
   const d = (w.find(owner, []) as AssetDoc | undefined);
   if (!d) cancel(cmd, "assetNotFound", { guid: owner }, `${what} ${owner} is not there`);   // 找不到 = 情况（不是读不出来）
-  if (!has(d, "parts")) return { keyed: false };
-  if (!Array.isArray(d.parts)) bad(cmd, `parts of ${what} ${owner} can't be read`);
-  return { keyed: true };
+  const L = partListIn(d);
+  if (L === "unreadable") bad(cmd, `parts of ${what} ${owner} can't be read`);
+  return { keyed: L !== "none", block: has(d, PARTS) };
 }
 /** 按身份拿 owner 的一项（没有 = undefined）；那一项认不出、清单不是带身份的清单 = 抛。owner 先过 ownerOf。 */
 function partAt(cmd: string, w: AssetWriter, owner: Guid, id: Guid, keyed: boolean, what = "owner"): PartItem | undefined {
   if (!keyed) return undefined;
   let v: Json | undefined;
-  try { v = w.find(owner, ["parts", { by: "guid", is: id }]); } catch { bad(cmd, `parts of ${what} ${owner} can't be read`); }
+  try { v = w.find(owner, [...PARTS_AT, { by: "guid", is: id }]); } catch { bad(cmd, `parts of ${what} ${owner} can't be read`); }
   if (v === undefined) return undefined;
   if (!readableItem(v)) bad(cmd, `part ${id} in the parts of ${what} ${owner} can't be read`);
   return v;
@@ -64,7 +64,7 @@ function needPart(cmd: string, w: AssetWriter, owner: Guid, id: Guid, keyed: boo
 /** 按身份取不到、或写的时候库拒了，才走这一遍（出错的路，随这张清单长；正常的路不走）：清单认不出身份的时候说清为什么——
  *  有一项没有 guid = 读不了；有一个 guid 出现两次 = 说是哪一个。说得出就抛；都不是 = 交回，调的人照原来的话说。 */
 function whyNot(cmd: string, w: AssetWriter, owner: Guid, what: string): void {
-  const L = ((w.find(owner, []) as AssetDoc | undefined) as { parts?: unknown } | undefined)?.parts;
+  const L = partListIn(w.find(owner, []) as AssetDoc | undefined);
   if (!Array.isArray(L)) return;
   const seen = new Set<string>();
   for (const v of L as unknown[]) {
@@ -75,7 +75,7 @@ function whyNot(cmd: string, w: AssetWriter, owner: Guid, what: string): void {
 }
 /** 往 owner 的 parts 里插：库拒了 = 先看是不是清单认不出身份（whyNot），不是再照库的话抛。 */
 function insertPart(cmd: string, w: AssetWriter, p: WritePass, owner: Guid, item: Json, before: Guid | undefined, what = "owner"): void {
-  try { w.insert(p, owner, ["parts"], [item], { by: "guid", ...(before !== undefined ? { before } : {}) }); }
+  try { w.insert(p, owner, PARTS_AT, [item], { by: "guid", ...(before !== undefined ? { before } : {}) }); }
   catch (e) { whyNot(cmd, w, owner, what); throw e; }
 }
 const needParts = (cmd: string, w: AssetWriter, owner: Guid, ids: readonly Guid[], keyed: boolean): PartItem[] => ids.map((id) => needPart(cmd, w, owner, id, keyed));
@@ -85,27 +85,35 @@ function clone(v: Json): Json {
   if (v !== null && typeof v === "object") { const o: { [k: string]: Json } = {}; for (const k of Object.keys(v)) o[k] = clone((v as { [k: string]: Json })[k]); return o; }
   return v;
 }
-function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, keyed: boolean): void { if (!keyed) w.put(p, owner, [], ["parts"], [[]]); }
+/** 没有部件清单 = 先放一张空的：没有 parts 这个 property = 放 { items: [] }；有 parts、里面没有 items = 只补 items。 */
+function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, o: { readonly keyed: boolean; readonly block: boolean }): void {
+  if (o.keyed) return;
+  if (o.block) w.put(p, owner, [PARTS], [ITEMS], [[]]);
+  else w.put(p, owner, [], [PARTS], [{ [ITEMS]: [] }]);
+}
 
 /** 把部件的动作经登记册登记。名字都以 "part." 或者 "asset." 开头。 */
 export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
-  /** owner、part（{ guid, asset, override? }）、before?：插一项（没有 parts 键 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
+  /** owner、part（{ guid, asset, override? }）、before?：插一项（没有部件清单 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "part.add", tier: "high", doc: "Adds one part to the owner's parts list, before the given part or at the end.",
     params: {
       owner: OWNER,
       part: { shape: { kind: "record", fields: { guid: GUID, asset: { shape: { kind: "guid" }, doc: "The asset this part places." },
-        override: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "This part's own property values; each covers the property of the same name on the asset it uses." } } } },
+        override: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "This part's own property values (each a dictionary of fields); each covers the property of the same name on the asset it uses." } } } },
       before: { ...PART_ID, optional: true },
     },
     run(w, p, a) {
-    const C = "part.add", owner = a.owner as Guid, { keyed } = ownerOf(C, w, owner);
+    const C = "part.add", owner = a.owner as Guid, own = ownerOf(C, w, owner), { keyed } = own;
     const pa = a.part as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
     if (partAt(C, w, owner, guid, keyed)) cancel(C, "partAlreadyInOwner", { part: guid, owner }, `part ${guid} is already in the parts of ${owner}`);
     let before: Guid | undefined;
     if (has(a, "before")) { before = a.before as Guid; needPart(C, w, owner, before, keyed); }
     const item: { [k: string]: Json } = { guid, asset: { ref: asset } };
-    if (has(pa, "override")) item.override = clone(pa.override as Json);
-    ensureParts(w, p, owner, keyed);
+    if (has(pa, "override")) {
+      for (const [n, v] of Object.entries(pa.override as { readonly [k: string]: Json })) if (!isObj(v)) badArg(C, `override.${n} is a property value: a dictionary of fields`);
+      item.override = clone(pa.override as Json);
+    }
+    ensureParts(w, p, owner, own);
     insertPart(C, w, p, owner, item, before);
   } });
 
@@ -113,7 +121,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   reg.define({ name: "part.delete", tier: "high", doc: "Removes the given parts from the owner's parts list.", params: { owner: OWNER, parts: PART_IDS }, run(w, p, a) {
     const C = "part.delete", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
-    w.delete(p, owner, ["parts"], ids, { by: "guid" });
+    w.delete(p, owner, PARTS_AT, ids, { by: "guid" });
   } });
 
   /** owner、part、to：换主人——放到 to 的 parts 的最后；guid 不换，那一项原样。to 就是 owner = 抛（换先后用 part.reorder）。 */
@@ -126,8 +134,8 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const dst = ownerOf(C, w, to, "to");
     if (partAt(C, w, to, id, dst.keyed, "to")) cancel(C, "partAlreadyInOwner", { part: id, owner: to }, `part ${id} is already in the parts of ${to}`);
     const item = clone(it as unknown as Json);
-    w.delete(p, owner, ["parts"], [id], { by: "guid" });
-    ensureParts(w, p, to, dst.keyed);
+    w.delete(p, owner, PARTS_AT, [id], { by: "guid" });
+    ensureParts(w, p, to, dst);
     insertPart(C, w, p, to, item, undefined, "to");
   } });
 
@@ -144,7 +152,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
       needPart(C, w, owner, before, keyed);
     }
     const item = clone(it as unknown as Json);
-    w.delete(p, owner, ["parts"], [id], { by: "guid" });
+    w.delete(p, owner, PARTS_AT, [id], { by: "guid" });
     insertPart(C, w, p, owner, item, before);
   } });
 
@@ -153,11 +161,11 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     params: { owner: OWNER, parts: PART_IDS, asset: { shape: { kind: "guid" }, doc: "The asset the parts will place." } }, run(w, p, a) {
     const C = "part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
-    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
+    w.put(p, owner, PARTS_AT, ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
   } });
 
-  /** owner、parts、name、values（和 parts 一样长）或者 value（一个值给全部；两个正好给一个，第二十刀）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。null 是普通的值。 */
-  reg.define({ name: "part.setProperty", tier: "high", doc: "Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. null is a value like any other.",
+  /** owner、parts、name、values（和 parts 一样长）或者 value（一个值给全部；两个正好给一个，第二十刀）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。值是一个字典（和 asset 自己的那个 property 一个样子）。 */
+  reg.define({ name: "part.setProperty", tier: "high", doc: "Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).",
     params: { owner: OWNER, parts: PART_IDS, name: { shape: { kind: "string" }, doc: "The property name." },
       values: { shape: { kind: "list", of: { kind: "json" } }, optional: true, doc: "One value per part, in the same order." },
       value: { shape: { kind: "json" }, optional: true, doc: "One value for every part." } },
@@ -167,14 +175,16 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.name as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
     if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
+    // 盖的值和 asset 自己的那个 property 一个样子：一个字典（只有一个值的 = { value: … }）
+    if (vs.some((v) => !isObj(v))) badArg(C, "a property value is a dictionary of fields (a single value is written as a dictionary with one field named value)");
     const items = needParts(C, w, owner, ids, keyed);
     const inner: Guid[] = [], innerV: Json[] = [], fresh: Guid[] = [], freshV: Json[] = [];
     ids.forEach((id, i) => {
       if (items[i].override) { inner.push(id); innerV.push(vs[i]); }
       else { fresh.push(id); freshV.push({ [name]: vs[i] }); }
     });
-    if (inner.length) w.put(p, owner, ["parts"], inner, innerV, { by: "guid", sub: ["override", name] });
-    if (fresh.length) w.put(p, owner, ["parts"], fresh, freshV, { by: "guid", sub: ["override"] });
+    if (inner.length) w.put(p, owner, PARTS_AT, inner, innerV, { by: "guid", sub: ["override", name] });
+    if (fresh.length) w.put(p, owner, PARTS_AT, fresh, freshV, { by: "guid", sub: ["override"] });
   } });
 
   /** owner、parts、name：拿掉这几项自己的这一格，回到它用的那个 asset 自己的值；本来就没有这一格的跳过（不报错、不写）。 */
@@ -184,7 +194,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const C = "part.revertProperty", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.name as string, items = needParts(C, w, owner, ids, keyed);
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
-    if (gone.length) w.delete(p, owner, ["parts"], gone, { by: "guid", sub: ["override", name] });
+    if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });
   } });
 
   /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄。 */
@@ -216,6 +226,6 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     if (!w.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
     if (w.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
     w.copy(p, asset, guid);
-    w.put(p, owner, ["parts"], ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["asset"] });
+    w.put(p, owner, PARTS_AT, ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["asset"] });
   } });
 }

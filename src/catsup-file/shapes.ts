@@ -4,7 +4,8 @@
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
-/** 一样东西自己那份 JSON 在内存里的样子：头三个键是 _type、_etag、_timestamp，别的照文件里的先后。 */
+/** 一样东西自己那份 JSON 在内存里的样子：头三个键是 _type、_etag、_timestamp，别的照文件里的先后——每个是一个 property，值是一个字典
+ *  （有定义的 property 的号只在文件里，这里的值不带）。 */
 export interface MainDoc { readonly _type: string; readonly _etag: string | null; readonly _timestamp: string | null; readonly [property: string]: Json }
 
 /** 列的种类：文件头 attributes 里 type 那一栏这个程序认识的七个词，加 "unknown" = 不认识的种类（文件里写的是别的词；那个词在 carried.type 里）。 */
@@ -38,10 +39,8 @@ export interface ReadAsset {
   readonly domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ReadColumn[] }>;
   readonly notes: Readonly<Record<string, string>> | null;
   readonly content: { readonly format: string; readonly bytes: Uint8Array } | null;
-  /** 没有定义的 property 在文件小表里带着的那一行（property 名 → 原样的字符串）：存的时候原样递回来（WritePlan.rows）。 */
-  readonly rows: ReadonlyMap<string, string>;
-  /** 版本不对拒读的 property（名字、原样的值、小表里它那一行的号、为什么）：不在 doc 里；由叫的人放进文档（它占着这个名字），存的时候原样递回来。 */
-  readonly notRead: readonly { readonly name: string; readonly value: Json; readonly row: string | null; readonly why: string }[];
+  /** 版本不对拒读的 property（名字、原样的值——号在它里面、为什么）：不在 doc 里；由叫的人放进文档（它占着这个名字），存的时候原样递回来。 */
+  readonly notRead: readonly { readonly name: string; readonly value: Json; readonly why: string }[];
 }
 /** 内核的头里的两样：约定、谁写的。 */
 export interface Manifest { readonly conventions: Json; readonly writtenBy: string }
@@ -60,10 +59,8 @@ export interface AssetSource {
   tableNotes(guid: string): Readonly<Record<string, string>> | undefined;
   /** 这样东西是整样拒读的吗：是 = 它的类型的名字和那个文件夹里的文件（原样写回去，别的口不问）。不给这个口 = 都不是。 */
   notReadAsset?(guid: string): { readonly type: string; readonly files: ReadonlyMap<string, Uint8Array> } | undefined;
-  /** 这样东西上拒读的 property（名字、原样的值、小表里它那一行的号）：原样写回去。不给这个口 = 没有。 */
-  notReadProperties?(guid: string): readonly { readonly name: string; readonly value: Json; readonly row: string | null }[];
-  /** 它说自己是哪种几何类型（名字；没说 = null）。它带着表、表的说明的时候才问。不给这个口 = 都没说。 */
-  geometryType?(guid: string): string | null;
+  /** 这样东西上拒读的 property（名字、原样的值——号在它里面）：原样写回去。不给这个口 = 没有。 */
+  notReadProperties?(guid: string): readonly { readonly name: string; readonly value: Json }[];
   /** 它带的内容：格式名，和交出字节（调的那一下把样子定下来）。 */
   content(guid: string): { readonly format: string; toBytes(): Promise<Uint8Array> } | undefined;
 }

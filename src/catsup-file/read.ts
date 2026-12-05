@@ -12,7 +12,7 @@
 import { listCarried, open, type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
 import { ContainerClient, oldContractOf, type ContainerTenant, type Files } from "./container.ts";
 import { KernelClient, type KernelValue } from "./kernel.ts";
-import type { Manifest, ReadAsset } from "./shapes.ts";
+import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import { KERNEL, folderOf } from "./types.ts";
 import type { FileSource } from "./files.ts";
 
@@ -22,15 +22,18 @@ export interface Problem { readonly at: string; readonly reason: string }
  *  什么样的名字算 GUID；每个有定义的 property、每种登记过的几何类型现在的号；容器除了三维内核之外还转租给谁。 */
 export interface PackageFormat {
   isGuid(s: string): boolean;
-  /** property 名 → 它的定义现在的号。不在里面的 property = 没有定义的（公共的）：没有号，值照旧交出去。 */
+  /** property 名 → 它的定义现在的号。不在里面的 property = 没有定义的：没有号，值原样交出去。 */
   readonly properties: Readonly<Record<string, Version>>;
   /** 几何类型 → 现在的号。 */
   readonly geometryTypes: Readonly<Record<string, Version>>;
+  /** 说「这样东西的几何是哪一种」的那个 property：名字（得是有定义的），和从它的值里读出几何类型的名字的读法。
+   *  几何的号住在这个 property 的值里。不给 = 没有哪份几何跟着登记过的几何类型。 */
+  readonly geometryTypeProperty?: { readonly name: string; nameIn(value: Json): string | null };
   readonly tenants?: readonly ContainerTenant[];
 }
 /** 照包的样子搭出最外面的客户。 */
 export function containerOf(format: PackageFormat): ContainerClient {
-  if (!format || typeof format.isGuid !== "function" || !format.properties || !format.geometryTypes) throw new Error("catsup-file: format is { isGuid(s), properties, geometryTypes, tenants? }");
+  if (!format || typeof format.isGuid !== "function" || !format.properties || !format.geometryTypes) throw new Error("catsup-file: format is { isGuid(s), properties, geometryTypes, geometryTypeProperty?, tenants? }");
   return new ContainerClient([{ place: KERNEL.place, client: new KernelClient(format) }, ...(format.tenants ?? [])], [KERNEL.who]);
 }
 
@@ -85,7 +88,7 @@ export async function readPackage(source: FileSource, format: PackageFormat): Pr
     const g = a.geometry !== null && "parsed" in a.geometry ? a.geometry.parsed : null;
     const doc: Record<string, unknown> = { _type: a.type, _etag: a.etag, _timestamp: a.timestamp };
     for (const [k, v] of a.properties) Object.defineProperty(doc, k, { value: v, enumerable: true, writable: true, configurable: true });
-    assets.push({ folder: folderOf(a.type, a.guid), guid: a.guid, type: a.type, doc: doc as ReadAsset["doc"], domains: g?.domains ?? new Map(), notes: g?.notes ?? null, content: a.content, rows: a.rows, notRead: a.notRead });
+    assets.push({ folder: folderOf(a.type, a.guid), guid: a.guid, type: a.type, doc: doc as ReadAsset["doc"], domains: g?.domains ?? new Map(), notes: g?.notes ?? null, content: a.content, notRead: a.notRead });
   }
   const notReadAssets = kernel.notRead.filter((a) => once(a.guid)).map((a): NotReadAsset => ({ folder: folderOf(a.type, a.guid), guid: a.guid, type: a.type, files: a.files, why: a.why, ...(a.detail !== undefined ? { detail: a.detail } : {}) }));
   const damaged = r.damaged.map((d): Problem => ({ at: d.where.join(""), reason: d.detail }));

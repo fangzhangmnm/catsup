@@ -842,7 +842,7 @@ Adds one part to the owner's parts list, before the given part or at the end.
   - `part`（必有）：record { guid, asset, override? }
     - `guid`（必有）：guid
     - `asset`（必有）：guid — The asset this part places.
-    - `override`（可省）：map string → json（可以空） — This part's own property values; each covers the property of the same name on the asset it uses.
+    - `override`（可省）：map string → json（可以空） — This part's own property values (each a dictionary of fields); each covers the property of the same name on the asset it uses.
   - `before`（可省）：string — A part's guid (a non-empty string).
 
 ### part.delete
@@ -906,7 +906,7 @@ Gives one part a new owner: it goes to the end of the parts list of `to`, keepin
 
 ### part.setProperty
 
-Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. null is a value like any other.
+Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).
 
 - 组：part
 - 参数：

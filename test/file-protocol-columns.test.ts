@@ -46,7 +46,7 @@ const dec = (list: Record<string, unknown>[], domain: string, name: string) => l
 
 function started(): { d: Document } {
   const d = createDocument(OPTS());
-  d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: "a", geometry_type: "mesh" } } }]);
+  d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
   d.runGesture([
     { name: "asset.addElements", args: { guid: A, domain: "point", count: 2, values: { position: [0, 0, 0, 1e6, 0, 0] } } },
     { name: "asset.addElements", args: { guid: A, domain: "face", count: 1 } },
@@ -121,7 +121,7 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   it("角的 edge 文件里没有：打开时照别的真相列恢复，说一句，表和存之前一样，再存写进文件；边的 point 没有：不恢复，这样东西在门口列出来", async () => {
     const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] });
     const d = createDocument(opts());
-    d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: "a", geometry_type: "mesh" } } }]);
+    d.runGesture([{ name: "asset.add", args: { guid: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
     d.runGesture([{ name: "mesh.addPrimitive", args: { guid: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
     // 一条不在任何面上的边（从角推不回来的那一种）
     const n = d.reader.table(A, "point")!.end;

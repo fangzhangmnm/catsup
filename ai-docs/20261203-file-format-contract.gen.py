@@ -5,7 +5,7 @@
 # 文件协议的大局图（设计稿，2026-12-03）。只画结构，不放待办、不放原话。
 # edited 2026-12-04 by Claude Fable 5.2（user 12-04 定的；经过 = ai-docs/talks/20261203-sealed-things-and-who-declares-versions.md）：
 #   · 号归客户自己管：写在自己的内容里、自己读、自己说读不读得了；房东只记「这块地方给了谁」、把内容原样交过去（清单每一行不再有号）；没有号的概念的客户不编号。
-#   · property 不是客户（太细），有自己的号，写在那样东西的小表里；小表里多一行这样东西的类型的号。
+#   · property 不是客户（太细），有自己的号。（号写在哪 12-04 深夜改过：见下面「12-04 深夜」那一条。）
 #   · 加密不在这张图里：整份文件的加密在文件外面，由家族的加密库包一层（同步库第 12 号决定记录）；单个 blob 的加密归它的主人。
 #   · 原来图上说的「封着」改名：那样东西叫【版本不对拒读的东西】，那个动作写成「拒读，原样带着」。
 #   · 坏了的和版本不对的分开（user 12-04 让重新想的）：号读不出来、号这个程序不认识 = 不知道的事 = 拒读，原样带着；
@@ -23,6 +23,13 @@
 #   · 「带着的单子」那一格照做出来的样子写：在哪看、每一种怎么清。
 #   · 最下面加第 5 组「文件里长什么样」（user 12-04：「把json长什么样safetensors长什么样给说清楚」）：清单和头、一样东西的主 JSON、
 #     geometry.safetensors、每个 property 的值的样子（user 同晚：「property长什么样也写一下」；照各家读它的那个函数抄）。照文件库现在真写出来的字节抄的（一个方块存出来的包）；文件库的写法变了，这一组跟着改。
+# edited 2026-12-04 深夜 by Claude Fable 5.2 / Claude Opus 5.5（user 12-04 夜：「为什么property的val不是一个dict」「对，内部的号用下划线」
+#   「一个json除了下划线之外就是一堆property，一视同仁」；经过 = ai-docs/talks/20261203-sealed-things-and-who-declares-versions.md 第六轮）：
+#   · 小表 _needs 退掉。号住在它管的那一块里：这样东西的类型的号 = 主 JSON 最上面的 "_version"；有定义的 property 的号 = 它的值里的 "_version"；
+#     几何类型的号 = geometry_type 的值里的 "_geometry_version"。
+#   · property 的值是一个字典；只有一个值的 = { "value": … }；parts = { "items": [ … ] }。下划线开头的键不是 property。
+#   · 「公共的 property」这个叫法拿掉：没有定义的 property 一样是字典，只是值里没有这一版写的号。
+#   · 没说几何类型的几何（unknown-type）没有号。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
 # 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
 import os
@@ -155,9 +162,9 @@ def zip_picture(X, Y):
     jx, jy, jw, jh = ax + 14, ay + 38, 318, 216
     R(jx, jy, jw, jh, BLUE, sw=1, rx=8)
     T(jx + 12, jy + 22, "properties.json", 13, 700, mono=True)
-    T(jx + 12, jy + 42, "里面一张小表：这样东西的类型、几何类型、每种", 12, fill=SUB)
-    T(jx + 12, jy + 58, "property 各一行，写「读它最低需要哪一版」", 12, fill=SUB)
-    table = [("definitions（类型）", "1.0.0", BLUE), ("mesh（几何类型）", "1.0.0", BLUE), ("parts", "1.2.0", BLUE), ("hidden", "1.0.1", BLUE), ("这一版不认识的", "3.1.0", GRAY)]
+    T(jx + 12, jy + 42, "号住在它管的那一块里，都写", 12, fill=SUB)
+    T(jx + 12, jy + 58, "「读它最低需要哪一版」：", 12, fill=SUB)
+    table = [("_version（这样东西的类型）", "1.0.0", BLUE), ("geometry_type._geometry_version", "1.0.0", BLUE), ("parts._version", "1.2.0", BLUE), ("hidden._version", "1.0.1", BLUE), ("这一版不认识的", "3.1.0", GRAY)]
     for i, (n, v, tone) in enumerate(table):
         yy = jy + 84 + i * 26
         out.append(f'<line x1="{jx+12}" y1="{yy-17}" x2="{jx+jw-12}" y2="{yy-17}" stroke="#d0d7de"/>')
@@ -167,7 +174,7 @@ def zip_picture(X, Y):
     sx, sy, sw_, sh = ax + 350, ay + 78, 214, 148
     R(sx, sy, sw_, sh, BLUE, sw=1, rx=8)
     T(sx + 12, sy + 24, "geometry.safetensors", 13, 700, mono=True)
-    para(sx + 12, sy + 46, "没有自己的号，跟着 mesh 那一行。每一列在文件头里自己声明；声明里不认识的键带着。", 190, 13, SUB)
+    para(sx + 12, sy + 46, "没有自己的号，跟着 geometry_type 的值里那个号。每一列在文件头里自己声明；声明里不认识的键带着。", 190, 13, SUB)
     arrow(jx + jw - 2, jy + 84 + 1 * 26 - 5, sx - 2, sy + 40, BLUE[0])
     para(ax + 350, ay + 246, "不认识的那一行：原样带着，不读。", 210, 12, SUB)
     T(ax + 350, ay + 56, "表里的名字和数是例子", 12, fill=SUB)
@@ -177,10 +184,10 @@ def zip_picture(X, Y):
     R(mx, my, aw, mh, BLUE, fill="#ffffff", sw=1)
     T(mx + 14, my + 24, "materials/<GUID>/", 14, 700, mono=True)
     T(mx + 14, my + 52, "material.json", 13, mono=True)
-    T(mx + 130, my + 52, "小表只有一行：", 12, fill=SUB)
-    T(mx + 222, my + 52, "material", 13, mono=True)
+    T(mx + 130, my + 52, "最上面：", 12, fill=SUB)
+    T(mx + 186, my + 52, "_version", 13, mono=True)
     pill(mx + 296, my + 52, "1.0.0", BLUE, 12)
-    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 里一张小表。每种 asset 类型、每种几何类型是内核的客户；每种 property 有自己的号，不是客户。号都写在这样东西自己的小表里。", kw - 32, 13, SUB, lh=20)
+    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 最上面一个 _version。每种 asset 类型、每种几何类型是内核的客户；每种有定义的 property 有自己的号，不是客户，号写在它自己的值里。", kw - 32, 13, SUB, lh=20)
 
     # 右边一列：别的客户
     rx_, rw = X + 646, 318
@@ -441,7 +448,7 @@ def promise(X, Y):
     T(X + 110, Y + 30, "asset、property、attribute 是泛型的宿主：用户和插件可以往上面挂任何自定义的东西。程序不认识的 = 用户数据：带着、照常能改、不检查、不因此拒读。", 14, 700)
     T(X + 20, Y + 58, "一共两档", 14, 700)
     T(X + 96, Y + 58, "内核", 14, 700, BLUE[0])
-    T(X + 130, Y + 58, "= 可以没有，但是有了一定得对：在的时候元婴照规矩查。范围很小。property 有号（小表里一行），列跟着几何类型那一行。", 13)
+    T(X + 130, Y + 58, "= 可以没有，但是有了一定得对：在的时候元婴照规矩查。范围很小。property 有号（在它自己的值里），列跟着几何类型的号。", 13)
     T(X + 96, Y + 80, "用户", 14, 700, GREEN[0])
     T(X + 130, Y + 80, "= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；带量纲的列写的单位程序没登记过 = 照数读、那句话原样带着。", 13)
     T(X + 20, Y + 106, "必须有", 14, 700)
@@ -502,23 +509,21 @@ def shapes(X, Y):
     T(x, y, "workpiece/definitions/<GUID>/properties.json", 13, 700, mono=True)
     y = code(x, y + 20, [
         '{',
+        ('  "_version": "1.0.0",', "这样东西的类型的号"),
         '  "_etag": "…", "_timestamp": "…",',
-        '  "_needs": {',
-        ('    "type": "1.0.0",', "这样东西的类型的号"),
-        ('    "geometry_type": { "mesh": "1.0.0" },', "有几何文件的才有"),
-        '    "properties": {',
-        ('      "geometry_type": "1.0.0",', "有定义的 property"),
-        ('      "parts": "1.0.0" } },', "一个一行"),
-        ('  "name": "house",', "公共的 property：没有号"),
-        '  "geometry_type": "mesh",',
-        '  "parts": [ { "guid": "<部件的 GUID>",',
-        '               "asset": { "ref": "<GUID>" } } ]',
+        ('  "name": { "value": "house" },', "没有定义的：没有号"),
+        ('  "geometry_type": { "_version": "1.0.0",', "有定义的：号在值里"),
+        ('                     "_geometry_version": "1.0.0",', "有几何文件的才有"),
+        '                     "value": "mesh" },',
+        '  "parts": { "_version": "1.0.0",',
+        '             "items": [ { "guid": "<部件的 GUID>",',
+        '                          "asset": { "ref": "<GUID>" } } ] }',
         '}'])
     y += 6
     for t in ["类型不写在 JSON 里：文件夹的名字就是类型（definitions/、editor_scenes/ ……），GUID 是下一层文件夹的名字。主 JSON 的文件名每种类型一个（definitions = properties.json）。",
-              "_needs 里写的都是「读这份内容最低需要哪一版」。小表之外，最上面一层的每个键 = 一个 property。",
+              "除了下划线开头的键，最上面一层的每个键 = 一个 property，值是一个字典。号都写「读这份内容最低需要哪一版」；读的时候取走，写的时候盖上，内存里的值不带号。",
               "引用 = 恰好一个键 ref 的字典。",
-              "这个程序不认识号的 property：值原样留在原处，小表里它那一行原样留着；不认识的键 = 公共的 property，照常读写。",
+              "这个程序不认识号的 property：值原样（连同里面的号）留在原处。没有定义的 property 的值里有没有 _version 是写它的人自己的事，原样来回。最上面不认识的下划线键：带着。",
               "同一个文件夹里还可以有 geometry.safetensors（右边）和内容文件（贴图、声音、文字的字节）。"]:
         T(x, y + 14, "·", 13, 700)
         y = para(x + 14, y + 14, t, cw[1] - 46, 12, SUB, lh=17) - 14 + 4
@@ -558,23 +563,23 @@ def properties(X, Y):
     Wd, Hd = 1744, PROPS_H - 14
     R(X, Y, Wd, Hd, GRAY, sw=1.4, rx=12, fill="#ffffff")
     T(X + 16, Y + 28, "property 长什么样", 16, 700)
-    T(X + 172, Y + 28, "一个 property = 主 JSON 最上面一层的一个键，值是任何 JSON；指着别的东西 = { \"ref\": \"<GUID>\" }。有定义的在 _needs.properties 里有一行号；没有定义的（公共的）没有号。", 12, fill=SUB)
+    T(X + 172, Y + 28, "一个 property = 主 JSON 最上面一层不以下划线开头的一个键，值是一个字典；只有一个值的 = { \"value\": … }。有定义的值里有 \"_version\"（下面不写出来）；没有定义的没有。", 12, fill=SUB)
     cols = [X + 16, X + 196, X + 880, X + 1010]
     y = Y + 54
     for x, h in zip(cols, ["名字", "值的样子", "内核 · 定义", "意思"]):
         T(x, y, h, 12, 700, SUB)
     rows = [
-        ("geometry_type", '"mesh"', "内核", "这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。"),
-        ("parts", '[ { "guid": "<部件的 GUID>", "asset": { "ref": "<GUID>" }, "override": { "<名字>": <值> } } ]', "内核", "部件清单。override 可以不写：这一个部件盖掉的 property，整个 property 为单位。"),
+        ("geometry_type", '{ "value": "mesh" }', "内核", "这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。几何的号也住这里（_geometry_version）。"),
+        ("parts", '{ "items": [ { "guid": "<部件的 GUID>", "asset": { "ref": "<GUID>" }, "override": { "<名字>": { … } } } ] }', "内核", "部件清单。override 可以不写：这一个部件盖掉的 property（值和 asset 上的一样是字典，不带号），整个为单位。"),
         ("transform", '{ "position": [x, y, z], "rotation": { "axis": [x, y, z], "angle": a }, "scale": [x, y, z] }', "内核", "摆放。三样都可以不写；多出来的键留在原处、不看。"),
-        ("hidden", "true", "内核", "藏。只有 true 算开，别的值、没写 = 没藏。"),
-        ("locked", "true", "内核", "不能改。同上。"),
-        ("select_locked", "true", "内核", "锁定选择。同上。"),
-        ("layer", '{ "ref": "<层的 GUID>" }', "内核", "在哪一层。"),
-        ("root", '{ "ref": "<根的 GUID>" }', "有定义", "编辑器场景的根（editor_scenes 上）。"),
+        ("hidden", '{ "value": true }', "内核", "藏。只有 value 是 true 算开，别的、没写 = 没藏。"),
+        ("locked", '{ "value": true }', "内核", "不能改。同上。"),
+        ("select_locked", '{ "value": true }', "内核", "锁定选择。同上。"),
+        ("layer", '{ "value": { "ref": "<层的 GUID>" } }', "内核", "在哪一层。"),
+        ("root", '{ "value": { "ref": "<根的 GUID>" } }', "有定义", "编辑器场景的根（editor_scenes 上）。"),
         ("view_layer", '{ "selected": [ ["<部件的 GUID>", …], … ], "active": ["<部件的 GUID>", …] | null }', "有定义", "选了哪些部件，每一个 = 从根下来的路径；最后选的那一个。不算改过。"),
         ("smooth_default", '{ "mode": "hard", "angle": 30 }', "有定义", "网格的显示做法定的：没单独标的边怎么算软硬。"),
-        ("name ……", "任何 JSON", "公共的", "没有定义的名字都在这一档：没有号，谁都能读写，永远带着、不拒读。"),
+        ("name ……", '{ "value": "house" } 或者别的字典', "没有定义", "没有哪一家登记过定义的名字：没有这一版写的号，谁都能读写，永远带着、不拒读。"),
     ]
     y += 8
     for name, shape, tier, mean in rows:
@@ -582,7 +587,7 @@ def properties(X, Y):
         out.append(f'<line x1="{X + 16}" y1="{y - 17}" x2="{X + Wd - 16}" y2="{y - 17}" stroke="#d0d7de" stroke-width="1"/>')
         T(cols[0], y, name, 13, 700, mono=True)
         T(cols[1], y, shape, 12, mono=True)
-        tone = BLUE if tier == "内核" else GREEN if tier == "有定义" else GRAY
+        tone = BLUE if tier == "内核" else GREEN if tier == "有定义" else GRAY   # 「没有定义」= 灰
         pill(cols[2], y, tier, tone, 11)
         T(cols[3], y, mean, 12, fill=SUB)
     para(X + 16, y + 30, "内核的七个都可以不写（「可以没有，但是有了一定得对」）：写了、样子不对 = 过不了元婴的规矩。内核的七个也都有定义（有号）；「有定义」那三个不是内核，元婴不查它们的样子。", Wd - 32, 12, SUB)
@@ -633,7 +638,7 @@ def main():
     group(28, H - SHAPES_H + 16, "5", GRAY, "文件里长什么样（文件库现在真写出来的）")
     shapes(28, H - SHAPES_H + 32)
     properties(28, H - PROPS_H - 20)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过四次（第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过五次（第五次 = property 的值是字典、号住在值里、小表退掉，Claude Fable 5.2 / Claude Opus 5.5；第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")

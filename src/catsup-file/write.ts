@@ -4,6 +4,7 @@
 //   「约定」「谁写的」「打开时丢过东西」「带着的东西」由 app 壳的 src/app/document-file.ts 拿着）。导出也叫这里，叫了不影响任何人的改没改过。
 // edited 2026-12-04 by Claude Fable 5.2（上岸表第 171 件）：号由每个客户自己写进自己的内容；整样拒读的东西、拒读的 property 由叫的人原样递回来（AssetSource.notRead…）。
 // rewritten 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：包照文件协议大局图的样子写（容器的清单、内核的头、每样东西的小表），
+//   （2026-12-04 夜起没有小表：号住在主 JSON 最上面和每个 property 的值里，见 kernel.ts）
 //   经 src/backward-compatibility 的 save：认识的由客户写，带着的原样放回原来的格子。每次写整个包（原来「只写改过的」那一种没有人用，拿掉了）。
 //   排的那一下（snapshot，同步）定下来的：每样东西的 property、几何的字节；内容当场叫 toBytes。别的客户的值可以是还没到的，files() 里等。
 import { save, type Carried, type Skipped } from "../backward-compatibility/index.ts";
@@ -24,19 +25,16 @@ export interface WritePlan {
   /** 要写的东西（GUID；都得在 source 里）= 这个包里的全部东西。 */
   readonly write: readonly string[];
   readonly manifest: Manifest;
-  /** 没有定义的 property 在文件小表里带着的那一行：GUID → property 名 → 原样的字符串（读的时候交出来的 ReadAsset.rows）。 */
-  rows?(guid: string): ReadonlyMap<string, string> | undefined;
   /** 容器转租出去的别的客户的值：是谁 → 值（可以是还没到的）。没给的客户 = 不写（它那一格带着东西的照旧放回去）。 */
   readonly tenants?: Readonly<Record<string, unknown>>;
   /** 带着的东西（读的时候交出来的那一份）。新建的不用给。 */
   readonly carried?: Carried;
 }
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const NO_ROWS: ReadonlyMap<string, string> = new Map();
 
 /** 照单子排好一份要写的。property、几何当场定；内容当场叫 toBytes（交出来的是这一下的字节）。有一样写不出来 = 抛 CannotWriteError，什么都没排。 */
 export function snapshot(source: AssetSource, format: PackageFormat, plan: WritePlan): Snapshot {
-  if (!plan || typeof plan !== "object" || !Array.isArray(plan.write)) throw new Error("snapshot: plan is { write, manifest, rows?, tenants?, carried? }");
+  if (!plan || typeof plan !== "object" || !Array.isArray(plan.write)) throw new Error("snapshot: plan is { write, manifest, tenants?, carried? }");
   const m = plan.manifest;
   if (!m || typeof m !== "object" || typeof m.writtenBy !== "string") throw new Error("snapshot: plan.manifest is { conventions, writtenBy }");
   const container = containerOf(format);
@@ -51,8 +49,9 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
     const T = TYPES[d._type], b = source.content(g), geo = hasGeometry(source, g);
     if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
     if (!T.geometry && geo) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${source.domains(g).length ? `domains ${source.domains(g).join(", ")}` : "table notes"}`);
-    // 几何跟着哪种几何类型的那一行：它说的是登记过的名字 = 那一种；没说、说的别的 = unknown-type 那一行
-    const named = geo ? source.geometryType?.(g) ?? null : null, gt = named !== null && Object.prototype.hasOwnProperty.call(format.geometryTypes, named) ? named : UNKNOWN_GEOMETRY_TYPE.who;
+    // 几何跟着哪种几何类型：说几何是哪一种的那个 property（叫的人递的）的值里说的是登记过的名字 = 那一种；没有那个 property、没说、说的别的 = unknown-type（不编号）
+    const gp = format.geometryTypeProperty, said = geo && gp && Object.prototype.hasOwnProperty.call(d, gp.name) ? gp.nameIn(d[gp.name]) : null;
+    const gt = said !== null && Object.prototype.hasOwnProperty.call(format.geometryTypes, said) ? said : UNKNOWN_GEOMETRY_TYPE.who;
     // property 的值定在这一下：照内存里的先后，值拷一份
     const properties: [string, Json][] = [];
     for (const k of Object.keys(d)) if (k !== "_type" && k !== "_etag" && k !== "_timestamp") properties.push([k, JSON.parse(JSON.stringify(d[k])) as Json]);
@@ -65,7 +64,7 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
       content = { format: b.format, bytes: p };
     }
     fixed.push({
-      asset: { type: d._type, guid: g, etag: d._etag, timestamp: d._timestamp, properties, rows: plan.rows?.(g) ?? NO_ROWS, notRead: (source.notReadProperties?.(g) ?? []).map((p) => ({ ...p, why: "unknown-tenant" as const })), geometry: geo ? { bytes: writeGeometry(source, g) } : null, ...(geo ? { geometryType: gt } : {}) },
+      asset: { type: d._type, guid: g, etag: d._etag, timestamp: d._timestamp, properties, notRead: (source.notReadProperties?.(g) ?? []).map((p) => ({ ...p, why: "unknown-tenant" as const })), geometry: geo ? { bytes: writeGeometry(source, g) } : null, ...(geo ? { geometryType: gt } : {}) },
       content,
     });
   }

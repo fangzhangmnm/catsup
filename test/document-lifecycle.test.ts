@@ -28,9 +28,9 @@ function options(): DocumentOptions {
 }
 function seed(doc: Document): { activePath: readonly string[] } {
   doc.runGesture([
-    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: "box", geometry_type: "mesh" } } },
-    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: "root", geometry_type: "empty", parts: [{ guid: PART, asset: { ref: BOX } }] } } },
-    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: ROOT }, view_layer: { selected: [], active: null } } } },
+    { name: "asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never, { label: "新的文档" });
   doc.clearHistory();
@@ -91,7 +91,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
-const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [name] } }] as never, { label: "改名字" }); };
+const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
 
 describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 壳这一层走）", () => {
   it("新建 → 一笔没动 = 没什么可存；改 → 存成硬盘上的文件 → 另一处打开 = 和内存里一样；再改再存 = 写回原文件", async () => {
@@ -512,7 +512,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     const sink = memorySink(); await writeZip(m, sink, streamZipCodec);
     return sink.bytes();
   }
-  type Main = { _needs: { properties: Record<string, string> } } & Record<string, Json>;
+  type Main = Record<string, Json>;
   const mainOf = (m: Map<string, Uint8Array>): string => [...m.keys()].find((p) => p.startsWith(`workpiece/definitions/${BOX}/`) && p.endsWith(".json"))!;
   /** 一个带着四样东西的包：没人认领的路径、工作台里不认识的模块、方块上一个更新的大版本存的 property（hidden）、内核的头里一个不认识的键。 */
   async function odd(d: ReturnType<typeof disk>): Promise<void> {
@@ -523,7 +523,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
       m.set("extras/readme.txt", enc("hi"));
       m.set("workbench/panels.json", enc({ version: "1.0.0", content: { left: 1 } }));
       const main = dec(m.get(mainOf(m))!) as unknown as Main;
-      m.set(mainOf(m), enc({ ...main, hidden: { future: true }, _needs: { ...main._needs, properties: { ...main._needs.properties, hidden: "9.0.0" } } }));
+      m.set(mainOf(m), enc({ ...main, hidden: { _version: "9.0.0", future: true } }));   // 号在 property 的值里
       m.set("workpiece/kernel.json", enc({ ...(dec(m.get("workpiece/kernel.json")!) as Record<string, Json>), plugin_note: "kept" }));
     }), mtime: 1 });
   }
@@ -559,7 +559,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     await c.life.carriedList();
     assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
     c.picks.push("/hidden"); await c.life.carriedList();
-    c.doc().runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [true] } }] as never, { label: "名字空出来了，照常能写" });
+    c.doc().runGesture([{ name: "asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
 
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);
@@ -567,7 +567,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     eq("plugin_note" in (dec(back.get("workpiece/kernel.json")!) as object), false, "清掉的键没了");
     eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}', "没清的原样写回");
     const main = dec(back.get(mainOf(back))!) as unknown as Main;
-    eq(JSON.stringify(main.hidden), "true", "那个名字现在是这一版写的值");
+    eq(JSON.stringify(main.hidden), '{"_version":"1.0.0","value":true}', "那个名字现在是这一版写的值（号是这一版的）");
     await c.life.carriedList();
     eq(labels(c.carriedRows.last), "workbench/panels.json", "存成之后单子上只剩没清的");
     eq(c.life.state().dirty, false);

@@ -78,15 +78,15 @@ const J = (v: unknown) => JSON.stringify(v);
 const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（src/utilities/exact-math/random.ts）；种子 0 当 1（同改之前）
 
 /** 底座自己的那一组开头（一笔）：1 摆 2、2 摆 3、3 / 4 是空的 mesh、7 是一张贴图（上岸表第 117 件：字节的命令有地方落）。要在它后面接着加东西的测试拿它拼自己的 opening。 */
-export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: "empty", parts: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } })), ...emptyMeshCalls(gid(3), { name: "leaf3" }), ...emptyMeshCalls(gid(4), { name: "leaf4" }),
-  { name: "asset.add", args: { guid: gid(7), type: "textures", properties: { name: "walk texture" } } }];
+export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: { value: "empty" }, parts: { items: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } } })), ...emptyMeshCalls(gid(3), { name: { value: "leaf3" } }), ...emptyMeshCalls(gid(4), { name: { value: "leaf4" } }),
+  { name: "asset.add", args: { guid: gid(7), type: "textures", properties: { name: { value: "walk texture" } } } }];
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {
   name: "walk-kit",
   commands: (reg) => reg.define({
     name: "walkKit.halfWrite", tier: "low", doc: "Test only: adds an asset, then throws halfway.",
     params: { guid: { shape: { kind: "guid" }, doc: "The new asset's guid." } },
-    run(w, p, a) { w.add(p, a.guid as string, "definitions", { name: "half" }); throw new Error("walkKit.halfWrite: thrown halfway on purpose"); },
+    run(w, p, a) { w.add(p, a.guid as string, "definitions", { name: { value: "half" } }); throw new Error("walkKit.halfWrite: thrown halfway on purpose"); },
   }),
 };
 export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
@@ -98,19 +98,20 @@ export const SET_PROPERTY_SEEN: Record<string, number> = {};
 export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets"]);
 export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
-/** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。 */
+/** part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。
+ *  property 的值是字典（2026-12-04 夜）：对的样子 = { value: … }（transform 本来就是字典）；乱写的两种 = 不是字典（命令拒：badArgs）、是字典可是里面认不出（落得下来，读的人当没写）。 */
 function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => string, Pd: () => string, v: () => Json): Call {
   const real: [string, string][] = [];
   if (d) for (const g of d.reader.guids()) { const ps = partsOf(d.reader, g); if (ps !== "unreadable") for (const p of ps) real.push([g, p.guid]); }
   const [owner, part] = real.length && rnd() < 0.9 ? real[Math.floor(rnd() * real.length)] : [G(), Pd()];
   const bad = rnd() < 0.15, num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
   const kinds: [string, string, () => Json][] = [
-    ["color", "color", v],
+    ["color", "color", () => (rnd() < 0.85 ? { value: v() } : v())],
     ["transform", "transform", () => bad ? pick3<Json>(rnd, [{ position: [1, 2] }, { rotation: { axis: [0, 0, 1] } }, "x"]) : ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}), ...(rnd() < 0.3 ? { scale: [2, 1, 1] } : {}) } as Json)],
-    ["hidden", "hidden", () => bad ? "yes" : rnd() < 0.7],
-    ["layer", "layer", () => bad ? G() : { ref: G() }],
-    ["locked", "locked", () => bad ? 1 : rnd() < 0.7],
-    ["select_locked", "select_locked", () => bad ? 1 : rnd() < 0.7],
+    ["hidden", "hidden", () => bad ? pick3<Json>(rnd, ["yes", { value: "yes" }]) : { value: rnd() < 0.7 }],
+    ["layer", "layer", () => bad ? pick3<Json>(rnd, [G(), { value: G() }, { ref: G() }]) : { value: { ref: G() } }],
+    ["locked", "locked", () => bad ? pick3<Json>(rnd, [1, { value: 1 }]) : { value: rnd() < 0.7 }],
+    ["select_locked", "select_locked", () => bad ? pick3<Json>(rnd, [1, { value: 1 }]) : { value: rnd() < 0.7 }],
   ];
   const [label, name, value] = kinds[Math.floor(rnd() * kinds.length)];
   SET_PROPERTY_SEEN[label] = (SET_PROPERTY_SEEN[label] ?? 0) + 1;
@@ -179,10 +180,10 @@ function ownPropertyCall(rnd: () => number, d: Document): Call {
   const num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
   const kinds: [string, () => Json][] = [
     ["transform", () => ({ position: [num(), num(), num()], ...(rnd() < 0.5 ? { rotation: { axis: [0, 0, 1], angle: Math.round(rnd() * 8) * 45 } } : {}) })],
-    ["hidden", () => rnd() < 0.7],
-    ["layer", () => ({ ref: gid(1 + Math.floor(rnd() * 6)) }) as Json],
-    ["locked", () => rnd() < 0.7],
-    ["select_locked", () => rnd() < 0.7],
+    ["hidden", () => ({ value: rnd() < 0.7 })],
+    ["layer", () => ({ value: { ref: gid(1 + Math.floor(rnd() * 6)) } }) as Json],
+    ["locked", () => ({ value: rnd() < 0.7 })],
+    ["select_locked", () => ({ value: rnd() < 0.7 })],
   ];
   const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
   return { name: "asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };
@@ -208,7 +209,7 @@ function selectCalls(d: Document, r: () => number): Call[] {
  *  「现在在哪一层」不在 view_layer 里了（上岸表第 125 件：住工作台的视图）；乱走里问选中的标记时每一步另抽一条路递进去（下面 ① 之前的 ap）。 */
 function viewLayerCalls(d: Document, r: () => number): Call[] {
   const path = (): Json => { const n = Math.floor(r() * 3), out: string[] = []; for (let k = 0; k < n; k++) out.push(pid(1 + Math.floor(r() * 5))); return out; };
-  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { ref: gid(1 + Math.floor(r() * 2)) }, view_layer: { selected: [], active: null } } } }];
+  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1 + Math.floor(r() * 2)) } }, view_layer: { selected: [], active: null } } } }];
   const k = Math.floor(r() * 4);
   const [id, value]: [string, Json] = k === 0 ? ["selected", [path()]] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["selected", "nonsense"];
   return [{ name: "asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
@@ -227,17 +228,18 @@ function baseCommand(rnd: () => number, d?: Document): Call {
       // 上岸表第 99 件：新的定义出生时带几何类型——三成是 mesh（测试命令一步建好六列）；别的多半 empty，少数不写、乱写（= unknown-type，它的表写不了）
       const kind = rnd();
       if (kind < 0.3) return { name: "testkit.newMesh", args: { guid: G() } };
-      const gt: Record<string, Json> = kind < 0.85 ? { geometry_type: "empty" } : kind < 0.93 ? {} : { geometry_type: "nonsense" };
-      return { name: "asset.add", args: { guid: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { ...gt, parts: list(), name: "n" } : { ...gt, name: "m" } } };
+      const gt: Record<string, Json> = kind < 0.85 ? { geometry_type: { value: "empty" } } : kind < 0.93 ? {} : { geometry_type: { value: "nonsense" } };
+      return { name: "asset.add", args: { guid: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { ...gt, parts: { items: list() }, name: { value: "n" } } : { ...gt, name: rnd() < 0.9 ? { value: "m" } : "not a dictionary" } } };   // 少数：值不是字典 = 写的面拒
     }
     case 26: case 27: return { name: "part.add", args: { owner: G(), part: { guid: Pd(), asset: G() } } };
     case 2: return { name: "asset.copy", args: { from: G(), to: G() } };
     case 3: { const g = G(); return { name: "asset.delete", args: { guids: rnd() < 0.15 ? [g, g] : [g] } }; }                       // 重号
-    case 4: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [v()] } };
-    case 5: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [rnd() < 0.3 ? [item(), { guid: pid(1), asset: { ref: G() } }, { guid: pid(1), asset: { ref: G() } }] : list()] } };   // 同一张清单里重号
-    case 6: return { name: "asset.setPropertyValues", args: { guid: G(), at: ["parts"], by: "guid", ids: [Pd()], sub: ["asset", "ref"], value: G() } };   // 摆出圈也从这里来
-    case 7: return { name: "asset.deletePropertyValues", args: rnd() < 0.5 ? { guid: G(), at: [], ids: ["name"] } : { guid: G(), at: ["parts"], by: "guid", ids: [Pd()] } };
-    case 8: return { name: "asset.insertPropertyItems", args: { guid: G(), at: ["parts"], by: "guid", items: [item()], ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
+    case 4: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [rnd() < 0.8 ? { value: v() } : v()] } };   // 少数：值不是字典 = 写的面拒
+    case 5: { const L: Json[] = rnd() < 0.3 ? [item(), { guid: pid(1), asset: { ref: G() } }, { guid: pid(1), asset: { ref: G() } }] : list();   // 同一张清单里重号
+      return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [rnd() < 0.9 ? { items: L } : L] } }; }   // 少数：清单直接当 parts 的值（不是字典）= 写的面拒
+    case 6: return { name: "asset.setPropertyValues", args: { guid: G(), at: ["parts", "items"], by: "guid", ids: [Pd()], sub: ["asset", "ref"], value: G() } };   // 摆出圈也从这里来
+    case 7: return { name: "asset.deletePropertyValues", args: rnd() < 0.5 ? { guid: G(), at: [], ids: ["name"] } : { guid: G(), at: ["parts", "items"], by: "guid", ids: [Pd()] } };
+    case 8: return { name: "asset.insertPropertyItems", args: { guid: G(), at: ["parts", "items"], by: "guid", items: [item()], ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
     case 9: return { name: "asset.remapUsers", args: { map: { [G()]: G() } } };
     case 10: return { name: "asset.shallowCopy", args: { pairs: [[G(), G()]] } };
     case 11: case 12: return { name: "part.add", args: { owner: G(), part: { guid: Pd(), asset: rnd() < 0.9 ? G() : NOBODY }, ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
@@ -248,7 +250,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
     case 17: return { name: "part.setAsset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈
     case 18: return { name: "part.setOwner", args: { owner: G(), part: Pd(), to: G() } };
     case 19: return setPropertyCall(rnd, d, G, Pd, v);
-    case 20: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [NaN as unknown as Json] } };   // 非数
+    case 20: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [{ value: NaN as unknown as Json }] } };   // 非数
     case 21: return pick<Call>([                                                                                                    // 参数的样子不对
       { name: "asset.add", args: 42 as unknown as Json },
       { name: "part.add", args: { owner: G(), part: "not a part" } },
@@ -257,7 +259,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
       { name: "no.suchCommand", args: {} },
     ]);
     case 22: return { name: "walkKit.halfWrite", args: { guid: G() } };                                     // 写了一半就抛
-    default: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [[{ guid: pid(7), asset: { ref: G() } }]] } };
+    default: return { name: "asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [{ items: [{ guid: pid(7), asset: { ref: G() } }] }] } };
   }
 }
 
@@ -460,8 +462,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const tmp = "walk-adjust-nothing-0000000000000";   // 加了又删 = 跑出来什么都没变
         const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
           k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
-          : k < 0.55 ? [{ name: "asset.add", args: { guid: tmp, type: "definitions", properties: { name: "tmp" } } }, { name: "asset.delete", args: { guids: [tmp] } }]
-          : k < 0.75 ? [...was, { name: "asset.add", args: { guid: `walk-adjust-extra-${String(++adjustExtra).padStart(14, "0")}`, type: "definitions", properties: { name: "extra" } } }]   // 原来那串再多加一个 = 一定顶替
+          : k < 0.55 ? [{ name: "asset.add", args: { guid: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "asset.delete", args: { guids: [tmp] } }]
+          : k < 0.75 ? [...was, { name: "asset.add", args: { guid: `walk-adjust-extra-${String(++adjustExtra).padStart(14, "0")}`, type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
         if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 一字不差 / 抛了三条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;
