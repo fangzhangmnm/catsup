@@ -437,7 +437,11 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     return t;
   };
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
-  switch (Math.floor(rnd() * 5)) {
+  switch (Math.floor(rnd() * 6)) {
+    case 5: {   // 第 8 刀（2026-12-06）：改原点。多半挑一个被部件摆着的定义，少数挑主人自己（可能是根：没人摆着）、乱写的
+      const placedAssets = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && x.asset && typeof x.asset === "object" && !Array.isArray(x.asset) && typeof x.asset.ref === "string" ? [x.asset.ref] : [])) : [];
+      return { name: "part.setOrigin", args: { asset: placedAssets.length && rnd() < 0.8 ? pick(placedAssets) : rnd() < 0.5 ? owner : gid(1 + Math.floor(rnd() * 6)), origin: rnd() < 0.1 ? [0, 0, 0] : v3() } };
+    }
     case 4: return { name: "part.addChild", args: { owner, geometryType: pick(["empty", "mesh", "brep"]), asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
     case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
     case 1: return { name: "part.duplicate", args: { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) } };

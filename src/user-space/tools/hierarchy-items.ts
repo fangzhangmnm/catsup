@@ -1,4 +1,4 @@
-// src/user-space/tools/hierarchy-items.ts —— 右键「层次编辑」那一栏的项：新建子物体（选新建的类型）、创建父物体 / 做成组件、做成唯一。
+// src/user-space/tools/hierarchy-items.ts —— 右键「层次编辑」那一栏的项：新建子物体（选新建的类型）、创建父物体 / 做成组件、做成唯一、设置原点（第 8 刀，2026-12-06 Claude Fable 5.2）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀；工单 ai-docs/20261204-part-engine-workorder.md 第四节、第十一节）。
 // user 2026-12-06：「右键新建子物体这里做，可以选择新建的类型，这个不是shift a，不是自由建模的命令，而是共有的部件一层的命令，和层次编辑，创建父物体在一组」。
 // 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.createParent / part.makeUnique，和「选」交的写 Selection 的那一条。
@@ -6,6 +6,8 @@
 //   · 能新建哪几种类型（几何类型的名字、界面上叫什么、图标）= 叫的人递进来（总接线：空物体 + 装着的引擎各交一种；现在只有自由建模的网格）。这里不认识任何一家引擎。
 //   · 新父亲默认摆在哪（一个 = 孩子的原点和轴，缩放留在孩子身上；几个 = 包围盒的底面中心、轴照这一层）= 这里；量包围盒的点 = parts-cloud.ts（和变换这一族共用）。
 //     新父亲摆好之后孩子在世界里不动 = 部件引擎（part.createParent 换算孩子的摆放）。
+//   · 设置原点挪到哪（选区中间 / 这一层的东西的包围盒中间 / 底面中间，都在这一层的定义自己的坐标里量）= 这里；选着的点、边、面带着哪些点 = 管这一层的图元的那一家
+//     （叫的人递进来的 elementPoints，和变换这一族用的是同一份）；挪了原点之后世界里不动 = 部件引擎（part.setOrigin）。
 //   · 排在哪一栏、什么图标 = 中心表 context-menu.ts。
 // 交不交一项 = 这一刻能不能做（user 12-02「灰色的可以不要」）。项在弹出之前建好，弹出之前可能先跑一步「只选点中的那一个」（ContextPopup.first），
 //   所以这里照「弹出之后选着的是哪几个」判交不交；真跑的时候从文档现读 Selection。
@@ -20,6 +22,10 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
+import type { TransformElements } from "./transform-elements.ts";
+
+/** 选着的点、边、面带着哪些点（这份几何自己的坐标）：管这一层的图元的那一家交的那一个口（TransformElements.points）。 */
+export type ElementPoints = TransformElements["points"];
 
 /** 能新建的一种：几何类型的名字（写进新定义的 geometry_type）、界面上叫什么、图标（共享图标库的名字）。 */
 export interface NewChildType { readonly geometryType: string; readonly label: string; readonly icon?: string }
@@ -92,8 +98,8 @@ function sharedAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid 
   return refs > parts.length ? a : null;
 }
 
-/** 「层次编辑」那一栏的项。types = 能新建哪几种（总接线递）。 */
-export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopup, types: readonly NewChildType[]): SelectionWindowItem[] {
+/** 「层次编辑」那一栏的项。types = 能新建哪几种（总接线递）；elementPoints = 选着的图元带着哪些点（总接线递）。 */
+export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopup, types: readonly NewChildType[], elementPoints: ElementPoints): SelectionWindowItem[] {
   const owner = ctx.layer, scene = ctx.sceneGuid;
   if (!owner || !ctx.scene) return [];
   const out: SelectionWindowItem[] = [];
@@ -103,6 +109,8 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length));
     if (sharedAsset(ctx, owner, parts)) out.push(makeUniqueItem(ctx, owner));
   }
+  // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
+  if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
   return out;
 }
 
@@ -160,4 +168,68 @@ function makeUniqueItem(ctx: ToolCtx, owner: Guid): SelectionWindowItem {
     const parts = selectionAt(ctx.reader, ctx.sceneGuid, lp)?.parts ?? [];
     return parts.length ? [{ name: "part.makeUnique", args: { owner, parts: [...parts], guid } }] : [];
   } };
+}
+
+// ---- 设置原点（部件引擎工单第 8 刀）----
+// user 10-26：「我建议是原点挪几何，因为是低频commitment」；10-28：「右键 设置原点到选择中心好了」；11-30：「点名需要底面中心」。
+type OriginTo = "selection" | "center" | "bottom";
+const ORIGIN_TO: Record<OriginTo, { label: string; icon: string }> = {
+  selection: { label: "选区中间", icon: "pivot-object" },
+  center: { label: "中间", icon: "pivot-center" },
+  bottom: { label: "底面中间", icon: "pivot-bottom" },
+};
+type Box = { lo: number[]; hi: number[] };
+const boxOf = (pts: readonly (readonly number[])[]): Box | null => {
+  if (!pts.length) return null;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+  return { lo, hi };
+};
+const mid = (b: Box, bottom = false): [number, number, number] => [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, bottom ? b.lo[2] : (b.lo[2] + b.hi[2]) / 2];
+
+/** 这一刻原点能挪到的几处（这一层的定义自己的坐标）：whole = 这一层里全部东西的包围盒（没有东西 = null）；selection = 选着的东西的包围盒中间（没选着 = 没有）。 */
+function originTargets(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: ElementPoints): { whole: Box | null; choices: Partial<Record<OriginTo, [number, number, number]>> } {
+  const M = ctx.activeMatrix(), Minv = M ? inverse34(M) : null;
+  if (!Minv) return { whole: null, choices: {} };
+  const lp = ctx.layerPath, w = ctx.world(), all: number[][] = [];
+  for (let k = 0; k < w.count; k++) {
+    const path = w.path(k);
+    if (path.length < lp.length || !lp.every((x, i) => path[i] === x)) continue;
+    const P = w.shape(k).points, m = w.matrix(k);
+    for (let i = 0; i < P.count; i++) all.push(apply(Minv, { x: m[0] * P.position[3 * i] + m[1] * P.position[3 * i + 1] + m[2] * P.position[3 * i + 2] + m[3], y: m[4] * P.position[3 * i] + m[5] * P.position[3 * i + 1] + m[6] * P.position[3 * i + 2] + m[7], z: m[8] * P.position[3 * i] + m[9] * P.position[3 * i + 1] + m[10] * P.position[3 * i + 2] + m[11] }));
+  }
+  const whole = boxOf(all), choices: Partial<Record<OriginTo, [number, number, number]>> = {};
+  const sel = selectionAt(ctx.reader, scene, lp);
+  if (sel) {
+    const e = sel.point.length + sel.edge.length + sel.face.length ? elementPoints(ctx, owner, sel) : null;
+    const held: number[][] = e ? e.local.map((p) => [p.x, p.y, p.z]) : [];
+    for (const pc of partsCloud(ctx, sel.parts)) for (const q of pc.points) held.push(apply(Minv, q));
+    const b = boxOf(held);
+    if (b) choices.selection = mid(b);
+  }
+  if (whole) { choices.center = mid(whole); choices.bottom = mid(whole, true); }
+  return { whole, choices };
+}
+
+/** 设置原点：这一层的定义的原点挪到选区中间（没选着 = 底面中间）；马后炮里换挪到哪。几处都在点下去那一刻量好：换一处重做时文档先退回那一刻。 */
+function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: ElementPoints): SelectionWindowItem {
+  let ran: { choices: Partial<Record<OriginTo, [number, number, number]>>; to: OriginTo } | null = null;
+  const callsOf = (o: readonly number[]): readonly Call[] => [{ name: "part.setOrigin", args: { asset: owner, origin: [o[0], o[1], o[2]] } }];
+  return {
+    id: "setOrigin", label: "设置原点",
+    calls: () => {
+      const { choices } = originTargets(ctx, scene, owner, elementPoints), to: OriginTo | null = choices.selection ? "selection" : choices.bottom ? "bottom" : null;
+      if (!to) return [];
+      ran = { choices, to };
+      return callsOf(choices[to]!);
+    },
+    lastStepEdit: (): LastStepEdit | null => {
+      if (!ran) return null;
+      const r = ran, ids = (Object.keys(ORIGIN_TO) as OriginTo[]).filter((k) => r.choices[k]);
+      if (ids.length < 2) return null;
+      const def: EnumOption = { kind: "enum", label: "原点挪到", values: ids.map((k) => ({ id: k, ...ORIGIN_TO[k] })), def: r.to, scope: "session", onBar: true };
+      return { title: "设置原点", fields: [{ key: "to", def }], values: { to: r.to },
+        changed: (v) => { const o = r.choices[String(v.to) as OriginTo]; return o ? callsOf(o) : null; } };
+    },
+  };
 }

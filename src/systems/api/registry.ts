@@ -7,6 +7,10 @@
 //   ② 一条命令归谁跑：文件模型 API（document.*）和 adapter 里的（现在只有自由建模的 mesh.*）程序在元婴的登记里，交给文档；
 //      系统层的命令的程序登记在这里——它拿到的只有读的入口和「叫一条已登记的命令」，没有元婴的写入口。
 //   ③ 人叫的第几条命令对着元婴的第几个记号：一条系统层的命令在元婴里展开成好几条，「退回到第 k 条之前」数的是人叫的那一条。
+//   ④ 照几何类型找到管它的那一家的命令（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2；user 2026-12-05：「同意，用api register比自己去每个模块报道好」）：
+//      管一种几何的那一家在自己的模块上声明「我管哪种几何类型，这几件事各叫我的哪条命令」（ApiModule.geometry）；
+//      统筹的系统（selection-broadcasting、部件引擎）跑的时候问 CommandContext.geometryCommand。每件事的参数是定死的（GeometryInstruction 上写着）。
+//      管几何的那一家只说自己会什么，不知道谁来问；统筹的系统不认识任何一家。
 // 元婴拒了、抛了：这一条之前的样子由元婴的记号退回去，原因原样往外抛（工具的底座、交互的动作门照旧把它说成「没做成：……」）。
 // 元婴不知道有这个文件；这个文件不 import 用户态、不碰浏览器的全局。文档是建的时候递进来的（结构类型 ApiDocument）。
 //
@@ -38,6 +42,20 @@ export interface CommandContext {
    *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
   call(name: string, args?: Arg): CallResult;
+  /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。 */
+  geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
+}
+/** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
+ *  · transformElements：{ guid, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
+ *  · duplicateElements、deleteElements、hideElements：{ guid, points?, edges?, faces? }。
+ *  · transformAll：{ guid, transform, pivot? } —— 这样东西的整份几何做一块变换。
+ *  guid = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
+export type GeometryInstruction = "transformElements" | "duplicateElements" | "deleteElements" | "hideElements" | "transformAll";
+const GEOMETRY_INSTRUCTIONS: readonly GeometryInstruction[] = ["transformElements", "duplicateElements", "deleteElements", "hideElements", "transformAll"];
+/** 管一种几何类型的那一家的声明：这几件事各叫这个模块里的哪条命令。没写的那一件 = 这种几何没有这件事。 */
+export interface GeometryCommands {
+  readonly geometryType: string;
+  readonly commands: { readonly [K in GeometryInstruction]?: string };
 }
 /** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
 export type CallResult = { readonly done: true; readonly out: unknown } | { readonly done: false; readonly said: CommandComment };
@@ -59,6 +77,8 @@ export interface ApiModule {
   readonly layer: CommandLayer;
   readonly commands: readonly ApiCommandSpec[];
   readonly actions?: readonly ApiActionSpec[];
+  /** 这一家管哪几种几何类型、每种的几件事各叫哪条命令（可以不写）。一种几何类型只许一家声明。 */
+  readonly geometry?: readonly GeometryCommands[];
 }
 
 export interface ApiCommandInfo { readonly name: string; readonly module: string; readonly layer: CommandLayer; readonly doc: string; readonly params: { readonly [key: string]: Param } }
@@ -100,6 +120,7 @@ export class APIRegistry {
   readonly #doc: ApiDocument;
   readonly #entries = new Map<string, Entry>();
   readonly #modules: ApiModuleInfo[] = [];
+  readonly #geometry = new Map<string, GeometryCommands["commands"]>();
   /** 开着的这一步里：#marks[k] = 人叫了 k 条命令之后元婴的记号。没有一步开着 = 空。 */
   #marks: number[] = [];
   #last: readonly CommandComment[] = NONE;
@@ -136,6 +157,15 @@ export class APIRegistry {
         const { params, mismatch } = compileParams(c.params, `APIRegistry: ${name}: params`);
         this.#entries.set(name, { info: Object.freeze({ name, module: m.prefix, layer: m.layer, doc: c.doc, params }), mismatch, run: c.run?.bind(c) });
       }
+      for (const g of m.geometry ?? []) {
+        if (!isPlain(g) || typeof g.geometryType !== "string" || !g.geometryType || !isPlain(g.commands)) throw new Error(`APIRegistry: module ${m.prefix}: a geometry declaration is { geometryType: non-empty string, commands }`);
+        if (this.#geometry.has(g.geometryType)) throw new Error(`APIRegistry: two modules declare the geometry type ${g.geometryType}`);
+        for (const [what, name] of Object.entries(g.commands)) {
+          if (!(GEOMETRY_INSTRUCTIONS as readonly string[]).includes(what)) throw new Error(`APIRegistry: module ${m.prefix}: geometry ${g.geometryType}: ${what} is not one of ${GEOMETRY_INSTRUCTIONS.join(", ")}`);
+          if (typeof name !== "string" || this.#entries.get(name)?.info.module !== m.prefix) throw new Error(`APIRegistry: module ${m.prefix}: geometry ${g.geometryType}: ${what} names ${JSON.stringify(name)}, which is not a command of this module`);
+        }
+        this.#geometry.set(g.geometryType, Object.freeze({ ...g.commands }));
+      }
     }
     const missing = [...inDocument].filter((n) => !this.#entries.has(n));
     if (missing.length) throw new Error(`APIRegistry: the document has commands no module registers: ${missing.join(", ")}`);
@@ -147,6 +177,8 @@ export class APIRegistry {
   /** 全部命令，照名字排。 */
   commands(): readonly ApiCommandInfo[] { return Object.freeze([...this.#entries.keys()].sort(byStr).map((n) => this.#entries.get(n)!.info)); }
   get(name: string): ApiCommandInfo | undefined { return this.#entries.get(name)?.info; }
+  /** 这种几何类型的这件事叫哪条命令；没有哪一家声明 = undefined。 */
+  geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined { return this.#geometry.get(geometryType)?.[what]; }
 
   // ---- 叫一条命令（里面用的）----
   /** 查参数的样子（不对 = 说一句 badArgs、不跑）→ 交给该跑它的那一家。说的话都收进 said。没做的那一句都带着 outcome: "canceled"。 */
@@ -163,7 +195,7 @@ export class APIRegistry {
       return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, call: (n, x) => this.#call(n, x, said) };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, call: (n, x) => this.#call(n, x, said), geometryCommand: (t, w) => this.geometryCommand(t, w) };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));

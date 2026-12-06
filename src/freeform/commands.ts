@@ -17,7 +17,7 @@
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type Param, type Shape, type TransformArg } from "../systems/api/index.ts";
+import { TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type GeometryCommands, type Param, type Shape, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
@@ -262,6 +262,26 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!t.position && !t.rotation && !t.scale) return NONE;
     const x = affineOf(t, [c.x, c.y, c.z]);
     atomic(C, () => transformElements(mesh, points, edges, faces, x));
+    return NONE;
+  });
+
+  // 2026-12-06（Claude Fable 5.2，部件引擎工单第 8 刀）：整份几何做一块变换——统筹的系统（部件引擎的 part.setOrigin）不认识行号，只说「这样东西的整份几何」。
+  //   「整份」有哪些点只有这一家知道。经 API 的登记里这一家的声明（GEOMETRY 里的 transformAll）被找到。
+  def("mesh.transformAll", "Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. Writes point.position; nothing else changes.", {
+    guid: GUID,
+    transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
+    pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
+  }, (w, p, a, C) => {
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const t = a.transform as TransformArg;
+    if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
+    if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
+    const c = has(a, "pivot") ? vec(C, "pivot", a.pivot) : { x: 0, y: 0, z: 0 };
+    if (!t.position && !t.rotation && !t.scale) return NONE;
+    const rows = mesh.allPoints();
+    if (!rows.length) return NONE;
+    const x = affineOf(t, [c.x, c.y, c.z]);
+    atomic(C, () => transformPoints(mesh, rows, x));
     return NONE;
   });
 
@@ -1376,9 +1396,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）。 */
+/** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
+ *  图元不能藏（没有 hideElements）。 */
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", deleteElements: "mesh.deleteElements", transformAll: "mesh.transformAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 2, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
+  return Object.freeze({ prefix: "mesh", version: version(1, 3, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

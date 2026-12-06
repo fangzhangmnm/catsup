@@ -3,7 +3,7 @@
 //
 // 每条命令只做三步：
 //   ① 问「选」这一层的 Selection 里有哪些直接部件、哪些图元（../select 的 selectionAt）；
-//   ② 部件交给部件引擎的命令，图元照这一层的几何类型交给管那种几何的引擎的命令（下面的 ROUTES）；
+//   ② 部件交给部件引擎的命令，图元照这一层的几何类型交给管那种几何的引擎的命令（哪一条问 API 的登记）；
 //   ③ 让「选」把 Selection 改对（删掉的、藏起来的拿掉；多来的那一份选上）。
 // 这里没有算术，也没有哪一种几何的知识：选着的点、边、面的行号原样交过去；一块变换原样交过去。
 // 对别家只照名字叫命令（经 APIRegistry 的 call），不 import 部件引擎和自由建模。它 import 的系统只有 API 的登记和「选」。
@@ -15,7 +15,7 @@ import { CommandCanceled } from "../../document-model/command-registry/index.ts"
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
-import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
+import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { TRANSFORM_SHAPE, VEC3_SHAPE } from "../api/transform-shape.ts";
 import { dropPartsCalls, replacePartsCalls, selectionAt, type LayerSelection } from "../select/index.ts";
@@ -23,17 +23,12 @@ import { dropPartsCalls, replacePartsCalls, selectionAt, type LayerSelection } f
 type Instruction = "transform" | "duplicate" | "delete" | "hide";
 type Rows = { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] };
 
-// ---- 路由的表：全仓只有这一处 ----
+// ---- 路由 ----
 // 部件（这一层选着的直接部件）→ 部件引擎 / 文件模型 API 的部件清单那几条，永远有；写在下面各条命令里。
-// 图元 → 看这一层摆的那个定义的几何类型的名字，查这张表：每条指令叫哪条命令、参数怎么拼。没写 = 这种几何没有这条指令。
-// 加一家引擎（硬表面）= 这张表里加一种几何类型。
-const ROUTES: { readonly [geometryType: string]: { readonly [K in Instruction]?: (owner: Guid, rows: Rows, more: { readonly [k: string]: Json }) => Call } } = {
-  mesh: {
-    transform: (guid, rows, more) => ({ name: "mesh.transform", args: { guid, ...rowArgs(rows), ...more } }),
-    duplicate: (guid, rows) => ({ name: "mesh.duplicate", args: { guid, ...rowArgs(rows) } }),
-    delete: (guid, rows) => ({ name: "mesh.deleteElements", args: { guid, ...rowArgs(rows) } }),
-  },
-};
+// 图元 → 看这一层摆的那个定义的几何类型的名字，问 API 的登记「这种几何类型的这件事叫哪条命令」（ctx.geometryCommand；管那种几何的那一家在自己的模块上声明的）。
+//   没有哪一家声明 = 这种几何没有这条指令。参数怎么拼是定死的（src/systems/api/registry.ts 的 GeometryInstruction）：{ guid, points?, edges?, faces?, …这条指令自己的 }。
+// 加一家引擎（硬表面）= 那一家在自己的模块上声明，这里不用改（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2：原来这里的一张表搬成了自由建模的声明）。
+const INSTRUCTION: { readonly [K in Instruction]: GeometryInstruction } = { transform: "transformElements", duplicate: "duplicateElements", delete: "deleteElements", hide: "hideElements" };
 const rowArgs = (r: Rows) => ({ ...(r.points.length ? { points: [...r.points] } : {}), ...(r.edges.length ? { edges: [...r.edges] } : {}), ...(r.faces.length ? { faces: [...r.faces] } : {}) });
 const GEOMETRY_TYPES = standardGeometryTypes();
 
@@ -58,10 +53,10 @@ function held(cmd: string, ctx: CommandContext, scene: Guid, layer: readonly str
   return { sel, rows: any ? { points: sel.point, edges: sel.edge, faces: sel.face } : null, geometryType: t && t !== "unknown" ? t.name : any ? "unknown" : null };
 }
 /** 图元那一边：这种几何有这条指令 = 要叫的命令；没有 = 说一句 notSupported、交回 null。部件那一边也没有东西可做 = 整条不做。 */
-function elementCall(cmd: string, what: Instruction, h: Held, more: { readonly [k: string]: Json }, comment: (c: CommandComment) => void, partsDo: boolean): Call | null {
+function elementCall(ctx: CommandContext, cmd: string, what: Instruction, h: Held, more: { readonly [k: string]: Json }, comment: (c: CommandComment) => void, partsDo: boolean): Call | null {
   if (!h.rows) return null;
-  const route = ROUTES[h.geometryType!]?.[what];
-  if (route) return route(h.sel.owner, h.rows, more);
+  const name = ctx.geometryCommand(h.geometryType!, INSTRUCTION[what]);
+  if (name) return { name, args: { guid: h.sel.owner, ...rowArgs(h.rows), ...more } };
   const said: CommandComment = { code: "notSupported", instruction: what, geometryType: h.geometryType!, why: `${cmd}: ${h.geometryType} elements have no ${what}` };
   if (!partsDo) throw new CommandCanceled(said);
   comment(said);
@@ -82,7 +77,7 @@ const TRANSFORM_CMD: ApiCommandSpec = {
   run(ctx, a, comment) {
     const C = "selection.transform", h = held(C, ctx, a.scene as Guid, a.layer as string[]);
     const more = { transform: a.transform as Json, ...(a.pivot !== undefined ? { pivot: a.pivot as Json } : {}) };
-    const el = elementCall(C, "transform", h, more, comment, h.sel.parts.length > 0);
+    const el = elementCall(ctx, C, "transform", h, more, comment, h.sel.parts.length > 0);
     if (el) call(ctx, el);
     if (h.sel.parts.length) call(ctx, { name: "part.transform", args: { owner: h.sel.owner, parts: [...h.sel.parts], ...more } });
   },
@@ -99,7 +94,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     const C = "selection.duplicate", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer);
     const guids = (a.partGuids as string[] | undefined) ?? [], parts = h.sel.parts;
     if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, partGuids has ${guids.length}`);
-    const el = elementCall(C, "duplicate", h, {}, comment, parts.length > 0);
+    const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
       call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids] } });
@@ -115,7 +110,7 @@ const DELETE_CMD: ApiCommandSpec = {
   params: { scene: SCENE, layer: LAYER },
   run(ctx, a, comment) {
     const C = "selection.delete", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
-    const el = elementCall(C, "delete", h, {}, comment, parts.length > 0);
+    const el = elementCall(ctx, C, "delete", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
       for (const c of dropPartsCalls(ctx.reader, scene, layer, parts)) call(ctx, c);
@@ -130,7 +125,7 @@ const HIDE_CMD: ApiCommandSpec = {
   params: { scene: SCENE, layer: LAYER },
   run(ctx, a, comment) {
     const C = "selection.hide", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
-    const el = elementCall(C, "hide", h, {}, comment, parts.length > 0);
+    const el = elementCall(ctx, C, "hide", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
       for (const c of dropPartsCalls(ctx.reader, scene, layer, parts)) call(ctx, c);

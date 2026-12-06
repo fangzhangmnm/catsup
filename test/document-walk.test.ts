@@ -74,7 +74,7 @@ describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegist
   it("8 组 × 150 下全绿；四条都真做成过，也都被拒过", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 150, actions: [PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION] });
     eq(r.steps, 1200, "8 × 150");
-    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique", "part.addChild"]) {   // part.addChild：第 7 刀（2026-12-06）
+    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique", "part.addChild", "part.setOrigin"]) {   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }

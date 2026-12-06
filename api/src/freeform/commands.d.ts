@@ -11,5 +11,4 @@ export declare const FREEFORM_REGISTRATION: {
     readonly name: "freeform";
     commands(reg: CommandRegistry<AssetWriter>): void;
 };
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）。 */
 export declare const FREEFORM_API_MODULE: ApiModule;
