@@ -18,6 +18,21 @@ export interface CommandContext {
      *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
     call(name: string, args?: Arg): CallResult;
+    /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。 */
+    geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
+}
+/** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
+ *  · transformElements：{ guid, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
+ *  · duplicateElements、deleteElements、hideElements：{ guid, points?, edges?, faces? }。
+ *  · transformAll：{ guid, transform, pivot? } —— 这样东西的整份几何做一块变换。
+ *  guid = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
+export type GeometryInstruction = "transformElements" | "duplicateElements" | "deleteElements" | "hideElements" | "transformAll";
+/** 管一种几何类型的那一家的声明：这几件事各叫这个模块里的哪条命令。没写的那一件 = 这种几何没有这件事。 */
+export interface GeometryCommands {
+    readonly geometryType: string;
+    readonly commands: {
+        readonly [K in GeometryInstruction]?: string;
+    };
 }
 /** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
 export type CallResult = {
@@ -49,6 +64,8 @@ export interface ApiModule {
     readonly layer: CommandLayer;
     readonly commands: readonly ApiCommandSpec[];
     readonly actions?: readonly ApiActionSpec[];
+    /** 这一家管哪几种几何类型、每种的几件事各叫哪条命令（可以不写）。一种几何类型只许一家声明。 */
+    readonly geometry?: readonly GeometryCommands[];
 }
 export interface ApiCommandInfo {
     readonly name: string;
@@ -108,6 +125,8 @@ export declare class APIRegistry {
     /** 全部命令，照名字排。 */
     commands(): readonly ApiCommandInfo[];
     get(name: string): ApiCommandInfo | undefined;
+    /** 这种几何类型的这件事叫哪条命令；没有哪一家声明 = undefined。 */
+    geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
     get gestureOpen(): boolean;
     /** 最近一次叫命令（appendCommand、runGesture / adjustLastGesture 里的每一条，谁最后跑算谁）时它说了什么（连同它里面叫的那几条说的）。那一次抛了 = 空。 */
     lastComments(): readonly CommandComment[];

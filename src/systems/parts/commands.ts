@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的五条命令：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+// src/systems/parts/commands.ts —— 部件引擎的六条命令（第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
 //   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
@@ -16,7 +16,8 @@ import { TRANSFORM, parseTransform, placementValue } from "../../document-model/
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { TRANSFORM_SHAPE, VEC3_SHAPE, type TransformArg } from "../api/transform-shape.ts";
-import { IDENTITY, axisAngleOf, fold, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
+import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import { IDENTITY, axisAngleOf, fold, originMoved, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
 type Dict = { readonly [k: string]: Json };
 const isObj = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
@@ -90,7 +91,7 @@ function overrideOf(t: TransformArg | undefined): { [k: string]: Json } | null {
   return { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
 }
 
-// ---- 五条 ----
+// ---- 六条 ----
 const TRANSFORM_CMD: ApiCommandSpec = {
   name: "part.transform",
   doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
@@ -213,4 +214,44 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD]);
+// 改原点（部件引擎工单第 8 刀）。user 10-26：「我建议是原点挪几何，因为是低频commitment，改画画坐标架不挪」。
+// 这条命令只统筹，三步：① 这个定义的整份几何挪回去 —— 交给管这种几何的那一家的命令（问 API 的登记 ctx.geometryCommand；这里不认识任何一种几何）；
+//   ② 定义里的直接部件挪回去 —— part.transform；③ 摆着它的每一份部件的摆放补上（算术在 placement-math.ts 的 originMoved），世界里不动。
+// 「世界里不动」做不到的都拒：没有部件摆着它（场景的根）；有不是部件清单的地方指着它（那里看到的会动，这里不知道那是什么）；
+//   它有几何、却没有哪一家会整份挪这种几何。
+// 摆着它的部件没有自己的摆放（用的是这个定义自己的 transform）= 和 part.transform 一样，照定义自己的那一块算、写成这个部件的覆盖；定义自己的 transform 不动。
+const neg = (x: number): number => (x === 0 ? 0 : -x);
+const SET_ORIGIN_CMD: ApiCommandSpec = {
+  name: "part.setOrigin",
+  doc: "Moves the origin of a definition to the given point of its current coordinates, and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its position compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, or when it has geometry no engine can move as a whole.",
+  params: {
+    asset: { shape: { kind: "guid" }, doc: "The definition whose origin moves." },
+    origin: { shape: vec3Shape, doc: "The new origin, in the definition's current coordinates." },
+  },
+  run(ctx, a) {
+    const C = "part.setOrigin", asset = a.asset as Guid, o = a.origin as Vec3;
+    const own = listOf(C, ctx, asset, "asset");
+    // 谁摆着它：指着它的每样东西，指的次数要和它的部件清单里摆着这个定义的项数对得上
+    const placed: { owner: Guid; items: PartItem[] }[] = [];
+    for (const u of ctx.dependency.usedBy(asset)) {
+      const L = u.guid === asset || !ctx.reader.has(u.guid) ? "unreadable" : partsOf(ctx.reader, u.guid);
+      const items = L === "unreadable" ? [] : L.filter((x) => x.asset.ref === asset);
+      if (items.length !== u.count) cancel(C, "usedOutsideParts", { guid: asset, by: u.guid }, `${u.guid} points at ${asset} from somewhere that is not its parts list; what it shows would move`);
+      placed.push({ owner: u.guid, items });
+    }
+    if (!placed.length) cancel(C, "notPlaced", { guid: asset }, `no part places ${asset} (the root of a scene?); moving its origin would move the world`);
+    const type = geometryTypeName(ctx.reader, asset), mover = type === null ? undefined : ctx.geometryCommand(type, "transformAll");
+    if (!mover && ctx.reader.domains(asset).length) cancel(C, "noGeometryCommand", { guid: asset, geometryType: type ?? "unknown" }, `${asset} has geometry of type ${type ?? "unknown"}, and no engine can move that as a whole`);
+    if (o.every((x) => x === 0)) return;
+    const values = placed.map(({ items }) => items.map((it) => {
+      const block = blockOf(ctx, it);
+      return writeBlock(block, originMoved(placementOf(C, it.guid, block), o), null, null);
+    }));
+    const back = { position: [neg(o[0]), neg(o[1]), neg(o[2])] };
+    if (mover) call(ctx, mover, { guid: asset, transform: back });
+    if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back });
+    placed.forEach(({ owner, items }, i) => call(ctx, "document.part.setProperty", { owner, parts: items.map((x) => x.guid), name: TRANSFORM, values: values[i] }));
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD]);

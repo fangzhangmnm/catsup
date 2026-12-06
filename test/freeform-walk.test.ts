@@ -60,7 +60,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformAll"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -99,9 +99,9 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   else if (c.name === "mesh.dissolveDegenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
   else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
-  else if (c.name === "mesh.transform") {   // 对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
+  else if (c.name === "mesh.transform" || c.name === "mesh.transformAll") {   // transformAll（第 8 刀）= 全部的点；对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
     const t = a.transform as { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
-    const ps = new Set<number>(rowsArg(a.points));
+    const ps = new Set<number>(c.name === "mesh.transformAll" ? m.allPoints() : rowsArg(a.points));
     for (const e of rowsArg(a.edges)) for (const q of m.edgePoints(e)) ps.add(q);
     for (const f of rowsArg(a.faces)) for (const q of m.ringPoints(f)) ps.add(q);
     const list = [...ps].sort((x, y) => x - y);
@@ -207,6 +207,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
 //   只管 mesh.*（乱走的命令里还有 asset.* 的，比如把属性设成它原来的值，那不归这里）。
 const MAY_DO_NOTHING: Readonly<Record<string, string>> = Object.freeze({
   // （五十一刀之后：倒角那一行拿掉了——老内核跳过的边现在说一句 edgeNotBetweenTwoFaces { count }。表留着，空的。）
+  "mesh.transformAll": "整份几何：这样东西一个点都没有、或者那块变换里一样都没给时，本来就没有东西可挪（部件引擎的 part.setOrigin 对空的网格也叫它，不该多说一句）",
 });
 const silentBad: string[] = [], silentSeen = { said: 0, changed: 0, allowed: 0 };
 const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document, rnd: () => number) => {

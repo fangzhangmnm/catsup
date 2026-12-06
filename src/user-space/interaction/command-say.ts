@@ -23,6 +23,10 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (filled) return `${label}：列 ${String(filled.domain)}.${String(filled.column)} 没写继承规则，照默认补上了（merge ${String(filled.merge)}、grown ${String(filled.grown)}、differ ${String(filled.differ)}）`;
   // 对 Selection 的指令（selection.*）：选着的图元这种几何没有这条指令，没动，别的照做了（部件引擎工单第 5 刀）
   if (said.includes("notSupported")) return `${o.done ?? label}（选着的点、边、面没有这个功能，没动）`;
+  // 改原点（part.setOrigin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做
+  if (said.includes("notPlaced")) return `${label}：没做，没有部件摆着这个定义（场景的根），挪了原点世界里的东西会动`;
+  if (said.includes("usedOutsideParts")) return `${label}：没做，除了部件清单还有别的地方指着这个定义，那里看到的会动`;
+  if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份挪`;
   const other = said.filter((c) => c !== "rowsGivenTwice");
   if (other.length) return `${label}（${other.join("、")}）`;
   return o.done ?? label;

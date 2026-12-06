@@ -42,6 +42,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.duplicate", "mesh.duplicate", "mesh.duplicateMove", "mesh.duplicateMove", "mesh.fillFaces",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
     "mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize", "mesh.movePoints", "mesh.mergeByDistance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
     "mesh.bridgeEdgeLoops", "mesh.bridgeEdgeLoops", "mesh.loft", "mesh.loft",   // 2026-12-03：桥接（照 Blender）、放样（NURBS 蒙皮），各两格
+    "mesh.transformAll", "mesh.transformAll", "mesh.dissolveLimited",   // 2026-12-06（部件引擎工单第 8 刀）：整份几何做一块变换；有限溶解多抽一格（名单变长后掉到对拍要的 3 次以下）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -78,6 +79,13 @@ export function meshCall(d: Document, rnd: () => number): Call {
       if (rnd() < 0.5) t.rotation = { axis: wild ? [0, 0, 0] : pick([[0, 0, 1], [1, 1, 1], v3(1).map((x) => x + 0.01)]), angle: pick([90, 45, -30, 120, 17.5]) };
       if (rnd() < 0.3) t.scale = pick([[2, 2, 2], [1, 3, 1], [0.5, 2, 1], [1, 1, 0]]);
       return { name, args: { guid: g, ...(rnd() < 0.6 ? { points: uniq(rows("point", 4)) } : {}), ...(rnd() < 0.5 ? { edges: uniq(rows("edge", 3)) } : {}), ...(rnd() < 0.5 ? { faces: uniq(rows("face", 2)) } : {}), transform: t, ...(rnd() < 0.5 ? { pivot: v3(2) } : {}) } };
+    }
+    case "mesh.transformAll": {   // 部件引擎工单第 8 刀：整份几何；参数和 mesh.transform 一样，只是不点名
+      const t: Record<string, number[] | { axis: number[]; angle: number }> = {};
+      if (rnd() < 0.8) t.position = v3(1);
+      if (rnd() < 0.3) t.rotation = { axis: wild ? [0, 0, 0] : pick([[0, 0, 1], [1, 1, 1]]), angle: pick([90, 45, -30]) };
+      if (rnd() < 0.2) t.scale = pick([[2, 2, 2], [1, 3, 1]]);
+      return { name, args: { guid: g, transform: t, ...(rnd() < 0.3 ? { pivot: v3(2) } : {}) } };
     }
     case "mesh.selectLoop": {   // 2026-11-28：点 / 边 / 面起头，点和面带一条视线
       const which = pick(["edge", "edge", "point", "face"]);

@@ -31,6 +31,8 @@ export declare function fold(pl: Placement, f: Fold): {
     R: Mat3 | null;
     S: [number, number, number] | null;
 } | "shear";
+/** 定义的原点挪到它现在坐标里的 o 之后，摆着它的这一份摆放的新平移（世界里不动）：p + R·diag(S)·o。 */
+export declare function originMoved(pl: Placement, o: Vec3): [number, number, number];
 /** 一份摆放 x ↦ P·x 的逆，再乘一份摆放 L：交回 P⁻¹·L 拆成平移、旋转、缩放。
  *  P 没有缩放（或者缩放是 1, 1, 1）= 只转、只挪：缩放原样、旋转 = Qᵀ·R，不经开方。
  *  别的：拆列；带切变（列不正交）、P 的缩放有 0、L 的缩放有 0、拆出来的旋转是镜像 = null。 */

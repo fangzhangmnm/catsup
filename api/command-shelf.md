@@ -5,9 +5,9 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 83 条命令：上架了 24 条，没上架 59 条，不上架 0 条。
+一共 86 条命令：上架了 28 条，没上架 58 条，不上架 0 条。
 
-## 上架了（24 条）
+## 上架了（28 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -32,11 +32,15 @@
 | `mesh.selectSharpEdges` | 胶囊「…」：「选」里右键 › … › 尖锐边 |
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换 |
+| `part.addChild` | 右键菜单：右键点在空处 › 层次编辑 › 新建子物体 |
+| `part.createParent` | 右键菜单：右键点在部件上 › 层次编辑 › 创建父物体 / 做成组件 |
+| `part.makeUnique` | 右键菜单：右键点在部件上 › 层次编辑 › 做成唯一 |
+| `part.setOrigin` | 右键菜单：进到一个部件里 › 右键 › 层次编辑 › 设置原点 |
 | `part.transform` | 工具栏：工具栏 › 挪（按在没选着的部件上拖） |
 | `selection.duplicate` | 工具栏：工具栏 › 复制 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（59 条）
+## 没上架：还没有不靠键盘的入口（58 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -94,9 +98,8 @@
 | `mesh.straighten` | Moves points onto a straight line (S X 0 S Y 0 in Blender). |
 | `mesh.toSphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
-| `part.createParent` | Makes a new empty definition, places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
+| `mesh.transformAll` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
 | `part.duplicate` | Places each of the given parts once more in the same owner: the same asset, the same overrides, a new guid; each copy goes right after its original. |
-| `part.makeUnique` | Copies the one asset the given parts place to a new guid and makes those parts place the copy. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
 

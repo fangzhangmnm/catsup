@@ -1,5 +1,5 @@
 export { APIRegistry, CommandCanceled, isCanceledComment } from "./registry.ts";
-export type { ApiActionSpec, ApiCommandInfo, ApiCommandSpec, ApiDocument, ApiModule, ApiModuleInfo, CallResult, CommandContext, CommandLayer, JoinRefused } from "./registry.ts";
+export type { ApiActionSpec, ApiCommandInfo, ApiCommandSpec, ApiDocument, ApiModule, ApiModuleInfo, CallResult, CommandContext, CommandLayer, GeometryCommands, GeometryInstruction, JoinRefused } from "./registry.ts";
 export { compileParams } from "./shape.ts";
 export type { Args, Param, Shape } from "./shape.ts";
 export { API_VERSION } from "./version.ts";
