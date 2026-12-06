@@ -437,7 +437,18 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     return t;
   };
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
-  switch (Math.floor(rnd() * 6)) {
+  switch (Math.floor(rnd() * 7)) {
+    case 6: {   // 第 10 刀（2026-12-06）：炸开。出来的部件的 GUID 个数多半对；装几何的新子物体的 GUID 多半给
+      const items = Array.isArray(L) ? L : [];
+      let out = 0;
+      for (const g of parts) {
+        const it = items.find((x) => x && typeof x === "object" && !Array.isArray(x) && x.guid === g) as { asset?: { ref?: string } } | undefined;
+        const inner = it?.asset?.ref ? d.reader.find(it.asset.ref, ["parts", "items"]) as Json | undefined : undefined;
+        out += Array.isArray(inner) ? inner.length : 0;
+      }
+      const child = rnd() < 0.8;
+      return { name: "part.explode", args: { owner, parts, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: parts.map(() => gid(0x700000 + ++partEngineFresh)), childParts: parts.map(freshPart) } : {}) } };
+    }
     case 5: {   // 第 8 刀（2026-12-06）：改原点。多半挑一个被部件摆着的定义，少数挑主人自己（可能是根：没人摆着）、乱写的
       const placedAssets = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && x.asset && typeof x.asset === "object" && !Array.isArray(x.asset) && typeof x.asset.ref === "string" ? [x.asset.ref] : [])) : [];
       return { name: "part.setOrigin", args: { asset: placedAssets.length && rnd() < 0.8 ? pick(placedAssets) : rnd() < 0.5 ? owner : gid(1 + Math.floor(rnd() * 6)), origin: rnd() < 0.1 ? [0, 0, 0] : v3() } };
@@ -451,7 +462,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
       const some = (): Json[] => Array.from({ length: Math.floor(rnd() * 3) }, transform);
       return { name: "part.duplicate", args: { ...args, dest, ...(rnd() < 0.7 ? { route: { ...(rnd() < 0.7 ? { up: some() } : {}), ...(rnd() < 0.7 ? { down: some() } : {}) } } : {}) } };
     }
-    case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };
+    case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}), ...(rnd() < 0.3 ? { geometryType: pick(["empty", "mesh"]) } : {}) } };
     default: return { name: "part.makeUnique", args: { owner, parts, guid: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
   }
 }
@@ -492,7 +503,24 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
   const fresh = () => `00000000-0000-4000-9200-${(++selectionFresh).toString(16).padStart(12, "0")}`;
   const base = { scene: SCENE, layer };
   let c: Call;
-  switch (Math.floor(r() * 4)) {
+  switch (Math.floor(r() * 6)) {
+    case 4: {   // 第 10 刀（2026-12-06）：做成组件 / 创建父物体。新的那一份的摆放一半给（挪、转、缩；偶尔缩放有 0）
+      const t: { [k: string]: Json } = {};
+      if (r() < 0.7) t.position = v3();
+      if (r() < 0.4) t.rotation = { axis: pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
+      if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
+      c = { name: "selection.createParent", args: { ...base, asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component" } : {}) } }; break;
+    }
+    case 5: {   // 第 10 刀：炸开这一层选着的部件
+      let out = 0;
+      const L: ReturnType<typeof partsOf> | null = sel ? partsOf(x.reader, sel.owner) : null;
+      if (sel && L && L !== "unreadable") for (const g of sel.parts) {
+        const it = L.find((q) => q.guid === g), inner: ReturnType<typeof partsOf> = it && x.reader.has(it.asset.ref) ? partsOf(x.reader, it.asset.ref) : "unreadable";
+        out += inner === "unreadable" ? 0 : inner.length;
+      }
+      const child = r() < 0.8 && n > 0;
+      c = { name: "selection.explode", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { childAssets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), childParts: Array.from({ length: n }, fresh) } : {}) } }; break;
+    }
     case 0: {
       const t: { [k: string]: Json } = {};
       if (r() < 0.7) t.position = v3();

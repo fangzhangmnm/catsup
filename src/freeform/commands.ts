@@ -746,15 +746,19 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   //   （Blender 的 bmo_duplicate 的 dest：「Duplicate Geometry … optionally into a destination mesh」）。哪些行跟着走和不给 dest 时一样（duplicateClosure）；
   //   表和表之间怎么抄在 kernel/edit-mesh-on-asset.ts 的 copyRowsAcross；位置乘 route 的矩阵，经目标那一份的接口写（单位归它）。
   //   选区：源那一份不动；dest 里先全不选、再选上抄过去的（dest 的 Active Selection 指着的不再选中 = 收尾时清空）。原来的不动、不连着。
-  const runDuplicateInto = (w: AssetWriter, p: WritePass, a: Args, C: string): AddedRows => {
+  const runDuplicateInto = (w: AssetWriter, p: WritePass, a: Args, C: string, all = false): AddedRows => {
     const g = a.guid as Guid, dest = a.dest as Guid, M = routeMatrix(C, a.route as RouteArg | undefined);
     const src = meshOf(C, w, p, g);
     if (!w.has(dest)) cancel(C, "assetNotFound", { guid: dest }, `dest: ${dest} is not in this file`);
     const destType = geometryTypeName(w, dest);
     if (destType !== MESH_GEOMETRY_TYPE.name) cancel(C, "destNotThisGeometry", { guid: dest, geometryType: destType ?? "unknown" }, `dest: the geometry type of ${dest} is ${JSON.stringify(destType)}, not ${MESH_GEOMETRY_TYPE.name}`);
     const dst = dest === g ? src : meshOf(C, w, p, dest);
-    const input = { faces: rowsOf(C, src.mesh, "face", a.faces, "faces"), edges: rowsOf(C, src.mesh, "edge", a.edges, "edges"), points: rowsOf(C, src.mesh, "point", a.points, "points") };
-    if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    // all = 整份（mesh.duplicateAll）：全部的点、边、面；一样都没有 = 没有东西可抄，什么都不做
+    const input = all ? { faces: allOf(src.mesh, "face"), edges: allOf(src.mesh, "edge"), points: src.mesh.allPoints() } : { faces: rowsOf(C, src.mesh, "face", a.faces, "faces"), edges: rowsOf(C, src.mesh, "edge", a.edges, "edges"), points: rowsOf(C, src.mesh, "point", a.points, "points") };
+    if (!input.faces.length && !input.edges.length && !input.points.length) {
+      if (all) return NONE;
+      cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    }
     const take = duplicateClosure(src.mesh, input), at = new Float64Array(3 * take.points.length);
     src.mesh.pointsAt(take.points, at);
     for (let i = 0; i < take.points.length; i++) {
@@ -783,6 +787,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (has(a, "route")) fail(C, "route is only for dest");
     return runDuplicate(w, p, a, C, { x: 0, y: 0, z: 0 });
   });
+  // 部件引擎工单第 10 刀（2026-12-06 Claude Fable 5.2）：整份几何抄进另一个定义——统筹的系统（部件引擎的 part.explode）不认识行号，只说「这样东西的整份几何」。
+  //   和 mesh.duplicate 带 dest 是同一份程序（上面的 runDuplicateInto），点名的换成全部。经 API 的登记里这一家的声明（GEOMETRY 里的 duplicateAll）被找到。
+  def("mesh.duplicateAll", "Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.", {
+    guid: GUID,
+    dest: { shape: { kind: "guid" }, doc: "The definition whose mesh gets the copies." },
+    route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
+  }, (w, p, a, C) => runDuplicateInto(w, p, a, C, true));
   def("mesh.duplicateMove", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     value: { shape: VEC3, optional: true, doc: "How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place)." },
@@ -1465,12 +1476,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
-const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", deleteElements: "mesh.deleteElements", transformAll: "mesh.transformAll" }) })]);
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", deleteElements: "mesh.deleteElements", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 4, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 5, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

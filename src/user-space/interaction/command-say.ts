@@ -26,7 +26,12 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 改原点（part.setOrigin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做
   if (said.includes("notPlaced")) return `${label}：没做，没有部件摆着这个定义（场景的根），挪了原点世界里的东西会动`;
   if (said.includes("usedOutsideParts")) return `${label}：没做，除了部件清单还有别的地方指着这个定义，那里看到的会动`;
-  if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份挪`;
+  if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : "挪"}`;
+  // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
+  if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
+  const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
+  if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
+  if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;
   const other = said.filter((c) => c !== "rowsGivenTwice");
   if (other.length) return `${label}（${other.join("、")}）`;
   return o.done ?? label;

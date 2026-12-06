@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的六条命令（第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+// src/systems/parts/commands.ts —— 部件引擎的七条命令（第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
 //   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
@@ -10,7 +10,7 @@
 //   部件没有自己的摆放（用的是它摆的那个定义自己的）= 照定义自己的那一块改，写成这个部件的覆盖。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Json } from "../../document-model/undo/index.ts";
+import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
@@ -62,7 +62,7 @@ function placementOf(cmd: string, part: string, block: Json | undefined): Placem
 }
 /** 把算出来的几样写回这一块：只换给了的键，别的键（连 rotation 里面别的键）原样留着。 */
 function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | null): Dict {
-  const out: { [k: string]: Json } = isObj(block) ? { ...block } : {};
+  const out: { [k: string]: Json } = isObj(block) ? { ...(copyJson(block, "part: transform") as Dict) } : {};   // 抄一份：原来那一块是文档里的值，文档一写它就不作数了（交出去的调用要等前面几条写完才跑）
   out.position = [p[0], p[1], p[2]];
   if (R) { const { axis, angle } = axisAngleOf(R); out.rotation = { ...(isObj(out.rotation) ? out.rotation : {}), axis, angle }; }
   if (S) out.scale = [S[0], S[1], S[2]];
@@ -168,13 +168,14 @@ const DUPLICATE_CMD: ApiCommandSpec = {
 
 const CREATE_PARENT_CMD: ApiCommandSpec = {
   name: "part.createParent",
-  doc: "Makes a new empty definition, places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
+  doc: "Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
   params: {
     owner: OWNER, parts: PARTS_P,
     asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
     part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     transform: { shape: transformShape, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
+    geometryType: { shape: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.addChild's." },
   },
   run(ctx, a) {
     const C = "part.createParent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.asset as Guid, part = a.part as string, t = a.transform as TransformArg | undefined;
@@ -194,12 +195,13 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
         return writeBlock(block, r.p, t.rotation ? r.R : null, t.scale ? r.S : null);   // 新父亲不转 = 孩子的旋转原样（算出来也一样，不重新折一遍）；不缩 = 缩放原样
       });
     }
-    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties: newDefinitionProperties("empty", a.name) });
+    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties: newDefinitionProperties((a.geometryType as string | undefined) ?? "empty", a.name) });
     const parentPart: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
     if (ov) parentPart.override = ov;
-    call(ctx, "document.part.add", { owner, part: parentPart, before: ordered[0].guid });
-    for (const it of ordered) call(ctx, "document.part.setOwner", { owner, part: it.guid, to: asset });
-    if (moved) call(ctx, "document.part.setProperty", { owner: asset, parts: ordered.map((x) => x.guid), name: TRANSFORM, values: moved });
+    const movedIds = ordered.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了（第 10 刀开着开发检查跑出来的）
+    call(ctx, "document.part.add", { owner, part: parentPart, before: movedIds[0] });
+    for (const g of movedIds) call(ctx, "document.part.setOwner", { owner, part: g, to: asset });
+    if (moved) call(ctx, "document.part.setProperty", { owner: asset, parts: movedIds, name: TRANSFORM, values: moved });
   },
 };
 
@@ -285,4 +287,57 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD]);
+// 炸开（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）。只统筹，照第 9 刀的 duplicate 带 dest 拼：
+//   每个要炸开的部件 P（摆着定义 D）：① D 的直接部件抄到外面这一层 —— part.duplicate（dest = 主人，route.up = P 的摆放；新的 GUID 由叫的人给）；
+//   ② D 的整份几何抄到外面这一层 —— 交给管这种几何的那一家的命令（问 API 的登记 duplicateAll；这里不认识任何一种几何）：
+//      主人摆的是同一种几何类型 = 抄进主人自己的几何（route.up = P 的摆放）；不是 = 在主人里新建一个那种几何类型的子物体、摆在 P 的位置、抄进它
+//      （不换类型、不弹窗；和 selection.duplicate 带 dest 同一条，user 12-06「可以」）；
+//   ③ 从主人的部件清单里删掉 P。D 留着（别处还摆着它的不受影响；没有人摆了 = 孤儿，照引用定生死）。
+// 世界里不动；折不成（要切变、要镜像）= part.duplicate 拒，这一条跟着整条不做。P 自己的覆盖里除了摆放别的不往下传（藏、锁、在哪一层是 P 这一份的事）。
+const EXPLODE_CMD: ApiCommandSpec = {
+  name: "part.explode",
+  doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (childAssets / childParts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    guids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
+    childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
+    childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with childAssets)." },
+  },
+  run(ctx, a, comment) {
+    const C = "part.explode", owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[], childAssets = a.childAssets as Guid[] | undefined, childParts = a.childParts as string[] | undefined;
+    for (const [k, v] of [["childAssets", childAssets], ["childParts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), ownerType = geometryTypeName(ctx.reader, owner);
+    // 先全读全查
+    let at = 0;
+    const plans = items.map((it, i) => {
+      const D = it.asset.ref, inner = listOf(C, ctx, D, "the placed asset");
+      const block = blockOf(ctx, it), t = block === undefined ? {} : parseTransform(block);
+      if (!t) cancel(C, "transformUnreadable", { part: it.guid }, `the transform of part ${it.guid} can't be read`);
+      const up = copyJson({ ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}), ...(t.scale ? { scale: t.scale } : {}) } as unknown as Json, "part.explode: placement") as unknown as PlacementArg;
+      const type = geometryTypeName(ctx.reader, D), hasGeometry = ctx.reader.domains(D).length > 0;
+      const copier = hasGeometry && type !== null ? ctx.geometryCommand(type, "duplicateAll") : undefined;
+      if (hasGeometry && !copier) cancel(C, "noGeometryCommand", { guid: D, geometryType: type ?? "unknown" }, `${D} has geometry of type ${type ?? "unknown"}, and no engine can copy that as a whole`);
+      const fits = type === ownerType;
+      if (copier && !fits && (!childAssets || !childParts)) cancel(C, "needChildGuids", { geometryType: type! }, `${owner} can't hold ${type} geometry itself; give childAssets and childParts for new children that can`);
+      const guids = news.slice(at, at + inner.length);
+      at += inner.length;
+      // 清单里读出来的项只在写之前作数：要用的都先抄成字符串
+      return { part: it.guid, D, inner: inner.map((x) => x.guid), up, type, copier, fits, guids, child: copier && !fits ? { asset: childAssets![i], part: childParts![i] } : null };
+    });
+    const need = plans.reduce((n, p) => n + p.inner.length, 0);
+    if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, guids has ${news.length}`);
+    for (const p of plans) {
+      const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } as unknown as Json } : {};
+      if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, guids: p.guids, dest: owner, ...route });
+      if (p.copier && p.fits) call(ctx, p.copier, { guid: p.D, dest: owner, ...route });
+      else if (p.copier && p.child) {
+        call(ctx, "part.addChild", { owner, geometryType: p.type!, asset: p.child.asset, part: p.child.part, ...(Object.keys(p.up).length ? { transform: p.up as unknown as Json } : {}) });
+        call(ctx, p.copier, { guid: p.D, dest: p.child.asset });
+        comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
+      }
+    }
+    call(ctx, "document.part.delete", { owner, parts: ids });
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD]);
