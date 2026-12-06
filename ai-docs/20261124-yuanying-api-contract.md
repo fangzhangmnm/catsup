@@ -246,6 +246,8 @@
 | `document.asset.shallowCopy` | 抄一组；再把新的一组里互相指着的改成指着新的 | 新的一组还指着旧的一组 |
 | `part.makeUnique` | 抄一样；把这几个部件改指新抄的 | 多一份没人用的 |
 
+> 2026-12-05（Claude Fable 5.2；user 批：「改」）：命令自己说做不了、一格没写时，元婴说的那一句里多一个键 `outcome: "canceled"`（`src/document-model/command-registry` 的 `isCanceledComment` 认它）；做成了的命令说的话里没有这个键。口没有加，交回的照旧是 undefined。
+
 > 2026-12-05（部件引擎工单第 3 刀，Claude Opus 5.5）：`part.makeUnique` 搬出元婴，现在是部件引擎（`src/systems/parts/`）的系统层命令，叫 `document.asset.copy` 和 `document.part.setAsset` 两条；上表留着这一行讲它为什么是糖。
 
 每一个中间的样子都是一份合法的文档（过得了规矩），所以照规矩第 3、4 条，这十条都是糖。「这个部件不在了」「改了一半」不是文档不对，是这条命令还没做完；它们要么全做、要么全不做，靠的是整条在一步里跑。前提：`document.asset.copy` 进原子（后两条要用它）。

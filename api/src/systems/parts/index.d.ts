@@ -1,0 +1,3 @@
+import type { ApiModule } from "../api/registry.ts";
+/** part 这个模块。号从 1.0.0 起（第 2 刀起算；part.makeUnique 从元婴搬过来，名字、参数、行为不变，所以不升）；这一刀加了三条命令 = minor。 */
+export declare const PARTS_API: ApiModule;

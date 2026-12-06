@@ -12,18 +12,18 @@
 //
 // 试行的三处做法（user 2026-12-05「试行」）：
 //   · 系统层的命令拿到的读法 = reader、dependency、parts 三样。
-//   · 被叫的命令说的话算进外面那一条说的话里。
+//   · 被叫的命令说的话算进外面那一条说的话里。被叫的那一条没做 = call 交回 { done: false, said }（2026-12-05 user 批；没做的那一句带 outcome: "canceled"）。
 //   · 系统层的命令自己说「做不了」（抛 CommandCanceled）= 一律把这一条退掉、说那一句、交回 undefined、这一步照旧开着（元婴那边是「写过了就往外抛」；这里退得回去，不分）。
 import type { AssetReader } from "../../document-model/asset-workpiece/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
-import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import { CANCELED, CANCELED_KEY, CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
 import { compileParams, type Args, type Param } from "./shape.ts";
 import { API_VERSION } from "./version.ts";
 
-export { CommandCanceled };
+export { CommandCanceled, isCanceledComment };
 export type { Args, Param, Shape } from "./shape.ts";
 
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
@@ -34,9 +34,14 @@ export interface CommandContext {
   readonly reader: AssetReader;
   readonly dependency: DepReads;
   readonly parts: PartReads;
-  /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。交回那条命令交回的东西；它说的话算进外面那一条说的话里。 */
-  call(name: string, args?: Arg): unknown;
+  /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
+   *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
+   *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
+  call(name: string, args?: Arg): CallResult;
 }
+/** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
+export type CallResult = { readonly done: true; readonly out: unknown } | { readonly done: false; readonly said: CommandComment };
+const canceled = (c: CommandComment): CommandComment => Object.freeze({ ...c, [CANCELED_KEY]: CANCELED });
 /** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
 export interface ApiCommandSpec {
   readonly name: string;
@@ -144,17 +149,18 @@ export class APIRegistry {
   get(name: string): ApiCommandInfo | undefined { return this.#entries.get(name)?.info; }
 
   // ---- 叫一条命令（里面用的）----
-  /** 查参数的样子（不对 = 说一句 badArgs、不跑、交回 undefined）→ 交给该跑它的那一家。说的话都收进 said。 */
-  #call(name: string, args: Arg | undefined, said: CommandComment[]): unknown {
+  /** 查参数的样子（不对 = 说一句 badArgs、不跑）→ 交给该跑它的那一家。说的话都收进 said。没做的那一句都带着 outcome: "canceled"。 */
+  #call(name: string, args: Arg | undefined, said: CommandComment[]): CallResult {
     const e = this.#entries.get(name);
     if (!e) throw new Error(`APIRegistry: no command named ${String(name)}`);
     const a = args === undefined ? {} : args;
     const m = e.mismatch(a);
-    if (m) { said.push(Object.freeze({ code: "badArgs", why: `${name}: ${m}` })); return undefined; }
+    if (m) { const c = canceled({ code: "badArgs", why: `${name}: ${m}` }); said.push(c); return { done: false, said: c }; }
     if (!e.run) {
-      const out = this.#doc.appendCommand(name, a);
-      said.push(...this.#doc.lastComments());
-      return out;
+      const out = this.#doc.appendCommand(name, a), cs = this.#doc.lastComments();
+      said.push(...cs);
+      const no = cs.find(isCanceledComment);   // 元婴的登记那一层：一格没写、说了做不了
+      return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
     const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, call: (n, x) => this.#call(n, x, said) };
@@ -162,14 +168,15 @@ export class APIRegistry {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));
     };
-    try { return e.run(ctx, a as Args, comment); }
+    try { return { done: true, out: e.run(ctx, a as Args, comment) }; }
     catch (x) {
       if (!(x instanceof CommandCanceled) || !this.#doc.gestureOpen) throw x;
       // 它自己说做不了：这一条退掉（连同它叫的那几条和它们说的话），说它带的那一句
       this.#doc.rollbackToMark(mark);
       said.length = saidBefore;
-      said.push(x.comment);
-      return undefined;
+      const c = canceled(x.comment);
+      said.push(c);
+      return { done: false, said: c };
     }
   }
 
@@ -190,7 +197,7 @@ export class APIRegistry {
     if (!this.#marks.length) this.#marks = [this.#doc.insertMark()];   // 这一步不是从这里开的（不该有）：从现在数起
     const before = this.#doc.insertMark(), said: CommandComment[] = [];
     let out: unknown;
-    try { out = this.#call(name, args, said); }
+    try { const r = this.#call(name, args, said); out = r.done ? r.out : undefined; }
     catch (e) {
       this.#last = NONE;
       if (this.#doc.gestureOpen && this.#doc.insertMark() !== before) this.#doc.rollbackToMark(before);

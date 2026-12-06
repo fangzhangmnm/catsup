@@ -70,6 +70,8 @@ const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "sys
   { name: "test.addThenCancel", doc: "Adds a layer, then says it cannot go on.", params: { a: GUIDP }, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a as string)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a as string }); } },
   { name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: { a: GUIDP, b: GUIDP }, run(ctx, x, comment) { ctx.call("test.addTwo", { a: x.a, b: x.b }); ctx.call("document.asset.add", { guid: 3 }); comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a as string); } },
   { name: "test.nothing", doc: "Does nothing.", params: {}, run() { /* 什么都不做 */ } },
+  // call 交回做没做成（2026-12-05）：加一样 → 删一个不在的主人的部件（元婴说做不了）→ 样子不对的参数 → 叫一条自己说做不了的系统层的命令；把四次交回的原样交出去
+  { name: "test.results", doc: "Gives back what four calls gave back.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { return [ctx.call("document.asset.add", LAYER(x.a as string)), ctx.call("document.part.delete", { owner: x.b, parts: ["p"] }), ctx.call("document.asset.add", { guid: 3 }), ctx.call("test.addThenCancel", { a: x.b })]; } },
 ] };
 const A = gid(0xa1), B = gid(0xa2), C = gid(0xa3), D = gid(0xa4);
 function fresh() { const doc = productDocument(); return { doc, api: new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]) }; }
@@ -149,11 +151,22 @@ describe("APIRegistry：系统层的命令", () => {
     eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
     eq(api.commitGesture(), "committed");
   });
+  it("call 交回做没做成：做成了 = { done: true, out }；那一条没做（元婴说做不了、参数的样子不对、系统层的命令自己说做不了）= { done: false, said }，文档和叫之前一样", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    const r = api.appendCommand("test.results", { a: A, b: B }) as { done: boolean; out?: unknown; said?: { code: string; outcome?: string } }[];
+    eq(J(r.map((x) => x.done)), "[true,false,false,false]");
+    eq(J(r.map((x) => x.said?.code ?? null)), J([null, "assetNotFound", "badArgs", "cannotGoOn"]), "各自说的那一句");
+    eq(r.slice(1).every((x) => x.said?.outcome === "canceled"), true, "没做的那一句都带着记号");
+    eq(there(doc, A, B), "10", "做成的那一条留着；没做的三条什么都没留下");
+    eq(api.lastComments().filter((c) => c.outcome === "canceled").length, 3, "说的话都算进外面那一条");
+    api.cancelGesture();
+  });
   it("自己说做不了（CommandCanceled）= 这一条退掉、说那一句、交回 undefined、不抛（试行）", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
     eq(api.appendCommand("test.addThenCancel", { a: A }), undefined);
-    eq(J(api.lastComments()), J([{ code: "cannotGoOn", guid: A }]), "只说它带的那一句（退掉的那一段里说的不算）");
+    eq(J(api.lastComments()), J([{ code: "cannotGoOn", guid: A, outcome: "canceled" }]), "只说它带的那一句（退掉的那一段里说的不算），带着「没做」的记号");
     eq(there(doc, A), "0"); eq(api.gestureOpen, true);
     eq(api.commitGesture(), "nothing");
   });

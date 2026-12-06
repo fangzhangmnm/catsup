@@ -3,7 +3,7 @@
 // 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2）：这里以前还登记说明、级、参数的样子，并且先查参数的样子。那些是「一条命令对外怎么叫」，
 //   是 API 的东西，搬到了 src/systems/api（user：「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」）。
 //   元婴只认名字和程序；参数是什么都交给程序，正确性靠写的面当场拒和每条命令之后的规矩，不靠上面有人先查过。
-// 留在这里的一件：命令自己查出来做不了（CommandCanceled）——一格没写 = 原样说它带的那一句、交回 undefined；写过了 = 照旧往外抛（第五十一刀⑤）。
+// 留在这里的一件：命令自己查出来做不了（CommandCanceled）——一格没写 = 说它带的那一句（带上 outcome: "canceled" 这个记号，2026-12-05）、交回 undefined；写过了 = 照旧往外抛（第五十一刀⑤）。
 import { CommandTable, isNumbers, type Arg, type CommandComment, type WritePass } from "../undo/index.ts";
 
 /** 命令自己查出来做不了（参数和眼前的东西对不上；第五十一刀⑤；类名 user 1.779 批的，曾叫 BadArgs）：构造时带一整句 comment（代号 + 字段，照 CommandComment）。
@@ -16,6 +16,11 @@ export class CommandCanceled extends Error {
     this.name = "CommandCanceled"; this.comment = comment;
   }
 }
+
+/** 「这一条没做」的记号（2026-12-05，user 批：「改」；起因 = 部件引擎工单第 3 刀：叫命令的人分不出「被拒了」和「做成了、顺便说了一句」）：
+ *  命令说了做不了、一格没写时，登记这一层说的那一句里带 outcome: "canceled"。做成了的命令说的话里没有这个键。看一句话是不是这种 = isCanceledComment。 */
+export const CANCELED_KEY = "outcome", CANCELED = "canceled";
+export const isCanceledComment = (c: CommandComment): boolean => c[CANCELED_KEY] === CANCELED;
 
 export type Args = { readonly [key: string]: Arg };
 export interface CommandSpec<W> {
@@ -44,7 +49,7 @@ export class CommandRegistry<W> {
         const before = pass.editVersionCounter;
         try { return run(w, pass, x, comment); }
         catch (e) {
-          if (e instanceof CommandCanceled && pass.editVersionCounter === before) { comment(e.comment); return undefined; }   // 一格没写：原样说它带的那一句
+          if (e instanceof CommandCanceled && pass.editVersionCounter === before) { comment({ ...e.comment, [CANCELED_KEY]: CANCELED }); return undefined; }   // 一格没写：说它带的那一句，带上「这一条没做」的记号
           throw e;   // 写过了（写了又写回去也算）= 照旧往外抛，手势那一层退回去
         }
       },

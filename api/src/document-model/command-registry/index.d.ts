@@ -6,6 +6,10 @@ export declare class CommandCanceled extends Error {
     readonly comment: CommandComment;
     constructor(comment: CommandComment);
 }
+/** 「这一条没做」的记号（2026-12-05，user 批：「改」；起因 = 部件引擎工单第 3 刀：叫命令的人分不出「被拒了」和「做成了、顺便说了一句」）：
+ *  命令说了做不了、一格没写时，登记这一层说的那一句里带 outcome: "canceled"。做成了的命令说的话里没有这个键。看一句话是不是这种 = isCanceledComment。 */
+export declare const CANCELED_KEY = "outcome", CANCELED = "canceled";
+export declare const isCanceledComment: (c: CommandComment) => boolean;
 export type Args = {
     readonly [key: string]: Arg;
 };

@@ -4,8 +4,7 @@
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
 //
 // 每条命令先把要用到的全部查一遍（主人在、部件在主人的清单里、新的 GUID 没人用、摆放读得懂），查不过 = 抛 CommandCanceled（一格没写，说一句）；
-//   查过了才开始叫文件模型 API。这样里面叫的命令不会因为「找不到」「已经有了」被拒：被叫的命令说了「做不了」，外面这一条现在是看不见的
-//   （APIRegistry 试行的做法：被叫的命令说的话算进外面那一条说的话里；ctx.call 不交回它做没做成）。
+//   查过了才开始叫文件模型 API。先查是为了说得出是哪一样不对；被叫的那一条还是说了「做不了」= 外面这一条跟着整条不做（下面的 call）。
 // 摆放只改 transform 这个块里认识的三个键（position、rotation、scale），块里别的键原样留着（rotation 里面同样只动 axis、angle）。
 //   部件没有自己的摆放（用的是它摆的那个定义自己的）= 照定义自己的那一块改，写成这个部件的覆盖。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -13,7 +12,7 @@ import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.
 import type { Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import type { ApiCommandSpec, CommandContext } from "../api/registry.ts";
+import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { IDENTITY, axisAngleOf, fold, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
@@ -22,6 +21,13 @@ const isObj = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.
 
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
+}
+
+/** 叫一条命令；那一条没做 = 外面这一条跟着不做（抛它说的那一句：APIRegistry 把这一条退回去、说那一句）。 */
+function call(ctx: CommandContext, name: string, args: Json): unknown {
+  const r: CallResult = ctx.call(name, args);
+  if (!r.done) throw new CommandCanceled(r.said);
+  return r.out;
 }
 
 // ---- 读 ----
@@ -95,7 +101,7 @@ const TRANSFORM_CMD: ApiCommandSpec = {
       const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block), r = fold(pl, f);
       return writeBlock(block, r.p, r.R, r.S);
     });
-    ctx.call("document.part.setProperty", { owner, parts: ids, name: TRANSFORM, values });
+    call(ctx, "document.part.setProperty", { owner, parts: ids, name: TRANSFORM, values });
   },
 };
 
@@ -113,7 +119,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     for (const n of news) if (there.has(n)) cancel(C, "partAlreadyInOwner", { part: n, owner }, `part ${n} is already in the parts of ${owner}`);
     items.forEach((it, i) => {
       const now = listOf(C, ctx, owner), k = now.findIndex((x) => x.guid === it.guid), next = now[k + 1];
-      ctx.call("document.part.add", { owner, part: { guid: news[i], asset: it.asset.ref, ...(it.override && Object.keys(it.override).length ? { override: it.override } : {}) }, ...(next ? { before: next.guid } : {}) });
+      call(ctx, "document.part.add", { owner, part: { guid: news[i], asset: it.asset.ref, ...(it.override && Object.keys(it.override).length ? { override: it.override } : {}) }, ...(next ? { before: next.guid } : {}) });
     });
   },
 };
@@ -148,12 +154,12 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     }
     const properties: { [k: string]: Json } = { geometry_type: { value: "empty" } };
     if (typeof a.name === "string") properties.name = { value: a.name };
-    ctx.call("document.asset.add", { guid: asset, type: "definitions", properties });
+    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties });
     const parentPart: { [k: string]: Json } = { guid: part, asset };
     if (t && (t.position || t.rotation || t.scale)) parentPart.override = { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
-    ctx.call("document.part.add", { owner, part: parentPart, before: ordered[0].guid });
-    for (const it of ordered) ctx.call("document.part.setOwner", { owner, part: it.guid, to: asset });
-    if (moved) ctx.call("document.part.setProperty", { owner: asset, parts: ordered.map((x) => x.guid), name: TRANSFORM, values: moved });
+    call(ctx, "document.part.add", { owner, part: parentPart, before: ordered[0].guid });
+    for (const it of ordered) call(ctx, "document.part.setOwner", { owner, part: it.guid, to: asset });
+    if (moved) call(ctx, "document.part.setProperty", { owner: asset, parts: ordered.map((x) => x.guid), name: TRANSFORM, values: moved });
   },
 };
 
@@ -168,8 +174,8 @@ const MAKE_UNIQUE_CMD: ApiCommandSpec = {
     const asset = [...assets][0];
     if (!ctx.reader.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
     if (ctx.reader.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
-    ctx.call("document.asset.copy", { from: asset, to: guid });
-    ctx.call("document.part.setAsset", { owner, parts: ids, asset: guid });
+    call(ctx, "document.asset.copy", { from: asset, to: guid });
+    call(ctx, "document.part.setAsset", { owner, parts: ids, asset: guid });
   },
 };
 

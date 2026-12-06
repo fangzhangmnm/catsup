@@ -2,10 +2,10 @@ import type { AssetReader } from "../../document-model/asset-workpiece/index.ts"
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
-import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import { CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
 import { type Args, type Param } from "./shape.ts";
-export { CommandCanceled };
+export { CommandCanceled, isCanceledComment };
 export type { Args, Param, Shape } from "./shape.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
@@ -14,9 +14,19 @@ export interface CommandContext {
     readonly reader: AssetReader;
     readonly dependency: DepReads;
     readonly parts: PartReads;
-    /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。交回那条命令交回的东西；它说的话算进外面那一条说的话里。 */
-    call(name: string, args?: Arg): unknown;
+    /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
+     *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
+     *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
+    call(name: string, args?: Arg): CallResult;
 }
+/** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
+export type CallResult = {
+    readonly done: true;
+    readonly out: unknown;
+} | {
+    readonly done: false;
+    readonly said: CommandComment;
+};
 /** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
 export interface ApiCommandSpec {
     readonly name: string;
