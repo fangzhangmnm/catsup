@@ -7,4 +7,4 @@ import type { ApiModule } from "../api/registry.ts";
 import { SELECTION_COMMANDS } from "./commands.ts";
 
 /** selection 这个模块。号从 1.0.0 起。 */
-export const SELECTION_API: ApiModule = Object.freeze({ prefix: "selection", version: version(1, 0, 0), layer: "system", commands: SELECTION_COMMANDS });
+export const SELECTION_API: ApiModule = Object.freeze({ prefix: "selection", version: version(1, 1, 0), layer: "system", commands: SELECTION_COMMANDS });

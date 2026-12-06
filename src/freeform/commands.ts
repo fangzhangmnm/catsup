@@ -166,8 +166,14 @@ function affineOf(t: TransformArg, c: readonly [number, number, number]): number
   const R = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   if (t.rotation) rotation3(t.rotation.axis[0], t.rotation.axis[1], t.rotation.axis[2], t.rotation.angle, R, 0);
   const k = t.scale ?? [1, 1, 1], d = t.position ?? [0, 0, 0], out = new Array<number>(12);
+  // 缩放 K：沿这份几何自己的轴 = diag(k)；给了缩放的朝向 F = F·diag(k)·Fᵀ（部件引擎工单第 6 刀）
+  const K = [k[0], 0, 0, 0, k[1], 0, 0, 0, k[2]];
+  if (t.scale && t.scaleOrientation) {
+    const F = new Float64Array(9); rotation3(t.scaleOrientation.axis[0], t.scaleOrientation.axis[1], t.scaleOrientation.axis[2], t.scaleOrientation.angle, F, 0);
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) K[3 * r + q] = F[3 * r] * k[0] * F[3 * q] + F[3 * r + 1] * k[1] * F[3 * q + 1] + F[3 * r + 2] * k[2] * F[3 * q + 2];
+  }
   for (let r = 0; r < 3; r++) {
-    const l0 = R[3 * r] * k[0], l1 = R[3 * r + 1] * k[1], l2 = R[3 * r + 2] * k[2];
+    const l0 = R[3 * r] * K[0] + R[3 * r + 1] * K[3] + R[3 * r + 2] * K[6], l1 = R[3 * r] * K[1] + R[3 * r + 1] * K[4] + R[3 * r + 2] * K[7], l2 = R[3 * r] * K[2] + R[3 * r + 1] * K[5] + R[3 * r + 2] * K[8];
     out[4 * r] = l0; out[4 * r + 1] = l1; out[4 * r + 2] = l2;
     out[4 * r + 3] = c[r] - (l0 * c[0] + l1 * c[1] + l2 * c[2]) + d[r];
   }
@@ -250,6 +256,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const { mesh } = meshOf(C, w, p, a.guid as Guid);
     const t = a.transform as TransformArg;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
+    if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
     const points = rowsOf(C, mesh, "point", a.points, "points"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), faces = rowsOf(C, mesh, "face", a.faces, "faces");   // 同一个变换：重复无害
     const c = has(a, "pivot") ? vec(C, "pivot", a.pivot) : { x: 0, y: 0, z: 0 };
     if (!t.position && !t.rotation && !t.scale) return NONE;
@@ -259,7 +266,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：软选择时每个点挪的不一样（Blender 移动乘位移、旋转乘角度、缩放乘位移），
-  //   一个仿射变换说不了，工具（src/freeform/tools/transform.ts）算好每个点的新位置交到这里。点名的点挪到给的位置，别的不动。
+  //   一个仿射变换说不了，自由建模交给变换这一族工具的那一半（src/freeform/tools/transform-elements.ts）算好每个点的新位置交到这里。点名的点挪到给的位置，别的不动。
   def("mesh.movePoints", "Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.", {
     guid: GUID, points: ROWS("the points to move"),
     meters: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
@@ -1373,5 +1380,5 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 1, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
+  return Object.freeze({ prefix: "mesh", version: version(1, 2, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
 })();

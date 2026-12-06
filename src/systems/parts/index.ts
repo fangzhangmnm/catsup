@@ -7,4 +7,4 @@ import type { ApiModule } from "../api/registry.ts";
 import { PART_COMMANDS } from "./commands.ts";
 
 /** part 这个模块。号从 1.0.0 起（第 2 刀起算；part.makeUnique 从元婴搬过来，名字、参数、行为不变，所以不升）；这一刀加了三条命令 = minor。 */
-export const PARTS_API: ApiModule = Object.freeze({ prefix: "part", version: version(1, 1, 0), layer: "system", commands: PART_COMMANDS });
+export const PARTS_API: ApiModule = Object.freeze({ prefix: "part", version: version(1, 2, 0), layer: "system", commands: PART_COMMANDS });

@@ -33,7 +33,7 @@ export type HandleOp = "move" | "rotate" | "scale";
 export interface Grip { readonly id: XformHandle | "mc"; readonly axis: Pt3 | null; readonly plane: Pt3 | null; readonly say: string; /** 变换那一家：这个把手做哪种；别的家 = 没有（做哪种看工具）。 */ readonly op?: HandleOp }
 /** 朝向（每把工具各记各的，user 2026-12-03）：axes = 坐标架（坐标架工具还没做，这一档在仪表盘上灰着；真读到 = 照物体）。 */
 export type Orient = "axes" | "object" | "world" | "normal";
-/** 变换中心（user 10-26 定的词；每把工具各记各的）：object = 物体（这一层的原点）、center = 中间（包围盒的中心）、bottom = 底面中间。把手摆在变换中心上（照 Blender）。 */
+/** 变换中心（user 10-26 定的词；每把工具各记各的）：object = 物体（这一层的原点）、center = 中间（包围盒的中心；只选着一个部件 = 它的原点，第 6 刀）、bottom = 底面中间。把手摆在变换中心上（照 Blender）。 */
 export type Pivot = "object" | "center" | "bottom";
 /** 这一刻的手柄（和相机无关的那一半）：哪一家、原点、三根轴、悬停 / 正抓着的那个。画的时候 handleDraw 按相机算像素尺寸。 */
 /** 工具挂的手柄（大刀第四十七刀，统筹定的「甲」）：哪一家 + 这一刻的原点和三根轴由工具交（有选区才有；没有 = null）。底座只画、只抓把手，不读网格。 */

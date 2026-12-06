@@ -173,7 +173,8 @@ user 12-03：「唯一会一起调用的是对selection进行指令，这个可�
 | 3 | 做了（2026-12-05，worktree `part-engine-3` 合回本地 main，Claude Opus 5.5；user：「Catsup 第 3 刀……开一个worktree做，做好合」）。`src/systems/parts/`：`commands.ts`（四条）、`placement-math.ts`（摆放的算术）、`index.ts`（`PARTS_API`，part 模块 1.1.0，登记在总接线和命令清单的脚本）。`part.makeUnique` 从元婴搬过来：叫 `document.asset.copy` + `document.part.setAsset`，名字、参数、行为不变。`part.transform` 的缩放和 Blender 对着的表**做之前没给 user 看，做完在回复里给的**（下面第八节）。守卫：部件引擎不碰浏览器、不 import 用户态（`test/api-registry.test.ts`）；「各家系统互相不 import」那张表多了部件引擎。公共随机乱走经 APIRegistry 走这四条（`test/document-walk-kit.ts` 的 `PART_ENGINE_ACTION`，`test/document-walk.test.ts` 一组）——第 2 刀留下的「系统层的命令另接一条经 APIRegistry 的乱走」这一半做了。大局图、API 表、命令清单、流程图、元婴的契约页跟着改。 |
 | 4 | 做了（2026-12-05，Claude Fable 5.2）：提案 = `ai-docs/20261205-selection-broadcasting-interface-proposal.md`（第三版）。方向 user 12-03 定；变换的参数用挪、转、缩加一个中心 user 12-05 批；别的照大局图、API 表和部件引擎这个样本推出来，每样的依据在那一页第〇节。第 5 刀照那一页做，「守卫怎么改」也定在那一页。大局图加了虚框。 |
 | 5 | 做了（2026-12-05，worktree `selection-broadcasting-5` 合回本地 main，Claude Fable 5.2；user：「开始做第五刀，开一个worktree，做好合」）。照提案第三版做的，做出来的样子以 `CLAUDE.md` 第五节「selection-broadcasting」一条为准。① `src/systems/selection-broadcasting/`：四条命令 `selection.transform` / `duplicate` / `delete` / `hide`，路由的表 `ROUTES`；模块 `selection` 1.0.0，API 总的号 1.1.0。② 自由建模多一条 `mesh.transform`（mesh 1.1.0）。③ 一块变换的样子收成一份 `src/systems/api/transform-shape.ts`，三条共用。④「选」多交三个函数；交互的动作门里手写的两小段没了，删除、藏起选中的各叫一条 `selection.*`。⑤ 守卫、公共随机乱走（selection.* 经 APIRegistry 走；`mesh.transform` 进自由建模的乱走，和另写一遍的对照比）。⑥ 大局图换成实框、API 表四格换成名字。**留下的**：上岸表第 142 件只做了命令这一边（工具那几处没收）；选着图元和部件时按 H，提示行多一句「选着的点、边、面没有这个功能，没动」。 |
-| 6–10 | 都没开工 |
+| 6 | 做了（2026-12-05，worktree `transform-tools-6` 合回本地 main，Claude Fable 5.2；user：「第 6 刀……开worktree做，做好合」）。做出来的样子 = 下面第十二节；规矩在 `CLAUDE.md` 第五节「变换这一族工具」一条。**留下的**：① 挪的时候吸不到别的部件里的几何——现在的吸附（`src/systems/snap/freeform.ts`）只看这一层自己的几何，部件一层的吸附没接（上岸表第 153 件）；所以「拿着的部件不吸自己」现在是因为部件里的东西都不在吸附的目标里。② 只选着一个部件时变换中心「中间」= 它的原点，要绕它的包围盒中心转只能用「底面中间」或者改轴。③ 无头浏览器没跑、开发版没推。 |
+| 7–10 | 都没开工 |
 
 ## 八、第 3 刀做出来的样子（2026-12-05，Claude Opus 5.5）
 
@@ -310,3 +311,45 @@ user 2026-12-05（语音，照抄）：
   - 依据：property 的定义就是这么放的（user 12-04：给它定意思的那一家在自己的文件里写、随登记单交，没有中心的一张表）；「官方的和插件没有本质的不同」（user 12-04，试行）——表写在统筹的系统里，插件带来的几何类型加不进去；无知：管几何的那一家只说自己会什么，不知道谁来问。
   - 要开的口：API 模块的登记多一格可以省的声明；系统层的命令拿到的东西多一个问法（「这种几何类型、这件事，叫哪条命令」）。
 - **另一种做法**：每个统筹的系统里各写一张自己的表。不用开口；加一家引擎要改每一张。
+
+## 十二、第 6 刀做出来的样子（2026-12-05，Claude Fable 5.2）
+
+**搬到哪了**
+
+- 变换、移动、旋转、缩放、复制、挪这一族 = `src/user-space/tools/transform.ts`（`makeTransformTools`）；`src/freeform/tools/transform.ts` 没了。这个文件不 import 任何一家引擎，写着的命令名只有 `selection.transform`、`selection.duplicate`、`part.transform`（守卫在 `test/interaction-ui-interface.test.ts`）。
+- 选着的点、边、面那一半里只有那种几何知道的事（带着哪些点动、法向那一档的轴、改轴、软选择、沿边滑、照矩阵做）= 接口 `src/user-space/tools/transform-elements.ts` 的 `TransformElements`，自由建模的那一份 = `src/freeform/tools/transform-elements.ts`，经 `FREEFORM.transformElements` 交出来，总接线递给交互的组装（`assembleInteraction` 的 `transformElements`）。
+- 这一族由交互的组装装起来，排在各家引擎的工具前面；这一层没有网格（新文档的根）时照常在。
+
+**开了的口（做完披露；都在用户态里面或者是可以省的参数）**
+
+| 口 | 在哪 | 为什么 |
+|---|---|---|
+| 工具上下文的 Selection 多一格 `parts`（选着的直接部件） | `ToolCtx.selection`（`tool.ts`）；底座问「选」的 `selectionAt` | 工单第十一节定的 |
+| 工具上下文多一个 `matrixAt(path)`（一条路上那一份摆在世界里的矩阵） | `ToolCtx`；底座问实例化物体的表 | 要知道选着的部件摆在哪；吸附的世界里只有带几何的那几份，空的部件不在里面 |
+| 模式工具的变体多一个可以省的 `actsOnParts` | `ModeToolVariant` | 键鼠按在部件上拖归不归这把工具（复制、挪写了）；原来底座只认这一层自己的图元 |
+| 手势多一个可以省的 `said(ctx, comments)` | `ToolGesture`；底座每一帧的调用跑完叫一次 | 命令说做不了（部件会带切变）时，工具把原因说进提示行；原来一帧里命令没做，提示行不说 |
+| 一块变换里多一个可以省的 `scaleOrientation`（缩放沿哪三根轴：主人的轴照这个旋转转过去） | `src/systems/api/transform-shape.ts`；`part.transform`、`mesh.transform`、`selection.transform` 三条共用 | 只选着一个斜着摆的部件、沿它自己的轴缩，不带切变，原来的样子（只能沿主人的轴）说不出来；第十一节定的「只选着一个部件 = 组件原点和它的轴」要它 |
+
+号：`part` 1.2.0、`mesh` 1.2.0、`selection` 1.1.0（各多了可以省的参数；`part.transform` 的意思也变了，下一条）。
+
+**`part.transform` 改了：会带切变的缩放拒**（第八节那张对照表「缩」那一行、表下第一条作废）
+
+- 缩放沿的轴和部件自己的轴斜着、倍数又不一样 = 部件的某根轴被拉歪 = 带切变：整条不做，说 `wouldShear`（带着是哪个部件）。等比缩放、沿部件自己的轴缩照常。
+- 判法只在 `src/systems/parts/placement-math.ts` 的 `fold`；工具里不另判，只把命令说的原因换成提示行的一句。
+
+**工具这一边每样是怎么定的**
+
+| 样 | 做成什么 |
+|---|---|
+| 朝向「物体」 | 只选着一个部件（没有图元）= 这个部件自己的轴；别的 = 这一层的轴 |
+| 变换中心 | 「物体」= 只选着一个部件是它的原点，别的是这一层的原点；「中间」= 只选着一个部件是它的原点，别的是包围盒的中心；「底面中间」= 包围盒最低那一面的中心。包围盒量的是图元的点和部件里面的几何的点（没有几何的部件 = 它的原点）。没有加新的一档，两档的悬停说明里写了 |
+| 复制 | 同一步里 `selection.duplicate` 接 `selection.transform`；新部件的 GUID 工具铸，同一下手势里每一帧用同一组 |
+| 阵列（打 *N、/N） | N 次「`selection.duplicate`、`selection.transform` 走一段」；原来的留在原处，最后一份在 Selection 里。原来「把原来的点摆过去、抄一份、摆回来」的做法没了 |
+| 再做一次上一步、马后炮 | `selection.*` 读活的 Selection；马后炮换参数 = 同一条调用换参数 |
+| 这一层自己被不均匀地缩过，世界里的转、沿轴的缩到了这一层里说不成挪转缩 | 只选着图元 = 照矩阵做（`mesh.transformPoints`，自由建模交的）；选着部件 = 拦下、提示行说原因 |
+| 软选择 | 只带动图元：选着的归 `selection.transform`，跟着动的那些没选中的点另交一条 `mesh.movePoints`，同一步 |
+| 沿边滑 | 只对图元；选着部件时不起作用，照常移动 |
+| 挪按在没选着的东西上（只动它、选区不变） | 不过 Selection：图元 = 自由建模交的那条照矩阵做的调用；部件 = 直接叫 `part.transform`。动的不是 Selection，`selection.*` 说不了这件事 |
+| 按下的三分法 | 按在选着的部件上 = 动 Selection；按在没选着的部件上 = 动它、落定的那一步里选区换成它（挪除外） |
+
+**测过什么**：类型检查；全套；开发时另写过七条验部件的（根这一层 G 打数、R 打 45 度原样存成 45、S 等比、斜着摆的部件沿自己的轴缩成、斜着摆的和别的一起沿这一层的轴缩被拦并说原因、Shift+D 和 *3 阵列、只选着一个部件时手柄在它的原点照它的轴、鼠标直接拖没选着的部件挪和复制），跑过、没留进常驻。图元和部件一起选着拖、笔和手指进的助残 gizmo 对部件、VR 没有单独验。

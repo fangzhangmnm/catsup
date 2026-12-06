@@ -1511,8 +1511,8 @@ user 11-29：「淡线归画风」「以后显示相关的都尽量归画风」�
 
 user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的设计？应该就是自由建模引擎的事情啊。这个做好做干净，参考blender，命令名字接口也参考blender」。同一份网格里复制点、边、面是自由建模自己的命令，和跨物体、跨文件的复制粘贴（口岸、表怎么合并）不是一件事，不等那边的设计。
 
-- **Shift+D** → 键表 `modal:copy` → 交互内核进快捷工具（工具类型 `copy`，基于选区的快捷工具）→ `src/freeform/tools/transform.ts` 的 `startXform("move", …, duplicate = true)`：和 G 移动同一份量法（锁轴、吸附、打数、Shift 微调），不带软选择、不沿边滑。
-- 每一帧交一条命令 **`mesh.duplicateMove`**（选着的点、边、面 + `value` = 这份几何自己的空间里挪多少，米）；底座照旧每帧先退回记号再跑，落定 = 一步撤销。右键 = 抄出来的叠在原处留下；落定后马后炮改 X Y Z。
+- **Shift+D** → 键表 `modal:copy` → 交互内核进快捷工具（工具类型 `copy`，基于选区的快捷工具）→ `src/user-space/tools/transform.ts` 的 `startXform("move", …, duplicate = true)`：和 G 移动同一份量法（锁轴、吸附、打数、Shift 微调），不带软选择、不沿边滑。
+- 每一帧交两条命令（2026-12-05 部件引擎工单第 6 刀起）：**`selection.duplicate`**（抄出来的那一份在 Selection 里）接 **`selection.transform`**；选着的部件和图元一起复制。`mesh.duplicateMove` 这条命令还在，工具不再叫它。底座照旧每帧先退回记号再跑，落定 = 一步撤销。右键 = 抄出来的叠在原处留下；落定后马后炮改 X Y Z。
 - 命令（`src/freeform/commands.ts`）：`mesh.duplicate` = Blender 的 `MESH_OT_duplicate`；`mesh.duplicateMove` = Blender 的 `MESH_OT_duplicate_move`（那个宏：复制接平移）。两条共用一份：开几何引擎 → 算法 → 胶水写选区（先全不选整份网格，再选上抄出来的）→ Active Selection 跟到抄出来的那一个 → 挪抄出来的点。
 - 算法（`src/freeform/ops/duplicate.ts`，照 `bmo_dupe.cc` 的 `bmo_mesh_copy`）：给的点 → 给的边（带两头）→ 给的面（带一圈点和边），各抄一份；点、边、面、角上的列照抄；只有一张面的边照 `use_edge_flip_from_face` 定两头写的先后。
 - 碰多少东西：算法只随给的图元涨；「先全不选」那一下读选中那一列，随整份网格的行数涨（Blender 的 `EDBM_flag_disable_all` 也是整份）。
@@ -1713,5 +1713,13 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | `selection.hide` | 没有这条指令：不动，说 `notSupported` | `document.part.setProperty`（hidden） | 藏之前把部件从 Selection 里拿掉 |
 
 碰多少东西：读 Selection 那一步扫这一层三张图元表的 `select` 列（随这一层的图元数涨）；后面各条随选着的东西涨。
+
+变换这一族工具（变换、移动、旋转、缩放、复制、挪；`src/user-space/tools/transform.ts`；2026-12-05 部件引擎工单第 6 刀）每一帧走的：
+
+1. 量：照光标（或者打的数）量出世界里的一下变换（挪多少 / 绕哪根轴转多少 / 沿哪根轴缩多少、绕哪一点）。只碰拿着的那些点和部件的原点。
+2. 换成这一层的坐标里的挪、转、缩（`selection.transform` 的参数）。这一层自己被不均匀地缩过、换不成：只选着图元 = 照矩阵交 `mesh.transformPoints`；选着部件 = 这一帧不交、提示行说原因。
+3. 交调用：换选区的（按在没选着的东西上）→ `selection.duplicate`（复制、阵列才有）→ `selection.transform` → 软选择带动的那些没选中的点 `mesh.movePoints`（开着才有）。
+4. `selection.transform` 在系统层分成 `mesh.transform`（选着的点、边、面）和 `part.transform`（选着的部件）；`part.transform` 遇到会带切变的缩放拒 = 整条 `selection.transform` 不做，底座把这一帧命令说的话交给工具的 `said`，工具说进提示行。
+5. 阵列（打 *N、/N）= 第 3 步的「`selection.duplicate`、`selection.transform` 走一段」重复 N 次。随选着的东西和份数涨，不随整个模型涨（软选择按下那一刻算一次每个点离选区多远，那一下随这一层的点数涨）。
 
 用户态那一边：交互的动作门里的删除（Delete）= 一条 `selection.delete`；藏起选中的（H）= 一条 `selection.hide`。溶解、藏起没选中的、全部显示不是每一家都有的，照旧直接叫 `mesh.dissolve`、`document.part.setProperty`。变换、多来一份的工具还没接（工单第 6 刀）。

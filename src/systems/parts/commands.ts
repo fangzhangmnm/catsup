@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的四条命令：挪转缩（part.transform）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）。
+// src/systems/parts/commands.ts —— 部件引擎的四条命令：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
@@ -74,12 +74,13 @@ const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: 
 
 function zeroAxis(cmd: string, t: TransformArg | undefined): void {
   if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
+  if (t?.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scaleOrientation.axis is zero");
 }
 
 // ---- 四条 ----
 const TRANSFORM_CMD: ApiCommandSpec = {
   name: "part.transform",
-  doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale; a non-uniform scale on a part whose axes are tilted keeps the part's rotation and drops the shear (as Blender does). A part with no transform of its own gets one, starting from the transform of the asset it places.",
+  doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
     owner: OWNER, parts: PARTS_P,
     transform: { shape: transformShape, doc: "What to do; a key left out is not done." },
@@ -91,9 +92,10 @@ const TRANSFORM_CMD: ApiCommandSpec = {
     if (t.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
     const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
     if (!t.position && !t.rotation && !t.scale) return;
-    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.position ?? null };
+    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, scaleFrame: t.scale && t.scaleOrientation ? rotationOf(t.scaleOrientation.axis, t.scaleOrientation.angle) : null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.position ?? null };
     const values = items.map((it) => {
       const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block), r = fold(pl, f);
+      if (r === "shear") cancel(C, "wouldShear", { part: it.guid }, `this scale would shear part ${it.guid} (its axes are tilted against the axes of the scale); a placement can't hold a shear`);
       return writeBlock(block, r.p, r.R, r.S);
     });
     call(ctx, "document.part.setProperty", { owner, parts: ids, name: TRANSFORM, values });

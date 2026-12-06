@@ -8,6 +8,11 @@ export interface TransformArg {
         readonly angle: number;
     };
     readonly scale?: Vec3Arg;
+    /** 缩放沿哪三根轴（部件引擎工单第 6 刀，2026-12-05）：主人的三根轴照这个旋转转过去之后的那三根。不给 = 主人自己的三根轴。没给 scale 时不看。 */
+    readonly scaleOrientation?: {
+        readonly axis: Vec3Arg;
+        readonly angle: number;
+    };
 }
 export declare const VEC3_SHAPE: Shape;
 export declare const TRANSFORM_SHAPE: Shape;

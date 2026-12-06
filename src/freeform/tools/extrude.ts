@@ -84,7 +84,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const baseW = rows.map((r) => applyM(M, local(r)));
   let c0: Pt3 = { x: 0, y: 0, z: 0 }; for (const p of baseW) c0 = add3(c0, p);
   // 中心 = 把手画的那一点（圆点、箭头的起点；freeformGizmo 一个口），没有把手（算不出）= 点的平均。2026-12-04：以前一律用点的平均，选区不对称时和画出来的圆点不在一处。
-  const pivot = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: { point: t.points, edge: t.edges, face: t.faces } }), "normal", "center")?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
+  const pivot = freeformGizmo(Object.assign(Object.create(ctx) as ToolCtx, { selection: { point: t.points, edge: t.edges, face: t.faces, parts: [] } }), "normal", "center")?.origin ?? scale3(c0, 1 / baseW.length), r0 = at.pf.ray(at.x, at.y, at.vp);
   const grab = own && hit ? hit.at : pivot;
   let handle = baseW[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挤的点
   for (const p of baseW) { const q = at.pf.project?.(p, at.vp); const d = q ? hypot(q.x - at.x, q.y - at.y) : Infinity; if (d < bd) { bd = d; handle = p; } }

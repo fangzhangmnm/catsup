@@ -10,6 +10,8 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import { openToolBase, type ToolDoc } from "../tools/base.ts";
 import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
+import { makeTransformTools } from "../tools/transform.ts";
+import type { TransformElements } from "../tools/transform-elements.ts";
 import { defaultSelectionContext } from "../tools/default-selection.ts";
 import { baseContextItems } from "../tools/context-menu.ts";
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
@@ -38,6 +40,8 @@ export interface InteractionParts {
   readonly wb: Workbench;
   /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
   readonly tools: readonly ToolClass[];
+  /** 管这一层的图元的那一家引擎交给变换这一族工具的那一半（部件引擎工单第 6 刀）：变换、移动、旋转、缩放、复制、挪是用户态自己的工具，这里装起来，排在各家的工具前面。 */
+  readonly transformElements: TransformElements;
   /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
   readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
   /** 键表认出的动作里归各家引擎的那几个（自由建模的 M 合并、J 连线）交什么项；不认 = null。 */
@@ -60,7 +64,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 默认选择行为的那一份）；下面的上下文菜单照点中的是什么分三份（UX 表第 42 件）：
    *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/user-space/tools/context-menu.ts）+ 各家挂的（这一层自己的图元）。 */
   const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, items: [...pop.items, ...baseContextItems(ctx, pop.on), ...p.contextCommands(ctx, at, pop.on)] } : null; };
-  const tools = [...BASE_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
+  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems: p.keyItems,

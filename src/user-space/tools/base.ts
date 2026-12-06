@@ -59,6 +59,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
+import { selectionAt } from "../../systems/select/index.ts";
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
@@ -260,7 +261,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let axisTop: unknown = null;
   const setAxisEditing = (on: boolean): void => { axisEditing = on; if (on) axisTop = doc.topHistoryStep(); if (st.axisEdit !== on) set({ axisEdit: on }); };
   /** 选区的指纹：现在在哪一层 + 选着的点、边、面（selection-origin.ts 只比它变没变）。 */
-  const selectionSig = (): string => { const s = ctxOf().selection; return `${layerPath().join('/')}|${s.point.join(',')}|${s.edge.join(',')}|${s.face.join(',')}`; };
+  const selectionSig = (): string => { const s = ctxOf().selection; return `${layerPath().join('/')}|${s.point.join(',')}|${s.edge.join(',')}|${s.face.join(',')}|${s.parts.join(',')}`; };
+  /** 这一层有没有选区：选着的点、边、面，和选着的直接部件都算（部件引擎工单第 6 刀）。 */
+  const anySelected = (s: ToolCtx["selection"]): boolean => s.point.length + s.edge.length + s.face.length + s.parts.length > 0;
   const frameOpts = (tool: string): { orient: Orient; pivot: Pivot } => { const o = optionsOf(tool); return { orient: String(o.orient ?? "object") as Orient, pivot: String(o.pivot ?? "center") as Pivot }; };
   const setOrient = (tool: string, v: Orient): void => { const G = optionGroup(tool, "orient"); if (G && frameOpts(tool).orient !== v) deps.setHandleSetting?.(G, "orient", v); };
   /** 这把工具挂的那一家把手（快捷工具的变体写了用它的，不然用模式工具的变体的）。 */
@@ -303,7 +306,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     return {
       reader: doc.reader, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(ap); return id === undefined ? null : t.matrix(id); },
-      selection: { point: rows("point"), edge: rows("edge"), face: rows("face") },
+      matrixAt: (path) => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(path); return id === undefined ? null : t.matrix(id); },
+      selection: { point: rows("point"), edge: rows("edge"), face: rows("face"), parts: sc ? selectionAt(doc.reader, scene, ap)?.parts ?? [] : [] },   // 选着的直接部件问「选」（部件引擎工单第 6 刀）
       world, index,
       pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
         if (!extraSnapTargets && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
@@ -367,10 +371,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   // 马后炮：落定时交出去的那一份（UX 表第 43 件）；人做了别的事 = 收回。改参数、什么时候收起归马后炮模块。
   let lastStepN = 0;
   const closeAfter = (): void => { if (st.lastStepEdit) set({ lastStepEdit: null }); };
-  /** 这一下按下处是不是这把工具能做的：这一层自己的、没锁的图元，种类在工具声明的 actsOn 里。 */
+  /** 这一下按下处是不是这把工具能做的：这一层自己的、没锁的图元，种类在工具声明的 actsOn 里；这一层的直接部件 = 工具声明了 actsOnParts。 */
   const onActable = (tool: ModeToolVariant, c: ToolCtx, at: PointerSample): boolean => {
     const hit = c.pick(at);
-    if (!hit || !c.scene || hit.locked || hit.asset !== c.layer || hit.path.length !== c.layerPath.length || !hit.path.every((x, i) => x === c.layerPath[i])) return false;
+    if (!hit || !c.scene || hit.locked) return false;
+    if (hit.path.length > c.layerPath.length && c.layerPath.every((x, i) => x === hit.path[i])) return tool.actsOnParts === true;   // 这一层的直接部件（或者它里面的东西）
+    if (hit.asset !== c.layer || hit.path.length !== c.layerPath.length || !hit.path.every((x, i) => x === c.layerPath[i])) return false;
     return !tool.actsOn || tool.actsOn.includes(hit.domain);
   };
   /** 一下按下归谁（UX 表第 38 件）：照模式工具的变体明写的种类判（tool.ts ModeToolKind）。"tool" = 只问工具；"selection" = 只归默认选择行为；
@@ -380,7 +386,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     switch (tool.kind) {
       case "select-and-gizmos": return "selection";
       case "locked-selection-gizmos": return "nobody";
-      case "locked-selection-command": return c.selection.point.length + c.selection.edge.length + c.selection.face.length ? "tool" : "tool-then-selection";
+      case "locked-selection-command": return anySelected(c.selection) ? "tool" : "tool-then-selection";
       case "immediate-selection-command":
         if (at.motion === "tap" && !tool.tapBegins) return "selection";   // 点一下（单击、双击、三击）= 普通的选区操作；按住拖才是这把工具的事（UX 表第 45 件，user 12-02）
         if (at.clicks >= 2 && at.motion === "tap") return "selection";   // 认点一下的工具（环切）：双击、三击还是归默认选择行为（user 11-30：各种工具选择的时候都有）
@@ -396,7 +402,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const tapSelects: readonly KeyHint[] = tool.tapBegins ? [] : [{ keys: "点", does: "选它" }];   // 点一下 = 普通的选区操作（UX 表第 45 件）
     if (device !== "mouse") return { ...own, any: [...(own.any ?? []), ...tapSelects] };
     const row = (u: "point" | "edge" | "face") => (!tool.actsOn || tool.actsOn.includes(u) ? own[u] ?? [] : D[u] ?? []);
-    return { point: row("point"), edge: row("edge"), face: row("face"), part: D.part ?? [], none: D.none ?? [], any: [...(own.any ?? []), ...tapSelects, { keys: "Shift 点", does: "加选" }] };
+    return { point: row("point"), edge: row("edge"), face: row("face"), part: tool.actsOnParts ? own.part ?? [] : D.part ?? [], none: D.none ?? [], any: [...(own.any ?? []), ...tapSelects, { keys: "Shift 点", does: "加选" }] };
   };
   /** ④ 直接指令式快捷工具等下一下按下时提示行查的表：只有它自己的那几行（这一下不归默认选择行为），加上怎么退出（UX 表第 40 件）。 */
   const shortcutKeys = (tool: ModeToolVariant): ToolKeys => ({ ...(tool.keys ?? {}), any: [...(tool.keys?.any ?? []), { keys: "Esc / 右键", does: "退出快捷工具" }] });
@@ -448,6 +454,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       doc.publishFrame();
     } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
+    const frameSay = g.gesture.said?.(ctx, comments);   // 这一帧的命令说了什么（有一条说做不了）：工具把原因说进提示行（部件引擎工单第 6 刀）
+    if (frameSay) marks = { ...marks, hint: frameSay };
     flushMarks();
   };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null, bySelection = false): void => {
@@ -635,7 +643,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
     const tool = modeOf(using()), c = ctxOf();
     tool.hover?.(c, at); hoverHandles(at);
-    if (tool.wants && marks.hint === null && !st.shortcutTool && tool.handles && (c.selection.point.length + c.selection.edge.length + c.selection.face.length) && !tool.handles.gizmo(c, frameOpts(using()).orient, frameOpts(using()).pivot)) marks = { ...marks, hint: tool.wants };   // 有选区、把手不出：说一句该怎么做
+    if (tool.wants && marks.hint === null && !st.shortcutTool && tool.handles && anySelected(c.selection) && !tool.handles.gizmo(c, frameOpts(using()).orient, frameOpts(using()).pivot)) marks = { ...marks, hint: tool.wants };   // 有选区、把手不出：说一句该怎么做
     const h = marks.pre ?? c.pick(at), sc = c.scene;   // 光标下是什么：工具亮了预选照预选，没亮照拾取
     under = !h || !sc ? "none" : h.path.length === layerPath().length && h.path.every((x, i) => x === layerPath()[i]) ? h.domain : "part";
     flushMarks();
@@ -681,7 +689,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       }
       exitShortcut();   // ③：等着 ④ 时按了 ③ 的键 = 先退出那一把
       const s = ctxOf(undefined, id).selection;
-      if (s.point.length + s.edge.length + s.face.length === 0) { set({ hint: "这个快捷工具对选区做：先选点、边、面" }); return; }   // 没有选区 = 进不去（手势基座图第二节 ③）
+      if (!anySelected(s)) { set({ hint: "这个快捷工具对选区做：先选点、边、面或者部件" }); return; }   // 没有选区 = 进不去（手势基座图第二节 ③）
       hot = null;
       if (shortcutParadigmOf(entry) === "gizmo") {   // gizmo 范式（UX 表第 41 件）：不起手，出助残 gizmo，等下一下按下
         closeAfter();

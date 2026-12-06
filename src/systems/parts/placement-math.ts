@@ -7,7 +7,9 @@
 //   p' = c + Q·K·(p − c) + t
 //   R' = Q·R                                    （给了旋转才换；没给 = 原样，不重新折一遍）
 //   S'_i = S_i · σ_i·|K·r_i|                     （r_i = R 的第 i 根轴；σ_i = r_i·K·r_i 的正负，等于 0 算正；给了缩放才换）
-//   缩放沿主人的轴、而部件自己的轴斜着时，真的结果带切变；这里和 Blender（TransMat3ToSize）一样：旋转不动，每根轴照它被拉长了多少换缩放，切变丢掉。
+//   K = 缩放：沿主人的轴 = diag(k)；给了缩放的朝向 F（scaleOrientation）= F·diag(k)·Fᵀ。
+//   缩放沿的轴和部件自己的轴斜着、倍数又不一样时，真的结果带切变，存不了：交回 "shear"，由命令拦下说原因
+//   （部件引擎工单第 6 刀，2026-12-05；user 10-26「如果发生斜切能不能在发生的时候护栏住，然后提示报错？」「不应该静默break」。第 3 刀照 Blender 把切变丢掉的做法退掉了）。
 // 换主人（part.createParent）：新的摆放 = 新父亲的摆放的逆 × 原来的摆放；带切变（新父亲缩放不均匀又和孩子斜着）、新父亲缩放有 0 = 做不到，交回 null。
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
@@ -54,21 +56,25 @@ const column = (A: Mat3, j: number): Vec3 => [A[j], A[3 + j], A[6 + j]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** 一个要折进去的变换：中心 c，先缩 k（沿主人的轴）、再转 Q、再挪 t。没给的那一样 = null（不动）。 */
-export interface Fold { readonly center: Vec3; readonly scale: Vec3 | null; readonly rotation: Mat3 | null; readonly move: Vec3 | null }
+export interface Fold { readonly center: Vec3; readonly scale: Vec3 | null; /** 缩放沿的三根轴（列）；null = 主人的轴。 */ readonly scaleFrame?: Mat3 | null; readonly rotation: Mat3 | null; readonly move: Vec3 | null }
 
-/** 折进一份摆放。交回新的平移、新的旋转（没给旋转 = null，原样留着）、新的缩放（没给缩放 = null，原样留着）。 */
-export function fold(pl: Placement, f: Fold): { p: [number, number, number]; R: Mat3 | null; S: [number, number, number] | null } {
+/** 折进一份摆放。交回新的平移、新的旋转（没给旋转 = null，原样留着）、新的缩放（没给缩放 = null，原样留着）。
+ *  缩放会让这份摆放带切变（部件的某根轴被缩放拉歪了）= "shear"。 */
+export function fold(pl: Placement, f: Fold): { p: [number, number, number]; R: Mat3 | null; S: [number, number, number] | null } | "shear" {
   const k = f.scale ?? [1, 1, 1], Q = f.rotation ?? IDENTITY, t = f.move ?? [0, 0, 0], c = f.center;
-  const d: Vec3 = [(pl.p[0] - c[0]) * k[0], (pl.p[1] - c[1]) * k[1], (pl.p[2] - c[2]) * k[2]];
+  const D: Mat3 = [k[0], 0, 0, 0, k[1], 0, 0, 0, k[2]];
+  const K: Mat3 = f.scale && f.scaleFrame ? mul(mul(f.scaleFrame, D), transpose(f.scaleFrame)) : D;
+  const d = apply(K, [pl.p[0] - c[0], pl.p[1] - c[1], pl.p[2] - c[2]]);
   const qd = apply(Q, d);
   const p: [number, number, number] = [c[0] + qd[0] + t[0], c[1] + qd[1] + t[1], c[2] + qd[2] + t[2]];
   let S: [number, number, number] | null = null;
   if (f.scale) {
     S = [0, 0, 0];
+    const tol = 1e-9 * Math.max(Math.abs(k[0]), Math.abs(k[1]), Math.abs(k[2]));
     for (let i = 0; i < 3; i++) {
-      const r = column(pl.R, i), kr: Vec3 = [k[0] * r[0], k[1] * r[1], k[2] * r[2]];
-      const len = hypot(kr[0], kr[1], kr[2]), sign = dot(r, kr) < 0 ? -1 : 1;
-      S[i] = pl.S[i] * sign * len;
+      const r = column(pl.R, i), kr = apply(K, r), along = dot(r, kr);   // r 是单位长：K·r 沿 r 的那一份
+      if (hypot(kr[0] - along * r[0], kr[1] - along * r[1], kr[2] - along * r[2]) > tol) return "shear";   // 这根轴被拉歪了
+      S[i] = pl.S[i] * along;
     }
   }
   return { p, R: f.rotation ? mul(Q, pl.R) : null, S };

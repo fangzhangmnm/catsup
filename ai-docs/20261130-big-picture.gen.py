@@ -344,7 +344,7 @@ SHELL = [
     G("grey", "旧的 app 壳和旧的程序", "src/app 其余的 · src/editor", "线上的正式版还是它；新程序的包不打它、一行不改。", tag="旧的线 · 正式版在用"),
 ]
 INTERACT = [
-    dict(status="green", title="交互", where="src/user-space（输入抽象层、工具的底座）· src/controller · src/freeform/tools · src/view 的把手",
+    dict(status="green", title="交互", where="src/user-space（输入抽象层、工具的底座、变换这一族工具）· src/controller · src/freeform/tools · src/view 的把手",
          body=["边界：从设备事件进来，到发出命令为止。里面是输入抽象层、工具（含自由建模的工具）、手势、默认选择行为、对齐、gizmo 把手，和入口、设置的表（键表、放置表、工具选项表）。",
                "不在里面：界面零件本身（左栏、仪表盘、马后炮、右键菜单上放什么由交互定，零件在「界面」那一格）、相机、命令怎么改数据（系统层）。",
                "往下只有两条路：发命令；问 3d 的拾取基座、选、各家的吸附。",
@@ -401,7 +401,7 @@ y += 26
 PLACE = [
     G("green", "部件引擎", "src/systems/parts/（部件引擎工单第 3 刀，12-05）· 部件清单的七条在元婴里（文件模型 API）",
       "和自由建模同一级的编辑引擎：管摆放、部件、物体属性（property）这些物体这一级的东西。四条命令：挪转缩（照 Blender 的物体变换）、多摆一份、创建父物体、做成唯一。",
-      "登记在 APIRegistry 的系统层，写只经文件模型 API，不拿元婴的写入口、不碰浏览器。界面上还没有入口（工单第 6、7 刀）。"),
+      "登记在 APIRegistry 的系统层，写只经文件模型 API，不拿元婴的写入口、不碰浏览器。会让部件带切变的缩放拒（wouldShear）。界面上的入口 = 变换这一族工具（工单第 6 刀，12-05）；右键那几项是第 7 刀。"),
 ]
 y += groups_row([("自由建模（工具在用户态的交互里）", FREEFORM, 1.2), ("摆放、部件和物体属性", PLACE, 0.8), ("3d 的拾取基座（被各家当中间层用）", PICKBASE, 1.15), ("显示", SHOW, 0.8)], PAD, body_w, y) + GAP
 y += row(OTHERS, PAD, body_w, y)

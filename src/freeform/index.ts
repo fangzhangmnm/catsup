@@ -13,7 +13,8 @@ import type { ToolClass } from "../user-space/tools/tool.ts";
 import { FREEFORM_API_MODULE, FREEFORM_REGISTRATION } from "./commands.ts";
 import type { ApiModule } from "../systems/api/index.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
-import { COPY_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL, TWEAK_TOOL } from "./tools/transform.ts";
+import { FREEFORM_TRANSFORM_ELEMENTS } from "./tools/transform-elements.ts";
+import type { TransformElements } from "../user-space/tools/transform-elements.ts";
 import { DISSOLVE_ERASE_TOOL, ERASE_TOOL } from "./tools/erase.ts";
 import { BEVEL_TOOL } from "./tools/bevel.ts";
 import { POLY_BUILD_TOOL } from "./tools/poly-build.ts";
@@ -32,14 +33,15 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: ApiModule; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: ApiModule; readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */ readonly transformElements: TransformElements; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
   api: FREEFORM_API_MODULE,
-  tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, COPY_TOOL, TWEAK_TOOL, BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
+  transformElements: FREEFORM_TRANSFORM_ELEMENTS,
+  tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,
   shelf: FREEFORM_MENU_SHELF,

@@ -560,7 +560,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "object";
                 readonly label: "物体";
-                readonly hint: "这个网格体自己的轴";
+                readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
@@ -596,7 +596,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "center";
                 readonly label: "中间";
-                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
@@ -883,7 +883,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "object";
                 readonly label: "物体";
-                readonly hint: "这个网格体自己的轴";
+                readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
@@ -919,7 +919,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "center";
                 readonly label: "中间";
-                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
@@ -1148,7 +1148,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "object";
                 readonly label: "物体";
-                readonly hint: "这个网格体自己的轴";
+                readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
@@ -1184,7 +1184,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "center";
                 readonly label: "中间";
-                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
@@ -1405,7 +1405,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "object";
                 readonly label: "物体";
-                readonly hint: "这个网格体自己的轴";
+                readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
@@ -1441,7 +1441,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "center";
                 readonly label: "中间";
-                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";
@@ -1893,7 +1893,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "object";
                 readonly label: "物体";
-                readonly hint: "这个网格体自己的轴";
+                readonly hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴";
                 readonly icon: "orient-object";
             }, {
                 readonly id: "world";
@@ -1929,7 +1929,7 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "center";
                 readonly label: "中间";
-                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）";
+                readonly hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点";
                 readonly icon: "pivot-center";
             }, {
                 readonly id: "bottom";

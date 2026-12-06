@@ -1,6 +1,7 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import { type ToolDoc } from "../tools/base.ts";
+import type { TransformElements } from "../tools/transform-elements.ts";
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
@@ -23,6 +24,8 @@ export interface InteractionParts {
     readonly wb: Workbench;
     /** 各家引擎交的工具（自由建模的那几把），排在底座的工具后面。 */
     readonly tools: readonly ToolClass[];
+    /** 管这一层的图元的那一家引擎交给变换这一族工具的那一半（部件引擎工单第 6 刀）：变换、移动、旋转、缩放、复制、挪是用户态自己的工具，这里装起来，排在各家的工具前面。 */
+    readonly transformElements: TransformElements;
     /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
     readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
     /** 键表认出的动作里归各家引擎的那几个（自由建模的 M 合并、J 连线）交什么项；不认 = null。 */

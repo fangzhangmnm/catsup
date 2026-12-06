@@ -15,9 +15,9 @@ API 总的号：1.1.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.1.0（adapter）
-- `part` 1.1.0（系统层）
-- `selection` 1.0.0（系统层）
+- `mesh` 1.2.0（adapter）
+- `part` 1.2.0（系统层）
+- `selection` 1.1.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -919,12 +919,15 @@ Moves, rotates and scales points / edges / faces: first scale along this geometr
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `transform`（必有）：record { position?, rotation?, scale? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
+  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
     - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
+    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in this geometry's own space, meters (default: the origin).
 
 ### mesh.transformPoints
@@ -952,12 +955,15 @@ Makes a new empty definition, places it in the owner where the first of the give
   - `asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `part`（必有）：string — The new part's guid (not in the owner's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { position?, rotation?, scale? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
+  - `transform`（可省）：record { position?, rotation?, scale?, scaleOrientation? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
     - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
+    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
 
 ### part.duplicate
 
@@ -981,18 +987,21 @@ Copies the one asset the given parts place to a new guid and makes those parts p
 
 ### part.transform
 
-Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale; a non-uniform scale on a part whose axes are tilted keeps the part's rotation and drops the shear (as Blender does). A part with no transform of its own gets one, starting from the transform of the asset it places.
+Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.
 
 - 模块：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `transform`（必有）：record { position?, rotation?, scale? } — What to do; a key left out is not done.
+  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do; a key left out is not done.
     - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
+    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin).
 
 ### selection.delete
@@ -1031,12 +1040,15 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
 - 参数：
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
-  - `transform`（必有）：record { position?, rotation?, scale? } — What to do; a key left out is not done.
+  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do; a key left out is not done.
     - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
+    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
 
 ## 历史（2 条）

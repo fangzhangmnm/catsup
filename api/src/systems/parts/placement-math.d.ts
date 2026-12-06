@@ -19,16 +19,18 @@ export declare const apply: (A: Mat3, v: Vec3) => Vec3;
 /** 一个要折进去的变换：中心 c，先缩 k（沿主人的轴）、再转 Q、再挪 t。没给的那一样 = null（不动）。 */
 export interface Fold {
     readonly center: Vec3;
-    readonly scale: Vec3 | null;
+    readonly scale: Vec3 | null; /** 缩放沿的三根轴（列）；null = 主人的轴。 */
+    readonly scaleFrame?: Mat3 | null;
     readonly rotation: Mat3 | null;
     readonly move: Vec3 | null;
 }
-/** 折进一份摆放。交回新的平移、新的旋转（没给旋转 = null，原样留着）、新的缩放（没给缩放 = null，原样留着）。 */
+/** 折进一份摆放。交回新的平移、新的旋转（没给旋转 = null，原样留着）、新的缩放（没给缩放 = null，原样留着）。
+ *  缩放会让这份摆放带切变（部件的某根轴被缩放拉歪了）= "shear"。 */
 export declare function fold(pl: Placement, f: Fold): {
     p: [number, number, number];
     R: Mat3 | null;
     S: [number, number, number] | null;
-};
+} | "shear";
 /** 一份摆放 x ↦ P·x 的逆，再乘一份摆放 L：交回 P⁻¹·L 拆成平移、旋转、缩放。
  *  P 没有缩放（或者缩放是 1, 1, 1）= 只转、只挪：缩放原样、旋转 = Qᵀ·R，不经开方。
  *  别的：拆列；带切变（列不正交）、P 的缩放有 0、L 的缩放有 0、拆出来的旋转是镜像 = null。 */

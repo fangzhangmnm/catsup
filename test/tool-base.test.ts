@@ -20,6 +20,10 @@ import { openToolBase, type ToolBase } from "../src/user-space/tools/base.ts";
 import { openToolChannel, type RawKind } from "../src/user-space/input-abstraction/index.ts";
 import type { RawPointerSample } from "../src/user-space/tools/tool.ts";
 import { TOOLS } from "../src/user-space/tools/index.ts";
+import { makeTransformTools } from "../src/user-space/tools/transform.ts";
+import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi } from "../src/systems/api/index.ts";
+import { PARTS_API } from "../src/systems/parts/index.ts";
+import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import type { ToolClass, ToolGesture } from "../src/user-space/tools/tool.ts";
 import { toolRow, optionGroup, TOOL_OPTIONS, type OptionDef } from "../src/controller/tool-options.ts";
 import { openConfig, type Config } from "../src/user-space/workbench/config.ts";
@@ -42,7 +46,8 @@ function makeDoc(): Document {
     { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never);
-  return d;
+  // 变换这一族交的是 selection.*（系统层的命令，登记在 APIRegistry）：文档照总接线那样包一层，叫命令经 APIRegistry（部件引擎工单第 6 刀）
+  return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
 }
 function camera(): OrbitCamera {
   const c = new OrbitCamera(); c.projection = "persp"; c.target = { x: 0, y: 0, z: 0 }; c.halfH = Math.tan(c.fovY / 2) * 3; c.yaw = -0.8; c.pitch = 0.5;
@@ -95,7 +100,7 @@ function look(d: Document): string {
 const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
 const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = [...TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
+const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 /** 指针的原样一下（鼠标）：经输入抽象层（UX 表第 2 件）分成点 / 拖再递给底座，和页面上一样。 */
 interface Evt { readonly kind: RawKind; readonly s: RawPointerSample }

@@ -94,11 +94,13 @@ export interface ToolCtx {
   setLayerPath(path: readonly string[]): void;
   /** 现在这一层是哪一样东西；走不通 = null。 */
   readonly layer: Guid | null;
-  /** 这一层自己的图元选区（行号）。 */
-  readonly selection: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
+  /** 这一层的 Selection：这一层自己的图元（行号），和选着的直接部件（guid，照主人的部件清单的先后；问「选」的 selectionAt；部件引擎工单第 6 刀）。 */
+  readonly selection: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[]; readonly parts: readonly string[] };
   /** 现在这一层摆在世界里的矩阵（3 × 4，实例化物体的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。
    *  这条路上没有这一行 = null（不编一个单位阵）。第五十三刀加（统筹 11-26：工具要这一层的矩阵就问表，不走一遍文件）。 */
   activeMatrix(): Float64Array | null;
+  /** 从根下来的这一条路上那一份摆在世界里的矩阵（3 × 4；实例化物体的表，同 activeMatrix）。没有这一行 = null。变换这一族问选着的部件摆在哪（第 6 刀）。 */
+  matrixAt(path: readonly string[]): Float64Array | null;
   /** 拾取和吸附读的那一份世界 + 这台相机下的屏幕索引。 */
   world(): SnapWorld;
   index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;
@@ -194,6 +196,8 @@ export interface ModeToolVariant {
   readonly kind: ModeToolKind;
   /** 这把工具能对这一层自己的哪几种图元做（只有 ②b 读；不写 = 点、边、面都能）：键鼠按在别的东西上 = 归默认选择行为。 */
   readonly actsOn?: readonly ("point" | "edge" | "face")[];
+  /** 这把工具也能对这一层的直接部件做（只有 ②b 读；变换这一族的复制、挪；部件引擎工单第 6 刀）：键鼠按在部件上拖 = 归这把工具，不归默认选择行为。 */
+  readonly actsOnParts?: true;
   /** 点一下（不拖）也是这把工具的起手（只有 ②b 读；环切：点一下 = 切在正中、接着挪）。不写 = 点一下归默认选择行为，按住拖才问 begin
    *  （UX 表第 45 件，user 2026-12-02「鼠标点只是普通的选区操作罢了」）。 */
   readonly tapBegins?: true;
@@ -264,6 +268,8 @@ export interface ToolGesture {
   wheel?(ctx: ToolCtx, notches: number, mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }): boolean;
   /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
   secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+  /** 每一帧的调用跑完叫一次（部件引擎工单第 6 刀）：comments = 这一帧里每条命令说的话。有一条说做不了（部件会带切变）= 交回一句原因进提示行；不写 / 不交 = 不说。只读，不能再叫命令。 */
+  said?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
   /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
   settled?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
   /** 落定之后叫一次：马后炮（lastStepEdit；名字 user 2026-12-02 定，以前叫 afterthought）——这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用

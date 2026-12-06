@@ -80,6 +80,17 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     assert(users.sort().join(",") === "user-space/interaction/assembly.ts,user-space/tools/base.ts", `import 默认选择行为的是 ${users.join(",")}`);
     assert(!/selecting\??: true/.test(await read("src/user-space/tools/tool.ts")), "手势上又有 selecting 标记了（归不归默认选择行为由底座记，工具不说）");
   });
+  // 部件引擎工单第 6 刀（2026-12-05 Claude Fable 5.2）：变换这一族住用户态，对 Selection 下指令；图元那一半由管那种几何的引擎照接口交、总接线递进来。
+  it("变换这一族（src/user-space/tools/transform.ts）不 import 任何一家引擎；交出去的命令只有 selection.* 和「挪」直接叫的 part.transform", async () => {
+    const src = await read("src/user-space/tools/transform.ts"), iface = await read("src/user-space/tools/transform-elements.ts");
+    for (const [name, text] of [["transform.ts", src], ["transform-elements.ts", iface]] as const) {
+      assert(!/from "[^"]*\/freeform\//.test(text), `${name} import 了自由建模`);
+      assert(!/from "[^"]*\/systems\/(parts|selection-broadcasting)\//.test(text), `${name} import 了部件引擎 / selection-broadcasting（只照名字叫命令）`);
+    }
+    const names = [...new Set([...src.matchAll(/name: "([a-zA-Z.]+)"/g)].map((m) => m[1]))].sort();
+    assert(names.join(",") === "part.transform,selection.duplicate,selection.transform", `变换这一族写着的命令名是 ${names.join(",")}（只有一家有的做法由那一家照 TransformElements 交，不在这里写它的命令名）`);
+    assert(!/from "\.\/tools\/transform\.ts"/.test(await read("src/freeform/index.ts")), "自由建模又交变换这一族的工具了");
+  });
   it("壳里不再有界面零件：boot.ts 不 import 界面小部件里画零件的那几样", async () => {
     const src = await read("src/app/boot.ts");
     for (const w of ["popup-menu", "icon-grid", "ui/icon"]) assert(!new RegExp(`from "[^"]*${w}\\.ts"`).test(src), `boot.ts 不该再 import ${w}（界面零件在 src/user-space/ui-adapter/）`);
