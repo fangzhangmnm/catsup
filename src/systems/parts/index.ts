@@ -6,5 +6,5 @@ import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "../api/registry.ts";
 import { PART_COMMANDS } from "./commands.ts";
 
-/** part 这个模块。号从 1.0.0 起（第 2 刀起算；part.makeUnique 从元婴搬过来，名字、参数、行为不变，所以不升）；第 3 刀加了三条命令 = minor；第 7 刀加 part.addChild = minor；第 8 刀加 part.setOrigin = minor；第 9 刀 part.duplicate 加可以省的 dest、route = minor；第 10 刀加 part.explode、part.createParent 加可以省的 geometryType = minor。 */
-export const PARTS_API: ApiModule = Object.freeze({ prefix: "part", version: version(1, 6, 0), layer: "system", commands: PART_COMMANDS });
+/** part 这个模块。号从 1.0.0 起（第 2 刀起算；part.makeUnique 从元婴搬过来，名字、参数、行为不变，所以不升）；第 3 刀加了三条命令 = minor；第 7 刀加 part.addChild = minor；第 8 刀加 part.setOrigin = minor；第 9 刀 part.duplicate 加可以省的 dest、route = minor；第 10 刀加 part.explode、part.createParent 加可以省的 geometryType = minor；第 10 刀留下的「合并进这一个」加 part.mergeInto = minor。 */
+export const PARTS_API: ApiModule = Object.freeze({ prefix: "part", version: version(1, 7, 0), layer: "system", commands: PART_COMMANDS });

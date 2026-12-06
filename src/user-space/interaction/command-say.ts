@@ -29,6 +29,8 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : "挪"}`;
   // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
+  // 合并进这个（part.mergeInto，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈
+  if (said.includes("wouldLoop")) return `${label}：没做，要合并的部件里摆着留下的这一个，合并了会摆出圈`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
   if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;

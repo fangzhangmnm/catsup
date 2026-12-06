@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的七条命令（第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+// src/systems/parts/commands.ts —— 部件引擎的八条命令（第八条 = 合并进这一个 part.mergeInto，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
 //   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
@@ -340,4 +340,37 @@ const EXPLODE_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD]);
+// 合并进这一个（「把其余的合并进这个」；部件引擎工单第 10 刀留下的，2026-12-06 Claude Opus 5.5）。照老程序（src/editor/editor.ts mergeAtContextPoint；ai-docs/20261028-object-layer-and-clipboard-design.md「合并 = 宏」）：
+//   其余的每一份挪进留下的那一份摆的定义、世界里不动（同 part.createParent 的挪法），再在里面 part.explode（种类对不上 = 装进新建的子物体，同炸开）。一步、进撤销。
+//   留下的那一份摆的定义别处也有人摆着 = 那几处跟着多出这些东西（定义只有一份；要只改这一处先做成唯一）。
+const MERGE_INTO_CMD: ApiCommandSpec = {
+  name: "part.mergeInto",
+  doc: "Merges the given parts into one more part of the same owner, as the old program's \"merge the rest into this one\": each given part is moved into the asset that part places, staying where it is in the world, and exploded there (see part.explode: its own parts get new guids, its geometry is copied as a whole, or into a new child when that asset can't hold it). Every place that asset is placed shows the merged things. Refused when a given part places that asset or something it is inside (wouldLoop), or can't stay in place under it (cannotKeepPlace).",
+  params: {
+    owner: OWNER,
+    into: { shape: { kind: "string" }, doc: "The part that stays (in the owner's parts, not one of parts)." },
+    parts: PARTS_P,
+    guids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's guids, for the given parts in order." },
+    childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's childAssets." },
+    childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's childParts." },
+  },
+  run(ctx, a) {
+    const C = "part.mergeInto", owner = a.owner as Guid, into = a.into as string, ids = a.parts as string[];
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
+    if (ids.includes(into)) cancel(C, "badArgs", {}, `into ${into} is one of parts`);
+    const T = itemsOf(C, L, owner, [into])[0], D = T.asset.ref;
+    for (const it of items) if (it.asset.ref === D || ctx.parts.reaches(it.asset.ref, D)) cancel(C, "wouldLoop", { part: it.guid, dest: D }, `part ${it.guid} places ${it.asset.ref}, and ${D} is that asset or inside it`);
+    const tb = blockOf(ctx, T), P = placementOf(C, T.guid, tb);
+    const moved = items.map((it) => {
+      const block = blockOf(ctx, it), r = underParent(P, placementOf(C, it.guid, block));
+      if (!r) cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is inside part ${into} (it would need a shear, a mirror, or a scale of 0)`);
+      return writeBlock(block, r.p, r.R, r.S);
+    });
+    const movedIds = items.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了
+    for (const g of movedIds) call(ctx, "document.part.setOwner", { owner, part: g, to: D });
+    call(ctx, "document.part.setProperty", { owner: D, parts: movedIds, name: TRANSFORM, values: moved });
+    call(ctx, "part.explode", { owner: D, parts: movedIds, guids: a.guids as Json, ...(a.childAssets ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts ? { childParts: a.childParts as Json } : {}) });
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD]);

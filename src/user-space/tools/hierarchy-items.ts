@@ -2,7 +2,7 @@
 //   炸开，和选着点、边、面时的做成组件（第 10 刀，2026-12-06 Claude Fable 5.2）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀；工单 ai-docs/20261204-part-engine-workorder.md 第四节、第十一节）。
 // user 2026-12-06：「右键新建子物体这里做，可以选择新建的类型，这个不是shift a，不是自由建模的命令，而是共有的部件一层的命令，和层次编辑，创建父物体在一组」。
-// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin，和对 Selection 的 selection.createParent / selection.explode
+// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin / part.mergeInto（合并进这个，2026-12-06），和对 Selection 的 selection.createParent / selection.explode
 //   （图元归哪一家、选区怎么改都在 selection-broadcasting 里；第 10 刀起创建父物体 / 做成组件从 part.createParent 换成 selection.createParent：选着的点、边、面也收得进去）。
 // 每样知识的主人：
 //   · 能新建哪几种类型（几何类型的名字、界面上叫什么、图标）= 叫的人递进来（总接线：空物体 + 装着的引擎各交一种；现在只有自由建模的网格）。这里不认识任何一家引擎。
@@ -18,7 +18,7 @@ import type { AssetDoc } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import { selectionAt, type LayerSelection } from "../../systems/select/index.ts";
+import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
 import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
@@ -111,21 +111,28 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints));
     if (sharedAsset(ctx, owner, parts)) out.push(makeUniqueItem(ctx, owner));
     if (parts.length) out.push(explodeItem(ctx, scene, owner));
+    const hit = parts.length >= 2 ? ctx.pick(at) : null, lp = ctx.layerPath, into = hit && hit.path.length > lp.length ? hit.path[lp.length] : null;
+    if (into !== null && parts.includes(into)) out.push(mergeIntoItem(ctx, scene, owner, into));
   }
-  // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）
-  if (pop.on === "element") out.push(createParentItem(ctx, scene, owner, false, elementPoints));
+  // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）；新建子物体建在点中的那一点（照老程序 11-13 的做法：落在点中的那一点）
+  if (pop.on === "element") {
+    out.push(createParentItem(ctx, scene, owner, false, elementPoints));
+    const hit = types.length ? ctx.pick(at) : null;
+    const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
+    if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
+  }
   // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
   if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
   return out;
 }
 
-/** 新建子物体 ›：每种一格。建在这一层、这一层的原点，建完进到它里面（写视图，不是命令；照老程序 11-13 的做法）。 */
-function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[]): SelectionWindowItem {
+/** 新建子物体 ›：每种一格。建在这一层：点在空处 = 这一层的原点，点在图元上 = 点中的那一点（at，这一层的坐标）；建完进到它里面（写视图，不是命令；照老程序 11-13 的做法）。 */
+function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[], at?: TransformArg): SelectionWindowItem {
   const children = types.map((t): SelectionWindowItem => {
     const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
     return {
       id: `newChild:${t.geometryType}`, label: t.label, ...(t.icon ? { icon: t.icon } : {}),
-      calls: () => [{ name: "part.addChild", args: { owner, geometryType: t.geometryType, asset, part, name: t.label } }],
+      calls: () => [{ name: "part.addChild", args: { owner, geometryType: t.geometryType, asset, part, name: t.label, ...(at ? { transform: at as unknown as Json } : {}) } }],
       afterDone: () => {
         const L = partsOf(ctx.reader, owner);
         if (L === "unreadable" || !L.some((x) => x.guid === part)) return;   // 命令说了做不了：不进去
@@ -187,6 +194,24 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
     return [{ name: "selection.explode", args: { scene, layer: lp, partGuids: ids(out), childAssets: ids(parts.length), childParts: ids(parts.length) } }];
+  } };
+}
+
+/** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.mergeInto），做完只选着 into。
+ *  只在选着两个以上、点在其中一个上时交（弹之前点中的已经成为 Active；点在没选着的上面 = 先只选它，就只剩一个）。炸开出来的部件、装几何的新子物体的 GUID 在这里铸。 */
+function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
+  const lp = [...ctx.layerPath];
+  return { id: "mergeInto", label: "合并进这个", calls: () => {
+    const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
+    if (!rest.length || L === "unreadable") return [];
+    let out = 0;
+    for (const g of rest) {
+      const it = L.find((x) => x.guid === g), inner = it ? partsOf(ctx.reader, it.asset.ref) : "unreadable";
+      if (inner === "unreadable") return [];
+      out += inner.length;
+    }
+    const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
+    return [{ name: "part.mergeInto", args: { owner, into, parts: rest, guids: ids(out), childAssets: ids(rest.length), childParts: ids(rest.length) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
   } };
 }
 
