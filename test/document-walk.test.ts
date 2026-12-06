@@ -71,10 +71,10 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
 });
 
 describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegistry 进公共随机走", () => {
-  it("8 组 × 150 下全绿；四条都真做成过，也都被拒过", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 150, actions: [PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION] });
-    eq(r.steps, 1200, "8 × 150");
-    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique", "part.addChild", "part.setOrigin", "part.explode"]) {   // part.explode：第 10 刀   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
+  it("8 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
+    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
+    eq(r.steps, 1600, "8 × 200");
+    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto"]) {   // part.mergeInto：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }

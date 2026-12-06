@@ -437,7 +437,20 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     return t;
   };
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
-  switch (Math.floor(rnd() * 7)) {
+  switch (Math.floor(rnd() * 8)) {
+    case 7: {   // 合并进这一个（2026-12-06）：into 多半是不在 parts 里的另一个，偶尔就是其中一个（该拒）；GUID 个数照炸开
+      const into = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5)), others = ids.filter((g) => g !== into);
+      const rest = rnd() < 0.9 && others.length ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(others)))] : parts;
+      const items = Array.isArray(L) ? L : [];
+      let out = 0;
+      for (const g of rest) {
+        const it = items.find((x) => x && typeof x === "object" && !Array.isArray(x) && x.guid === g) as { asset?: { ref?: string } } | undefined;
+        const inner = it?.asset?.ref ? d.reader.find(it.asset.ref, ["parts", "items"]) as Json | undefined : undefined;
+        out += Array.isArray(inner) ? inner.length : 0;
+      }
+      const child = rnd() < 0.8, ps = rest.length ? rest : parts;
+      return { name: "part.mergeInto", args: { owner, into, parts: ps, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: ps.map(() => gid(0x700000 + ++partEngineFresh)), childParts: ps.map(freshPart) } : {}) } };
+    }
     case 6: {   // 第 10 刀（2026-12-06）：炸开。出来的部件的 GUID 个数多半对；装几何的新子物体的 GUID 多半给
       const items = Array.isArray(L) ? L : [];
       let out = 0;

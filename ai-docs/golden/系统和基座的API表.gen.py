@@ -35,7 +35,7 @@ BANDS = [
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
-    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent", "part.addChild", "part.setOrigin", "part.explode")),
+    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
@@ -168,6 +168,7 @@ notes = [
   "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。",
   "2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。",
   "2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.createParent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicateAll（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。",
+  "2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

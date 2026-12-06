@@ -14,4 +14,7 @@ export declare function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Vie
     has(point: ElementRef): boolean;
 }, 
 /** 屏幕索引（src/systems/snap/cache.ts 给的）：点、线、三角形只看指针附近的格；不给 = 全扫。结果一样。 */
-index?: ScreenIndex | null): FreeformSnap | null;
+index?: ScreenIndex | null, 
+/** 拿着的部件（从根下来的路径；UX 表第 70 件 / 上岸表第 153 件，2026-12-06）：给了（可以是空的：复制时新的那几份还没有）= 吸附的世界里不在它们下面的每一份都参赛（别的部件、外面的、兄弟），拿着的那几份不吸自己；
+ *  不给 = 只看现在在的这一层自己的几何（层级档 0）。 */
+held?: readonly (readonly string[])[]): FreeformSnap | null;

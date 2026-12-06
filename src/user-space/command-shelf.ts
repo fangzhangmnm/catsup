@@ -37,9 +37,10 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "mesh.transformPoints", surface: "工具栏", path: "工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换", file: "src/freeform/tools/transform-elements.ts" },
   { command: "part.transform", surface: "工具栏", path: "工具栏 › 挪（按在没选着的部件上拖）", file: "src/user-space/tools/transform.ts" },
   // 右键「层次编辑」一栏（部件引擎工单第 7、8 刀；项在 src/user-space/tools/hierarchy-items.ts）
-  { command: "part.addChild", surface: "右键菜单", path: "右键点在空处 › 层次编辑 › 新建子物体", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.addChild", surface: "右键菜单", path: "右键点在空处、点在点边面上 › 层次编辑 › 新建子物体", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "selection.createParent", surface: "右键菜单", path: "右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件", file: "src/user-space/tools/hierarchy-items.ts" },   // 第 10 刀：原来这一行是 part.createParent，现在经 selection.createParent 叫它
   { command: "selection.explode", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 炸开", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.mergeInto", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.makeUnique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform-elements.ts" },

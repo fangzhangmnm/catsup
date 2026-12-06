@@ -23,6 +23,11 @@ export declare function activeCalls(reader: AssetReader, scene: Guid, layerPath:
  *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。
  *  全不选、反选清掉选着的不看 canSelect（清不受锁的拦）。 */
 export declare function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[];
+/** 选当前层级下所有同一定义（这一层里和 part 摆同一个定义的直接部件）→ 要跑的命令（UX 表第 69 件；名字 user 12-06 定；user 2026-12-02「对parts，双击是选同一个定义的本编辑层的全部parts」；2026-12-06 Claude Opus 5.5）。
+ *  范围 = 这一层的直接部件，别的层的选区、这一层的图元一律不碰。canSelect(路径) = 那一个部件选不选得中（叫的人照吸附的世界或者摆放表答；藏着的、锁定了选择的不选）。
+ *  mode：replace = 这一层选着的直接部件换成这几个；add = 加上；remove = 去掉。active：replace / add = part（选得中才是），remove = 原来的 active 被去掉就清空。
+ *  part 不是这一层的直接部件、这一层的清单读不出 = 空（什么都不变）。 */
+export declare function sameAssetCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: "replace" | "add" | "remove", canSelect: (path: readonly string[]) => boolean): readonly Call[];
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
 export declare function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: {
