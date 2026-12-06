@@ -17,3 +17,4 @@ user 2026-12-05：「再开个文件夹叫legacy，负责放一些比较久的�
 | `20261126-derived-data-map.svg` | `../golden/整体的代码架构.svg` 的派生数据那一块 |
 | `20261202-context-menu-layout.svg` | 程序和 `CLAUDE.md` 第二节右键那一条 |
 | `20261202-dashboard-afterthought-proposal.svg` | 程序和 `CLAUDE.md` 第二节工具仪表盘那一条 |
+| `20261121-undo-system-gestures.svg` | `../golden/撤销和手势.svg`（2026-12-06 重画；时间线和几种用法留下来了） |
