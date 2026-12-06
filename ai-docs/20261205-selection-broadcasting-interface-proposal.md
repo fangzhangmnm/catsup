@@ -36,7 +36,7 @@ selection-broadcasting ───── 读、改 Selection ───────
 
 1. **四条指令的名字和参数**（第二节）。
 2. **「现在在哪一层」由叫的人递**：每条命令带 `scene`（编辑器场景）和 `layer`（这一层的路径）两个参数。原因：现在在哪一层住在工作台的视图里，系统层读不到。
-3. **`selection.transform` 的变换写成一个 3×4 的矩阵**（这一层的坐标），跟 `mesh.transformPoints` 一样；部件那一边要 `part.transform` 多收一种写法（给矩阵），part 模块升一个 minor。另一种做法 = 跟 `part.transform` 现在一样写成挪、转、缩加一个中心。差别在第二节。
+3. **`selection.transform` 的变换写成挪、转、缩加一个中心**（这一层的坐标），和 `part.transform` 现在的参数一样。**user 2026-12-05 批了**（「对的」）。来历在第二节。
 4. **多来一份时新部件的 GUID 由叫的人给。**
 5. **某一家没有这条指令时**：这一家的东西不动、说一句，别家照做；每一家都做不了 = 整条不做。（现在的例子：藏——mesh 的图元还不能藏。）
 6. **只有 mesh 有的做法不过这个口**；**读 Selection 的问题不归 selection-broadcasting，归「选」**（第三、四节）。
@@ -99,9 +99,10 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 ```ts
 // ---- selection.transform：把这一层选着的东西挪、转、缩 ----
 { scene, layer,
-  xform: numbers<f64> }   // 12 个数，3×4 行优先，这一层的坐标，平移的单位是米（和 mesh.transformPoints 同一种写法）
-//   图元 → mesh.transformPoints { guid: owner, points: 选着的点加上选着的边、面上的点, xform }   —— 照矩阵，不走样
-//   部件 → part.transform { owner, parts, xform }   —— 矩阵乘到每个部件的摆放上，再拆回位置、旋转、缩放；存不了的切变丢掉（照 Blender）
+  transform: { position?, rotation?: { axis, angle }, scale? },   // 和 part.transform 的同一个样子：挪多少、绕哪根轴转多少度、沿三根轴缩几倍；不给的那一样不做
+  pivot?: [x, y, z] }                                              // 转和缩的中心，这一层的坐标（默认这一层的原点）
+//   部件 → part.transform { owner, parts, transform, pivot }   —— 原样交
+//   图元 → 同样的挪、转、缩作用在选着的点（加上选着的边、面上的点）上；交给 mesh 的哪条命令见下面「没拍的」
 
 // ---- selection.duplicate：这一层选着的东西各多来一份，叠在原处；做完 Selection = 多来的那一份（照 Blender）----
 { scene, layer,
@@ -121,10 +122,12 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 //   图元 → mesh 现在没有藏这件事：不动，说一句（第 5 样）
 ```
 
-**第 3 样：变换怎么写——两种做法**
+**第 3 样：变换写成挪、转、缩加一个中心（user 2026-12-05 批）**
 
-- 写成矩阵（上面写的）。工具现在算出来的就是这一层坐标里的 3×4 矩阵，原样交；图元不走样；部件存不了切变，照 Blender 丢掉。工单第 3 刀原来写的就是「把一个变换乘到几个部件的摆放上」。要 `part.transform` 多收一个参数 `xform`（和现在的 `transform` + `pivot` 二选一），part 模块 1.1.0 → 1.2.0；折矩阵的算术加在部件引擎的 `placement-math.ts`，selection-broadcasting 里没有算术。
-- 写成挪、转、缩加一个中心（`part.transform` 现在的参数）。`part.transform` 不用改；selection-broadcasting 要自己把它拼成矩阵交给 mesh。这一层自己在世界里被不均匀地缩过时，工具在世界坐标里转一下，到这一层的坐标里不再是一个纯的旋转，这种写法写不出来，图元会和现在的结果不一样。
+- 来历（要求总账 1.29、1.55、1.56，2026-11-16 夜到 11-17）：摆放的位置、旋转、缩放分开存，旋转存成轴加角度、角度用度。user：「弧度的话有个问题，就四十五度、九十度这些东西存的都不干净，但是如果用三百六十度就会比较干净」「轴角可以，感觉这样的话，把毕达哥拉斯丢到水里的场景，反而比欧拉角要少一点」。
+- 所以人给的「绕哪根轴、多少度、缩几倍」要原样传到 `part.transform`：给了 45 度、部件原来没转过，存的就是那根轴和 45。中间过一遍矩阵再拆回来，存进去的是 44.99999999999999 这类数。第一、二版把矩阵写成推荐，是没查这段来历。
+- `part.transform` 不用改，part 模块不升号。
+- 写不出来的一种情况：这一层自己在世界里被不均匀地缩过，工具又在世界坐标的轴上转，到这一层的坐标里不是纯的旋转。这时工具对图元照旧直接叫 `mesh.transformPoints` 交矩阵（属于第五节「只有 mesh 有的做法」）；部件在这种情况下怎么办 = 第 6 刀谈。
 
 **第 4 样：新部件的 GUID。** 仓里的规矩是新的 GUID 由发起的人给（命令重跑一遍结果一样）。叫的人先问「选」这一层选着几个部件，铸那么多个。
 
@@ -188,7 +191,6 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 - `src/systems/selection-broadcasting/`：`SELECTION_API` 登记；命令清单里多四条；公共随机乱走走得到。
 - 「选」多交三个函数（一个读法、两个改 Selection 的）；交互的动作门里的 `directParts`、`dropFromSelection` 没了。
 - 交互的动作门里的删除、藏起选中的改成各叫一条 `selection.*`。
-- `part.transform` 多收 `xform`（如果第 3 样选矩阵）。
 - 变换、多来一份两条登记好、有测试，界面上的入口等第 6 刀。
 
 ## 八、第二版收掉了什么（2026-12-05）
@@ -200,3 +202,5 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 3. **`selection.hide` 的 `unselected` 参数拿掉了。** 藏起没选着的对的不是选着的东西，现在只有部件有。
 
 对外从「四条命令 + 两个读法 + 两个类型」收成四条命令。
+
+同一天稍后：第 3 样从矩阵改成挪、转、缩加一个中心（user 批），见第二节。
