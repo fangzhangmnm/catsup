@@ -428,3 +428,49 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   };
   return { kind: "ok", mesh, glue };
 }
+
+// ---- 抄到另一个定义（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；mesh.duplicate 的 dest，对着 Blender 的 bmo_duplicate 的 dest）----
+// 两份 mesh 的表之间照数抄，不经中层的来历和继承规则：抄过去的是原样的一份，不是「照着长出来的」。规矩：
+//   · 行：给的点、边、面（哪些跟着走由叫的人算好，ops/duplicate.ts 的 duplicateClosure），加上这些面的一圈角。新行接在目标的表的末尾，先后 = 给的先后（角照面的先后、一圈的先后）。
+//   · 行号列（type = index）：指着点 / 边 / 面 / 角的，照「老行 → 新行」改；指着没有一起抄过去的行、指着别的东西的 = −1。真相六列里五列都是行号列，走的是同一条。
+//   · 别的列照数抄。源有、目标没有的列：目标加上这一列，声明照抄（连继承规则和带着的键），目标原来的行是默认值。目标有、源没有的列：新行是默认值。
+//   · 同一张表上同名、声明对不上（种类、宽度、存法、指着谁、单位、枚举的名字）= 一格不写，交回是哪一列（不替人换算）。
+//   · 点的位置这里不写（新行先是默认值）：位置有单位、还要乘两层之间的矩阵，由叫的人经目标那一份的接口 movePoints 写（米）。
+//   · 选区、Active Selection 不在这里管（select 列照数抄过去，叫的人接着改）。
+// 源和目标是同一个定义也行（同一个定义摆了两份，从一份抄到另一份）：先全读、再写。
+const sameColumn = (a: ColumnSpec, b: ColumnSpec, unit: boolean): boolean =>
+  a.type === b.type && (a.width ?? 1) === (b.width ?? 1) && a.store === b.store && a.of === b.of && (!unit || a.unit === b.unit) && JSON.stringify(a.names ?? null) === JSON.stringify(b.names ?? null);
+export type CopiedAcross = { readonly kind: "ok"; readonly points: number[]; readonly edges: number[]; readonly faces: number[] } | { readonly kind: "columnMismatch"; readonly table: BaseDomain; readonly column: string };
+export function copyRowsAcross(w: AssetWriter, pass: WritePass, src: Guid, dst: Guid, picked: { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }): CopiedAcross {
+  const DOMAINS: readonly BaseDomain[] = ["point", "edge", "face", "corner"];
+  const tableOf = (g: Guid, d: BaseDomain): ArrayTable => { const t = w.table(g, d) as ArrayTable | undefined; if (!t) throw new Error(`copyRowsAcross: ${g} has no ${d} table`); return t; };
+  const S = Object.fromEntries(DOMAINS.map((d) => [d, tableOf(src, d)])) as Record<BaseDomain, ArrayTable>;
+  const D = Object.fromEntries(DOMAINS.map((d) => [d, tableOf(dst, d)])) as Record<BaseDomain, ArrayTable>;
+  // 这些面的一圈角
+  const corners: number[] = [], first = S.face.column("corner"), next = S.corner.column("next"), cap = S.corner.end;
+  for (const f of picked.faces) { let k = 0; for (let c = first[f]; ; ) { corners.push(c); c = next[c]; if (c === first[f]) break; if (++k > cap) throw new Error(`copyRowsAcross: face ${f} of ${src} does not close`); } }
+  const rows: Record<BaseDomain, readonly number[]> = { point: picked.points, edge: picked.edges, face: picked.faces, corner: corners };
+  // 先查、先读（一格都还没写）
+  const plan: { d: BaseDomain; spec: ColumnSpec; add: boolean; values: number[] }[] = [];
+  for (const d of DOMAINS) {
+    if (!rows[d].length) continue;
+    const have = new Map(D[d].columns().map((c) => [c.name, c] as const));
+    for (const spec of S[d].columns()) {
+      const position = d === "point" && spec.name === "position", there = have.get(spec.name);
+      if (there && !sameColumn(spec, there, !position)) return { kind: "columnMismatch", table: d, column: spec.name };
+      if (position) continue;
+      const wd = spec.width ?? 1, data = S[d].column(spec.name), values = new Array<number>(rows[d].length * wd);
+      rows[d].forEach((r, i) => { for (let k = 0; k < wd; k++) values[i * wd + k] = data[r * wd + k]; });
+      plan.push({ d, spec, add: !there, values });
+    }
+  }
+  // 写：加列、加行、照对照改行号、写值
+  for (const x of plan) if (x.add) D[x.d].addColumn(pass, x.spec);
+  const born = {} as Record<BaseDomain, number[]>, map = {} as Record<BaseDomain, Map<number, number>>;
+  for (const d of DOMAINS) { born[d] = rows[d].length ? D[d].addRows(pass, rows[d].length) : []; map[d] = new Map(rows[d].map((r, i) => [r, born[d][i]] as const)); }
+  for (const x of plan) {
+    if (x.spec.type === "index") { const m = (DOMAINS as readonly string[]).includes(x.spec.of!) ? map[x.spec.of as BaseDomain] : null; for (let i = 0; i < x.values.length; i++) x.values[i] = m?.get(x.values[i]) ?? -1; }
+    D[x.d].set(pass, x.spec.name, born[x.d], x.values);
+  }
+  return { kind: "ok", points: born.point, edges: born.edge, faces: born.face };
+}

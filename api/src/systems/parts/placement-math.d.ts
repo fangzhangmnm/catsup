@@ -41,3 +41,10 @@ export declare function underParent(P: Placement, L: Placement): {
     R: Mat3;
     S: [number, number, number];
 } | null;
+/** 一份摆放 P 乘一份摆放 L：交回 P·L 拆成平移、旋转、缩放（L 在 P 摆的那一层里 → 在 P 的主人那一层里；part.duplicate 的 dest 往上走一层用，第 9 刀）。
+ *  P 没有缩放 = 只转、只挪：缩放原样、旋转 = Q·R，不经开方。别的：拆列；带切变、缩放有 0、拆出来是镜像 = null。 */
+export declare function overParent(P: Placement, L: Placement): {
+    p: [number, number, number];
+    R: Mat3;
+    S: [number, number, number];
+} | null;

@@ -15,9 +15,9 @@ API 总的号：1.1.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.3.0（adapter）
-- `part` 1.4.0（系统层）
-- `selection` 1.1.0（系统层）
+- `mesh` 1.4.0（adapter）
+- `part` 1.5.0（系统层）
+- `selection` 1.2.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -485,7 +485,7 @@ Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissol
 
 ### mesh.duplicate
 
-Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy.
+Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other column is copied as the numbers it holds; row-number columns follow the copies (a row not copied along = -1); a column dest lacks is added with its declaration, a column declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).
 
 - 模块：mesh
 - 参数：
@@ -493,6 +493,10 @@ Duplicates points / edges / faces inside the same geometry the way Blender's Dup
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `dest`（可省）：guid — The definition whose mesh gets the copies (default: the same geometry).
+  - `route`（可省）：record { up?, down? } — Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates).
+    - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
+    - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
 
 ### mesh.duplicateMove
 
@@ -1006,13 +1010,17 @@ Makes a new empty definition, places it in the owner where the first of the give
 
 ### part.duplicate
 
-Places each of the given parts once more in the same owner: the same asset, the same overrides, a new guid; each copy goes right after its original.
+Places each of the given parts once more: the same asset, the same overrides, a new guid. Without dest: in the same owner, each copy right after its original. With dest (as Blender's duplicate takes a destination): the copies go last in dest's parts, in the given order, and stay where the originals are in the world — route says how to get from the owner's layer to dest's layer. Refused when a copy can't stay in place (it would need a shear, a mirror, or a scale of 0: cannotKeepPlace) or when dest is, or is inside, an asset being placed (wouldLoop).
 
 - 模块：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `guids`（必有）：list of string（不许重） — The copies' guids, one per part in the same order (not in the owner's parts yet).
+  - `guids`（必有）：list of string（不许重） — The copies' guids, one per part in the same order (not in the owner's parts yet; with dest: not in dest's parts yet).
+  - `dest`（可省）：guid — The asset whose parts list gets the copies (default: the owner itself).
+  - `route`（可省）：record { up?, down? } — Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates).
+    - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
+    - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
 
 ### part.makeUnique
 
@@ -1063,13 +1071,16 @@ Deletes what is selected in this layer: selected points / edges / faces go to th
 
 ### selection.duplicate
 
-Duplicates what is selected in this layer, in place; afterwards the copies are selected instead of the originals (as in Blender). Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate).
+Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.addChild, with childAsset / childPart) and the elements go into it.
 
 - 模块：selection
 - 参数：
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
   - `partGuids`（可省）：list of string（不许重）（可以空） — The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many).
+  - `dest`（可省）：list of string（可以空） — The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place.
+  - `childAsset`（可省）：guid — Only with dest: the guid for the new child's definition, used when dest can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids).
+  - `childPart`（可省）：string — Only with dest: the guid for the new child's part in dest (goes with childAsset).
 
 ### selection.hide
 

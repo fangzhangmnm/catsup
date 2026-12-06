@@ -11,6 +11,7 @@
 //   缩放沿的轴和部件自己的轴斜着、倍数又不一样时，真的结果带切变，存不了：交回 "shear"，由命令拦下说原因
 //   （部件引擎工单第 6 刀，2026-12-05；user 10-26「如果发生斜切能不能在发生的时候护栏住，然后提示报错？」「不应该静默break」。第 3 刀照 Blender 把切变丢掉的做法退掉了）。
 // 改原点（part.setOrigin）：定义的原点挪到它现在坐标里的 o（里面的东西都减 o）之后，摆着它的一份摆放要在世界里不动：p' = p + R·diag(S)·o，旋转和缩放原样。
+// 抄进另一个主人（part.duplicate 的 dest，第 9 刀）：顺着路线一层一层折——往上一层 = 那一层的摆放 × 这一份（overParent），往下一层 = 那一层的摆放的逆 × 这一份（underParent）。
 // 换主人（part.createParent）：新的摆放 = 新父亲的摆放的逆 × 原来的摆放；带切变（新父亲缩放不均匀又和孩子斜着）、新父亲缩放有 0 = 做不到，交回 null。
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
@@ -98,15 +99,32 @@ export function underParent(P: Placement, L: Placement): { p: [number, number, n
   const inv: Vec3 = [1 / P.S[0], 1 / P.S[1], 1 / P.S[2]];
   const q = apply(Qt, off), p: [number, number, number] = [q[0] * inv[0], q[1] * inv[1], q[2] * inv[2]];
   // 线性部分 M = diag(1/k)·Qᵀ·R·diag(S)：第 j 列 = diag(1/k)·Qᵀ·r_j·S_j
-  const QtR = mul(Qt, L.R), cols: Vec3[] = [], S: [number, number, number] = [0, 0, 0];
+  const QtR = mul(Qt, L.R);
+  const split = splitColumns([0, 1, 2].map((j) => { const r = column(QtR, j); return [r[0] * inv[0] * L.S[j], r[1] * inv[1] * L.S[j], r[2] * inv[2] * L.S[j]] as Vec3; }), L.S);
+  return split && { p, R: split.R, S: split.S };
+}
+
+/** 一个线性部分的三列（第 j 列 = 一根单位长的轴 × LS[j] 再被拉过）拆成旋转和缩放：缩放的正负跟 LS。列不正交（切变）、拆出来的旋转是镜像 = null。 */
+function splitColumns(ms: readonly Vec3[], LS: Vec3): { R: Mat3; S: [number, number, number] } | null {
+  const cols: Vec3[] = [], S: [number, number, number] = [0, 0, 0];
   for (let j = 0; j < 3; j++) {
-    const r = column(QtR, j), m: Vec3 = [r[0] * inv[0] * L.S[j], r[1] * inv[1] * L.S[j], r[2] * inv[2] * L.S[j]];
-    const len = hypot(m[0], m[1], m[2]), s = L.S[j] < 0 ? -1 : 1;
+    const m = ms[j], len = hypot(m[0], m[1], m[2]), s = LS[j] < 0 ? -1 : 1;
     S[j] = s * len; cols.push([m[0] / S[j], m[1] / S[j], m[2] / S[j]]);
   }
   for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) if (Math.abs(dot(cols[a], cols[b])) > 1e-9) return null;   // 切变
   const R: Mat3 = [cols[0][0], cols[1][0], cols[2][0], cols[0][1], cols[1][1], cols[2][1], cols[0][2], cols[1][2], cols[2][2]];
   const det = R[0] * (R[4] * R[8] - R[5] * R[7]) - R[1] * (R[3] * R[8] - R[5] * R[6]) + R[2] * (R[3] * R[7] - R[4] * R[6]);
-  if (det < 0) return null;   // 新父亲的缩放带负号：拆出来是镜像，存不了
-  return { p, R, S };
+  if (det < 0) return null;   // 缩放带负号：拆出来是镜像，存不了
+  return { R, S };
+}
+
+/** 一份摆放 P 乘一份摆放 L：交回 P·L 拆成平移、旋转、缩放（L 在 P 摆的那一层里 → 在 P 的主人那一层里；part.duplicate 的 dest 往上走一层用，第 9 刀）。
+ *  P 没有缩放 = 只转、只挪：缩放原样、旋转 = Q·R，不经开方。别的：拆列；带切变、缩放有 0、拆出来是镜像 = null。 */
+export function overParent(P: Placement, L: Placement): { p: [number, number, number]; R: Mat3; S: [number, number, number] } | null {
+  const d = apply(P.R, [P.S[0] * L.p[0], P.S[1] * L.p[1], P.S[2] * L.p[2]]), p: [number, number, number] = [P.p[0] + d[0], P.p[1] + d[1], P.p[2] + d[2]];
+  if (P.S[0] === 1 && P.S[1] === 1 && P.S[2] === 1) return { p, R: mul(P.R, L.R), S: [L.S[0], L.S[1], L.S[2]] };
+  if (P.S.some((x) => x === 0) || L.S.some((x) => x === 0)) return null;
+  // 线性部分 M = Q·diag(k)·R·diag(S)：第 j 列 = Q·(diag(k)·r_j)·S_j
+  const split = splitColumns([0, 1, 2].map((j) => { const r = column(L.R, j), m = apply(P.R, [P.S[0] * r[0], P.S[1] * r[1], P.S[2] * r[2]]); return [m[0] * L.S[j], m[1] * L.S[j], m[2] * L.S[j]] as Vec3; }), L.S);
+  return split && { p, R: split.R, S: split.S };
 }

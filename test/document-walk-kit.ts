@@ -100,7 +100,7 @@ export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 export const SET_PROPERTY_SEEN: Record<string, number> = {};
 /** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
 /** 命令说了一句、一格没写 = 拒（CommandCanceled 被登记那一层接住时说的代号）：登记那一层查样子的 badArgs + 命令自己查出来的情况（代号统筹 11-26 定，暂定）。 */
-export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets", "partsUnreadable", "transformUnreadable", "cannotKeepPlace"]);
+export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets", "partsUnreadable", "transformUnreadable", "cannotKeepPlace", "wouldLoop", "destNotThisGeometry", "columnMismatch", "needChildGuids"]);
 export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
 /** document.part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。
@@ -444,7 +444,13 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     }
     case 4: return { name: "part.addChild", args: { owner, geometryType: pick(["empty", "mesh", "brep"]), asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
     case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
-    case 1: return { name: "part.duplicate", args: { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) } };
+    case 1: {   // 第 9 刀（2026-12-06）：一半的时候带 dest（摆进另一个主人），其中多半带一条路线（往上、往下各 0 到 2 段；transform() 偶尔给转轴是 0、缩放有 0、镜像的）
+      const args = { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) };
+      if (rnd() < 0.3) return { name: "part.duplicate", args };
+      const dest = owners.length && rnd() < 0.8 ? pick(owners) : gid(1 + Math.floor(rnd() * 6));
+      const some = (): Json[] => Array.from({ length: Math.floor(rnd() * 3) }, transform);
+      return { name: "part.duplicate", args: { ...args, dest, ...(rnd() < 0.7 ? { route: { ...(rnd() < 0.7 ? { up: some() } : {}), ...(rnd() < 0.7 ? { down: some() } : {}) } } : {}) } };
+    }
     case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };
     default: return { name: "part.makeUnique", args: { owner, parts, guid: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
   }
@@ -456,7 +462,7 @@ export const PART_ENGINE_SEEN: Record<string, number> = {};
 export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = partEngineCall(r, x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
-  const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
+  const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
 } });
 
@@ -494,12 +500,29 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
       if (r() < 0.3) t.scale = pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
       c = { name: "selection.transform", args: { ...base, transform: t, ...(r() < 0.5 ? { pivot: v3() } : {}) } }; break;
     }
-    case 1: c = { name: "selection.duplicate", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? n + 1 : n }, fresh) } }; break;
+    case 1: {   // 第 9 刀（2026-12-06）：一半的时候带 dest（从根顺着部件随机走 0 到 2 段的另一层），多半带上新建子物体用的两个 GUID
+      const args: { [k: string]: Json } = { ...base, partGuids: Array.from({ length: r() < 0.1 ? n + 1 : n }, fresh) };
+      if (r() < 0.7) {
+        const dest: string[] = [];
+        let to: string | null = root;
+        // 一半的时候抄到上一层（往上走不会摆出圈）；别的时候从根另走一条路（常常走进选着的部件里面 = 被拒）
+        if (layer.length && r() < 0.5) dest.push(...layer.slice(0, -1));
+        else for (let k = Math.floor(r() * 3); k > 0 && to !== null; k--) {
+          const L: ReturnType<typeof partsOf> = x.reader.has(to) ? partsOf(x.reader, to) : "unreadable";
+          if (L === "unreadable" || !L.length) break;
+          const p: { readonly guid: string; readonly asset: { readonly ref: string } } = L[Math.floor(r() * L.length)];
+          dest.push(p.guid); to = p.asset.ref;
+        }
+        args.dest = dest;
+        if (r() < 0.8) { args.childAsset = gid(0x710000 + ++selectionFresh); args.childPart = fresh(); }
+      }
+      c = { name: "selection.duplicate", args }; break;
+    }
     case 2: c = { name: "selection.delete", args: base }; break;
     default: c = { name: "selection.hide", args: base };
   }
   run(c);
-  const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
+  const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   SELECTION_SEEN[key] = (SELECTION_SEEN[key] ?? 0) + 1;
 } });
 

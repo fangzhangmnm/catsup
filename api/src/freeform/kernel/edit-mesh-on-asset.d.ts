@@ -45,4 +45,19 @@ export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): 
     readonly kind: "unreadable";
     readonly detail: string;
 };
+export type CopiedAcross = {
+    readonly kind: "ok";
+    readonly points: number[];
+    readonly edges: number[];
+    readonly faces: number[];
+} | {
+    readonly kind: "columnMismatch";
+    readonly table: BaseDomain;
+    readonly column: string;
+};
+export declare function copyRowsAcross(w: AssetWriter, pass: WritePass, src: Guid, dst: Guid, picked: {
+    readonly points: readonly number[];
+    readonly edges: readonly number[];
+    readonly faces: readonly number[];
+}): CopiedAcross;
 export {};

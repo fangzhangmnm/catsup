@@ -29,6 +29,7 @@
 # edited 2026-12-03 by Claude Opus 5.5（上岸表第 163 件）：小库加一格 NURBS src/utilities/nurbs。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-12-04 晚 by Claude Fable 5.2（文件协议收尾工单第 2 刀）：列的单位那一格——规矩「单位要登记过」拿掉了；几何类型那一格加「必须有是另一件事、角的 edge 进门时恢复」。
+# edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 9 刀）：selection-broadcasting 那一格加「多来一份给了 dest = 抄到另一层」。
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 8 刀）：APIRegistry 那一格加「照几何类型找命令」；部件引擎六条；selection-broadcasting 不再有路由的表。
 # edited 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀）：「（地皮）部件引擎」那一格换成部件引擎这一家（src/systems/parts，四条命令）。
 # edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：系统层多一格「API 的登记（APIRegistry）」；元婴里「命令的登记」那一格改成只有「名字 → 程序」；自由建模的命令那一格写上 adapter。
@@ -411,7 +412,7 @@ y += GAP
 SELECTION_BROADCASTING = [
     G("green", "selection-broadcasting", "src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
       "对 Selection 下指令：变换、多来一份、删除、藏（selection.* 四条命令，对外只有这一样）。每条只做三步：问「选」这一层选着什么 → 部件交给部件引擎的命令、图元照几何类型交给管它的引擎的命令（现在只有 mesh）→ 让「选」把 Selection 改对。",
-      "图元交给哪条命令问 APIRegistry（管那种几何的引擎声明的；工单第 8 刀起这里没有表）。对别家只照名字叫命令，不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的、变换、多来一份都走它。"),
+      "图元交给哪条命令问 APIRegistry（管那种几何的引擎声明的；工单第 8 刀起这里没有表）。对别家只照名字叫命令，不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的、变换、多来一份都走它。多来一份给了 dest = 抄到另一层（工单第 9 刀，12-06）：两层之间的路线读出来原样交给两家，折进摆放归部件引擎、乘到点上归管几何的引擎。"),
 ]
 SYS_PLACEHOLDERS = [
     G("none", "（虚框）插件的系统层那一段", "没做；这一轮只定设计（user 2026-12-04）",

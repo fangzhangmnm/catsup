@@ -42,6 +42,8 @@ export interface LayerSelection {
 }
 /** 读不出这个编辑器场景、这一层走不通 = null。 */
 export declare function selectionAt(reader: AssetReader, scene: Guid, layerPath: readonly string[]): LayerSelection | null;
+/** 这个编辑器场景的根（层的路径从它数起）。读不出这个编辑器场景 = 抛（叫之前先用 selectionAt 确认过）。 */
+export declare function rootOf(reader: AssetReader, scene: Guid): Guid;
 /** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
 export declare function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[];
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */

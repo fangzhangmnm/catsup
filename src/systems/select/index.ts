@@ -241,6 +241,13 @@ export function selectionAt(reader: AssetReader, scene: Guid, layerPath: readonl
   return { owner, parts, point: rows("point"), edge: rows("edge"), face: rows("face"), activePart: a !== null && picked.has(a) ? a : null };
 }
 
+/** 这个编辑器场景的根（层的路径从它数起）。读不出这个编辑器场景 = 抛（叫之前先用 selectionAt 确认过）。 */
+export function rootOf(reader: AssetReader, scene: Guid): Guid {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`rootOf: ${scene} is not an editor scene this program can read`);
+  return sc.root;
+}
+
 /** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
 export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[] {
   const sc = readEditorScene(reader, scene);

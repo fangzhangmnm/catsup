@@ -1723,3 +1723,15 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 5. 阵列（打 *N、/N）= 第 3 步的「`selection.duplicate`、`selection.transform` 走一段」重复 N 次。随选着的东西和份数涨，不随整个模型涨（软选择按下那一刻算一次每个点离选区多远，那一下随这一层的点数涨）。
 
 用户态那一边：交互的动作门里的删除（Delete）= 一条 `selection.delete`；藏起选中的（H）= 一条 `selection.hide`。溶解、藏起没选中的、全部显示不是每一家都有的，照旧直接叫 `mesh.dissolve`、`document.part.setProperty`。变换、多来一份的工具还没接（工单第 6 刀）。
+
+## 追记 2026-12-06（部件引擎工单第 9 刀，Claude Fable 5.2）：duplicate 带 dest 走的路
+
+同一份文件里，内容从一个定义抄进另一个定义。三条现成的 duplicate 各多一个可以省的 `dest`；不给 = 上面写的路，一步没变。
+
+| 命令 | 读 | 写 |
+|---|---|---|
+| `selection.duplicate` 带 `dest` | 两层各自的 Selection（`selectionAt`）；两条路径分岔之后每一层的部件清单和摆放（读出路线，不算） | 目标那一层放不下这种图元时一条 `part.addChild` → 管那种几何的那一家的 `duplicateElements`（带 `dest`、`route`）→ `part.duplicate`（带 `dest`、`route`）→ 目标那一层选着的部件换成抄过去的（`replacePartsCalls`） |
+| `part.duplicate` 带 `dest` | 两个主人的部件清单；每个部件现在用的那一块摆放；部件图（会不会摆出圈） | 每个部件一条 `document.part.add`（接在 `dest` 的清单末尾） |
+| `mesh.duplicate` 带 `dest` | 点名的图元带着谁一起走（`duplicateClosure`）；这些行每一列的值；两边每张表的列的声明；`dest` 里选着的行 | `dest` 的四张表：缺的列加上 → 加行 → 每一列写值（行号列照「老行 → 新行」）→ 点的位置（照路线，经 `dest` 的接口）→ `select` 列 |
+
+碰多少东西：`mesh.duplicate` 带 `dest` 随抄的行数和列数涨；多出来的两处随整份涨——读 `dest` 里选着的行（扫 `dest` 三张表的 `select` 列）、给 `dest` 加一列（那一列整列填默认值）。`part.duplicate` 带 `dest` 随给的部件数和路线的段数涨；查会不会摆出圈顺着部件图走，最坏走到 `dest` 上面的每一样东西。

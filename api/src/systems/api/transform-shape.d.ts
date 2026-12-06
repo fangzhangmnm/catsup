@@ -16,3 +16,17 @@ export interface TransformArg {
 }
 export declare const VEC3_SHAPE: Shape;
 export declare const TRANSFORM_SHAPE: Shape;
+/** 一份摆放：不给的那一样 = 不挪 / 不转 / 不缩。 */
+export interface PlacementArg {
+    readonly position?: Vec3Arg;
+    readonly rotation?: {
+        readonly axis: Vec3Arg;
+        readonly angle: number;
+    };
+    readonly scale?: Vec3Arg;
+}
+export interface RouteArg {
+    readonly up?: readonly PlacementArg[];
+    readonly down?: readonly PlacementArg[];
+}
+export declare const ROUTE_SHAPE: Shape;

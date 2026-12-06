@@ -182,6 +182,91 @@ function snapDiff(a: MeshSnapshot, b: MeshSnapshot): string | null {
   }
   return null;
 }
+// 部件引擎工单第 9 刀（2026-12-06，Claude Fable 5.2）：mesh.duplicate 带 dest（抄进另一个定义）的对照，照规矩另写一遍（不用命令那一层的 duplicateClosure、copyRowsAcross、拼矩阵的函数）：
+//   哪些行跟着走（点、边带两头、面带一圈的点和边，照行号的先后）；目标里多出来的那一片 = 源里那一片，位置照路线一段一段走过去（罗德里格斯公式，往下 = 倒着走），
+//   每一列的值一样（行号列照「老行 → 新行」，没跟着走的 = −1；select = 1）；源没有的列新行是默认值；目标原来的行除了 select 之外逐格没变；源不是目标时源逐格没变。
+type TableLook = { end: number; alive: boolean[]; cols: Record<string, { spec: unknown; type: string; of: string | undefined; width: number; data: number[] }> };
+const DOMS = ["point", "edge", "face", "corner"] as const;
+function tablesLook(d: Document, g: Guid): Record<string, TableLook> | null {
+  const out: Record<string, TableLook> = {};
+  for (const dom of DOMS) {
+    const t = d.reader.table(g, dom);
+    if (!t) return null;
+    const cols: TableLook["cols"] = {};
+    for (const c of t.columns()) cols[c.name] = { spec: c, type: c.type, of: c.of, width: c.width ?? 1, data: Array.from(t.column(c.name) as ArrayLike<number>).slice(0, t.end * (c.width ?? 1)) };
+    out[dom] = { end: t.end, alive: Array.from({ length: t.end }, (_, i) => t.alive(i)), cols };
+  }
+  return out;
+}
+type Step = { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] };
+function alongRoute(route: { up?: Step[]; down?: Step[] } | undefined, x: readonly number[]): number[] {
+  const turn = (v: number[], t: Step, sign: number): number[] => {
+    if (!t.rotation) return v;
+    const n = Math.hypot(...t.rotation.axis), u = t.rotation.axis.map((q) => q / n), th = (sign * t.rotation.angle * Math.PI) / 180, C = Math.cos(th), S = Math.sin(th);
+    const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return [0, 1, 2].map((i) => v[i] * C + cr[i] * S + u[i] * dot * (1 - C));
+  };
+  let v = [...x];
+  for (const t of route?.up ?? []) { const k = t.scale ?? [1, 1, 1], p = t.position ?? [0, 0, 0]; v = turn(v.map((q, i) => q * k[i]), t, 1).map((q, i) => q + p[i]); }
+  for (const t of route?.down ?? []) { const k = t.scale ?? [1, 1, 1], p = t.position ?? [0, 0, 0]; v = turn(v.map((q, i) => q - p[i]), t, -1).map((q, i) => q / k[i]); }
+  return v;
+}
+function crossCheckInto(d: Document, c: Call): void {
+  const a = c.args as Record<string, unknown>, g = a.guid as Guid, dest = a.dest as Guid, KEY = "mesh.duplicate+dest";
+  const sv = meshViewOf(d.reader, g), S0 = tablesLook(d, g), D0 = d.reader.has(dest) ? tablesLook(d, dest) : null;
+  const skip = (why: string): void => { crossSeen[`${KEY}:${why}`] = (crossSeen[`${KEY}:${why}`] ?? 0) + 1; };   // 没比成的各有几回（看得见为什么）
+  if (!sv || !S0) return skip("sourceNotMesh");
+  // 哪些行跟着走（照规矩另写）
+  const pts: number[] = [], eds: number[] = [], seenP = new Set<number>(), seenE = new Set<number>(), up = (xs: number[]) => [...new Set(xs)].sort((x, y) => x - y);
+  const takeP = (p: number) => { if (!seenP.has(p)) { seenP.add(p); pts.push(p); } }, takeE = (e: number) => { if (e >= 0 && !seenE.has(e)) { seenE.add(e); eds.push(e); } };
+  const fcs = up(rowsArg(a.faces)), ok = (dom: "point" | "edge" | "face", r: number) => Number.isInteger(r) && r >= 0 && r < S0[dom].end && S0[dom].alive[r];
+  if (![...rowsArg(a.points)].every((r) => ok("point", r)) || !rowsArg(a.edges).every((r) => ok("edge", r)) || !fcs.every((r) => ok("face", r))) { try { d.runGesture([c]); } catch { /* 不认得的行：命令自己说 */ } return skip("badRows"); }
+  const ringOf = (f: number): number[] => { const nx = S0.corner.cols.next.data, first = S0.face.cols.corner.data[f], out = [first]; for (let q = nx[first]; q !== first; q = nx[q]) out.push(q); return out; };
+  for (const p of up(rowsArg(a.points))) takeP(p);
+  for (const e of up(rowsArg(a.edges))) { takeP(S0.edge.cols.point.data[2 * e]); takeP(S0.edge.cols.point.data[2 * e + 1]); takeE(e); }
+  const cns: number[] = [];
+  for (const f of fcs) { const ring = ringOf(f); cns.push(...ring); for (const q of ring) takeP(S0.corner.cols.point.data[q]); for (const q of ring) takeE(S0.corner.cols.edge.data[q]); }
+  const want = pts.map((p) => alongRoute(a.route as never, sv.pointAt(p)));
+  let outs: unknown[];
+  try { outs = d.runGesture([c]); } catch (e) { return skip(`threw ${(e as Error).message.slice(0, 80)}`); }
+  const no = d.lastComments().find((x) => x.outcome === "canceled" || CANCEL_CODES.has(x.code));
+  if (no) return skip(no.code);
+  const bad = (what: string): void => { crossBad.push(`${KEY} ${J(c.args)}: ${what}`); };
+  const out = outs[0] as { points: number[]; edges: number[]; faces: number[] } | undefined, S1 = tablesLook(d, g), D1 = tablesLook(d, dest), dv = meshViewOf(d.reader, dest);
+  if (!out || !S1 || !D1 || !D0 || !dv) return bad("did it, but the result or dest's tables can't be read");
+  if (out.points.length !== pts.length || out.edges.length !== eds.length || out.faces.length !== fcs.length) return bad(`copied ${out.points.length}/${out.edges.length}/${out.faces.length} points/edges/faces, the rule says ${pts.length}/${eds.length}/${fcs.length}`);
+  const newCorners = Array.from({ length: D1.corner.end - D0.corner.end }, (_, i) => D0.corner.end + i);
+  if (newCorners.length !== cns.length) return bad(`${newCorners.length} new corners, the rule says ${cns.length}`);
+  const from: Record<string, number[]> = { point: pts, edge: eds, face: fcs, corner: cns }, to: Record<string, number[]> = { point: out.points, edge: out.edges, face: out.faces, corner: newCorners };
+  const maps: Record<string, Map<number, number>> = {};
+  for (const dom of DOMS) maps[dom] = new Map(from[dom].map((r, i) => [r, to[dom][i]] as const));
+  out.points.forEach((p, i) => { const at = dv.pointAt(p); if (at.some((v, k) => Math.abs(v - want[i][k]) > 2e-6)) bad(`point ${pts[i]} → ${p} is at ${J(at)}, the route says ${J(want[i])}`); });
+  for (const dom of DOMS) {
+    for (const [name, col] of Object.entries(S0[dom].cols)) {
+      if (!from[dom].length || (dom === "point" && name === "position")) continue;
+      const now = D1[dom].cols[name];
+      if (!now) { bad(`${dom}.${name} is not in dest`); continue; }
+      if (!D0[dom].cols[name] && J(now.spec) !== J(col.spec)) bad(`${dom}.${name} was added to dest declared as ${J(now.spec)}, the source says ${J(col.spec)}`);
+      from[dom].forEach((r, i) => {
+        for (let k = 0; k < col.width; k++) {
+          const v = col.data[r * col.width + k];
+          const expect = name === "select" && dom !== "corner" ? 1 : col.type === "index" ? ((DOMS as readonly string[]).includes(col.of!) ? maps[col.of!].get(v) ?? -1 : -1) : v;
+          const got = now.data[to[dom][i] * col.width + k];
+          if (got !== expect) bad(`${dom}.${name}: row ${r} → ${to[dom][i]} holds ${got}, the rule says ${expect}`);
+        }
+      });
+    }
+    // 目标原来的行：除了 select 逐格没变；源没有的列，新行是默认值；新加的列，原来的行是默认值
+    for (const [name, now] of Object.entries(D1[dom].cols)) {
+      const was = D0[dom].cols[name], dflt = now.type === "index" ? -1 : 0;
+      if (name === "select") { for (let r = 0; r < D0[dom].end; r++) if (D0[dom].alive[r] && now.data[r] !== 0) bad(`${dom}.select: dest's old row ${r} is still selected`); continue; }
+      for (let i = 0; i < D0[dom].end * now.width; i++) if (D0[dom].alive[Math.floor(i / now.width)] && now.data[i] !== (was ? was.data[i] : dflt)) { bad(`${dom}.${name}: dest's old row ${Math.floor(i / now.width)} changed`); break; }
+      if (!S0[dom].cols[name]) for (const r of to[dom]) for (let k = 0; k < now.width; k++) if (now.data[r * now.width + k] !== dflt) bad(`${dom}.${name}: the source has no such column, yet new row ${r} holds ${now.data[r * now.width + k]}`);
+    }
+  }
+  if (dest !== g && J(S1) !== J(S0)) bad("the source changed");
+  crossSeen[KEY] = (crossSeen[KEY] ?? 0) + 1;
+}
 const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
   if (d.gestureOpen) return;
   let c: Call | null = null;
@@ -200,7 +285,20 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   const diff = snapDiff(after, packSnapshot(mem.now()));
   if (diff) crossBad.push(`${c.name} ${J(c.args)}: ${diff}`);
   crossSeen[c.name] = (crossSeen[c.name] ?? 0) + 1;
+  // 第 9 刀：刚比过的这一条点了名的点、边、面还在的话，接着把它们抄进另一个 mesh（mesh.duplicate 带 dest）再比一遍。
+  //   抄到哪、走哪条路线从这一条的参数里派生，不抽随机数（出题器 test/freeform-walk-kit.ts 没动）。
+  if (intoOn && INTO_AFTER.has(c.name)) {
+    const a = c.args as Record<string, unknown>, pick = (k: string) => (a[k] === undefined ? {} : { [k]: rowsArg(a[k]) }), rowsGiven = { ...pick("faces"), ...pick("edges"), ...pick("points") };
+    const meshes = [...d.reader.guids()].filter((x) => meshViewOf(d.reader, x)).sort(), h = Object.values(rowsGiven).flat().reduce((s, v) => s + Math.floor(Math.abs(v)), Object.keys(rowsGiven).length);
+    if (Object.keys(rowsGiven).length && meshes.length) {
+      const route = [undefined, { up: [{ position: [1, 0, 0.5] }] }, { up: [{ rotation: { axis: [0, 0, 1], angle: 90 }, scale: [2, 2, 2] }], down: [{ position: [0, 1, 0], scale: [1, 2, 1] }] }, { down: [{ rotation: { axis: [1, 1, 0], angle: 30 } }, { position: [0.25, 0, 0] }] }][h % 4];
+      crossCheckInto(d, { name: "mesh.duplicate", args: { guid: g, ...rowsGiven, dest: meshes[(h >> 2) % meshes.length], ...(route ? { route } : {}) } as Call["args"] });
+    }
+  }
 } });
+const INTO_AFTER = new Set(["mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformPoints", "mesh.flipFaces"]);
+/** 只在专门的那一段乱走里开（「mesh.duplicate 带 dest」）：别的几段的随机序列和加它之前一样。 */
+let intoOn = false;
 
 // 第四十九刀（统筹定的唯一一条常驻检查）：一条命令照常结束（没抛）、工件一格没变、什么都没说（lastComments 空）= 红——
 //   不许悄悄什么都没做。只有下面这张名单里的命令可以：参数合法时本来就可能什么都不做的，每条写一句为什么。
@@ -378,5 +476,22 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
     const d = boxDoc();
     d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0, 999], xform: I } as never }]);
     assert(d.lastComments().some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
+  });
+});
+
+// 部件引擎工单第 9 刀（2026-12-06）：mesh.duplicate 带 dest 进自由建模的乱走——自己的一段、自己的种子（主乱走那一段的随机序列不动）；放在文件最后，它对拍到的不算进上面几段「真比过几回」的数里。
+//   每对拍完一条点了名的命令，接着把那几样抄进另一个 mesh，和另写一遍的对照比（crossCheckInto）。乱走里的 mesh 带着用户挂的列（没写继承规则的、不认识的种类的、带着不认识的键的）。
+describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模的乱走", () => {
+  it("3 组 × 150 下全绿；抄进另一个 mesh 的那一片和另写一遍的对照逐格一样", () => {
+    const KEY = "mesh.duplicate+dest", badBefore = crossBad.length;
+    intoOn = true;
+    try {
+      const r = walkDocument({ make: userMaker(false, []), seeds: [41, 42, 43], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: meshCall, opening: userOpening(false) });
+      eq(r.steps, 450, "3 × 150");
+    } finally { intoOn = false; }
+    eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `抄进另一个 mesh 之后和对照不一样（一共 ${crossBad.length - badBefore} 处）`);
+    assert((crossSeen[KEY] ?? 0) >= 10, `带 dest 的真比过：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
+    console.log(`    mesh.duplicate 带 dest：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
+    crossBad.length = badBefore;
   });
 });

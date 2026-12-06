@@ -166,6 +166,7 @@ notes = [
   "2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。",
   "2026-12-05（部件引擎工单第 5 刀）：selection-broadcasting 的四条（变换、多来一份、删除、藏）登记在 APIRegistry 的系统层，selection 模块 1.0.0；mesh 多了 mesh.transform（1.1.0）；API 总的号 1.1.0。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。",
   "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。",
+  "2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的六条命令（第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+// src/systems/parts/commands.ts —— 部件引擎的六条命令（第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
 //   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
@@ -15,9 +15,9 @@ import { partsOf, type PartItem } from "../../document-model/expansion/index.ts"
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE, type TransformArg } from "../api/transform-shape.ts";
+import { ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { IDENTITY, axisAngleOf, fold, originMoved, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
+import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
 type Dict = { readonly [k: string]: Json };
 const isObj = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
@@ -116,21 +116,52 @@ const TRANSFORM_CMD: ApiCommandSpec = {
   },
 };
 
+// 多摆一份；给了 dest = 摆进另一个主人（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest，名字和 Blender 对齐）。
+//   同一份文件里部件照 GUID 指着定义，换一个主人摆不用抄任何定义：在 dest 的部件清单里 document.part.add（同一个定义、同样的覆盖、新的 GUID）。
+//   世界里不动：顺着 route 一层一层折（算术在 placement-math.ts 的 overParent / underParent）；折不成（要切变、要镜像、缩放有 0）= 拒，和 part.createParent 同一条。
+//   route 没有一段 = 两个主人的坐标是同一个：覆盖原样抄，一格不重写。会摆出圈（dest 就是摆的那个定义，或者在它里面）= 拒。
+const placementArg = (cmd: string, where: string, t: PlacementArg): Placement => {
+  if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, `${where}: rotation.axis is zero`);
+  return { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
+};
 const DUPLICATE_CMD: ApiCommandSpec = {
   name: "part.duplicate",
-  doc: "Places each of the given parts once more in the same owner: the same asset, the same overrides, a new guid; each copy goes right after its original.",
+  doc: "Places each of the given parts once more: the same asset, the same overrides, a new guid. Without dest: in the same owner, each copy right after its original. With dest (as Blender's duplicate takes a destination): the copies go last in dest's parts, in the given order, and stay where the originals are in the world — route says how to get from the owner's layer to dest's layer. Refused when a copy can't stay in place (it would need a shear, a mirror, or a scale of 0: cannotKeepPlace) or when dest is, or is inside, an asset being placed (wouldLoop).",
   params: {
     owner: OWNER, parts: PARTS_P,
-    guids: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The copies' guids, one per part in the same order (not in the owner's parts yet)." },
+    guids: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The copies' guids, one per part in the same order (not in the owner's parts yet; with dest: not in dest's parts yet)." },
+    dest: { shape: { kind: "guid" }, optional: true, doc: "The asset whose parts list gets the copies (default: the owner itself)." },
+    route: { shape: ROUTE_SHAPE, optional: true, doc: "Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates)." },
   },
   run(ctx, a) {
-    const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[];
+    const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[], dest = a.dest as Guid | undefined, route = a.route as RouteArg | undefined;
     if (news.length !== ids.length) cancel(C, "badArgs", {}, "guids is a list as long as parts");
-    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), there = new Set(L.map((x) => x.guid));
-    for (const n of news) if (there.has(n)) cancel(C, "partAlreadyInOwner", { part: n, owner }, `part ${n} is already in the parts of ${owner}`);
+    if (dest === undefined && route !== undefined) cancel(C, "badArgs", {}, "route is only for dest");
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
+    const into = dest === undefined ? L : listOf(C, ctx, dest, "dest"), there = new Set(into.map((x) => x.guid));
+    for (const n of news) if (there.has(n)) cancel(C, "partAlreadyInOwner", { part: n, owner: dest ?? owner }, `part ${n} is already in the parts of ${dest ?? owner}`);
+    if (dest === undefined) {
+      items.forEach((it, i) => {
+        const now = listOf(C, ctx, owner), k = now.findIndex((x) => x.guid === it.guid), next = now[k + 1];
+        call(ctx, "document.part.add", { owner, part: { guid: news[i], asset: it.asset.ref, ...(it.override && Object.keys(it.override).length ? { override: it.override } : {}) }, ...(next ? { before: next.guid } : {}) });
+      });
+      return;
+    }
+    for (const it of items) if (it.asset.ref === dest || ctx.parts.reaches(it.asset.ref, dest)) cancel(C, "wouldLoop", { part: it.guid, dest }, `part ${it.guid} places ${it.asset.ref}, and ${dest} is that asset or inside it`);
+    const ups = (route?.up ?? []).map((t, i) => placementArg(C, `route.up[${i}]`, t)), downs = (route?.down ?? []).map((t, i) => placementArg(C, `route.down[${i}]`, t));
+    const steps = [...(route?.up ?? []), ...(route?.down ?? [])], turns = steps.some((t) => t.rotation), scales = steps.some((t) => t.scale);
+    const overrides = items.map((it) => {
+      if (!steps.length) return it.override;
+      const block = blockOf(ctx, it);
+      let pl: Placement = placementOf(C, it.guid, block);
+      const keep = (r: Placement | null): Placement => r ?? cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is in ${dest} (it would need a shear, a mirror, or a scale of 0)`);
+      for (const u of ups) pl = keep(overParent(u, pl));
+      for (const d of downs) pl = keep(underParent(d, pl));
+      return { ...(it.override ?? {}), [TRANSFORM]: writeBlock(block, pl.p, turns ? pl.R : null, scales ? pl.S : null) };   // 路线上没有转 = 旋转原样、没有缩 = 缩放原样（不重新折一遍）
+    });
     items.forEach((it, i) => {
-      const now = listOf(C, ctx, owner), k = now.findIndex((x) => x.guid === it.guid), next = now[k + 1];
-      call(ctx, "document.part.add", { owner, part: { guid: news[i], asset: it.asset.ref, ...(it.override && Object.keys(it.override).length ? { override: it.override } : {}) }, ...(next ? { before: next.guid } : {}) });
+      const ov = overrides[i];
+      call(ctx, "document.part.add", { owner: dest, part: { guid: news[i], asset: it.asset.ref, ...(ov && Object.keys(ov).length ? { override: ov } : {}) } });
     });
   },
 };

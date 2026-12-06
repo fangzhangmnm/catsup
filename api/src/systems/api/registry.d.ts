@@ -23,7 +23,8 @@ export interface CommandContext {
 }
 /** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
  *  · transformElements：{ guid, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
- *  · duplicateElements、deleteElements、hideElements：{ guid, points?, edges?, faces? }。
+ *  · duplicateElements：{ guid, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-shape.ts；第 9 刀）。
+ *  · deleteElements、hideElements：{ guid, points?, edges?, faces? }。
  *  · transformAll：{ guid, transform, pivot? } —— 这样东西的整份几何做一块变换。
  *  guid = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
 export type GeometryInstruction = "transformElements" | "duplicateElements" | "deleteElements" | "hideElements" | "transformAll";

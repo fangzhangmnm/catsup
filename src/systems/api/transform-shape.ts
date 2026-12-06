@@ -25,3 +25,27 @@ export const TRANSFORM_SHAPE: Shape = {
     scaleOrientation: { shape: { kind: "record", fields: { axis: { shape: VEC3_SHAPE, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees, counterclockwise looking down the axis." } } }, optional: true, doc: "The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale." },
   },
 };
+
+// 路线（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2）：duplicate 带 dest 时，从源那一层到目标那一层怎么走。part.duplicate、mesh.duplicate、selection.duplicate 三条用同一个样子。
+//   一段 = 一份摆放（一个部件摆在它主人里的挪、转、缩：x ↦ position + rotation·diag(scale)·x），就是文件里 transform 那一块认识的三个键。
+//   up = 从源那一层往上走出去的每一层的摆放（最里面的在前）；down = 再往下走进去、直到目标那一层的每一层的摆放（最外面的在前）。都不给 = 两层的坐标是同一个。
+//   为什么不是一个矩阵：和上面同一条理由（摆放的 45 度要原样）；并且读出这几段不用算术——selection-broadcasting 只读、原样交下去，
+//   折进部件的摆放的算术在部件引擎，乘到点上的算术在管那种几何的引擎。
+/** 一份摆放：不给的那一样 = 不挪 / 不转 / 不缩。 */
+export interface PlacementArg { readonly position?: Vec3Arg; readonly rotation?: { readonly axis: Vec3Arg; readonly angle: number }; readonly scale?: Vec3Arg }
+export interface RouteArg { readonly up?: readonly PlacementArg[]; readonly down?: readonly PlacementArg[] }
+const PLACEMENT_SHAPE: Shape = {
+  kind: "record",
+  fields: {
+    position: { shape: VEC3_SHAPE, optional: true },
+    rotation: { shape: { kind: "record", fields: { axis: { shape: VEC3_SHAPE, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees." } } }, optional: true },
+    scale: { shape: VEC3_SHAPE, optional: true },
+  },
+};
+export const ROUTE_SHAPE: Shape = {
+  kind: "record",
+  fields: {
+    up: { shape: { kind: "list", of: PLACEMENT_SHAPE, allowEmpty: true }, optional: true, doc: "The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner." },
+    down: { shape: { kind: "list", of: PLACEMENT_SHAPE, allowEmpty: true }, optional: true, doc: "The placements of the layers entered on the way down to dest's layer, outermost first." },
+  },
+};

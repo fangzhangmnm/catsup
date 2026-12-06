@@ -17,10 +17,10 @@
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type GeometryCommands, type Param, type Shape, type TransformArg } from "../systems/api/index.ts";
+import { ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type GeometryCommands, type Param, type PlacementArg, type RouteArg, type Shape, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
-import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
+import { copyRowsAcross, openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
 import { deleteElements, deleteLoose } from "./ops/delete.ts";
@@ -28,7 +28,7 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
-import { duplicate } from "./ops/duplicate.ts";
+import { duplicate, duplicateClosure } from "./ops/duplicate.ts";
 import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
@@ -53,7 +53,7 @@ import { selectSimilar, kindOfSimilar, SIMILAR_TYPES, type SimilarCompare, type 
 import { allOf, checkerDeselect, checkerTest, selectMirror, selectNonManifold, selectRandom, selectSharpEdges } from "./ops/select-misc.ts";
 import { curve, flatten, makeCircle, randomize, relax, smoothLaplacian, smoothPoints, spaceEvenly, straighten, toSphere, type AdjustResult, type V3 } from "./ops/position-adjust/index.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
-import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
+import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, MESH_GEOMETRY_TYPE, geometryTypeName, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
 import { hypot } from "../utilities/exact-math/index.ts";
 
 type Dom = "point" | "edge" | "face";
@@ -178,6 +178,37 @@ function affineOf(t: TransformArg, c: readonly [number, number, number]): number
     out[4 * r + 3] = c[r] - (l0 * c[0] + l1 * c[1] + l2 * c[2]) + d[r];
   }
   return out;
+}
+
+/** 路线（duplicate 的 dest；RouteArg）→ 源那一层的坐标到目标那一层的坐标的 3×4 行优先矩阵（米）：先照 up 一层一层往上（x ↦ p + R·diag(s)·x），再照 down 一层一层往下（它的逆）。
+ *  点吃得下任何仿射，所以这里不拒切变；往下的一层缩放有 0（没有逆）、转轴是 0 = 说一句 badArgs。 */
+function routeMatrix(cmd: string, route: RouteArg | undefined): number[] {
+  let M = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  const then = (A: readonly number[]): void => {   // M ← A·M
+    const out = new Array<number>(12);
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) out[4 * r + c] = A[4 * r] * M[c] + A[4 * r + 1] * M[4 + c] + A[4 * r + 2] * M[8 + c];
+      out[4 * r + 3] += A[4 * r + 3];
+    }
+    M = out;
+  };
+  const parts = (where: string, t: PlacementArg) => {
+    if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(cmd, `${where}: rotation.axis is zero`);
+    const R = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    if (t.rotation) rotation3(t.rotation.axis[0], t.rotation.axis[1], t.rotation.axis[2], t.rotation.angle, R, 0);
+    return { R, k: t.scale ?? [1, 1, 1], p: t.position ?? [0, 0, 0] };
+  };
+  (route?.up ?? []).forEach((t, i) => {
+    const { R, k, p } = parts(`route.up[${i}]`, t);
+    then([R[0] * k[0], R[1] * k[1], R[2] * k[2], p[0], R[3] * k[0], R[4] * k[1], R[5] * k[2], p[1], R[6] * k[0], R[7] * k[1], R[8] * k[2], p[2]]);
+  });
+  (route?.down ?? []).forEach((t, i) => {
+    const { R, k, p } = parts(`route.down[${i}]`, t);
+    if (k.some((x) => x === 0)) fail(cmd, `route.down[${i}]: a scale of 0 has no way back`);
+    const L = [R[0] / k[0], R[3] / k[0], R[6] / k[0], R[1] / k[1], R[4] / k[1], R[7] / k[1], R[2] / k[2], R[5] / k[2], R[8] / k[2]];   // diag(1/k)·Rᵀ
+    then([L[0], L[1], L[2], -(L[0] * p[0] + L[1] * p[1] + L[2] * p[2]), L[3], L[4], L[5], -(L[3] * p[0] + L[4] * p[1] + L[5] * p[2]), L[6], L[7], L[8], -(L[6] * p[0] + L[7] * p[1] + L[8] * p[2])]);
+  });
+  return M;
 }
 
 /** 命令（mesh.*）登记进一本登记册。 */
@@ -711,9 +742,47 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   };
-  def("mesh.duplicate", "Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy.", {
+  // 部件引擎工单第 9 刀（2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest，名字和 Blender 对齐）：给了 dest = 抄进另一个定义的 mesh
+  //   （Blender 的 bmo_duplicate 的 dest：「Duplicate Geometry … optionally into a destination mesh」）。哪些行跟着走和不给 dest 时一样（duplicateClosure）；
+  //   表和表之间怎么抄在 kernel/edit-mesh-on-asset.ts 的 copyRowsAcross；位置乘 route 的矩阵，经目标那一份的接口写（单位归它）。
+  //   选区：源那一份不动；dest 里先全不选、再选上抄过去的（dest 的 Active Selection 指着的不再选中 = 收尾时清空）。原来的不动、不连着。
+  const runDuplicateInto = (w: AssetWriter, p: WritePass, a: Args, C: string): AddedRows => {
+    const g = a.guid as Guid, dest = a.dest as Guid, M = routeMatrix(C, a.route as RouteArg | undefined);
+    const src = meshOf(C, w, p, g);
+    if (!w.has(dest)) cancel(C, "assetNotFound", { guid: dest }, `dest: ${dest} is not in this file`);
+    const destType = geometryTypeName(w, dest);
+    if (destType !== MESH_GEOMETRY_TYPE.name) cancel(C, "destNotThisGeometry", { guid: dest, geometryType: destType ?? "unknown" }, `dest: the geometry type of ${dest} is ${JSON.stringify(destType)}, not ${MESH_GEOMETRY_TYPE.name}`);
+    const dst = dest === g ? src : meshOf(C, w, p, dest);
+    const input = { faces: rowsOf(C, src.mesh, "face", a.faces, "faces"), edges: rowsOf(C, src.mesh, "edge", a.edges, "edges"), points: rowsOf(C, src.mesh, "point", a.points, "points") };
+    if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    const take = duplicateClosure(src.mesh, input), at = new Float64Array(3 * take.points.length);
+    src.mesh.pointsAt(take.points, at);
+    for (let i = 0; i < take.points.length; i++) {
+      const x = at[3 * i], y = at[3 * i + 1], z = at[3 * i + 2];
+      for (let r = 0; r < 3; r++) at[3 * i + r] = M[4 * r] * x + M[4 * r + 1] * y + M[4 * r + 2] * z + M[4 * r + 3];
+    }
+    const was = { point: selectedElements(w, dest, "point"), edge: selectedElements(w, dest, "edge"), face: selectedElements(w, dest, "face") };
+    const r = copyRowsAcross(w, p, g, dest, take);
+    if (r.kind !== "ok") cancel(C, "columnMismatch", { table: r.table, column: r.column }, `${r.table}.${r.column} is declared differently in ${g} and in ${dest}; values are not converted`);
+    atomic(C, () => {
+      dst.mesh.movePoints(r.points, at);
+      for (const d of ["point", "edge", "face"] as const) {
+        if (was[d].length) dst.glue.columns.write(d, MESH_COLUMNS.select, was[d], was[d].map(() => 0));
+        const on = d === "point" ? r.points : d === "edge" ? r.edges : r.faces;
+        if (on.length) dst.glue.columns.write(d, MESH_COLUMNS.select, on, on.map(() => 1));
+      }
+    });
+    return { points: r.points, edges: r.edges, faces: r.faces };
+  };
+  def("mesh.duplicate", "Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other column is copied as the numbers it holds; row-number columns follow the copies (a row not copied along = -1); a column dest lacks is added with its declaration, a column declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
-  }, (w, p, a, C) => runDuplicate(w, p, a, C, { x: 0, y: 0, z: 0 }));
+    dest: { shape: { kind: "guid" }, optional: true, doc: "The definition whose mesh gets the copies (default: the same geometry)." },
+    route: { shape: ROUTE_SHAPE, optional: true, doc: "Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
+  }, (w, p, a, C) => {
+    if (has(a, "dest")) return runDuplicateInto(w, p, a, C);
+    if (has(a, "route")) fail(C, "route is only for dest");
+    return runDuplicate(w, p, a, C, { x: 0, y: 0, z: 0 });
+  });
   def("mesh.duplicateMove", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
     guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     value: { shape: VEC3, optional: true, doc: "How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place)." },
@@ -1396,12 +1465,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", deleteElements: "mesh.deleteElements", transformAll: "mesh.transformAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 3, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 4, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

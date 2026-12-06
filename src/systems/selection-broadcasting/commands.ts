@@ -5,20 +5,22 @@
 //   ① 问「选」这一层的 Selection 里有哪些直接部件、哪些图元（../select 的 selectionAt）；
 //   ② 部件交给部件引擎的命令，图元照这一层的几何类型交给管那种几何的引擎的命令（哪一条问 API 的登记）；
 //   ③ 让「选」把 Selection 改对（删掉的、藏起来的拿掉；多来的那一份选上）。
-// 这里没有算术，也没有哪一种几何的知识：选着的点、边、面的行号原样交过去；一块变换原样交过去。
+// 这里没有算术，也没有哪一种几何的知识：选着的点、边、面的行号原样交过去；一块变换原样交过去；多来一份带 dest 时，两层之间的路线读出来原样交过去。
 // 对别家只照名字叫命令（经 APIRegistry 的 call），不 import 部件引擎和自由建模。它 import 的系统只有 API 的登记和「选」。
 //
 // 「现在在哪一层」住用户态的工作台，系统层读不到，所以每条命令由叫的人递 scene（编辑器场景）和 layer（这一层的路径）。
 // 一种东西没有这条指令（现在：mesh 的图元不能藏）= 这种东西不动、说一句 notSupported，别的照做；选着的每一种都没有 = 整条不做。
 // 被叫的一条没做 = 外面这一条整条不做、说那一句（和部件引擎一样）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
-import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE } from "../api/transform-shape.ts";
-import { dropPartsCalls, replacePartsCalls, selectionAt, type LayerSelection } from "../select/index.ts";
+import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg } from "../api/transform-shape.ts";
+import { partsOf } from "../../document-model/expansion/index.ts";
+import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
+import { dropPartsCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 
 type Instruction = "transform" | "duplicate" | "delete" | "hide";
 type Rows = { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] };
@@ -83,23 +85,80 @@ const TRANSFORM_CMD: ApiCommandSpec = {
   },
 };
 
+// 多来一份；给了 dest = 抄到同一个编辑器场景里的另一层（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest）。
+//   这里照旧只统筹：部件交给 part.duplicate、图元交给管那种几何的那一家的 duplicateElements，两边拿到同一个 dest 和同一条路线。
+//   路线 = 两条路径分岔之后各自经过的每一层的摆放，照文件里写的读出来、原样交下去（这里不乘、不折）。
+//   目标那一层放不下这种图元（它摆的那个定义不是同一种几何类型）= 在目标那一层新建一个那种几何类型的子物体装着（part.addChild），不换类型、不弹窗（user 12-06「可以」）。
+//   选区：源那一层的不动；目标那一层选上抄过去的部件（图元那一边由管几何的那一家在 dest 里选上）。
+/** 一条路径上每一层的摆放（照文件里 transform 那一块认识的三个键）；这一层没有摆放 = 一份空的。走不通 = 抛（叫之前已经确认过走得通）。 */
+function placementsAlong(cmd: string, ctx: CommandContext, root: Guid, path: readonly string[]): PlacementArg[] {
+  const out: PlacementArg[] = [];
+  let owner = root;
+  for (const step of path) {
+    const list = partsOf(ctx.reader, owner), it = list === "unreadable" ? undefined : list.find((x) => x.guid === step);
+    if (!it) throw new Error(`${cmd}: the path ${JSON.stringify(path)} can't be walked at ${step}`);
+    const block = placementValue(it.override, (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM]);
+    const t = block === undefined ? {} : parseTransform(block);
+    if (!t) cancel(cmd, "transformUnreadable", { part: step }, `the transform of part ${step} can't be read`);
+    out.push({ ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}), ...(t.scale ? { scale: t.scale } : {}) });
+    owner = it.asset.ref;
+  }
+  return out;
+}
+/** 从 from 这一层到 to 这一层的路线：公共的那一段不算；往上的最里面的在前，往下的最外面的在前。 */
+function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readonly string[], to: readonly string[]): RouteArg {
+  let n = 0;
+  while (n < from.length && n < to.length && from[n] === to[n]) n++;
+  const up = placementsAlong(cmd, ctx, root, from).slice(n).reverse(), down = placementsAlong(cmd, ctx, root, to).slice(n);
+  return { ...(up.length ? { up } : {}), ...(down.length ? { down } : {}) };
+}
+
 const DUPLICATE_CMD: ApiCommandSpec = {
   name: "selection.duplicate",
-  doc: "Duplicates what is selected in this layer, in place; afterwards the copies are selected instead of the originals (as in Blender). Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate).",
+  doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.addChild, with childAsset / childPart) and the elements go into it.",
   params: {
     scene: SCENE, layer: LAYER,
     partGuids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, optional: true, doc: "The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many)." },
+    dest: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place." },
+    childAsset: { shape: { kind: "guid" }, optional: true, doc: "Only with dest: the guid for the new child's definition, used when dest can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
+    childPart: { shape: { kind: "string" }, optional: true, doc: "Only with dest: the guid for the new child's part in dest (goes with childAsset)." },
   },
   run(ctx, a, comment) {
     const C = "selection.duplicate", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer);
     const guids = (a.partGuids as string[] | undefined) ?? [], parts = h.sel.parts;
     if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, partGuids has ${guids.length}`);
+    const dest = a.dest as string[] | undefined;
+    if (dest === undefined) {
+      if (a.childAsset !== undefined || a.childPart !== undefined) cancel(C, "badArgs", {}, "childAsset and childPart are only for dest");
+      const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
+      if (el) call(ctx, el);
+      if (parts.length) {
+        call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids] } });
+        const active = h.sel.activePart === null ? null : guids[parts.indexOf(h.sel.activePart)];
+        for (const c of replacePartsCalls(ctx.reader, scene, layer, guids, active)) call(ctx, c);
+      }
+      return;
+    }
+    const to = selectionAt(ctx.reader, scene, dest);
+    if (!to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
+    const route = routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest), more: { readonly [k: string]: Json } = Object.keys(route).length ? { route: route as unknown as Json } : {};
+    // 图元：目标那一层摆的定义是同一种几何类型 = 直接抄进它；不是 = 新建一个子物体装着
     const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
-    if (el) call(ctx, el);
+    const child = { asset: a.childAsset as Guid | undefined, part: a.childPart as string | undefined };
+    let childUsed = false;
+    if (el) {
+      const t = GEOMETRY_TYPES.of(ctx.reader, to.owner), fits = !!t && t !== "unknown" && t.name === h.geometryType;
+      if (!fits) {
+        if (child.asset === undefined || child.part === undefined) cancel(C, "needChildGuids", { geometryType: h.geometryType! }, `the layer ${JSON.stringify(dest)} can't hold ${h.geometryType} elements itself; give childAsset and childPart for a new child that can`);
+        call(ctx, { name: "part.addChild", args: { owner: to.owner, geometryType: h.geometryType!, asset: child.asset, part: child.part } });
+        childUsed = true;
+      }
+      call(ctx, { name: el.name, args: { ...(el.args as { readonly [k: string]: Json }), dest: fits ? to.owner : child.asset!, ...more } });
+    }
+    if (!childUsed && (child.asset !== undefined || child.part !== undefined)) comment({ code: "childNotNeeded", why: `${C}: no new child was made; childAsset / childPart were not used` });
     if (parts.length) {
-      call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids] } });
-      const active = h.sel.activePart === null ? null : guids[parts.indexOf(h.sel.activePart)];
-      for (const c of replacePartsCalls(ctx.reader, scene, layer, guids, active)) call(ctx, c);
+      call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids], dest: to.owner, ...more } });
+      for (const c of replacePartsCalls(ctx.reader, scene, dest, guids, null)) call(ctx, c);
     }
   },
 };

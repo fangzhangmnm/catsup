@@ -8,17 +8,19 @@
 //   值：点、边、面、角上的列都照原来的抄（BM_elem_attrs_copy）——点经 copyPoints、边经「新点之间的边照着老点之间的那条」、面和角经 buildFaces 的 { from }。
 //   边写的先后（use_edge_flip_from_face，editmesh 的复制开着；Blender #62487）：原来那条边上正好一张面、那张面顺着这条边写的先后走 = 抄出来的边两头倒过来写；
 //     不然和原来的一样。为的是只抄了边界上的边再挤出时，挤出来的面法向和原来的面连得上（挤出里单独的边的绕向看边写的先后）。
-// 没搬：dest（抄到另一份网格 = Blender 的 Separate / 跨物体，不在同一份网格里）；boundary_map / isovert_map 两个输出（只有挤出用，挤出在 extrude.ts 里自己算）；
+// dest（抄到另一份网格）不在这个文件：两份网格的表之间照数抄，是懂表的那一层的事（../kernel/edit-mesh-on-asset.ts 的 copyRowsAcross；部件引擎工单第 9 刀），哪些行跟着走用这里的 duplicateClosure。
+// 没搬：boundary_map / isovert_map 两个输出（只有挤出用，挤出在 extrude.ts 里自己算）；
 //   use_select_history（Active Selection 跟到抄出来的那一个）归命令那一层的胶水。
-import type { EditMesh, FaceHow } from "../kernel/edit-mesh.ts";
+import type { EditMesh, FaceHow, MeshView } from "../kernel/edit-mesh.ts";
 
 export interface DuplicateInput { readonly faces: readonly number[]; readonly edges: readonly number[]; readonly points: readonly number[] }
 /** 一一对上：sources[i] 抄出来的是 copies[i]（Blender 的 vert_map / edge_map / face_map），照新建的先后。 */
 export interface DuplicateMap { readonly sources: readonly number[]; readonly copies: readonly number[] }
 export interface DuplicateResult { readonly points: DuplicateMap; readonly edges: DuplicateMap; readonly faces: DuplicateMap }
 
-/** 复制 = bmo_duplicate_exec（同一份网格里）。行号不是活的、给了两遍 = 命令那一层查（这里不再查）。 */
-export function duplicate(A: EditMesh, input: DuplicateInput): DuplicateResult {
+/** 给的点、边、面带着谁一起走（上面的 ①②③），照新建的先后：面带着它一圈的点和边，边带着两头的点。只读。
+ *  同一份网格里的复制、抄到另一个定义（mesh.duplicate 的 dest，部件引擎工单第 9 刀）共用这一份。 */
+export function duplicateClosure(A: MeshView, input: DuplicateInput): { readonly points: number[]; readonly edges: number[]; readonly faces: number[] } {
   const rising = (xs: readonly number[]): number[] => [...xs].sort((x, y) => x - y);
   const pointSrc: number[] = [], pointDone = new Set<number>();
   const takePoint = (p: number): void => { if (!pointDone.has(p)) { pointDone.add(p); pointSrc.push(p); } };
@@ -33,6 +35,12 @@ export function duplicate(A: EditMesh, input: DuplicateInput): DuplicateResult {
     for (const c of corners) takePoint(A.cornerPoint(c));
     for (const c of corners) takeEdge(A.cornerEdge(c));
   }
+  return { points: pointSrc, edges: edgeSrc, faces: faceSrc };
+}
+
+/** 复制 = bmo_duplicate_exec（同一份网格里）。行号不是活的、给了两遍 = 命令那一层查（这里不再查）。 */
+export function duplicate(A: EditMesh, input: DuplicateInput): DuplicateResult {
+  const { points: pointSrc, edges: edgeSrc, faces: faceSrc } = duplicateClosure(A, input);
 
   const pointCopies = A.copyPoints(pointSrc), m = new Map(pointSrc.map((p, i) => [p, pointCopies[i]] as const));
   // 边：两头的先后照 use_edge_flip_from_face

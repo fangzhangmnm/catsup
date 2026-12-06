@@ -6,5 +6,5 @@ import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "../api/registry.ts";
 import { SELECTION_COMMANDS } from "./commands.ts";
 
-/** selection 这个模块。号从 1.0.0 起。 */
-export const SELECTION_API: ApiModule = Object.freeze({ prefix: "selection", version: version(1, 1, 0), layer: "system", commands: SELECTION_COMMANDS });
+/** selection 这个模块。号从 1.0.0 起；1.2.0 = selection.duplicate 加可以省的 dest、childAsset、childPart（部件引擎工单第 9 刀）。 */
+export const SELECTION_API: ApiModule = Object.freeze({ prefix: "selection", version: version(1, 2, 0), layer: "system", commands: SELECTION_COMMANDS });

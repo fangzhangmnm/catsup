@@ -78,6 +78,10 @@ describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegist
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }
+    // 第 9 刀（2026-12-06）：带 dest 的也真做成过、也被拒过（折不成、会摆出圈）
+    assert((PART_ENGINE_SEEN["part.duplicate+dest"] ?? 0) > 0, `part.duplicate 带 dest 做成过：${J(PART_ENGINE_SEEN)}`);
+    assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith("part.duplicate+dest:")), `part.duplicate 带 dest 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
+    console.log(`    part.* 走到的：${J(PART_ENGINE_SEEN)}`);
   });
 });
 
@@ -90,6 +94,7 @@ describe("部件引擎工单第 5 刀：selection-broadcasting 的四条指令�
       assert((SELECTION_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(SELECTION_SEEN)}`);
       assert(Object.keys(SELECTION_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过话：${J(SELECTION_SEEN)}`);
     }
+    assert((SELECTION_SEEN["selection.duplicate+dest"] ?? 0) + (SELECTION_SEEN["selection.duplicate+dest:childNotNeeded"] ?? 0) > 0, `selection.duplicate 带 dest 做成过（第 9 刀；做成了又说了一句「给的子物体的 GUID 没用上」的也算）：${J(SELECTION_SEEN)}`);
     console.log(`    selection.* 走到的：${J(SELECTION_SEEN)}`);
   });
 });
