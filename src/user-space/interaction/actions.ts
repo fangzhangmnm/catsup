@@ -328,7 +328,7 @@ export function openActions(d: ActionDeps): Actions {
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
         case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
-        case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；同双击部件，写视图，不是命令、不占撤销步
+        case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；进到部件里只有这一个入口（user 12-06：双击部件换成选当前层级下所有同一定义），写视图，不是命令、不占撤销步
           const sc = sceneNow(), lp = layerPath(), a = sc?.active;
           if (!a || a.length !== lp.length + 1 || !same(a.slice(0, lp.length), lp)) { d.say("进到部件里：这一层没有 Active 的部件"); return true; }
           wb.view.set(ACTIVE_PATH, [...a], scene); d.say("进到这个部件里"); return true;

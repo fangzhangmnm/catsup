@@ -187,6 +187,28 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: rea
   return out;
 }
 
+/** 选当前层级下所有同一定义（这一层里和 part 摆同一个定义的直接部件）→ 要跑的命令（UX 表第 69 件；名字 user 12-06 定；user 2026-12-02「对parts，双击是选同一个定义的本编辑层的全部parts」；2026-12-06 Claude Opus 5.5）。
+ *  范围 = 这一层的直接部件，别的层的选区、这一层的图元一律不碰。canSelect(路径) = 那一个部件选不选得中（叫的人照吸附的世界或者摆放表答；藏着的、锁定了选择的不选）。
+ *  mode：replace = 这一层选着的直接部件换成这几个；add = 加上；remove = 去掉。active：replace / add = part（选得中才是），remove = 原来的 active 被去掉就清空。
+ *  part 不是这一层的直接部件、这一层的清单读不出 = 空（什么都不变）。 */
+export function sameAssetCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: "replace" | "add" | "remove", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+  const C = "sameAssetCalls";
+  if (mode !== "replace" && mode !== "add" && mode !== "remove") throw new Error(`${C}: mode is "replace", "add" or "remove"`);
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath;
+  const ps = partsOf(reader, layer);
+  if (ps === "unreadable") return [];
+  const me = ps.find((p) => p.guid === part);
+  if (!me) return [];
+  const twins = ps.filter((p) => p.asset.ref === me.asset.ref).map((p) => [...lp, p.guid]).filter((p) => canSelect(p));
+  const isIn = (p: readonly string[], list: readonly (readonly string[])[]) => list.some((q) => same(p, q));
+  const kept = mode === "replace" ? sc.selected.filter((p) => !directPart(p, lp)) : mode === "remove" ? sc.selected.filter((p) => !isIn(p, twins)) : sc.selected;
+  const selected = mode === "remove" ? kept : [...kept, ...twins.filter((p) => !isIn(p, kept))];
+  const mine = [...lp, part];
+  const active = mode === "remove" ? (sc.active && isIn(sc.active, twins) ? null : sc.active) : isIn(mine, twins) ? mine : (sc.active && directPart(sc.active, lp) && !isIn(sc.active, selected) ? null : sc.active);
+  const changed = selected.length !== sc.selected.length || selected.some((p, i) => !same(p, sc.selected[i])) || (active === null ? sc.active !== null : sc.active === null || !same(active, sc.active));
+  return changed ? [viewCall(scene, selected, active)] : [];
+}
+
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
 export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[] {

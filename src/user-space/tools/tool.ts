@@ -113,7 +113,7 @@ export interface ToolCtx {
    *  它们和世界里的一起参赛，规矩全在拾取里（src/systems/pick 的 ExtraSnapTargets）；点中了交哪一种、第几个。 */
   pick(at: PointerSample, extraSnapTargets: ExtraSnapTargets): PickHit | ExtraSnapTargetHit | null;
   /** 自由建模的吸附（src/systems/snap/freeform）：moving 里的点不算。 */
-  snapFreeform(at: PointerSample, moving: { has(p: ElementRef): boolean }): { p: Pt3; kind: string; on?: ElementRef } | null;
+  snapFreeform(at: PointerSample, moving: { has(p: ElementRef): boolean }, /** 拿着的部件（路径）：给了 = 别的部件里的几何也吸，拿着的不吸自己（UX 表第 70 件）。 */ held?: readonly (readonly string[])[]): { p: Pt3; kind: string; on?: ElementRef } | null;
   /** 锁（底座管：X / Y / Z 键）。 */
   readonly lock: AxisConstraint;
   /** 这一下按在哪个手柄把手上（底座管）：null = 没按在把手上，照常走选法。 */

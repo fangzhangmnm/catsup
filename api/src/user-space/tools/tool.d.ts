@@ -109,7 +109,7 @@ export interface ToolCtx {
     /** 自由建模的吸附（src/systems/snap/freeform）：moving 里的点不算。 */
     snapFreeform(at: PointerSample, moving: {
         has(p: ElementRef): boolean;
-    }): {
+    }, /** 拿着的部件（路径）：给了 = 别的部件里的几何也吸，拿着的不吸自己（UX 表第 70 件）。 */ held?: readonly (readonly string[])[]): {
         p: Pt3;
         kind: string;
         on?: ElementRef;

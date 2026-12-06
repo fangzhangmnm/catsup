@@ -6,7 +6,7 @@
 //     选着的图元那一半里只有那种几何知道的事（带着哪些点动、法向、软选择、沿边滑）由那一家照 transform-elements.ts 的接口交，总接线递进来。
 // 手感的规矩（原样）：
 //   · 不推断：过变换中心（抓住的点）、垂直于按下那条视线的平面上相对拖（controller/lock-drag.ts dragDelta）；锁 = 底座给的 AxisConstraint（controller/axis-apply.ts）；
-//   · 吸附（总开关开着时照配置组 snap 勾着的那几种）：移动 = 抓住的点落到光标下的点 > 线 > 面（拿着的点不算）；旋转 = 转到正对着吸到的东西，没吸到 15° 一档；缩放 = 缩到落在吸到的点上，没吸到 0.1 一档；
+//   · 吸附（总开关开着时照配置组 snap 勾着的那几种；拿着部件时别的部件里的几何也吸、拿着的不吸自己，2026-12-06）：移动 = 抓住的点落到光标下的点 > 线 > 面（拿着的点不算）；旋转 = 转到正对着吸到的东西，没吸到 15° 一档；缩放 = 缩到落在吸到的点上，没吸到 0.1 一档；
 //   · 打数：移动 = 长度、旋转 = 角度、缩放 = 倍数；「量 *N」「量 /N」= 复制成几份（阵列，照 SketchUp：原来的留在原处，最后一份在选区里）；
 //   · 缩放的倍数 = 光标离变换中心（屏幕）多远 ÷ 起点离它多远（照 Blender InputSpring）；旋转的角一帧一帧累加（照 Blender InputAngle）；Shift = 微调；
 //   · 按下的三分法：按在选区上或空处 = 动选区；按在选区外的东西上 = 动它，落定的那一步里选区换成它；「挪」按在选区外的东西上 = 只动它、选区不变；
@@ -326,7 +326,9 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     };
     /** 吸附时不吸自己：被挪的点和软选择跟着动的点（复制的不算，原来那一份留在原地）。拿着的部件：现在的吸附只看这一层自己的几何，部件里的东西不在目标里。 */
     const notSelf = (e: { readonly asset: string; readonly domain: string; readonly row: number }): boolean => !duplicate && e.asset === layer && e.domain === "point" && (moving.has(e.row) || !!soft?.has(e.row));
-    const snapAt = (c: ToolCtx, s: PointerSample, inc: boolean, locked = false) => { const t = c.snapFreeform(s, { has: notSelf }); return t && snapWins(t.kind, inc, locked) ? t : null; };
+    // 拿着部件时别的部件里的几何也吸，拿着的那几份不吸自己（UX 表第 70 件、上岸表第 153 件）；复制 = 原来那几份留在原地、照样吸得到（同图元的复制），新的那几份不吸
+    const heldParts = (): readonly (readonly string[])[] | undefined => tgt.parts.length ? (duplicate ? minted.flat() : tgt.parts).map((g) => [...lp, g]) : undefined;
+    const snapAt = (c: ToolCtx, s: PointerSample, inc: boolean, locked = false) => { const t = c.snapFreeform(s, { has: notSelf }, heldParts()); return t && snapWins(t.kind, inc, locked) ? t : null; };
     const flat = (v: Pt3, axis: Pt3): Pt3 | null => { const w = sub3(v, scale3(axis, dot3(v, axis))); return len3(w) > 1e-9 ? w : null; };
     /** 照这一下的光标（或者打的数）量出这一下变换。 */
     const solve = (c: ToolCtx, rawS: PointerSample, typed: number | null): Xf | null => {

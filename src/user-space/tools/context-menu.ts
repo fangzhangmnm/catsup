@@ -46,15 +46,17 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "loopCut", band: "edit", tier: "cell", icon: "loop-cut", rec: { edge: 2 } },
   { id: "connect", band: "edit", tier: "cell", icon: "connect", rec: { point: 1 } },
   { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 2, edge: 3 } },
-  { id: "enter", band: "edit", tier: "cell", icon: "hierarchy-tree", rec: { part: 1 } },
-  { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 2 } },
+  { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },
   // ---- 编辑：只在「更多编辑」里
   // ---- 层次编辑（部件引擎工单第 7 刀，2026-12-06；user：「和层次编辑，创建父物体在一组」）：项由 hierarchy-items.ts 交；新建子物体只在空处出，别的只在点在部件上出
+  //   部件那一栏（user 12-06「部件相关的专门一个组」）：进到里面从编辑栏挪过来（user 12-06：双击部件换成选当前层级下所有同一定义，进到里面只在右键）
+  { id: "enter", band: "hierarchy", tier: "cell", icon: "hierarchy-tree" },
   { id: "newChild", band: "hierarchy", tier: "cell", icon: "object", grid: true },
   { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
   { id: "makeComponent", band: "hierarchy", tier: "cell", icon: "create-parent" },
   { id: "makeUnique", band: "hierarchy", tier: "cell", icon: "make-unique" },
   { id: "explode", band: "hierarchy", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开；做成组件（makeComponent）第 10 刀起点在点、边、面上也出
+  { id: "mergeInto", band: "hierarchy", tier: "cell", icon: "merge" },   // 第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.mergeInto）
   { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
@@ -62,6 +64,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "sel.linked", band: "select", tier: "cell", icon: "select-linked" },
   { id: "sel.loop", band: "select", tier: "cell", icon: "select-loop" },
   { id: "sel.ring", band: "select", tier: "cell", icon: "select-ring" },
+  { id: "sel.sameAsset", band: "select", tier: "cell", icon: "select-similar" },   // 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件）
   { id: "sel.all", band: "select", tier: "cell", icon: "select" },
   { id: "sel.invert", band: "select", tier: "cell", icon: "selection-invert" },
   // ---- 选择：高级（「更多选择」里；点开是格子。图标 2026-12-03 user 过目的那一轮画的，在图标库待过目层）
@@ -90,7 +93,7 @@ export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWind
   const out: SelectionWindowItem[] = any ? [{ id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" }] : [];
   if (on === "child") {
     // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数
-    out.push({ id: "enter", label: "进到里面", hint: mouseKeyText("", 2), action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
+    out.push({ id: "enter", label: "进到里面", action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
   }
   if (on === "self") {
     out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });

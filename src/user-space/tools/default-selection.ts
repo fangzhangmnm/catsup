@@ -4,11 +4,11 @@
 // 规矩（照 Blender，user 11-30 定；双击、三击照 SketchUp）：
 //   点图元 = 换成它（选区方式是替换时，点中已经选着的也只选它；user 12-02 改）；Shift 点 = 加选、点中选着的换成 Active（不去掉；user 12-02）；Ctrl 点 = 最短路径（从 Active Selection 起）；
 //   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
-//   双击一个部件 = 进去，双击空处 = 退一层（写视图，不是命令）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
+//   双击一个部件 = 选当前层级下所有同一定义（UX 表第 69 件，名字 user 12-06 定；进到部件里换成右键「进到里面」，user 12-06），双击空处 = 退一层（写视图，不是命令）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 选成环：命令 mesh.selectLoop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
 // 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
-import { activeCalls, clickCalls } from "../../systems/select/index.ts";
+import { activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { Call } from "../../document-model/undo/index.ts";
@@ -24,7 +24,7 @@ const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: 
 const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, { keys: "Shift / Ctrl 双击", does: "加上 / 去掉" }, ...el.slice(1)];
 export const DEFAULT_SELECTION_KEYS: ToolKeys = {
   point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选面环"),
-  part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到部件里" }, { keys: "拖", does: "框选" }],
+  part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "选当前层级下所有同一定义" }, { keys: "拖", does: "框选" }],
   none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
 };
 
@@ -42,10 +42,18 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
   if (at.clicks >= 2 && at.motion === "tap") {
     if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 它和周围，三击 = 连着的一整块
     if (at.clicks > 2) return null;   // 部件上、空处只认双击（三击不再进一层、退一层）
-    const deeper = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path.slice(0, lp.length + 1) : null;
-    // 进一层 / 退一层 = 写视图（上岸表第 125 件）：不是命令、不起手势、不占撤销步
-    if (deeper) { ctx.setLayerPath(deeper); ctx.hint("进到这个部件里"); }
-    else if (!hit && lp.length) { ctx.setLayerPath(lp.slice(0, -1)); ctx.hint("退一层"); }
+    const part = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path[lp.length] : null;
+    // 双击部件 = 选当前层级下所有同一定义（UX 表第 69 件，user 12-02；名字 user 12-06 定）；进到部件里 = 右键「进到里面」（user 12-06）。Shift / Ctrl 双击 = 加上 / 去掉，同图元的双击
+    if (part !== null) {
+      if (hit!.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
+      const how = multiClickModeNow(String(ctx.config.options.mode), at.mods);
+      const calls = sameAssetCalls(ctx.reader, ctx.sceneGuid, lp, part, how, selectableIn(ctx));
+      const label = how === "add" ? "加上当前层级下所有同一定义" : how === "remove" ? "去掉当前层级下所有同一定义" : "选当前层级下所有同一定义";
+      ctx.hint(label);
+      return { label, frame: () => calls };
+    }
+    // 双击空处 = 退一层 = 写视图（上岸表第 125 件）：不是命令、不起手势、不占撤销步
+    if (!hit && lp.length) { ctx.setLayerPath(lp.slice(0, -1)); ctx.hint("退一层"); }
     return null;
   }
   if (at.mods.alt) { const r = loopCalls(ctx, at, hit, at.mods.shift ? "toggle" : "replace", at.mods.ctrl); if (typeof r === "string") { ctx.hint(r); return null; } return { label: r.label, frame: () => r.calls }; }
@@ -124,7 +132,7 @@ function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: 
   const mine = hit && own(ctx, hit) ? hit : null;
   const on: ContextTarget = mine ? "element" : "child";   // 点中的不是这一层自己的图元 = 这一层的孩子（拾取只交这一层和它下面的）
   const fp: ContextFingerprint = !mine ? "part" : where === "unselected" ? mine.domain : fingerprintOf(ctx, mine);
-  return { where, on, fp, first, items: [...(mine ? selectCells(ctx, at, mine) : selectPlain()), ...selectMenu(ctx, mine)] };
+  return { where, on, fp, first, items: [...(mine ? selectCells(ctx, at, mine) : [...sameAssetCell(ctx, hit), ...selectPlain()]), ...selectMenu(ctx, mine)] };
 }
 /** 选区的指纹（user 12-02「根据选区意图推断，抽象一个规则出来」）：选区里只有一种图元 = 那一种；几种混着 = 点中的那一种。 */
 function fingerprintOf(ctx: ToolCtx, hit: PickHit): ContextFingerprint {
@@ -147,6 +155,23 @@ function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): Sele
     ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: mouseKeyText("ctrl+alt"), calls: () => ring.calls }]),
     ...selectPlain(),
   ];
+}
+/** 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件；名字 user 12-06 定）。点中的不是这一层的直接部件里的东西 = 不交。 */
+function sameAssetCell(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
+  const lp = ctx.layerPath;
+  if (!hit || hit.selectLocked || hit.path.length <= lp.length || !lp.every((x, i) => hit.path[i] === x)) return [];
+  const part = hit.path[lp.length];
+  return [{ id: "sel.sameAsset", label: "选当前层级下所有同一定义", hint: mouseKeyText("", 2), calls: () => sameAssetCalls(ctx.reader, ctx.sceneGuid, lp, part, "replace", selectableIn(ctx)) }];
+}
+/** 这一层的一个直接部件选不选得中：吸附的世界里有一份在它下面、并且没锁定选择（藏着的、没画的不在吸附的世界里）。在叫的那一刻读世界。 */
+function selectableIn(ctx: ToolCtx): (path: readonly string[]) => boolean {
+  const w = ctx.world(), ok = new Set<string>();
+  for (let k = 0; k < w.count; k++) {
+    if (w.selectLocked(k)) continue;
+    const p = w.path(k);
+    for (let n = 1; n <= p.length; n++) ok.add(p.slice(0, n).join("/"));
+  }
+  return (path) => ok.has(path.join("/"));
 }
 /** 对整份的两格：全选、反选（部件上、空处、图元上都有）。 */
 const selectPlain = (): SelectionWindowItem[] => [
