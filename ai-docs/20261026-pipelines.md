@@ -1735,3 +1735,17 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | `mesh.duplicate` 带 `dest` | 点名的图元带着谁一起走（`duplicateClosure`）；这些行每一列的值；两边每张表的列的声明；`dest` 里选着的行 | `dest` 的四张表：缺的列加上 → 加行 → 每一列写值（行号列照「老行 → 新行」）→ 点的位置（照路线，经 `dest` 的接口）→ `select` 列 |
 
 碰多少东西：`mesh.duplicate` 带 `dest` 随抄的行数和列数涨；多出来的两处随整份涨——读 `dest` 里选着的行（扫 `dest` 三张表的 `select` 列）、给 `dest` 加一列（那一列整列填默认值）。`part.duplicate` 带 `dest` 随给的部件数和路线的段数涨；查会不会摆出圈顺着部件图走，最坏走到 `dest` 上面的每一样东西。
+
+## 追记 2026-12-06（部件引擎工单第 10 刀，Claude Fable 5.2）：做成组件、炸开走的路
+
+两个操作都是拿上一节的 duplicate 带 `dest` 拼的，没有新的写法。
+
+| 命令 | 读 | 写（照先后） |
+|---|---|---|
+| `selection.createParent` | 这一层的 Selection（`selectionAt`）；这一层的几何类型 | `part.createParent`（选着部件）或者 `part.addChild`（没选着部件）→ 管那种几何的那一家的 `duplicateElements`（`dest` = 新的定义，`route.down` = 新的那一份的摆放）→ 它的 `deleteElements` → 这一层选着的部件换成新的那一份 |
+| `part.explode` | 主人的部件清单；每个要炸开的部件摆着的定义的部件清单、几何类型、有没有表；这一份的摆放 | 每个部件：`part.duplicate`（定义的直接部件，`dest` = 主人，`route.up`）→ `duplicateAll`（主人放不下这种几何 = 先 `part.addChild`）；最后一条 `document.part.delete` |
+| `selection.explode` | 这一层的 Selection | `part.explode` → 这一层选着的部件换成炸出来的 |
+| `mesh.duplicateAll` | 和 `mesh.duplicate` 带 `dest` 一样，点名的换成全部的点、边、面 | 同左 |
+
+碰多少东西：做成组件随选着的东西涨（`deleteElements` 照它自己的那一条）；炸开随被炸开的定义整份涨（它的全部部件和全部几何），再加 `mesh.duplicate` 带 `dest` 本来就随整份涨的那两处。
+

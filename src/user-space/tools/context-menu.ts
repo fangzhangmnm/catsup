@@ -54,6 +54,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
   { id: "makeComponent", band: "hierarchy", tier: "cell", icon: "create-parent" },
   { id: "makeUnique", band: "hierarchy", tier: "cell", icon: "make-unique" },
+  { id: "explode", band: "hierarchy", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开；做成组件（makeComponent）第 10 刀起点在点、边、面上也出
   { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },

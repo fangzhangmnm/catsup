@@ -1,4 +1,4 @@
-// src/systems/selection-broadcasting/commands.ts —— 四条对 Selection 的指令：变换、多来一份、删除、藏。
+// src/systems/selection-broadcasting/commands.ts —— 对 Selection 的指令：变换、多来一份、删除、藏；做成组件 / 创建父物体、炸开（第 10 刀，2026-12-06 Claude Fable 5.2）。
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 5 刀；提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）。
 //
 // 每条命令只做三步：
@@ -193,4 +193,62 @@ const HIDE_CMD: ApiCommandSpec = {
   },
 };
 
-export const SELECTION_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD]);
+// 做成组件 / 创建父物体（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）：这一层选着的东西收进一个新的定义、原地摆一份。照旧只统筹，拼的都是现成的命令：
+//   · 新的定义：选着图元 = 和这一层同一种几何类型（图元才放得进去）；只选着部件 = empty（和 part.createParent 原来一样）。
+//   · 部件 → part.createParent（挪进去，GUID 不变，世界里不动）；一个部件都没选着 = part.addChild 建新的那一份。
+//   · 图元 → 管那种几何的那一家的 duplicateElements（dest = 新的定义，route.down = 新的那一份的摆放），再 deleteElements 删掉原来的。
+//   · 选区：这一层选着的直接部件换成新的那一份（图元在新的定义里选着，是管几何的那一家在 dest 里选上的）。
+// 这种几何没有 duplicateElements 或者 deleteElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
+const CREATE_PARENT_CMD: ApiCommandSpec = {
+  name: "selection.createParent",
+  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are copied into it (the duplicate command of the layer's geometry type, with dest) and the originals are deleted (its delete command). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
+  params: {
+    scene: SCENE, layer: LAYER,
+    asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
+    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    transform: { shape: TRANSFORM_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
+  },
+  run(ctx, a, comment) {
+    const C = "selection.createParent", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const asset = a.asset as Guid, part = a.part as string, t = a.transform as PlacementArg | undefined;
+    const copy = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0), del = copy ? elementCall(ctx, C, "delete", h, {}, comment, parts.length > 0) : null;
+    const elements = !!copy && !!del;
+    const made = { asset, part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { transform: t as unknown as Json } : {}) };
+    if (parts.length) call(ctx, { name: "part.createParent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometryType: h.geometryType! } : {}) } });
+    else call(ctx, { name: "part.addChild", args: { owner: h.sel.owner, geometryType: h.geometryType!, ...made } });
+    if (elements) {
+      const down: PlacementArg = { ...(t?.position ? { position: t.position } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
+      call(ctx, { name: copy.name, args: { ...(copy.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
+      call(ctx, del);
+    }
+    for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c);
+  },
+};
+
+// 炸开（部件引擎工单第 10 刀）：只有部件有这条指令（part.explode）；选着的点、边、面不动、说一句 notSupported。这里多做的只有选区：
+//   炸开的那几份从 Selection 里拿掉，换成炸出来的（出来的部件、装着几何的新子物体；抄进这一层自己的几何的图元由管几何的那一家选上）。
+const EXPLODE_CMD: ApiCommandSpec = {
+  name: "selection.explode",
+  doc: "Explodes the parts selected in this layer (part.explode): what each one shows is put into this layer and the part is deleted. Selected points / edges / faces have no explode: they stay, and the command says notSupported. Afterwards what came out is selected instead of the exploded parts.",
+  params: {
+    scene: SCENE, layer: LAYER,
+    partGuids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many)." },
+    childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't." },
+    childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with childAssets)." },
+  },
+  run(ctx, a, comment) {
+    const C = "selection.explode", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    if (h.rows) {
+      const said: CommandComment = { code: "notSupported", instruction: "explode", geometryType: h.geometryType!, why: `${C}: ${h.geometryType} elements have no explode` };
+      if (!parts.length) throw new CommandCanceled(said);
+      comment(said);
+    }
+    const guids = a.partGuids as string[], childParts = (a.childParts as string[] | undefined) ?? [];
+    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids], ...(a.childAssets !== undefined ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts !== undefined ? { childParts: a.childParts as Json } : {}) } });
+    const now = partsOf(ctx.reader, h.sel.owner), there = new Set(now === "unreadable" ? [] : now.map((x) => x.guid));
+    for (const c of replacePartsCalls(ctx.reader, scene, layer, [...guids, ...childParts].filter((g) => there.has(g)), null)) call(ctx, c);
+  },
+};
+
+export const SELECTION_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD, CREATE_PARENT_CMD, EXPLODE_CMD]);

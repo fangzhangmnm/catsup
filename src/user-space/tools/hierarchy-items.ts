@@ -1,7 +1,9 @@
-// src/user-space/tools/hierarchy-items.ts —— 右键「层次编辑」那一栏的项：新建子物体（选新建的类型）、创建父物体 / 做成组件、做成唯一、设置原点（第 8 刀，2026-12-06 Claude Fable 5.2）。
+// src/user-space/tools/hierarchy-items.ts —— 右键「层次编辑」那一栏的项：新建子物体（选新建的类型）、创建父物体 / 做成组件、做成唯一、设置原点（第 8 刀，2026-12-06 Claude Fable 5.2）、
+//   炸开，和选着点、边、面时的做成组件（第 10 刀，2026-12-06 Claude Fable 5.2）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀；工单 ai-docs/20261204-part-engine-workorder.md 第四节、第十一节）。
 // user 2026-12-06：「右键新建子物体这里做，可以选择新建的类型，这个不是shift a，不是自由建模的命令，而是共有的部件一层的命令，和层次编辑，创建父物体在一组」。
-// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.createParent / part.makeUnique，和「选」交的写 Selection 的那一条。
+// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin，和对 Selection 的 selection.createParent / selection.explode
+//   （图元归哪一家、选区怎么改都在 selection-broadcasting 里；第 10 刀起创建父物体 / 做成组件从 part.createParent 换成 selection.createParent：选着的点、边、面也收得进去）。
 // 每样知识的主人：
 //   · 能新建哪几种类型（几何类型的名字、界面上叫什么、图标）= 叫的人递进来（总接线：空物体 + 装着的引擎各交一种；现在只有自由建模的网格）。这里不认识任何一家引擎。
 //   · 新父亲默认摆在哪（一个 = 孩子的原点和轴，缩放留在孩子身上；几个 = 包围盒的底面中心、轴照这一层）= 这里；量包围盒的点 = parts-cloud.ts（和变换这一族共用）。
@@ -16,7 +18,7 @@ import type { AssetDoc } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import { replacePartsCalls, selectionAt } from "../../systems/select/index.ts";
+import { selectionAt, type LayerSelection } from "../../systems/select/index.ts";
 import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
@@ -60,14 +62,14 @@ function inverse34(m: ArrayLike<number>): number[] | null {
 const apply = (m: ArrayLike<number>, p: Pt3): [number, number, number] => [m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]];
 
 /** 新父亲摆在哪的几档（主人的坐标里）：每一档算得出才在里面。 */
-function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Partial<Record<Origin, TransformArg>> {
+function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elements: readonly (readonly number[])[] = []): Partial<Record<Origin, TransformArg>> {
   const out: Partial<Record<Origin, TransformArg>> = { layer: {} };
-  if (parts.length === 1) {
+  if (parts.length === 1 && !elements.length) {
     const L = partsOf(ctx.reader, owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === parts[0]), pl = it ? placementOfPart(ctx, it) : null;
     if (pl) out.part = pl;
   }
   const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
-  const pts = Minv ? partsCloud(ctx, parts).flatMap((p) => p.points.map((q) => apply(Minv, q))) : [];
+  const pts: (readonly number[])[] = [...elements, ...(Minv ? partsCloud(ctx, parts).flatMap((p) => p.points.map((q) => apply(Minv, q))) : [])];   // 选着的图元的点本来就在这一层的坐标里
   if (pts.length) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
@@ -106,9 +108,12 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   if (pop.on === "self" && types.length) out.push(newChildItem(ctx, owner, types));
   if (pop.on === "child") {
     const parts = partsAfterFirst(ctx, at, pop);
-    if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length));
+    if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints));
     if (sharedAsset(ctx, owner, parts)) out.push(makeUniqueItem(ctx, owner));
+    if (parts.length) out.push(explodeItem(ctx, scene, owner));
   }
+  // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）
+  if (pop.on === "element") out.push(createParentItem(ctx, scene, owner, false, elementPoints));
   // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
   if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
   return out;
@@ -131,24 +136,31 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[])
   return { id: "newChild", label: "新建子物体", children };
 }
 
-/** 创建父物体（选着一个）/ 做成组件（选着几个）：同一条 part.createParent，默认摆放不一样；马后炮里换新父亲摆在哪。做完选上新的父亲。 */
-function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, count: number): SelectionWindowItem {
-  const one = count === 1, label = one ? "创建父物体" : "做成组件";
+/** 这一层现在选着点、边、面没有。 */
+const heldElements = (ctx: ToolCtx): boolean => { const s = ctx.selection; return s.point.length + s.edge.length + s.face.length > 0; };
+const anyElements = (sel: LayerSelection): boolean => sel.point.length + sel.edge.length + sel.face.length > 0;
+
+/** 创建父物体（只选着一个部件）/ 做成组件（别的：几个部件、点边面、混着）：同一条 selection.createParent，默认摆放不一样；马后炮里换新父亲摆在哪。
+ *  部件挪进去、图元抄进去再删掉原来的、做完选上新的那一份，都是那条命令的事；这里只定新的那一份默认摆在哪。 */
+function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
+  const label = one ? "创建父物体" : "做成组件";
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
-  let ran: { parts: readonly string[]; choices: Partial<Record<Origin, TransformArg>>; origin: Origin } | null = null;
-  const callsOf = (parts: readonly string[], t: TransformArg): readonly Call[] => {
-    const args: { [k: string]: Json } = { owner, parts: [...parts], asset, part };
+  let ran: { choices: Partial<Record<Origin, TransformArg>>; origin: Origin } | null = null;
+  const callsOf = (t: TransformArg): readonly Call[] => {
+    const args: { [k: string]: Json } = { scene, layer: lp, asset, part };
     if (t.position || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
-    return [{ name: "part.createParent", args }, ...replacePartsCalls(ctx.reader, scene, lp, [part], part)];
+    return [{ name: "selection.createParent", args }];
   };
   return {
     id: one ? "createParent" : "makeComponent", label,
     calls: () => {
-      const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [];   // 从文档现读（弹之前可能先只选了点中的那一个）
-      if (!parts.length) return [];
-      const choices = originChoices(ctx, owner, parts), origin: Origin = parts.length === 1 && choices.part ? "part" : choices.bottom ? "bottom" : "layer";
-      ran = { parts, choices, origin };
-      return callsOf(parts, choices[origin] ?? {});
+      const sel = selectionAt(ctx.reader, scene, lp);   // 从文档现读（弹之前可能先只选了点中的那一个）
+      if (!sel || (!sel.parts.length && !anyElements(sel))) return [];
+      const e = anyElements(sel) ? elementPoints(ctx, owner, sel) : null;
+      const choices = originChoices(ctx, owner, sel.parts, e ? e.local.map((p) => [p.x, p.y, p.z]) : []);
+      const origin: Origin = choices.part ? "part" : choices.bottom ? "bottom" : "layer";
+      ran = { choices, origin };
+      return callsOf(choices[origin] ?? {});
     },
     lastStepEdit: (): LastStepEdit | null => {
       if (!ran) return null;
@@ -156,9 +168,26 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, count: number)
       if (ids.length < 2) return null;
       const def: EnumOption = { kind: "enum", label: "新父亲摆在", values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k] })), def: r.origin, scope: "session", onBar: true };
       return { title: label, fields: [{ key: "origin", def }], values: { origin: r.origin },
-        changed: (v) => { const t = r.choices[String(v.origin) as Origin]; return t ? callsOf(r.parts, t) : null; } };
+        changed: (v) => { const t = r.choices[String(v.origin) as Origin]; return t ? callsOf(t) : null; } };
     },
   };
+}
+
+/** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */
+function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowItem {
+  const lp = [...ctx.layerPath];
+  return { id: "explode", label: "炸开", calls: () => {
+    const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [], L = partsOf(ctx.reader, owner);
+    if (!parts.length || L === "unreadable") return [];
+    let out = 0;
+    for (const g of parts) {
+      const it = L.find((x) => x.guid === g), inner = it ? partsOf(ctx.reader, it.asset.ref) : "unreadable";
+      if (inner === "unreadable") return [];
+      out += inner.length;
+    }
+    const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
+    return [{ name: "selection.explode", args: { scene, layer: lp, partGuids: ids(out), childAssets: ids(parts.length), childParts: ids(parts.length) } }];
+  } };
 }
 
 /** 做成唯一：选着的部件摆的那个定义抄一份新的，这几个部件改摆新的那一份。 */

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 86 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 90 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -15,9 +15,9 @@ API 总的号：1.1.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.4.0（adapter）
-- `part` 1.5.0（系统层）
-- `selection` 1.2.0（系统层）
+- `mesh` 1.5.0（adapter）
+- `part` 1.6.0（系统层）
+- `selection` 1.3.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -310,7 +310,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（49 条）
+## adapter（50 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -495,6 +495,18 @@ Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_dupl
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `dest`（可省）：guid — The definition whose mesh gets the copies (default: the same geometry).
   - `route`（可省）：record { up?, down? } — Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates).
+    - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
+    - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
+
+### mesh.duplicateAll
+
+Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `dest`（必有）：guid — The definition whose mesh gets the copies.
+  - `route`（可省）：record { up?, down? } — The way from this geometry's layer to dest's layer (default: both have the same coordinates).
     - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
     - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
 
@@ -962,7 +974,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
-## 系统层（10 条）
+## 系统层（13 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -989,7 +1001,7 @@ Makes a new empty definition of the given geometry type (no geometry yet) and pl
 
 ### part.createParent
 
-Makes a new empty definition, places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.
+Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.
 
 - 模块：part
 - 参数：
@@ -1007,6 +1019,7 @@ Makes a new empty definition, places it in the owner where the first of the give
     - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+  - `geometryType`（可省）：string — The new definition's geometry type (default "empty"); written as given, like part.addChild's.
 
 ### part.duplicate
 
@@ -1021,6 +1034,18 @@ Places each of the given parts once more: the same asset, the same overrides, a 
   - `route`（可省）：record { up?, down? } — Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates).
     - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
     - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
+
+### part.explode
+
+Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (childAssets / childParts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `guids`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many).
+  - `childAssets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
+  - `childParts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with childAssets).
 
 ### part.makeUnique
 
@@ -1060,6 +1085,27 @@ Moves, rotates and scales the given parts in their owner, like Blender's object 
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin).
 
+### selection.createParent
+
+Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are copied into it (the duplicate command of the layer's geometry type, with dest) and the originals are deleted (its delete command). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+  - `asset`（必有）：guid — The new definition's guid (not in this file yet).
+  - `part`（必有）：string — The new part's guid (not in the layer's parts yet).
+  - `name`（可省）：string — The new definition's name (default: it has no name property).
+  - `transform`（可省）：record { position?, rotation?, scale?, scaleOrientation? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
+    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+    - `rotation`（可省）：record { axis, angle }
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
+    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+
 ### selection.delete
 
 Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts.
@@ -1081,6 +1127,18 @@ Duplicates what is selected in this layer. Selected parts go to part.duplicate, 
   - `dest`（可省）：list of string（可以空） — The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place.
   - `childAsset`（可省）：guid — Only with dest: the guid for the new child's definition, used when dest can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids).
   - `childPart`（可省）：string — Only with dest: the guid for the new child's part in dest (goes with childAsset).
+
+### selection.explode
+
+Explodes the parts selected in this layer (part.explode): what each one shows is put into this layer and the part is deleted. Selected points / edges / faces have no explode: they stay, and the command says notSupported. Afterwards what came out is selected instead of the exploded parts.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+  - `partGuids`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many).
+  - `childAssets`（可省）：list of guid（不许重） — One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't.
+  - `childParts`（可省）：list of string（不许重） — One per selected part (goes with childAssets).
 
 ### selection.hide
 

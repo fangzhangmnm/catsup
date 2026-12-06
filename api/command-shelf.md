@@ -5,9 +5,9 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 86 条命令：上架了 28 条，没上架 58 条，不上架 0 条。
+一共 90 条命令：上架了 29 条，没上架 61 条，不上架 0 条。
 
-## 上架了（28 条）
+## 上架了（29 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -33,14 +33,15 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换 |
 | `part.addChild` | 右键菜单：右键点在空处 › 层次编辑 › 新建子物体 |
-| `part.createParent` | 右键菜单：右键点在部件上 › 层次编辑 › 创建父物体 / 做成组件 |
 | `part.makeUnique` | 右键菜单：右键点在部件上 › 层次编辑 › 做成唯一 |
 | `part.setOrigin` | 右键菜单：进到一个部件里 › 右键 › 层次编辑 › 设置原点 |
 | `part.transform` | 工具栏：工具栏 › 挪（按在没选着的部件上拖） |
+| `selection.createParent` | 右键菜单：右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件 |
 | `selection.duplicate` | 工具栏：工具栏 › 复制 |
+| `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（58 条）
+## 没上架：还没有不靠键盘的入口（61 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -81,6 +82,7 @@
 | `mesh.dissolveDegenerate` | Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line. |
 | `mesh.dissolveLimited` | Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight. |
 | `mesh.duplicate` | Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. |
+| `mesh.duplicateAll` | Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. |
 | `mesh.duplicateMove` | Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. |
 | `mesh.fillFaces` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). |
@@ -99,7 +101,9 @@
 | `mesh.toSphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transformAll` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
+| `part.createParent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |
+| `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
 
