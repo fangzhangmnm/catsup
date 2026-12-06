@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 75 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 78 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -16,9 +16,9 @@ API 总的号：1.0.0
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.0.0（adapter）
-- `part` 1.0.0（文件模型 API）
+- `part` 1.1.0（系统层）
 
-## 文件模型 API（28 条）
+## 文件模型 API（27 条）
 
 元婴对外的一层：正确性由元婴保证（写的面当场拒、每条命令之后查规矩）。用户态、MCP 可以直接叫。
 
@@ -308,16 +308,6 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `name`（必有）：string — The property name.
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
-
-### part.makeUnique
-
-Copies the one asset the given parts place to a new guid and makes those parts place the copy.
-
-- 模块：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `guid`（必有）：guid — The new guid for the copy.
 
 ## adapter（47 条）
 
@@ -928,9 +918,63 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
-## 系统层（0 条）
+## 系统层（4 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
+
+### part.createParent
+
+Makes a new empty definition, places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `asset`（必有）：guid — The new definition's guid (not in this file yet).
+  - `part`（必有）：string — The new part's guid (not in the owner's parts yet).
+  - `name`（可省）：string — The new definition's name (default: it has no name property).
+  - `transform`（可省）：record { position?, rotation?, scale? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
+    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+    - `rotation`（可省）：record { axis, angle }
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+
+### part.duplicate
+
+Places each of the given parts once more in the same owner: the same asset, the same overrides, a new guid; each copy goes right after its original.
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `guids`（必有）：list of string（不许重） — The copies' guids, one per part in the same order (not in the owner's parts yet).
+
+### part.makeUnique
+
+Copies the one asset the given parts place to a new guid and makes those parts place the copy.
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `guid`（必有）：guid — The new guid for the copy.
+
+### part.transform
+
+Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale; a non-uniform scale on a part whose axes are tilted keeps the part's rotation and drops the shear (as Blender does). A part with no transform of its own gets one, starting from the transform of the asset it places.
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `transform`（必有）：record { position?, rotation?, scale? } — What to do; a key left out is not done.
+    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+    - `rotation`（可省）：record { axis, angle }
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+  - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin).
 
 ## 历史（2 条）
 

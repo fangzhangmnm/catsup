@@ -6,7 +6,7 @@
 // 参数原样往下交，写的面抛什么就是什么（头三个保留的键照旧写不了，那是写的面拦的）。这里只多两件写的面上没有的：
 //   document.asset.setPropertyValues 的 values / value 正好给一个（value = 一个值给全部目标）；document.asset.delete 先查每样都在（一样不在 = 什么都没删）。
 // 不变量不在这里查：靠落定前的规矩和各层自己的容错（三条规矩第 2 条）。
-// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallowCopy、part.makeUnique 里面照旧直接叫写的面 copy，不经 document.asset.copy。
+// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallowCopy 里面照旧直接叫写的面 copy（part.makeUnique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
 // 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2，user：「元婴的正确性是对api系统无知的」）：这里只剩「名字 → 程序」。每条命令的说明、参数的样子住 API 那边（src/systems/api/document-model-api.ts），
 //   参数的样子由 APIRegistry 查；这里的程序不靠那道检查——参数是什么都得要么被写的面拒掉、要么照规矩写对。
 // 出自己文件夹只拿类型：工件（写的面、路、身份）、登记册（施工单第 5 节第 6 条）。JSON 值的类型从写的面 put 的签名上取。

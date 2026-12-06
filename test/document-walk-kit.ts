@@ -23,6 +23,9 @@ import { fileOf } from "./document-file-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document, Registration } from "../src/document-model/document/index.ts";
+import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
+import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
+import { PARTS_API } from "../src/systems/parts/index.ts";
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
 import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
@@ -96,7 +99,7 @@ export const WALK_KIT_REGISTRATION: Registration = Object.freeze(KIT_REG);
 export const SET_PROPERTY_SEEN: Record<string, number> = {};
 /** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
 /** 命令说了一句、一格没写 = 拒（CommandCanceled 被登记那一层接住时说的代号）：登记那一层查样子的 badArgs + 命令自己查出来的情况（代号统筹 11-26 定，暂定）。 */
-export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets"]);
+export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets", "partsUnreadable", "transformUnreadable", "cannotKeepPlace"]);
 export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
 /** document.part.setProperty：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。
@@ -245,7 +248,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
     case 10: return { name: "document.asset.shallowCopy", args: { pairs: [[G(), G()]] } };
     case 11: case 12: return { name: "document.part.add", args: { owner: G(), part: { guid: Pd(), asset: rnd() < 0.9 ? G() : NOBODY }, ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
     case 13: return { name: "document.part.delete", args: { owner: G(), parts: [Pd()] } };
-    case 14: return { name: "part.makeUnique", args: { owner: G(), parts: [Pd()], guid: G() } };
+    case 14: return { name: "document.part.add", args: { owner: G(), part: { guid: Pd(), asset: G() } } };   // 原来是 part.makeUnique：2026-12-05 搬进部件引擎，经 APIRegistry 走（partEngine 那个动作）
     case 15: return { name: "document.part.reorder", args: { owner: G(), part: Pd(), ...(rnd() < 0.5 ? { before: Pd() } : {}) } };
     case 16: return { name: "document.part.revertProperty", args: { owner: G(), parts: [Pd()], name: "color" } };
     case 17: return { name: "document.part.setAsset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈
@@ -399,6 +402,57 @@ function firstChange(a: string, b: string): string {
 export interface HeldCheckLike { readonly name: string; snapshot(): unknown; scratch(): unknown }
 const HELD_CHECKS = new WeakMap<Document, HeldCheckLike[]>();
 export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HELD_CHECKS.get(d) ?? []; }
+
+/** 部件引擎工单第 3 刀（2026-12-05，Claude Opus 5.5）：给一份文档建一个 APIRegistry，叫系统层的命令（部件引擎的 part.*）。
+ *  文档里另外登记的测试命令（walkKit.halfWrite、testkit.newMesh 这类）不在任何模块里：给 APIRegistry 看的命令名单里去掉它们；
+ *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
+export function walkApiOf(d: Document): APIRegistry {
+  const names = new Set(d.commandNames());
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
+  const view = new Proxy(d, { get(t, k) {
+    if (k === "commandNames") return () => t.commandNames().filter((n) => known.has(n));
+    const v = Reflect.get(t, k, t) as unknown;
+    return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+  } });
+  return new APIRegistry(view as unknown as ApiDocument, mods);
+}
+let partEngineFresh = 0;
+/** 一条随机的部件引擎命令：九成挑文档里真有的主人和它的部件，参数多半对，少数乱写（转轴是 0、缩放是 0、新的 GUID 撞了、份数对不上）。 */
+function partEngineCall(rnd: () => number, d: Document): Call {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const owners = [...d.reader.guids()].filter((g) => { const L = (d.reader.find(g, ["parts", "items"]) as Json | undefined); return Array.isArray(L) && L.length > 0; });
+  const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6));
+  const L = d.reader.find(owner, ["parts", "items"]) as Json | undefined;
+  const ids = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : [];
+  const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
+  const v3 = (): Json => [num(), num(), num()];
+  const transform = (): Json => {
+    const t: { [k: string]: Json } = {};
+    if (rnd() < 0.6) t.position = v3();
+    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+    if (rnd() < 0.4) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+    return t;
+  };
+  const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
+  switch (Math.floor(rnd() * 4)) {
+    case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
+    case 1: return { name: "part.duplicate", args: { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) } };
+    case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };
+    default: return { name: "part.makeUnique", args: { owner, parts, guid: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
+  }
+}
+
+/** 部件引擎的命令各跑了几次、说了什么（报「碰到没有」用）：键 = 命令名，说了话的再加「:代号」。 */
+export const PART_ENGINE_SEEN: Record<string, number> = {};
+/** 部件引擎的命令经 APIRegistry 走的动作（一步开着 = 追加进去；没开 = 一条一步）。不在底座自带的那一组里（加进去会改掉别的乱走的随机序列），要走的人放进 opts.actions。 */
+export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine", run: (x: Document, r: () => number) => {
+  const api = walkApiOf(x), c = partEngineCall(r, x);
+  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
+  PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
+} });
 
 export function walkDocument(opts: WalkOptions): WalkReport {
   const every = opts.roundTripEvery ?? 10;

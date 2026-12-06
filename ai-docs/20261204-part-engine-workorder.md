@@ -170,4 +170,26 @@ user 12-03：「唯一会一起调用的是对selection进行指令，这个可�
 |---|---|
 | 1 | 做了（2026-12-05，本地 main，Claude Opus 5.5）：`asset.*` 二十条（工单写的十九条之后，文件协议收尾工单第 5、6 刀又多了 `asset.deleteNotReadProperties`）、部件清单七条改成 `document.asset.*` / `document.part.*`；登记册的名字可以三段以上，组 = 最后一个点之前；命令清单、上架清单、API 表、接口头文件重新生成；元婴的契约页、词典、不变量的登记处、流程图、上岸表、`CLAUDE.md` 里现行的说法跟着改（讨论日记、施工记录这类历史文档没改）。命令名不进文件，不涉及文件格式。 |
 | 2 | 做了（2026-12-05，本地 main，Claude Fable 5.2；user：「开始做」）。做出来的样子以 `CLAUDE.md` 第五节「APIRegistry」一条为准，上面第 2 刀的正文里和它不一样的地方（登记册和门分两样、元婴交号、每个提交都对的守卫、另立快照文件）不作数。① `src/systems/api/`：`APIRegistry`（登记 + 叫命令的门）、参数的样子、API 总的号、文件模型 API 的说明。② 75 条命令的说明和参数的样子搬出元婴，搬之前和搬之后逐字一样；元婴里只剩「名字 → 程序」。③ 用样子不对的参数直接打元婴，查出五处靠着参数检查的地方，补在元婴里；收成常驻的红线测试。④ 用户态叫命令都经 `APIRegistry`。⑤ adapter 的守卫。⑥ 号从 1.0.0 起，印在命令清单页首；升 app 的版本号时对一次（`bump.sh` 叫 `scripts/api-out-the-door.mts`）；改名和退役的表是空的。**留下的**：公共随机乱走还是直接对着文档叫（它用到重新打开一步、改上一条，这几个口 `APIRegistry` 上没有）——第 3 刀有了系统层的命令之后，要给它们另接一条经 `APIRegistry` 的乱走；元婴的文档上 `adjustLastGesture`、`modifyPreviousCommand` 产品里没有人叫了，留着没动（拿掉元婴的口要 user 批）。 |
-| 3–10 | 都没开工 |
+| 3 | 做了（2026-12-05，worktree `part-engine-3` 合回本地 main，Claude Opus 5.5；user：「Catsup 第 3 刀……开一个worktree做，做好合」）。`src/systems/parts/`：`commands.ts`（四条）、`placement-math.ts`（摆放的算术）、`index.ts`（`PARTS_API`，part 模块 1.1.0，登记在总接线和命令清单的脚本）。`part.makeUnique` 从元婴搬过来：叫 `document.asset.copy` + `document.part.setAsset`，名字、参数、行为不变。`part.transform` 的缩放和 Blender 对着的表**做之前没给 user 看，做完在回复里给的**（下面第八节）。守卫：部件引擎不碰浏览器、不 import 用户态（`test/api-registry.test.ts`）；「各家系统互相不 import」那张表多了部件引擎。公共随机乱走经 APIRegistry 走这四条（`test/document-walk-kit.ts` 的 `PART_ENGINE_ACTION`，`test/document-walk.test.ts` 一组）——第 2 刀留下的「系统层的命令另接一条经 APIRegistry 的乱走」这一半做了。大局图、API 表、命令清单、流程图、元婴的契约页跟着改。 |
+| 4–10 | 都没开工 |
+
+## 八、第 3 刀做出来的样子（2026-12-05，Claude Opus 5.5）
+
+**`part.transform` 和 Blender 物体模式的对照**（参数：`transform` 里的 `position` / `rotation` / `scale` 各可以省，`pivot` 默认是主人的原点；都在主人的坐标里）。三步的先后 = 先缩、再转、再挪，都绕 `pivot`：
+
+| 这一步 | 平移 | 旋转 | 缩放 | Blender 里对应的 |
+|---|---|---|---|---|
+| 挪 `position` = t | 加上 t | 不动 | 不动 | G：location 加上 |
+| 转 `rotation` = Q | 绕 pivot 转 | 新的 = Q × 原来的（写回轴 + 角度） | 不动 | R：旋转合进去，位置绕中心转 |
+| 缩 `scale` = k（沿主人的 x y z） | 离 pivot 的距离照 k 拉 | 不动 | 自己的第 i 根轴被拉长多少倍，第 i 个缩放就乘多少（拉反了带负号） | S：`TransMat3ToSize`——旋转不动，缩放照每根轴的长度换，**切变丢掉** |
+
+- 部件自己的轴斜着、又给了不均匀的缩放：真的结果带切变，存不了；照 Blender 丢掉切变（部件里的几何看上去和「真的拉了一下」不一样）。
+- 不给的那一样不重新折：只挪的时候旋转、缩放原样留着，不会写进浮点的噪声。
+- 缩放有 0 = 拒（`badArgs`）；转轴是 0 = 拒。部件现在的摆放读不懂 = 拒（`transformUnreadable`），不当成没写、不替人修。
+- 部件没有自己的摆放 = 照它摆的定义自己的那一块改，写成部件的覆盖；块里别的键原样留着。
+
+**`part.createParent`**：`transform` 是新父亲在主人里的摆放（默认原点、不转不缩）；孩子的新摆放 = 新父亲的逆 × 原来的，世界里不动。新父亲不转 = 孩子的旋转原样；不缩 = 缩放原样。新父亲的缩放不均匀又和孩子斜着（要切变）、带负号（要镜像）、有 0 = 拒（`cannotKeepPlace`）。新定义的名字可以省（省了 = 没有 name 这个 property，不编一个默认的名字）。
+
+**`part.duplicate`**：新的部件只带 `guid`、`asset`、`override` 三样——`document.part.add` 只收这三样，原来那一项上这个程序不认识的键不跟过去。
+
+**留下的一处结构上的事**：系统层的命令 `call` 一条文件模型 API，那一条自己说了「做不了」（一格没写、说一句）时，外面这一条现在看不见（`call` 只交回那条命令交回的东西，说的话算进外面那一条说的话里，是第 2 刀试行的做法）。部件引擎的四条靠「先全查一遍再叫」绕开；以后系统层的命令多了，`call` 要不要把「被拒了」交出来（或者被拒就让外面这一条一起退），要定。

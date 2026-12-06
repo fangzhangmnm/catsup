@@ -193,7 +193,7 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     return n;
   };
   const call = (): U.Call => {
-    const n = pick(["document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty", "document.asset.shallowCopy", "part.makeUnique", "document.asset.delete", "document.asset.remapUsers", "setProp", "remove", "add", "junk"]);
+    const n = pick(["document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty", "document.asset.shallowCopy", "document.asset.delete", "document.asset.remapUsers", "setProp", "remove", "add", "junk"]);
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     const there = [...r.guids()];
@@ -206,7 +206,6 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
       case "document.part.setProperty": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
       case "document.part.revertProperty": return { name: n, args: { owner: X, parts: some(), name: pick(["transform", "material", "look"]) } };
       case "document.asset.shallowCopy": return { name: n, args: { pairs: [[X, gid(++an)]] } };
-      case "part.makeUnique": return { name: n, args: { owner: X, parts: some(), guid: gid(++an) } };
       case "document.asset.delete": return { name: n, args: { guids: there.length ? [pick(there)] : [gid(0xfe)] } };
       case "document.asset.remapUsers": return { name: n, args: { map: { [someGuid()]: pick(there.length ? there : [gid(1)]) }, ...(R0() < 0.3 && there.length ? { within: [pick(there)] } : {}) } };
       case "setProp": return { name: "setProp", args: { guid: X, name: pick(["parts", "link", "m"]), value: pick<Json>([[item(someGuid()), item(someGuid())], ref(someGuid()), { x: ref(someGuid()) }]) } };

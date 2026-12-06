@@ -1687,3 +1687,16 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 5. 马后炮 = `APIRegistry.adjustLastGesture`：重新打开最上面那一步 → 退到开头 → 照新的一串走第 1–3 步 → 落定。
 
 读、听变动、检查点、修改门照旧直接问文档。
+
+## 追记 2026-12-05（部件引擎工单第 3 刀，Claude Opus 5.5）：部件引擎的四条命令走的路
+
+四条都是系统层的命令（`src/systems/parts/`），走上一节第 3 步：程序先把要用的全读一遍、查一遍（主人在、部件在清单里、新的 GUID 没人用、摆放读得懂），不过 = 抛 `CommandCanceled`、一格没写；过了才 `call` 文件模型 API。碰的东西随给的部件数，不随整个模型。
+
+| 命令 | 读 | 叫的文件模型 API |
+|---|---|---|
+| `part.transform` | 主人的部件清单；每个部件现在用的那一块摆放（自己的覆盖，没有 = 它摆的定义自己的） | 一条 `document.part.setProperty`（transform，每个部件一个值） |
+| `part.duplicate` | 主人的部件清单（每放一份重读一次，找原来那一份后面是谁） | 每个部件一条 `document.part.add`（插在原来那一份后面） |
+| `part.createParent` | 主人的部件清单；新父亲带摆放时每个部件的摆放 | `document.asset.add`（empty 的定义）→ `document.part.add`（插在第一个部件原来的位置）→ 每个部件一条 `document.part.setOwner` →（新父亲带摆放时）一条 `document.part.setProperty` |
+| `part.makeUnique` | 主人的部件清单；摆的那一样在不在 | `document.asset.copy` → `document.part.setAsset` |
+
+摆放的算术只在 `src/systems/parts/placement-math.ts`（纯算术）：挪转缩 = 先缩（沿主人的轴）、再转、再挪，绕同一个中心；缩放照 Blender 不存切变。创建父物体时孩子的新摆放 = 新父亲的逆 × 原来的，带切变、镜像、缩放 0 = 拒。

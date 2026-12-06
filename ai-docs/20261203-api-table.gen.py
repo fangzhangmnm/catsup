@@ -35,7 +35,7 @@ BANDS = [
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
-    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；makeUnique 的代码现在住在元婴里；另外三条 user 12-03 批了名字，没做（上岸表第 155 件）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
+    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
@@ -163,6 +163,7 @@ notes = [
   f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。",
   "2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。",
+  "2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

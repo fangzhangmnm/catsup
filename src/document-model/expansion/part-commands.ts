@@ -1,6 +1,6 @@
 // src/document-model/expansion/part-commands.ts —— 部件的动作，登记成命令（大刀第十刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
-// 名字都以 "document.part."、"part." 或者 "document.asset." 开头。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
+// 名字都以 "document.part." 或者 "document.asset." 开头（part.makeUnique 2026-12-05 搬进部件引擎 src/systems/parts/，部件引擎工单第 3 刀，edited by Claude Opus 5.5）。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
 // 每条命令先查后做：owner 不在、部件不在、parts 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写（查全在第一下写之前）。
 // 写只经 AssetWriter 的放、插、删、copy、remapUsers。命令不读摆放（setProperty / revertProperty 只是写、删那一格）。
 // 摆一份 = document.part.add；替换 = document.part.setAsset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
@@ -90,7 +90,7 @@ function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, o: { readonly ke
   else w.put(p, owner, [], [PARTS], [{ [ITEMS]: [] }]);
 }
 
-/** 把部件的动作经登记册登记。名字都以 "document.part."、"part." 或者 "document.asset." 开头。 */
+/** 把部件的动作经登记册登记。名字都以 "document.part." 或者 "document.asset." 开头。 */
 export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
   /** owner、part（{ guid, asset, override? }）、before?：插一项（没有部件清单 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "document.part.add", run(w, p, a) {
@@ -195,17 +195,5 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     });
     for (const [o, n] of map) w.copy(p, o, n);
     remapUsers(w, p, map, [...news]);
-  } });
-
-  /** owner、parts、guid（新的）：这几项摆的得是同一样东西；抄它一份成新的，这几项改成摆新的。 */
-  reg.define({ name: "part.makeUnique", run(w, p, a) {
-    const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as Guid[], guid = a.guid as Guid, { keyed } = ownerOf(C, w, owner);
-    const assets = new Set(needParts(C, w, owner, ids, keyed).map((it) => it.asset.ref));
-    if (assets.size !== 1) cancel(C, "partsPlaceDifferentAssets", {}, "the parts don't all place the same thing");
-    const asset = [...assets][0];
-    if (!w.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
-    if (w.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
-    w.copy(p, asset, guid);
-    w.put(p, owner, PARTS_AT, ids, ids.map(() => ({ ref: guid })), { by: "guid", sub: ["asset"] });
   } });
 }

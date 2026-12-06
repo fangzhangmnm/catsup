@@ -6,7 +6,7 @@ import type { Json } from "../src/document-model/undo/index.ts";
 import { TestTable } from "./derived-kit.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
-import { walkDocument, ADJUST_SEEN } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, PART_ENGINE_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -67,6 +67,17 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
       assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
     // 第五十刀：换参数重做上一步四条路都走过（一字不差 / 跑出来没变 / 中间抛了 / 顶替）
     for (const k of ["same", "nothing", "threw", "replaced", "redoEndBusy"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
+  });
+});
+
+describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegistry 进公共随机走", () => {
+  it("8 组 × 150 下全绿；四条都真做成过，也都被拒过", () => {
+    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 150, actions: [PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION, PART_ENGINE_ACTION] });
+    eq(r.steps, 1200, "8 × 150");
+    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique"]) {
+      assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
+      assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
+    }
   });
 });
 

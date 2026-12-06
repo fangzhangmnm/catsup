@@ -1,0 +1,176 @@
+// src/systems/parts/commands.ts —— 部件引擎的四条命令：挪转缩（part.transform）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）。
+// created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
+// 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
+// 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
+//
+// 每条命令先把要用到的全部查一遍（主人在、部件在主人的清单里、新的 GUID 没人用、摆放读得懂），查不过 = 抛 CommandCanceled（一格没写，说一句）；
+//   查过了才开始叫文件模型 API。这样里面叫的命令不会因为「找不到」「已经有了」被拒：被叫的命令说了「做不了」，外面这一条现在是看不见的
+//   （APIRegistry 试行的做法：被叫的命令说的话算进外面那一条说的话里；ctx.call 不交回它做没做成）。
+// 摆放只改 transform 这个块里认识的三个键（position、rotation、scale），块里别的键原样留着（rotation 里面同样只动 axis、angle）。
+//   部件没有自己的摆放（用的是它摆的那个定义自己的）= 照定义自己的那一块改，写成这个部件的覆盖。
+import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
+import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
+import type { ApiCommandSpec, CommandContext } from "../api/registry.ts";
+import type { Param } from "../api/shape.ts";
+import { IDENTITY, axisAngleOf, fold, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
+
+type Dict = { readonly [k: string]: Json };
+const isObj = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
+
+function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
+  throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
+}
+
+// ---- 读 ----
+/** 主人的部件清单；主人不在 = assetNotFound；清单读不懂 = partsUnreadable。 */
+function listOf(cmd: string, ctx: CommandContext, owner: Guid, what = "owner"): readonly PartItem[] {
+  if (!ctx.reader.has(owner)) cancel(cmd, "assetNotFound", { guid: owner }, `${what} ${owner} is not there`);
+  const L = partsOf(ctx.reader, owner);
+  if (L === "unreadable") cancel(cmd, "partsUnreadable", { owner }, `the parts of ${what} ${owner} can't be read`);
+  return L;
+}
+/** 给的几个部件在主人清单里的样子，照给的先后；有一个不在 = partNotInOwner；清单里同一个 guid 两次 = partsUnreadable。 */
+function itemsOf(cmd: string, L: readonly PartItem[], owner: Guid, ids: readonly string[]): PartItem[] {
+  const at = new Map<string, PartItem>();
+  for (const it of L) { if (at.has(it.guid)) cancel(cmd, "partsUnreadable", { owner }, `part ${it.guid} is in the parts of ${owner} twice`); at.set(it.guid, it); }
+  return ids.map((id) => at.get(id) ?? cancel(cmd, "partNotInOwner", { part: id, owner }, `part ${id} is not in the parts of ${owner}`));
+}
+/** 一个部件现在用的那一块摆放（它自己的覆盖，没有 = 它摆的那个定义自己的；都没有 = undefined）。 */
+function blockOf(ctx: CommandContext, it: PartItem): Json | undefined {
+  const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM];
+  return placementValue(it.override, own);
+}
+/** 一块摆放 → 算术用的样子。读不懂 = transformUnreadable（不当成没写：不替人修）。 */
+function placementOf(cmd: string, part: string, block: Json | undefined): Placement {
+  if (block === undefined) return { p: [0, 0, 0], R: IDENTITY, S: [1, 1, 1] };
+  const t = parseTransform(block);
+  if (!t) cancel(cmd, "transformUnreadable", { part }, `the transform of part ${part} can't be read`);
+  if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "transformUnreadable", { part }, `the rotation axis of part ${part} is zero`);
+  return { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
+}
+/** 把算出来的几样写回这一块：只换给了的键，别的键（连 rotation 里面别的键）原样留着。 */
+function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | null): Dict {
+  const out: { [k: string]: Json } = isObj(block) ? { ...block } : {};
+  out.position = [p[0], p[1], p[2]];
+  if (R) { const { axis, angle } = axisAngleOf(R); out.rotation = { ...(isObj(out.rotation) ? out.rotation : {}), axis, angle }; }
+  if (S) out.scale = [S[0], S[1], S[2]];
+  return out;
+}
+
+// ---- 参数里的一块变换 ----
+interface TransformArg { readonly position?: Vec3; readonly rotation?: { readonly axis: Vec3; readonly angle: number }; readonly scale?: Vec3 }
+const vec3Shape = { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] } as const;
+const transformShape = { kind: "record", fields: {
+  position: { shape: vec3Shape, optional: true, doc: "Move by this (in the owner's coordinates)." },
+  rotation: { shape: { kind: "record", fields: { axis: { shape: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees, counterclockwise looking down the axis." } } }, optional: true },
+  scale: { shape: vec3Shape, optional: true, doc: "Scale along the owner's x, y, z axes." },
+} } as const;
+const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
+const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
+
+function zeroAxis(cmd: string, t: TransformArg | undefined): void {
+  if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
+}
+
+// ---- 四条 ----
+const TRANSFORM_CMD: ApiCommandSpec = {
+  name: "part.transform",
+  doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale; a non-uniform scale on a part whose axes are tilted keeps the part's rotation and drops the shear (as Blender does). A part with no transform of its own gets one, starting from the transform of the asset it places.",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    transform: { shape: transformShape, doc: "What to do; a key left out is not done." },
+    pivot: { shape: vec3Shape, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
+  },
+  run(ctx, a) {
+    const C = "part.transform", owner = a.owner as Guid, ids = a.parts as string[], t = a.transform as TransformArg;
+    zeroAxis(C, t);
+    if (t.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
+    const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
+    if (!t.position && !t.rotation && !t.scale) return;
+    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.position ?? null };
+    const values = items.map((it) => {
+      const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block), r = fold(pl, f);
+      return writeBlock(block, r.p, r.R, r.S);
+    });
+    ctx.call("document.part.setProperty", { owner, parts: ids, name: TRANSFORM, values });
+  },
+};
+
+const DUPLICATE_CMD: ApiCommandSpec = {
+  name: "part.duplicate",
+  doc: "Places each of the given parts once more in the same owner: the same asset, the same overrides, a new guid; each copy goes right after its original.",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    guids: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The copies' guids, one per part in the same order (not in the owner's parts yet)." },
+  },
+  run(ctx, a) {
+    const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[];
+    if (news.length !== ids.length) cancel(C, "badArgs", {}, "guids is a list as long as parts");
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), there = new Set(L.map((x) => x.guid));
+    for (const n of news) if (there.has(n)) cancel(C, "partAlreadyInOwner", { part: n, owner }, `part ${n} is already in the parts of ${owner}`);
+    items.forEach((it, i) => {
+      const now = listOf(C, ctx, owner), k = now.findIndex((x) => x.guid === it.guid), next = now[k + 1];
+      ctx.call("document.part.add", { owner, part: { guid: news[i], asset: it.asset.ref, ...(it.override && Object.keys(it.override).length ? { override: it.override } : {}) }, ...(next ? { before: next.guid } : {}) });
+    });
+  },
+};
+
+const CREATE_PARENT_CMD: ApiCommandSpec = {
+  name: "part.createParent",
+  doc: "Makes a new empty definition, places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
+    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    transform: { shape: transformShape, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
+  },
+  run(ctx, a) {
+    const C = "part.createParent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.asset as Guid, part = a.part as string, t = a.transform as TransformArg | undefined;
+    zeroAxis(C, t);
+    const L = listOf(C, ctx, owner);
+    itemsOf(C, L, owner, ids);
+    if (ctx.reader.has(asset)) cancel(C, "guidAlreadyUsed", { guid: asset }, `guid ${asset} is already there`);
+    if (L.some((x) => x.guid === part) || ids.includes(part)) cancel(C, "partAlreadyInOwner", { part, owner }, `part ${part} is already in the parts of ${owner}`);
+    const picked = new Set(ids), ordered = L.filter((x) => picked.has(x.guid));
+    // 换到新父亲底下的摆放：新父亲不转不缩不挪 = 原样（不用写）；别的 = 新父亲的逆 × 原来的，带切变 = 做不到
+    let moved: Dict[] | null = null;
+    if (t && (t.position || t.rotation || t.scale)) {
+      const P: Placement = { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
+      moved = ordered.map((it) => {
+        const block = blockOf(ctx, it), r = underParent(P, placementOf(C, it.guid, block));
+        if (!r) cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is under a parent placed like this (it would need a shear, a mirror, or a scale of 0)`);
+        return writeBlock(block, r.p, t.rotation ? r.R : null, t.scale ? r.S : null);   // 新父亲不转 = 孩子的旋转原样（算出来也一样，不重新折一遍）；不缩 = 缩放原样
+      });
+    }
+    const properties: { [k: string]: Json } = { geometry_type: { value: "empty" } };
+    if (typeof a.name === "string") properties.name = { value: a.name };
+    ctx.call("document.asset.add", { guid: asset, type: "definitions", properties });
+    const parentPart: { [k: string]: Json } = { guid: part, asset };
+    if (t && (t.position || t.rotation || t.scale)) parentPart.override = { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
+    ctx.call("document.part.add", { owner, part: parentPart, before: ordered[0].guid });
+    for (const it of ordered) ctx.call("document.part.setOwner", { owner, part: it.guid, to: asset });
+    if (moved) ctx.call("document.part.setProperty", { owner: asset, parts: ordered.map((x) => x.guid), name: TRANSFORM, values: moved });
+  },
+};
+
+const MAKE_UNIQUE_CMD: ApiCommandSpec = {
+  name: "part.makeUnique",
+  doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
+  params: { owner: OWNER, parts: PARTS_P, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." } },
+  run(ctx, a) {
+    const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as string[], guid = a.guid as Guid;
+    const assets = new Set(itemsOf(C, listOf(C, ctx, owner), owner, ids).map((it) => it.asset.ref));
+    if (assets.size !== 1) cancel(C, "partsPlaceDifferentAssets", {}, "the parts don't all place the same thing");
+    const asset = [...assets][0];
+    if (!ctx.reader.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
+    if (ctx.reader.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
+    ctx.call("document.asset.copy", { from: asset, to: guid });
+    ctx.call("document.part.setAsset", { owner, parts: ids, asset: guid });
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD]);

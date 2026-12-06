@@ -1,0 +1,10 @@
+// src/systems/parts/index.ts —— 部件引擎：系统层的一家，对外只交命令的登记（一个 ApiModule，前缀 part.）。
+// created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
+// 建在文件模型 API 上面：部件清单的七条（document.part.*）只有文件模型 API 里那一份，这里不再包一遍；这里放的是糖和算法。
+// 登记：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
+import { version } from "../../backward-compatibility/index.ts";
+import type { ApiModule } from "../api/registry.ts";
+import { PART_COMMANDS } from "./commands.ts";
+
+/** part 这个模块。号从 1.0.0 起（第 2 刀起算；part.makeUnique 从元婴搬过来，名字、参数、行为不变，所以不升）；这一刀加了三条命令 = minor。 */
+export const PARTS_API: ApiModule = Object.freeze({ prefix: "part", version: version(1, 1, 0), layer: "system", commands: PART_COMMANDS });

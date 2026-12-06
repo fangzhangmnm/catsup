@@ -3,7 +3,7 @@
 //   2026-12-05 搬到这里（user：「我觉得元婴的正确性是对api系统无知的」「参数的样子搬到 APIRegistry 一起做」）：元婴里只剩「名字 → 程序」。
 // 往元婴加一条命令 = 那边写程序，这里加一条说明和参数的样子（APIRegistry 建的时候对：文档里每条命令都得在某个模块里登记过，这里登记的每一条文档里都得有）。
 // 改一条命令的参数的样子、改名、删 = 这个模块的号要照规矩升（升 app 的版本号时 scripts/api-out-the-door.mts 对）。
-// part 这个模块现在只有 part.makeUnique：它的程序还在元婴里，部件引擎工单第 3 刀搬进部件引擎（src/systems/parts/），到时候这一段跟着搬走。
+// part.makeUnique 部件引擎工单第 3 刀（2026-12-05）搬进部件引擎 src/systems/parts/，这里不再有 part 这个模块。edited by Claude Opus 5.5
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "./registry.ts";
 
@@ -212,19 +212,6 @@ const DOCUMENT_PART: ApiModule = {
   ],
 };
 
-const PART_IN_DOCUMENT_MODEL: ApiModule = {
-  prefix: "part", version: V1, layer: "document-model",
-  commands: [
-    { name: "part.makeUnique",
-      doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
-      params: {
-        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
-        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
-        guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." },
-      } },
-  ],
-};
-
 /** 历史的两个动作：不是编辑命令，是文档的 undo / redo 两个口；只登记名字和说明。 */
 const HISTORY: ApiModule = {
   prefix: "history", version: V1, layer: "document-model", commands: [],
@@ -234,5 +221,5 @@ const HISTORY: ApiModule = {
   ],
 };
 
-/** 文件模型 API 的模块（和暂住在元婴里的 part.makeUnique）。 */
-export const DOCUMENT_MODEL_API: readonly ApiModule[] = Object.freeze([DOCUMENT_ASSET, DOCUMENT_PART, PART_IN_DOCUMENT_MODEL, HISTORY]);
+/** 文件模型 API 的模块。 */
+export const DOCUMENT_MODEL_API: readonly ApiModule[] = Object.freeze([DOCUMENT_ASSET, DOCUMENT_PART, HISTORY]);

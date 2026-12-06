@@ -17,7 +17,7 @@ const HISTORY_ACTIONS = DOCUMENT_MODEL_API.flatMap((m) => m.actions ?? []);   //
 
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string };
 const J = (v: unknown) => JSON.stringify(v);
-const SIXTEEN = ["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.remapUsers", "document.asset.setPropertyValues", "document.asset.shallowCopy", "document.part.add", "document.part.delete", "part.makeUnique", "document.part.reorder", "document.part.revertProperty", "document.part.setAsset", "document.part.setOwner", "document.part.setProperty"];
+const SIXTEEN = ["document.asset.add", "document.asset.copy", "document.asset.delete", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems", "document.asset.remapUsers", "document.asset.setPropertyValues", "document.asset.shallowCopy", "document.part.add", "document.part.delete", "document.part.reorder", "document.part.revertProperty", "document.part.setAsset", "document.part.setOwner", "document.part.setProperty"];
 
 describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
   it(`${OUT} = scripts/gen-commands.mts 现在生成的那一页（不一样 = 重跑 node scripts/gen-commands.mts）`, () => {
@@ -31,6 +31,9 @@ describe("大刀第十八刀测试第 4 条：命令清单不过期", () => {
     // 第二十八刀乙：几何和字节十二条也在底层那一段
     const GEOM12: readonly string[] = ["document.asset.addElements", "document.asset.deleteElements", "document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote", "document.asset.setBlob", "document.asset.deleteBlob", "document.asset.setBlobRange", "document.asset.setBlobLength"];
     for (const n of [...SIXTEEN, ...GEOM12]) { const at = now.indexOf(`\n### ${n}\n`); assert(at > lo && at < hi, `${n} 在文件模型 API 那一段`); }   // 部件引擎工单第 2 刀：按程序在哪一层分段
+    // 部件引擎工单第 3 刀（2026-12-05）：部件引擎的四条在「系统层」那一段（part.makeUnique 从文件模型 API 那一段搬过来）
+    const sys = now.search(/\n## 系统层（\d+ 条）\n/), hist = now.indexOf("\n## 历史（2 条）\n");
+    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique"]) { const at = now.indexOf(`\n### ${n}\n`); assert(sys > hi && at > sys && at < hist, `${n} 在系统层那一段`); }
     // 第二十一刀第 3 节：第三段「历史（2 条）」排在最后，两行从 src/document-model/document 的 HISTORY_ACTIONS 来，名字的后一半就是 document 的口
     const hs = now.indexOf("\n## 历史（2 条）\n");
     assert(hs > hi, "第三段在上层那一段后面");
