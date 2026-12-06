@@ -8,7 +8,7 @@
 > **2026-12-01 晚：UX 表第 33 件做了**（v0.19.164，Claude Fable 5.2）。做出来的名字和这一页不一样：接口 = `InteractionUiInterface`（`src/interface/interaction/ui-interface.ts`），字段 = `UserConfigField`，项 = `InteractionActionItem`，提示 = `InteractionTooltipText`；`display` 现在的栏和做的时候定的几处写在 UX 表第 33 件那一行。第四节起（适配器、守卫、清单的口、配置）还没做。
 > **2026-12-02：UX 表第 34 件做了**（Claude Fable 5.2）：适配器 `src/interface/ui-adapter/`（入口 `mountUiAdapter`）和 import 的守卫。和第三、四、六节不一样的地方写在 UX 表第 34 件那一行：接口上的东西从三种变成四种（多「可以拖动的控件」），成员从四个变成五个（多 `drag`），user 12-02 定的；同步点留在壳里；守卫的名单。
 > 同日补了两节：第十一节 清单的口（层级、资源和孤儿、素材架）、第十二节 配置（工作台）。
-> 依据：大局图 `ai-docs/20261130-big-picture.svg`；交互系统的大局图 `ai-docs/20261130-interaction-system-big-picture.svg`；缝的统计 `ai-docs/20261130-interaction-kernel-ui-seams.md`（as-of 89973c24；之后 UX 表第 19 件拆线删了工具选项那一条和落定后的小窗）；交互的大局 `ai-docs/20261130-interaction-big-picture.md`；讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第二十五到三十九轮；源码 `src/interface/tools/base.ts`、`tool.ts`、`src/app/boot.ts`、`key-actions.ts`、`context-popup.ts`、`src/interface/workbench/`、`src/controller/tool-config.ts`、`keymap.ts`。
+> 依据：大局图 `ai-docs/golden/整体的代码架构.svg`；交互系统的大局图 `ai-docs/golden/交互系统的代码架构.svg`；缝的统计 `ai-docs/20261130-interaction-kernel-ui-seams.md`（as-of 89973c24；之后 UX 表第 19 件拆线删了工具选项那一条和落定后的小窗）；交互的大局 `ai-docs/20261130-interaction-big-picture.md`；讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第二十五到三十九轮；源码 `src/interface/tools/base.ts`、`tool.ts`、`src/app/boot.ts`、`key-actions.ts`、`context-popup.ts`、`src/interface/workbench/`、`src/controller/tool-config.ts`、`keymap.ts`。
 > Blender 那一栏：2026-12-01 对着 GitHub 上 `blender/blender` main 分支的源码核过（文件名写在第二节）。
 
 ## 〇、一页看完

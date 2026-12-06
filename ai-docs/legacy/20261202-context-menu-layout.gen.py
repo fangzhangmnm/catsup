@@ -1,5 +1,5 @@
 # 右键菜单版面草图（讨论用，没批）：同一个比例（1 CSS 像素 = 1 单位）画各种情况，和手机屏、竖排对照。
-# 生成：python3 ai-docs/20261202-context-menu-layout.gen.py → 同名 .svg。created 2026-12-02 by Claude Opus 5.5。
+# 生成：python3 ai-docs/legacy/20261202-context-menu-layout.gen.py → 同名 .svg。created 2026-12-02 by Claude Opus 5.5。
 # 图标是占位的符号，不是定稿；键是从 src/controller/keymap.ts 查的（2026-12-02 main v0.19.187）。
 from pathlib import Path
 

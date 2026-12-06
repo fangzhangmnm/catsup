@@ -3,7 +3,7 @@
 > created 2026-12-04 by Claude Fable 5.2 · as-of 三维本地 main `d7ef9053`（程序 v0.20.2；本地 main 比开发版多 21 个提交，没推）
 > user 2026-12-04：「catsup 文件契约整改 接一下上一轮讨论的东西，我们快点收尾和执行。」「深模块窄接口无知单一职责」「给我剩下的工单」。
 > 文件协议这条线剩下的事，先后和状态以这一页为准；上岸表第 166、167 件和 UX 表第 92 件留着当出处。
-> 带引号的是 user 的原话；标【AI 提的】的 user 没逐条批。设计的来历 = `ai-docs/talks/20261204-remaining-three-file-protocol-workorders.md`（六轮）；大局图 = `ai-docs/20261203-file-format-contract.svg`。
+> 带引号的是 user 的原话；标【AI 提的】的 user 没逐条批。设计的来历 = `ai-docs/talks/20261204-remaining-three-file-protocol-workorders.md`（六轮）；大局图 = `ai-docs/golden/文件契约.svg`。
 
 ## 一、要做成什么
 

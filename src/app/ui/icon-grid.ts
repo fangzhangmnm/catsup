@@ -1,5 +1,5 @@
 // src/app/ui/icon-grid.ts —— 图标格子：几栏，每栏一行四格；一格 = 图标 + 下面小字 + 右上角快捷键（user 2026-12-02「图标下面小字，右上快捷键」）。
-// created 2026-12-02 by Claude Opus 5.5（胶囊 src/app/ui/capsule.ts 退役，右键弹出换成它；版面草图 ai-docs/20261202-context-menu-layout.svg）。
+// created 2026-12-02 by Claude Opus 5.5（胶囊 src/app/ui/capsule.ts 退役，右键弹出换成它；版面草图 ai-docs/legacy/20261202-context-menu-layout.svg）。
 // edited 2026-12-02 by Claude Fable 5.2（user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件，深模块窄接口单一职责无知」）：
 //   左栏的「…」和小三角也用它。对外三样：
 //   · iconCellHtml：一格里面的画法（图标 + 小字 + 右上角键）。只写在这里；左栏的钮（./tool-rail.ts）和格子共用，三处长得一样。

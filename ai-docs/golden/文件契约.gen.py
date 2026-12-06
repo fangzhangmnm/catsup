@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# ai-docs/20261203-file-format-contract.gen.py —— 生成 20261203-file-format-contract.svg
+# ai-docs/golden/文件契约.gen.py —— 生成 文件契约.svg
 # created 2026-12-03 by Claude Fable 5.2
 #
 # 文件协议的大局图（设计稿，2026-12-03）。只画结构，不放待办、不放原话。
@@ -31,7 +31,7 @@
 #   · 「公共的 property」这个叫法拿掉：没有定义的 property 一样是字典，只是值里没有这一版写的号。
 #   · 没说几何类型的几何（unknown-type）没有号。
 # 讨论的经过 = ai-docs/talks/20261203-file-protocol-design.md
-# 改图 = 改这个脚本再跑：python3 ai-docs/20261203-file-format-contract.gen.py
+# 改图 = 改这个脚本再跑：python3 ai-docs/golden/文件契约.gen.py
 import os
 from xml.sax.saxutils import escape
 
@@ -641,7 +641,7 @@ def main():
     T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过五次（第五次 = property 的值是字典、号住在值里、小表退掉，Claude Fable 5.2 / Claude Opus 5.5；第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261203-file-format-contract.svg")
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "文件契约.svg")
     open(path, "w", encoding="utf8").write(svg)
     print(path, W, H)
 

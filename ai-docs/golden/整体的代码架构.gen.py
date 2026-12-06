@@ -1,4 +1,4 @@
-# 三维大局图的生成脚本：python3 ai-docs/20261130-big-picture.gen.py → ai-docs/20261130-big-picture.svg
+# 三维大局图的生成脚本：python3 ai-docs/golden/整体的代码架构.gen.py → ai-docs/golden/整体的代码架构.svg
 # edited 2026-12-04 by Claude Fable 5.2（user 12-04：「理论上系统层和以下是一个，除了注入的少数白名单的少数浏览器依赖，是一个不需要浏览器的比如可以Nodejs跑的包……总之就是一个headless，只通过mcp交流的东西，你大局图也帮我画好这个线」）：
 #   用户态和系统层之间画一条线 = API（user 12-03：「我们的api就是系统层和用户态之间的接口」）= 无头骑士的边界；基础设施层的小标题下面写明哪两家要浏览器、是注入的。
 # edited 2026-11-30 by Claude Opus 5.5：回到一整张大局图，不分用户态、内核态大局图（user 11-30：「是不是还是画一整张大局图，然后交互专门拆一张图，更好。不分用户态和内核态，到时候灵活一点」）。
@@ -203,7 +203,7 @@ BOTTOM = [
          body=["离线缓存、更新、装到主屏。和元婴没有关系。"]),
     dict(status="yellow", title="文件库", tag="新的线 · 没接图库和网盘", span=1.3,
          where="src/catsup-file · 二进制的排法 src/utilities/binary-layout",
-         body=["包和一批普通数据之间来回，不带状态。包的样子照文件协议的大局图（20261203-file-format-contract.svg；上岸表第 165、171 件）：zip 容器 2.0.0（清单 manifest.json：容器自己的号；这块地方给了谁，每个客户一行 = 占哪里、是谁）→ 三维内核 21.0.0（workpiece/，头 kernel.json：内核自己的号、谁写的、约定）→ 每样东西的主 JSON 里一张小表（这样东西的类型的号、带几何的加几何类型的一行、每个有定义的 property 一行，写「读它最低需要哪一版」）。号归客户自己管：每个客户的号写在自己的内容里；房东只记这块地方给了谁、把内容原样交过去。",
+         body=["包和一批普通数据之间来回，不带状态。包的样子照文件协议的大局图（文件契约.svg；上岸表第 165、171 件）：zip 容器 2.0.0（清单 manifest.json：容器自己的号；这块地方给了谁，每个客户一行 = 占哪里、是谁）→ 三维内核 21.0.0（workpiece/，头 kernel.json：内核自己的号、谁写的、约定）→ 每样东西的主 JSON 里一张小表（这样东西的类型的号、带几何的加几何类型的一行、每个有定义的 property 一行，写「读它最低需要哪一版」）。号归客户自己管：每个客户的号写在自己的内容里；房东只记这块地方给了谁、把内容原样交过去。",
                "读 = 交回读好的内容、版本不对拒读的东西、带着的东西和它的单子、坏了的、要对人说的事；写 = 每次交出整个包。版本不对的（号这个程序不认识、号读不出来）和不认识的一律原样带着、原样写回；坏了的（号对得上、内容读不懂）不带着，交一张单子。整份不开只有容器、内核没读成的时候；以前那个整数的契约号不认，不转换。这里没有版本的判断。",
                "它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由 app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法和文件协议的判断。它只认识类型、文件、字节：有定义的 property、几何类型的名字和号由 app 壳递进来（文档的口收的那张表）；容器还转租给谁（工作台、注册的目录）也由叫的人递，里面是什么不看、不认识是谁。"]),
     dict(status="green", title="文件协议的判断", tag="纯模块", span=1.0,
@@ -350,7 +350,7 @@ INTERACT = [
                "往下只有两条路：发命令；问 3d 的拾取基座、选、各家的吸附。",
                "对界面零件只留一个接口（交互内核和界面之间的抽象接口，src/user-space/interaction；UX 表第 33 件）：往外交界面要显示的状态，往回只有改一个用户配置字段、点一个交互操作项、拖一个可以拖动的控件。",
                "对画面留一个口（画面的口，UX 表第 37 件）：画面上的标记翻成辅助几何交给画风；翻译在交互外围 src/user-space/interaction/periphery，组装单独一个文件。",
-               "→ 交互系统的大局图 ai-docs/20261130-interaction-system-big-picture.svg（先画了边界）；交互的定义 ai-docs/20261130-gesture-base.svg"]),
+               "→ 交互系统的大局图 ai-docs/golden/交互系统的代码架构.svg（先画了边界）；交互的定义 ai-docs/20261130-gesture-base.svg"]),
 ]
 UI = [
     G("green", "界面零件", "src/user-space/ui-adapter（适配器）· src/app/ui（界面小部件）", "适配器：左栏、撤销钮、右键菜单、右上角、提示行，只认识交互内核留的那一个接口，够不着文档和工作台（有守卫）。界面小部件：弹出菜单、胶囊、拖动手柄、字段、图标，只吃自己的输入和回调。工具仪表盘、马后炮新页面上还没有。"),
@@ -560,13 +560,13 @@ section_title(y, "测试", "")
 y += 14
 y += row(TESTS, PAD, body_w * 0.5, y) + 30
 
-text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/20261130-big-picture.gen.py；四层的排法：Claude Fable 5.2，2026-11-29；回到一整张：Claude Opus 5.5，2026-11-30。", 12.5, "#555")
+text(PAD, y, "没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/golden/整体的代码架构.gen.py；四层的排法：Claude Fable 5.2，2026-11-29；回到一整张：Claude Opus 5.5，2026-11-30。", 12.5, "#555")
 y += 30
 
 H = int(y)
 head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
         "font-family=\"'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif\">"
         f'<rect width="{W}" height="{H}" fill="#fbfbf8"/>')
-out = Path(__file__).with_name("20261130-big-picture.svg")
+out = Path(__file__).with_name("整体的代码架构.svg")
 out.write_text(head + "\n" + "\n".join(svg) + "\n</svg>\n", encoding="utf-8")
 print(out, W, H)

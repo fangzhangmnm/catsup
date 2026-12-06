@@ -1,5 +1,5 @@
 // src/backward-compatibility/version.ts —— 三个数：major.minor.patch。
-// created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件；文件协议大局图 ai-docs/20261203-file-format-contract.svg 第二组）。
+// created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件；文件协议大局图 ai-docs/golden/文件契约.svg 第二组）。
 //
 // 三个数量的是：号对不上的时候，人要不要知道、要不要有人动手（和工作量无关）。
 //   patch = 无伤大雅的 bug，或者影响不大的行为变化；对人不说。

@@ -1,4 +1,4 @@
-# 生成 ai-docs/20261130-interaction-system-big-picture.svg —— 交互系统的大局图（讨论稿；user 11-30：「交互系统的边界就是交互系统的大局图，只是我们先画边界」，先只画边界）。
+# 生成 ai-docs/golden/交互系统的代码架构.svg —— 交互系统的大局图（讨论稿；user 11-30：「交互系统的边界就是交互系统的大局图，只是我们先画边界」，先只画边界）。
 # 改图改这个脚本，再跑 python3 本文件。
 # created 2026-11-30 by Claude Opus 5.5。来源：讨论日记 ai-docs/talks/20261130-gesture-base.md 第三十到三十四轮。
 # 三层（user 11-30 第三十四轮）：最上 = 输入输出、界面零件；核心 = 黑箱和配置（黑箱以后展开成一个宽的东西）；下面 = gizmo、拾取、画面、内核。MCP 和交互没关系，不画。
@@ -142,6 +142,6 @@ for t, bs in cols:
     cx += 362
 
 out.append("</svg>")
-p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "20261130-interaction-system-big-picture.svg")
+p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "交互系统的代码架构.svg")
 open(p, "w").write("\n".join(out))
 print(p)

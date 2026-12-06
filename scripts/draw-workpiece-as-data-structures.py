@@ -1,6 +1,6 @@
 # scripts/draw-workpiece-as-data-structures.py —— 画「工件就是一组数据结构」那一页设计的图（之后的样子）。
 # created 2026-11-21 by Claude Fable 5.2（Catsup统筹）。在仓的根目录跑：python3 -I scripts/draw-workpiece-as-data-structures.py
-# 生成 ai-docs/20261121-workpiece-as-data-structures.svg。配的那一页 = ai-docs/20261121-workpiece-as-data-structures-design.md。
+# 生成 ai-docs/legacy/20261121-workpiece-as-data-structures.svg。配的那一页 = ai-docs/20261121-workpiece-as-data-structures-design.md。
 import io, html
 W, H = 1100, 1400
 out = []
@@ -112,5 +112,5 @@ svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W
        'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Hiragino Sans GB\',\'Microsoft YaHei\',sans-serif">'
        '<defs><marker id="ah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#2d3748"/></marker></defs>'
        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>' + "".join(out) + '</svg>')
-io.open("ai-docs/20261121-workpiece-as-data-structures.svg", "w", encoding="utf-8").write(svg)
+io.open("ai-docs/legacy/20261121-workpiece-as-data-structures.svg", "w", encoding="utf-8").write(svg)
 print(len(svg))

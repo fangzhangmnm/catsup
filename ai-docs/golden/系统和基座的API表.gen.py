@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-# ai-docs/20261203-api-table.gen.py —— API 表（上岸表第 162 件）的生成脚本。
+# ai-docs/golden/系统和基座的API表.gen.py —— API 表（上岸表第 162 件）的生成脚本。
 # created 2026-12-03 by Claude Fable 5.2。user 12-03：「我们以后需要维护一张api表的svg」「你先出一个svg看一下」
 #   「我的建议是分三档 元婴的原子 然后system层也分基础和糖 甚至有些糖和算法比如各种fancy的loft可以搬更上面？这里我没想明白」。
 # 现成的命令的名单从 api/commands.md 读（生成的清单，和登记册同一个来源）；哪一条归哪一档写在下面的 BANDS 里——
 #   归法是 Claude Fable 5.2 照 user 说的三档排的草稿，user 没批。清单里有、下面没归类的命令会单列成一组「没归类」，不会悄悄漏掉。
-# 用法：python3 ai-docs/20261203-api-table.gen.py   → 写 ai-docs/20261203-api-table.svg
+# 用法：python3 ai-docs/golden/系统和基座的API表.gen.py   → 写 ai-docs/golden/系统和基座的API表.svg
 import re, os, html
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))
 existing = re.findall(r"(?m)^### ([a-zA-Z]+(?:\.[a-zA-Z]+)+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
 EXIST = set(existing)
 
@@ -170,5 +170,5 @@ notes = [
 for i, s in enumerate(notes):
     text(PAD + 4, fy + 18 + 22 * i, s, 13, fill="#3a3f4a")
 out.append("</svg>")
-open(os.path.join(HERE, "20261203-api-table.svg"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+open(os.path.join(HERE, "系统和基座的API表.svg"), "w", encoding="utf-8").write("\n".join(out) + "\n")
 print("existing", len(existing), "unclassified", left)

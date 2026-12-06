@@ -99,7 +99,7 @@ AI 先回了一句：算法现在不在元婴里——元婴里只有十七条�
 
 **没定的（user 自己说没想明白）**：有些糖和算法（比如放样）要不要搬到更上面。
 
-**AI 照这个排的第一版 API 表**（`ai-docs/20261203-api-table.svg`，脚本 `20261203-api-table.gen.py`；给 user 看的网页 https://claude.ai/artifact/GEpfN8UJPGi3ADfvUhjWK5 ，私有）：
+**AI 照这个排的第一版 API 表**（`ai-docs/golden/系统和基座的API表.svg`，脚本 `golden/系统和基座的API表.gen.py`；给 user 看的网页 https://claude.ai/artifact/GEpfN8UJPGi3ADfvUhjWK5 ，私有）：
 
 - 从下到上五条带子，两条接口的线：元婴的原子 —〔Kernel API〕— 系统层 · 基础 — 系统层 · 糖和算法 —〔API〕— 只用 API 写的算法（候选）— 用户态的操作。
 - 现成的 76 条命令照清单读，哪条归哪一档写在脚本里（AI 的草稿，user 没批）；清单里新加的、脚本里没归类的会单列出来。

@@ -1,5 +1,5 @@
 // src/backward-compatibility/index.ts —— 文件协议里所有和版本有关的判断，对外的口。
-// created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件）。设计 = 文件协议大局图 ai-docs/20261203-file-format-contract.svg。
+// created 2026-12-03 by Claude Fable 5.2（上岸表第 164 件）。设计 = 文件协议大局图 ai-docs/golden/文件契约.svg。
 //
 // 这个文件夹里有什么：
 //   version.ts            三个数（major.minor.patch）：类型、文件里的写法、比较

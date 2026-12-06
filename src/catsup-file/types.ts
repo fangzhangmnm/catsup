@@ -1,6 +1,6 @@
 // src/catsup-file/types.ts —— 文件库里每个客户是谁、现在的号；类型的九行（大刀第五刀第 3、4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 2 段）。
-// edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：以前那个整数的契约号没有了。包照文件协议的大局图 ai-docs/20261203-file-format-contract.svg：
+// edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：以前那个整数的契约号没有了。包照文件协议的大局图 ai-docs/golden/文件契约.svg：
 //   zip 容器 2.0.0 → 三维内核 21.0.0 → 每种 asset 类型 → 每种有定义的 property、每种几何类型，各有各的号（三个数），都从 1.0.0 起。
 //   号写在文件里的哪：asset 类型的 = 主 JSON 最上面的 "_version"；property 的 = 它的值里的 "_version"；几何类型的 = 说几何是哪一种的那个 property 的值里的 "_geometry_version"（src/catsup-file/kernel.ts）。
 //   property、几何类型的名字和号不在文件库（文件库只认识类型、文件、字节）：由叫的人递进来。

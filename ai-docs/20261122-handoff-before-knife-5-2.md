@@ -81,5 +81,5 @@
 
 ## 七、手上的东西
 
-- 设计稿：`ai-docs/20261122-json-ports-and-asset-family-design.md`。图：`ai-docs/old-big-pictures/20261122-family-and-json-big-picture.svg`、`ai-docs/20261122-three-slots-ports.svg`；画图的脚本在任务的临时目录 `draw_family.py`、`draw_ports.py`（无头浏览器渲染查过）。
+- 设计稿：`ai-docs/20261122-json-ports-and-asset-family-design.md`。图：`ai-docs/old-big-pictures/20261122-family-and-json-big-picture.svg`、`ai-docs/legacy/20261122-three-slots-ports.svg`；画图的脚本在任务的临时目录 `draw_family.py`、`draw_ports.py`（无头浏览器渲染查过）。
 - 总账下一个号：第一节 1.439，第二节 2.453，第四节 75。

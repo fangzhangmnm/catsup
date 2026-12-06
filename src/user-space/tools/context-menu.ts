@@ -1,7 +1,7 @@
 // src/user-space/tools/context-menu.ts —— 右键弹出的中心表和排版（2026-12-02 胶囊退役，Claude Opus 5.5）。
 // created 2026-12-02 by Claude Opus 5.5（UX 表第 42 件立的时候只放孩子、空处那两份；同日改成中心表）。
 // user 12-02：「可以合成中心化的表」「选择是一栏，有常用选择和高级选择，然后编辑是一栏，包括常用命令和高级命令，不分哪一种」「编辑一栏不分部件和点线面、靠出现条件过滤」
-//   「图标下面小字，右上快捷键」「根据选区意图推断，抽象一个规则出来」「灰色的可以不要」。版面草图 ai-docs/20261202-context-menu-layout.svg。
+//   「图标下面小字，右上快捷键」「根据选区意图推断，抽象一个规则出来」「灰色的可以不要」。版面草图 ai-docs/legacy/20261202-context-menu-layout.svg。
 // 分工：
 //   · 各家只交项（SelectionWindowItem：名字、键、做什么）：选择那一类 = default-selection.ts；不分引擎的（删除、孩子、这一层）= 这里的 baseContextItems；
 //     这一层的图元 = 这一层的引擎（自由建模 src/freeform/tools/context-menu.ts）。交不交一项 = 那一项此刻能不能做。

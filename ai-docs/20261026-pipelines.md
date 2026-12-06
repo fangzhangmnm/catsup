@@ -1617,7 +1617,7 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 ## 追记 2026-12-03（上岸表第 165 件，Claude Fable 5.2）：新程序的包换成文件协议的样子——打开、存
 
-包的样子（文件协议大局图 `20261203-file-format-contract.svg` 第一组）：`manifest.json`（zip 容器的清单：容器的号、转租出去的每个客户一行）、`workpiece/kernel.json`（内核的头：谁写的、约定、每种 asset 类型的号）、`workpiece/<类型>/<GUID>/<主 JSON>`（开头一张小表 `_needs`：每个 property 一行、带几何的加几何类型的一行）、`workbench/<模块>.json`（`{ version, content }`）、注册的目录、没人认领的路径。
+包的样子（文件协议大局图 `golden/文件契约.svg` 第一组）：`manifest.json`（zip 容器的清单：容器的号、转租出去的每个客户一行）、`workpiece/kernel.json`（内核的头：谁写的、约定、每种 asset 类型的号）、`workpiece/<类型>/<GUID>/<主 JSON>`（开头一张小表 `_needs`：每个 property 一行、带几何的加几何类型的一行）、`workbench/<模块>.json`（`{ version, content }`）、注册的目录、没人认领的路径。
 
 **打开**
 
