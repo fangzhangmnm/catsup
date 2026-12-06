@@ -2,7 +2,7 @@
 
 > created 2026-12-05 by Claude Fable 5.2 · as-of 三维本地 main `121c44ff`（部件引擎工单第 3 刀之后）
 > 部件引擎工单第 4 刀（`ai-docs/20261204-part-engine-workorder.md`；上岸表第 158 件）。不改程序。
-> **状态：提案，user 没批。批之前不照这一页施工。**
+> **状态：提案第三版。方向 user 12-03 定；第 3 样 user 12-05 批；别的是照定义和样本推出来、AI 定的。第 5 刀照这一页做。**
 > 带引号的是 user 的原话；别的都是 AI 提的。
 > 2026-12-05 第二版（同一天，Claude Fable 5.2）：user 看了第一版：「看上去还行。看一下大局图，api图，以及各个svg，检查一下，深模块窄接口，单一职责无知，不要把简单问题弄复杂了」。对着大局图和 API 表核过，收掉了三样（第八节）。
 
@@ -32,14 +32,21 @@ selection-broadcasting ───── 读、改 Selection ───────
 
 对着 API 表：这一家在「对选区下指令」那一档，表上已经留着四格（变换选中的、选中的多来一份、删除选中的、藏起选中的），这一页给它们起了名字、定了参数；「上面一层只叫下面的层」对得上（`selection.*` 只叫 `part.*`、`mesh.*`、`document.*`）。
 
-**要 user 点头的六样**：
+**每一样照哪条定义定的**（第三版，2026-12-05：user：「我觉得不应该有那么多我拍的，首先大局图的功能划分我已经定义的很仔细了，然后只有建模和部件引擎也都已经有样本了」。下面每一样都是照现成的定义和样本推出来的，AI 定了；和定义对不上的地方 user 指出来再改）：
 
-1. **四条指令的名字和参数**（第二节）。
-2. **「现在在哪一层」由叫的人递**：每条命令带 `scene`（编辑器场景）和 `layer`（这一层的路径）两个参数。原因：现在在哪一层住在工作台的视图里，系统层读不到。
-3. **`selection.transform` 的变换写成挪、转、缩加一个中心**（这一层的坐标），和 `part.transform` 现在的参数一样。**user 2026-12-05 批了**（「对的」）。来历在第二节。
-4. **多来一份时新部件的 GUID 由叫的人给。**
-5. **某一家没有这条指令时**：这一家的东西不动、说一句，别家照做；每一家都做不了 = 整条不做。（现在的例子：藏——mesh 的图元还不能藏。）
-6. **只有 mesh 有的做法不过这个口**；**读 Selection 的问题不归 selection-broadcasting，归「选」**（第三、四节）。
+| 定成什么 | 依据 |
+|---|---|
+| 四条命令叫 `selection.transform` / `duplicate` / `delete` / `hide`，模块 `selection` 1.0.0 | 命名的规矩（user 12-03、12-04）：前缀 = 对哪一种东西做，单数；API 表「对选区下指令」那一档留着的四格；号从 1.0.0 起（user 12-05） |
+| 每条带 `scene`、`layer` 两个参数 | 大局图：现在在哪一层住用户态的工作台，系统层以下不知道用户态；视图的数据模型是虚框 |
+| `selection.transform` 的参数 = `part.transform` 的那一份（挪、转、缩加一个中心） | 存法（总账 1.29、1.55、1.56）；user 12-05「对的」 |
+| 图元那一边叫新加的 `mesh.transform`：收点、边、面的行号，参数同上 | 单一职责：面上有哪些点、挪转缩怎么作用到点上是 mesh 的知识，住自由建模；样本 = `mesh.deleteElements`、`mesh.duplicate`（点、边、面三样都收）。selection-broadcasting 对两家交同一份参数，里面没有算术。上岸表第 142 件（selection cohomology 收到一处）跟着落在自由建模里 |
+| `selection.duplicate` 带 `partGuids` | 样本 = `part.duplicate` 的 `guids`：新的 GUID 由发起的人给 |
+| 一家没有这条指令 = 这一家的东西不动、说一句，别家照做 | 现在的行为（图元和部件都选着时按 H 藏部件）；不改行为 |
+| 只有一家有的做法不过这个口 | user 12-03：「唯一会一起调用的是对selection进行指令」——不是一起调用的就不在这里 |
+| 读、改 Selection 都问「选」；「选」多交三个函数 | 大局图「选」那一格；用户态往下「发命令；问 3d 的拾取基座、选、各家的吸附」 |
+| 接线 = 总接线的 `API_MODULES` 加一行；对别家照名字叫命令；路由的表住 selection-broadcasting 里面 | 样本 = 部件引擎的登记；`APIRegistry` 是整个 API 中心化的登记；无知原则：下面两家不知道上面有它，所以各家不向它报到 |
+| 守卫：selection-broadcasting 进「各家系统互相不 import」的名单，另加一句「它 import 的系统只有 `APIRegistry` 和「选」」 | 它对部件引擎、自由建模只照名字叫命令，import 上没有依赖，现有的规矩不用松 |
+| 大局图系统层加虚框（同一个提交加了），第 5 刀换成实框 | 大局图上没做、位置定了的系统都是虚框 |
 
 ## 一、现状（接口头文件）
 
@@ -102,7 +109,7 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
   transform: { position?, rotation?: { axis, angle }, scale? },   // 和 part.transform 的同一个样子：挪多少、绕哪根轴转多少度、沿三根轴缩几倍；不给的那一样不做
   pivot?: [x, y, z] }                                              // 转和缩的中心，这一层的坐标（默认这一层的原点）
 //   部件 → part.transform { owner, parts, transform, pivot }   —— 原样交
-//   图元 → 同样的挪、转、缩作用在选着的点（加上选着的边、面上的点）上；交给 mesh 的哪条命令见下面「没拍的」
+//   图元 → mesh.transform { guid: owner, points, edges, faces, transform, pivot }   —— 新加的一条 mesh 命令（mesh 模块升一个 minor）：自己把边、面换成点，自己把挪转缩作用到点上
 
 // ---- selection.duplicate：这一层选着的东西各多来一份，叠在原处；做完 Selection = 多来的那一份（照 Blender）----
 { scene, layer,
@@ -163,7 +170,7 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 两处接缝：
 
 1. **`view_layer.selected` 怎么写只有「选」一处知道。** 「选」多交两个函数（交回一串调用，和它现有的几个一样）：从 Selection 里拿掉这一层的几个部件；把这一层选着的部件换成另外几个。前一个现在手写在交互的动作门里（`dropFromSelection`），搬过去。
-2. **selection cohomology 那个纯函数要住在自由建模和 selection-broadcasting 都够得着的地方**（`selection.transform` 算跟着动的点要用；自由建模的工具和底层动作现在各写了一遍，一共五处）。放哪个目录是上岸表第 142 件的事；这一页只要求 selection-broadcasting 用那一份、不写第六遍。第 142 件没做之前第 5 刀先用哪一份，开工时报。
+2. **selection cohomology 住自由建模里。** selection-broadcasting 把选着的点、边、面的行号原样交给 `mesh.transform`，自己不换维度。上岸表第 142 件的五处收成自由建模里的一处，第 5 刀加 `mesh.transform` 时用那一处。
 
 顺带看到的（不在这一页里定）：「选」里点、边、面的写法现在只认 mesh（上岸表第 144 件），以后它也要按几何类型分。
 
@@ -184,11 +191,12 @@ layer: list of string  // 现在在哪一层的路径（部件 guid 的一串；
 
 - **这一层锁着不能改**：现在在交互的动作门里查，这一页不搬。
 - **现在在哪一层进不进文档**：视图的数据模型是单独的一期（上岸表第 174 件，大局图和 API 表上的虚框）；有了它，`scene`、`layer` 两个参数可以变成可以省的。
-- **守卫怎么改**（系统之间依赖的方向）、大局图系统层多一格、API 表上四格换成名字：第 5 刀。这一刀不用改图。
+- 大局图的虚框换成实框、API 表上四格换成名字：第 5 刀。
 
 ## 七、第 5 刀照这一页做完应该是
 
 - `src/systems/selection-broadcasting/`：`SELECTION_API` 登记；命令清单里多四条；公共随机乱走走得到。
+- 自由建模多一条 `mesh.transform`；选中的面、边换成点的读法在自由建模里收成一处。
 - 「选」多交三个函数（一个读法、两个改 Selection 的）；交互的动作门里的 `directParts`、`dropFromSelection` 没了。
 - 交互的动作门里的删除、藏起选中的改成各叫一条 `selection.*`。
 - 变换、多来一份两条登记好、有测试，界面上的入口等第 6 刀。

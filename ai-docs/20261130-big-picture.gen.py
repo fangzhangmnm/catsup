@@ -407,6 +407,9 @@ y += groups_row([("自由建模（工具在用户态的交互里）", FREEFORM, 
 y += row(OTHERS, PAD, body_w, y)
 y += GAP
 SYS_PLACEHOLDERS = [
+    G("none", "（虚框）selection-broadcasting", "没做（部件引擎工单第 5 刀）· src/systems/selection-broadcasting/ · user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
+      "对 Selection 下指令：变换、多来一份、删除、藏。一条指令分给部件引擎的命令和管这一层几何的那一家引擎的命令（现在只有 mesh）。对外只有 selection.* 四条命令。",
+      "读、改 Selection 问「选」；对别家只照名字叫命令（经 APIRegistry），不 import 它们。提案 = ai-docs/20261205-selection-broadcasting-interface-proposal.md。", tag="还没有"),
     G("none", "（虚框）插件的系统层那一段", "没做；这一轮只定设计（user 2026-12-04）",
       "插件竖着三段里中间的一段：命令和问法，只叫 API——文件模型 API（document.*）和别家系统对外的命令；不拿元婴的写入口。登记进 API，MCP 叫得到；无头骑士只装这一段和它的小库。",
       "现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和插件没有本质的不同——mesh 是官方第一方，不是插件。", tag="还没有"),
