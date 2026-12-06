@@ -156,12 +156,12 @@ function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): Sele
     ...selectPlain(),
   ];
 }
-/** 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件；名字 user 12-06 定）。点中的不是这一层的直接部件里的东西 = 不交。 */
+/** 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件；名字 user 12-06 定，格子上的短叫法「选择所有实例」也是 user 12-06 定的）。点中的不是这一层的直接部件里的东西 = 不交。 */
 function sameAssetCell(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
   const lp = ctx.layerPath;
   if (!hit || hit.selectLocked || hit.path.length <= lp.length || !lp.every((x, i) => hit.path[i] === x)) return [];
   const part = hit.path[lp.length];
-  return [{ id: "sel.sameAsset", label: "选当前层级下所有同一定义", hint: mouseKeyText("", 2), calls: () => sameAssetCalls(ctx.reader, ctx.sceneGuid, lp, part, "replace", selectableIn(ctx)) }];
+  return [{ id: "sel.sameAsset", label: "选择所有实例", hint: mouseKeyText("", 2), calls: () => sameAssetCalls(ctx.reader, ctx.sceneGuid, lp, part, "replace", selectableIn(ctx)) }];
 }
 /** 这一层的一个直接部件选不选得中：吸附的世界里有一份在它下面、并且没锁定选择（藏着的、没画的不在吸附的世界里）。在叫的那一刻读世界。 */
 function selectableIn(ctx: ToolCtx): (path: readonly string[]) => boolean {
