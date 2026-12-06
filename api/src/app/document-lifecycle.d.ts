@@ -47,13 +47,6 @@ export interface CarriedRow {
 /** 生命周期向「文档」要的：文件那一侧的三样，加上「一步开着没有」和「开一本文档写过没有的账」（崩溃影子用：take() 不是 null = 上次取过之后写过）。Document 满足它。 */
 export type LifecycleDocument = FileSide & {
     readonly gestureOpen: boolean;
-    /** 跑一串命令 = 一步（带着的单子上清掉元婴里的东西用；进撤销）。 */
-    runGesture(commands: readonly {
-        readonly name: string;
-        readonly args?: never;
-    }[], opts?: {
-        readonly label?: string;
-    }): unknown;
     subscribeChanges(want: {
         readonly json: true;
         readonly tables: true;
@@ -98,6 +91,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     seed(doc: Document): {
         readonly activePath: readonly string[];
     };
+    /** 在这一份文档上跑一串命令 = 一步、进撤销（带着的单子上清掉元婴里的东西用）。被拒 = 抛，什么都没变。
+     *  叫命令只经 APIRegistry 这一个门（部件引擎工单第 2 刀）：这个文件不认识它，由总接线递。 */
+    runStep(doc: Document, commands: readonly {
+        readonly name: string;
+        readonly args?: unknown;
+    }[], label: string): void;
     /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
     fits(doc: Document): string | null;
     /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。

@@ -1,0 +1,9 @@
+// src/systems/api/index.ts —— API 这一家对外的全部。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。
+export { APIRegistry, CommandCanceled } from "./registry.ts";
+export type { ApiActionSpec, ApiCommandInfo, ApiCommandSpec, ApiDocument, ApiModule, ApiModuleInfo, CommandContext, CommandLayer, JoinRefused } from "./registry.ts";
+export { compileParams } from "./shape.ts";
+export type { Args, Param, Shape } from "./shape.ts";
+export { API_VERSION } from "./version.ts";
+export { DOCUMENT_MODEL_API } from "./document-model-api.ts";
+export { commandsThroughApi } from "./through.ts";

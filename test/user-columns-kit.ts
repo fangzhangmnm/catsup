@@ -5,6 +5,7 @@
 //   没写继承规则的（小数一列、布尔一列；进门时照默认的继承规则表补）、不认识的种类的（照 f64 存、一行两个数的一列；照 i32 存的一列）、声明里带着不认识的键的（一列）。
 // 对照是算出来的：同一组种子再走一遍「孪生」的——同名的列，种类换成认识的普通种类、继承规则明写、不带任何带着的东西；
 //   走完两边的每一张表逐格一样（userLook）。孪生那一边的继承规则是照默认的继承规则表的定义手写的，不问程序里那张表。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
@@ -38,7 +39,7 @@ export function newMeshWithUserColumns(twin: boolean): Registration {
   return Object.freeze({
     name: "testkit-new-mesh-with-user-columns",
     commands(reg: CommandRegistry<AssetWriter>): void {
-      reg.define({
+      defineChecked(reg, {
         name: "testkit.newMesh", tier: "high", doc: "Test only: adds a mesh definition that carries user columns on its four tables.",
         params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
         run(w, p, a) {

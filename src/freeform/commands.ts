@@ -16,7 +16,9 @@
 //   ⑤ 交回新长出来的元素的行号 { points, edges, faces }。
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
-import { CommandCanceled, type CommandRegistry, type Param, type Shape } from "../document-model/command-registry/index.ts";
+import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
+import { compileParams, type ApiCommandSpec, type ApiModule, type Param, type Shape } from "../systems/api/index.ts";
+import { version } from "../backward-compatibility/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
@@ -158,9 +160,16 @@ function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[
 }
 
 /** 命令（mesh.*）登记进一本登记册。 */
-export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): void {
-  const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) =>
-    reg.define({ name, tier: "high", doc, params, run: (w, p, a, comment) => {
+/** described 给了 = 每条命令对外怎么叫（名字、说明、参数的样子）顺手放进去（给 API 的登记用；FREEFORM_API_MODULE 就是这么收的）。
+ *  adapter（部件引擎工单第 2 刀，2026-12-05）：这些命令是系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口。元婴不查参数的样子，
+ *  所以每条的程序开头自己照参数的样子查一遍（不对 = 说一句 badArgs、不跑）：不经 APIRegistry 直接对着文档叫的人（测试、公共随机乱走）得到的回答一样。消灭 adapter 时这一道一起没。 */
+export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, described?: ApiCommandSpec[]): void {
+  const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) => {
+    const { mismatch } = compileParams(params, `define ${name}: params`);
+    described?.push({ name, doc, params });
+    reg.define({ name, run: (w, p, a, comment) => {
+      const m = mismatch(a);
+      if (m) { comment({ code: "badArgs", why: `${name}: ${m}` }); return undefined; }
       const outerOpened = opened;
       opened = [];
       try {
@@ -170,6 +179,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
         return out;
       } finally { opened = outerOpened; }
     } });
+  };
 
   def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
     guid: GUID,
@@ -1325,3 +1335,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>): voi
 
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
+
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）。 */
+export const FREEFORM_API_MODULE: ApiModule = (() => {
+  const commands: ApiCommandSpec[] = [];
+  registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
+  return Object.freeze({ prefix: "mesh", version: version(1, 0, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
+})();

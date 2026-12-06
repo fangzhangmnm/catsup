@@ -10,6 +10,7 @@
 // 三、modifyPreviousCommand；四、rollbackToMark；五、拖动的样子；六、runGesture；七、历史和修改门；八、file 只转手。
 // 第 8 条：存出去（freeze 全部）→ inspectDocument → open；摆出圈的包 = 不带部件那张登记单写出来再存（包里的字节不手改）。
 // 第 9 条：一个测试里写的小 blob，撤销对调它时它叫作废；再登记两张测试的表（一张数自己被重算几次，一张重算就抛），看 onBroken 交来的。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { TestRow } from "./derived-kit.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -63,8 +64,8 @@ describe("第二十一刀测试第 1 条：规矩不是可选的", () => {
   it("不给部件那张登记单：部件的命令不在清单里，同样的写落得下来", () => {
     const regs = STANDARD_REGISTRATIONS.filter((r) => r.name !== "parts");
     const d = started(regs);
-    eq(d.commands().filter((c) => /(^|\.)part\./.test(c.name)).length, 0, "没有 part.*");
-    assert(make().commands().some((c) => /(^|\.)part\./.test(c.name)), "对照：自带三张时有 part.*");
+    eq(d.commandNames().filter((n) => /(^|\.)part\./.test(n)).length, 0, "没有 part.*");
+    assert(make().commandNames().some((n) => /(^|\.)part\./.test(n)), "对照：自带三张时有 part.*");
     for (const c of [LOOP, DUP]) { const before = look(d); d.runGesture([c]); assert(look(d) !== before, `${c.args && J(c.args).slice(0, 40)}… 落下来了`); }
     assert(threw(() => d.parts) !== null && threw(() => d.instances(gid(1))) !== null, "没有登记单交 parts：读 parts、instances 抛");
   });
@@ -264,7 +265,7 @@ describe("第二十一刀测试第 8 条：打开文件也走 document", () => {
     eq(door.blocking.length + door.droppable.length, 0, "进门没有问题");
     const e = door.open();
     eq(look(e), look(d), "样子一样");
-    eq(J(e.commands()), J(d.commands()), "命令清单一样");
+    eq(J(e.commandNames()), J(d.commandNames()), "命令清单一样");
     eq(reads(e), reads(d), "部件图、依赖图的读法和存之前一样");
     eq(e.parts.reaches(A1, X), true, "对照：读得出东西");
     const before = look(e), err = threw(() => e.runGesture([set(X, "parts", [item(5, A1)])]));
@@ -301,8 +302,8 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
     rules: () => [{ name: "test-rule-bomb", check: () => { if (bomb.on) throw new Error("test: rule check bomb"); return []; } }],
     name: "test-blob",
     commands: (r) => {
-      r.define({ name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
-      r.define({ name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
+      defineChecked(r, { name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
+      defineChecked(r, { name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
     },
     derived: (src) => {
       new TestRow("TestCounter", src.derived, () => { counted.n++; });

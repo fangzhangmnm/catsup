@@ -162,6 +162,7 @@ fy = y + 6
 notes = [
   f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。",
+  "2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

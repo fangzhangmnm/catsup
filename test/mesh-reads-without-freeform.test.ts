@@ -6,6 +6,7 @@
 // 上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，角和面分两条底层命令加的话，中间那一刻「角不在任何面的圈上」，当条被拒；
 //   所以方块用一条测试命令 testkit.box 一次写进去（真相六列是 document.asset.add 建定义时建好的）。
 import { describe, it, eq, assert } from "./runner.mjs";
+import { defineChecked } from "./checked-command-kit.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
@@ -38,7 +39,7 @@ function boxRows(): { domain: string; count: number; values: Record<string, numb
 const BOX_REGISTRATION = Object.freeze({
   name: "testkit-box",
   commands(reg: CommandRegistry<AssetWriter>): void {
-    reg.define({
+    defineChecked(reg, {
       name: "testkit.box", tier: "high", doc: "Test only: writes a one-metre box into a mesh definition, all four tables in one command.",
       params: { guid: { shape: { kind: "guid" }, doc: "the mesh definition" } },
       run(w, p, a) { for (const r of boxRows()) w.table(a.guid as Guid, r.domain)!.addRows(p, r.count, r.values); return null; },

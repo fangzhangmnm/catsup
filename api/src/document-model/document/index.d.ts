@@ -1,6 +1,6 @@
 import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
 import { type Arg, type Call, type ColumnInit, type CommandComment, type WorkpieceBlob } from "../undo/index.ts";
-import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
+import { CommandRegistry } from "../command-registry/index.ts";
 import { type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
@@ -207,7 +207,8 @@ export interface Document {
     };
     /** 规矩从头查一遍（第二十二刀第 3 节）。 */
     checkRules(): readonly RuleProblem[];
-    commands(): readonly CommandInfo[];
+    /** 登记了的命令的名字（照登记的先后）。每条命令对外怎么叫（说明、参数的样子）不归这里：那是 API 的事（src/systems/api；部件引擎工单第 2 刀，2026-12-05）。 */
+    commandNames(): readonly string[];
     onChanges(fn: (c: AssetChanges) => void): () => void;
     /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
@@ -220,8 +221,3 @@ export interface Document {
 export declare function createDocument(opts: DocumentOptions, contents?: Iterable<LoadedAsset>): Document;
 export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
 export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";
-/** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
-export declare const HISTORY_ACTIONS: readonly {
-    readonly name: string;
-    readonly doc: string;
-}[];

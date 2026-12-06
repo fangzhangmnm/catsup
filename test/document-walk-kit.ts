@@ -18,6 +18,7 @@
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
 //   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf } from "./document-file-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
@@ -83,7 +84,7 @@ export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name:
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {
   name: "walk-kit",
-  commands: (reg) => reg.define({
+  commands: (reg) => defineChecked(reg, {
     name: "walkKit.halfWrite", tier: "low", doc: "Test only: adds an asset, then throws halfway.",
     params: { guid: { shape: { kind: "guid" }, doc: "The new asset's guid." } },
     run(w, p, a) { w.add(p, a.guid as string, "definitions", { name: { value: "half" } }); throw new Error("walkKit.halfWrite: thrown halfway on purpose"); },
@@ -459,11 +460,11 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const full0 = deepLook(x);
         x.undo(); const under = deepLook(x, false); x.redo();
         if (deepLook(x) !== full0) { spoiled = "adjustLastGesture: undo + redo of the top step did not come back"; return; }
-        const tmp = "walk-adjust-nothing-0000000000000";   // 加了又删 = 跑出来什么都没变
+        const tmp = gid(0xad0000);   // 加了又删 = 跑出来什么都没变。（2026-12-05：以前写的不是 GUID 的样子，靠登记那一层查参数说一句 badArgs 才「什么都没变」；现在元婴不查参数的样子，给它真的 GUID，这一路才是真的加了又删）
         const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
           k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
           : k < 0.55 ? [{ name: "document.asset.add", args: { guid: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "document.asset.delete", args: { guids: [tmp] } }]
-          : k < 0.75 ? [...was, { name: "document.asset.add", args: { guid: `walk-adjust-extra-${String(++adjustExtra).padStart(14, "0")}`, type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
+          : k < 0.75 ? [...was, { name: "document.asset.add", args: { guid: gid(0xae0000 + ++adjustExtra), type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
         if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 一字不差 / 抛了三条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;

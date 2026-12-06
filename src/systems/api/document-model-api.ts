@@ -1,0 +1,238 @@
+// src/systems/api/document-model-api.ts —— 文件模型 API（document.*）对外怎么叫：每条命令的说明和参数的样子；history 的两个动作的说明。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。这些原来写在元婴各处的命令登记里（src/document-model/asset-commands、dependency、expansion），
+//   2026-12-05 搬到这里（user：「我觉得元婴的正确性是对api系统无知的」「参数的样子搬到 APIRegistry 一起做」）：元婴里只剩「名字 → 程序」。
+// 往元婴加一条命令 = 那边写程序，这里加一条说明和参数的样子（APIRegistry 建的时候对：文档里每条命令都得在某个模块里登记过，这里登记的每一条文档里都得有）。
+// 改一条命令的参数的样子、改名、删 = 这个模块的号要照规矩升（升 app 的版本号时 scripts/api-out-the-door.mts 对）。
+// part 这个模块现在只有 part.makeUnique：它的程序还在元婴里，部件引擎工单第 3 刀搬进部件引擎（src/systems/parts/），到时候这一段跟着搬走。
+import { version } from "../../backward-compatibility/index.ts";
+import type { ApiModule } from "./registry.ts";
+
+const V1 = version(1, 0, 0);
+
+const DOCUMENT_ASSET: ApiModule = {
+  prefix: "document.asset", version: V1, layer: "document-model",
+  commands: [
+    { name: "document.asset.add",
+      doc: "Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
+        type: { shape: { kind: "string" }, doc: "The asset type (one of the registered types)." },
+        properties: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "Its properties (default: none)." },
+      } },
+    { name: "document.asset.addAttribute",
+      doc: "Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },
+        spec: { shape: { kind: "record", fields: { name: { shape: { kind: "string" } }, type: { shape: { kind: "string" }, doc: "bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt; or unknown for a type this program does not know (then give store, and the type word in carried.type)." }, store: { shape: { kind: "string" }, optional: true, doc: "For type unknown: how each number is stored: f64, i32, u8 or bool." }, width: { shape: { kind: "number" }, optional: true, doc: "Numbers per element (default 1)." }, of: { shape: { kind: "string" }, optional: true, doc: "For type index: the kind of element the numbers point at." }, unit: { shape: { kind: "string" }, optional: true, doc: "For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says \"1\")." }, names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "For type enum: the name of each value (value i is names[i])." }, inherit: { shape: { kind: "record", fields: { merge: { shape: { kind: "string" }, doc: "When several elements merge into one: all, any, first or same." }, grown: { shape: { kind: "string" }, doc: "When an element grows next to another out of nothing: empty or neighbour." }, differ: { shape: { kind: "string" }, doc: "When the merged values differ: say or quiet." } } }, optional: true, doc: "How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so." }, carried: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "Keys of its declaration this program does not read; kept as they are and written back to the file." } } }, doc: "The attribute." },
+        values: { shape: { kind: "numbers", allowEmpty: true }, optional: true, doc: "Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute)." },
+      } },
+    { name: "document.asset.addElements",
+      doc: "Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },
+        count: { shape: { kind: "number" }, doc: "How many elements to add." },
+        values: { shape: { kind: "map", keys: "string", of: { kind: "numbers", allowEmpty: true } }, optional: true, doc: "Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute)." },
+      } },
+    { name: "document.asset.copy",
+      doc: "Copies an asset (its properties, tables and blob) to a new guid.",
+      params: {
+        from: { shape: { kind: "guid" }, doc: "The asset to copy." },
+        to: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
+      } },
+    { name: "document.asset.delete",
+      doc: "Removes the given assets; their users are left pointing at nothing.",
+      params: {
+        guids: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." },
+      } },
+    { name: "document.asset.deleteAttribute",
+      doc: "Removes an attribute (column) from one table of an asset. Removing the last one removes the table, and is refused while the table still has elements.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },
+        name: { shape: { kind: "string" }, doc: "The attribute (column) name." },
+      } },
+    { name: "document.asset.deleteBlob",
+      doc: "Takes an asset's bytes away.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+      } },
+    { name: "document.asset.deleteElements",
+      doc: "Removes elements (rows) from one table of an asset; the table stays even if it is left empty.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },
+        rows: { shape: { kind: "numbers", of: "i32" }, doc: "Row numbers in that table." },
+      } },
+    { name: "document.asset.deleteGeometryNote",
+      doc: "Removes one note from an asset's tables.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        key: { shape: { kind: "string" } },
+      } },
+    { name: "document.asset.deleteNotReadProperties",
+      doc: "Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. Undoing brings the content back as it was.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        names: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Property names held by content this program does not read." },
+      } },
+    { name: "document.asset.deletePropertyValues",
+      doc: "Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        at: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, doc: "Path from the top of the asset's properties to the container to write in (empty = the top)." },
+        ids: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true }, doc: "The children of that container: keys of a dictionary, or ids (by `by`) of items in a list." },
+        by: { shape: { kind: "string" }, optional: true, doc: "The id field when the container is a list of items with ids." },
+        sub: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, optional: true, doc: "Path inside each child to the place actually written (default: the child itself)." },
+      } },
+    { name: "document.asset.insertPropertyItems",
+      doc: "Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        at: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, doc: "Path from the top of the asset's properties to the list." },
+        by: { shape: { kind: "string" }, doc: "The id field of the list's items." },
+        items: { shape: { kind: "list", of: { kind: "json" } }, doc: "The items to insert, in order." },
+        before: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, optional: true, doc: "Insert before the item with this id (default: at the end)." },
+      } },
+    { name: "document.asset.remapUsers",
+      doc: "Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.",
+      params: {
+        map: { shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, doc: "Old asset guid to new asset guid; the old one may be gone, the new one must be in this file." },
+        within: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "Only edit these users (default: every user of an old asset)." },
+      } },
+    { name: "document.asset.setAttributeValues",
+      doc: "Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },
+        name: { shape: { kind: "string" }, doc: "The attribute (column) name." },
+        rows: { shape: { kind: "numbers", of: "i32" }, doc: "Row numbers in that table." },
+        values: { shape: { kind: "numbers" }, doc: "rows x width numbers." },
+      } },
+    { name: "document.asset.setBlob",
+      doc: "Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        format: { shape: { kind: "string" }, doc: "What the bytes are." },
+        bytes: { shape: { kind: "numbers", of: "u8", allowEmpty: true } },
+      } },
+    { name: "document.asset.setBlobLength",
+      doc: "Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        length: { shape: { kind: "number" } },
+      } },
+    { name: "document.asset.setBlobRange",
+      doc: "Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        offset: { shape: { kind: "number" } },
+        bytes: { shape: { kind: "numbers", of: "u8" } },
+      } },
+    { name: "document.asset.setGeometryNote",
+      doc: "Sets one note on an asset's tables (key to text).",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        key: { shape: { kind: "string" } },
+        value: { shape: { kind: "string" } },
+      } },
+    { name: "document.asset.setPropertyValues",
+      doc: "Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        at: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, doc: "Path from the top of the asset's properties to the container to write in (empty = the top)." },
+        ids: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true }, doc: "The children of that container: keys of a dictionary, or ids (by `by`) of items in a list." },
+        values: { shape: { kind: "list", of: { kind: "json" } }, optional: true, doc: "One value per child, in the same order as ids." },
+        value: { shape: { kind: "json" }, optional: true, doc: "One value for every child." },
+        by: { shape: { kind: "string" }, optional: true, doc: "The id field when the container is a list of items with ids." },
+        sub: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, optional: true, doc: "Path inside each child to the place actually written (default: the child itself)." },
+      } },
+    { name: "document.asset.shallowCopy",
+      doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).",
+      params: {
+        pairs: { shape: { kind: "list", of: { kind: "tuple", of: [{ kind: "guid" }, { kind: "guid" }] } }, doc: "[old guid, new guid] pairs." },
+      } },
+  ],
+};
+
+const DOCUMENT_PART: ApiModule = {
+  prefix: "document.part", version: V1, layer: "document-model",
+  commands: [
+    { name: "document.part.add",
+      doc: "Adds one part to the owner's parts list, before the given part or at the end.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        part: { shape: { kind: "record", fields: { guid: { shape: { kind: "guid" } }, asset: { shape: { kind: "guid" }, doc: "The asset this part places." }, override: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "This part's own property values (each a dictionary of fields); each covers the property of the same name on the asset it uses." } } } },
+        before: { shape: { kind: "string" }, optional: true, doc: "A part's guid (a non-empty string)." },
+      } },
+    { name: "document.part.delete",
+      doc: "Removes the given parts from the owner's parts list.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
+      } },
+    { name: "document.part.reorder",
+      doc: "Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        part: { shape: { kind: "string" }, doc: "A part's guid (a non-empty string)." },
+        before: { shape: { kind: "string" }, optional: true, doc: "A part's guid (a non-empty string)." },
+      } },
+    { name: "document.part.revertProperty",
+      doc: "Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
+        name: { shape: { kind: "string" }, doc: "The property name." },
+      } },
+    { name: "document.part.setAsset",
+      doc: "Makes the given parts place another asset.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
+        asset: { shape: { kind: "guid" }, doc: "The asset the parts will place." },
+      } },
+    { name: "document.part.setOwner",
+      doc: "Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use document.part.reorder).",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        part: { shape: { kind: "string" }, doc: "A part's guid (a non-empty string)." },
+        to: { shape: { kind: "guid" }, doc: "The new owner (not the current one)." },
+      } },
+    { name: "document.part.setProperty",
+      doc: "Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
+        name: { shape: { kind: "string" }, doc: "The property name." },
+        values: { shape: { kind: "list", of: { kind: "json" } }, optional: true, doc: "One value per part, in the same order." },
+        value: { shape: { kind: "json" }, optional: true, doc: "One value for every part." },
+      } },
+  ],
+};
+
+const PART_IN_DOCUMENT_MODEL: ApiModule = {
+  prefix: "part", version: V1, layer: "document-model",
+  commands: [
+    { name: "part.makeUnique",
+      doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
+      params: {
+        owner: { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." },
+        parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." },
+        guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." },
+      } },
+  ],
+};
+
+/** 历史的两个动作：不是编辑命令，是文档的 undo / redo 两个口；只登记名字和说明。 */
+const HISTORY: ApiModule = {
+  prefix: "history", version: V1, layer: "document-model", commands: [],
+  actions: [
+    { name: "history.undo", doc: "Undo the last committed gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." },
+    { name: "history.redo", doc: "Redo the last undone gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." },
+  ],
+};
+
+/** 文件模型 API 的模块（和暂住在元婴里的 part.makeUnique）。 */
+export const DOCUMENT_MODEL_API: readonly ApiModule[] = Object.freeze([DOCUMENT_ASSET, DOCUMENT_PART, PART_IN_DOCUMENT_MODEL, HISTORY]);

@@ -1675,3 +1675,15 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | 清 app 壳带着的 | `DocumentFile.clearCarried(id)`：只记一个 id，算改过没存；`restoreCarried(id)` 放回去 | 一个 id |
 
 **存**多一步：钉的时候 app 壳带着的那一份先去掉清掉的（`withoutCarried`）再交给文件库；写成了（`confirm`）才真的从 `DocumentFile` 手里拿掉。
+
+## 追记 2026-12-05（部件引擎工单第 2 刀，Claude Fable 5.2）：新程序里叫一条命令走的路
+
+用户态（工具的底座、交互的动作门、马后炮模块、文档的生命周期、开局放方块）叫命令只经 `APIRegistry`（`src/systems/api/registry.ts`；总接线 `src/app/boot.ts` 一份文档建一个，递给交互之前用 `commandsThroughApi` 把文档的手势和历史的口换成它的）。
+
+1. `APIRegistry.appendCommand(名字, 参数)`：照名字找登记 → 照参数的样子查（不对 = 说一句 `badArgs`、不跑）。碰的东西：这一份参数。
+2. 文件模型 API、adapter 里的命令：交给文档的 `appendCommand` → 元婴跑程序、每条命令之后查规矩（上面 11-30 那一条追记）。
+3. 系统层的命令：跑它的程序；程序里每 `call` 一条回到第 1 步。程序抛了、里面有一条被元婴拒了 = 文档退回到这一条之前（元婴的记号），原样往外抛；程序抛 `CommandCanceled` = 同样退回，说它带的那一句。
+4. 记号：`APIRegistry` 记着「人叫了 k 条之后元婴的记号是多少」，`rollbackToMark(k)` 数的是人叫的条数。
+5. 马后炮 = `APIRegistry.adjustLastGesture`：重新打开最上面那一步 → 退到开头 → 照新的一串走第 1–3 步 → 落定。
+
+读、听变动、检查点、修改门照旧直接问文档。

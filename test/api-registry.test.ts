@@ -1,0 +1,289 @@
+// test/api-registry.test.ts —— APIRegistry（src/systems/api）：参数的样子、登记、系统层的命令、手势的口、adapter 的守卫。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。替掉 test/command-registry.test.ts：查参数的样子从元婴搬到了 API，
+//   那个文件里各种样子的用例（CASES）和「只有登记册叫底下那张表的 define」的守卫原样搬过来。
+// 产品的登记从 scripts/gen-commands.mts 拿（文件模型 API + 自由建模）；系统层的命令现在产品里一条都没有，这里用一个测试的模块 test.* 验。
+import { describe, it, eq, assert } from "./runner.mjs";
+import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, type ApiModule, type Shape } from "../src/systems/api/index.ts";
+import { version } from "../src/backward-compatibility/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
+import { PRODUCT_API_MODULES, commandsPage, productDocument } from "../scripts/gen-commands.mts";
+import { apiProblems, surfaceOf } from "../scripts/api-out-the-door.mts";
+import { gid } from "./asset-workpiece-kit.ts";
+
+const J = (v: unknown) => JSON.stringify(v);
+const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = "<没抛>"; try { f(); } catch (e) { m = String((e as Error).message); } assert(re.test(m), `${what}：该抛 ${re}，实得 ${J(m)}`); };
+
+const G1 = gid(1), G2 = gid(2);
+/** 每种样子：对的值、错的值（错的那句话）。 */
+const CASES: readonly { what: string; shape: Shape; good: readonly Json[]; bad: readonly (readonly [Json, RegExp])[] }[] = [
+  { what: "guid", shape: { kind: "guid" }, good: [G1], bad: [["ABC", /not a lowercase 8-4-4-4-12 GUID/], ["0000000A-0000-4000-8000-00000000000B", /GUID/], [3, /GUID/], [null, /GUID/], ["", /GUID/]] },
+  { what: "string", shape: { kind: "string" }, good: ["a", " "], bad: [["", /not a non-empty string/], [3, /string/], [null, /string/], [[], /string/]] },
+  { what: "number", shape: { kind: "number" }, good: [0, -1.5], bad: [["1", /not a number/], [true, /number/], [null, /number/]] },
+  { what: "boolean", shape: { kind: "boolean" }, good: [true, false], bad: [[0, /not true or false/], ["true", /true or false/], [null, /true or false/]] },
+  { what: "json", shape: { kind: "json" }, good: [null, {}, [], 0, "x", { a: [1, { b: null }] }], bad: [] },
+  { what: "list（不许重）", shape: { kind: "list", of: { kind: "string" }, unique: true }, good: [["a", "b"]],
+    bad: [[[], /v is a non-empty list/], ["a", /non-empty list/], [["a", "a"], /v names "a" twice/], [["a", 1], /v\[1\] 1 is not a non-empty string/]] },
+  { what: "list（许重）", shape: { kind: "list", of: { kind: "guid" } }, good: [[G1, G1]], bad: [[[G1, "x"], /v\[1\] "x" is not a lowercase/]] },
+  { what: "map（键 guid）", shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, good: [{ [G1]: G2 }],
+    bad: [[{}, /v is a non-empty dictionary/], [{ x: G2 }, /v key "x" is not a lowercase/], [{ [G1]: "x" }, new RegExp(`v\\[${G1}\\] "x" is not`)], [[], /v is a dictionary/], [null, /v is a dictionary/]] },
+  { what: "map（键 string，可以空）", shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, good: [{}, { a: null }],
+    bad: [[[], /v is a dictionary/], ["x", /v is a dictionary/], [{ "": 1 }, /v has an empty key/]] },
+  { what: "tuple", shape: { kind: "tuple", of: [{ kind: "guid" }, { kind: "number" }] }, good: [[G1, 1]],
+    bad: [[[G1], /v is a list of 2/], [[G1, 1, 2], /list of 2/], [[1, G1], /v\[0\] 1 is not a lowercase/], [{}, /list of 2/]] },
+  { what: "list（可以空）", shape: { kind: "list", of: { kind: "number" }, allowEmpty: true }, good: [[], [1, 2]],
+    bad: [["x", /v is a list$/], [{}, /v is a list$/], [null, /v is a list$/], [["1"], /v\[0\] "1" is not a number/]] },
+  { what: "list（不许重、可以空）", shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true, allowEmpty: true }, good: [[], ["1", 1]],
+    bad: [[["a", "a"], /v names "a" twice/], [[2, 2], /v names 2 twice/]] },
+  { what: "union（字符串或者数）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, good: ["a", 0, -2.5],
+    bad: [["", /v fits none of its 2 shapes \(v "" is not a non-empty string; v "" is not a number\)/], [null, /fits none of its 2 shapes/], [true, /fits none/], [[], /fits none/]] },
+  { what: "union（里面有 record）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] },
+    good: ["a", { by: "guid", is: "x" }, { by: "guid", is: 3 }],
+    bad: [[{ by: "guid" }, /fits none of its 2 shapes \(.*v is missing is\)/], [{ by: "guid", is: "x", z: 1 }, /v has an unknown key "z"/], [{ by: "guid", is: true }, /v\.is fits none of its 2 shapes \(v\.is true is not a non-empty string; v\.is true is not a number\)/]] },
+  { what: "record", shape: { kind: "record", fields: { a: { shape: { kind: "string" } }, b: { shape: { kind: "number" }, optional: true } } }, good: [{ a: "x" }, { a: "x", b: 1 }],
+    bad: [[{}, /v is missing a/], [{ b: 1 }, /v is missing a/], [{ a: "x", c: 1 }, /v has an unknown key "c"/], [{ a: "", b: 1 }, /v\.a "" is not a non-empty string/], [{ a: "x", b: "1" }, /v\.b "1" is not a number/], [[], /v is \{ a, b \}/], [null, /v is \{ a, b \}/]] },
+];
+
+
+describe("参数的样子（API 的；十一种里的十种 + 整份参数）", () => {
+  for (const c of CASES) it(c.what, () => {
+    const { mismatch } = compileParams({ v: { shape: c.shape } }, "t");
+    for (const v of c.good) eq(mismatch({ v }), null, `对的 ${J(v)}`);
+    for (const [v, re] of c.bad) { const m = mismatch({ v }); assert(m !== null && re.test(m), `错的 ${J(v)}：该说 ${re}，实得 ${J(m)}`); }
+  });
+  it("整份参数：不是字典、多出来的键、少了必有的键；可省的没给不算错、给了照样查；样子写错 = 登记时抛", () => {
+    const { mismatch } = compileParams({ v: { shape: { kind: "string" } }, o: { shape: { kind: "number" }, optional: true } }, "t");
+    eq(mismatch([]), "args is a dictionary"); eq(mismatch("v"), "args is a dictionary"); eq(mismatch(undefined), "args is a dictionary");
+    eq(mismatch({ v: "a", w: 1 }), 'unknown arg "w"'); eq(mismatch({}), "missing arg v"); eq(mismatch({ v: "a" }), null);
+    assert(/o "1" is not a number/.test(String(mismatch({ v: "a", o: "1" }))), "可省的给了也照样查");
+    throwsRe(() => compileParams({ v: { shape: { kind: "nope" } } }, "t"), /unknown shape kind/, "不认识的样子");
+    throwsRe(() => compileParams({ v: { shape: { kind: "list" } } }, "t"), /a shape is/, "list 没写 of");
+  });
+});
+
+// ---- 一个测试的系统层模块 ----
+const LAYER = (g: string) => ({ guid: g, type: "layers", properties: { name: { value: "x" } } });
+const GUIDP = { shape: { kind: "guid" } } as const;
+const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: [
+  { name: "test.addTwo", doc: "Adds two layers.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.b as string)); return 2; } },
+  { name: "test.addThenThrow", doc: "Adds a layer, then throws.", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); throw new Error("test.addThenThrow: not now"); } },
+  { name: "test.addThenRefused", doc: "Adds a layer, then adds it again (the document refuses).", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.a as string)); } },
+  { name: "test.addThenCancel", doc: "Adds a layer, then says it cannot go on.", params: { a: GUIDP }, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a as string)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a as string }); } },
+  { name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: { a: GUIDP, b: GUIDP }, run(ctx, x, comment) { ctx.call("test.addTwo", { a: x.a, b: x.b }); ctx.call("document.asset.add", { guid: 3 }); comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a as string); } },
+  { name: "test.nothing", doc: "Does nothing.", params: {}, run() { /* 什么都不做 */ } },
+] };
+const A = gid(0xa1), B = gid(0xa2), C = gid(0xa3), D = gid(0xa4);
+function fresh() { const doc = productDocument(); return { doc, api: new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]) }; }
+const there = (doc: { reader: { has(g: string): boolean } }, ...gs: string[]) => gs.map((g) => (doc.reader.has(g) ? "1" : "0")).join("");
+
+describe("APIRegistry：登记", () => {
+  it("产品的登记装得起来：每条叫得到的命令都有说明和参数的样子；模块都从 1.0.0 起", () => {
+    const { api } = fresh(), list = api.commands();
+    assert(list.length >= 75, `命令 ${list.length} 条`);
+    for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 0, 0))], ["part", "document-model", J(version(1, 0, 0))], ["test", "system", J(version(1, 0, 0))]]));
+    eq(J(api.version), J(version(1, 0, 0)), "API 总的号");
+    eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
+  });
+  it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
+    const doc = productDocument();
+    throwsRe(() => new APIRegistry(doc, PRODUCT_API_MODULES.filter((m) => m.prefix !== "mesh")), /commands no module registers: mesh\./, "少一个模块");
+    const one = (m: Partial<ApiModule>): ApiModule => ({ prefix: "t", version: version(1, 0, 0), layer: "system", commands: [], ...m });
+    const cmd = (name: string, run = true) => ({ name, doc: "d.", params: {}, ...(run ? { run() { /* */ } } : {}) });
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ layer: "document-model", commands: [cmd("t.x", false)] })]), /t\.x is not a command of the document/, "文档里没有");
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ prefix: "u", commands: [cmd("t.x")] })]), /t\.x is not in its module u/, "不在自己的模块里");
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ prefix: "mesh" })]), /two modules with the prefix mesh/, "前缀重了");
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ commands: [cmd("t.x", false)] })]), /a system-layer command has a run/, "没有 run");
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ commands: [cmd("x")] })]), /is not "<module>\.<action>"/, "名字不合规矩");
+    throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES.map((m) => (m.prefix === "part" ? { ...m, layer: "system" as const, commands: m.commands.map((c) => ({ ...c, run() { /* */ } })) } : m))]), /part\.makeUnique is already a command of the document/, "和文档的重名");
+  });
+});
+
+describe("APIRegistry：查参数的样子，交给该跑的那一家", () => {
+  it("每条命令：参数多一个不认识的键 = 说一句 badArgs、什么都没写、不抛", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    const before = [...doc.reader.guids()].length;
+    for (const c of api.commands()) {
+      eq(api.appendCommand(c.name, { zzzNotAParam: 1 }), undefined, `${c.name} 交回 undefined`);
+      const said = api.lastComments();
+      assert(said.length === 1 && said[0].code === "badArgs" && String(said[0].why).startsWith(`${c.name}: `), `${c.name} 说一句 badArgs，实得 ${J(said)}`);
+    }
+    eq([...doc.reader.guids()].length, before, "什么都没写");
+    eq(api.commitGesture(), "nothing", "落定 = 什么都没变");
+  });
+  it("没登记的名字 = 抛，什么都没变；元婴拒了（同一个 GUID 加两次）= 抛，这一条之前的还在", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    api.appendCommand("document.asset.add", LAYER(A));
+    throwsRe(() => api.appendCommand("nope.nope", {}), /no command named nope\.nope/, "没登记的名字");
+    throwsRe(() => api.appendCommand("document.asset.add", LAYER(A)), /./, "元婴拒了");
+    eq(J(api.lastComments()), "[]", "抛了 = 没说话");
+    eq(there(doc, A), "1"); eq(api.insertMark(), 1, "人叫成了 1 条");
+    api.commitGesture();
+  });
+});
+
+describe("APIRegistry：系统层的命令", () => {
+  it("一条系统层的命令算一条：记号数的是人叫的那一条；退回、撤销整条走", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    eq(api.appendCommand("test.addTwo", { a: A, b: B }), 2, "交回程序交回的");
+    eq(api.insertMark(), 1, "叫了 1 条（元婴里是 2 条）");
+    api.appendCommand("document.asset.add", LAYER(C));
+    eq(api.insertMark(), 2); eq(there(doc, A, B, C), "111");
+    api.rollbackToMark(1); eq(there(doc, A, B, C), "110", "退回到第 2 条之前");
+    api.appendCommand("document.asset.add", LAYER(D));
+    api.rollbackToMark(0); eq(there(doc, A, B, C, D), "0000", "退回到开头");
+    throwsRe(() => api.rollbackToMark(1), /there is no mark 1/, "没有这个记号");
+    eq(api.commitGesture(), "nothing");
+    eq(J(api.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }])), "[2]");
+    eq(there(doc, A, B), "11"); api.undo(); eq(there(doc, A, B), "00", "撤销一次整条走"); api.redo(); eq(there(doc, A, B), "11");
+  });
+  it("程序抛了、它叫的命令被元婴拒了 = 文档回到这一条之前，原样往外抛，这一步照旧开着", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    api.appendCommand("document.asset.add", LAYER(C));
+    throwsRe(() => api.appendCommand("test.addThenThrow", { a: A }), /^test\.addThenThrow: not now$/, "程序抛了");
+    eq(there(doc, A, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
+    throwsRe(() => api.appendCommand("test.addThenRefused", { a: B }), /./, "元婴拒了里面那一条");
+    eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
+    eq(api.commitGesture(), "committed");
+  });
+  it("自己说做不了（CommandCanceled）= 这一条退掉、说那一句、交回 undefined、不抛（试行）", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    eq(api.appendCommand("test.addThenCancel", { a: A }), undefined);
+    eq(J(api.lastComments()), J([{ code: "cannotGoOn", guid: A }]), "只说它带的那一句（退掉的那一段里说的不算）");
+    eq(there(doc, A), "0"); eq(api.gestureOpen, true);
+    eq(api.commitGesture(), "nothing");
+  });
+  it("被叫的命令说的话算进外面那一条说的话里（试行）；系统层的命令可以叫系统层的命令、可以读", () => {
+    const { doc, api } = fresh();
+    api.beginGesture("t");
+    eq(api.appendCommand("test.nest", { a: A, b: B }), true, "读得到自己刚写的");
+    const said = api.lastComments();
+    eq(J(said.map((c) => c.code)), J(["badArgs", "nested"]), "里面那条的 badArgs + 它自己的");
+    eq(there(doc, A, B), "11"); eq(api.insertMark(), 1);
+    api.commitGesture();
+  });
+  it("马后炮（adjustLastGesture）：一字不差 = 原来的号；换一串 = 顶替、历史不多一步；跑出来没变 = null、原来那一步留着；中间抛了 = 原样回来", () => {
+    const { doc, api } = fresh();
+    api.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }]);
+    const s = api.topHistoryStep()!;
+    eq(api.adjustLastGesture(s, [{ name: "test.addTwo", args: { a: A, b: B } }]), s, "一字不差");
+    eq(there(doc, A, B), "11");
+    const s2 = api.adjustLastGesture(s, [{ name: "test.addTwo", args: { a: C, b: D } }]);
+    assert(s2 !== null && s2 !== s, "换了一串 = 新的号"); eq(there(doc, A, B, C, D), "0011"); eq(api.topHistoryStep(), s2);
+    eq(api.adjustLastGesture(s2!, [{ name: "test.nothing" }]), null, "跑出来什么都没变");
+    eq(there(doc, C, D), "11", "原来那一步留着"); eq(api.topHistoryStep(), s2);
+    throwsRe(() => api.adjustLastGesture(s2!, [{ name: "test.addThenThrow", args: { a: A } }]), /not now/, "中间抛了");
+    eq(there(doc, A, C, D), "011"); eq(api.topHistoryStep(), s2); eq(api.gestureOpen, false);
+    throwsRe(() => api.adjustLastGesture(s, [{ name: "test.nothing" }]), /is not the top of the history/, "不是最上面那一步");
+    api.undo(); eq(there(doc, A, B, C, D), "0000", "历史里只有一步"); eq(api.canUndo(), false);
+  });
+});
+
+describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
+  it("手势和历史的口走 APIRegistry；APIRegistry 上没有的叫命令的口碰了就抛；读照旧是文档的", () => {
+    const { doc, api } = fresh(), d = commandsThroughApi(doc, api);
+    d.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }] as never);
+    eq(there(d, A, B), "11", "系统层的命令叫得到（直接对着文档叫不到）");
+    throwsRe(() => doc.runGesture([{ name: "test.addTwo", args: { a: C, b: D } }] as never), /./, "对照：文档不认识系统层的命令");
+    for (const k of ["modifyPreviousCommand", "reopenGesture", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
+    eq(d.canUndo(), true); eq(typeof d.checkRules, "function");
+  });
+});
+
+describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts/api-out-the-door.mts）", () => {
+  const page = commandsPage();
+  const TICK = String.fromCharCode(96);
+  /** 把一个模块在页首那一行的号换掉（各模块现在都是 1.0.0）。 */
+  const bumped = (p: string, prefix: string, to: string) => { const from = "- " + TICK + prefix + TICK + " 1.0.0", at = p.indexOf(from); assert(at >= 0, "对照：模块那一行在"); return p.slice(0, at) + "- " + TICK + prefix + TICK + " " + to + p.slice(at + from.length); };
+  const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
+  it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
+    const s = surfaceOf(page);
+    eq(J(s.api), J(version(1, 0, 0))); eq(s.modules.size, 5); eq(s.commands.size, 75, "历史的两个动作不算命令");
+    eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["guid", false], ["type", false], ["properties", true]]));
+    assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inherit`"), "record 的键算进参数的样子");
+  });
+  it("一样的两页 = 没问题；上一页还没有号 = 起点，什么都不比", () => {
+    eq(J(apiProblems(page, page)), "[]");
+    eq(J(apiProblems("# 命令清单\n\n### a.b\n", without(page, "mesh.flipFaces"))), "[]");
+  });
+  it("删了一条命令 = 这个模块要升 major，而且表里要有去向；加了一条 = 升 minor；升够了就过", () => {
+    const less = without(page, "mesh.flipFaces");
+    assert(/module mesh needs a major bump \(mesh\.flipFaces is gone\)/.test(apiProblems(page, less).join("\n")), J(apiProblems(page, less)));
+    assert(/mesh\.flipFaces need a row in API_NAME_CHANGES/.test(apiProblems(page, bumped(less, "mesh", "2.0.0")).join("\n")), "升了 major 还要表里有去向");
+    assert(/module mesh needs a minor bump \(mesh\.flipFaces is new\)/.test(apiProblems(less, page).join("\n")), "加了一条");
+    eq(J(apiProblems(less, bumped(page, "mesh", "1.1.0"))), "[]", "升了 minor 就过");
+    eq(J(apiProblems(less, bumped(page, "mesh", "1.0.1"))).includes("needs a minor bump"), true, "只升 patch 不够");
+  });
+  it("参数：必有的没了 / 样子变了 = major；多一个可省的 = minor；多一个必有的 = major；说明变了不算", () => {
+    const line = "  - `type`（必有）：string — The asset type (one of the registered types).";
+    assert(page.includes(line), "对照：那一行在");
+    assert(/param type is gone/.test(apiProblems(page, page.replace(line + "\n", "")).join()), "没了");
+    assert(/param type changed/.test(apiProblems(page, page.replace(line, line.replace("：string", "：number"))).join()), "样子变了");
+    eq(J(apiProblems(page, page.replace(line, line.replace("The asset type", "Its type")))), "[]", "说明变了不算");
+    assert(/needs a minor bump \(document\.asset\.add: new optional param zz\)/.test(apiProblems(page, page.replace(line, line + "\n  - `zz`（可省）：string")).join()), "多一个可省的");
+    assert(/needs a major bump \(document\.asset\.add: new required param zz\)/.test(apiProblems(page, page.replace(line, line + "\n  - `zz`（必有）：string")).join()), "多一个必有的");
+  });
+  it("少了一个模块 = API 总的号升 major；多了一个 = 升 minor", () => {
+    const noMesh = page.replace("- `mesh` 1.0.0（adapter）\n", "");
+    assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
+    assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.0.0", "API 总的号：1.1.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+  });
+});
+
+// ---- 守卫 ----
+const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { withFileTypes: true }): { name: string; isDirectory(): boolean }[]; readFileSync(p: string, e: "utf8"): string; existsSync(p: string): boolean };
+/** 上一代那一半（有它自己的命令表，不动）；src/vendor 是别人的代码。 */
+const EXEMPT = ["src/vendor/"];
+function* walk(dir: string): Generator<string> {
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = `${dir}/${d.name}`;
+    if (d.isDirectory()) { if (d.name !== "node_modules") yield* walk(p); }
+    else if (/\.(ts|mts|mjs|js)$/.test(d.name) && !d.name.endsWith(".test.ts")) yield p;
+  }
+}
+/** 一份源码里叫底下那张表的 define 的地方：x.define( 后面第一个参数不是一个对象（登记册的 define 只收一个对象；customElements.define 不算）。 */
+function tableDefines(f: string, src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/\b([\w$]+)\s*\.\s*define\s*\(\s*([^\s])/g)) if (m[1] !== "customElements" && m[2] !== "{") out.push(`${f}: ${m[0]}`);
+  return out;
+}
+
+describe("守卫：lib、src 里只有 src/document-model/command-registry 叫底下那张表的 define（带对照；大刀第十八刀测试第 6 条）", () => {
+  it("扫 lib、src 里不是 .test.ts 的文件（上一代三个库、src/vendor 除外）", () => {
+    const files = [...walk("lib"), ...walk("src")];
+    assert(files.includes("src/document-model/command-registry/index.ts") && files.includes("src/document-model/expansion/part-commands.ts") && files.includes("src/document-model/dependency/commands.ts"), "扫到了");
+    for (const d of EXEMPT) assert(files.some((f) => f.startsWith(d)), `例外名单里的 ${d} 还在（不在了就从名单上删掉）`);
+    const bad = files.filter((f) => !EXEMPT.some((d) => f.startsWith(d)) && !f.startsWith("src/document-model/command-registry/")).flatMap((f) => tableDefines(f, fs.readFileSync(f, "utf8")));
+    eq(bad.join("\n"), "", "各家只经登记册");
+    eq(tableDefines("src/document-model/command-registry/index.ts", fs.readFileSync("src/document-model/command-registry/index.ts", "utf8")).length, 1, "登记册自己那一处点得出来");
+    eq(tableDefines("x.ts", 'table.define("document.part.add", { run() {} });\nreg.table.define(name, def);\nt.define(N, d);').length, 3, "对照：三种写法都点得出来");
+    eq(tableDefines("x.ts", 'reg.define({ name: "document.part.add", run() {} });\ncustomElements.define("x-y", C);\nObject.defineProperty(o, "k", {});').length, 0, "对照：登记册的 define、customElements、defineProperty 不算");
+  });
+});
+
+/** adapter 的圈（部件引擎工单第 2 刀）：元婴外面 import 元婴的写入口（AssetWriter）、元婴的命令登记（CommandRegistry）的，只许是自由建模那三个文件。
+ *  写的通行证（WritePass）不在这条里：自己实现一种字节内容（WorkpieceBlob）的人也要它（src/paint-blob/painting.ts），光有通行证、没有写入口写不了工件。 */
+const ADAPTER = new Set(["src/freeform/index.ts", "src/freeform/commands.ts", "src/freeform/kernel/edit-mesh-on-asset.ts"]);
+/** 老程序（不进编译）和别人的代码不看。 */
+const NOT_LOOKED = ["src/vendor/", "src/editor/", "src/kernel/", "src/mesh/", "src/scene/", "src/format/", "src/paint/", "src/player/", "src/document-model/"];
+function writerImports(f: string, src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/\bimport\b[^;]*?\bfrom\s*"([^"]*)"/g)) if (/document-model\//.test(m[1]) && /\b(AssetWriter|CommandRegistry)\b/.test(m[0])) out.push(f);
+  return out;
+}
+describe("守卫：adapter 的圈——元婴外面拿元婴的写入口的只许是自由建模那三个文件（带对照）", () => {
+  it("扫 lib、src 里不是 .test.ts 的文件", () => {
+    const files = [...walk("lib"), ...walk("src")].filter((f) => !NOT_LOOKED.some((d) => f.startsWith(d)));
+    const hit = new Set(files.flatMap((f) => writerImports(f, fs.readFileSync(f, "utf8"))));
+    eq(J([...hit].filter((f) => !ADAPTER.has(f)).sort()), "[]", "圈外面没有人拿写入口");
+    eq(J([...hit].sort()), J([...ADAPTER].sort()), "圈里的三个文件都还拿着（哪个不拿了就从圈里去掉）");
+    eq(writerImports("x.ts", 'import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";').length, 1, "对照：点得出来");
+    eq(writerImports("x.ts", 'import type { AssetReader } from "../document-model/asset-workpiece/index.ts";\nimport { CommandRegistry } from "./mine.ts";').length, 0, "对照：读的面、别处的同名不算");
+    eq(files.filter((f) => f.startsWith("src/systems/")).some((f) => hit.has(f)), false, "src/systems/ 里一个都没有");
+  });
+});

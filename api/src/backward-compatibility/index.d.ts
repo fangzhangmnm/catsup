@@ -12,3 +12,5 @@ export { NAME_CHANGES, tenantNames } from "./name-changes.ts";
 export type { NameChange, NameChanges, TenantNames } from "./name-changes.ts";
 export { declaredNames, recordNames, namesWithoutDestination, namesUsedAgain, frozenProblems } from "./out-the-door.ts";
 export type { DeclaredNames, FrozenDeclaration, NamesOutTheDoor } from "./out-the-door.ts";
+export { API_NAME_CHANGES, bumpDone, majorRaised, withoutApiDestination } from "./api-surface.ts";
+export type { ApiChange, Bump } from "./api-surface.ts";

@@ -10,7 +10,8 @@
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
-import { FREEFORM_REGISTRATION } from "./commands.ts";
+import { FREEFORM_API_MODULE, FREEFORM_REGISTRATION } from "./commands.ts";
+import type { ApiModule } from "../systems/api/index.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import { COPY_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, TRANSFORM_TOOL, TWEAK_TOOL } from "./tools/transform.ts";
 import { DISSOLVE_ERASE_TOOL, ERASE_TOOL } from "./tools/erase.ts";
@@ -31,12 +32,13 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: ApiModule; readonly tools: readonly ToolClass[]; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
     rules: () => [],
   }),
+  api: FREEFORM_API_MODULE,
   tools: Object.freeze([TRANSFORM_TOOL, MOVE_TOOL, ROTATE_TOOL, SCALE_TOOL, COPY_TOOL, TWEAK_TOOL, BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,

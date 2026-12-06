@@ -13,6 +13,7 @@
 //   name-changes.ts       改名和退役的表（手写的数据）；换租客名字的函数（文件协议收尾工单第 4 刀）
 //   out-the-door.ts       出过门的名字：走一遍客户的树数名字、往登记里追加、对着登记查（文件协议收尾工单第 3 刀；运行时不叫）
 //   names-out-the-door.json  出过门的名字的登记（生成的数据，只增不减；升补丁号的脚本追加；运行时不读）
+//   api-surface.ts        API 的号（部件引擎工单第 2 刀）：对外的样子变了之后号升得够不够；API 的改名和退役的表（现在是空的）
 
 export { version, parseVersion, formatVersion, compareVersions, newestVersion } from "./version.ts";
 export type { Version } from "./version.ts";
@@ -28,3 +29,5 @@ export { NAME_CHANGES, tenantNames } from "./name-changes.ts";
 export type { NameChange, NameChanges, TenantNames } from "./name-changes.ts";
 export { declaredNames, recordNames, namesWithoutDestination, namesUsedAgain, frozenProblems } from "./out-the-door.ts";
 export type { DeclaredNames, FrozenDeclaration, NamesOutTheDoor } from "./out-the-door.ts";
+export { API_NAME_CHANGES, bumpDone, majorRaised, withoutApiDestination } from "./api-surface.ts";
+export type { ApiChange, Bump } from "./api-surface.ts";

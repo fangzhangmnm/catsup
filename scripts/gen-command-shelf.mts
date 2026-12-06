@@ -4,18 +4,17 @@
 // 命令从登记册来（同 scripts/gen-commands.mts：标准登记 + 自由建模）；入口从两张表来：src/user-space/command-shelf.ts 的 SHELF_ENTRIES（登记的现有入口）、
 //   src/freeform/tools/context-menu.ts 的 FREEFORM_MENU_SHELF（右键菜单就是照它生成的；经 FREEFORM.shelf 拿）。不上架的组 = OFF_SHELF_GROUPS。
 // 核两件，对不上的在清单里标出来：登记的命令名在登记册里有没有；登记的文件里写没写着这条命令的名字（文件改了、入口没了，登记还在 = 这里能看出来）。
-import { CommandRegistry, type CommandInfo } from "../src/document-model/command-registry/index.ts";
-import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
-import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
+import type { ApiCommandInfo } from "../src/systems/api/index.ts";
+import { productApi } from "./gen-commands.mts";   // 部件引擎工单第 2 刀：命令从 APIRegistry 来
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OFF_SHELF_GROUPS, SHELF_ENTRIES, type ShelfEntry } from "../src/user-space/command-shelf.ts";
 
 export const OUT = "api/command-shelf.md";
 
 export function shelfPage(readFile: (path: string) => string): string {
-  const reg = new CommandRegistry<AssetWriter>();
-  for (const r of [...STANDARD_REGISTRATIONS, FREEFORM.registration]) r.commands?.(reg);
-  const list: readonly CommandInfo[] = reg.list();
+  const api = productApi();
+  const list: readonly ApiCommandInfo[] = api.commands();
+  const HISTORY_ACTIONS = api.modules().flatMap((m) => m.actions);
   const names = new Set(list.map((c) => c.name));
   const entries: readonly ShelfEntry[] = [...SHELF_ENTRIES, ...FREEFORM.shelf];
   const texts = new Map<string, string>();
@@ -27,8 +26,8 @@ export function shelfPage(readFile: (path: string) => string): string {
   }
   const byCmd = new Map<string, ShelfEntry[]>();
   for (const e of entries) byCmd.set(e.command, [...(byCmd.get(e.command) ?? []), e]);
-  const offShelf = list.filter((c) => OFF_SHELF_GROUPS.includes(c.group));
-  const want = list.filter((c) => !OFF_SHELF_GROUPS.includes(c.group));
+  const offShelf = list.filter((c) => OFF_SHELF_GROUPS.includes(c.module));
+  const want = list.filter((c) => !OFF_SHELF_GROUPS.includes(c.module));
   const on = want.filter((c) => byCmd.has(c.name)), off = want.filter((c) => !byCmd.has(c.name));
   const firstLine = (doc: string): string => { const i = doc.indexOf(". "); return i < 0 ? doc : doc.slice(0, i + 1); };
   return [

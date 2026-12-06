@@ -29,6 +29,7 @@
 # edited 2026-12-03 by Claude Opus 5.5（上岸表第 163 件）：小库加一格 NURBS src/utilities/nurbs。
 # edited 2026-11-28 深夜 by Claude Fable 5.2（上岸表第 62 件）：「共用的小库」那一格加上几何算法小库 src/utilities/geometry 和度量衡小库 src/utilities/units（只这一格的数重数过）。
 # edited 2026-12-04 晚 by Claude Fable 5.2（文件协议收尾工单第 2 刀）：列的单位那一格——规矩「单位要登记过」拿掉了；几何类型那一格加「必须有是另一件事、角的 edge 进门时恢复」。
+# edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：系统层多一格「API 的登记（APIRegistry）」；元婴里「命令的登记」那一格改成只有「名字 → 程序」；自由建模的命令那一格写上 adapter。
 # edited 2026-12-04 by Claude Fable 5.2（上岸表第 171 件）：工件那一格写上版本不对拒读的东西；文档的口那一格写上各家交的 property 的定义；
 #   文件库、文件协议的判断、开存文件三格照「号归客户自己管」「坏了的和版本不对的分开」改。
 # edited 2026-12-03 by Claude Fable 5.2（上岸表第 165 件）：文件库、开存文件两格照新的包重写（zip 容器 2.0.0 → 三维内核 21.0.0 → asset 类型 → property / 几何类型；工作台、参考窗是容器转租出去的客户；
@@ -373,7 +374,7 @@ y += api_line(y)
 
 FREEFORM = [
     G("yellow", "自由建模的吸附", "src/systems/snap/freeform.ts（目录还在 snap 里）", "光标吸附圈里最近的点（含原点）> 线（含三根轴）> 射线打到的面。工具问它；不在下面命令到底座那一串里。读 3d 的拾取基座。"),
-    G("green", "命令", "src/freeform/commands.ts · 登记 src/freeform/index.ts", "二十三条，都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。"),
+    G("green", "命令", "src/freeform/commands.ts · 登记 src/freeform/index.ts", "都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。adapter（12-05 圈的）：这些是系统层的命令，程序却登记在元婴里、拿着元婴的写入口——元婴外面只许这一家的三个文件这样，要慢慢消灭。"),
     G("green", "操作", "src/freeform/ops", "一个操作一个文件；只叫底座，不认识 asset。倒角是 Blender bmesh_bevel.cc 逐个函数搬的。数学全走数学小库，随机只有一个带种子的来源。"),
     G("green", "底座：「编辑网格」接口", "src/freeform/kernel", "十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接表的、纯内存的。自由建模私有。"),
 ]
@@ -387,6 +388,9 @@ SHOW = [
     G("green", "显示", "src/workpiece-view", "把两样派生数据接到渲染引擎的接口上：交给显示的三角形和线、摆放表。读数据基座又认识渲染引擎的只有它。自己不在元婴上开账、不留几何。"),
 ]
 OTHERS = [
+    G("green", "API 的登记（APIRegistry）", "src/systems/api（部件引擎工单第 2 刀，12-05）",
+      "整个 API 中心化的登记，也是叫命令的唯一一个门。每条命令对外怎么叫住这里：名字的规矩、说明、参数的样子；参数的样子在这里查。每个模块（一个前缀一个）有自己的号，另有 API 总的号。",
+      "文件模型 API 和 adapter 里的命令交给元婴跑；系统层的命令登记在这里，拿到的只有读的入口和「叫一条命令」。元婴拒了、抛了 = 退回到这一条之前、原因往外说。元婴不知道它。"),
     G("grey", "老的自由建模内核", "src/mesh", "新的线里已经没有文件引它；只有老程序和老的测试还在用。不许改，不抄，不拿它的输出当标准。", tag="旧的线"),
     G("grey", "硬表面", "老的硬表面内核 src/kernel · 对齐引擎 src/systems/snap/align", "在新的表里怎么放没有设计。硬表面的对齐引擎归它，读 3d 的拾取基座；新程序里没接。", tag="搁置"),
     G("grey", "画画", "src/paint", "旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。新的线上没接。", tag="旧的线"),
@@ -438,7 +442,7 @@ yuan_rows = [
     [pick(YUAN, "部件和展开"), GEOTYPE],
     [pick(YUAN, "管引用"), dict(status="green", title="底层的命令", where="src/document-model/asset-commands", body=["建、删、改一样东西的那几条命令。"]),
      dict(status="green", title="列的单位（attribute-unit）", where="src/document-model/attribute-unit 1 个 28 行", body=["每一列在自己的声明里写明是哪一种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt；文件里写的是别的词 = 不认识的种类。带量纲的两种必须写一句单位，无量纲是明写的一条；那句话程序没登记过 = 照数读、原样带着（不查）。"])],
-    [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令登记名字、说明、参数的样子、程序；查参数的样子只在这一处。"])],
+    [dict(status="green", title="命令的登记", where="src/document-model/command-registry", body=["一条命令在元婴里只是「名字 → 程序」。说明、参数的样子、查参数是 API 的事（系统层的 APIRegistry，12-05 搬出去的）：元婴的正确性靠写的面和每条命令之后的规矩，不靠上面有人先查过。"])],
     [dict(status="green", title="检查点（checkpoint）", where="src/document-model/checkpoint",
           body=["记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有、哪些不一样、钉、回话。",
                 "只认识工件（读戳、订阅变动）。不认识文件、保存、网盘：谁让它记、为什么记，它不知道。只动了「不算改过的地方」不算改过。"])],

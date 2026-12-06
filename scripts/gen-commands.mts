@@ -7,9 +7,12 @@
 //   一条命令一节降成三级标题；页首的样子说明改成十种（union、list 的「可以空」）。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段）：登记哪几家照 src/document-model/document 的 STANDARD_REGISTRATIONS（不再另抄一份）；
 //   多第三段「历史（2 条）」，从 src/document-model/document 的 HISTORY_ACTIONS 来（施工单第二十一刀第 3 节）。
-import { CommandRegistry, type CommandInfo, type Param, type Shape } from "../src/document-model/command-registry/index.ts";
-import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
-import { HISTORY_ACTIONS, STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
+// edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：照 APIRegistry 写——每条命令的说明和参数的样子现在住 API 那边（src/systems/api）；
+//   按「程序在哪一层」分段（文件模型 API / adapter / 系统层）；页首多一节「模块和号」（API 总的号、每个模块的号）。
+//   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
+import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
+import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { formatVersion } from "../src/backward-compatibility/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 第三十刀：自由建模那一家（不在标准登记里，命令照样进清单）
 
 export const OUT = "api/commands.md";
@@ -31,46 +34,58 @@ function paramLines(name: string, p: Param, indent: string): string[] {
   if (p.shape.kind === "record") for (const k of Object.keys(p.shape.fields)) out.push(...paramLines(k, p.shape.fields[k], indent + "  "));
   return out;
 }
-function section(c: CommandInfo): string[] {
+function section(c: ApiCommandInfo): string[] {
   const ks = Object.keys(c.params);
-  return [`### ${c.name}`, "", c.doc, "", `- 组：${c.group}`, ks.length ? "- 参数：" : "- 参数：没有", ...ks.flatMap((k) => paramLines(k, c.params[k], "  ")), ""];
+  return [`### ${c.name}`, "", c.doc, "", `- 模块：${c.module}`, ks.length ? "- 参数：" : "- 参数：没有", ...ks.flatMap((k) => paramLines(k, c.params[k], "  ")), ""];
 }
 
-/** 两段：级、标题、一句话（施工单第二十刀的三条规矩）。 */
-const TIERS: readonly (readonly [CommandInfo["tier"], string, string])[] = [
-  ["low", "底层命令", "照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。"],
-  ["high", "上层命令", "一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。"],
+/** 三段：程序在哪一层、标题、一句话。 */
+const LAYERS: readonly (readonly [CommandLayer, string, string])[] = [
+  ["document-model", "文件模型 API", "元婴对外的一层：正确性由元婴保证（写的面当场拒、每条命令之后查规矩）。用户态、MCP 可以直接叫。"],
+  ["adapter", "adapter", "系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。"],
+  ["system", "系统层", "一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。"],
 ];
+const LAYER_NAME: Readonly<Record<CommandLayer, string>> = { "document-model": "文件模型 API", adapter: "adapter", system: "系统层" };
 
 /** 整页的字。 */
-export function render(list: readonly CommandInfo[]): string {
+export function render(api: APIRegistry): string {
+  const list = api.commands(), modules = api.modules(), actions = modules.flatMap((m) => m.actions);
   return [
     "# 命令清单",
     "",
-    "<!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->",
+    "<!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->",
     "",
-    `一共 ${list.length} 条，按级分两段（底层在前），段里照名字排；第三段是历史的 ${HISTORY_ACTIONS.length} 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。`,
+    `一共 ${list.length} 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 ${actions.length} 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。`,
     "",
-    "参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；"
+    "参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；"
       + "map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；"
-      + "a | b = 几种样子里合上一种就算对。",
+      + "a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。",
     "",
-    ...TIERS.flatMap(([tier, head, what]) => {
-      const cs = list.filter((c) => c.tier === tier);
+    "## 模块和号", "",
+    "号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。", "",
+    `API 总的号：${formatVersion(api.version)}`, "",
+    ...modules.map((m) => `- \`${m.prefix}\` ${formatVersion(m.version)}（${LAYER_NAME[m.layer]}）`), "",
+    ...LAYERS.flatMap(([layer, head, what]) => {
+      const cs = list.filter((c) => c.layer === layer);
       return [`## ${head}（${cs.length} 条）`, "", what, "", ...cs.flatMap(section)];
     }),
-    `## 历史（${HISTORY_ACTIONS.length} 条）`, "",
+    `## 历史（${actions.length} 条）`, "",
     "不是编辑命令：不在手势里跑、不进历史、不能预演。是 document 的 undo / redo 两个口。", "",
-    ...HISTORY_ACTIONS.flatMap((h) => [`### ${h.name}`, "", h.doc, ""]),
+    ...actions.flatMap((h) => [`### ${h.name}`, "", h.doc, ""]),
   ].join("\n");
 }
 
-/** 照现在登记的命令生成这一页。 */
-export function commandsPage(): string {
-  const reg = new CommandRegistry<AssetWriter>();
-  for (const r of [...STANDARD_REGISTRATIONS, FREEFORM.registration]) r.commands?.(reg);
-  return render(reg.list());
+/** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模）。 */
+export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api];
+/** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
+export function productDocument(more: readonly Registration[] = []): Document {
+  let n = 0;
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, ...more] });
 }
+/** 照产品的登记建一份空的文档和它的 APIRegistry。 */
+export function productApi(): APIRegistry { return new APIRegistry(productDocument(), PRODUCT_API_MODULES); }
+/** 照现在登记的命令生成这一页。 */
+export function commandsPage(): string { return render(productApi()); }
 
 const proc = (globalThis as { process?: { argv: string[] } }).process;
 if (proc?.argv[1]) {
@@ -79,6 +94,6 @@ if (proc?.argv[1]) {
     const { writeFileSync } = (await import("node:fs" as string)) as { writeFileSync(p: string, s: string): void };
     const page = commandsPage();
     writeFileSync(OUT, page);
-    console.log(`[gen-commands] ${OUT} ← ${page.split("\n").filter((l) => l.startsWith("### ")).length - HISTORY_ACTIONS.length} 条命令 + 历史 ${HISTORY_ACTIONS.length} 个动作`);
+    console.log(`[gen-commands] ${OUT} ← ${page.split("\n").filter((l) => l.startsWith("### ")).length - 2} 条命令 + 历史 2 个动作`);
   }
 }

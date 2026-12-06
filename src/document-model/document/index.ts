@@ -21,7 +21,7 @@
 // src/document-model/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
 import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
 import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type WorkpieceBlob } from "../undo/index.ts";
-import { CommandRegistry, type CommandInfo } from "../command-registry/index.ts";
+import { CommandRegistry } from "../command-registry/index.ts";
 import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
 import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
@@ -191,7 +191,8 @@ export interface Document {
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
   checkRules(): readonly RuleProblem[];
-  commands(): readonly CommandInfo[];
+  /** 登记了的命令的名字（照登记的先后）。每条命令对外怎么叫（说明、参数的样子）不归这里：那是 API 的事（src/systems/api；部件引擎工单第 2 刀，2026-12-05）。 */
+  commandNames(): readonly string[];
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void;
   /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
@@ -515,7 +516,7 @@ class Doc implements Document {
   get parts(): PartReads { return this.#table("parts"); }
   instances(root: Guid): InstancedObjects { return this.#table("instances").of(root); }
   checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
-  commands(): readonly CommandInfo[] { return this.#a.reg.list(); }
+  commandNames(): readonly string[] { return this.#a.reg.names(); }
 
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void { return this.#aw.onChanges(fn); }
@@ -529,9 +530,3 @@ class Doc implements Document {
 
 export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
 export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";
-
-/** 历史的两个动作（命令清单的第三段；施工单「第二十一刀」第 3 节、补第 3 件）。它们不是编辑命令：是 document 的 undo / redo 两个口。 */
-export const HISTORY_ACTIONS: readonly { readonly name: string; readonly doc: string }[] = Object.freeze([
-  Object.freeze({ name: "history.undo", doc: "Undo the last committed gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." }),
-  Object.freeze({ name: "history.redo", doc: "Redo the last undone gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." }),
-]);

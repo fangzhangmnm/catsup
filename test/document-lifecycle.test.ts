@@ -55,7 +55,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
   const picks: string[] = [], carriedRows: { last: readonly CarriedRow[] } = { last: [] };
   let shown: Document | null = null, wb: Workbench | null = null;
   const deps: LifecycleDeps<Document> = {
-    codec: streamZipCodec, build: () => documentBuild(options()), seed, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
+    codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands as never, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
     fits: () => null,
     // 装的那一步照总接线的做法：一份文档一个工作台，读进文件带来的三个文件
     show: (doc, start) => {

@@ -9,6 +9,7 @@
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
@@ -202,7 +203,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
 const ATOM_TEST: Registration = Object.freeze({
   name: "atomtest",
   commands(reg: CommandRegistry<AssetWriter>) {
-    reg.define({
+    defineChecked(reg, {
       name: "atomtest.step", tier: "high", doc: "Test only: runs 2 to 6 random atoms and checks after each one.",
       params: { guid: { shape: { kind: "guid" }, doc: "geometry" }, seed: { shape: { kind: "number" }, doc: "random seed" } },
       run: (w, p, a) => {
@@ -346,7 +347,7 @@ describe("第 65 刀：拆边、拆点", () => {
   const SCRIPT: Registration = Object.freeze({
     name: "atomscript",
     commands(reg: CommandRegistry<AssetWriter>) {
-      reg.define({
+      defineChecked(reg, {
         name: "atomscript.run", tier: "high", doc: "Test only: runs one fixed script of atoms.",
         params: { guid: { shape: { kind: "guid" }, doc: "geometry" } },
         run: (w, p, a) => { const o = openEditMesh(w, p, (a as { guid: Guid }).guid); if (o.kind !== "ok") throw new Error(`atomscript: ${o.detail}`); out = script(o.mesh); return {}; },

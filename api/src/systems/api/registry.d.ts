@@ -1,0 +1,137 @@
+import type { AssetReader } from "../../document-model/asset-workpiece/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
+import type { PartReads } from "../../document-model/expansion/index.ts";
+import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
+import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import type { Version } from "../../backward-compatibility/index.ts";
+import { type Args, type Param } from "./shape.ts";
+export { CommandCanceled };
+export type { Args, Param, Shape } from "./shape.ts";
+/** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
+export type CommandLayer = "document-model" | "adapter" | "system";
+/** 一条系统层的命令跑的时候拿到的全部：读的入口 + 「叫一条命令」。没有写入口。 */
+export interface CommandContext {
+    readonly reader: AssetReader;
+    readonly dependency: DepReads;
+    readonly parts: PartReads;
+    /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。交回那条命令交回的东西；它说的话算进外面那一条说的话里。 */
+    call(name: string, args?: Arg): unknown;
+}
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
+export interface ApiCommandSpec {
+    readonly name: string;
+    /** 一句说明，英文，给开发的人和脚本看。 */
+    readonly doc: string;
+    readonly params: {
+        readonly [key: string]: Param;
+    };
+    run?(ctx: CommandContext, args: Args, comment: (c: CommandComment) => void): unknown;
+}
+/** 不是命令的动作（现在只有 history.undo / history.redo）：只登记名字和说明，印在命令清单上。 */
+export interface ApiActionSpec {
+    readonly name: string;
+    readonly doc: string;
+}
+/** 一个模块（一个前缀一个）：号是它自己的三个数，意思和文件协议的一样；号管的是对外的样子。 */
+export interface ApiModule {
+    readonly prefix: string;
+    readonly version: Version;
+    readonly layer: CommandLayer;
+    readonly commands: readonly ApiCommandSpec[];
+    readonly actions?: readonly ApiActionSpec[];
+}
+export interface ApiCommandInfo {
+    readonly name: string;
+    readonly module: string;
+    readonly layer: CommandLayer;
+    readonly doc: string;
+    readonly params: {
+        readonly [key: string]: Param;
+    };
+}
+export interface ApiModuleInfo {
+    readonly prefix: string;
+    readonly version: Version;
+    readonly layer: CommandLayer;
+    readonly actions: readonly ApiActionSpec[];
+}
+export type JoinRefused = {
+    readonly refused: "notAtHistoryTop" | "historyEmpty";
+};
+/** APIRegistry 用到的文档的口（文档现成的，一个没加）。 */
+export interface ApiDocument {
+    readonly reader: AssetReader;
+    readonly dependency: DepReads;
+    readonly parts: PartReads;
+    commandNames(): readonly string[];
+    beginGesture(label: string, opts: {
+        readonly joinTopHistoryStep: true;
+    }): void | JoinRefused;
+    beginGesture(label: string, opts?: {
+        readonly joinTopHistoryStep?: false;
+    }): void;
+    appendCommand(name: string, args?: Arg): unknown;
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    publishFrame(): void;
+    commitGesture(): "committed" | "nothing";
+    cancelGesture(): void;
+    reopenGesture(): boolean;
+    readonly gestureOpen: boolean;
+    lastComments(): readonly CommandComment[];
+    undo(): boolean;
+    redo(): boolean;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    topHistoryStep(): number | null;
+}
+export declare class APIRegistry {
+    #private;
+    /** API 总的号：只管骨架（怎么叫、名字的规矩、有哪几个模块）。 */
+    readonly version: Version;
+    /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的样子写错 = 抛。
+     *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
+     *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
+    constructor(document: ApiDocument, modules: readonly ApiModule[]);
+    /** 全部模块，照前缀排。 */
+    modules(): readonly ApiModuleInfo[];
+    /** 全部命令，照名字排。 */
+    commands(): readonly ApiCommandInfo[];
+    get(name: string): ApiCommandInfo | undefined;
+    get gestureOpen(): boolean;
+    /** 最近一次叫命令（appendCommand、runGesture / adjustLastGesture 里的每一条，谁最后跑算谁）时它说了什么（连同它里面叫的那几条说的）。那一次抛了 = 空。 */
+    lastComments(): readonly CommandComment[];
+    beginGesture(label: string, opts: {
+        readonly joinTopHistoryStep: true;
+    }): void | JoinRefused;
+    beginGesture(label: string, opts?: {
+        readonly joinTopHistoryStep?: false;
+    }): void;
+    /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。 */
+    appendCommand(name: string, args?: Arg): unknown;
+    /** = 这一步里人已经叫了几条命令。 */
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    publishFrame(): void;
+    commitGesture(): "committed" | "nothing";
+    cancelGesture(): void;
+    /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
+    runGesture(commands: readonly Call[], opts: {
+        readonly label?: string;
+        readonly joinTopHistoryStep: true;
+    }): unknown[] | JoinRefused;
+    runGesture(commands: readonly Call[], opts?: {
+        readonly label?: string;
+        readonly joinTopHistoryStep?: false;
+    }): unknown[];
+    /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步 → 退到开头 → 照新的一串跑 → 落定。
+     *  step 不是最上面那一步、有一步开着、最上面那一步打不开 = 抛。
+     *  新的一串跑出来和原来那一步一字不差 = 原来那一步原样回来，交回原来的 step；跑出来什么都没变 = 原来那一步原样留着，交回 null；
+     *  成了 = 新的那一步顶替原来那一步（历史里不多一步），交回新的号。中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。 */
+    adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+    undo(): boolean;
+    redo(): boolean;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    topHistoryStep(): number | null;
+}

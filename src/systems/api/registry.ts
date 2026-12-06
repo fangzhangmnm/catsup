@@ -1,0 +1,276 @@
+// src/systems/api/registry.ts —— APIRegistry：整个 API 中心化的登记，也是叫命令的唯一一个门。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
+// user 2026-12-05：「专门一个中心化的登记是个好想法」「APIRegistry 名字对齐一下」「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」。
+//
+// 它知道三件事，别处不知道：
+//   ① 每条命令对外怎么叫：名字的规矩（"<模块>.<动作>"，模块 = 最后一个点之前）、一句说明、参数的样子；参数的样子在这里查（./shape.ts）。
+//   ② 一条命令归谁跑：文件模型 API（document.*）和 adapter 里的（现在只有自由建模的 mesh.*）程序在元婴的登记里，交给文档；
+//      系统层的命令的程序登记在这里——它拿到的只有读的入口和「叫一条已登记的命令」，没有元婴的写入口。
+//   ③ 人叫的第几条命令对着元婴的第几个记号：一条系统层的命令在元婴里展开成好几条，「退回到第 k 条之前」数的是人叫的那一条。
+// 元婴拒了、抛了：这一条之前的样子由元婴的记号退回去，原因原样往外抛（工具的底座、交互的动作门照旧把它说成「没做成：……」）。
+// 元婴不知道有这个文件；这个文件不 import 用户态、不碰浏览器的全局。文档是建的时候递进来的（结构类型 ApiDocument）。
+//
+// 试行的三处做法（user 2026-12-05「试行」）：
+//   · 系统层的命令拿到的读法 = reader、dependency、parts 三样。
+//   · 被叫的命令说的话算进外面那一条说的话里。
+//   · 系统层的命令自己说「做不了」（抛 CommandCanceled）= 一律把这一条退掉、说那一句、交回 undefined、这一步照旧开着（元婴那边是「写过了就往外抛」；这里退得回去，不分）。
+import type { AssetReader } from "../../document-model/asset-workpiece/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
+import type { PartReads } from "../../document-model/expansion/index.ts";
+import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
+import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import type { Version } from "../../backward-compatibility/index.ts";
+import { compileParams, type Args, type Param } from "./shape.ts";
+import { API_VERSION } from "./version.ts";
+
+export { CommandCanceled };
+export type { Args, Param, Shape } from "./shape.ts";
+
+/** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
+export type CommandLayer = "document-model" | "adapter" | "system";
+
+/** 一条系统层的命令跑的时候拿到的全部：读的入口 + 「叫一条命令」。没有写入口。 */
+export interface CommandContext {
+  readonly reader: AssetReader;
+  readonly dependency: DepReads;
+  readonly parts: PartReads;
+  /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。交回那条命令交回的东西；它说的话算进外面那一条说的话里。 */
+  call(name: string, args?: Arg): unknown;
+}
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
+export interface ApiCommandSpec {
+  readonly name: string;
+  /** 一句说明，英文，给开发的人和脚本看。 */
+  readonly doc: string;
+  readonly params: { readonly [key: string]: Param };
+  run?(ctx: CommandContext, args: Args, comment: (c: CommandComment) => void): unknown;
+}
+/** 不是命令的动作（现在只有 history.undo / history.redo）：只登记名字和说明，印在命令清单上。 */
+export interface ApiActionSpec { readonly name: string; readonly doc: string }
+/** 一个模块（一个前缀一个）：号是它自己的三个数，意思和文件协议的一样；号管的是对外的样子。 */
+export interface ApiModule {
+  readonly prefix: string;
+  readonly version: Version;
+  readonly layer: CommandLayer;
+  readonly commands: readonly ApiCommandSpec[];
+  readonly actions?: readonly ApiActionSpec[];
+}
+
+export interface ApiCommandInfo { readonly name: string; readonly module: string; readonly layer: CommandLayer; readonly doc: string; readonly params: { readonly [key: string]: Param } }
+export interface ApiModuleInfo { readonly prefix: string; readonly version: Version; readonly layer: CommandLayer; readonly actions: readonly ApiActionSpec[] }
+
+export type JoinRefused = { readonly refused: "notAtHistoryTop" | "historyEmpty" };
+/** APIRegistry 用到的文档的口（文档现成的，一个没加）。 */
+export interface ApiDocument {
+  readonly reader: AssetReader;
+  readonly dependency: DepReads;
+  readonly parts: PartReads;
+  commandNames(): readonly string[];
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
+  appendCommand(name: string, args?: Arg): unknown;
+  insertMark(): number;
+  rollbackToMark(mark: number): void;
+  publishFrame(): void;
+  commitGesture(): "committed" | "nothing";
+  cancelGesture(): void;
+  reopenGesture(): boolean;
+  readonly gestureOpen: boolean;
+  lastComments(): readonly CommandComment[];
+  undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
+  topHistoryStep(): number | null;
+}
+
+const NAME_RE = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
+const PREFIX_RE = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
+const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const NONE: readonly CommandComment[] = Object.freeze([]);
+const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+interface Entry { readonly info: ApiCommandInfo; mismatch(args: unknown): string | null; readonly run: ApiCommandSpec["run"] | undefined }
+
+export class APIRegistry {
+  /** API 总的号：只管骨架（怎么叫、名字的规矩、有哪几个模块）。 */
+  readonly version: Version = API_VERSION;
+  readonly #doc: ApiDocument;
+  readonly #entries = new Map<string, Entry>();
+  readonly #modules: ApiModuleInfo[] = [];
+  /** 开着的这一步里：#marks[k] = 人叫了 k 条命令之后元婴的记号。没有一步开着 = 空。 */
+  #marks: number[] = [];
+  #last: readonly CommandComment[] = NONE;
+
+  /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的样子写错 = 抛。
+   *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
+   *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
+  constructor(document: ApiDocument, modules: readonly ApiModule[]) {
+    this.#doc = document;
+    const inDocument = new Set(document.commandNames());
+    for (const m of modules) {
+      if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);
+      if (this.#modules.some((x) => x.prefix === m.prefix)) throw new Error(`APIRegistry: two modules with the prefix ${m.prefix}`);
+      if (m.layer !== "document-model" && m.layer !== "adapter" && m.layer !== "system") throw new Error(`APIRegistry: module ${m.prefix}: layer is "document-model", "adapter" or "system"`);
+      const actions = Object.freeze((m.actions ?? []).map((a) => {
+        if (!NAME_RE.test(a.name) || a.name.slice(0, a.name.lastIndexOf(".")) !== m.prefix) throw new Error(`APIRegistry: action ${JSON.stringify(a.name)} is not "${m.prefix}.<action>"`);
+        if (typeof a.doc !== "string" || !a.doc.trim()) throw new Error(`APIRegistry: action ${a.name}: doc is a non-empty sentence`);
+        return Object.freeze({ name: a.name, doc: a.doc });
+      }));
+      this.#modules.push(Object.freeze({ prefix: m.prefix, version: m.version, layer: m.layer, actions }));
+      for (const c of m.commands) {
+        const name = c?.name;
+        if (typeof name !== "string" || !NAME_RE.test(name)) throw new Error(`APIRegistry: name ${JSON.stringify(name)} is not "<module>.<action>" (two or more dot-separated parts, each starting with a letter; the module is everything before the last dot)`);
+        if (name.slice(0, name.lastIndexOf(".")) !== m.prefix) throw new Error(`APIRegistry: ${name} is not in its module ${m.prefix}`);
+        if (this.#entries.has(name)) throw new Error(`APIRegistry: ${name} is already registered`);
+        if (typeof c.doc !== "string" || !c.doc.trim()) throw new Error(`APIRegistry: ${name}: doc is a non-empty sentence`);
+        if (m.layer === "system") {
+          if (typeof c.run !== "function") throw new Error(`APIRegistry: ${name}: a system-layer command has a run`);
+          if (inDocument.has(name)) throw new Error(`APIRegistry: ${name} is already a command of the document`);
+        } else {
+          if (c.run !== undefined) throw new Error(`APIRegistry: ${name}: its program is in the document's registry, so it has no run here`);
+          if (!inDocument.has(name)) throw new Error(`APIRegistry: ${name} is not a command of the document`);
+        }
+        const { params, mismatch } = compileParams(c.params, `APIRegistry: ${name}: params`);
+        this.#entries.set(name, { info: Object.freeze({ name, module: m.prefix, layer: m.layer, doc: c.doc, params }), mismatch, run: c.run?.bind(c) });
+      }
+    }
+    const missing = [...inDocument].filter((n) => !this.#entries.has(n));
+    if (missing.length) throw new Error(`APIRegistry: the document has commands no module registers: ${missing.join(", ")}`);
+  }
+
+  // ---- 登记了什么 ----
+  /** 全部模块，照前缀排。 */
+  modules(): readonly ApiModuleInfo[] { return Object.freeze([...this.#modules].sort((a, b) => byStr(a.prefix, b.prefix))); }
+  /** 全部命令，照名字排。 */
+  commands(): readonly ApiCommandInfo[] { return Object.freeze([...this.#entries.keys()].sort(byStr).map((n) => this.#entries.get(n)!.info)); }
+  get(name: string): ApiCommandInfo | undefined { return this.#entries.get(name)?.info; }
+
+  // ---- 叫一条命令（里面用的）----
+  /** 查参数的样子（不对 = 说一句 badArgs、不跑、交回 undefined）→ 交给该跑它的那一家。说的话都收进 said。 */
+  #call(name: string, args: Arg | undefined, said: CommandComment[]): unknown {
+    const e = this.#entries.get(name);
+    if (!e) throw new Error(`APIRegistry: no command named ${String(name)}`);
+    const a = args === undefined ? {} : args;
+    const m = e.mismatch(a);
+    if (m) { said.push(Object.freeze({ code: "badArgs", why: `${name}: ${m}` })); return undefined; }
+    if (!e.run) {
+      const out = this.#doc.appendCommand(name, a);
+      said.push(...this.#doc.lastComments());
+      return out;
+    }
+    const mark = this.#doc.insertMark(), saidBefore = said.length;
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, call: (n, x) => this.#call(n, x, said) };
+    const comment = (c: CommandComment): void => {
+      if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
+      said.push(Object.freeze({ ...c }));
+    };
+    try { return e.run(ctx, a as Args, comment); }
+    catch (x) {
+      if (!(x instanceof CommandCanceled) || !this.#doc.gestureOpen) throw x;
+      // 它自己说做不了：这一条退掉（连同它叫的那几条和它们说的话），说它带的那一句
+      this.#doc.rollbackToMark(mark);
+      said.length = saidBefore;
+      said.push(x.comment);
+      return undefined;
+    }
+  }
+
+  // ---- 手势：名字和文档的口一样；「一条命令」= 人叫的那一条 ----
+  get gestureOpen(): boolean { return this.#doc.gestureOpen; }
+  /** 最近一次叫命令（appendCommand、runGesture / adjustLastGesture 里的每一条，谁最后跑算谁）时它说了什么（连同它里面叫的那几条说的）。那一次抛了 = 空。 */
+  lastComments(): readonly CommandComment[] { return this.#last; }
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: boolean }): void | JoinRefused {
+    if (opts?.joinTopHistoryStep === true) { const r = this.#doc.beginGesture(label, { joinTopHistoryStep: true }); if (r) return r; }
+    else this.#doc.beginGesture(label);
+    this.#marks = [this.#doc.insertMark()];
+  }
+  /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。 */
+  appendCommand(name: string, args?: Arg): unknown {
+    if (!this.#doc.gestureOpen) throw new Error("appendCommand: no gesture is open");
+    if (!this.#marks.length) this.#marks = [this.#doc.insertMark()];   // 这一步不是从这里开的（不该有）：从现在数起
+    const before = this.#doc.insertMark(), said: CommandComment[] = [];
+    let out: unknown;
+    try { out = this.#call(name, args, said); }
+    catch (e) {
+      this.#last = NONE;
+      if (this.#doc.gestureOpen && this.#doc.insertMark() !== before) this.#doc.rollbackToMark(before);
+      throw e;
+    }
+    this.#marks.push(this.#doc.insertMark());
+    this.#last = Object.freeze(said);
+    return out;
+  }
+  /** = 这一步里人已经叫了几条命令。 */
+  insertMark(): number {
+    if (!this.#doc.gestureOpen) throw new Error("insertMark: no gesture is open");
+    return Math.max(0, this.#marks.length - 1);
+  }
+  rollbackToMark(mark: number): void {
+    if (!this.#doc.gestureOpen) throw new Error("rollbackToMark: no gesture is open");
+    const n = Math.max(0, this.#marks.length - 1);
+    if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
+    if (!this.#marks.length) return;
+    this.#doc.rollbackToMark(this.#marks[mark]);
+    this.#marks.length = mark + 1;
+  }
+  publishFrame(): void { this.#doc.publishFrame(); }
+  commitGesture(): "committed" | "nothing" { const r = this.#doc.commitGesture(); this.#marks = []; return r; }
+  cancelGesture(): void { this.#doc.cancelGesture(); this.#marks = []; }
+  /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
+  runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: boolean }): unknown[] | JoinRefused {
+    if (this.#doc.gestureOpen) throw new Error("runGesture: a gesture is still open");
+    this.#checkCalls("runGesture", commands);
+    const label = opts?.label ?? commands[0].name;
+    if (opts?.joinTopHistoryStep === true) { const r = this.beginGesture(label, { joinTopHistoryStep: true }); if (r) return r; }
+    else this.beginGesture(label);
+    try {
+      const outs = commands.map((c) => this.appendCommand(c.name, c.args));
+      this.commitGesture();
+      return outs;
+    } catch (e) {
+      if (this.#doc.gestureOpen) this.cancelGesture(); else this.#marks = [];
+      throw e;
+    }
+  }
+  /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步 → 退到开头 → 照新的一串跑 → 落定。
+   *  step 不是最上面那一步、有一步开着、最上面那一步打不开 = 抛。
+   *  新的一串跑出来和原来那一步一字不差 = 原来那一步原样回来，交回原来的 step；跑出来什么都没变 = 原来那一步原样留着，交回 null；
+   *  成了 = 新的那一步顶替原来那一步（历史里不多一步），交回新的号。中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。 */
+  adjustLastGesture(step: number, commands: readonly Call[]): number | null {
+    if (this.#doc.gestureOpen) throw new Error("adjustLastGesture: a gesture is still open");
+    this.#checkCalls("adjustLastGesture", commands);
+    const top = this.#doc.topHistoryStep();
+    if (top === null || step !== top) throw new Error(`adjustLastGesture: step ${String(step)} is not the top of the history (the top is ${String(top)})`);
+    if (!this.#doc.reopenGesture()) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
+    let r: "committed" | "nothing";
+    try {
+      this.#doc.rollbackToMark(0);
+      this.#marks = [0];
+      for (const c of commands) this.appendCommand(c.name, c.args);
+      r = this.#doc.commitGesture();
+      this.#marks = [];
+    } catch (e) {
+      this.#last = NONE; this.#marks = [];
+      if (this.#doc.gestureOpen) this.#doc.cancelGesture();   // 取消 = 原来那一步原样回来
+      throw e;
+    }
+    if (r === "committed") return this.#doc.topHistoryStep();
+    if (this.#doc.topHistoryStep() === step) return step;   // 和原来一字不差：元婴的手势自己把原来那一步放回来了
+    // 新的一串什么都没变：原来那一步在重做那一头的顶上，重做回来
+    if (!this.#doc.redo() || this.#doc.topHistoryStep() !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} did not come back`);
+    return null;
+  }
+  #checkCalls(who: string, commands: readonly Call[]): void {
+    if (!Array.isArray(commands) || !commands.length) throw new Error(`${who}: commands is a non-empty list`);
+    for (const c of commands as readonly unknown[]) if (!isPlain(c) || typeof c.name !== "string" || !c.name) throw new Error(`${who}: a command is { name, args? }`);
+  }
+
+  // ---- 历史（转手文档的）----
+  undo(): boolean { return this.#doc.undo(); }
+  redo(): boolean { return this.#doc.redo(); }
+  canUndo(): boolean { return this.#doc.canUndo(); }
+  canRedo(): boolean { return this.#doc.canRedo(); }
+  topHistoryStep(): number | null { return this.#doc.topHistoryStep(); }
+}

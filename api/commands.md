@@ -1,20 +1,32 @@
 # 命令清单
 
-<!-- 生成物：scripts/gen-commands.mts 照 CommandRegistry.list() 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
+<!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 75 条，按级分两段（底层在前），段里照名字排；第三段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，登记册先拒（「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 75 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
-参数的样子（十种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对。
+参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
-## 底层命令（18 条）
+## 模块和号
 
-照工件写的面一一对应，参数原样往下交，写的面抛什么就是什么。不变量不在命令里查，靠落定前的规矩。
+号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
+
+API 总的号：1.0.0
+
+- `document.asset` 1.0.0（文件模型 API）
+- `document.part` 1.0.0（文件模型 API）
+- `history` 1.0.0（文件模型 API）
+- `mesh` 1.0.0（adapter）
+- `part` 1.0.0（文件模型 API）
+
+## 文件模型 API（28 条）
+
+元婴对外的一层：正确性由元婴保证（写的面当场拒、每条命令之后查规矩）。用户态、MCP 可以直接叫。
 
 ### document.asset.add
 
 Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The new asset's guid (not in this file yet).
   - `type`（必有）：string — The asset type (one of the registered types).
@@ -24,7 +36,7 @@ Adds a new asset with the given type and properties. A definition whose geometry
 
 Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -47,7 +59,7 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
 
 Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -58,7 +70,7 @@ Adds elements (rows) to one table of an asset; gives back their row numbers. The
 
 Copies an asset (its properties, tables and blob) to a new guid.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `from`（必有）：guid — The asset to copy.
   - `to`（必有）：guid — The new asset's guid (not in this file yet).
@@ -67,7 +79,7 @@ Copies an asset (its properties, tables and blob) to a new guid.
 
 Removes the given assets; their users are left pointing at nothing.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guids`（必有）：list of guid（不许重） — Assets in this file.
 
@@ -75,7 +87,7 @@ Removes the given assets; their users are left pointing at nothing.
 
 Removes an attribute (column) from one table of an asset. Removing the last one removes the table, and is refused while the table still has elements.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -85,7 +97,7 @@ Removes an attribute (column) from one table of an asset. Removing the last one 
 
 Takes an asset's bytes away.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
 
@@ -93,7 +105,7 @@ Takes an asset's bytes away.
 
 Removes elements (rows) from one table of an asset; the table stays even if it is left empty.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -103,7 +115,7 @@ Removes elements (rows) from one table of an asset; the table stays even if it i
 
 Removes one note from an asset's tables.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `key`（必有）：string
@@ -112,7 +124,7 @@ Removes one note from an asset's tables.
 
 Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. Undoing brings the content back as it was.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `names`（必有）：list of string（不许重） — Property names held by content this program does not read.
@@ -121,7 +133,7 @@ Removes properties of an asset that this program carries without reading (their 
 
 Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
@@ -133,7 +145,7 @@ Removes children from one container of an asset's properties (keys of a dictiona
 
 Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the list.
@@ -141,11 +153,20 @@ Inserts items into a list with ids in an asset's properties, before the item wit
   - `items`（必有）：list of json — The items to insert, in order.
   - `before`（可省）：string | number — Insert before the item with this id (default: at the end).
 
+### document.asset.remapUsers
+
+Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.
+
+- 模块：document.asset
+- 参数：
+  - `map`（必有）：map guid → guid — Old asset guid to new asset guid; the old one may be gone, the new one must be in this file.
+  - `within`（可省）：list of guid（不许重） — Only edit these users (default: every user of an old asset).
+
 ### document.asset.setAttributeValues
 
 Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
@@ -157,7 +178,7 @@ Sets one attribute's values on the given elements (rows x width numbers, in the 
 
 Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `format`（必有）：string — What the bytes are.
@@ -167,7 +188,7 @@ Puts bytes on an asset (or replaces its bytes entirely) as the kind written by r
 
 Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `length`（必有）：number
@@ -176,7 +197,7 @@ Changes the length of an asset's bytes (longer = zeros at the end); they must be
 
 Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `offset`（必有）：number
@@ -186,7 +207,7 @@ Writes bytes into an asset's bytes from offset on; they must be the kind written
 
 Sets one note on an asset's tables (key to text).
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `key`（必有）：string
@@ -196,7 +217,7 @@ Sets one note on an asset's tables (key to text).
 
 Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two.
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `at`（必有）：list of string | record { by, is }（可以空） — Path from the top of the asset's properties to the container to write in (empty = the top).
@@ -206,24 +227,11 @@ Sets values in one container of an asset's properties: one value per child (`val
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
 
-## 上层命令（57 条）
-
-一条做一件人能叫出名字的事；里面直接叫写的面，不经底层命令。里面的检查只为早一点、说得好懂一点地报错。
-
-### document.asset.remapUsers
-
-Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.
-
-- 组：document.asset
-- 参数：
-  - `map`（必有）：map guid → guid — Old asset guid to new asset guid; the old one may be gone, the new one must be in this file.
-  - `within`（可省）：list of guid（不许重） — Only edit these users (default: every user of an old asset).
-
 ### document.asset.shallowCopy
 
 Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
 
-- 组：document.asset
+- 模块：document.asset
 - 参数：
   - `pairs`（必有）：list of tuple [guid, guid] — [old guid, new guid] pairs.
 
@@ -231,7 +239,7 @@ Shallow copy: copies only the listed assets, each to its new guid (properties, t
 
 Adds one part to the owner's parts list, before the given part or at the end.
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `part`（必有）：record { guid, asset, override? }
@@ -244,7 +252,7 @@ Adds one part to the owner's parts list, before the given part or at the end.
 
 Removes the given parts from the owner's parts list.
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
@@ -253,7 +261,7 @@ Removes the given parts from the owner's parts list.
 
 Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out.
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `part`（必有）：string — A part's guid (a non-empty string).
@@ -263,7 +271,7 @@ Changes the place of one part in its owner's parts list: just before `before`, o
 
 Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped.
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
@@ -273,7 +281,7 @@ Removes the given parts' own value of one property, so each shows the value on t
 
 Makes the given parts place another asset.
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
@@ -283,7 +291,7 @@ Makes the given parts place another asset.
 
 Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use document.part.reorder).
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `part`（必有）：string — A part's guid (a non-empty string).
@@ -293,7 +301,7 @@ Gives one part a new owner: it goes to the end of the parts list of `to`, keepin
 
 Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. It covers the property of the same name on the asset the part uses. A property value is a dictionary of fields, the same shape as on an asset (a single value is written as a dictionary with one field named value).
 
-- 组：document.part
+- 模块：document.part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
@@ -301,11 +309,25 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
+### part.makeUnique
+
+Copies the one asset the given parts place to a new guid and makes those parts place the copy.
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
+  - `guid`（必有）：guid — The new guid for the copy.
+
+## adapter（47 条）
+
+系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
+
 ### mesh.addPrimitive
 
 Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `kind`（必有）：string — One of box, plane, cylinder, cone, sphere, circleLoop, squareLoop.
@@ -321,7 +343,7 @@ Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) 
 
 Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
@@ -344,7 +366,7 @@ Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_beve
 
 Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to bevel in the asset's own tables.
@@ -367,7 +389,7 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
 
 Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of the selected edges in the asset's own tables.
@@ -386,7 +408,7 @@ Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops d
 
 Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. A fully given loop works on the loops across it instead.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the knots in the asset's own tables.
@@ -400,7 +422,7 @@ Turns loops into smooth curves (LoopTools Curve): along each loop through a give
 
 Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edge`（必有）：number — Row of the edge the loop starts from.
@@ -413,7 +435,7 @@ Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (e
 
 Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -425,7 +447,7 @@ Deletes points / edges / faces the way Blender's Delete menu does: a face goes w
 
 Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. Faces first, then edges, then points.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -436,7 +458,7 @@ Deletes the loose ones among what is given, the way Blender's Delete Loose does:
 
 Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. Points first, then edges, then faces.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -451,7 +473,7 @@ Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / F
 
 Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to look among in the asset's own tables.
@@ -461,7 +483,7 @@ Dissolves degenerate geometry among the given edges, the way Blender's Degenerat
 
 Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -474,7 +496,7 @@ Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissol
 
 Duplicates points / edges / faces inside the same geometry the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
@@ -485,7 +507,7 @@ Duplicates points / edges / faces inside the same geometry the way Blender's Dup
 
 Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
@@ -497,7 +519,7 @@ Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move
 
 Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to extrude in the asset's own tables.
@@ -508,7 +530,7 @@ Extrudes each face on its own the way Blender's Extrude Individual Faces does (b
 
 Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
@@ -525,7 +547,7 @@ Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the gi
 
 Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -536,7 +558,7 @@ Makes a face from what is given, the way the F menu verb does: fill an open ring
 
 Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to flatten in the asset's own tables.
@@ -550,7 +572,7 @@ Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). T
 
 Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to flip in the asset's own tables.
@@ -559,7 +581,7 @@ Flips faces (reverses their corner order; each corner keeps its values, so they 
 
 Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the given faces as one region (only its border is inset); individual = each face on its own. Lengths in meters.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to inset in the asset's own tables.
@@ -577,7 +599,7 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
 
 Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `verts`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
@@ -587,7 +609,7 @@ Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife p
 
 Lofts a smooth NURBS surface through two or more edge loops (sections) and meshes it as quads: the surface goes exactly through every point of every loop (global surface interpolation / skinning, The NURBS Book 9.2.5 and 10.3), cuts rows are added between each two loops. Loops are found, ordered and aligned as Bridge Edge Loops does; every loop needs the same number of points and all open or all closed. With faces given, they are removed and their boundary loops are used.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of the selected edges in the asset's own tables.
@@ -603,7 +625,7 @@ Lofts a smooth NURBS surface through two or more edge loops (sections) and meshe
 
 Moves loops into circles (LoopTools Circle). Loops come from the given edges (edges inside the given faces do not count); a lone given point makes the ring of faces around it a circle and is flattened onto it.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
@@ -619,7 +641,7 @@ Moves loops into circles (LoopTools Circle). Loops come from the given edges (ed
 
 Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to look among (two or more) in the asset's own tables.
@@ -630,7 +652,7 @@ Merges points closer than a distance the way Blender's Merge > By Distance does 
 
 Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges; each connected group becomes one point in the asset's own tables.
@@ -639,7 +661,7 @@ Merges each connected group of the given edges into its own point at that group'
 
 Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to merge (two or more) in the asset's own tables.
@@ -649,7 +671,7 @@ Merges points into one the way Blender's Merge does (pointmerge): at their cente
 
 Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
@@ -659,7 +681,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
 
 Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. The same seed and points give the same result.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
@@ -672,7 +694,7 @@ Moves points by random amounts (Blender Randomize): each goes offset × t in a r
 
 Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
@@ -684,7 +706,7 @@ Relaxes chains of edges so they are smoother (LoopTools Relax): every other poin
 
 Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `point`（可省）：number — Row of the clicked point.
@@ -696,7 +718,7 @@ Selects the clicked element and what touches it, the way a double-click does in 
 
 Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes. Unlike Blender, a kind that would shrink to nothing is left as it is.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
@@ -705,7 +727,7 @@ Shrinks the selection by one step the way Blender's Select Less does (region_ext
 
 Selects everything linked to the clicked point, edge or face, the way Blender's Select Linked Pick does (L; no delimit): the points reachable along edges, given back as the clicked kind (points, edges or faces). deselect = take them out of the selection instead (Shift+L).
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `point`（可省）：number — Row of the clicked point.
@@ -717,7 +739,7 @@ Selects everything linked to the clicked point, edge or face, the way Blender's 
 
 Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edge`（可省）：number — Row of the clicked edge (start edge).
@@ -731,7 +753,7 @@ Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the ed
 
 Selects the mirror image of the selection across one or more axes of this geometry's own space, the way Blender's Select Mirror does (positions within 0.00002 m; no topology mirror). Points, edges and faces are each mirrored on their own. With several axes they are done one after another, x then y then z, as in Blender.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `axes`（可省）：string — Letters from x, y, z (default x).
@@ -741,7 +763,7 @@ Selects the mirror image of the selection across one or more axes of this geomet
 
 Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
@@ -750,7 +772,7 @@ Grows the selection by one step the way Blender's Select More does (region_exten
 
 Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `extend`（可省）：boolean — Keep the current selection (default true); false = clear points, edges and faces first.
@@ -764,7 +786,7 @@ Selects the non-manifold parts the way Blender's Select All by Trait > Non Manif
 
 Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `point`（可省）：number — Row of the start point.
@@ -778,7 +800,7 @@ Deselects every Nth element the way Blender's Checker Deselect does: walks the s
 
 Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `kind`（必有）：string — point, edge or face.
@@ -790,7 +812,7 @@ Selects (or deselects) a random share of the elements of one kind, the way Blend
 
 Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `sharpness`（可省）：number — Radians (0.01 degrees to pi; default 30 degrees, as in Blender).
@@ -799,7 +821,7 @@ Selects edges between exactly two faces whose normals differ by more than sharpn
 
 Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `kind`（必有）：string — point, edge or face.
@@ -816,7 +838,7 @@ Selects the shortest path between two points, edges or faces, the way Blender's 
 
 Adds elements similar to the selected ones of the same kind, the way Blender's Select Similar does (Shift+G). The kind comes from type. Never deselects.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `type`（必有）：string — One of pointNormal, pointFaces, pointEdges, edgeLength, edgeDirection, edgeFaces, edgeFaceAngle, edgeSeam, edgeSharp, faceMaterial, faceArea, faceSides, facePerimeter, faceNormal, faceCoplanar. Lengths and areas in meters; edgeLength compares squared lengths, as Blender does.
@@ -827,7 +849,7 @@ Adds elements similar to the selected ones of the same kind, the way Blender's S
 
 Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
@@ -838,7 +860,7 @@ Sets or clears one mark on edges: sharp / smooth (turning one on clears the othe
 
 Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
@@ -852,7 +874,7 @@ Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangen
 
 Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
@@ -864,7 +886,7 @@ Smooths points (Blender Smooth Vertices): each point moves toward the average of
 
 Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
@@ -875,7 +897,7 @@ Spaces the points of each chain of edges evenly along it (LoopTools Space): the 
 
 Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best fit, the line through the two ends of a chain of edges, or one along a given direction.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to straighten in the asset's own tables.
@@ -889,7 +911,7 @@ Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best
 
 Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
@@ -900,21 +922,15 @@ Pushes points toward a sphere (Blender To Sphere): each point slides along the l
 
 Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.
 
-- 组：mesh
+- 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
-### part.makeUnique
+## 系统层（0 条）
 
-Copies the one asset the given parts place to a new guid and makes those parts place the copy.
-
-- 组：part
-- 参数：
-  - `owner`（必有）：guid — The asset whose parts list is edited.
-  - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `guid`（必有）：guid — The new guid for the copy.
+一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
 ## 历史（2 条）
 

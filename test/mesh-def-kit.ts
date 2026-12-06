@@ -2,6 +2,7 @@
 // created 2026-11-29 by Claude Fable 5.2。
 // 几何类型的规矩：mesh 的定义每条命令之后真相六列都在（可以一行都没有）。上岸表第 112 件（2026-11-30）起标准的登记单里 document.asset.add 在同一条命令里把六列建好，
 //   emptyMeshCalls 只剩那一条 document.asset.add；testkit.newMesh 给不走 document.asset.add 的测试命令用（自己建，已经在的不动）。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
@@ -34,7 +35,7 @@ export function newMeshInto(w: AssetWriter, p: Parameters<AssetWriter["add"]>[0]
 export const NEW_MESH_REGISTRATION = Object.freeze({
   name: "testkit-new-mesh",
   commands(reg: CommandRegistry<AssetWriter>): void {
-    reg.define({
+    defineChecked(reg, {
       name: "testkit.newMesh", tier: "high", doc: "Test only: adds a definition whose geometry type is mesh, with its truth columns and no elements.",
       params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
       run(w, p, a) { newMeshInto(w, p, a.guid as Guid); return null; },

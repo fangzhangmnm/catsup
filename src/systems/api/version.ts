@@ -1,0 +1,9 @@
+// src/systems/api/version.ts —— API 总的号。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。user 2026-12-04：「我建议是 API 也做大版本、小版本和补丁，然后 API 里面的每个大模块也做」；
+//   2026-12-05：「号从1.0.0开始可以」（从第 1 刀改完名字的那一刻算；之前的名字不算出过门）。
+// 总的号只管骨架：怎么叫命令、名字的规矩、有哪几个模块。一个模块在 API 里换位置、换前缀、整个拿掉 = 升 major；多一个模块 = 升 minor。
+// 每个模块自己的号写在它自己的登记里（ApiModule.version）。三个数的意思和文件协议的一样（src/backward-compatibility/version.ts）。
+// 号只在升 app 的版本号的时候对一次（scripts/api-out-the-door.mts，bump.sh 叫）；版本的比较只在 src/backward-compatibility/ 里。
+import { version } from "../../backward-compatibility/index.ts";
+
+export const API_VERSION = version(1, 0, 0);

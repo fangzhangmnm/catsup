@@ -15,12 +15,11 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：asset.remove 是底层命令（照写的面 remove），搬到 src/document-model/asset-commands；这里只剩 document.asset.remapUsers（上层）。
 //   上面第 1、4、5 行说的 document.asset.delete 现在住那边，意思不变。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
-import type { CommandRegistry, Param } from "../command-registry/index.ts";
+import type { CommandRegistry } from "../command-registry/index.ts";
 import type { WritePass } from "../undo/index.ts";
 import { eachRefIn, remapUsers } from "./refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-const GUIDS: Param = { shape: { kind: "list", of: { kind: "guid" }, unique: true }, doc: "Assets in this file." };
 
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
 /** 每样都在。 */
@@ -38,12 +37,7 @@ function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
 
 /** 经登记册登记。 */
 export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
-  reg.define({ name: "document.asset.remapUsers", tier: "high", doc: "Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one.",
-    params: {
-      map: { shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, doc: "Old asset guid to new asset guid; the old one may be gone, the new one must be in this file." },
-      within: { ...GUIDS, optional: true, doc: "Only edit these users (default: every user of an old asset)." },
-    },
-    run(w: AssetWriter, p: WritePass, a): number {
+  reg.define({ name: "document.asset.remapUsers", run(w: AssetWriter, p: WritePass, a): number {
       const cmd = "document.asset.remapUsers", m = a.map as { readonly [k: string]: Guid };
       const map = new Map<Guid, Guid>();
       for (const from of Object.keys(m) as Guid[]) {

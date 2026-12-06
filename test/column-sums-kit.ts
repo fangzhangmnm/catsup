@@ -4,6 +4,7 @@
 // 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（另记活着的行数）；每样东西的字节——格式、多长、加起来是多少。
 // 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
+import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { TestTable } from "./derived-kit.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../src/document-model/undo/index.ts";
 import type { AssetTouched } from "../src/document-model/asset-workpiece/index.ts";
@@ -63,7 +64,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
   let freshNow: () => void = () => {};
   return {
     name: `test-${name}`,
-    commands: (reg) => { for (const c of lowCommands(() => freshNow())) reg.define(c); },
+    commands: (reg) => { for (const c of lowCommands(() => freshNow())) defineChecked(reg, c); },
     derived: (src: DerivedSource) => {
       const cur = src.subscribeChanges({ tables: true, blob: true }), own = new Map<string, Own>();
       const apply = (t: ReadonlyMap<string, AssetTouched>) => {
@@ -123,7 +124,7 @@ function hasOnOff(t: ArrayTable, p: Parameters<ArrayTable["set"]>[0], column: st
 }
 /** 只在测试里用的底层命令：直接叫写的面。参数乱写 = 底下抛。 */
 function lowCommands(freshNow: () => void) {
-  type W = Parameters<NonNullable<Registration["commands"]>>[0] extends { define(c: infer C): unknown } ? C : never;
+  type W = CheckedSpec<Parameters<NonNullable<Registration["commands"]>>[0] extends { define(c: { run(w: infer X, ...r: never[]): unknown }): unknown } ? X : never>;
   const tab = (w: { table(g: string, k: string): ArrayTable | undefined }, a: A) => {
     const t = w.table(a.guid as string, a.kind as string);
     if (!t) throw new Error(`testCols: ${String(a.guid)} has no table ${String(a.kind)}`);

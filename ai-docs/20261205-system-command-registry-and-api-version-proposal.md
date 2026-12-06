@@ -2,6 +2,7 @@
 
 > created 2026-12-05 by Claude Fable 5.2 · as-of 三维本地 main 852de661（v0.20.2，第 1 刀之后）
 > 提案，user 没批；批之前不动程序。工单 = `ai-docs/20261204-part-engine-workorder.md` 第 2 刀。
+> **2026-12-05 同日谈过之后这一页不作数了，留作经过**：登记册和门合成了一样东西 `APIRegistry`；元婴不为 API 加口（`compileParams`、`apiModules` 都撤了），参数的样子整个搬到 API；号的守卫只在升 app 的版本号时对。做出来的样子看 `CLAUDE.md` 第五节「APIRegistry」一条和部件引擎工单第 2 刀的状态行。
 > 名字全部是提的，标【名字待定】；user 改口以 user 为准。
 
 ## 一、现状（读代码）
