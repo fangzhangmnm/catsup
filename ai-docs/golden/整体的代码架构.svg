@@ -2,7 +2,7 @@
 <text x="40.0" y="50.0" font-size="30" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维：大局图</text>
 <text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-30 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（财政部、渲染引擎、PWA 容器、文件库、小库）</text>
 <text x="40.0" y="78.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上</text>
-<text x="40.0" y="100.0" font-size="13.5" font-weight="bold" fill="#c2571a" text-anchor="start">交互（输入抽象层、工具、手势、选择 / 对齐 / 把手、键表和放置表）在这里只有一格，细节在另一张：ai-docs/20261130-gesture-base.svg</text>
+<text x="40.0" y="100.0" font-size="13.5" font-weight="bold" fill="#c2571a" text-anchor="start">交互（输入抽象层、工具、手势、选择 / 对齐 / 把手、键表和放置表）在这里只有一格，细节在另一张：ai-docs/golden/交互的规则.svg</text>
 <text x="40.0" y="122.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">格子第二行 = 目录，只是指路 · 元婴里面的上下次序 = 代码里谁 import 谁（不算测试）：下面的不 import 上面的 · 虚线白格 = 还没有的</text>
 <rect x="40" y="140" width="18" height="18" rx="4" fill="#dff1df" stroke="#3d7a3d"/>
 <text x="65.0" y="154.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线 · 在用</text>
@@ -89,7 +89,7 @@
 <text x="541.8" y="600.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围 src/user-space/interaction/p</text>
 <text x="541.8" y="619.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">eriphery，组装单独一个文件。</text>
 <text x="541.8" y="638.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 交互系统的大局图 ai-docs/golden/交互系统的代码架构.svg（先</text>
-<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画了边界）；交互的定义 ai-docs/20261130-gesture-base.svg</text>
+<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画了边界）；交互的定义 ai-docs/golden/交互的规则.svg</text>
 <rect x="991.5999999999999" y="216" width="376.2" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1003.6" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">界面</text>
 <rect x="1003.6" y="256.0" width="352.2" height="218.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

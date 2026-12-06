@@ -3,7 +3,7 @@
 > created 2026-12-02 by Claude Fable 5.2 · as-of 三维仓 v0.19.217
 > user 12-02：「以及这些规范都记录文档，以后加新工具的时候可以看一下这些前辈」。
 > 加一把左栏的工具之前先读这一页，再照着同一类的前辈写。带引号的是 user 的原话；标【建议】的是 AI 提的，user 没拍，不是规矩。
-> 讨论的经过 = `ai-docs/talks/20261202-click-move-click-in-drag-tools.md`；五类工具的定义 = 手势基座图 `ai-docs/20261130-gesture-base.svg` 第二节；代码里的规矩 = `src/user-space/tools/base.ts` 文件头。
+> 讨论的经过 = `ai-docs/talks/20261202-click-move-click-in-drag-tools.md`；五类工具的定义 = 手势基座图 `ai-docs/golden/交互的规则.svg` 第二节；代码里的规矩 = `src/user-space/tools/base.ts` 文件头。
 
 ## 一、谁用左栏
 

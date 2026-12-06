@@ -2,7 +2,7 @@
 # 改图改这个脚本，再跑 python3 本文件。不手改 svg。
 # created 2026-11-30 by Claude Opus 5.5（当时是讨论稿「交互系统的大局图：先画边界」）。
 # 2026-12-06 Claude Fable 5.2 整张重写（user 12-05：「golden应该积极重构……整理重写对齐一下」）：只画现在程序里的样子，对着 src 的文件画；
-#   讨论稿里没拍的、Blender 的对照、配置的草案都拿掉了。规则（工具分几类、默认选择行为、两种范式）不在这张，在 ai-docs/20261130-gesture-base.svg。
+#   讨论稿里没拍的、Blender 的对照、配置的草案都拿掉了。规则（工具分几类、默认选择行为、两种范式）不在这张，在 ai-docs/golden/交互的规则.svg。
 #   来源：src/user-space/（interaction、tools、input-abstraction、ui-adapter、workbench）、src/controller、src/app/ui、src/app/boot.ts 的 import 和接口，
 #   和三维仓 CLAUDE.md 第二节。旧的那一版在 git 历史里（7f71f0bf 之前）。
 import html, os
@@ -72,7 +72,7 @@ text(PAD, y, "三维 · 交互系统的代码架构", 24, "#111", "bold")
 y += 24
 text(PAD, y, "交互这一块里面有哪些模块、谁和谁接。边界：从设备事件进来，到发出命令为止。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06（v0.19 的新程序）。", 13, GRAY)
 y += 19
-text(PAD, y, "规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/20261130-gesture-base.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。", 13, GRAY)
+text(PAD, y, "规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/golden/交互的规则.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。", 13, GRAY)
 y += 19
 text(PAD, y, "箭头：", 13, GRAY); text(PAD + 44, y, "蓝 = 往外交出 / 往下发", 13, BLUE); text(PAD + 210, y, "橙 = 往回 / 回话", 13, ORANGE); text(PAD + 340, y, "绿 = 读写工作台", 13, GREEN)
 y += 22

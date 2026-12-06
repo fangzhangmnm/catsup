@@ -2,7 +2,7 @@
 
 > created 2026-11-30 by Claude Opus 5.5 · as-of 三维仓本地 main 84cce2c4 之后（新程序 v0.19.150）
 > user 11-30：「我会让别的agent做，你写一个handoff」。原话全文在讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第二十三轮。
-> 开工前先读：三维仓 `CLAUDE.md`；设计稿 `ai-docs/20261130-interaction-big-picture.md`（五类工具、左栏、工具仪表盘）；交互大局图的生成脚本 `ai-docs/20261130-gesture-base.gen.py`。
+> 开工前先读：三维仓 `CLAUDE.md`；设计稿 `ai-docs/20261130-interaction-big-picture.md`（五类工具、左栏、工具仪表盘）；交互大局图的生成脚本 `ai-docs/golden/交互的规则.gen.py`。
 
 ## 一、要做的
 
@@ -49,7 +49,7 @@ user 原话：「第一组 选择 变换 橡皮 复制 第二组 挤出 刀| 面
 
 ### 2. 交互大局图（统筹已经画了，施工的 agent 不用做）
 
-user 11-30：「大局图你画，代码施工我让agent做」。图 = `ai-docs/20261130-gesture-base.svg` 第五节。
+user 11-30：「大局图你画，代码施工我让agent做」。图 = `ai-docs/golden/交互的规则.svg` 第五节。
 
 ## 二、不在这次里的
 

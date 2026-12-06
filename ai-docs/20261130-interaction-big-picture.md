@@ -1,7 +1,7 @@
 # 三维 · 交互的大局：五类工具、工具仪表盘、对齐、右键菜单
 
 > created 2026-11-30 by Claude Opus 5.5 · as-of 三维仓本地 main 526be673（新程序 v0.19.150）
-> 来源：讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第十八、十九轮（user 原话都在那里）；手势基座图 `ai-docs/20261130-gesture-base.svg`；操作表 `ai-docs/20261130-operation-table.svg`；工具的底座 `src/interface/tools/base.ts`、`tool.ts`。
+> 来源：讨论日记 `ai-docs/talks/20261130-gesture-base.md` 第十八、十九轮（user 原话都在那里）；手势基座图 `ai-docs/golden/交互的规则.svg`；操作表 `ai-docs/20261130-operation-table.svg`；工具的底座 `src/interface/tools/base.ts`、`tool.ts`。
 > 状态标记：〔拍〕= user 明说了；〔没拍〕= AI 的整理或提案。对齐的设计由 user 口述（user 11-30「对齐我来说，不要你问我」），这一页只整理，不出选择题。
 > **2026-12-02（Claude Fable 5.2）**：第一、二节的分法旧了——模式工具后来分成五种、快捷工具三种，以手势基座图第二节为准；「借来的那把」这个说法 user 12-02 退掉了，这一页里统一改成快捷工具的说法；工具类型、工具类型变体见词典。
 > 工单：user 11-30「不要急着发工单」「工单是优先插入而不是最后插入」。第十节是草案，没落进 UX 表。

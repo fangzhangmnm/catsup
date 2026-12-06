@@ -3,7 +3,7 @@
 <rect width="1560" height="1895" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互系统的代码架构</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">交互这一块里面有哪些模块、谁和谁接。边界：从设备事件进来，到发出命令为止。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06（v0.19 的新程序）。</text>
-<text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/20261130-gesture-base.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。</text>
+<text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/golden/交互的规则.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。</text>
 <text x="24.0" y="96.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">箭头：</text>
 <text x="68.0" y="96.0" font-size="13" fill="#1f5fbf" font-weight="normal" text-anchor="start">蓝 = 往外交出 / 往下发</text>
 <text x="234.0" y="96.0" font-size="13" fill="#c8660a" font-weight="normal" text-anchor="start">橙 = 往回 / 回话</text>
