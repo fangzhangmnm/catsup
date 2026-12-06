@@ -35,7 +35,7 @@ BANDS = [
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
-    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent")),
+    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）", items=cmd("part.makeUnique", "part.transform", "part.duplicate", "part.createParent", "part.addChild")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),

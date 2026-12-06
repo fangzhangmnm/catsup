@@ -1,5 +1,5 @@
 import type { ContextBand, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
-type Band = "edit" | "select" | "layer";
+type Band = "edit" | "hierarchy" | "select" | "layer";
 /** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
 type Tier = "fixed" | "cell" | "more";
 interface Row {
@@ -10,6 +10,8 @@ interface Row {
     readonly icon?: string;
     /** 推荐：选区的指纹 → 排名（小的先）。没写 = 不推荐。 */
     readonly rec?: Partial<Record<ContextFingerprint, number>>;
+    /** 带下一层的项：点开是同样的图标格子（不是文字菜单）。 */
+    readonly grid?: true;
 }
 /** 中心表。先后 = 格子和「更多 ›」里的先后。id 和交项的那一家写的一样。 */
 export declare const CONTEXT_TABLE: readonly Row[];

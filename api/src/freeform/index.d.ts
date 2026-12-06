@@ -1,3 +1,4 @@
+import type { NewChildType } from "../user-space/tools/hierarchy-items.ts";
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
@@ -19,5 +20,6 @@ export declare const FREEFORM: {
     readonly transformElements: TransformElements;
     readonly contextMenu: typeof freeformContextMenu;
     readonly keyItems: typeof freeformKeyItems;
-    readonly shelf: readonly ShelfEntry[];
+    readonly shelf: readonly ShelfEntry[]; /** 右键「新建子物体 ›」里这一家交的那一种（部件引擎工单第 7 刀）：新建一个空的网格。 */
+    readonly newChild: NewChildType;
 };

@@ -1,6 +1,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { type PickHit } from "../../systems/pick/index.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
@@ -153,6 +154,8 @@ export interface ToolBase {
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
     readonly reader: AssetReader;
+    /** 依赖图（派生数据）：谁指着谁（部件引擎工单第 7 刀：右键的「做成唯一」问一个定义还有没有别人摆着）。 */
+    readonly dependency: DepReads;
     /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
     instances(root: Guid): InstancedObjects;
     readonly gestureOpen: boolean;

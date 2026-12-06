@@ -14,6 +14,7 @@ import { makeTransformTools } from "../tools/transform.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
 import { defaultSelectionContext } from "../tools/default-selection.ts";
 import { baseContextItems } from "../tools/context-menu.ts";
+import { hierarchyItems, type NewChildType } from "../tools/hierarchy-items.ts";
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
@@ -44,6 +45,8 @@ export interface InteractionParts {
   readonly transformElements: TransformElements;
   /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
   readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
+  /** 右键「新建子物体 ›」里能新建哪几种（空物体 + 装着的引擎各交一种；部件引擎工单第 7 刀）。 */
+  readonly newChildTypes: readonly NewChildType[];
   /** 键表认出的动作里归各家引擎的那几个（自由建模的 M 合并、J 连线）交什么项；不认 = null。 */
   readonly keyItems: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], action: string) => ContextPopup["items"] | null;
   /** 吸附对象在文档的名单上叫什么。 */
@@ -62,8 +65,8 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const { doc, scene, wb } = p;
   const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
   /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 默认选择行为的那一份）；下面的上下文菜单照点中的是什么分三份（UX 表第 42 件）：
-   *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/user-space/tools/context-menu.ts）+ 各家挂的（这一层自己的图元）。 */
-  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, items: [...pop.items, ...baseContextItems(ctx, pop.on), ...p.contextCommands(ctx, at, pop.on)] } : null; };
+   *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/user-space/tools/context-menu.ts）+ 层次编辑（src/user-space/tools/hierarchy-items.ts）+ 各家挂的（这一层自己的图元）。 */
+  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, items: [...pop.items, ...baseContextItems(ctx, pop.on), ...hierarchyItems(ctx, at, pop, p.newChildTypes), ...p.contextCommands(ctx, at, pop.on)] } : null; };
   const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组

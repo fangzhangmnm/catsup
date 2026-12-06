@@ -20,6 +20,7 @@
 //   工具只从 ctx.grip 读这一下的锁（按在把手上 = 对选区做、锁那根轴 / 那个面；中心 = 这把工具的默认做法）。
 // 配置（统筹 11-26）：config.options = 这把工具在配置表（src/controller/tool-options.ts）里那一行现在的值；这一刀只有默认值，改过的值以后住工作台。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -85,6 +86,8 @@ export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readon
 /** 工具能问到的全部（做窄：老的 ToolCtx 六十来个口不照列；要加先报统筹）。 */
 export interface ToolCtx {
   readonly reader: AssetReader;
+  /** 依赖图（派生数据，只读）：谁指着谁、几样东西指着它（部件引擎工单第 7 刀：右键的「做成唯一」只在别处还有人摆着那个定义时出）。 */
+  readonly dependency: DepReads;
   readonly sceneGuid: Guid;
   /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
   readonly scene: EditorScene | null;
@@ -135,7 +138,7 @@ export interface ToolCtx {
  *  action = 交给壳去做的动作（全选 / 全不选 / 反选：选不选得中要照摆放表，工具读不到），有它就不看 calls；disabled = 灰着；
  *  children = 点开一组（格子里的一格 = 点开弹出菜单；菜单里的一行 = 一层子菜单）。只认一层：children 里的 children 不看。
  *  排在哪一栏、哪一档、什么选区下推荐，不写在项上，照 id 查中心表（src/user-space/tools/context-menu.ts CONTEXT_TABLE；2026-12-02 胶囊退役）。 */
-export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: boolean; readonly action?: string; calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */ lastStepEdit?(): LastStepEdit | null; readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */ readonly keepOpen?: true }
+export interface SelectionWindowItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: boolean; readonly action?: string; calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */ lastStepEdit?(): LastStepEdit | null; /** calls 跑完（没被拒）之后叫一次：写视图这类不是命令的事（新建子物体之后进到它里面；部件引擎工单第 7 刀）。命令可能自己说了做不了，这里先看文档现在的样子再做。 */ afterDone?(): void; readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */ readonly keepOpen?: true }
 /** 右键点在哪（UX 表第 4 件；手势基座讨论第三节）：selection = 点在选着的东西上（对选区）；unselected = 点在没选着的图元 / 部件上（先只选它再弹，user 11-30 定「甲」）；
  *  empty = 点在空处（对这一层 / 场景；选区不动）。 */
 export type ContextWhere = "selection" | "unselected" | "empty";

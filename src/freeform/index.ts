@@ -7,6 +7,7 @@
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2）：注册单上建派生数据的钩子拿掉了。三角形的缓存、吸附对象、交给显示的三角形和线是派生数据，
 //   不经注册单，谁要谁问文档拿（src/derived-data/of-document.ts）；不登记这张注册单的文档里，网格照样画得出、吸得到、点得中。
 // 全仓只有 boot（和测试的夹具、开发页）import 这里。
+import type { NewChildType } from "../user-space/tools/hierarchy-items.ts";
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
@@ -33,7 +34,7 @@ export interface FreeformRegistration {
   rules(): readonly Rule[];
 }
 
-export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: ApiModule; readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */ readonly transformElements: TransformElements; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[] } = Object.freeze({
+export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: ApiModule; readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */ readonly transformElements: TransformElements; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[]; /** 右键「新建子物体 ›」里这一家交的那一种（部件引擎工单第 7 刀）：新建一个空的网格。 */ readonly newChild: NewChildType } = Object.freeze({
   registration: Object.freeze({
     name: FREEFORM_REGISTRATION.name,
     commands: FREEFORM_REGISTRATION.commands,
@@ -44,5 +45,6 @@ export const FREEFORM: { readonly registration: FreeformRegistration; /** 这一
   tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,
+  newChild: Object.freeze({ geometryType: "mesh", label: "网格", icon: "kind-mesh" }),
   shelf: FREEFORM_MENU_SHELF,
 });

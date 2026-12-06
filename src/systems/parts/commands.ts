@@ -1,4 +1,5 @@
-// src/systems/parts/commands.ts —— 部件引擎的四条命令：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）。
+// src/systems/parts/commands.ts —— 部件引擎的五条命令：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+//   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
@@ -77,7 +78,19 @@ function zeroAxis(cmd: string, t: TransformArg | undefined): void {
   if (t?.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scaleOrientation.axis is zero");
 }
 
-// ---- 四条 ----
+/** 一个新的空定义的 property：几何类型 + 可以不给的名字（创建父物体、新建子物体共用）。 */
+function newDefinitionProperties(geometryType: string, name: unknown): { [k: string]: Json } {
+  const properties: { [k: string]: Json } = { geometry_type: { value: geometryType } };
+  if (typeof name === "string") properties.name = { value: name };
+  return properties;
+}
+/** 一块摆放写成部件的覆盖：不挪不转不缩 = 不写（交回 null）。 */
+function overrideOf(t: TransformArg | undefined): { [k: string]: Json } | null {
+  if (!t || !(t.position || t.rotation || t.scale)) return null;
+  return { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
+}
+
+// ---- 五条 ----
 const TRANSFORM_CMD: ApiCommandSpec = {
   name: "part.transform",
   doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
@@ -149,11 +162,9 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
         return writeBlock(block, r.p, t.rotation ? r.R : null, t.scale ? r.S : null);   // 新父亲不转 = 孩子的旋转原样（算出来也一样，不重新折一遍）；不缩 = 缩放原样
       });
     }
-    const properties: { [k: string]: Json } = { geometry_type: { value: "empty" } };
-    if (typeof a.name === "string") properties.name = { value: a.name };
-    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties });
-    const parentPart: { [k: string]: Json } = { guid: part, asset };
-    if (t && (t.position || t.rotation || t.scale)) parentPart.override = { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
+    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties: newDefinitionProperties("empty", a.name) });
+    const parentPart: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
+    if (ov) parentPart.override = ov;
     call(ctx, "document.part.add", { owner, part: parentPart, before: ordered[0].guid });
     for (const it of ordered) call(ctx, "document.part.setOwner", { owner, part: it.guid, to: asset });
     if (moved) call(ctx, "document.part.setProperty", { owner: asset, parts: ordered.map((x) => x.guid), name: TRANSFORM, values: moved });
@@ -176,4 +187,30 @@ const MAKE_UNIQUE_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD]);
+const ADD_CHILD_CMD: ApiCommandSpec = {
+  name: "part.addChild",
+  doc: "Makes a new empty definition of the given geometry type (no geometry yet) and places it last in the owner's parts. The geometry type is written as given; whether this program has an engine for it is not checked here.",
+  params: {
+    owner: OWNER,
+    geometryType: { shape: { kind: "string" }, doc: "The new definition's geometry type, e.g. \"empty\" or \"mesh\"." },
+    asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
+    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    transform: { shape: transformShape, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
+  },
+  run(ctx, a) {
+    const C = "part.addChild", owner = a.owner as Guid, asset = a.asset as Guid, part = a.part as string, type = a.geometryType as string, t = a.transform as TransformArg | undefined;
+    zeroAxis(C, t);
+    if (!type) cancel(C, "badArgs", {}, "geometryType is empty");
+    if (t?.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
+    const L = listOf(C, ctx, owner);
+    if (ctx.reader.has(asset)) cancel(C, "guidAlreadyUsed", { guid: asset }, `guid ${asset} is already there`);
+    if (L.some((x) => x.guid === part)) cancel(C, "partAlreadyInOwner", { part, owner }, `part ${part} is already in the parts of ${owner}`);
+    call(ctx, "document.asset.add", { guid: asset, type: "definitions", properties: newDefinitionProperties(type, a.name) });
+    const p: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
+    if (ov) p.override = ov;
+    call(ctx, "document.part.add", { owner, part: p });
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD]);

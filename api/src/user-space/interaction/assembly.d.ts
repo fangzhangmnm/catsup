@@ -2,6 +2,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import { type ToolDoc } from "../tools/base.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
+import { type NewChildType } from "../tools/hierarchy-items.ts";
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
@@ -28,6 +29,8 @@ export interface InteractionParts {
     readonly transformElements: TransformElements;
     /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
     readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
+    /** 右键「新建子物体 ›」里能新建哪几种（空物体 + 装着的引擎各交一种；部件引擎工单第 7 刀）。 */
+    readonly newChildTypes: readonly NewChildType[];
     /** 键表认出的动作里归各家引擎的那几个（自由建模的 M 合并、J 连线）交什么项；不认 = null。 */
     readonly keyItems: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], action: string) => ContextPopup["items"] | null;
     /** 吸附对象在文档的名单上叫什么。 */

@@ -58,6 +58,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
 import { selectionAt } from "../../systems/select/index.ts";
 import { followEditLayer } from "./follow-edit-layer.ts";
@@ -183,6 +184,8 @@ interface TapRec { readonly fam: HandleFamily; /** 点一下这个把手是这�
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
   readonly reader: AssetReader;
+  /** 依赖图（派生数据）：谁指着谁（部件引擎工单第 7 刀：右键的「做成唯一」问一个定义还有没有别人摆着）。 */
+  readonly dependency: DepReads;
   /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
   instances(root: Guid): InstancedObjects;
   readonly gestureOpen: boolean;
@@ -304,7 +307,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const world = () => snap.world(sc?.root ?? scene, ap);
     const index = (pf: PointerFrame, vp: Viewport) => snap.index(world(), pf, vp);
     return {
-      reader: doc.reader, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
+      reader: doc.reader, dependency: doc.dependency, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
       activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(ap); return id === undefined ? null : t.matrix(id); },
       matrixAt: (path) => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(path); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face"), parts: sc ? selectionAt(doc.reader, scene, ap)?.parts ?? [] : [] },   // 选着的直接部件问「选」（部件引擎工单第 6 刀）

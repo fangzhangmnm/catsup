@@ -63,7 +63,7 @@ export interface Actions {
     run(action: string, label: string, entry: EntryDevice): boolean;
     /** 跑一串调用 = 一步（右键弹出的项用）。 */
     /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
-    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): void;
+    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): boolean;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
     anySelected(): boolean;
     /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */

@@ -37,6 +37,7 @@ import { preselectHit } from "./preselect.ts";
 import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "./tool.ts";
 import { repeatSay, splitTypedRepeat, type TypedRepeat } from "./typed-repeat.ts";
 import type { TransformElements } from "./transform-elements.ts";
+import { partsCloud } from "./parts-cloud.ts";
 
 const ROT_STEP = Math.PI / 12, SCALE_STEP = 0.1;
 type Kind = "move" | "rotate" | "scale";
@@ -125,20 +126,10 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     if (!M || !Minv) return null;
     const e = tgt.point.length + tgt.edge.length + tgt.face.length ? E.points(ctx, layer, tgt) : null;
     const el = e && e.rows.length ? { rows: e.rows, world: e.local.map((p) => apply(M, p)) } : null;
-    const parts: { guid: string; W: M34 }[] = [];
-    for (const guid of tgt.parts) { const W = ctx.matrixAt([...ctx.layerPath, guid]); if (W) parts.push({ guid, W: Array.from(W) }); }
+    const pc = partsCloud(ctx, tgt.parts), parts = pc.map((p) => ({ guid: p.guid, W: p.W }));
     if (!el && !parts.length) return null;
     const cloud: Pt3[] = el ? [...el.world] : [], anchors: Pt3[] = el ? [...el.world] : [];
-    if (parts.length) {
-      const w = ctx.world(), inside: Pt3[][] = parts.map(() => []), heads = parts.map((p) => [...ctx.layerPath, p.guid]);
-      for (let k = 0; k < w.count; k++) {
-        const path = w.path(k), j = heads.findIndex((h) => startsWith(path, h));
-        if (j < 0) continue;
-        const P = w.shape(k).points, m = w.matrix(k);
-        for (let i = 0; i < P.count; i++) inside[j].push(apply(m, { x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] }));
-      }
-      parts.forEach((p, j) => { const o = { x: p.W[3], y: p.W[7], z: p.W[11] }; anchors.push(o); if (inside[j].length) cloud.push(...inside[j]); else cloud.push(o); });
-    }
+    for (const p of pc) { anchors.push({ x: p.W[3], y: p.W[7], z: p.W[11] }); cloud.push(...p.points); }
     return { layer, M, Minv, el, parts, cloud, anchors };
   }
   /** 只拿着一个部件、没有别的。 */

@@ -437,7 +437,8 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     return t;
   };
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
-  switch (Math.floor(rnd() * 4)) {
+  switch (Math.floor(rnd() * 5)) {
+    case 4: return { name: "part.addChild", args: { owner, geometryType: pick(["empty", "mesh", "brep"]), asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
     case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
     case 1: return { name: "part.duplicate", args: { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) } };
     case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };

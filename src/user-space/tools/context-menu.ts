@@ -18,7 +18,7 @@
 import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";
 import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
-type Band = "edit" | "select" | "layer";
+type Band = "edit" | "hierarchy" | "select" | "layer";
 /** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
 type Tier = "fixed" | "cell" | "more";
 interface Row {
@@ -29,6 +29,8 @@ interface Row {
   readonly icon?: string;
   /** 推荐：选区的指纹 → 排名（小的先）。没写 = 不推荐。 */
   readonly rec?: Partial<Record<ContextFingerprint, number>>;
+  /** 带下一层的项：点开是同样的图标格子（不是文字菜单）。 */
+  readonly grid?: true;
 }
 
 /** 中心表。先后 = 格子和「更多 ›」里的先后。id 和交项的那一家写的一样。 */
@@ -47,6 +49,11 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "enter", band: "edit", tier: "cell", icon: "hierarchy-tree", rec: { part: 1 } },
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 2 } },
   // ---- 编辑：只在「更多编辑」里
+  // ---- 层次编辑（部件引擎工单第 7 刀，2026-12-06；user：「和层次编辑，创建父物体在一组」）：项由 hierarchy-items.ts 交；新建子物体只在空处出，别的只在点在部件上出
+  { id: "newChild", band: "hierarchy", tier: "cell", icon: "object", grid: true },
+  { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
+  { id: "makeComponent", band: "hierarchy", tier: "cell", icon: "create-parent" },
+  { id: "makeUnique", band: "hierarchy", tier: "cell", icon: "make-unique" },
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },
@@ -71,7 +78,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "zoomAll", band: "layer", tier: "cell", icon: "maximize-viewport" },
 ];
 const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
-const TITLE: Record<Band, string> = { edit: "编辑", select: "选择", layer: "这一层" };
+const TITLE: Record<Band, string> = { edit: "编辑", hierarchy: "层次编辑", select: "选择", layer: "这一层" };
 const COLS = 4;
 
 /** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
@@ -112,6 +119,10 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
   if (rest.length) { while (edit.length < COLS - 1) edit.push(null); edit.push(cell(more("more:edit", "更多编辑", rest), false, true)); }
   edit.push(...rec.map((it) => cell(it, true)));
   if (edit.some((c) => c)) bands.push({ title: TITLE.edit, cells: edit });
+
+  // 层次编辑：交了的照表的先后排格子
+  const hier = of("hierarchy").map((it) => cell(it, false, ROW.get(it.id)!.grid === true));
+  if (hier.length) bands.push({ title: TITLE.hierarchy, cells: hier });
 
   // 选择
   const selCells: (ContextCell | null)[] = of("select", "cell").map((it) => cell(it));

@@ -1,4 +1,5 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -74,6 +75,8 @@ export declare function axisNameOf(d: Pt3, F: {
 /** 工具能问到的全部（做窄：老的 ToolCtx 六十来个口不照列；要加先报统筹）。 */
 export interface ToolCtx {
     readonly reader: AssetReader;
+    /** 依赖图（派生数据，只读）：谁指着谁、几样东西指着它（部件引擎工单第 7 刀：右键的「做成唯一」只在别处还有人摆着那个定义时出）。 */
+    readonly dependency: DepReads;
     readonly sceneGuid: Guid;
     /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
     readonly scene: EditorScene | null;
@@ -152,7 +155,8 @@ export interface SelectionWindowItem {
     readonly disabled?: boolean;
     readonly action?: string;
     calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */
-    lastStepEdit?(): LastStepEdit | null;
+    lastStepEdit?(): LastStepEdit | null; /** calls 跑完（没被拒）之后叫一次：写视图这类不是命令的事（新建子物体之后进到它里面；部件引擎工单第 7 刀）。命令可能自己说了做不了，这里先看文档现在的样子再做。 */
+    afterDone?(): void;
     readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */
     readonly keepOpen?: true;
 }

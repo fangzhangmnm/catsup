@@ -79,7 +79,7 @@ export interface Actions {
   run(action: string, label: string, entry: EntryDevice): boolean;
   /** 跑一串调用 = 一步（右键弹出的项用）。 */
   /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
-  step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): void;
+  step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): boolean;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
   /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
@@ -96,13 +96,15 @@ export function openActions(d: ActionDeps): Actions {
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
-  const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): void => {
+  /** 交回跑没跑（被拒 = false；命令自己说做不了的那一句不算被拒，叫的人照文档现在的样子再看）。 */
+  const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): boolean => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
-    catch (err) { d.say(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return; }
+    catch (err) { d.say(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
     const after = doc.topHistoryStep();
     if (edit) { const e = edit(); if (e) d.offerLastStep(after !== before ? after : null, e); }   // 没多一步也出（按距离合并一个都没并上 = 正好要调大距离）：第一次改值接一步新的
     d.say(sayAfterCommands(label, calls.length ? doc.lastComments() : [], { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) }));
+    return true;
   };
   const rowsOf = (s: Sel) => ({ points: s.point, edges: s.edge, faces: s.face });
   const hasRows = (s: Sel) => s.point.length + s.edge.length + s.face.length > 0;
