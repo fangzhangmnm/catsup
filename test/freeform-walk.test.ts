@@ -60,7 +60,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -99,6 +99,27 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   else if (c.name === "mesh.dissolveDegenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
   else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
+  else if (c.name === "mesh.transform") {   // 对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
+    const t = a.transform as { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
+    const ps = new Set<number>(rowsArg(a.points));
+    for (const e of rowsArg(a.edges)) for (const q of m.edgePoints(e)) ps.add(q);
+    for (const f of rowsArg(a.faces)) for (const q of m.ringPoints(f)) ps.add(q);
+    const list = [...ps].sort((x, y) => x - y);
+    if (list.length && (t.position || t.rotation || t.scale)) {
+      const k = t.scale ?? [1, 1, 1], d = t.position ?? [0, 0, 0], out: number[] = [];
+      for (const q of list) {
+        const P = m.pointAt(q), v = [(P[0] - cc[0]) * k[0], (P[1] - cc[1]) * k[1], (P[2] - cc[2]) * k[2]];
+        let w = v;
+        if (t.rotation) {
+          const n = Math.hypot(...t.rotation.axis), u = t.rotation.axis.map((x) => x / n), th = (t.rotation.angle * Math.PI) / 180, C = Math.cos(th), S = Math.sin(th);
+          const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          w = [0, 1, 2].map((i) => v[i] * C + cr[i] * S + u[i] * dot * (1 - C));
+        }
+        out.push(cc[0] + w[0] + d[0], cc[1] + w[1] + d[1], cc[2] + w[2] + d[2]);
+      }
+      m.movePoints(list, out);
+    }
+  }
   else if (c.name === "mesh.movePoints") { const ps = rowsArg(a.points); if (ps.length) m.movePoints(ps, Array.from(a.meters as ArrayLike<number>)); }   // 2026-11-28（软选择挪点）
   else if (c.name === "mesh.dissolve") {   // 照 commands.ts 里的先后：点、边、面；前面溶掉了的跳过
     const flag = (k: string): boolean | undefined => (a[k] === undefined ? undefined : a[k] === true);

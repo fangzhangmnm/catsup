@@ -31,7 +31,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
   // 第三十三刀：偶尔把有几何的东西摆进 gid(1) / gid(2)（显示对照要走到「一份几何好几个放置」「放置变了几何没变」）
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "document.part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), part: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
-    "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
+    "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.transform", "mesh.transform", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
     "mesh.dissolve", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
     "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.mergeEach", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
@@ -71,6 +71,13 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const all = live(g, "point"), pts = rnd() < 0.3 ? all : uniq(rows("point", 6)), a = rnd() * Math.PI, c = Math.cos(a), s = Math.sin(a), t = v3(1);
       const x = pick([[1, 0, 0, t[0], 0, 1, 0, t[1], 0, 0, 1, t[2]], [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0], [1.5, 0, 0, 0, 0, 1.5, 0, 0, 0, 0, 0.5, 0]]);
       return { name, args: { guid: g, points: pts, xform: wild ? x.slice(0, 9) : x } };
+    }
+    case "mesh.transform": {   // 部件引擎工单第 5 刀：点、边、面三样都收；参数是一块变换（挪、转、缩加一个中心）
+      const t: Record<string, number[] | { axis: number[]; angle: number }> = {};
+      if (rnd() < 0.7) t.position = v3(1);
+      if (rnd() < 0.5) t.rotation = { axis: wild ? [0, 0, 0] : pick([[0, 0, 1], [1, 1, 1], v3(1).map((x) => x + 0.01)]), angle: pick([90, 45, -30, 120, 17.5]) };
+      if (rnd() < 0.3) t.scale = pick([[2, 2, 2], [1, 3, 1], [0.5, 2, 1], [1, 1, 0]]);
+      return { name, args: { guid: g, ...(rnd() < 0.6 ? { points: uniq(rows("point", 4)) } : {}), ...(rnd() < 0.5 ? { edges: uniq(rows("edge", 3)) } : {}), ...(rnd() < 0.5 ? { faces: uniq(rows("face", 2)) } : {}), transform: t, ...(rnd() < 0.5 ? { pivot: v3(2) } : {}) } };
     }
     case "mesh.selectLoop": {   // 2026-11-28：点 / 边 / 面起头，点和面带一条视线
       const which = pick(["edge", "edge", "point", "face"]);

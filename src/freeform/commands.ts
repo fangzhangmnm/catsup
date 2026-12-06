@@ -17,7 +17,7 @@
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { compileParams, type ApiCommandSpec, type ApiModule, type Param, type Shape } from "../systems/api/index.ts";
+import { TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type Param, type Shape, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
 import { openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
@@ -32,6 +32,8 @@ import { duplicate } from "./ops/duplicate.ts";
 import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
 import { transformPoints } from "./ops/transform-points.ts";
+import { transformElements } from "./ops/transform.ts";
+import { rotation3 } from "../document-model/expansion/placement.ts";
 import { loopCut } from "./ops/loop-cut.ts";
 import { bridgeEdgeLoops, BridgeRefused, type BridgeType } from "./ops/bridge.ts";
 import { EdgeringRefused, type EdgeringInterp } from "./ops/subdivide-edgering.ts";
@@ -159,6 +161,19 @@ function nearestToRay(A: MeshView, cands: readonly number[], r: readonly number[
   return best;
 }
 
+/** 一块变换（先缩、再转、再挪，缩和转绕 pivot）→ 3×4 行优先的矩阵（米）：x ↦ c + Q·K·(x − c) + t。旋转的式子用元婴摆放那一份（rotation3），和部件的摆放是同一个。转轴不许是 0。 */
+function affineOf(t: TransformArg, c: readonly [number, number, number]): number[] {
+  const R = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  if (t.rotation) rotation3(t.rotation.axis[0], t.rotation.axis[1], t.rotation.axis[2], t.rotation.angle, R, 0);
+  const k = t.scale ?? [1, 1, 1], d = t.position ?? [0, 0, 0], out = new Array<number>(12);
+  for (let r = 0; r < 3; r++) {
+    const l0 = R[3 * r] * k[0], l1 = R[3 * r + 1] * k[1], l2 = R[3 * r + 2] * k[2];
+    out[4 * r] = l0; out[4 * r + 1] = l1; out[4 * r + 2] = l2;
+    out[4 * r + 3] = c[r] - (l0 * c[0] + l1 * c[1] + l2 * c[2]) + d[r];
+  }
+  return out;
+}
+
 /** 命令（mesh.*）登记进一本登记册。 */
 /** described 给了 = 每条命令对外怎么叫（名字、说明、参数的样子）顺手放进去（给 API 的登记用；FREEFORM_API_MODULE 就是这么收的）。
  *  adapter（部件引擎工单第 2 刀，2026-12-05）：这些命令是系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口。元婴不查参数的样子，
@@ -222,6 +237,24 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const rows = rowsOf(C, mesh, "point", a.points, "points");   // 同一个变换：重复无害
     if (!rows.length) return NONE;
     atomic(C, () => transformPoints(mesh, rows, x));   // 第四十八刀：几何那一段在 ops/transform-points.ts（公共乱走的对照在内存版上跑同一个文件）
+    return NONE;
+  });
+
+  // 2026-12-05（Claude Fable 5.2，部件引擎工单第 5 刀）：和 part.transform 对着的那一条——参数是同一块变换（挪、转、缩加一个中心），收点、边、面三样
+  //   （和 mesh.deleteElements、mesh.duplicate 一个样子）。selection.transform 把同一份参数原样交给两家。几何那一段在 ops/transform.ts。
+  def("mesh.transform", "Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
+    pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
+  }, (w, p, a, C) => {
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const t = a.transform as TransformArg;
+    if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
+    const points = rowsOf(C, mesh, "point", a.points, "points"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), faces = rowsOf(C, mesh, "face", a.faces, "faces");   // 同一个变换：重复无害
+    const c = has(a, "pivot") ? vec(C, "pivot", a.pivot) : { x: 0, y: 0, z: 0 };
+    if (!t.position && !t.rotation && !t.scale) return NONE;
+    const x = affineOf(t, [c.x, c.y, c.z]);
+    atomic(C, () => transformElements(mesh, points, edges, faces, x));
     return NONE;
   });
 
@@ -1336,9 +1369,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）。 */
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 0, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
+  return Object.freeze({ prefix: "mesh", version: version(1, 1, 0), layer: "adapter" as const, commands: Object.freeze(commands) });
 })();

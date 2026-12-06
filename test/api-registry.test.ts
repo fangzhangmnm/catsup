@@ -82,8 +82,8 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 0, 0))], ["part", "system", J(version(1, 1, 0))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
-    eq(J(api.version), J(version(1, 0, 0)), "API 总的号");
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 1, 0))], ["part", "system", J(version(1, 1, 0))], ["selection", "system", J(version(1, 0, 0))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
+    eq(J(api.version), J(version(1, 1, 0)), "API 总的号（多了 selection 这个模块 = 1.1.0，工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -210,12 +210,12 @@ describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
 describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts/api-out-the-door.mts）", () => {
   const page = commandsPage();
   const TICK = String.fromCharCode(96);
-  /** 把一个模块在页首那一行的号换掉（各模块现在都是 1.0.0）。 */
-  const bumped = (p: string, prefix: string, to: string) => { const from = "- " + TICK + prefix + TICK + " 1.0.0", at = p.indexOf(from); assert(at >= 0, "对照：模块那一行在"); return p.slice(0, at) + "- " + TICK + prefix + TICK + " " + to + p.slice(at + from.length); };
+  /** 把一个模块在页首那一行的号换掉。 */
+  const bumped = (p: string, prefix: string, to: string) => { const head = "- " + TICK + prefix + TICK + " ", at = p.indexOf(head), end = p.indexOf("（", at); assert(at >= 0 && end > at, "对照：模块那一行在"); return p.slice(0, at) + head + to + p.slice(end); };
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(1, 0, 0))); eq(s.modules.size, 5); eq(s.commands.size, 78, "历史的两个动作不算命令");
+    eq(J(s.api), J(version(1, 1, 0))); eq(s.modules.size, 6); eq(s.commands.size, 83, "历史的两个动作不算命令");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["guid", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inherit`"), "record 的键算进参数的样子");
   });
@@ -228,8 +228,8 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(/module mesh needs a major bump \(mesh\.flipFaces is gone\)/.test(apiProblems(page, less).join("\n")), J(apiProblems(page, less)));
     assert(/mesh\.flipFaces need a row in API_NAME_CHANGES/.test(apiProblems(page, bumped(less, "mesh", "2.0.0")).join("\n")), "升了 major 还要表里有去向");
     assert(/module mesh needs a minor bump \(mesh\.flipFaces is new\)/.test(apiProblems(less, page).join("\n")), "加了一条");
-    eq(J(apiProblems(less, bumped(page, "mesh", "1.1.0"))), "[]", "升了 minor 就过");
-    eq(J(apiProblems(less, bumped(page, "mesh", "1.0.1"))).includes("needs a minor bump"), true, "只升 patch 不够");
+    eq(J(apiProblems(less, bumped(page, "mesh", "1.2.0"))), "[]", "升了 minor 就过");
+    eq(J(apiProblems(less, bumped(page, "mesh", "1.1.1"))).includes("needs a minor bump"), true, "只升 patch 不够");
   });
   it("参数：必有的没了 / 样子变了 = major；多一个可省的 = minor；多一个必有的 = major；说明变了不算", () => {
     const line = "  - `type`（必有）：string — The asset type (one of the registered types).";
@@ -241,10 +241,11 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(/needs a major bump \(document\.asset\.add: new required param zz\)/.test(apiProblems(page, page.replace(line, line + "\n  - `zz`（必有）：string")).join()), "多一个必有的");
   });
   it("少了一个模块 = API 总的号升 major；多了一个 = 升 minor", () => {
-    const noMesh = page.replace("- `mesh` 1.0.0（adapter）\n", "");
+    const noMesh = page.replace("- `mesh` 1.1.0（adapter）\n", "");
+    assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.0.0", "API 总的号：1.1.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.1.0", "API 总的号：1.2.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 
@@ -317,5 +318,27 @@ describe("守卫：部件引擎（src/systems/parts）不碰浏览器、不 impo
     eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
     eq(partEngineBad("src/systems/parts/x.ts", 'import { a } from "../../user-space/tools/base.ts";\nconst w = window.innerWidth;').length, 2, "对照：点得出来");
     eq(partEngineBad("src/systems/parts/x.ts", 'import { a } from "../api/registry.ts";\n// window').length, 0, "对照：别的系统、注释不算");
+  });
+});
+
+/** selection-broadcasting（工单第 5 刀）：系统层，无头；对别家只照名字叫命令——它 import 的系统只有 API 的登记和「选」（提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）。 */
+function selectionBroadcastingBad(f: string, src: string): string[] {
+  const code = src.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const out = partEngineBad(f, src);
+  for (const m of code.matchAll(/\bfrom\s*"([^"]*)"/g)) {
+    const to = m[1].startsWith("./") ? "src/systems/selection-broadcasting/" : m[1].replace(/^\.\.\/\.\.\//, "src/").replace(/^\.\.\//, "src/systems/");
+    const ok = ["src/systems/selection-broadcasting/", "src/systems/api/", "src/systems/select/", "src/document-model/", "src/backward-compatibility/"].some((d) => to.startsWith(d));
+    if (!ok) out.push(`${f} → ${m[1]}`);
+  }
+  return out;
+}
+describe("守卫：selection-broadcasting 无头；import 的系统只有 API 的登记和「选」（带对照）", () => {
+  it("扫 src/systems/selection-broadcasting", () => {
+    const files = [...walk("src/systems/selection-broadcasting")];
+    assert(files.includes("src/systems/selection-broadcasting/commands.ts"), "扫到了");
+    eq(files.flatMap((f) => selectionBroadcastingBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "只照名字叫别家的命令");
+    eq(selectionBroadcastingBad("src/systems/selection-broadcasting/x.ts", 'import { PARTS_API } from "../parts/index.ts";').length, 1, "对照：import 部件引擎点得出来");
+    eq(selectionBroadcastingBad("src/systems/selection-broadcasting/x.ts", 'import { FREEFORM } from "../../freeform/index.ts";').length, 1, "对照：import 自由建模点得出来");
+    eq(selectionBroadcastingBad("src/systems/selection-broadcasting/x.ts", 'import { selectionAt } from "../select/index.ts";\nimport type { ApiModule } from "../api/registry.ts";').length, 0, "对照：「选」和 API 的登记放得过");
   });
 });

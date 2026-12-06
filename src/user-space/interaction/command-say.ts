@@ -21,6 +21,8 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 加列时没写继承规则，照默认继承规则表补上了（文件协议收尾，2026-12-04）：披露补的是什么
   const filled = comments.find((c) => c.code === "inheritDefaulted") as (Said & { readonly domain?: unknown; readonly column?: unknown; readonly merge?: unknown; readonly grown?: unknown; readonly differ?: unknown }) | undefined;
   if (filled) return `${label}：列 ${String(filled.domain)}.${String(filled.column)} 没写继承规则，照默认补上了（merge ${String(filled.merge)}、grown ${String(filled.grown)}、differ ${String(filled.differ)}）`;
+  // 对 Selection 的指令（selection.*）：选着的图元这种几何没有这条指令，没动，别的照做了（部件引擎工单第 5 刀）
+  if (said.includes("notSupported")) return `${o.done ?? label}（选着的点、边、面没有这个功能，没动）`;
   const other = said.filter((c) => c !== "rowsGivenTwice");
   if (other.length) return `${label}（${other.join("、")}）`;
   return o.done ?? label;

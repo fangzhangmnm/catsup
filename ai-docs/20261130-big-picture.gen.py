@@ -382,7 +382,7 @@ FREEFORM = [
 PICKBASE = [
     G("green", "拾取", "src/systems/pick", "光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象，不认识网格。"),
     G("green", "光标", "src/systems/pointer-frame", "接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/camera.ts、VR 的指针。"),
-    G("green", "选", "src/systems/select", "选区怎么改。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。"),
+    G("green", "选", "src/systems/select", "Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。"),
     G("green", "吸附里两家共用的口", "src/systems/snap 的 cache.ts · increments.ts · intent.ts", "问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。"),
 ]
 SHOW = [
@@ -406,10 +406,12 @@ PLACE = [
 y += groups_row([("自由建模（工具在用户态的交互里）", FREEFORM, 1.2), ("摆放、部件和物体属性", PLACE, 0.8), ("3d 的拾取基座（被各家当中间层用）", PICKBASE, 1.15), ("显示", SHOW, 0.8)], PAD, body_w, y) + GAP
 y += row(OTHERS, PAD, body_w, y)
 y += GAP
+SELECTION_BROADCASTING = [
+    G("green", "selection-broadcasting", "src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
+      "对 Selection 下指令：变换、多来一份、删除、藏（selection.* 四条命令，对外只有这一样）。每条只做三步：问「选」这一层选着什么 → 部件交给部件引擎的命令、图元照几何类型交给管它的引擎的命令（现在只有 mesh）→ 让「选」把 Selection 改对。",
+      "路由的表只在它里面。对别家只照名字叫命令（经 APIRegistry），不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。"),
+]
 SYS_PLACEHOLDERS = [
-    G("none", "（虚框）selection-broadcasting", "没做（部件引擎工单第 5 刀）· src/systems/selection-broadcasting/ · user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
-      "对 Selection 下指令：变换、多来一份、删除、藏。一条指令分给部件引擎的命令和管这一层几何的那一家引擎的命令（现在只有 mesh）。对外只有 selection.* 四条命令。",
-      "读、改 Selection 问「选」；对别家只照名字叫命令（经 APIRegistry），不 import 它们。提案 = ai-docs/20261205-selection-broadcasting-interface-proposal.md。", tag="还没有"),
     G("none", "（虚框）插件的系统层那一段", "没做；这一轮只定设计（user 2026-12-04）",
       "插件竖着三段里中间的一段：命令和问法，只叫 API——文件模型 API（document.*）和别家系统对外的命令；不拿元婴的写入口。登记进 API，MCP 叫得到；无头骑士只装这一段和它的小库。",
       "现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和插件没有本质的不同——mesh 是官方第一方，不是插件。", tag="还没有"),
@@ -419,6 +421,8 @@ SYS_PLACEHOLDERS = [
       "用户态的视图在系统层也有一份数据模型：现在在哪一层、相机、手上的工具、配置。只管数据，不知道 DOM；有了它，MCP 和脚本可以改视图。",
       "现在这些住用户态的工作台 src/user-space/workbench/（不碰浏览器）。", tag="还没有"),
 ]
+y += row(SELECTION_BROADCASTING, PAD, body_w, y)
+y += GAP
 y += row(SYS_PLACEHOLDERS, PAD, body_w, y)
 y += between(y, "写：只有经元婴这一条路", "读：元婴的真相、派生数据；元婴每次写完报一份账")
 

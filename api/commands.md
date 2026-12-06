@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 78 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 83 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -10,13 +10,14 @@
 
 号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
 
-API 总的号：1.0.0
+API 总的号：1.1.0
 
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.0.0（adapter）
+- `mesh` 1.1.0（adapter）
 - `part` 1.1.0（系统层）
+- `selection` 1.0.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -309,7 +310,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（47 条）
+## adapter（48 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -908,6 +909,24 @@ Pushes points toward a sphere (Blender To Sphere): each point slides along the l
   - `factor`（可省）：number — 0 = as they are, 1 = on the sphere (default 1).
   - `center`（可省）：tuple [number, number, number] — The center in meters (default: the points' median point).
 
+### mesh.transform
+
+Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `transform`（必有）：record { position?, rotation?, scale? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
+    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+    - `rotation`（可省）：record { axis, angle }
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+  - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in this geometry's own space, meters (default: the origin).
+
 ### mesh.transformPoints
 
 Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.
@@ -918,7 +937,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
-## 系统层（4 条）
+## 系统层（8 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -975,6 +994,50 @@ Moves, rotates and scales the given parts in their owner, like Blender's object 
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
     - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin).
+
+### selection.delete
+
+Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+
+### selection.duplicate
+
+Duplicates what is selected in this layer, in place; afterwards the copies are selected instead of the originals (as in Blender). Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate).
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+  - `partGuids`（可省）：list of string（不许重）（可以空） — The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many).
+
+### selection.hide
+
+Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. Mesh points / edges / faces cannot be hidden yet: they stay, and the command says notSupported.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+
+### selection.transform
+
+Moves, rotates and scales what is selected in this layer: the selected parts go to part.transform, the selected points / edges / faces to the transform command of the layer's geometry type (mesh.transform). First scale, then rotate, then move, all about pivot, in the layer's coordinates.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `layer`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+  - `transform`（必有）：record { position?, rotation?, scale? } — What to do; a key left out is not done.
+    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+    - `rotation`（可省）：record { axis, angle }
+      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes.
+  - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
 
 ## 历史（2 条）
 

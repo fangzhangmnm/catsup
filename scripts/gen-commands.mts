@@ -12,6 +12,7 @@
 //   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
+import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { formatVersion } from "../src/backward-compatibility/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 第三十刀：自由建模那一家（不在标准登记里，命令照样进清单）
@@ -77,7 +78,7 @@ export function render(api: APIRegistry): string {
 }
 
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API];
+export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API];
 /** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
 export function productDocument(more: readonly Registration[] = []): Document {
   let n = 0;

@@ -39,6 +39,7 @@ import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Docume
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
+import { SELECTION_API } from "../systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 下指令的四条
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../derived-data/selection-marks/index.ts";
@@ -144,7 +145,7 @@ function documentOptions(): DocumentOptions {
   return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
-const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API];
+const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
 function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }

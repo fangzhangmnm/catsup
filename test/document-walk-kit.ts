@@ -26,11 +26,12 @@ import type { Document, Registration } from "../src/document-model/document/inde
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
 import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
+import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 的四条指令
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
 import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { openResourceManagement } from "../src/systems/resource-management/index.ts";
-import { selectionView } from "../src/systems/select/index.ts";
+import { selectionAt, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -408,7 +409,7 @@ export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HEL
  *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
 export function walkApiOf(d: Document): APIRegistry {
   const names = new Set(d.commandNames());
-  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
     if (k === "commandNames") return () => t.commandNames().filter((n) => known.has(n));
@@ -452,6 +453,49 @@ export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine"
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
+} });
+
+/** 对 Selection 的指令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */
+export const SELECTION_SEEN: Record<string, number> = {};
+let selectionFresh = 0;
+/** 部件引擎工单第 5 刀（2026-12-05，Claude Fable 5.2）：selection.* 经 APIRegistry 走的动作。
+ *  先从编辑器场景的根顺着部件随机走 0 到 2 段当「现在在哪一层」，一半的时候先用「选」的全选把这一层选上（图元和直接部件），
+ *  再叫一条随机的 selection.*：多来一份的 GUID 个数多半对、少数不对；路径少数乱写。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", run: (x: Document, r: () => number) => {
+  if (!x.reader.has(SCENE)) { runCalls(x, viewLayerCalls(x, r)); return; }
+  const api = walkApiOf(x), pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+  const root = (x.reader.find(SCENE, ["root", "value", "ref"]) as string | undefined) ?? gid(1);
+  const layer: string[] = [];
+  let at: string | null = root;
+  for (let k = Math.floor(r() * 3); k > 0 && at !== null; k--) {
+    const L: ReturnType<typeof partsOf> = x.reader.has(at) ? partsOf(x.reader, at) : "unreadable";
+    if (L === "unreadable" || !L.length) break;
+    const p: { readonly guid: string; readonly asset: { readonly ref: string } } = L[Math.floor(r() * L.length)];
+    layer.push(p.guid); at = p.asset.ref;
+  }
+  if (r() < 0.05) layer.push(pid(9));   // 走不通的路
+  const run = (c: Call): void => { if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]); };
+  if (r() < 0.5) { try { for (const c of wholeLayerCalls(x.reader, SCENE, layer, "all", () => true)) run(c); } catch { /* 场景读不出、路走不通：下面那一条自己会说 */ } }
+  const sel = selectionAt(x.reader, SCENE, layer), n = sel ? sel.parts.length : 0;
+  const num = () => Math.round((r() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
+  const fresh = () => `00000000-0000-4000-9200-${(++selectionFresh).toString(16).padStart(12, "0")}`;
+  const base = { scene: SCENE, layer };
+  let c: Call;
+  switch (Math.floor(r() * 4)) {
+    case 0: {
+      const t: { [k: string]: Json } = {};
+      if (r() < 0.7) t.position = v3();
+      if (r() < 0.4) t.rotation = { axis: r() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
+      if (r() < 0.3) t.scale = pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
+      c = { name: "selection.transform", args: { ...base, transform: t, ...(r() < 0.5 ? { pivot: v3() } : {}) } }; break;
+    }
+    case 1: c = { name: "selection.duplicate", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? n + 1 : n }, fresh) } }; break;
+    case 2: c = { name: "selection.delete", args: base }; break;
+    default: c = { name: "selection.hide", args: base };
+  }
+  run(c);
+  const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
+  SELECTION_SEEN[key] = (SELECTION_SEEN[key] ?? 0) + 1;
 } });
 
 export function walkDocument(opts: WalkOptions): WalkReport {

@@ -1700,3 +1700,18 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | `part.makeUnique` | 主人的部件清单；摆的那一样在不在 | `document.asset.copy` → `document.part.setAsset` |
 
 摆放的算术只在 `src/systems/parts/placement-math.ts`（纯算术）：挪转缩 = 先缩（沿主人的轴）、再转、再挪，绕同一个中心；缩放照 Blender 不存切变。创建父物体时孩子的新摆放 = 新父亲的逆 × 原来的，带切变、镜像、缩放 0 = 拒。
+
+## 追记 2026-12-05（部件引擎工单第 5 刀，Claude Fable 5.2）：对 Selection 的四条指令走的路
+
+四条都是系统层的命令（`src/systems/selection-broadcasting/`），每条三步：问「选」（`selectionAt`：这一层摆的那个定义、选着的直接部件、选着的点 / 边 / 面的行号）→ 照路由的表叫别家的命令 → 让「选」把 Selection 改对。什么都没选着、这一层走不通 = 一格没写、说一句；被叫的一条没做 = 整条退回。
+
+| 命令 | 图元（这一层的几何类型是 mesh） | 部件 | Selection |
+|---|---|---|---|
+| `selection.transform` | `mesh.transform`（选着的点、边、面的行号原样交；同一块变换） | `part.transform`（同一块变换） | 不动 |
+| `selection.duplicate` | `mesh.duplicate`（它自己把图元的 Selection 换成抄出来的） | `part.duplicate`（新的 GUID 叫的人给） | 这一层选着的部件换成多来的（`replacePartsCalls`） |
+| `selection.delete` | `mesh.deleteElements` | `document.part.delete` | 删之前把部件从 Selection 里拿掉（`dropPartsCalls`） |
+| `selection.hide` | 没有这条指令：不动，说 `notSupported` | `document.part.setProperty`（hidden） | 藏之前把部件从 Selection 里拿掉 |
+
+碰多少东西：读 Selection 那一步扫这一层三张图元表的 `select` 列（随这一层的图元数涨）；后面各条随选着的东西涨。
+
+用户态那一边：交互的动作门里的删除（Delete）= 一条 `selection.delete`；藏起选中的（H）= 一条 `selection.hide`。溶解、藏起没选中的、全部显示不是每一家都有的，照旧直接叫 `mesh.dissolve`、`document.part.setProperty`。变换、多来一份的工具还没接（工单第 6 刀）。

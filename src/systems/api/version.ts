@@ -6,4 +6,5 @@
 // 号只在升 app 的版本号的时候对一次（scripts/api-out-the-door.mts，bump.sh 叫）；版本的比较只在 src/backward-compatibility/ 里。
 import { version } from "../../backward-compatibility/index.ts";
 
-export const API_VERSION = version(1, 0, 0);
+// 1.1.0（2026-12-05，部件引擎工单第 5 刀）：多了一个模块 selection（selection-broadcasting 的四条指令）。
+export const API_VERSION = version(1, 1, 0);

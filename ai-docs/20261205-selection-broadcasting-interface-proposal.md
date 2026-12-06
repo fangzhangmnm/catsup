@@ -2,6 +2,7 @@
 
 > created 2026-12-05 by Claude Fable 5.2 · as-of 三维本地 main `121c44ff`（部件引擎工单第 3 刀之后）
 > 部件引擎工单第 4 刀（`ai-docs/20261204-part-engine-workorder.md`；上岸表第 158 件）。不改程序。
+> **2026-12-05：照这一页做了（部件引擎工单第 5 刀）；做出来的样子以三维仓 `CLAUDE.md` 第五节「selection-broadcasting」一条为准。user 同日：四条的名字和前缀「可以」；`mesh.transform`「对，越对齐越公正越好」；`scene`、`layer` 由叫的人递，和 `mesh.*` 把 `guid` 写在参数里是同一种写法（Blender 是从 `bpy.context` 拿对象）。**
 > **状态：提案第三版。方向 user 12-03 定；第 3 样 user 12-05 批；别的是照定义和样本推出来、AI 定的。第 5 刀照这一页做。**
 > 带引号的是 user 的原话；别的都是 AI 提的。
 > 2026-12-05 第二版（同一天，Claude Fable 5.2）：user 看了第一版：「看上去还行。看一下大局图，api图，以及各个svg，检查一下，深模块窄接口，单一职责无知，不要把简单问题弄复杂了」。对着大局图和 API 表核过，收掉了三样（第八节）。

@@ -14,6 +14,7 @@ import { partsOf, type PartItem } from "../../document-model/expansion/index.ts"
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
+import { TRANSFORM_SHAPE, VEC3_SHAPE, type TransformArg } from "../api/transform-shape.ts";
 import { IDENTITY, axisAngleOf, fold, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
 type Dict = { readonly [k: string]: Json };
@@ -67,13 +68,7 @@ function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | 
 }
 
 // ---- 参数里的一块变换 ----
-interface TransformArg { readonly position?: Vec3; readonly rotation?: { readonly axis: Vec3; readonly angle: number }; readonly scale?: Vec3 }
-const vec3Shape = { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] } as const;
-const transformShape = { kind: "record", fields: {
-  position: { shape: vec3Shape, optional: true, doc: "Move by this (in the owner's coordinates)." },
-  rotation: { shape: { kind: "record", fields: { axis: { shape: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees, counterclockwise looking down the axis." } } }, optional: true },
-  scale: { shape: vec3Shape, optional: true, doc: "Scale along the owner's x, y, z axes." },
-} } as const;
+const vec3Shape = VEC3_SHAPE, transformShape = TRANSFORM_SHAPE;   // 三条变换的命令共用的样子（src/systems/api/transform-shape.ts）
 const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
 const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
 

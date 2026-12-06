@@ -30,3 +30,19 @@ export declare function areaCalls(reader: AssetReader, scene: Guid, layerPath: r
     readonly edge: readonly number[];
     readonly face: readonly number[];
 }, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[];
+/** 这一层的 Selection：这一层摆的那个定义、选着的直接部件（guid，照主人的部件清单的先后）、选着的点 / 边 / 面的行号（照 select 列原样，不换维度）。 */
+export interface LayerSelection {
+    readonly owner: Guid;
+    readonly parts: readonly string[];
+    readonly point: readonly number[];
+    readonly edge: readonly number[];
+    readonly face: readonly number[];
+    /** view_layer.active 是这一层选着的直接部件 = 它的 guid；不是 = null。 */
+    readonly activePart: string | null;
+}
+/** 读不出这个编辑器场景、这一层走不通 = null。 */
+export declare function selectionAt(reader: AssetReader, scene: Guid, layerPath: readonly string[]): LayerSelection | null;
+/** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
+export declare function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[];
+/** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
+export declare function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly Call[];

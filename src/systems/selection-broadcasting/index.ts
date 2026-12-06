@@ -1,0 +1,10 @@
+// src/systems/selection-broadcasting/index.ts —— selection-broadcasting：对 Selection 下指令的那一家。对外只交命令的登记（一个 ApiModule，前缀 selection.）。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 5 刀；提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）。
+// user 2026-12-03：「唯一会一起调用的是对selection进行指令，这个可以单独做一个系统，以后对part+brep也用这个系统进行路由」「selection broadcasting应该是系统层吧」。
+// 登记：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
+import { version } from "../../backward-compatibility/index.ts";
+import type { ApiModule } from "../api/registry.ts";
+import { SELECTION_COMMANDS } from "./commands.ts";
+
+/** selection 这个模块。号从 1.0.0 起。 */
+export const SELECTION_API: ApiModule = Object.freeze({ prefix: "selection", version: version(1, 0, 0), layer: "system", commands: SELECTION_COMMANDS });

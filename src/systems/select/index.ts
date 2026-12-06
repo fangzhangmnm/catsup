@@ -215,3 +215,47 @@ export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly 
   }
   return out;
 }
+
+// ---- 给下指令的人用的读法和两个改法（部件引擎工单第 5 刀，2026-12-05 Claude Fable 5.2；提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）----
+// Selection 住在哪、怎么读、怎么写只有这个文件知道：selection-broadcasting 和交互的动作门都来这里问，不自己读 view_layer、不自己拼那条写 selected 的调用。
+
+/** 这一层的 Selection：这一层摆的那个定义、选着的直接部件（guid，照主人的部件清单的先后）、选着的点 / 边 / 面的行号（照 select 列原样，不换维度）。 */
+export interface LayerSelection {
+  readonly owner: Guid;
+  readonly parts: readonly string[];
+  readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[];
+  /** view_layer.active 是这一层选着的直接部件 = 它的 guid；不是 = null。 */
+  readonly activePart: string | null;
+}
+/** 读不出这个编辑器场景、这一层走不通 = null。 */
+export function selectionAt(reader: AssetReader, scene: Guid, layerPath: readonly string[]): LayerSelection | null {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) return null;
+  const owner = assetAtPath(reader, sc.root, layerPath);
+  if (owner === null) return null;
+  const picked = new Set(sc.selected.filter((p) => directPart(p, layerPath)).map((p) => p[p.length - 1]));
+  const list = partsOf(reader, owner);
+  const parts = list === "unreadable" ? [...picked] : list.map((p) => p.guid).filter((g) => picked.has(g));
+  const rows = (d: (typeof DOMAINS)[number]) => selectedElements(reader, owner, d);
+  const a = sc.active && directPart(sc.active, layerPath) ? sc.active[sc.active.length - 1] : null;
+  return { owner, parts, point: rows("point"), edge: rows("edge"), face: rows("face"), activePart: a !== null && picked.has(a) ? a : null };
+}
+
+/** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
+export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[] {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`dropPartsCalls: ${scene} is not an editor scene this program can read`);
+  const gone = (p: readonly string[]) => directPart(p, layerPath) && guids.includes(p[p.length - 1]);
+  const kept = sc.selected.filter((p) => !gone(p));
+  return kept.length === sc.selected.length ? [] : [viewCall(scene, kept, sc.active && gone(sc.active) ? null : sc.active)];
+}
+
+/** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
+export function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly Call[] {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`replacePartsCalls: ${scene} is not an editor scene this program can read`);
+  if (active !== null && !guids.includes(active)) throw new Error(`replacePartsCalls: active ${active} is not one of the parts`);
+  const selected = [...sc.selected.filter((p) => !directPart(p, layerPath)), ...guids.map((g) => [...layerPath, g])];
+  const act = active !== null ? [...layerPath, active] : sc.active && directPart(sc.active, layerPath) ? null : sc.active;
+  return [viewCall(scene, selected, act)];
+}
