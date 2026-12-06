@@ -302,6 +302,8 @@ user 2026-12-05（语音，照抄）：
 
 ### 要 user 点头的一样：「照几何类型找到管它的那一家的命令」住在哪
 
+**user 2026-12-05 批了第一种**：「同意，用api register比自己去每个模块报道好」。做的时候：自由建模在自己的 API 模块上声明，selection-broadcasting 里的 `ROUTES` 搬成这份声明，部件引擎的 `part.setOrigin` 问 `APIRegistry`；排在第 8 刀前面或者和第 8 刀一起。
+
 这件事出现第二次了：第 5 刀 selection-broadcasting 里一张表（mesh 的图元 → `mesh.transform` / `mesh.duplicate` / `mesh.deleteElements`）；第 8 刀部件引擎要「mesh 的整份几何 → 哪条命令」；user 说的拷贝系统是第三次。
 
 - **AI 照定义推出来的做法**：管这种几何的那一家在自己的 API 模块上声明「我管哪种几何类型，这几件事各叫我的哪条命令」，随登记交给 `APIRegistry`；统筹的系统（selection-broadcasting、部件引擎、以后的拷贝系统）跑的时候问 `APIRegistry`。selection-broadcasting 里现在那张表搬成自由建模的声明。
