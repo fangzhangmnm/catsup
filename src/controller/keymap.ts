@@ -64,7 +64,7 @@ export const GLOBAL: Layer = {
   bindings: [
     B("w", "tool.key:w:select", "工具：选择（Blender W）", notWalking),
     B("space", "search.space", "空格搜索", notWalking),
-    B("g", "component.make", "建组件"),
+    B("g", "component.make", "做成组件（选着的部件、点、边、面收进一个新的部件；自由建模里 G 归移动，用 Ctrl+G）"),
     B("h", "hide", "隐藏选中", notWalking),
     B("shift+z", "view.zoomExtents", "缩放到全部"),
     B(".", "view.zoomTo", "缩放到选区"), B("ctrl+.", "axis.edit", "改轴（这一次变换的中心和朝向；Blender Ctrl+. = 只动原点）", (c) => !c.gesture),
@@ -77,7 +77,7 @@ export const GLOBAL: Layer = {
     B("ctrl+x", "edit.cut", "剪切", (c) => c.actableSelection), B("ctrl+c", "edit.copy", "拷贝", (c) => c.actableSelection), B("ctrl+v", "edit.paste", "粘贴（原位）"),
     B("ctrl+s", "doc.save", "保存"), B("ctrl+o", "doc.open", "打开本地文件…"),   // 以前直接写在 main.ts 的文档级 keydown 里、不在键表（帮助页不列、冲突守卫看不见；user 10-30「ctrl o ctrl s 修」）
     B("alt+h", "show.all", "全部显示"), B("alt+z", "view.xray", "X 光"),
-    B("ctrl+g", "group.make", "建组"), B("ctrl+j", "objects.join", "把选中的合并进光标下那个（Blender Ctrl+J）", (c) => c.actableSelection), B("ctrl+shift+g", "group.explode", "炸开"),
+    B("ctrl+g", "component.make", "做成组件"), B("ctrl+j", "component.mergeInto", "合并进这个（选着的别的部件合并进光标下那一个；Blender Ctrl+J）", (c) => c.actableSelection), B("ctrl+shift+g", "component.explode", "炸开（选着的部件）"),
     B("ctrl+z", "undo", "撤销"), B("ctrl+shift+z", "redo", "重做"), B("ctrl+y", "redo", "重做"),
     B("delete", "delete", "删除", (c) => c.anySelection), B("backspace", "delete", "删除", (c) => c.anySelection),
     B("x", "delete.menu", "删除（光标处弹小菜单；硬表面没有现成的溶解）", (c) => c.mode === "geometry" && !c.walking),   // 动作外 X（统筹 11-13 第 1 条，两个工作台都是；动作里 = 手势层的轴键）
@@ -230,7 +230,8 @@ export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, GESTURE, TYPING, 
  *  一个都没绑 = undefined（菜单上就不写键）。 */
 export function keyTextOf(action: string): string | undefined {
   let best: string | undefined;
-  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*") { const t = chordLabel(b.chord, true); if (best === undefined || t.length < best.length) best = t; }
+  const shadowed = new Set(FREEFORM.bindings.map((b) => b.chord));   // 全局层里被自由建模层盖住的键不写（全局的 G = 做成组件，自由建模里 G 归移动：写 G 就是谎报；2026-12-06）
+  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*" && !(L === GLOBAL && shadowed.has(b.chord))) { const t = chordLabel(b.chord, true); if (best === undefined || t.length < best.length) best = t; }
   return best;
 }
 /** 一个工具类型的键（给人看的写法）：拿起它的键（tool.key:…:<工具类型>）或者进它的快捷工具的键（modal:<工具类型>，不带起法的那一条）；没有 = undefined。 */

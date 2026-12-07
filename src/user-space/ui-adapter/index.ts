@@ -80,14 +80,18 @@ function chromePart(ui: InteractionUiInterface): AdapterPart {
 const HINT_GAP_PX = 10;
 function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLElement): AdapterPart {
   const tc = ui.cursor(), off = new AbortController();
-  let kept: readonly HTMLElement[] = [];
+  let kept: readonly HTMLElement[] = [], refusedSeen = ui.display.refused?.n ?? 0;
   /** 键帽放不下一行时在哪里断：一个键帽和它后面那句话不拆开、只在两格之间断、几行一样长（line-break.ts）。宽 = 左下那一块的宽。 */
   const lay = (): void => { const w = maxWidthOf(keysEl.parentElement ?? keysEl); layoutLines(keysEl, kept.map((e) => ({ el: e })), w > 0 ? w : innerWidth / 2, HINT_GAP_PX); };
   addEventListener("resize", lay, { signal: off.signal });
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("status")) return;
+      if (f && !f.has("status") && !f.has("refused")) return;
+      // 做不了（display.refused）：这一句换成警告的样子；又来了一次（n 变大）= 闪一下（2026-12-06）
+      const r = ui.display.refused;
+      el.classList.toggle("refused", r !== null);
+      if (r && r.n !== refusedSeen) { refusedSeen = r.n; el.classList.remove("refused-flash"); void el.offsetWidth; el.classList.add("refused-flash"); }
       const st = ui.display.status, lock = st.locks.axis ? ` · 锁 ${st.locks.axis.toUpperCase()}` : st.locks.plane ? ` · 锁 ${st.locks.plane.toUpperCase()}` : "";
       el.textContent = `${st.text}${lock}${st.typing !== null ? ` · 打的数：${st.typing}` : ""}`;
       kept = st.keys.map((k) => { const s = document.createElement("span"), b = document.createElement("kbd"); s.className = "hk"; b.textContent = k.keys; s.append(b, k.does); return s; });

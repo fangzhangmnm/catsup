@@ -270,6 +270,11 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
   border: 1px solid #888; border-radius: 4px; pointer-events: none; white-space: nowrap; }
 /* 状态行=RPG 对话框：最多两行，超出省略（user 2026-09-07「左下角的状态显示…相当于 rpg 游戏的对话，超出了怎么办」）*/
 #hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+/* 做不了（display.refused，2026-12-06；user「做不了时的提示更明显」）：这一句换成警告色的底、白字；又来一次闪一下 */
+#hint.refused { background: var(--warn, #b7791f); color: #fff; padding: 1px 7px; border-radius: 5px; width: fit-content; }
+#hint.refused-flash { animation: hint-refused 0.45s ease-out; }
+@keyframes hint-refused { 0% { transform: translateX(0) scale(1.06); } 20% { transform: translateX(-4px) scale(1.06); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #hint.refused-flash { animation: none; } }
 /* 提示行下面「按什么做什么」那一排（UX 表第 6 件）：键帽 + 做什么；放不下就折行，最多两行 */
 /* 键帽那一排分进一行一行的 .line（在哪里断归 src/app/ui/line-break.ts；gap 和 ui-adapter/index.ts 的 HINT_GAP_PX 同一个数）。 */
 .hint-keys { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }

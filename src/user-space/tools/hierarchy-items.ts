@@ -1,8 +1,8 @@
 // src/user-space/tools/hierarchy-items.ts —— 右键「层次编辑」那一栏的项：新建子物体（选新建的类型）、创建父物体 / 做成组件、做成唯一、设置原点（第 8 刀，2026-12-06 Claude Fable 5.2）、
-//   炸开，和选着点、边、面时的做成组件（第 10 刀，2026-12-06 Claude Fable 5.2）。
+//   炸开，和选着点、边、面时的做成组件（第 10 刀，2026-12-06 Claude Fable 5.2）；原点复位、应用缩放和 G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键交的项（2026-12-06 Claude Opus 5.5）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀；工单 ai-docs/20261204-part-engine-workorder.md 第四节、第十一节）。
 // user 2026-12-06：「右键新建子物体这里做，可以选择新建的类型，这个不是shift a，不是自由建模的命令，而是共有的部件一层的命令，和层次编辑，创建父物体在一组」。
-// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin / part.mergeInto（合并进这个，2026-12-06），和对 Selection 的 selection.createParent / selection.explode
+// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin / part.mergeInto（合并进这个，2026-12-06）/ part.resetOrigin / part.applyScale（原点复位、应用缩放，2026-12-06），和对 Selection 的 selection.createParent / selection.explode
 //   （图元归哪一家、选区怎么改都在 selection-broadcasting 里；第 10 刀起创建父物体 / 做成组件从 part.createParent 换成 selection.createParent：选着的点、边、面也收得进去）。
 // 每样知识的主人：
 //   · 能新建哪几种类型（几何类型的名字、界面上叫什么、图标）= 叫的人递进来（总接线：空物体 + 装着的引擎各交一种；现在只有自由建模的网格）。这里不认识任何一家引擎。
@@ -23,6 +23,7 @@ import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
+import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
 
@@ -113,6 +114,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (parts.length) out.push(explodeItem(ctx, scene, owner));
     const hit = parts.length >= 2 ? ctx.pick(at) : null, lp = ctx.layerPath, into = hit && hit.path.length > lp.length ? hit.path[lp.length] : null;
     if (into !== null && parts.includes(into)) out.push(mergeIntoItem(ctx, scene, owner, into));
+    if (parts.length === 1) out.push(...placementItems(ctx, owner, parts[0]));
   }
   // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）；新建子物体建在点中的那一点（照老程序 11-13 的做法：落在点中的那一点）
   if (pop.on === "element") {
@@ -123,6 +125,46 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   }
   // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
   if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
+  return out;
+}
+
+/** 右键格子上写的键（同一个动作的键；keyTextOf 不写被自由建模层盖住的全局键）。 */
+const KEY = { make: keyTextOf("component.make"), explode: keyTextOf("component.explode"), mergeInto: keyTextOf("component.mergeInto") };
+
+/** 键表认出的层次编辑的键（2026-12-06，Claude Opus 5.5；user 12-06「G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键……改成调用做成组件、炸开、合并进这个」）：
+ *  交回和右键「层次编辑」那一栏同一份的项（一项）；做不了 = 一项 disabled、hint 写为什么（交互的动作门照它说「做不了」）；不是这几个动作 = null。
+ *  和右键不一样的只有一处：键没有「弹之前先只选点中的那一个」，照现在的选区判；合并进这个的「这个」= 光标下的那一份（老程序 Ctrl+J 的 mergeUnderCursor）。 */
+export const HIERARCHY_KEYS = { "component.make": "做成组件", "component.explode": "炸开", "component.mergeInto": "合并进这个" } as const;
+type HierarchyKey = keyof typeof HIERARCHY_KEYS;
+const isHierarchyKey = (a: string): a is HierarchyKey => Object.prototype.hasOwnProperty.call(HIERARCHY_KEYS, a);
+export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null {
+  if (!isHierarchyKey(action)) return null;
+  const name = HIERARCHY_KEYS[action], no = (why: string): SelectionWindowItem[] => [{ id: action, label: name, disabled: true, hint: `${name}：没做，${why}` }];
+  const owner = ctx.layer, scene = ctx.sceneGuid;
+  if (!owner || !ctx.scene) return no("现在这一层走不通");
+  const parts = ctx.selection.parts;
+  if (action === "component.make") return parts.length || heldElements(ctx) ? [createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints)] : no("先选几个部件或者点、边、面");
+  if (action === "component.explode") return parts.length ? [explodeItem(ctx, scene, owner)] : no("先选几个部件");
+  if (parts.length < 2) return no("先选两个以上的部件，再把光标放在要留下的那一个上");
+  const into = at ? underCursor(ctx, at) : null;
+  if (into === null || !parts.includes(into)) return no(at ? "光标下不是选着的部件（光标放在要留下的那一个上）" : "先把光标放在要留下的那一个上");
+  return [mergeIntoItem(ctx, scene, owner, into)];
+}
+/** 光标下这一层的直接部件（拾取打中的东西在这一层下面的那一份）；没有 = null。 */
+function underCursor(ctx: ToolCtx, at: PointerSample): string | null {
+  const hit = ctx.pick(at), lp = ctx.layerPath;
+  return hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path[lp.length] : null;
+}
+
+/** 原点复位、应用缩放（2026-12-06，Claude Opus 5.5；UX 表第 93 件）：只选着一个部件时、这一刻有得做才交（位置不是 0 / 缩放不是 1）。 */
+function placementItems(ctx: ToolCtx, owner: Guid, part: string): SelectionWindowItem[] {
+  const L = partsOf(ctx.reader, owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === part);
+  if (!it) return [];
+  const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM], block = placementValue(it.override, own), t = block === undefined ? {} : parseTransform(block);
+  if (!t) return [];
+  const out: SelectionWindowItem[] = [];
+  if (t.position && t.position.some((x) => x !== 0)) out.push({ id: "resetOrigin", label: "原点复位", calls: () => [{ name: "part.resetOrigin", args: { owner, part } }] });
+  if (t.scale && t.scale.some((x) => x !== 1)) out.push({ id: "applyScale", label: "应用缩放", calls: () => [{ name: "part.applyScale", args: { owner, part } }] });
   return out;
 }
 
@@ -159,7 +201,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
     return [{ name: "selection.createParent", args }];
   };
   return {
-    id: one ? "createParent" : "makeComponent", label,
+    id: one ? "createParent" : "makeComponent", label, ...(KEY.make ? { hint: KEY.make } : {}),
     calls: () => {
       const sel = selectionAt(ctx.reader, scene, lp);   // 从文档现读（弹之前可能先只选了点中的那一个）
       if (!sel || (!sel.parts.length && !anyElements(sel))) return [];
@@ -183,7 +225,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
 /** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */
 function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowItem {
   const lp = [...ctx.layerPath];
-  return { id: "explode", label: "炸开", calls: () => {
+  return { id: "explode", label: "炸开", ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
     const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [], L = partsOf(ctx.reader, owner);
     if (!parts.length || L === "unreadable") return [];
     let out = 0;
@@ -201,7 +243,7 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
  *  只在选着两个以上、点在其中一个上时交（弹之前点中的已经成为 Active；点在没选着的上面 = 先只选它，就只剩一个）。炸开出来的部件、装几何的新子物体的 GUID 在这里铸。 */
 function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
   const lp = [...ctx.layerPath];
-  return { id: "mergeInto", label: "合并进这个", calls: () => {
+  return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
     if (!rest.length || L === "unreadable") return [];
     let out = 0;

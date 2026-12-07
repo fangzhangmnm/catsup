@@ -58,6 +58,8 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "explode", band: "hierarchy", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开；做成组件（makeComponent）第 10 刀起点在点、边、面上也出
   { id: "mergeInto", band: "hierarchy", tier: "cell", icon: "merge" },   // 第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.mergeInto）
   { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
+  { id: "resetOrigin", band: "hierarchy", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.resetOrigin）
+  { id: "applyScale", band: "hierarchy", tier: "cell", icon: "scale-uniform" },   // 同上：缩放不是 1 时出（part.applyScale）
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },

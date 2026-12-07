@@ -125,7 +125,7 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -161,7 +161,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   let stale = true;
   const cursors = new Set<{ changed: Set<InteractionDisplayColumn> | null }>();
 
-  const say = (text: string): void => { bc.take(); note = text; stale = true; };   // 先把底座到这一刻为止的变动取掉：之后底座再变才让位
+  const say = (text: string): void => { bc.take(); note = text; refused = null; stale = true; };
+  /** 做不了：照样进提示行，另外记成「做不了」（display.refused；界面照它把提示行换成警告的样子、闪一下）。 */
+  let refused: { n: number; text: string } | null = null, refusedN = 0;
+  const refuse = (text: string): void => { say(text); refused = { n: ++refusedN, text }; };   // 先把底座到这一刻为止的变动取掉：之后底座再变才让位
   const modeNow = (): ModeId => wb.appState.get(MODE, scene) as ModeId;
   const labelOf = (mode: ModeId, t: string): string => RAIL_LABELS[mode]?.[t as ToolId] ?? toolFace(t).label;
   const pickTool = (t: string): void => {
@@ -214,7 +217,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
-    say, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
+    say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
@@ -328,6 +331,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       pointerIcon: directTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 直接指令式的工具拿在手上（或者进着这样的快捷工具）= 光标换成它的图标
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
+      refused: refused && note === refused.text ? refused : null,
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),
       toolConfig: toolConfig(),

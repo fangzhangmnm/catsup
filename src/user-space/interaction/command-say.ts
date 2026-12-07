@@ -26,6 +26,10 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 改原点（part.setOrigin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做
   if (said.includes("notPlaced")) return `${label}：没做，没有部件摆着这个定义（场景的根），挪了原点世界里的东西会动`;
   if (said.includes("usedOutsideParts")) return `${label}：没做，除了部件清单还有别的地方指着这个定义，那里看到的会动`;
+  // 原点复位、应用缩放（2026-12-06）：缩放有 0、带镜像 = 没做
+  if (said.includes("zeroScale")) return `${label}：没做，这一份的缩放有 0，算不回去`;
+  if (said.includes("mirrored")) return `${label}：没做，这一份是镜像的（缩放有负的），镜像还不能烘进几何`;
+  if (said.includes("wouldShear")) return `${label}：没做，有部件和缩放的轴斜着，缩放不均匀会把它拉歪（斜切），摆放存不了`;
   if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : "挪"}`;
   // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;

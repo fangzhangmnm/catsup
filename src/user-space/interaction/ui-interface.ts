@@ -14,7 +14,7 @@
 //   · 落定后改的参数（马后炮）、物体面板上的 property 不是用户配置字段（user 12-01：「落定后改的参数是transient的」）。
 //     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP（同 POPUP_DISMISS 是 act 的保留 id），交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
 //     user 12-02 回「做」，没单独拍走 set 还是另开一个口）。物体面板以后另说。
-// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、pointerIcon（画布上的光标换成工具图标，2026-12-03）、status、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
+// 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、pointerIcon（画布上的光标换成工具图标，2026-12-03）、status、refused（提示行这一句是不是做不了，2026-12-06）、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
 //   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
@@ -201,6 +201,9 @@ export interface InteractionDisplay {
   /** 画布上的光标换成这个图标（手上的 / 进着的那把工具是直接指令式：按在哪做哪；图标 = 那把工具的）；null = 普通的光标。 */
   readonly pointerIcon: string | null;
   readonly status: InteractionTooltipText;
+  /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
+   *  text = 那一句（和 status.text 一样时界面把提示行换成警告的样子；提示行换了话 = 这一栏变 null）。不是 = null。 */
+  readonly refused: { readonly n: number; readonly text: string } | null;
   /** 所有窗藏着没有（\ 键）。 */
   readonly chrome: "shown" | "hidden";
   /** 右上角的视图方块和拖柄。 */

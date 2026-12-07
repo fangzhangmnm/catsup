@@ -25,6 +25,7 @@ import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.t
 import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "../tools/select-extra.ts";
+import { HIERARCHY_KEYS } from "../tools/hierarchy-items.ts";
 import { sayAfterCommands, type Said } from "./command-say.ts";
 
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
@@ -50,6 +51,8 @@ export interface ActionDeps {
   readonly refresh: () => void;
   /** 提示行说一句。 */
   readonly say: (text: string) => void;
+  /** 提示行说一句「做不了」：和 say 一样进提示行，界面另外显示成警告的样子（display.refused；2026-12-06）。 */
+  readonly refuse: (text: string) => void;
   /** 拿起一把工具（常驻）。 */
   readonly pickTool: (id: string) => void;
   /** 弹一个小菜单。 */
@@ -68,7 +71,7 @@ const same = (a: readonly string[], b: readonly string[]): boolean => a.length =
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 新程序还没做的：说一句。 */
-const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "group.make", "group.explode", "component.make", "objects.join", "view.xray"]);
+const NOT_YET = new Set(["search.space", "edit.cut", "edit.copy", "edit.paste", "view.xray"]);
 const WHOLE_LABEL = { all: "全选", none: "全不选", invert: "反选" } as const;
 /** 右上角视图方块的六个轴球：点哪个球切到哪个视图；已经在那个视图 = 翻到对面。 */
 const AXIS_VIEW = { "+x": ["right", "left"], "-x": ["left", "right"], "+y": ["back", "front"], "-y": ["front", "back"], "+z": ["top", "bottom"], "-z": ["bottom", "top"] } as const;
@@ -100,10 +103,12 @@ export function openActions(d: ActionDeps): Actions {
   const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): boolean => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
-    catch (err) { d.say(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
-    const after = doc.topHistoryStep();
+    catch (err) { d.refuse(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
+    const after = doc.topHistoryStep(), comments = calls.length ? doc.lastComments() : [];
     if (edit) { const e = edit(); if (e) d.offerLastStep(after !== before ? after : null, e); }   // 没多一步也出（按距离合并一个都没并上 = 正好要调大距离）：第一次改值接一步新的
-    d.say(sayAfterCommands(label, calls.length ? doc.lastComments() : [], { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) }));
+    const text = sayAfterCommands(label, comments, { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) });
+    // 命令自己说了做不了（文档没多一步、命令交了原因）= 做不了的样子（2026-12-06）
+    (after === before && comments.length > 0 ? d.refuse : d.say)(text);
     return true;
   };
   const rowsOf = (s: Sel) => ({ points: s.point, edges: s.edge, faces: s.face });
@@ -238,6 +243,18 @@ export function openActions(d: ActionDeps): Actions {
     go(it)();
   }
 
+  // ---------- 层次编辑的键：G / Ctrl+G 做成组件、Ctrl+Shift+G 炸开、Ctrl+J 合并进这个（2026-12-06）；项和右键「层次编辑」那一栏是同一份（hierarchy-items.ts） ----------
+  function hierarchyKey(action: string): void {
+    const items = base.keyItems(d.cursorAt(), action), it = items?.[0];
+    if (!it) { d.refuse(`${(HIERARCHY_KEYS as Record<string, string>)[action] ?? action}：现在用不了`); return; }   // 手势里
+    if (it.disabled) { d.refuse(it.hint ?? `${it.label}：没做`); return; }
+    if (lockedAt(layerPath())) { d.refuse(`${it.label}：没做，这一层锁着，不能改`); return; }
+    let calls: readonly Call[];
+    try { calls = it.calls ? it.calls() : []; } catch (err) { d.refuse(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
+    if (!calls.length) { d.refuse(`${it.label}：没做，选着的东西读不懂`); return; }
+    if (step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
+  }
+
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): void {
     const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, "pickVerts") === true, edges: wb.config.get(G, "pickEdges") === true, faces: wb.config.get(G, "pickFaces") === true };
@@ -344,6 +361,7 @@ export function openActions(d: ActionDeps): Actions {
         case "select.similar": similarMenu(); return true;
         case "create.menu": createMenu(); return true;
         case "merge.menu": case "mesh.connect": engineKey(a); return true;   // M、J（2026-12-02）
+        case "component.make": case "component.explode": case "component.mergeInto": hierarchyKey(a); return true;   // G / Ctrl+G、Ctrl+Shift+G、Ctrl+J（2026-12-06）
         case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
         case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
         case "hide": hide("selected"); return true;

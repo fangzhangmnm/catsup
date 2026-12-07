@@ -1,4 +1,4 @@
-// src/systems/parts/commands.ts —— 部件引擎的八条命令（第八条 = 合并进这一个 part.mergeInto，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
+// src/systems/parts/commands.ts —— 部件引擎的十条命令（第九、十条 = 原点复位 part.resetOrigin、应用缩放 part.applyScale，2026-12-06 Claude Opus 5.5；第八条 = 合并进这一个 part.mergeInto，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
 //   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
@@ -254,6 +254,25 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
 //   它有几何、却没有哪一家会整份挪这种几何。
 // 摆着它的部件没有自己的摆放（用的是这个定义自己的 transform）= 和 part.transform 一样，照定义自己的那一块算、写成这个部件的覆盖；定义自己的 transform 不动。
 const neg = (x: number): number => (x === 0 ? 0 : -x);
+/** 谁摆着这个定义：指着它的每样东西，指的次数要和那里的部件清单里摆着它的项数对得上（对不上 = usedOutsideParts）；没有人摆着 = notPlaced。
+ *  改原点、原点复位、应用缩放三条共用：这三条都是「定义里的东西挪一下、摆着它的每一份补回来、世界里不动」。 */
+function placersOf(C: string, ctx: CommandContext, asset: Guid): { owner: Guid; items: PartItem[] }[] {
+  const placed: { owner: Guid; items: PartItem[] }[] = [];
+  for (const u of ctx.dependency.usedBy(asset)) {
+    const L = u.guid === asset || !ctx.reader.has(u.guid) ? "unreadable" : partsOf(ctx.reader, u.guid);
+    const items = L === "unreadable" ? [] : L.filter((x) => x.asset.ref === asset);
+    if (items.length !== u.count) cancel(C, "usedOutsideParts", { guid: asset, by: u.guid }, `${u.guid} points at ${asset} from somewhere that is not its parts list; what it shows would move`);
+    placed.push({ owner: u.guid, items });
+  }
+  if (!placed.length) cancel(C, "notPlaced", { guid: asset }, `no part places ${asset} (the root of a scene?); changing it would move the world`);
+  return placed;
+}
+/** 整份挪这个定义的几何的那条命令（问 API 的登记；这里不认识任何一种几何）；没有几何 = undefined；有几何、没有哪一家会整份挪 = noGeometryCommand。 */
+function moverOf(C: string, ctx: CommandContext, asset: Guid): string | undefined {
+  const type = geometryTypeName(ctx.reader, asset), mover = type === null ? undefined : ctx.geometryCommand(type, "transformAll");
+  if (!mover && ctx.reader.domains(asset).length) cancel(C, "noGeometryCommand", { guid: asset, geometryType: type ?? "unknown" }, `${asset} has geometry of type ${type ?? "unknown"}, and no engine can move that as a whole`);
+  return mover;
+}
 const SET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.setOrigin",
   doc: "Moves the origin of a definition to the given point of its current coordinates, and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its position compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, or when it has geometry no engine can move as a whole.",
@@ -263,18 +282,7 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
   },
   run(ctx, a) {
     const C = "part.setOrigin", asset = a.asset as Guid, o = a.origin as Vec3;
-    const own = listOf(C, ctx, asset, "asset");
-    // 谁摆着它：指着它的每样东西，指的次数要和它的部件清单里摆着这个定义的项数对得上
-    const placed: { owner: Guid; items: PartItem[] }[] = [];
-    for (const u of ctx.dependency.usedBy(asset)) {
-      const L = u.guid === asset || !ctx.reader.has(u.guid) ? "unreadable" : partsOf(ctx.reader, u.guid);
-      const items = L === "unreadable" ? [] : L.filter((x) => x.asset.ref === asset);
-      if (items.length !== u.count) cancel(C, "usedOutsideParts", { guid: asset, by: u.guid }, `${u.guid} points at ${asset} from somewhere that is not its parts list; what it shows would move`);
-      placed.push({ owner: u.guid, items });
-    }
-    if (!placed.length) cancel(C, "notPlaced", { guid: asset }, `no part places ${asset} (the root of a scene?); moving its origin would move the world`);
-    const type = geometryTypeName(ctx.reader, asset), mover = type === null ? undefined : ctx.geometryCommand(type, "transformAll");
-    if (!mover && ctx.reader.domains(asset).length) cancel(C, "noGeometryCommand", { guid: asset, geometryType: type ?? "unknown" }, `${asset} has geometry of type ${type ?? "unknown"}, and no engine can move that as a whole`);
+    const own = listOf(C, ctx, asset, "asset"), placed = placersOf(C, ctx, asset), mover = moverOf(C, ctx, asset);
     if (o.every((x) => x === 0)) return;
     const values = placed.map(({ items }) => items.map((it) => {
       const block = blockOf(ctx, it);
@@ -373,4 +381,51 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD]);
+// 原点复位（2026-12-06，Claude Opus 5.5；UX 表第 93 件；user 12-06：「原点复位、应用缩放：比接线多一步，要先补两条系统层的命令，做法和改组件原点一样」）。
+//   【读法，Claude Opus 5.5 定的：新程序里「复位到哪」没谈过】照 Blender 的 Apply Location：给的这一份部件的位置归零（它摆的定义的原点挪到外面这一层的原点上），
+//   旋转、缩放不动，世界里不动。做法 = 算出那个原点在定义自己的坐标里是哪一点（o = −diag(S)⁻¹·Rᵀ·p），交给 part.setOrigin；摆着同一个定义的别的部件由那一条一起补。
+const RESET_ORIGIN_CMD: ApiCommandSpec = {
+  name: "part.resetOrigin",
+  doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.setOrigin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.setOrigin is, and when the part's scale has a 0 (zeroScale).",
+  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  run(ctx, a) {
+    const C = "part.resetOrigin", owner = a.owner as Guid, part = a.part as string;
+    const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
+    if (pl.S.some((x) => x === 0)) cancel(C, "zeroScale", { part }, `part ${part} has a scale of 0; its origin can't be found back`);
+    if (pl.p.every((x) => x === 0)) return;
+    const R = pl.R, p = pl.p, rp: Vec3 = [R[0] * p[0] + R[3] * p[1] + R[6] * p[2], R[1] * p[0] + R[4] * p[1] + R[7] * p[2], R[2] * p[0] + R[5] * p[1] + R[8] * p[2]];   // Rᵀ·p
+    call(ctx, "part.setOrigin", { asset: it.asset.ref, origin: [neg(rp[0] / pl.S[0]), neg(rp[1] / pl.S[1]), neg(rp[2] / pl.S[2])] });
+    // 算术绕一圈回来，这一份的位置可能差一点不是 0：照「归零」写成 0（别的键原样）
+    const after = partsOf(ctx.reader, owner), now = after === "unreadable" ? undefined : after.find((x) => x.guid === part);
+    if (now) { const b = blockOf(ctx, now), q = placementOf(C, part, b); if (q.p.some((x) => x !== 0)) call(ctx, "document.part.setProperty", { owner, parts: [part], name: TRANSFORM, values: [writeBlock(b, [0, 0, 0], null, null)] }); }
+  },
+};
+
+// 应用缩放（2026-12-06，Claude Opus 5.5；UX 表第 93 件）。照老程序（src/editor/ops.ts 的 applyScale）和 Blender 的 Apply Scale：给的这一份部件的缩放烘进它摆的定义，
+//   这一份的缩放归一，世界里不动。三步（和改原点同一种做法）：① 定义的整份几何沿自己的轴乘这一份的缩放 —— 管这种几何的那一家（transformAll）；
+//   ② 定义里的直接部件跟着乘 —— part.transform（孩子和定义的轴斜着、缩放又不均匀 = 带切变，那一条拒，这一条跟着不做）；
+//   ③ 摆着这个定义的每一份部件的缩放各除以这一份的缩放（这一份 = 1，别的照比例），位置、旋转不动。
+//   缩放有 0 = 拒（zeroScale）；有负的（镜像）= 拒（mirrored：几何翻面是管几何的那一家的事，这里不知道怎么翻；老程序把镜像也烘进去，新程序没做）。
+const APPLY_SCALE_CMD: ApiCommandSpec = {
+  name: "part.applyScale",
+  doc: "Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.setOrigin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).",
+  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  run(ctx, a) {
+    const C = "part.applyScale", owner = a.owner as Guid, part = a.part as string;
+    const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), S = placementOf(C, part, blockOf(ctx, it)).S, asset = it.asset.ref;
+    if (S.every((x) => x === 1)) return;
+    if (S.some((x) => x === 0)) cancel(C, "zeroScale", { part }, `part ${part} has a scale of 0`);
+    if (S.some((x) => x < 0)) cancel(C, "mirrored", { part }, `part ${part} is mirrored (a negative scale); baking a mirror into the geometry is not done`);
+    const own = listOf(C, ctx, asset, "asset"), placed = placersOf(C, ctx, asset), mover = moverOf(C, ctx, asset);
+    const values = placed.map(({ items }) => items.map((x) => {
+      const block = blockOf(ctx, x), pl = placementOf(C, x.guid, block);
+      return writeBlock(block, pl.p, null, x.guid === part ? [1, 1, 1] : [pl.S[0] / S[0], pl.S[1] / S[1], pl.S[2] / S[2]]);
+    }));
+    const scale = { scale: [S[0], S[1], S[2]] };
+    if (mover) call(ctx, mover, { guid: asset, transform: scale });
+    if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: scale });
+    placed.forEach(({ owner: o, items }, i) => call(ctx, "document.part.setProperty", { owner: o, parts: items.map((x) => x.guid), name: TRANSFORM, values: values[i] }));
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD]);
