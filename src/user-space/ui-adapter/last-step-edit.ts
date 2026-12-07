@@ -20,7 +20,7 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
       onToggle: (o) => ui.act(o ? LAST_STEP_EDIT_OPEN : LAST_STEP_EDIT_FOLD),
       onDismiss: () => ui.act(LAST_STEP_EDIT_DISMISS),
     });
-    if (d.typing > typed && !dirty) {   // 回车：打开条上第一格打字（和人点那一格一样）
+    if (d.typing > typed && !dirty) {   // F9：打开条上第一格的输入框（和人点那一格一样）
       typed = d.typing;
       el.querySelector<HTMLButtonElement>(".fstrip-bar .strip-value")?.click();
     }

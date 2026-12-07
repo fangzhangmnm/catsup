@@ -175,7 +175,7 @@ export interface LastStepEditDisplay {
   readonly bar: readonly LastStepEditField[];
   readonly more: readonly LastStepEditField[];
   readonly open: boolean;
-  /** 回车要打开条上第一格打字（UX 表第 44 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
+  /** F9 要打开条上第一格的输入框（UX 表第 44、101 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
   readonly typing: number;
   /** 这一步做了什么的一句（并掉了几个点……；2026-12-07）；没有 = null。 */
   readonly note: string | null;

@@ -64,6 +64,8 @@ export interface ActionDeps {
   readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
   /** 再做一次上一步（UX 表第 68 件；Shift+R）：交给马后炮模块，交回要说的一句。layer = 现在在哪一层的那样东西。 */
   readonly repeatLast: (layer: Guid | null) => string;
+  /** F9：要界面打开马后炮条上第一格的输入框（Blender F9）。没有马后炮 = false。 */
+  readonly typeIntoLastStep: () => boolean;
 }
 
 type Sel = NonNullable<ReturnType<typeof selectionView>>;
@@ -342,6 +344,8 @@ export function openActions(d: ActionDeps): Actions {
       if (gesture) return false;   // 下面的都是动作外的
       switch (a) {
         case "repeat.last": d.say(d.repeatLast(layerNow())); return true;   // Blender Shift+R = Repeat Last
+        case "lastStep.retype": base.retypeLast(); return true;   // 反引号 = 给上一步打数（UX 表第 103 件）：底座把刚落定的那一下手势重新打开
+        case "lastStep.type": if (!d.typeIntoLastStep()) d.say("没有刚做完的一步可改"); return true;   // F9 = 打开马后炮第一格的输入框（和给上一步打数是两回事，user 12-07）
         case "axis.edit": base.axisEdit(); return true;   // 改轴（UX 表第 76 件；Ctrl + .、仪表盘上的改轴钮）：进 / 出等着改轴的那一下
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;

@@ -7,7 +7,8 @@
 //   · 人改一个值 = 历史最上面那一步还是记下的那一步 → 文档把它换成 changed 交回的那串重做（历史条数不变）；命令拒了 = 原来那一步原样回来、说一句为什么。
 //   · 最上面不是记下的那一步了（撤销、重做、别人落定了一步）= 收起。交互内核在文档变了的时候叫 check()。
 //   · 开没开（展开「…」）住这里：马后炮的参数是 transient 的（user 12-01），不进配置。
-//   · 落定后数字不自动进马后炮（user 11-30：「只有马中和回车马后才会override键盘」）：没有手势时按回车 = typeInto()，要界面打开条上第一格打字；
+//   · 落定后数字不自动进马后炮（user 11-30：「只有马中和回车马后才会override键盘」）：按 F9 = typeInto()，要界面打开条上第一格的输入框（11-30 定的是回车；12-07 user 定回车 = 确定，没有手势时回车 = dismiss）；
+//     给上一步打数（反引号）不归这里：那是工具的底座把刚落定的手势重新打开（base.retypeLast），这个模块不认识打数；
 //     打字框里的键归浏览器（键盘输入路由：焦点在能打字的控件上 = 给浏览器），打完回车 = 照常改值。UX 表第 44 件。
 import type { Call } from "../../document-model/undo/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
@@ -48,7 +49,7 @@ export interface LastStepEditModule {
   check(): boolean;
   /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
   setOpen(open: boolean): void;
-  /** 回车：要界面打开条上第一格打字。没有马后炮 = false。 */
+  /** F9：要界面打开条上第一格的输入框。没有马后炮 = false。 */
   typeInto(): boolean;
   /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
   change(key: string, value: OptionValue): string | null;

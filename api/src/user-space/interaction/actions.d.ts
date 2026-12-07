@@ -58,6 +58,8 @@ export interface ActionDeps {
     readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
     /** 再做一次上一步（UX 表第 68 件；Shift+R）：交给马后炮模块，交回要说的一句。layer = 现在在哪一层的那样东西。 */
     readonly repeatLast: (layer: Guid | null) => string;
+    /** F9：要界面打开马后炮条上第一格的输入框（Blender F9）。没有马后炮 = false。 */
+    readonly typeIntoLastStep: () => boolean;
 }
 export interface Actions {
     /** 做一个动作。label = 这个动作叫什么（「还没做」那一句用）。交回 false = 这里不接（键交给底座：锁轴、打数、回车、Esc）。

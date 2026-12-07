@@ -158,7 +158,7 @@ export interface LastStepEditDisplay {
     readonly bar: readonly LastStepEditField[];
     readonly more: readonly LastStepEditField[];
     readonly open: boolean;
-    /** 回车要打开条上第一格打字（UX 表第 44 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
+    /** F9 要打开条上第一格的输入框（UX 表第 44、101 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
     readonly typing: number;
     /** 这一步做了什么的一句（并掉了几个点……；2026-12-07）；没有 = null。 */
     readonly note: string | null;
@@ -181,7 +181,7 @@ export interface DocumentDisplay {
     readonly lockFlash: number;
 }
 /** 一行的记号。 */
-export type ListMark = "selected" | "here" | "hidden" | "band";
+export type ListMark = "selected" | "here" | "hidden" | "band" | "fresh";
 /** 清单里的一行。id 界面原样交回。 */
 export interface ListRow {
     readonly id: string;
@@ -192,7 +192,8 @@ export interface ListRow {
     readonly icon?: string;
     /** 小三角：open / closed；没有孩子 = null。点了 = list(…, { kind: "expand" })。 */
     readonly caret: "open" | "closed" | null;
-    /** selected = 选着；here = 现在在这一层里面；hidden = 藏着；band = 摊开的一组里的一行（同一深度、左边一条线圈住）。 */
+    /** selected = 选着；here = 现在在这一层里面；hidden = 藏着；band = 摊开的一组里的一行（同一深度、左边一条线圈住）；
+     *  fresh = 这一步刚出现的（做成组件、炸开、合并进这个之类做完新出来的部件；界面闪一下、滚到看得见；只在出现后的那一份清单里带着，2026-12-07）。 */
     readonly marks: readonly ListMark[];
     /** 这一行是合起来的几份（×N）：n = 几份、open = 摊开着。点那个数 = list(…, { kind: "count" })。不是合起来的 = 没有。 */
     readonly count?: {

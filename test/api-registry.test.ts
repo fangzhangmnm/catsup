@@ -202,7 +202,7 @@ describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
     d.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }] as never);
     eq(there(d, A, B), "11", "系统层的命令叫得到（直接对着文档叫不到）");
     throwsRe(() => doc.runGesture([{ name: "test.addTwo", args: { a: C, b: D } }] as never), /./, "对照：文档不认识系统层的命令");
-    for (const k of ["modifyPreviousCommand", "reopenGesture", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
+    for (const k of ["modifyPreviousCommand", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
     eq(d.canUndo(), true); eq(typeof d.checkRules, "function");
   });
 });

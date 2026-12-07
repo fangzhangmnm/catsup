@@ -127,6 +127,8 @@ export class APIRegistry {
   readonly #geometry = new Map<string, GeometryCommands["commands"]>();
   /** 开着的这一步里：#marks[k] = 人叫了 k 条命令之后元婴的记号。没有一步开着 = 空。 */
   #marks: number[] = [];
+  /** reopenGesture 打开的是历史里的哪一步（没有 = null）：落定时照它把原来那一步放回来。 */
+  #reopened: number | null = null;
   #last: readonly CommandComment[] = NONE;
 
   /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的样子写错 = 抛。
@@ -257,8 +259,25 @@ export class APIRegistry {
     this.#marks.length = mark + 1;
   }
   publishFrame(): void { this.#doc.publishFrame(); }
-  commitGesture(): "committed" | "nothing" { const r = this.#doc.commitGesture(); this.#marks = []; return r; }
-  cancelGesture(): void { this.#doc.cancelGesture(); this.#marks = []; }
+  commitGesture(): "committed" | "nothing" {
+    const re = this.#reopened; this.#reopened = null;
+    const r = this.#doc.commitGesture(); this.#marks = [];
+    // 重新打开的那一步，落定出来没换成新的一步：和原来一字不差 = 元婴自己把原来那一步放回来了；什么都没变 = 原来那一步在重做那一头的顶上，重做回来。
+    if (re !== null && r !== "committed" && this.#doc.topHistoryStep() !== re && (!this.#doc.redo() || this.#doc.topHistoryStep() !== re)) throw new Error(`commitGesture: the reopened step ${String(re)} did not come back`);
+    return r;
+  }
+  cancelGesture(): void { this.#reopened = null; this.#doc.cancelGesture(); this.#marks = []; }
+  /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
+   *  打开了 = true：这一步照记下来的命令重跑过，样子和落定时一样；rollbackToMark(0) = 回到这一步的开头，之后照常 appendCommand / publishFrame。
+   *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
+   *  交 "nothing" = 和原来一字不差或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
+  reopenGesture(): boolean {
+    if (this.#doc.gestureOpen) return false;
+    const top = this.#doc.topHistoryStep();
+    if (top === null || !this.#doc.reopenGesture()) return false;
+    this.#marks = [0]; this.#reopened = top; this.#last = NONE;
+    return true;
+  }
   /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
   runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];

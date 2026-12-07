@@ -30,7 +30,8 @@ export interface ToolState {
         readonly tool: string;
         readonly phase: string;
         readonly keyed: boolean;
-        readonly usesLock: boolean;
+        readonly usesLock: boolean; /** 这是重新打开的上一步（给上一步打数，UX 表第 103 件）。 */
+        readonly again?: true;
     };
     readonly locks: {
         readonly axis: "x" | "y" | "z" | null;
@@ -121,6 +122,10 @@ export interface ToolBase {
     dropCustomFrame(which: "orient" | "pivot"): void;
     /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
     shortcutParadigm(): "keyboard" | "gizmo" | null;
+    /** 给上一步打数（反引号；UX 表第 103 件，user 2026-12-07：「马后炮就是先随便拖一下，然后精确数字更新」）：把刚落定的那一下手势重新打开，光标停在落定那一刻，
+     *  之后的打数、X / Y / Z、退格、回车、Esc 走的就是手势里的那一段；回车 / 点一下 = 照新的换掉那一步，Esc / 右键 / 再叫一次 = 原来那一步原样回来。
+     *  正在给上一步打数时叫 = 退出。没有刚落定的手势（上一步是即时命令、历史最上面换了、换了一层、那把工具不收打数）= 什么都不做，提示行说一句。 */
+    retypeLast(): void;
     key(e: KeyInput): void;
     /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
      *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
@@ -166,6 +171,8 @@ export interface ToolDoc {
     publishFrame(): void;
     commitGesture(): "committed" | "nothing";
     cancelGesture(): void;
+    /** 把历史最上面那一步重新变成开着的手势（APIRegistry 的同名口；给上一步打数用，UX 表第 103 件）。 */
+    reopenGesture(): boolean;
     /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
     lastComments(): readonly CommandComment[];
     /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
