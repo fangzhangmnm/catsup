@@ -34,7 +34,8 @@ export const TRANSFORM_SHAPE: Shape = {
 /** 一份摆放：不给的那一样 = 不挪 / 不转 / 不缩。 */
 export interface PlacementArg { readonly position?: Vec3Arg; readonly rotation?: { readonly axis: Vec3Arg; readonly angle: number }; readonly scale?: Vec3Arg }
 export interface RouteArg { readonly up?: readonly PlacementArg[]; readonly down?: readonly PlacementArg[] }
-const PLACEMENT_SHAPE: Shape = {
+/** 一份摆放的样子（路线的每一段；part.setPlacement 的参数，2026-12-07）。 */
+export const PLACEMENT_SHAPE: Shape = {
   kind: "record",
   fields: {
     position: { shape: VEC3_SHAPE, optional: true },

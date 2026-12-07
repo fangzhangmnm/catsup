@@ -6,7 +6,7 @@ import type { Json } from "../src/document-model/undo/index.ts";
 import { TestTable } from "./derived-kit.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
-import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -77,6 +77,16 @@ describe("换主人、世界里不动（part.setParent，2026-12-06）经 APIReg
     assert((SET_PARENT_SEEN.done ?? 0) > 0, `part.setParent 做成过：${J(SET_PARENT_SEEN)}`);
     for (const code of ["wouldLoop", "cannotKeepPlace"]) assert((SET_PARENT_SEEN[code] ?? 0) > 0, `part.setParent 说过 ${code}：${J(SET_PARENT_SEEN)}`);
     console.log(`    part.setParent 走到的：${J(SET_PARENT_SEEN)}`);
+  });
+});
+
+describe("把摆放写成给的数（part.setPlacement，2026-12-07）经 APIRegistry 进公共随机走", () => {
+  it("8 组 × 150 下全绿；真做成过，也说过「做不了」", () => {
+    const r = walkDocument({ make: (x) => maker(x), seeds: [71, 72, 73, 74, 75, 76, 77, 78], steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PLACEMENT_ACTION)] });
+    eq(r.steps, 1200, "8 × 150");
+    assert((SET_PLACEMENT_SEEN.done ?? 0) > 0, `part.setPlacement 做成过：${J(SET_PLACEMENT_SEEN)}`);
+    for (const code of ["badArgs", "partNotInOwner"]) assert((SET_PLACEMENT_SEEN[code] ?? 0) > 0, `part.setPlacement 说过 ${code}：${J(SET_PLACEMENT_SEEN)}`);
+    console.log(`    part.setPlacement 走到的：${J(SET_PLACEMENT_SEEN)}`);
   });
 });
 

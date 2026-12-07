@@ -22,6 +22,7 @@ import { viewColumnPart } from "./view-column.ts";
 import { toolConfigPart } from "./tool-config.ts";
 import { lastStepEditPart } from "./last-step-edit.ts";
 import { hierarchyPart } from "./hierarchy.ts";
+import { objectWindowPart } from "./object-window.ts";
 
 export type { AdapterPart } from "./part.ts";
 
@@ -133,17 +134,12 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
     close() { tc.close(); off.abort(); door.remove(); btn.lock.hidden = true; btn.lock.classList.remove("flash"); },
   };
 }
-/** 老页面上常驻、新程序还没接的钮摆回原位（左上：物件 / 工作台下拉；层级 2026-12-06 接上了 = hierarchy.ts），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
+/** 老页面上常驻、新程序还没接的钮摆回原位（左上：工作台下拉；层级 2026-12-06 接上了 = hierarchy.ts，物件 2026-12-07 接上了 = object-window.ts），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
 function notYetPart(p: UiAdapterPlaces): AdapterPart {
-  const added: HTMLElement[] = [];
   const grey = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
-  const topBtn = (icon: string, cls: string, title: string): void => {
-    const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); grey(b, title); p.modeSelect.before(b); added.push(b);
-  };
-  topBtn("object", "gizmo-object", "物件：这一层的属性与动词");
   p.modeSelect.textContent = "自由建模"; grey(p.modeSelect, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
   for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
-  return { sync() {}, close() { for (const b of added) b.remove(); } };   // 添的两颗钮关的时候拿走（上岸表第 131 件：换一份文档再装不会多出一对）
+  return { sync() {}, close() {} };
 }
 
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
@@ -152,6 +148,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
   const { ui, places: p } = d;
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
+    objectWindowPart({ ui, before: p.modeSelect, beside: p.viewColumn }),   // 物件设置窗口（UX 表第 58 件，2026-12-07）
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),

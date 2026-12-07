@@ -7,6 +7,7 @@ import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
 import { type HierarchyDeps } from "./lists/hierarchy.ts";
+import { type ObjectWindowDeps } from "./object-window.ts";
 import { type InteractionActionItem, type InteractionUiInterface } from "./ui-interface.ts";
 export interface InteractionKernel {
     /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -57,7 +58,7 @@ export interface DocumentPort {
     act(id: string): void;
 }
 export interface InteractionKernelDeps {
-    readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"];
+    readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
     readonly scene: Guid;
     readonly base: ToolBase;
     readonly wb: Workbench;

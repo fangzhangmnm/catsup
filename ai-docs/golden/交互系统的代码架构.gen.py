@@ -79,12 +79,12 @@ y += 22
 
 # ── 一、两个外围
 y = band(y, "一、两个外围", "人看到的和人碰到的。两边互不认识，各自只认识下面那一个口。")
-UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· drag-handle（拖动手柄）",
+UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· field-control（一格的控件：开关、数、下拉、文字）· drag-handle（拖动手柄）",
                   body=["只吃自己的输入和回调。不认识交互内核、文档、工作台。",
                         "树形列表（只画看得见的行、拖、右键）在界面零件库 @internal/workbench-elements（2026-12-07 搬过去），适配器直接用。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
-ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）；入口 mountUiAdapter",
+ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
                body=["界面这一侧唯一认识接口的地方。只做两件事：display 的一栏变了 → 换零件的样子；人点了、改了、拖了 → act / set / drag / list。",
                      "可以记排版、判断「是点还是拖」。不读文档、不跑命令、不写工作台、不判断能不能做、不拼提示行的话。"],
                fill="#e8f0fb", stroke=BLUE)
@@ -101,8 +101,8 @@ y = y1_bottom + ARROW_GAP
 y_port_label = y - ARROW_GAP
 y = band(y - 6, "二、交互对外的口", "接口上只过数据，不过函数。改成员先报 user。")
 UI_IF = dict(title="交互内核和界面之间的抽象接口（六个成员）", where="src/user-space/interaction/ui-interface.ts · InteractionUiInterface", span=1.6,
-             body=["display：界面要显示的状态，一份算出来的只读数据，十五栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）。",
-                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；2026-12-06 加的，12-07 补）。"],
+             body=["display：界面要显示的状态，一份算出来的只读数据，十六栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）、object（物件设置窗口：盯着的是谁、一节一节的字段；窗没开 = null）。",
+                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段；配置组写保留的名字 = 马后炮的一个参数、物件设置窗口的一格（落成一条命令，不进配置）。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；2026-12-06 加的，12-07 补）。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
 IN_IF = dict(title="输入的口（十个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
              body=["key、pointer、cursor、context（右键）、camera（转 / 平移 / 缩放）、wheel、multiFingerTap。",
@@ -140,10 +140,11 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                       "工具从三处来：底座自带的、变换这一族、各家引擎交的（排在后面）。右键弹出的项在这里拼：工具交的 + 不分引擎的 + 各家挂的。",
                       "app 壳不直接装底座和交互内核。"],
                 fill="#eaf5ea", stroke=GREEN)
-LISTS = dict(title="清单", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）", span=1.0,
+LISTS = dict(title="清单；物件设置窗口", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）· object-window.ts（物件设置窗口）· asset-name.ts", span=1.0,
              body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读它；写只在行上的动作和上游变了先跟一遍那一步，排行只读。",
                    "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾的格子 = 部件的 hidden / locked / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
-                   "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。"],
+                   "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。",
+                   "物件设置窗口（2026-12-07）：一样东西的字段。盯着谁是这扇窗自己的一个显式的指针（默认 = 现在在的这一层；右键「物件设置」换成点中的那一份部件），不跟着选区变、不进撤销、不写选区。名字的读法和改名的写法 = asset-name.ts（和层级共用）；藏起、锁定、锁定选择 = 「选」的 partFlagCalls（和层级行尾的格子共用）；摆放的数 = part.setPlacement；做成唯一 = part.makeUnique。"],
              fill="#eaf5ea", stroke=GREEN)
 h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)
 y3_top, y3_bottom = y, y + h3
@@ -236,7 +237,7 @@ GUARD = dict(title="守卫（import 的方向有测试守着）", where="test/in
              fill="#f4f4f4")
 h7, _ = row([BOOT, GUARD], y)
 y += h7 + 30
-text(PAD, y, "没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写。", 12.5, GRAY)
+text(PAD, y, "没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写；2026-12-07 加物件设置窗口。", 12.5, GRAY)
 H = int(y + 26)
 
 defs = "".join(f'<marker id="a{c[1:]}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (BLUE, ORANGE, GREEN))

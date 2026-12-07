@@ -15,7 +15,7 @@ import { partsOf, type PartItem } from "../../document-model/expansion/index.ts"
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
+import { PLACEMENT_SHAPE, ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
@@ -491,4 +491,33 @@ const APPLY_SCALE_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD]);
+// 把摆放写成给的数（2026-12-07，Claude Fable 5.2；物件设置窗口里「摆放的数」那三格用）。part.transform 是在现在的摆放上再挪、再转、再缩；这一条是照给的值换掉。
+//   给了哪一样换哪一样，没给的不动；旋转照给的轴和角度原样写进去，不经矩阵绕一圈（人打的 45 度存进去还是 45，要求总账 1.29、1.56）。
+//   块里别的键原样留着；部件没有自己的摆放 = 照它摆的那个定义自己的那一块改、写成这个部件的覆盖（和 part.transform 同一条）。
+//   缩放沿部件自己的轴，所以存不出切变；缩放写 0 照写（给的是值，改得回来；后面要用到「倒回去」的命令各自会拒、说原因）。
+const SET_PLACEMENT_CMD: ApiCommandSpec = {
+  name: "part.setPlacement",
+  doc: "Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. Nothing is applied on top of what is there (for that, part.transform). Other keys in the transform block stay. A part with no transform of its own gets one, starting from the transform of the asset it places.",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    placement: { shape: PLACEMENT_SHAPE, doc: "The values to write; a key left out is not written." },
+  },
+  run(ctx, a) {
+    const C = "part.setPlacement", owner = a.owner as Guid, ids = a.parts as string[], t = a.placement as PlacementArg;
+    if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(C, "badArgs", {}, "rotation.axis is zero");
+    const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
+    if (!t.position && !t.rotation && !t.scale) return;
+    const values = items.map((it) => {
+      const block = blockOf(ctx, it);
+      if (block !== undefined && !parseTransform(block)) cancel(C, "transformUnreadable", { part: it.guid }, `the transform of part ${it.guid} can't be read`);
+      const out: { [k: string]: Json } = isObj(block) ? { ...(copyJson(block, "part: transform") as Dict) } : {};
+      if (t.position) out.position = [t.position[0], t.position[1], t.position[2]];
+      if (t.rotation) out.rotation = { ...(isObj(out.rotation) ? out.rotation : {}), axis: [t.rotation.axis[0], t.rotation.axis[1], t.rotation.axis[2]], angle: t.rotation.angle };
+      if (t.scale) out.scale = [t.scale[0], t.scale[1], t.scale[2]];
+      return out;
+    });
+    call(ctx, "document.part.setProperty", { owner, parts: ids, name: TRANSFORM, values });
+  },
+};
+
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD]);

@@ -135,7 +135,9 @@ export interface ToolBase {
     /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
     snapNow(): boolean;
     /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
-    context(at: PointerSample): void;
+    context(at: PointerSample, pick?: {
+        readonly hit: PickHit | null;
+    }): void;
     /** 键表认出的动作里归引擎的那几个（自由建模的 M 合并、J 连线；2026-12-02）：问装配时递的 keyItems，交回那几项（项里的调用点的那一刻才算）。
      *  手势里、没递、引擎不认 = null。at = 光标（不在画布上 = null：层次编辑的键 G、Ctrl+G、Ctrl+Shift+G 不要光标，2026-12-06）。 */
     keyItems(at: PointerSample | null, action: string): readonly SelectionWindowItem[] | null;

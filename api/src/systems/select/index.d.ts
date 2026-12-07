@@ -53,6 +53,11 @@ export declare function selectionAt(reader: AssetReader, scene: Guid, layerPath:
 export declare function rootOf(reader: AssetReader, scene: Guid): Guid;
 /** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
 export declare function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[];
+/** 给 layerPath 那一层的这几个直接部件写藏起、锁、锁定选择里的一格（写这几份自己的覆盖；owner = 那一层的定义）→ 要跑的命令。
+ *  写成藏起、锁定选择 = 它们选不中了，先从 Selection 里拿掉（锁只是不能改，选着照旧）。
+ *  这一件事只有这一份（2026-12-07 Claude Opus 5.5，UX 表第 102 件）：层级窗口行尾的眼睛和两格锁、H / Shift+H / Alt+H、selection.hide、以后的物件设置窗口都叫它，不各写一遍。
+ *  flag = 那个 property 的名字（文件模型交出来的常量）。 */
+export declare function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly Call[];
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
 export declare function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly Call[];
 /** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
@@ -61,3 +66,9 @@ export declare function movedPartCalls(reader: AssetReader, scene: Guid, from: r
 /** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
  *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
 export declare function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly Call[];
+/** 「点中的是 path 那一份部件」（不是画布上拾取来的：清单里点、右键一行）。只有 path 和两个锁有意思：路径比这一层长 = 不是这一层自己的图元；
+ *  asset、domain、row、at 是占位（点在部件上时用到它们的地方都先看 path）。2026-12-07 从 partClickCalls 里提出来，清单的右键也用（UX 表第 102 件）。 */
+export declare function partHit(path: readonly string[], locks: {
+    readonly locked: boolean;
+    readonly selectLocked: boolean;
+}): PickHit;

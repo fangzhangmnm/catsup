@@ -506,6 +506,30 @@ function setParentCall(rnd: () => number, d: Document): Call {
   if (rnd() < 0.5) route.down = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
   return { name: "part.setParent", args: { owner, parts, to, ...(Object.keys(route).length ? { route } : {}), ...(rnd() < 0.3 ? { before: tids.length && rnd() < 0.8 ? pick(tids) : pid(3) } : {}) } };
 }
+/** 把摆放写成给的数（part.setPlacement；2026-12-07，物件设置窗口里的摆放那几格）：单独一个动作，不放进 partEngineCall 那十样里（同 part.setParent：放进去会改掉原来的乱走的随机序列）。
+ *  多半挑一个有部件的主人里的一两个部件，少数乱写的；给的值里轴偶尔是零（该拒）、缩放偶尔有 0（照写）。 */
+function setPlacementCall(rnd: () => number, d: Document): Call {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const idsOf = (g: string): string[] => { const L = d.reader.has(g) ? d.reader.find(g, ["parts", "items"]) as Json | undefined : undefined; return Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const owners = [...d.reader.guids()].filter((g) => idsOf(g).length > 0);
+  const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6)), ids = idsOf(owner);
+  const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
+  const placement: { [k: string]: Json } = {};
+  if (rnd() < 0.6) placement.position = v3();
+  if (rnd() < 0.5) placement.rotation = { axis: rnd() < 0.1 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+  if (rnd() < 0.4) placement.scale = rnd() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+  return { name: "part.setPlacement", args: { owner, parts, placement } };
+}
+/** part.setPlacement 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
+export const SET_PLACEMENT_SEEN: Record<string, number> = {};
+export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacement", run: (x: Document, r: () => number) => {
+  const api = walkApiOf(x), c = setPlacementCall(r, x);
+  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  const key = api.lastComments().length ? api.lastComments()[0].code : "done";
+  SET_PLACEMENT_SEEN[key] = (SET_PLACEMENT_SEEN[key] ?? 0) + 1;
+} });
+
 /** part.setParent 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
 export const SET_PARENT_SEEN: Record<string, number> = {};
 export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", run: (x: Document, r: () => number) => {

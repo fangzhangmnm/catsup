@@ -13,17 +13,16 @@
 //     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
 //     窗关着时不记；开窗那一次只记、不闪。
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
-import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
-import { valueIn } from "../../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../../document-model/undo/index.ts";
 import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
-import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
 import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
 import type { PickHit } from "../../../systems/pick/index.ts";
 import { routeBetween } from "../../../systems/select/route.ts";
 import type { ListAction, ListCell, ListDisplay, ListMark, ListRow } from "../ui-interface.ts";
 import type { InteractionList } from "./list.ts";
+import { assetIcon, assetName, renameAsset } from "../asset-name.ts";
 
 export interface HierarchyDeps {
   readonly doc: { readonly reader: AssetReader; instances(root: Guid): InstancedObjects; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
@@ -52,9 +51,7 @@ const FLAG_CELLS: readonly { readonly id: string; readonly flag: string; readonl
   { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], tip: ["锁定了选择（点不中、框不中）；点了 = 解开", "点了 = 锁定选择（点不中、框不中，照样看得见）"], step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："] },
 ];
 
-const NAME = "name";
 const TITLE = "层级";
-const KIND_ICON: Readonly<Record<string, string>> = { mesh: "kind-mesh", brep: "kind-brep", empty: "axes" };
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
 
@@ -87,7 +84,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   let known: Set<string> | null = null;
 
   const sceneNow = () => readEditorScene(doc.reader, scene);
-  const nameOf = (asset: Guid): string | null => { const v = valueIn((doc.reader.find(asset, []) as AssetDoc | undefined)?.[NAME]); return typeof v === "string" && v !== "" ? v : null; };
+  const nameOf = (asset: Guid): string | null => assetName(doc.reader, asset);   // 名字的读法、改名的写法 = ../asset-name.ts（和物件设置窗口共用）
   /** 给人看的名字：没起名 = 定义的 GUID 的头四位（随手的标签，不是身份）。 */
   const labelOf = (asset: Guid): string => nameOf(asset) ?? asset.slice(0, 4);
   /** 这一份部件自己的眼睛（不算上面传下来的）。 */
@@ -139,7 +136,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
     const rows: ListRow[] = [];
-    const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
+    const icon = (asset: Guid): string => assetIcon(doc.reader, asset);
     /** 行尾的格子：each = 这一行管的那几份（owner 底下的 part / asset），全开着才画成开着。 */
     const cellsOf = (owner: Guid, each: readonly { readonly part: string; readonly asset: Guid }[]): ListCell[] => FLAG_CELLS.map((c) => {
       const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
@@ -245,11 +242,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   }
   function rename(r: RowRef, t: InstancedObjects, to: string): void {
     const asset = r.kind === "copies" ? r.asset : (() => { const id = t.instance(r.path); return id === undefined ? null : t.asset(id); })();
-    const name = to.trim();
     if (asset === null) return;
-    if (name === "") { d.refuse("改名：名字是空的，没改"); return; }
-    if (name === nameOf(asset)) return;
-    d.step([{ name: "document.asset.setPropertyValues", args: { guid: asset, at: [], ids: [NAME], value: { value: name } } }], "改名", { done: `改名：「${name}」` });
+    renameAsset(doc.reader, asset, to, d);
   }
   function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef, t: InstancedObjects, root: Guid): void {
     const onto = parseRow(a.parent), bef = a.before === null ? null : parseRow(a.before);

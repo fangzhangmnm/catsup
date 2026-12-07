@@ -84,6 +84,16 @@ export interface BoolOption extends OptionShown {
     readonly icon?: string;
 }
 export type OptionDef = EnumOption | NumberOption | BoolOption;
+/** 文字的字段（2026-12-07，user：「加文字字段可以」）：一行字。物件设置窗口的名字用。不是工具选项：不进配置、不在 OptionDef 里，
+ *  所以配置的表、查值的函数都不认识它；界面上和别的字段用同一个控件（src/app/ui/field-control.ts）。 */
+export interface TextOption {
+    readonly kind: "text";
+    readonly label: string;
+    /** 空着时框里淡色的字。 */
+    readonly placeholder?: string;
+}
+/** 界面上的一格的声明：工具选项的三种，加文字。 */
+export type FieldDef = OptionDef | TextOption;
 export type OptionTable = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 type ValueOf<D> = D extends EnumOption ? D["values"][number]["id"] : D extends NumberOption ? number : D extends BoolOption ? boolean : never;
 /** 持久化接缝（device scope 用）：同步 get / set，与 app 的 device-kv 同形。 */

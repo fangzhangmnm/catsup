@@ -69,7 +69,7 @@
 <text x="66.0" y="1285.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上的正式版还是它；新程序的包不打它、一行不改。</text>
 <rect x="515.8" y="216" width="459.8" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="527.8" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">交互</text>
-<rect x="527.8" y="256.0" width="435.8" height="427.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="527.8" y="256.0" width="435.8" height="465.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="541.8" y="276.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="541.8" y="309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">交互</text>
 <text x="541.8" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/user-space（输入抽象层、工具的底座、变换这一族工具）· src/con</text>
@@ -84,12 +84,14 @@
 <text x="541.8" y="505.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对界面零件只留一个接口（交互内核和界面之间的抽象接口，src/use</text>
 <text x="541.8" y="524.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">r-space/interaction；UX 表第 33 件）：往外交界面要显示的状</text>
 <text x="541.8" y="543.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">态，往回只有改一个用户配置字段、点一个交互操作项、拖一个可以拖</text>
-<text x="541.8" y="562.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动的控件、清单里一行上的动作（2026-12-06：层级窗口）。</text>
-<text x="541.8" y="581.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对画面留一个口（画面的口，UX 表第 37 件）：画面上的标记翻成辅</text>
-<text x="541.8" y="600.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围 src/user-space/interaction/p</text>
-<text x="541.8" y="619.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">eriphery，组装单独一个文件。</text>
-<text x="541.8" y="638.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 交互系统的大局图 ai-docs/golden/交互系统的代码架构.svg（先</text>
-<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画了边界）；交互的定义 ai-docs/golden/交互的规则.svg</text>
+<text x="541.8" y="562.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动的控件、清单里一行上的动作（2026-12-06：层级窗口）；物件设</text>
+<text x="541.8" y="581.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">置窗口的一格走「改一个字段」那一路、落成一条命令（2026-12-07</text>
+<text x="541.8" y="600.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）。</text>
+<text x="541.8" y="619.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对画面留一个口（画面的口，UX 表第 37 件）：画面上的标记翻成辅</text>
+<text x="541.8" y="638.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围 src/user-space/interaction/p</text>
+<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">eriphery，组装单独一个文件。</text>
+<text x="541.8" y="676.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 交互系统的大局图 ai-docs/golden/交互系统的代码架构.svg（先</text>
+<text x="541.8" y="695.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画了边界）；交互的定义 ai-docs/golden/交互的规则.svg</text>
 <rect x="991.5999999999999" y="216" width="376.2" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1003.6" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">界面</text>
 <rect x="1003.6" y="256.0" width="352.2" height="218.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
@@ -186,24 +188,26 @@
 <text x="66.0" y="2342.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">表的、纯内存的。自由建模私有。</text>
 <rect x="563.9493670886076" y="1689" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="575.9" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放、部件和物体属性</text>
-<rect x="575.9" y="1729.0" width="314.6" height="370.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="575.9" y="1729.0" width="314.6" height="408.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="589.9" y="1749.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="589.9" y="1782.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件引擎</text>
 <text x="589.9" y="1800.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/parts/（部件引擎工单第 3 刀，12-</text>
 <text x="589.9" y="1818.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">05）· 部件清单的七条在元婴里（文件模型 API）</text>
 <text x="589.9" y="1845.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和自由建模同一级的编辑引擎：管摆放、部件、物</text>
-<text x="589.9" y="1864.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">体属性（property）这些物体这一级的东西。八</text>
-<text x="589.9" y="1883.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">条命令：挪转缩（照 Blender 的物体变换）、多</text>
-<text x="589.9" y="1902.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">摆一份、创建父物体、做成唯一、新建子物体、改</text>
-<text x="589.9" y="1921.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">原点（世界里不动：几何整份挪回去交给管那种几</text>
-<text x="589.9" y="1940.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">何的引擎，自己补里面的部件和每一份摆放）、炸</text>
-<text x="589.9" y="1959.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开、合并进这一个（挪进去再在里面炸开）。</text>
-<text x="589.9" y="1978.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">登记在 APIRegistry 的系统层，写只经文件模</text>
-<text x="589.9" y="1997.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">型 API，不拿元婴的写入口、不碰浏览器。会让</text>
-<text x="589.9" y="2016.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">部件带切变的缩放拒（wouldShear）。界面上的</text>
-<text x="589.9" y="2035.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">入口 = 变换这一族工具（工单第 6 刀，12-05</text>
-<text x="589.9" y="2054.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；右键「层次编辑」一栏 = 部件那一栏（第 7</text>
-<text x="589.9" y="2073.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、8、10 刀和 UX 尾巴，12-06）。</text>
+<text x="589.9" y="1864.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">体属性（property）这些物体这一级的东西。十</text>
+<text x="589.9" y="1883.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">二条命令：挪转缩（照 Blender 的物体变换）、</text>
+<text x="589.9" y="1902.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把摆放写成给的数（物件设置窗口用，12-07）、</text>
+<text x="589.9" y="1921.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">多摆一份、换主人（世界里不动）、创建父物体、</text>
+<text x="589.9" y="1940.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做成唯一、新建子物体、改原点（世界里不动：几</text>
+<text x="589.9" y="1959.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">何整份挪回去交给管那种几何的引擎，自己补里面</text>
+<text x="589.9" y="1978.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的部件和每一份摆放）、原点复位、应用缩放、炸</text>
+<text x="589.9" y="1997.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开、合并进这一个（挪进去再在里面炸开）。</text>
+<text x="589.9" y="2016.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">登记在 APIRegistry 的系统层，写只经文件模</text>
+<text x="589.9" y="2035.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">型 API，不拿元婴的写入口、不碰浏览器。会让</text>
+<text x="589.9" y="2054.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">部件带切变的缩放拒（wouldShear）。界面上的</text>
+<text x="589.9" y="2073.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">入口 = 变换这一族工具（工单第 6 刀，12-05</text>
+<text x="589.9" y="2092.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；右键「层次编辑」一栏 = 部件那一栏（第 7</text>
+<text x="589.9" y="2111.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、8、10 刀和 UX 尾巴，12-06）。</text>
 <rect x="918.5822784810126" y="1689" width="486.7848101265822" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="930.6" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">3d 的拾取基座（被各家当中间层用）</text>
 <rect x="930.6" y="1729.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>

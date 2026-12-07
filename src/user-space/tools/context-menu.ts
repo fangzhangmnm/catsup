@@ -60,7 +60,8 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "mergeInto", band: "hierarchy", tier: "cell", icon: "merge" },   // 第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.mergeInto）
   { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
   { id: "resetOrigin", band: "hierarchy", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.resetOrigin）
-  { id: "applyScale", band: "hierarchy", tier: "cell", icon: "scale-uniform" },   // 同上：缩放不是 1 时出（part.applyScale）
+  { id: "applyScale", band: "hierarchy", tier: "cell", icon: "scale-uniform" },
+  { id: "objectSettings", band: "hierarchy", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）   // 同上：缩放不是 1 时出（part.applyScale）
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },
@@ -84,6 +85,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "up", band: "layer", tier: "cell", icon: "back" },
   { id: "showAll", band: "layer", tier: "cell", icon: "visibility-show" },
   { id: "zoomAll", band: "layer", tier: "cell", icon: "maximize-viewport" },
+  { id: "layerSettings", band: "layer", tier: "cell", icon: "object" },   // 2026-12-07：点在空处 = 物件设置窗口换成盯着现在在的这一层、开窗（user 10-30：空处右键 = 这一层，「那也是一个物体啊」）
 ];
 const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
 const TITLE: Record<Band, string> = { edit: "编辑", hierarchy: "层次编辑", select: "选择", layer: "这一层" };
@@ -97,11 +99,13 @@ export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWind
   if (on === "child") {
     // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数
     out.push({ id: "enter", label: "进到里面", action: "layer.enterActive" }, { id: "hide", label: "藏起", hint: keyTextOf("hide"), action: "hide" });
+    out.push({ id: "objectSettings", label: "物件设置", action: "object.pointActive" });   // 同一条路：盯着的是 Active 的那一份
   }
   if (on === "self") {
     out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });
     if (lp.length) out.push({ id: "up", label: "退一层", hint: keyTextOf("escape"), action: "layer.up" });
     out.push({ id: "showAll", label: "全部显示", hint: keyTextOf("show.all"), action: "show.all" }, { id: "zoomAll", label: "缩放到全部", hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" });
+    out.push({ id: "layerSettings", label: "物件设置", action: "object.pointLayer" });
   }
   return out;
 }

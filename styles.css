@@ -581,6 +581,23 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .canvas-win-stats { left: 6px; right: 24px; bottom: 6px; color: var(--muted); }
 /* 层级浮窗（hierarchy-window.ts；0.18 I1）：一行 = 小三角 · 名字 · [锁] · 小眼睛 · …，缩进 = padding-left；没起名（四位码）= 等宽淡色（MoonSinger 同款） */
 .float-win .tree-body { padding: 4px 2px; }
+/* 物件设置窗口（ui-adapter/object-window.ts；UX 表第 58 件，2026-12-07）：第一行 = 盯着的是谁；下面一节一节的字段，一格一行（名字在左、控件在右），连着的开关排成一排 */
+.float-win .object-body { padding: 8px 10px 12px; }
+.object-pane { display: flex; flex-direction: column; gap: 12px; }
+.object-who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.object-who .ico { width: 18px; height: 18px; flex: none; }
+.object-section { display: flex; flex-direction: column; gap: 4px; }
+.object-section-title { color: var(--muted); font-size: 11px; }
+.object-row { display: flex; }
+.object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
+.object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.object-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.object-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; cursor: pointer; }
+.object-item:hover { background: var(--hover); }
+.object-item .ico { width: 16px; height: 16px; }
+/* 文字的字段（field-control.ts 的 text）：一个常驻的框 */
+.strip-text { flex: 1 1 auto; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
+.strip-text:focus { outline: none; border-color: var(--accent); }
 /* 现在在的这一层（user 12-07：和选中的行分不清）：选中 = 整行实底；这一层 = 不填实，淡底 + 一圈线 + 字用强调色加粗 */
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */

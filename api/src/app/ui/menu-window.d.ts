@@ -64,5 +64,7 @@ export declare function createFloatWin(spec: {
         };
     };
     winClass?: string;
+    /** 标题栏上关闭钮左边的几颗钮（层级窗口的「合成一行」开关，2026-12-07）：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。 */
+    tools?: readonly HTMLElement[];
 }): FloatWin;
 export declare function createMenuWindow<Id extends string>(spec: MenuWindowSpec<Id>): MenuWindowHandle;

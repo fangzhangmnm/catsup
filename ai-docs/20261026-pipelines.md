@@ -1779,6 +1779,22 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 碰多少东西：排成行随展开着的行数涨（不随整个场景）；别的各随一份部件、一条路径的层数。
 
+### 物件设置窗口（2026-12-07，Claude Fable 5.2）
+
+界面：字段的控件（`src/app/ui/field-control.ts`：开关、带单位的数、文字）→ 适配器（`src/user-space/ui-adapter/object-window.ts`）→ 接口的 `set(OBJECT_GROUP, 那一格, 值)` / `act(那一项)` → 交互里物件设置窗口的模块（`src/user-space/interaction/object-window.ts`）。往回：模块重排 → `display.object` → 适配器重画窗里的几节（有一格正在打字时等打完再画）。
+
+| 动作 | 读什么 | 写什么 |
+|---|---|---|
+| 排成几节（窗开着、文档或者「现在在哪一层」变过才排） | 盯着的那一个（指针：现在在的这一层，或者一份部件的路径）在实例化物体的表里的那一行；定义的 `name`、几何类型；这一份自己的 `hidden` / `locked` / `select_locked` / `transform`（没盖 = 定义自己的）；依赖图里指着这个定义的那几样东西的部件清单 | 不写 |
+| 点左上的钮 / 窗上的 × → `act(OBJECT_WINDOW)` | — | 开关窗（这扇窗的视图态，不进撤销、不进文件） |
+| 右键部件「物件设置」→ `object.pointActive`；右键空处「物件设置」→ `object.pointLayer` | Selection 的 Active（弹菜单之前已经设成点中的那一个）/ 现在在哪一层 | 换指针、开窗（视图态；不是命令，不写 Selection） |
+| 改名字那一格 → `asset-name.ts` 的 `renameAsset` → `document.asset.setPropertyValues`（`name`） | 定义的 `name` | 一步（和层级窗口改名同一份） |
+| 藏起 / 锁定 / 锁定选择 →「选」的 `partFlagCalls` → `document.part.setProperty` | 这一份自己的那一格 | 藏起、锁定选择的时候先从 Selection 里拿掉；一步（和层级窗口行尾的格子同一份）。指针不动：窗口还盯着它 |
+| 位置 / 旋转（轴、角度）/ 缩放的一格 → `part.setPlacement` | 这一份现在用的那一块摆放 | 给的那一样换掉，别的不动；写成这一份的覆盖；旋转照给的轴和角度原样存；一步 |
+| 做成唯一 → `part.makeUnique` | 这一份摆的定义 | 定义抄一份、这一份改摆新的；一步 |
+
+碰多少东西：排成几节随指着这个定义的东西的个数和它们的部件清单的长度涨；别的各随一份部件。
+
 
 ## 追记 2026-12-07（Claude Fable 5.2）：分离成同级、炸开之后的自动焊接、马后炮上的一句
 

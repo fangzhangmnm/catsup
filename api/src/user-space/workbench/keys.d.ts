@@ -17,9 +17,14 @@ export declare const MODE: WorkbenchKey<EditMode>;
 /** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
  *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
 export declare const ACTIVE_PATH: WorkbenchKey<readonly string[]>;
-/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 层级窗口里展开着哪些行（行的 id：一份部件 = "p:" + 从根下来的部件 GUID 用 / 连，根 = "p:"；合起来的几份 = "x:" + 父亲的路径 + "|" + 定义的 GUID）。按编辑器场景各记一份。
+ *  user 2026-12-07：跟着文件走、存进工作台的视图（「可以，顺便这种数据版本错误丢了就丢了，不敏感」）；路可以断（那一份删掉了）：存着的不改，排行的时候用不上就不用。 */
+export declare const HIERARCHY_EXPANDED: WorkbenchKey<readonly string[]>;
+/** 层级窗口里同一个定义摆了几份要不要合成一行（×N）。按编辑器场景各记一份。user 2026-12-07 同上。 */
+export declare const HIERARCHY_MERGED: WorkbenchKey<boolean>;
+/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export declare const WORKBENCH_KEYS: Readonly<{
     config: readonly import("./config.ts").ConfigGroupDecl[];
-    view: readonly [WorkbenchKey<EditorCamera>, WorkbenchKey<readonly string[]>];
+    view: readonly [WorkbenchKey<EditorCamera>, WorkbenchKey<readonly string[]>, WorkbenchKey<readonly string[]>, WorkbenchKey<boolean>];
     appState: readonly [WorkbenchKey<string>, WorkbenchKey<"freeform">];
 }>;

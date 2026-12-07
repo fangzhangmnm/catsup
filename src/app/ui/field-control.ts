@@ -1,16 +1,27 @@
 // field-control.ts —— 一个参数的控件（枚举 → 下拉标准件；数值 → − 值 +；开关 → 一颗亮 / 灭的钮，字 = 选项名）。底部选项条（context-bar.ts）和参数小窗（vcb.ts）共用，
 // 两处画法一致、不各抄一份。触屏友好：数值用 − / + 不弹软键盘；要精确就点数值就地打字（2026-10-28 起，带单位也行）。created 2026-10-25 by Claude Opus 5.5（从 context-bar.ts 抽出）
 import { createSelectField } from "./select-field.ts";
-import type { OptionDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
+import type { FieldDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
 import { formatQuantity, nudgeQuantity, parseQuantity, readoutQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";
 
 /** 这一片里有字段正在打字（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
-export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(".strip-input");
+export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(".strip-input, .strip-text:focus");   // 文字框（.strip-text）常驻，有焦点才算正在打字
 
 /** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。
  *  opts.zero = 数值那格在 + 后面多一颗「0」= 一键归零（马后炮用；2026-12-03 user「马后炮除了+-之外还有一个一键归零按钮」）；0 不在这一格的范围里 = 不出。 */
 export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v: ParamValue) => void, opts: { readonly zero?: boolean } = {}): HTMLElement {
+  if (def.kind === "text") {   // 文字（2026-12-07，物件设置窗口的名字）：一个常驻的框；回车 / 点别处 = 定（和原来不一样才交回），Esc = 不改
+    const wrap = document.createElement("label"); wrap.className = "strip-field strip-field-text";
+    const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = def.label;
+    const inp = document.createElement("input"), was = String(value);
+    inp.type = "text"; inp.className = "strip-text"; inp.value = was; inp.autocomplete = "off"; inp.spellcheck = false; inp.setAttribute("enterkeyhint", "done"); inp.setAttribute("aria-label", def.label);
+    if (def.placeholder) inp.placeholder = def.placeholder;
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); inp.value = was; inp.blur(); } });
+    inp.addEventListener("blur", () => { if (inp.value !== was) onChange(inp.value); });
+    wrap.append(lab, inp);
+    return wrap;
+  }
   if (def.kind === "bool") {   // 开关 = 一颗钮：字 = 选项名、亮 = 开（以前「标签 + 开 / 关钮」两格；user 10-30「空间利用率有问题」）
     const on = !!value, b = document.createElement("button");
     b.type = "button"; b.className = "strip-toggle" + (on ? " on" : ""); b.textContent = def.label; b.setAttribute("aria-pressed", on ? "true" : "false"); b.title = `${def.label}：${on ? "开着（点一下关）" : "关着（点一下开）"}`;

@@ -29,4 +29,6 @@ export interface RouteArg {
     readonly up?: readonly PlacementArg[];
     readonly down?: readonly PlacementArg[];
 }
+/** 一份摆放的样子（路线的每一段；part.setPlacement 的参数，2026-12-07）。 */
+export declare const PLACEMENT_SHAPE: Shape;
 export declare const ROUTE_SHAPE: Shape;

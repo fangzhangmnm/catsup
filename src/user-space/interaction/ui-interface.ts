@@ -21,7 +21,8 @@
 // 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、pointerIcon（画布上的光标换成工具图标，2026-12-03）、status、refused（提示行这一句是不是做不了，2026-12-06）、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
 //   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
-import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+//   object（物件设置窗口，2026-12-07；字段的声明多了「文字」一种，user 12-07「加文字字段可以」）。
+import type { FieldDef, OptionDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
 export interface UserConfigField {
@@ -253,6 +254,37 @@ export const HIERARCHY_WINDOW = "window.hierarchy";
  *  12-07：「只有一个的下拉也是下拉」）。开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
  *  加一种清单（资源和孤儿、素材架）= 这里加一行。 */
 export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }];
+/** 物件设置窗口（UX 表第 58 件，2026-12-07；讨论 ai-docs/talks/20261207-object-settings-window-survey.md）：一样东西的字段。
+ *  往外 = display.object（窗没开 = null）；往回：改一格 = set(OBJECT_GROUP, 那一格的 key, 值)，落成一条命令、是一步；标题的下拉里换一页 = set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页的 id)；
+ *  点一个钮 = act(那一项的 id)；开关这扇窗 = act(OBJECT_WINDOW)。窗口盯着谁、每一格读哪里写哪里都在交互那一侧（object-window.ts），界面只画、原样交回。
+ *  OBJECT_GROUP 是保留的名字，不是配置里的组（同 LAST_STEP_EDIT_GROUP）：物件的字段不是用户配置字段（user 12-01），不进配置。 */
+export const OBJECT_GROUP = "object";
+export const OBJECT_PAGE_KEY = "page";
+export const OBJECT_WINDOW = "window.object";
+/** 物件设置窗口的几页（标题的下拉；user 12-07：「只有一个的下拉也是下拉，然后到时候物体也是第一个就下拉」）。加一页 = 这里加一行。 */
+export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }];
+/** 物件设置窗口的一格：带声明的值（声明多一种文字：名字）。 */
+export interface ObjectField {
+  readonly group: typeof OBJECT_GROUP;
+  readonly key: string;
+  readonly def: FieldDef;
+  readonly value: OptionValue;
+}
+/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。 */
+export interface ObjectSection {
+  readonly id: string;
+  readonly title: string | null;
+  readonly fields: readonly ObjectField[];
+  readonly items: readonly InteractionActionItem[];
+  readonly note: string | null;
+}
+/** 物件设置窗口这一刻的样子：开着哪一页；第一行写清盯着的是谁（user 10-28：「选窗要说明选择的是哪个object」）；一节一节的字段。 */
+export interface ObjectWindowDisplay {
+  readonly page: string;
+  readonly who: string;
+  readonly icon: string;
+  readonly sections: readonly ObjectSection[];
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -283,6 +315,8 @@ export interface InteractionDisplay {
   readonly windows: readonly InteractionActionItem[];
   /** 清单（2026-12-06 加的）：一张清单一格，窗没开着 = null（不排行）。现在只有层级（HIERARCHY_LIST）。 */
   readonly lists: { readonly [list: string]: ListDisplay | null };
+  /** 物件设置窗口（2026-12-07 加的）；窗没开着 = null。 */
+  readonly object: ObjectWindowDisplay | null;
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
