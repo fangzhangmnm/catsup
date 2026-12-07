@@ -138,7 +138,7 @@ export function attachTreeDrag(list: HTMLElement, opts: TreeDragOpts): () => voi
   const onMove = (ev: PointerEvent): void => {
     if (!st || ev.pointerId !== st.id) return;
     st.x = ev.clientX; st.y = ev.clientY;
-    const far = Math.hypot(st.x - st.x0, st.y - st.y0);
+    const fx = st.x - st.x0, fy = st.y - st.y0, far = Math.sqrt(fx * fx + fy * fy);   // 不用 Math.hypot：这个文件 2026-12-06 进了新程序的文件名单，数学守卫不许引擎近似的函数
     if (!st.started) {
       if (st.type === "touch") { if (far > TOUCH_SLOP) end(false); }   // 长按前就划走 = 滚列表
       else if (far > MOUSE_SLOP) begin();

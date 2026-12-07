@@ -79,12 +79,12 @@ y += 22
 
 # ── 一、两个外围
 y = band(y, "一、两个外围", "人看到的和人碰到的。两边互不认识，各自只认识下面那一个口。")
-UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· drag-handle（拖动手柄）",
+UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· tree-list（树形列表）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· drag-handle（拖动手柄）",
                   body=["只吃自己的输入和回调。不认识交互内核、文档、工作台。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
-ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor；入口 mountUiAdapter",
-               body=["界面这一侧唯一认识接口的地方。只做两件事：display 的一栏变了 → 换零件的样子；人点了、改了、拖了 → act / set / drag。",
+ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）；入口 mountUiAdapter",
+               body=["界面这一侧唯一认识接口的地方。只做两件事：display 的一栏变了 → 换零件的样子；人点了、改了、拖了 → act / set / drag / list。",
                      "可以记排版、判断「是点还是拖」。不读文档、不跑命令、不写工作台、不判断能不能做、不拼提示行的话。"],
                fill="#e8f0fb", stroke=BLUE)
 INPUT = dict(title="输入抽象层", where="src/user-space/input-abstraction/ · dom · press · devices · wheel · keyboard-input-router（键盘输入路由）· context-menu（右键那一半）· text-control；入口 attachInput", span=1.25,
@@ -99,9 +99,9 @@ y = y1_bottom + ARROW_GAP
 # ── 二、两个口
 y_port_label = y - ARROW_GAP
 y = band(y - 6, "二、交互对外的口", "接口上只过数据，不过函数。改成员先报 user。")
-UI_IF = dict(title="交互内核和界面之间的抽象接口（五个成员）", where="src/user-space/interaction/ui-interface.ts · InteractionUiInterface", span=1.6,
-             body=["display：界面要显示的状态，一份算出来的只读数据，十三栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、document（开着的文档）、windows（浮窗的钮）。",
-                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。"],
+UI_IF = dict(title="交互内核和界面之间的抽象接口（六个成员）", where="src/user-space/interaction/ui-interface.ts · InteractionUiInterface", span=1.6,
+             body=["display：界面要显示的状态，一份算出来的只读数据，十五栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）。",
+                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面；2026-12-06 加的）。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
 IN_IF = dict(title="输入的口（十个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
              body=["key、pointer、cursor、context（右键）、camera（转 / 平移 / 缩放）、wheel、multiFingerTap。",
@@ -115,7 +115,7 @@ y2_top, y2_bottom = y, y + h2
 # 外围 ↔ 口 的箭头
 ax = p1[1][0] + p1[1][1] * 0.35
 varrow(ax, y2_top - 30, y1_bottom + 4, BLUE, "display、cursor()")
-varrow(ax + 190, y1_bottom + 4, y2_top - 30, ORANGE, "set / act / drag")
+varrow(ax + 190, y1_bottom + 4, y2_top - 30, ORANGE, "set / act / drag / list")
 ix = p1[2][0] + p1[2][1] * 0.45
 varrow(ix, y1_bottom + 4, y2_top - 30, BLUE, "键、指针、滚轮、右键、相机手势")
 y = y2_bottom + ARROW_GAP
@@ -139,13 +139,18 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                       "工具从三处来：底座自带的、变换这一族、各家引擎交的（排在后面）。右键弹出的项在这里拼：工具交的 + 不分引擎的 + 各家挂的。",
                       "app 壳不直接装底座和交互内核。"],
                 fill="#eaf5ea", stroke=GREEN)
-h3, p3 = row([KERNEL, ASSEMBLY, PERIPHERY], y)
+LISTS = dict(title="清单", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）", span=1.0,
+             body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行是这一张清单自己的状态。",
+                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；眼睛 = 部件的 hidden；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
+                   "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。"],
+             fill="#eaf5ea", stroke=GREEN)
+h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)
 y3_top, y3_bottom = y, y + h3
 kx = p3[0][0] + p3[0][1] * 0.3
 varrow(kx, y3_top - 30, y2_bottom + 4, BLUE, "算出 display")
-varrow(kx + 140, y2_bottom + 4, y3_top - 30, ORANGE, "set / act / drag")
+varrow(kx + 140, y2_bottom + 4, y3_top - 30, ORANGE, "set / act / drag / list")
 varrow(p3[0][0] + p3[0][1] * 0.78, y2_bottom + 4, y3_top - 30, BLUE, "输入（kernel.input）")
-varrow(p3[2][0] + p3[2][1] * 0.5, y3_top - 30, y2_bottom + 4, BLUE, "标记")
+varrow(p3[3][0] + p3[3][1] * 0.5, y3_top - 30, y2_bottom + 4, BLUE, "标记")
 y = y3_bottom + ARROW_GAP
 
 # ── 四、工具
@@ -171,7 +176,7 @@ y4_top, y4_bottom = y, y + h4
 bx = p4[0][0] + p4[0][1] * 0.3
 varrow(bx, y3_bottom + 4, y4_top - 30, BLUE, "指针、键、换工具、\n进 / 退出快捷工具")
 varrow(bx + 190, y4_top - 30, y3_bottom + 4, ORANGE, "底座的状态\n（给界面的一份）")
-varrow(p3[2][0] + p3[2][1] * 0.5, y4_top - 30, y3_bottom + 4, ORANGE, "底座的 base.marks")
+varrow(p3[3][0] + p3[3][1] * 0.5, y4_top - 30, y3_bottom + 4, ORANGE, "底座的 base.marks")
 y = y4_bottom + 14
 TRANSFORM = dict(title="变换这一族", where="src/user-space/tools/transform.ts · transform-elements.ts（管那种几何的引擎交的那一半）", span=1.0,
                  body=["变换、移动、旋转、缩放、复制、挪。住用户态，对 Selection 下指令：部件和图元一起动。手感（量法、锁、吸附、打数、阵列、马后炮）在这个文件。"],

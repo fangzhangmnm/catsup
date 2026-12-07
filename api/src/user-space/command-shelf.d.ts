@@ -1,5 +1,5 @@
 /** 不靠键盘的入口有哪几类（手势基座讨论第九轮 AI 列的五样 + 工具条；搜索框还没做）。 */
-export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索";
+export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索" | "层级窗口";
 export interface ShelfEntry {
     /** 命令的名字（登记册里的）。 */
     readonly command: string;

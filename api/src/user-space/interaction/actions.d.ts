@@ -45,6 +45,8 @@ export interface ActionDeps {
     readonly refresh: () => void;
     /** 提示行说一句。 */
     readonly say: (text: string) => void;
+    /** 提示行说一句「做不了」：和 say 一样进提示行，界面另外显示成警告的样子（display.refused；2026-12-06）。 */
+    readonly refuse: (text: string) => void;
     /** 拿起一把工具（常驻）。 */
     readonly pickTool: (id: string) => void;
     /** 弹一个小菜单。 */
@@ -63,7 +65,10 @@ export interface Actions {
     run(action: string, label: string, entry: EntryDevice): boolean;
     /** 跑一串调用 = 一步（右键弹出的项用）。 */
     /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
-    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null): boolean;
+    /** said.done = 做成了说的那一句（不给 = 照命令说的话拼）。 */
+    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null, said?: {
+        readonly done?: string;
+    }): boolean;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
     anySelected(): boolean;
     /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */

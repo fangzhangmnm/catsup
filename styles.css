@@ -781,3 +781,5 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .nav-rows .menu-item { min-height: 34px; }
 .nav-row-label { flex: 1; text-align: left; }
 .nav-row-more { color: var(--muted, #777); }
+/* 树形列表的行内改名（ui/tree-list.ts，2026-12-06）：名字那一格换成输入框 */
+.tree-rename { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 14px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg, #fff); color: var(--ink, #111); }

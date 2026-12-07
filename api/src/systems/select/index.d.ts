@@ -53,3 +53,9 @@ export declare function rootOf(reader: AssetReader, scene: Guid): Guid;
 export declare function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[];
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
 export declare function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly Call[];
+/** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
+ *  active 同样。没有一条要换 = 空。（层级窗口里拖一行换主人，2026-12-06 Claude Fable 5.2。）在换主人之前、之后跑都行：这里只换路径，不问路径走不走得通。 */
+export declare function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly Call[];
+/** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
+ *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
+export declare function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly Call[];

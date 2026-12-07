@@ -288,3 +288,21 @@ export function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: r
   const act = active !== null ? [...layerPath, active] : sc.active && directPart(sc.active, layerPath) ? null : sc.active;
   return [viewCall(scene, selected, act)];
 }
+
+/** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
+ *  active 同样。没有一条要换 = 空。（层级窗口里拖一行换主人，2026-12-06 Claude Fable 5.2。）在换主人之前、之后跑都行：这里只换路径，不问路径走不走得通。 */
+export function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly Call[] {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) throw new Error(`movedPartCalls: ${scene} is not an editor scene this program can read`);
+  const under = (p: readonly string[]) => p.length >= from.length && startsWith(p, from);
+  const re = (p: readonly string[]) => (under(p) ? [...to, ...p.slice(from.length)] : p);
+  if (!sc.selected.some(under) && !(sc.active && under(sc.active))) return [];
+  return [viewCall(scene, sc.selected.map(re), sc.active ? re(sc.active) : null)];
+}
+
+/** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
+ *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
+export function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly Call[] {
+  const hit = { path: [...layerPath, part], asset: "" as Guid, domain: "face", row: -1, at: null, locked: false, selectLocked: false } as unknown as PickHit;   // 只用到 path：路径比这一层长 = 不是这一层自己的图元
+  return clickCalls(reader, scene, layerPath, hit, mode);
+}

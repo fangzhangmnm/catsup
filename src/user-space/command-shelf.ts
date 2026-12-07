@@ -9,7 +9,7 @@
 //   · 键盘入口不登记：清单只管不靠键盘的那一路。
 
 /** 不靠键盘的入口有哪几类（手势基座讨论第九轮 AI 列的五样 + 工具条；搜索框还没做）。 */
-export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索";
+export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索" | "层级窗口";
 
 export interface ShelfEntry {
   /** 命令的名字（登记册里的）。 */
@@ -45,6 +45,9 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.resetOrigin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
   { command: "part.applyScale", surface: "右键菜单", path: "只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
+  // 层级窗口（2026-12-06；行上的动作落成命令的地方 = src/user-space/interaction/lists/hierarchy.ts）
+  { command: "part.setParent", surface: "层级窗口", path: "左上「层级」› 把一行拖到别的行上（换父亲，世界里不动）", file: "src/user-space/interaction/lists/hierarchy.ts" },
+  { command: "document.part.reorder", surface: "层级窗口", path: "左上「层级」› 在同一个父亲底下把一行拖到两行之间（排序）", file: "src/user-space/interaction/lists/hierarchy.ts" },
   { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform-elements.ts" },
   T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
   T("mesh.deleteElements", "橡皮", "src/freeform/tools/erase.ts"),

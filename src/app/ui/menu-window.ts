@@ -100,7 +100,8 @@ export function createMenuWindow<Id extends string>(spec: MenuWindowSpec<Id>): M
   const fw = createFloatWin({ id: spec.id, title: spec.title, store: spec.store, bodyClass: "float-menu", bodyRole: "menu", onOpenChange: (open) => { if (!open) unmount(); spec.onOpenChange?.(open); } });
   const body = fw.body;
   let panel: MenuPanelHandle | null = null, tabsKey = "", sig = "";
-  const signature = (m: MenuSpec<Id>): string => { try { return JSON.stringify(m.items()); } catch { return String(Math.random()); } };
+  let unreadable = 0;
+  const signature = (m: MenuSpec<Id>): string => { try { return JSON.stringify(m.items()); } catch { return `!${++unreadable}`; } };   // 读不出 = 每次一个新的记号（原来用随机数；2026-12-06 进了新程序的文件名单，数学守卫不许随机数）
   const unmount = (): void => { panel?.dispose(); panel = null; tabsKey = ""; sig = ""; };
   const mount = (tab?: string): void => {
     const m = spec.menu();

@@ -12,3 +12,12 @@ export interface NewChildType {
 export declare const EMPTY_CHILD: NewChildType;
 /** 「层次编辑」那一栏的项。types = 能新建哪几种（总接线递）；elementPoints = 选着的图元带着哪些点（总接线递）。 */
 export declare function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopup, types: readonly NewChildType[], elementPoints: ElementPoints): SelectionWindowItem[];
+/** 键表认出的层次编辑的键（2026-12-06，Claude Opus 5.5；user 12-06「G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键……改成调用做成组件、炸开、合并进这个」）：
+ *  交回和右键「层次编辑」那一栏同一份的项（一项）；做不了 = 一项 disabled、hint 写为什么（交互的动作门照它说「做不了」）；不是这几个动作 = null。
+ *  和右键不一样的只有一处：键没有「弹之前先只选点中的那一个」，照现在的选区判；合并进这个的「这个」= 光标下的那一份（老程序 Ctrl+J 的 mergeUnderCursor）。 */
+export declare const HIERARCHY_KEYS: {
+    readonly "component.make": "做成组件";
+    readonly "component.explode": "炸开";
+    readonly "component.mergeInto": "合并进这个";
+};
+export declare function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null;

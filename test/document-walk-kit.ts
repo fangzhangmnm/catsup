@@ -484,6 +484,37 @@ function partEngineCall(rnd: () => number, d: Document): Call {
   }
 }
 
+/** 换主人、世界里不动（part.setParent；2026-12-06，层级窗口里拖一行）：单独一个动作，不放进 partEngineCall 那十样里（放进去别的命令的份额变小、原来的乱走抽不全）。
+ *  新主人多半是文件里的一样东西（常常会摆出圈、常常就是原来的主人 = 该拒），路线随机，before 偶尔乱写。 */
+function setParentCall(rnd: () => number, d: Document): Call {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const idsOf = (g: string): string[] => { const L = d.reader.has(g) ? d.reader.find(g, ["parts", "items"]) as Json | undefined : undefined; return Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
+  const all = [...d.reader.guids()], owners = all.filter((g) => idsOf(g).length > 0);
+  const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6)), ids = idsOf(owner);
+  const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
+  const to = all.length && rnd() < 0.9 ? pick(all) : gid(1 + Math.floor(rnd() * 6)), tids = idsOf(to);
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
+  const transform = (): Json => {
+    const t: { [k: string]: Json } = {};
+    if (rnd() < 0.6) t.position = v3();
+    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+    if (rnd() < 0.3) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+    return t;
+  };
+  const route: { [k: string]: Json } = {};
+  if (rnd() < 0.5) route.up = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
+  if (rnd() < 0.5) route.down = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
+  return { name: "part.setParent", args: { owner, parts, to, ...(Object.keys(route).length ? { route } : {}), ...(rnd() < 0.3 ? { before: tids.length && rnd() < 0.8 ? pick(tids) : pid(3) } : {}) } };
+}
+/** part.setParent 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
+export const SET_PARENT_SEEN: Record<string, number> = {};
+export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", run: (x: Document, r: () => number) => {
+  const api = walkApiOf(x), c = setParentCall(r, x);
+  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  const key = api.lastComments().length ? api.lastComments()[0].code : "done";
+  SET_PARENT_SEEN[key] = (SET_PARENT_SEEN[key] ?? 0) + 1;
+} });
+
 /** 部件引擎的命令各跑了几次、说了什么（报「碰到没有」用）：键 = 命令名，说了话的再加「:代号」。 */
 export const PART_ENGINE_SEEN: Record<string, number> = {};
 /** 部件引擎的命令经 APIRegistry 走的动作（一步开着 = 追加进去；没开 = 一条一步）。不在底座自带的那一组里（加进去会改掉别的乱走的随机序列），要走的人放进 opts.actions。 */

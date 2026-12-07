@@ -46,7 +46,7 @@ import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
 import type { EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { MODE, TOOL } from "../workbench/keys.ts";
+import { ACTIVE_PATH, MODE, TOOL } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
@@ -60,7 +60,9 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
+import type { InteractionList } from "./lists/list.ts";
+import { HIERARCHY_LIST, HIERARCHY_WINDOW, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 
 export interface InteractionKernel {
   /** 交互内核和界面之间的抽象接口：界面零件只拿这一样。 */
@@ -104,7 +106,7 @@ export interface DocumentPort {
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
 const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"]);
 export interface InteractionKernelDeps {
-  readonly doc: InteractionDoc & LastStepEditDoc;
+  readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"];
   readonly scene: Guid;
   readonly base: ToolBase;
   readonly wb: Workbench;
@@ -125,7 +127,7 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -220,6 +222,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
+  /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。开关它的窗 = 动作 HIERARCHY_WINDOW。 */
+  const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene,
+    layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
+    step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })]]);
+  const LIST_WINDOWS: ReadonlyMap<string, string> = new Map([[HIERARCHY_WINDOW, HIERARCHY_LIST]]);
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   const popupFromBase = (): void => {
     const w = base.state.selectionWindow;
@@ -240,6 +247,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
+    const lw = LIST_WINDOWS.get(action);
+    if (lw) { const l = lists.get(lw)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关一张清单的窗
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     const done = actions.run(action, label, entry);
     if (done) stale = true;
@@ -338,6 +347,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       lastStepEdit: lastStepEdit(),
       document: documentDisplay(),
       windows: deps.windows?.items() ?? [],
+      lists: Object.fromEntries([...lists].map(([k, l]) => [k, l.display()])),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -352,12 +362,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
     if (wnc?.take()) stale = true;
+    for (const l of lists.values()) if (l.open && l.changed()) stale = true;
     if (vpSeen.w !== deps.vp.w || vpSeen.h !== deps.vp.h) { vpSeen = { w: deps.vp.w, h: deps.vp.h }; stale = true; }   // 视口大小变了：钉子在屏幕上的位置要重算
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
     const next = compute();
-    for (const c of COLUMNS) if (JSON.stringify(next[c]) !== JSON.stringify(display[c])) for (const k of cursors) k.changed?.add(c);
+    const sameLists = (a: InteractionDisplay["lists"], b: InteractionDisplay["lists"]): boolean => Object.keys(a).every((k) => a[k] === b[k]);   // 清单没变 = 交回的是同一个对象，不用逐行比
+    for (const c of COLUMNS) if (c === "lists" ? !sameLists(next.lists, display.lists) : JSON.stringify(next[c]) !== JSON.stringify(display[c])) for (const k of cursors) k.changed?.add(c);
     display = Object.freeze(next);
   };
 
@@ -402,6 +414,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
+    },
+    list(list, action) {
+      if (!open) throw new Error("InteractionKernel: closed");
+      const l = lists.get(list);
+      if (!l) throw new Error(`list: no list "${list}"`);
+      pull();
+      l.act(action); stale = true;
     },
     drag(id, dxPx, dyPx) {
       if (!open) throw new Error("InteractionKernel: closed");
@@ -482,6 +501,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); cursors.clear(); },
+    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); for (const l of lists.values()) l.close(); cursors.clear(); },
   };
 }

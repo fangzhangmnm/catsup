@@ -178,6 +178,75 @@ export interface DocumentDisplay {
     /** 锁着时人按了存、被拒的次数：界面看到比上次大就让门闪一下，不弹东西。 */
     readonly lockFlash: number;
 }
+/** 一行的记号。 */
+export type ListMark = "selected" | "here" | "hidden" | "band";
+/** 清单里的一行。id 界面原样交回。 */
+export interface ListRow {
+    readonly id: string;
+    readonly depth: number;
+    readonly label: string;
+    /** 没起名：label 是一个短码，界面画成淡色等宽。 */
+    readonly unnamed?: true;
+    readonly icon?: string;
+    /** 小三角：open / closed；没有孩子 = null。点了 = list(…, { kind: "expand" })。 */
+    readonly caret: "open" | "closed" | null;
+    /** selected = 选着；here = 现在在这一层里面；hidden = 藏着；band = 摊开的一组里的一行（同一深度、左边一条线圈住）。 */
+    readonly marks: readonly ListMark[];
+    /** 这一行是合起来的几份（×N）：n = 几份、open = 摊开着。点那个数 = list(…, { kind: "count" })。不是合起来的 = 没有。 */
+    readonly count?: {
+        readonly n: number;
+        readonly open: boolean;
+    };
+    /** 行尾的格子（眼睛）：点了 = list(…, { kind: "cell", cell: 这一格的 id })。 */
+    readonly cells: readonly ListCell[];
+    /** 这一行能不能在行上改名、能不能拖走。 */
+    readonly rename: boolean;
+    readonly drag: boolean;
+}
+export interface ListCell {
+    readonly id: string;
+    readonly icon: string;
+    readonly label: string;
+}
+/** 一张清单：标题、展开之后的每一行（照显示的先后）。minDragDepth = 拖的时候落点最浅到第几层（层级：根那一行是第 0 层，别的行不能和它并排 = 1）。 */
+export interface ListDisplay {
+    readonly title: string;
+    readonly rows: readonly ListRow[];
+    readonly minDragDepth: number;
+}
+/** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
+ *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
+ *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）。 */
+export type ListAction = {
+    readonly kind: "tap";
+    readonly row: string;
+    readonly clicks: number;
+    readonly shift: boolean;
+    readonly ctrl: boolean;
+} | {
+    readonly kind: "expand";
+    readonly row: string;
+    readonly open: boolean;
+} | {
+    readonly kind: "count";
+    readonly row: string;
+} | {
+    readonly kind: "cell";
+    readonly row: string;
+    readonly cell: string;
+} | {
+    readonly kind: "rename";
+    readonly row: string;
+    readonly name: string;
+} | {
+    readonly kind: "drop";
+    readonly row: string;
+    readonly parent: string;
+    readonly before: string | null;
+};
+/** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
+export declare const HIERARCHY_LIST = "hierarchy";
+export declare const HIERARCHY_WINDOW = "window.hierarchy";
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
@@ -191,6 +260,12 @@ export interface InteractionDisplay {
     /** 画布上的光标换成这个图标（手上的 / 进着的那把工具是直接指令式：按在哪做哪；图标 = 那把工具的）；null = 普通的光标。 */
     readonly pointerIcon: string | null;
     readonly status: InteractionTooltipText;
+    /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
+     *  text = 那一句（和 status.text 一样时界面把提示行换成警告的样子；提示行换了话 = 这一栏变 null）。不是 = null。 */
+    readonly refused: {
+        readonly n: number;
+        readonly text: string;
+    } | null;
     /** 所有窗藏着没有（\ 键）。 */
     readonly chrome: "shown" | "hidden";
     /** 右上角的视图方块和拖柄。 */
@@ -203,6 +278,10 @@ export interface InteractionDisplay {
     readonly document: DocumentDisplay;
     /** 这一页上的浮窗各一颗钮（右上角第一行；现在只有参考小窗；2026-12-03 加的）。state = "on" = 开着；点 = act(它的 id)。壳没递这个口 = 空的。 */
     readonly windows: readonly InteractionActionItem[];
+    /** 清单（2026-12-06 加的）：一张清单一格，窗没开着 = null（不排行）。现在只有层级（HIERARCHY_LIST）。 */
+    readonly lists: {
+        readonly [list: string]: ListDisplay | null;
+    };
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
@@ -224,4 +303,6 @@ export interface InteractionUiInterface {
     act(id: string): void;
     /** 往回：拖了一个可以拖动的控件，这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
     drag(id: string, dxPx: number, dyPx: number): void;
+    /** 往回：清单里一行上的动作（哪张清单、什么动作）。做成没成、说什么，从 display.status 出来；行变了从 display.lists 出来。 */
+    list(list: string, action: ListAction): void;
 }

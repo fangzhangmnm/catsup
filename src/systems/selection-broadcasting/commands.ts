@@ -12,15 +12,15 @@
 // 一种东西没有这条指令（现在：mesh 的图元不能藏）= 这种东西不动、说一句 notSupported，别的照做；选着的每一种都没有 = 整条不做。
 // 被叫的一条没做 = 外面这一条整条不做、说那一句（和部件引擎一样）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
-import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg } from "../api/transform-shape.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";
-import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import { dropPartsCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
+import { routeBetween as routeOf } from "../select/route.ts";
 
 type Instruction = "transform" | "duplicate" | "separate" | "delete" | "hide";
 type Rows = { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] };
@@ -90,27 +90,11 @@ const TRANSFORM_CMD: ApiCommandSpec = {
 //   路线 = 两条路径分岔之后各自经过的每一层的摆放，照文件里写的读出来、原样交下去（这里不乘、不折）。
 //   目标那一层放不下这种图元（它摆的那个定义不是同一种几何类型）= 在目标那一层新建一个那种几何类型的子物体装着（part.addChild），不换类型、不弹窗（user 12-06「可以」）。
 //   选区：源那一层的不动；目标那一层选上抄过去的部件（图元那一边由管几何的那一家在 dest 里选上）。
-/** 一条路径上每一层的摆放（照文件里 transform 那一块认识的三个键）；这一层没有摆放 = 一份空的。走不通 = 抛（叫之前已经确认过走得通）。 */
-function placementsAlong(cmd: string, ctx: CommandContext, root: Guid, path: readonly string[]): PlacementArg[] {
-  const out: PlacementArg[] = [];
-  let owner = root;
-  for (const step of path) {
-    const list = partsOf(ctx.reader, owner), it = list === "unreadable" ? undefined : list.find((x) => x.guid === step);
-    if (!it) throw new Error(`${cmd}: the path ${JSON.stringify(path)} can't be walked at ${step}`);
-    const block = placementValue(it.override, (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM]);
-    const t = block === undefined ? {} : parseTransform(block);
-    if (!t) cancel(cmd, "transformUnreadable", { part: step }, `the transform of part ${step} can't be read`);
-    out.push({ ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}), ...(t.scale ? { scale: t.scale } : {}) });
-    owner = it.asset.ref;
-  }
-  return out;
-}
-/** 从 from 这一层到 to 这一层的路线：公共的那一段不算；往上的最里面的在前，往下的最外面的在前。 */
+/** 从 from 这一层到 to 这一层的路线：读法在「选」（src/systems/select/route.ts）；有一层的摆放读不懂 = 这一条不做、说是哪个部件。 */
 function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readonly string[], to: readonly string[]): RouteArg {
-  let n = 0;
-  while (n < from.length && n < to.length && from[n] === to[n]) n++;
-  const up = placementsAlong(cmd, ctx, root, from).slice(n).reverse(), down = placementsAlong(cmd, ctx, root, to).slice(n);
-  return { ...(up.length ? { up } : {}), ...(down.length ? { down } : {}) };
+  const r = routeOf(ctx.reader, root, from, to);
+  if ("unreadable" in r) cancel(cmd, "transformUnreadable", { part: r.unreadable }, `the transform of part ${r.unreadable} can't be read`);
+  return r;
 }
 
 const DUPLICATE_CMD: ApiCommandSpec = {

@@ -84,7 +84,7 @@
 <text x="541.8" y="505.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对界面零件只留一个接口（交互内核和界面之间的抽象接口，src/use</text>
 <text x="541.8" y="524.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">r-space/interaction；UX 表第 33 件）：往外交界面要显示的状</text>
 <text x="541.8" y="543.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">态，往回只有改一个用户配置字段、点一个交互操作项、拖一个可以拖</text>
-<text x="541.8" y="562.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动的控件。</text>
+<text x="541.8" y="562.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动的控件、清单里一行上的动作（2026-12-06：层级窗口）。</text>
 <text x="541.8" y="581.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对画面留一个口（画面的口，UX 表第 37 件）：画面上的标记翻成辅</text>
 <text x="541.8" y="600.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围 src/user-space/interaction/p</text>
 <text x="541.8" y="619.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">eriphery，组装单独一个文件。</text>

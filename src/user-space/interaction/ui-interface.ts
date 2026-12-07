@@ -6,7 +6,11 @@
 //   · 交互提示文案（InteractionTooltipText）：提示行上的一句话和键帽。只显示，没有往回。
 //   · 可以拖动的控件（DragControl；描述性的叫法，名字 user 没定）：按住拖的东西，不是命令。人拖了 = drag(id, 这一下挪了多少)，每挪一下交一次，只交挪动量（user 12-02：「给挪动量更好，更舒服」「球之类的也一样」）；拖了做什么由交互内核定。
 //     现在有三个：右上角的视图方块（拖 = 环绕）、平移拖柄、缩放拖柄。
-// 接口五个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act、drag（2026-12-02 user 定加的）。
+// 接口六个成员：display（界面要显示的状态，一份算出来的只读数据）、cursor()（开一本账，在同步点取「哪几栏变了」）、set、act、drag（2026-12-02 user 定加的）、
+//   list（2026-12-06 加的：清单里一行上的动作，带参数——哪一行、改成什么名字、放到谁下面；act 不带参数、装不下。user 12-06 看过「五个成员装不下、要开口子」之后说「开始做」，
+//   形状是做的会话定的，披露过；讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md）。
+// 第五种东西：清单（ListDisplay）——一行一行带深度的东西（层级；以后的资源和孤儿、素材架、图层是同一个形状的另外几张）。往外 = display.lists 里一张清单一栏、整张交
+//   （只交展开着的那几枝）；往回 = list(哪张清单, 动作)。一行是什么、点了做什么由交互里那一张清单的来处定，界面只画行、原样交回行的 id。
 // 规矩：
 //   · 这个文件里的类型只有普通数据，没有函数（守卫 test/interaction-ui-interface.test.ts）。
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
@@ -188,6 +192,48 @@ export interface DocumentDisplay {
   /** 锁着时人按了存、被拒的次数：界面看到比上次大就让门闪一下，不弹东西。 */
   readonly lockFlash: number;
 }
+/** 一行的记号。 */
+export type ListMark = "selected" | "here" | "hidden" | "band";
+/** 清单里的一行。id 界面原样交回。 */
+export interface ListRow {
+  readonly id: string;
+  readonly depth: number;
+  readonly label: string;
+  /** 没起名：label 是一个短码，界面画成淡色等宽。 */
+  readonly unnamed?: true;
+  readonly icon?: string;
+  /** 小三角：open / closed；没有孩子 = null。点了 = list(…, { kind: "expand" })。 */
+  readonly caret: "open" | "closed" | null;
+  /** selected = 选着；here = 现在在这一层里面；hidden = 藏着；band = 摊开的一组里的一行（同一深度、左边一条线圈住）。 */
+  readonly marks: readonly ListMark[];
+  /** 这一行是合起来的几份（×N）：n = 几份、open = 摊开着。点那个数 = list(…, { kind: "count" })。不是合起来的 = 没有。 */
+  readonly count?: { readonly n: number; readonly open: boolean };
+  /** 行尾的格子（眼睛）：点了 = list(…, { kind: "cell", cell: 这一格的 id })。 */
+  readonly cells: readonly ListCell[];
+  /** 这一行能不能在行上改名、能不能拖走。 */
+  readonly rename: boolean;
+  readonly drag: boolean;
+}
+export interface ListCell { readonly id: string; readonly icon: string; readonly label: string }
+/** 一张清单：标题、展开之后的每一行（照显示的先后）。minDragDepth = 拖的时候落点最浅到第几层（层级：根那一行是第 0 层，别的行不能和它并排 = 1）。 */
+export interface ListDisplay {
+  readonly title: string;
+  readonly rows: readonly ListRow[];
+  readonly minDragDepth: number;
+}
+/** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
+ *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
+ *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）。 */
+export type ListAction =
+  | { readonly kind: "tap"; readonly row: string; readonly clicks: number; readonly shift: boolean; readonly ctrl: boolean }
+  | { readonly kind: "expand"; readonly row: string; readonly open: boolean }
+  | { readonly kind: "count"; readonly row: string }
+  | { readonly kind: "cell"; readonly row: string; readonly cell: string }
+  | { readonly kind: "rename"; readonly row: string; readonly name: string }
+  | { readonly kind: "drop"; readonly row: string; readonly parent: string; readonly before: string | null };
+/** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
+export const HIERARCHY_LIST = "hierarchy";
+export const HIERARCHY_WINDOW = "window.hierarchy";
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -216,6 +262,8 @@ export interface InteractionDisplay {
   readonly document: DocumentDisplay;
   /** 这一页上的浮窗各一颗钮（右上角第一行；现在只有参考小窗；2026-12-03 加的）。state = "on" = 开着；点 = act(它的 id)。壳没递这个口 = 空的。 */
   readonly windows: readonly InteractionActionItem[];
+  /** 清单（2026-12-06 加的）：一张清单一格，窗没开着 = null（不排行）。现在只有层级（HIERARCHY_LIST）。 */
+  readonly lists: { readonly [list: string]: ListDisplay | null };
 }
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
@@ -237,4 +285,6 @@ export interface InteractionUiInterface {
   act(id: string): void;
   /** 往回：拖了一个可以拖动的控件，这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */
   drag(id: string, dxPx: number, dyPx: number): void;
+  /** 往回：清单里一行上的动作（哪张清单、什么动作）。做成没成、说什么，从 display.status 出来；行变了从 display.lists 出来。 */
+  list(list: string, action: ListAction): void;
 }

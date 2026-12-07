@@ -9,7 +9,7 @@
 // 守卫 test/interaction-ui-interface.test.ts：这个目录和它用到的界面小部件只 import 接口那一个类型文件、界面小部件、手感和配置表的常数、小库；
 //   够不着文档、工作台、系统层、数据基座、交互内核的内部。只有 src/app/boot.ts import 这个目录。
 // 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
-// 页面上常驻、新程序还没接的钮（层级、物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
+// 页面上常驻、新程序还没接的钮（物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
 import { layoutLines, maxWidthOf } from "../../app/ui/line-break.ts";
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
@@ -21,6 +21,7 @@ import { canvasCursorPart } from "./canvas-cursor.ts";
 import { viewColumnPart } from "./view-column.ts";
 import { toolConfigPart } from "./tool-config.ts";
 import { lastStepEditPart } from "./last-step-edit.ts";
+import { hierarchyPart } from "./hierarchy.ts";
 
 export type { AdapterPart } from "./part.ts";
 
@@ -132,14 +133,13 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
     close() { tc.close(); off.abort(); door.remove(); btn.lock.hidden = true; btn.lock.classList.remove("flash"); },
   };
 }
-/** 老页面上常驻、新程序还没接的钮摆回原位（左上：层级 / 物件 / 工作台下拉），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
+/** 老页面上常驻、新程序还没接的钮摆回原位（左上：物件 / 工作台下拉；层级 2026-12-06 接上了 = hierarchy.ts），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
 function notYetPart(p: UiAdapterPlaces): AdapterPart {
   const added: HTMLElement[] = [];
   const grey = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
   const topBtn = (icon: string, cls: string, title: string): void => {
     const b = document.createElement("button"); b.type = "button"; b.className = `tb-btn ${cls}`; b.innerHTML = iconHtml(icon); grey(b, title); p.modeSelect.before(b); added.push(b);
   };
-  topBtn("hierarchy-tree", "gizmo-hier", "层级 · 资源");
   topBtn("object", "gizmo-object", "物件：这一层的属性与动词");
   p.modeSelect.textContent = "自由建模"; grey(p.modeSelect, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
   for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
@@ -151,6 +151,7 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   return [
+    hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),

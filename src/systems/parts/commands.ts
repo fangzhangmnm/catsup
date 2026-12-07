@@ -166,6 +166,45 @@ const DUPLICATE_CMD: ApiCommandSpec = {
   },
 };
 
+// 换主人，世界里不动（2026-12-06，Claude Fable 5.2；层级窗口里拖一行到别的行上；讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md）。
+//   名字照 Blender 的 Parent Set（Keep Transform）。做法和 part.duplicate 带 dest 是同一条路线、同一份算术，只是不多摆一份：
+//   document.part.setOwner（GUID 不变、里面的东西不动），再把顺着 route 折出来的摆放写成这个部件的覆盖；给了 before = 再排到那一个前面。
+//   「世界里不动」是对 route 说的那一条路说的：原来的主人别处也有人摆着 = 那几处一起少掉这一份（文件模型 API 的 setOwner 本来的意思）。
+const SET_PARENT_CMD: ApiCommandSpec = {
+  name: "part.setParent",
+  doc: "Moves the given parts into another owner's parts list, keeping their guids, and they stay where they are in the world (as Blender's Parent Set with Keep Transform): route is the way from the owner's layer to the new owner's layer, the same as part.duplicate's. They go last in the new owner's parts in the given order, or just before `before`. Refused when a part places the new owner or something it is inside (wouldLoop), or can't stay in place (cannotKeepPlace: it would need a shear, a mirror, or a scale of 0). Every other place the old owner is placed loses these parts too.",
+  params: {
+    owner: OWNER, parts: PARTS_P,
+    to: { shape: { kind: "guid" }, doc: "The new owner (not the current one)." },
+    route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from the owner's layer to the new owner's layer (default: both have the same coordinates)." },
+    before: { shape: { kind: "string" }, optional: true, doc: "A part in the new owner's parts: the moved parts go just before it (default: last)." },
+  },
+  run(ctx, a) {
+    const C = "part.setParent", owner = a.owner as Guid, ids = a.parts as string[], to = a.to as Guid, route = a.route as RouteArg | undefined, before = a.before as string | undefined;
+    if (to === owner) cancel(C, "badArgs", {}, "to is the current owner (to change the order, use document.part.reorder)");
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), into = listOf(C, ctx, to, "to"), there = new Set(into.map((x) => x.guid));
+    for (const it of items) if (there.has(it.guid)) cancel(C, "partAlreadyInOwner", { part: it.guid, owner: to }, `part ${it.guid} is already in the parts of ${to}`);
+    if (before !== undefined && !there.has(before)) cancel(C, "partNotInOwner", { part: before, owner: to }, `before ${before} is not in the parts of ${to}`);
+    for (const it of items) if (it.asset.ref === to || ctx.parts.reaches(it.asset.ref, to)) cancel(C, "wouldLoop", { part: it.guid, dest: to }, `part ${it.guid} places ${it.asset.ref}, and ${to} is that asset or inside it`);
+    const ups = (route?.up ?? []).map((t, i) => placementArg(C, `route.up[${i}]`, t)), downs = (route?.down ?? []).map((t, i) => placementArg(C, `route.down[${i}]`, t));
+    const steps = [...(route?.up ?? []), ...(route?.down ?? [])], turns = steps.some((t) => t.rotation), scales = steps.some((t) => t.scale);
+    // 先全部算好（读出来的清单项，下面一写就不作数了）
+    const moved = items.map((it) => {
+      if (!steps.length) return null;   // 两个主人的坐标是同一个：摆放一格不重写
+      const block = blockOf(ctx, it);
+      let pl: Placement = placementOf(C, it.guid, block);
+      const keep = (r: Placement | null): Placement => r ?? cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is in ${to} (it would need a shear, a mirror, or a scale of 0)`);
+      for (const u of ups) pl = keep(overParent(u, pl));
+      for (const d of downs) pl = keep(underParent(d, pl));
+      return writeBlock(block, pl.p, turns ? pl.R : null, scales ? pl.S : null);
+    });
+    const movedIds = items.map((x) => x.guid);
+    for (const g of movedIds) call(ctx, "document.part.setOwner", { owner, part: g, to });
+    movedIds.forEach((g, i) => { const m = moved[i]; if (m) call(ctx, "document.part.setProperty", { owner: to, parts: [g], name: TRANSFORM, values: [m] }); });
+    if (before !== undefined) for (const g of movedIds) call(ctx, "document.part.reorder", { owner: to, part: g, before });
+  },
+};
+
 const CREATE_PARENT_CMD: ApiCommandSpec = {
   name: "part.createParent",
   doc: "Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
@@ -428,4 +467,4 @@ const APPLY_SCALE_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD]);
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD]);

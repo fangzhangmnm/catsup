@@ -9,9 +9,9 @@ const body = (src: string, name: string): string => { const m = new RegExp(`expo
 describe("interaction-ui-interface: 交互内核和界面之间的抽象接口", () => {
   it("接口上过的东西只有数据，没有函数", async () => {
     const src = await read("src/user-space/interaction/ui-interface.ts");
-    for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "DragControl", "ViewCube", "ViewNavigationDisplay", "InteractionDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
+    for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "DragControl", "ViewCube", "ViewNavigationDisplay", "InteractionDisplay", "ListRow", "ListCell", "ListDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
     const members = [...body(src, "InteractionUiInterface").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
-    assert(members.join(",") === "display,cursor,set,act,drag", `接口是五个成员 display / cursor / set / act / drag（drag = user 2026-12-02 定加的），现在是 ${members.join(",")}（改形状要先报 user）`);
+    assert(members.join(",") === "display,cursor,set,act,drag,list", `接口是六个成员 display / cursor / set / act / drag / list（drag = user 2026-12-02 定加的；list = 2026-12-06 层级窗口加的，清单里一行上带参数的动作），现在是 ${members.join(",")}（改形状要先报 user）`);
   });
   // UX 表第 34 件（2026-12-02 Claude Fable 5.2）：适配器 src/user-space/ui-adapter/ 和它用到的界面小部件够不着文档、工作台、系统层、数据基座、交互内核的内部。
   it("适配器和它用到的界面小部件只 import 接口的类型文件、界面小部件、手感和配置表的常数、小库", async () => {

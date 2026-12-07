@@ -1,0 +1,230 @@
+// src/user-space/interaction/lists/hierarchy.ts —— 层级那一张清单：一行一个物体（一份摆出来的部件），第一行是根。
+// created 2026-12-06 by Claude Fable 5.2。讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md；行为照老程序的层级窗口（src/app/hierarchy-window.ts，user 10-30 定的那几条）。
+// 每样知识的主人：
+//   · 场景里摆了什么、谁是谁的孩子、照什么先后 = 实例化物体的表（数据基座；这里只读）。
+//   · 排成行、展开着哪些、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进文件、不进撤销、不进数据基座。
+//   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 先写视图进到它的主人那一层（不是命令、不占撤销步）。
+//   · 眼睛 = 部件上的 hidden（文件模型 API 的 document.part.setProperty）；改名 = 定义上的 name；
+//     拖到别的行底下 = part.setParent（世界里不动；路线 = 「选」的 routeBetween）；同一个父亲底下拖 = document.part.reorder。都是一步、进撤销。
+//   · 行长什么样、怎么拖 = 界面那一侧的树形列表；这里交出去的只有数据（ui-interface.ts 的 ListDisplay）。
+// 没做的：行上右键弹画布右键的同一张表（右键弹出现在钉在画布上的一点）；「合不合成一行」的开关（现在一直合）；锁、锁定选择的格子。
+import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
+import { valueIn } from "../../../document-model/asset-workpiece/index.ts";
+import type { Call, Json } from "../../../document-model/undo/index.ts";
+import { HIDDEN, effectiveProperty, hiddenOf, partsOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
+import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
+import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
+import { dropPartsCalls, movedPartCalls, partClickCalls, sameAssetCalls } from "../../../systems/select/index.ts";
+import { routeBetween } from "../../../systems/select/route.ts";
+import type { ListAction, ListDisplay, ListMark, ListRow } from "../ui-interface.ts";
+import type { InteractionList } from "./list.ts";
+
+export interface HierarchyDeps {
+  readonly doc: { readonly reader: AssetReader; instances(root: Guid): InstancedObjects; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
+  readonly scene: Guid;
+  /** 现在在哪一层（工作台的视图）。 */
+  layerPath(): readonly string[];
+  setLayerPath(path: readonly string[]): void;
+  /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
+  step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
+  say(text: string): void;
+  refuse(text: string): void;
+}
+
+const NAME = "name";
+const TITLE = "层级";
+const KIND_ICON: Readonly<Record<string, string>> = { mesh: "kind-mesh", brep: "kind-brep", empty: "axes" };
+const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
+
+// 行的 id：一份部件 = "p:" + 从根下来的部件 GUID（用 / 连；根 = "p:"）；合起来的几份 = "x:" + 父亲的路径 + "|" + 那个定义的 GUID。
+const instanceRow = (path: readonly string[]): string => `p:${path.join("/")}`;
+const copiesRow = (parent: readonly string[], asset: Guid): string => `x:${parent.join("/")}|${asset}`;
+type RowRef = { readonly kind: "instance"; readonly path: string[] } | { readonly kind: "copies"; readonly parent: string[]; readonly asset: Guid };
+function parseRow(id: string): RowRef | null {
+  const split = (s: string): string[] => (s === "" ? [] : s.split("/"));
+  if (id.startsWith("p:")) return { kind: "instance", path: split(id.slice(2)) };
+  if (id.startsWith("x:")) { const k = id.lastIndexOf("|"); return k < 0 ? null : { kind: "copies", parent: split(id.slice(2, k)), asset: id.slice(k + 1) as Guid }; }
+  return null;
+}
+
+export function openHierarchyList(d: HierarchyDeps): InteractionList {
+  const { doc, scene } = d;
+  const dc = doc.subscribeChanges({ json: true });
+  dc.take();
+  let isOpen = false, dirty = true, shown: ListDisplay | null = null, shownJson = "";
+  /** 展开着的行（行的 id）：一份部件 = 它的孩子露着；合起来的几份 = 摊开着。只活这一次打开文档。 */
+  const expanded = new Set<string>([instanceRow([])]);
+  /** 上次看到的「现在在哪一层」：变了 = 一路展开到那里。 */
+  let layerSeen: readonly string[] | null = null;
+
+  const sceneNow = () => readEditorScene(doc.reader, scene);
+  const nameOf = (asset: Guid): string | null => { const v = valueIn((doc.reader.find(asset, []) as AssetDoc | undefined)?.[NAME]); return typeof v === "string" && v !== "" ? v : null; };
+  /** 给人看的名字：没起名 = 定义的 GUID 的头四位（随手的标签，不是身份）。 */
+  const labelOf = (asset: Guid): string => nameOf(asset) ?? asset.slice(0, 4);
+  /** 这一份部件自己的眼睛（不算上面传下来的）。 */
+  const hiddenNow = (owner: Guid, part: string, asset: Guid): boolean => hiddenOf(effectiveProperty(doc.reader, owner, part, asset, HIDDEN));
+  /** 同一个父亲底下摊开这一组 = 别的组收起（手风琴）。 */
+  const openCopies = (id: string): void => { const head = id.slice(0, id.lastIndexOf("|") + 1); for (const k of [...expanded]) if (k !== id && k.startsWith(head)) expanded.delete(k); expanded.add(id); };
+
+  function build(): ListDisplay | null {
+    const sc = sceneNow();
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1 };
+    const t = doc.instances(sc.root), lp = d.layerPath();
+    if (layerSeen === null || !same(layerSeen, lp)) {   // 进了别的一层：一路展开到那里（之后人可以自己收起）
+      layerSeen = [...lp];
+      let id: InstanceId | undefined = t.root;
+      for (let i = 0; i < lp.length && id !== undefined; i++) {
+        expanded.add(instanceRow(lp.slice(0, i)));
+        const child: InstanceId | undefined = t.instance(lp.slice(0, i + 1));
+        if (child !== undefined && t.children(id).filter((c) => t.asset(c) === t.asset(child)).length > 1) openCopies(copiesRow(lp.slice(0, i), t.asset(child)));
+        id = child;
+      }
+    }
+    const selected = new Set(sc.selected.map((p) => p.join("/")));
+    const rows: ListRow[] = [];
+    const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
+    const eye = (hidden: boolean) => [{ id: "eye", icon: hidden ? "visibility-hide" : "visibility-show", label: hidden ? "显示" : "藏起来" }];
+    const walk = (id: InstanceId, path: readonly string[], depth: number, band: boolean): void => {
+      const asset = t.asset(id), kids = t.children(id), rowId = instanceRow(path), open = expanded.has(rowId);
+      const parent = t.parent(id), part = t.part(id);
+      const hidden = parent !== null && part !== null && hiddenNow(t.asset(parent), part, asset);
+      const marks: ListMark[] = [];
+      if (path.length && selected.has(path.join("/"))) marks.push("selected");
+      if (same(path, lp)) marks.push("here");
+      if (hidden) marks.push("hidden");
+      if (band) marks.push("band");
+      const name = nameOf(asset);
+      rows.push({ id: rowId, depth, label: name ?? asset.slice(0, 4), ...(name === null ? { unnamed: true as const } : {}), icon: icon(asset), caret: kids.length ? (open ? "open" : "closed") : null,
+        marks, cells: path.length ? eye(hidden) : [], rename: true, drag: path.length > 0 && !t.locked(id) });
+      if (!open) return;
+      // 同一个定义摆了几份 = 合成一行（照第一份出现的位置）
+      const groups = new Map<Guid, InstanceId[]>();
+      for (const k of kids) { const a = t.asset(k), g = groups.get(a); if (g) g.push(k); else groups.set(a, [k]); }
+      for (const [a, g] of groups) {
+        const pathOf = (k: InstanceId): string[] => [...path, t.part(k)!];
+        if (g.length === 1) { walk(g[0], pathOf(g[0]), depth + 1, band); continue; }
+        const cid = copiesRow(path, a), spread = expanded.has(cid), cname = nameOf(a);
+        const allHidden = g.every((k) => hiddenNow(asset, t.part(k)!, a));
+        const cm: ListMark[] = [];
+        if (!spread && g.some((k) => selected.has(pathOf(k).join("/")))) cm.push("selected");   // 收着时里面有选着的 = 整行亮
+        if (allHidden) cm.push("hidden");
+        if (band || spread) cm.push("band");
+        rows.push({ id: cid, depth: depth + 1, label: cname ?? a.slice(0, 4), ...(cname === null ? { unnamed: true as const } : {}), icon: icon(a), caret: null, marks: cm,
+          count: { n: g.length, open: spread }, cells: eye(allHidden), rename: true, drag: false });
+        if (spread) for (const k of g) walk(k, pathOf(k), depth + 1, true);   // 摊开的几份是同一层的兄弟：同一深度，用一条线圈住（不是孩子）
+      }
+    };
+    walk(t.root, [], 0, false);
+    return { title: TITLE, rows, minDragDepth: 1 };
+  }
+
+  // ---------- 行上的动作 ----------
+  /** 走到那一层（已经在 = 不动）。 */
+  const goTo = (path: readonly string[]): void => { if (!same(d.layerPath(), path)) d.setLayerPath([...path]); };
+  function tap(a: Extract<ListAction, { kind: "tap" }>, r: RowRef, t: InstancedObjects): void {
+    if (r.kind === "copies") {
+      const pid = t.instance(r.parent);
+      if (pid === undefined) return;
+      const first = t.children(pid).find((k) => t.asset(k) === r.asset);
+      if (first === undefined) return;
+      goTo(r.parent);
+      const calls = sameAssetCalls(doc.reader, scene, r.parent, t.part(first)!, a.shift ? "add" : a.ctrl ? "remove" : "replace", (p) => { const i = t.instance(p); return i !== undefined && !t.selectLocked(i); });
+      d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` });
+      return;
+    }
+    const id = t.instance(r.path);
+    if (id === undefined) return;
+    if (!r.path.length) { goTo([]); d.say("到了最外面一层"); return; }
+    if (a.clicks >= 2) { goTo(r.path); d.say(`进到「${labelOf(t.asset(id))}」里面`); return; }   // 双击一行 = 进去编辑（写视图，不是命令）
+    if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
+    const parent = r.path.slice(0, -1);
+    goTo(parent);
+    d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
+  }
+  function eye(r: RowRef, t: InstancedObjects): void {
+    const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1), pid = r.kind === "instance" && !r.path.length ? undefined : t.instance(parent);
+    if (pid === undefined) return;
+    const owner = t.asset(pid);
+    const kids = r.kind === "copies" ? t.children(pid).filter((k) => t.asset(k) === r.asset) : [t.instance(r.path)].filter((k): k is InstanceId => k !== undefined);
+    if (!kids.length) return;
+    const guids = kids.map((k) => t.part(k)!), hide = !kids.every((k) => hiddenNow(owner, t.part(k)!, t.asset(k)));
+    const name = labelOf(t.asset(kids[0]));
+    d.step([...(hide ? dropPartsCalls(doc.reader, scene, parent, guids) : []), { name: "document.part.setProperty", args: { owner, parts: guids, name: HIDDEN, value: { value: hide } } }],
+      hide ? "藏起来" : "显示", { done: `${hide ? "藏起了" : "显示了"}「${name}」${guids.length > 1 ? `（${guids.length} 份）` : ""}` });
+  }
+  function rename(r: RowRef, t: InstancedObjects, to: string): void {
+    const asset = r.kind === "copies" ? r.asset : (() => { const id = t.instance(r.path); return id === undefined ? null : t.asset(id); })();
+    const name = to.trim();
+    if (asset === null) return;
+    if (name === "") { d.refuse("改名：名字是空的，没改"); return; }
+    if (name === nameOf(asset)) return;
+    d.step([{ name: "document.asset.setPropertyValues", args: { guid: asset, at: [], ids: [NAME], value: { value: name } } }], "改名", { done: `改名：「${name}」` });
+  }
+  function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef, t: InstancedObjects, root: Guid): void {
+    const onto = parseRow(a.parent), bef = a.before === null ? null : parseRow(a.before);
+    if (r.kind !== "instance" || !r.path.length) { d.refuse("这一行拖不走"); return; }
+    if (!onto || onto.kind !== "instance") { d.refuse("合起来的一行放不进去：先点「×N」摊开，再放到其中一份里"); return; }
+    const p = r.path, from = p.slice(0, -1), g = p[p.length - 1], q = onto.path;
+    const fid = t.instance(from), qid = t.instance(q), me = t.instance(p);
+    if (fid === undefined || qid === undefined || me === undefined) return;
+    if (startsWith(q, p)) { d.refuse("放不进自己里面"); return; }
+    const O = t.asset(fid), D = t.asset(qid), name = labelOf(t.asset(me));
+    // 排到谁前面：那一行得是新父亲的直接孩子（合起来的一行 = 它的第一份）
+    let before: string | null = null;
+    if (bef?.kind === "instance" && bef.path.length && same(bef.path.slice(0, -1), q)) before = bef.path[bef.path.length - 1];
+    else if (bef?.kind === "copies" && same(bef.parent, q)) { const k = t.children(qid).find((c) => t.asset(c) === bef.asset); before = k === undefined ? null : t.part(k); }
+    if (same(from, q)) {   // 同一个父亲底下 = 排序
+      if (before === g) return;
+      const list = partsOf(doc.reader, O), i = list === "unreadable" ? -1 : list.findIndex((x) => x.guid === g);
+      if (list !== "unreadable" && (before === null ? i === list.length - 1 : list[i + 1]?.guid === before)) return;   // 已经在那个位置
+      d.step([{ name: "document.part.reorder", args: { owner: O, part: g, ...(before !== null ? { before } : {}) } }], "排序", { done: `排了「${name}」的位置` });
+      return;
+    }
+    if (O === D) { d.refuse(`「${name}」原来的父亲和新的父亲摆的是同一个定义，换不了`); return; }
+    const route = routeBetween(doc.reader, root, from, q);
+    if ("unreadable" in route) { d.refuse("换父亲：路上有一层的摆放读不懂"); return; }
+    const np = [...q, g];
+    const calls: Call[] = [{ name: "part.setParent", args: { owner: O, parts: [g], to: D, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(before !== null ? { before } : {}) } },
+      ...movedPartCalls(doc.reader, scene, p, np)];
+    if (!d.step(calls, "换父亲", { done: `把「${name}」挪到了「${labelOf(D)}」底下（位置不动）` })) return;
+    if (doc.instances(root).instance(np) === undefined) return;   // 命令自己说了做不了：什么都没变
+    // 展开着的、现在在哪一层：跟着换路径
+    const oldKey = p.join("/"), newKey = np.join("/"), re = (s: string): string => (s === oldKey || s.startsWith(`${oldKey}/`) || s.startsWith(`${oldKey}|`) ? newKey + s.slice(oldKey.length) : s);
+    for (const k of [...expanded]) { const head = k.slice(0, 2), moved = re(k.slice(2)); if (moved !== k.slice(2)) { expanded.delete(k); expanded.add(head + moved); } }
+    expanded.add(instanceRow(q));
+    const lp = d.layerPath();
+    if (startsWith(lp, p)) { layerSeen = [...np, ...lp.slice(p.length)]; d.setLayerPath(layerSeen); }
+  }
+
+  return {
+    get open() { return isOpen; },
+    setOpen(on) { if (on === isOpen) return; isOpen = on; dirty = true; },
+    changed() {
+      const c = dc.take() !== null, l = layerSeen === null || !same(layerSeen, d.layerPath());
+      if (c || l) dirty = true;
+      return dirty;
+    },
+    display() {
+      if (!isOpen) { shown = null; shownJson = ""; dirty = false; return null; }
+      if (!dirty && shown) return shown;
+      dirty = false;
+      const next = build(), json = JSON.stringify(next);
+      if (json !== shownJson || !shown) { shown = next; shownJson = json; }   // 排出来和上次一样 = 交回同一个对象
+      return shown;
+    },
+    act(a) {
+      const sc = sceneNow(), r = parseRow(a.row);
+      if (!sc || !r) return;
+      const t = doc.instances(sc.root);
+      dirty = true;
+      if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); return; }
+      if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); return; }
+      if (a.kind === "tap") { tap(a, r, t); return; }
+      if (a.kind === "cell") { if (a.cell === "eye") eye(r, t); return; }
+      if (a.kind === "rename") { rename(r, t, a.name); return; }
+      drop(a, r, t, sc.root);
+    },
+    close() { dc.close(); },
+  };
+}

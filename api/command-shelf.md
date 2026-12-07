@@ -5,12 +5,13 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 92 条命令：上架了 30 条，没上架 62 条，不上架 0 条。
+一共 95 条命令：上架了 34 条，没上架 61 条，不上架 0 条。
 
-## 上架了（30 条）
+## 上架了（34 条）
 
 | 命令 | 入口 |
 | --- | --- |
+| `document.part.reorder` | 层级窗口：左上「层级」› 在同一个父亲底下把一行拖到两行之间（排序） |
 | `mesh.addPrimitive` | 工具栏：工具栏 › 创建 |
 | `mesh.deleteElements` | 工具栏：工具栏 › 橡皮 |
 | `mesh.extrudeFaces` | 工具条：工具栏 › 挤出 › 工具条的挤法「各自的面」 |
@@ -33,16 +34,19 @@
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换 |
 | `part.addChild` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
+| `part.applyScale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
 | `part.makeUnique` | 右键菜单：右键点在部件上 › 层次编辑 › 做成唯一 |
 | `part.mergeInto` | 右键菜单：选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个 |
+| `part.resetOrigin` | 右键菜单：只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位 |
 | `part.setOrigin` | 右键菜单：进到一个部件里 › 右键 › 层次编辑 › 设置原点 |
+| `part.setParent` | 层级窗口：左上「层级」› 把一行拖到别的行上（换父亲，世界里不动） |
 | `part.transform` | 工具栏：工具栏 › 挪（按在没选着的部件上拖） |
 | `selection.createParent` | 右键菜单：右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件 |
 | `selection.duplicate` | 工具栏：工具栏 › 复制 |
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（62 条）
+## 没上架：还没有不靠键盘的入口（61 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -68,7 +72,6 @@
 | `document.asset.shallowCopy` | Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). |
 | `document.part.add` | Adds one part to the owner's parts list, before the given part or at the end. |
 | `document.part.delete` | Removes the given parts from the owner's parts list. |
-| `document.part.reorder` | Changes the place of one part in its owner's parts list: just before `before`, or at the end if `before` is left out. |
 | `document.part.revertProperty` | Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped. |
 | `document.part.setAsset` | Makes the given parts place another asset. |
 | `document.part.setOwner` | Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. |

@@ -1759,3 +1759,19 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | 拿着部件挪、转、缩时的吸附 → `freeformSnap` 带 `held` | 吸附的世界里不在拿着的部件下面的每一份（原来只看层级档 0） | 不写 |
 
 碰多少东西：合并随其余几份摆着的定义整份涨（同炸开）；双击部件随这一层的部件清单和吸附的世界的份数涨；拿着部件时的吸附随整个场景画着的份数涨（原来只随这一层自己的几何涨），屏幕索引照旧只看指针附近的格。
+
+### 层级窗口（2026-12-06，Claude Fable 5.2）
+
+界面：树形列表（`src/app/ui/tree-list.ts`）→ 适配器（`src/user-space/ui-adapter/hierarchy.ts`）→ 接口的 `list(层级, 动作)` → 交互里层级那一张清单（`src/user-space/interaction/lists/hierarchy.ts`）。往回：清单重排 → `display.lists` → 适配器把行交给树形列表。
+
+| 动作 | 读什么 | 写什么 |
+|---|---|---|
+| 排成行（窗开着、文档或者「现在在哪一层」变过才排） | 实例化物体的表里展开着的那几枝；每一行的定义的 `name`、几何类型；Selection 的路径 | 不写 |
+| 点一行 → `partClickCalls` / `sameAssetCalls`（「选」） | 这一层的部件清单 | 行不在现在这一层 = 先写视图（不是命令）；一条写 `view_layer` 的调用，一步 |
+| 眼睛 → `document.part.setProperty`（`hidden`） | 这一份（合起来的一行 = 那几份）自己的 `hidden` | 藏的时候先从 Selection 里拿掉；一步 |
+| 改名 → `document.asset.setPropertyValues`（`name`） | 定义的 `name` | 一步 |
+| 拖到别的行底下 → `part.setParent` | 两条路径分岔之后每一层的摆放（「选」的 `routeBetween`）；这一份的摆放 | 换主人、摆放写成这一份的覆盖、Selection 里的路径跟着换（`movedPartCalls`）；一步。展开着的、「现在在哪一层」跟着换路径（不进撤销） |
+| 同一个父亲底下拖 → `document.part.reorder` | 主人的部件清单 | 一步 |
+
+碰多少东西：排成行随展开着的行数涨（不随整个场景）；别的各随一份部件、一条路径的层数。
+
