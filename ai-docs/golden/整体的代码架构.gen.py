@@ -384,7 +384,7 @@ FREEFORM = [
 PICKBASE = [
     G("green", "拾取", "src/systems/pick", "光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象，不认识网格。"),
     G("green", "光标", "src/systems/pointer-frame", "接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/camera.ts、VR 的指针。"),
-    G("green", "选", "src/systems/select", "Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。人换了一层要清哪些、选上谁也问它；「只有现在这一层有 Selection」这条规矩住用户态的交互（换层的入口），元婴照旧存得下任何一层的选区。"),
+    G("green", "选", "src/systems/select", "Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。每一层各记各的选区；画的（selectionView）和命令读的（selectionAt）都只读现在这一层的，换层不写选区。"),
     G("green", "吸附里两家共用的口", "src/systems/snap 的 cache.ts · increments.ts · intent.ts", "问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。"),
 ]
 SHOW = [

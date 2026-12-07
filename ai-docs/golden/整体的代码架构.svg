@@ -226,9 +226,9 @@
 <text x="944.6" y="2164.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交</text>
 <text x="944.6" y="2183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点</text>
 <text x="944.6" y="2202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）</text>
-<text x="944.6" y="2221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。人换</text>
-<text x="944.6" y="2240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">了一层要清哪些、选上谁也问它；「只有现在这一层有 Selection」这条</text>
-<text x="944.6" y="2259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">规矩住用户态的交互（换层的入口），元婴照旧存得下任何一层的选区。</text>
+<text x="944.6" y="2221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。每一</text>
+<text x="944.6" y="2240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">层各记各的选区；画的（selectionView）和命令读的（selectionAt）都</text>
+<text x="944.6" y="2259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只读现在这一层的，换层不写选区。</text>
 <rect x="930.6" y="2301.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="944.6" y="2321.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="2354.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附里两家共用的口</text>

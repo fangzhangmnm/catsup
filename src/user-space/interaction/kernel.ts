@@ -111,8 +111,6 @@ export interface InteractionKernelDeps {
   readonly scene: Guid;
   readonly base: ToolBase;
   readonly wb: Workbench;
-  /** 人换到这一层（./layer-change.ts 的那一个入口；组装递进来，和底座拿的是同一个）。 */
-  readonly changeLayer: (to: readonly string[]) => void;
   readonly snap: ReturnType<typeof openSnapCache>;
   /** 底座里登记了的工具。 */
   readonly registered: ReadonlySet<string>;
@@ -221,7 +219,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!g) { base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); return; }
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
-  const actions = openActions({ doc, scene, base, wb, changeLayer: deps.changeLayer, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
+  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
@@ -236,7 +234,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。
    *  所有清单同住一扇窗（接口的 LIST_PAGES），一次开着一页：listPage = 现在（上次）那一页。 */
   const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene,
-    layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: deps.changeLayer, relocateLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
+    layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
     expanded: () => wb.view.get(HIERARCHY_EXPANDED, scene), setExpanded: (ids) => { wb.view.set(HIERARCHY_EXPANDED, [...ids], scene); },
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),

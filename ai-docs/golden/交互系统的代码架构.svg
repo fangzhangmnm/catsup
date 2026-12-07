@@ -79,18 +79,17 @@
 <rect x="24.0" y="772.0" width="563.3" height="357.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="2.2"/>
 <text x="36.0" y="794.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">交互内核</text>
 <text x="36.0" y="814.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行</text>
-<text x="36.0" y="829.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）· last-step-edit.ts（马后炮模块）· layer-change.ts（换层的唯一入口：清选区、退出来选</text>
-<text x="36.0" y="844.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">上刚出来的那一个，再写视图）</text>
-<text x="36.0" y="865.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">算 display：左栏照放置表、键照键表、仪表盘的几格照工具选项的声明、文档那一栏照文档的</text>
-<text x="36.0" y="883.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">口。</text>
-<text x="36.0" y="906.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下键归谁，一处定：弹出的东西（只接 Esc）→ 手势里的工具 → 键表（认出的动作和 act </text>
-<text x="36.0" y="924.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">进同一个门）→ 底座（锁轴、打数、回车、Esc）。</text>
-<text x="36.0" y="947.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半</text>
-<text x="36.0" y="965.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">径 → 缩放。</text>
-<text x="36.0" y="988.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">set 分路：一把工具的配置组 / 共享的配置组 → 工作台的配置；马后炮的保留组 → 马后炮</text>
-<text x="36.0" y="1006.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模块（把历史最上面那一步换参数重做；记着能再做一次的那一步）。</text>
-<text x="36.0" y="1029.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">相机手势写工作台的相机键，不经底座。右键弹出、跟着选区的小页钉在屏幕上的哪里（pinOf）</text>
-<text x="36.0" y="1047.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在这里算。</text>
+<text x="36.0" y="829.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）· last-step-edit.ts（马后炮模块）</text>
+<text x="36.0" y="850.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">算 display：左栏照放置表、键照键表、仪表盘的几格照工具选项的声明、文档那一栏照文档的</text>
+<text x="36.0" y="868.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">口。</text>
+<text x="36.0" y="891.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下键归谁，一处定：弹出的东西（只接 Esc）→ 手势里的工具 → 键表（认出的动作和 act </text>
+<text x="36.0" y="909.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">进同一个门）→ 底座（锁轴、打数、回车、Esc）。</text>
+<text x="36.0" y="932.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半</text>
+<text x="36.0" y="950.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">径 → 缩放。</text>
+<text x="36.0" y="973.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">set 分路：一把工具的配置组 / 共享的配置组 → 工作台的配置；马后炮的保留组 → 马后炮</text>
+<text x="36.0" y="991.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模块（把历史最上面那一步换参数重做；记着能再做一次的那一步）。</text>
+<text x="36.0" y="1014.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">相机手势写工作台的相机键，不经底座。右键弹出、跟着选区的小页钉在屏幕上的哪里（pinOf）</text>
+<text x="36.0" y="1032.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在这里算。</text>
 <rect x="605.3" y="772.0" width="331.4" height="357.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="617.3" y="794.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">清单</text>
 <text x="617.3" y="814.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">lists/list.ts（形状）· lists/hierarchy.ts（层级</text>
