@@ -25,7 +25,7 @@ import { freeformSnap } from "../src/systems/snap/freeform.ts";
 
 /** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
 export const STRAIGHT_AT_CENTRE_DEBT: string[] = [];
-export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, indexSame: 0 };
+export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, freeEdgeMid: 0, indexSame: 0 };
 
 /** 问一下吸附：世界和屏幕索引从 cache 来；不给索引再问一遍必须逐字一样，再在随机一处两种各问一遍。交回吸到的点 / 不一样的说明。 */
 function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readonly string[], cam: OrbitCamera, at: { x: number; y: number }, r: () => number): { p: { x: number; y: number; z: number } | null; kind: string | null } | string {
@@ -201,6 +201,33 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       const tol = 1e-6 * Math.max(1, len(I));
       if (across > tol) { STRAIGHT_AT_CENTRE_DEBT.push(`${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${across} m off the line of sight`); break; }
       if (along > far + tol) { STRAIGHT_AT_CENTRE_DEBT.push(`${sys}: asked straight at the centre ${J(I)} of a drawn triangle (pool ${c.pool}, triangle ${t} of face ${face}), got ${J(got)} (${kind}) ${along} m from the eye, farther than the centre (${far} m)`); break; }
+      break;
+    }
+    // ③ 缩小了的线的正中（自由建模；2026-12-07 Claude Fable 5.2；user：「吸附的时候点的优先级太高导致缩小的时候线点不中」）：
+    //   眼睛退到这条线在屏幕上只有 1.6 个吸附圈长（两头都在圈里），正对着线的正中问 → 交回的是线上的一点、在正中附近，不是端点。
+    //   屏幕上离正中一个吸附圈（多 2 像素）以内有别的点、原点 = 换一个（那个点会先被吸到，它不是这条线的端点）。
+    if (sys === "free") for (let tries = 0; tries < 8; tries++) {
+      const c = cands[Math.floor(r() * cands.length)], k = Math.floor(r() * c.n), mine = segs.filter((q) => q.pool === c.pool && q.k === k);
+      if (!mine.length) continue;
+      const sg = mine[Math.floor(r() * mine.length)], A = sg.a, B = sg.b, ab = sub(B, A), L = len(ab);
+      if (!(L > 1e-9)) continue;
+      const M: V = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], u: V = [ab[0] / L, ab[1] / L, ab[2] / L];
+      const v0: V = [r() - 0.5, r() - 0.5, r() - 0.5], al = dot(v0, u), w0: V = [v0[0] - al * u[0], v0[1] - al * u[1], v0[2] - al * u[2]], wl = len(w0);
+      if (!(wl > 1e-3)) continue;
+      const cam0 = new OrbitCamera(), D = (L * VP.h) / (2 * Math.tan(cam0.fovY / 2) * 1.6 * SNAP_PX);
+      const cam = cameraAt(M, [w0[0] / wl, w0[1] / wl, w0[2] / wl], D), at = scr(cam, M), qa = scr(cam, A), qb = scr(cam, B);
+      if (!at || !qa || !qb) continue;
+      const px = Math.hypot(qa.x - qb.x, qa.y - qb.y);
+      if (!(px > 1.3 * SNAP_PX && px < 1.9 * SNAP_PX)) continue;   // 相机把朝上朝下夹住了之类：屏幕上不是想要的长度
+      const ctol = 1e-6 * Math.max(1, len(M));
+      const crowd = (p: V) => { if (len(sub(p, A)) <= ctol || len(sub(p, B)) <= ctol) return false; const q = scr(cam, p); return !q || Math.hypot(q.x - at.x, q.y - at.y) <= SNAP_PX + 2; };
+      const o: V = [c.m[12 * k + 3], c.m[12 * k + 7], c.m[12 * k + 11]];
+      if (crowd(o) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b)) || pts.some(crowd)) continue;
+      const a = ask(cache, root, "free", table.path(c.ids[k] as InstanceId), cam, at, r);
+      if (typeof a === "string") return a;
+      SNAP_SEEN.freeEdgeMid++;
+      if (!a.p || a.kind !== "on-edge" || Math.hypot(a.p.x - M[0], a.p.y - M[1], a.p.z - M[2]) > 0.2 * L)
+        return `free: asked at the middle ${J(M)} of an edge ${J(A)}–${J(B)} that is ${px.toFixed(1)} px long on screen (pool ${c.pool}, placement ${k}), got ${J(a.p)} (${a.kind})`;
       break;
     }
   }

@@ -1,4 +1,4 @@
-// src/systems/snap/freeform.ts —— 自由建模的吸附（大刀第三十六刀）：光标吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 光标射线打到的面。
+// src/systems/snap/freeform.ts —— 自由建模的吸附（大刀第三十六刀）：光标吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 光标射线打到的面；点的圈不超过它连着的线在屏幕上长度的三分之一（2026-12-07）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 判断照老的 src/editor/tools/mesh-snap.ts meshSnapTarget（user 10-27「点（包括原点）-线（包括轴）-面」），读几何的那一半照新数据重写：
 //   · 只看现在在的这一层自己的几何（层级档 0）；拿着部件挪的时候（held）= 不在拿着的部件下面的每一份（2026-12-06）；帧 = SnapWorld.frame（这一层的原点和三根轴）；
@@ -17,6 +17,8 @@ import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 吸到的一点：p = 世界坐标；kind = 吸到哪一类；on = 吸到的是这一层的哪个点 / 边 / 面（拾取高亮画它；原点、轴没有）。 */
+/** 屏幕上两个点算同一处的距离（像素）。 */
+const SAME_PX = 0.5;
 export interface FreeformSnap { readonly p: Pt3; readonly kind: SnapKind; readonly on?: ElementRef }
 export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
   moving: { has(point: ElementRef): boolean },
@@ -35,6 +37,8 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     return a;
   });
   let best: FreeformSnap | null = null, bd = radiusPx;
+  /** 吸到的那个点是哪一份的第几个（原点 = null）。 */
+  let bestPoint: { k: number; i: number } | null = null;
   // 点
   L.parts.forEach((lp, k) => {
     const N = lp.near?.points;
@@ -43,11 +47,34 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
-      if (d <= bd) { bd = d; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i] } } : {}) }; }
+      if (d <= bd) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i] } } : {}) }; }
     }
   });
   const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
-  if (qo) { const d = hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; best = { p: F.origin, kind: "origin" }; } }
+  if (qo) { const d = hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; bestPoint = null; best = { p: F.origin, kind: "origin" }; } }
+  // 点的圈不超过它连着的线在屏幕上长度的三分之一（2026-12-07 Claude Fable 5.2；user：「吸附的时候点的优先级太高导致缩小的时候线点不中」）：
+  //   吸到的点在屏幕上是一条线的端点（同一处没焊在一起的另一个点也算）、光标在这条线上的落点在中间三分之一、离线在吸附圈里 = 交回线（几条都是 = 离光标最近的那一条）。
+  //   线在屏幕上长过三个吸附圈时落点在中间三分之一就已经出了点的圈，这一段不起作用；缩小了才生效。
+  if (best && bestPoint) {
+    const bp: { k: number; i: number } = bestPoint, qp = L.parts[bp.k].screen(bp.i)!;
+    let mid: FreeformSnap | null = null, md = radiusPx;
+    L.parts.forEach((lp, k) => {
+      const S = lp.shape.segments, N = lp.near?.segments;
+      for (let j = 0, m = N ? N.length : S.count; j < m; j++) {
+        const sg = N ? N[j] : j, a = S.ends[2 * sg], b = S.ends[2 * sg + 1];
+        if (mov[k][a] || mov[k][b]) continue;
+        const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
+        // 这条线的一头在屏幕上就是吸到的那个点（同一个点，或者同一处没焊在一起的另一个点）
+        if (hypot(qa.x - qp.x, qa.y - qp.y) > SAME_PX && hypot(qb.x - qp.x, qb.y - qp.y) > SAME_PX) continue;
+        const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
+        const u = ((x - qa.x) * ux + (y - qa.y) * uy) / L2;
+        if (u < 1 / 3 || u > 2 / 3) continue;
+        const d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
+        if (d <= md) { md = d; const pa = lp.pt(a), pb = lp.pt(b); mid = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[sg] } } : {}) }; }
+      }
+    });
+    if (mid) return mid;
+  }
   if (best) return best;
   // 线：三根轴（光标射线离轴线最近的那一点，投到屏幕上在吸附圈里）
   {
