@@ -43,7 +43,7 @@ BANDS = [
     dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
   ]),
   dict(title="基础 API", sub=["系统层最下面一档（user 12-04 定的官方词）：", "各家系统自己的基本动作，一条命令里", "几张表一起写（造面、切边……）。", "文件模型 API 不在这里再包一份。"], groups=[
-    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.transform", "mesh.transformAll", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate", "mesh.duplicateAll")),
+    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.transform", "mesh.transformAll", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate", "mesh.duplicateAll", "mesh.separate")),
     dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
   ]),
   dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法是 document.asset.add。", "用户态、MCP 可以直接叫。"], groups=[
@@ -168,6 +168,7 @@ notes = [
   "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。",
   "2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。",
   "2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.createParent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicateAll（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。",
+  "2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.createParent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。",
   "2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]

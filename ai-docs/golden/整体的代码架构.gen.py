@@ -543,6 +543,7 @@ y += 14
 LIBS = [
     G("green", "数学", "src/utilities/exact-math", "向量、精确的几何判断、带种子的随机数。"),
     G("green", "几何算法", "src/utilities/geometry", "一圈点的法向、切三角（吃普通数组）。"),
+    G("green", "拓扑算法", "src/utilities/topology", "只看谁围着谁、不看坐标（吃几个问法和编号，不认识网格怎么存）。现在一样：选着的点、边、面整个围住的边和面（selection cohomology 往高维的那一半）。分出来 mesh.separate 用。"),
     G("green", "度量衡", "src/utilities/units", "单位的登记册：一句单位是哪一类量、一个国际单位是多少格。"),
     G("green", "二进制的排法", "src/utilities/binary-layout", "zip、safetensors、校验。文件库用。"),
     G("green", "NURBS", "src/utilities/nurbs", "曲线、曲面取点，过点的插值、蒙皮（吃普通数组）。放样用，以后硬表面也用。"),

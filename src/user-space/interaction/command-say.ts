@@ -34,6 +34,9 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
   if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;
+  // 分出来（mesh.separate，2026-12-06）：选着的点、边整个围住的面、边一起带上了 = 披露带了几个（user 12-06：「整张被围住才带上」）
+  const cameF = comments.find((c) => c.code === "facesCameAlong") as (Said & { readonly count?: unknown }) | undefined, cameE = comments.find((c) => c.code === "edgesCameAlong") as (Said & { readonly count?: unknown }) | undefined;
+  if (cameF || cameE) return `${o.done ?? label}（被选着的围住的${[cameF ? ` ${String(cameF.count)} 张面` : "", cameE ? ` ${String(cameE.count)} 条边` : ""].filter((x) => x).join("、")}一起带上了）`;
   const other = said.filter((c) => c !== "rowsGivenTwice");
   if (other.length) return `${label}（${other.join("、")}）`;
   return o.done ?? label;

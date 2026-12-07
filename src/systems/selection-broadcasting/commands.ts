@@ -22,7 +22,7 @@ import { partsOf } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import { dropPartsCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 
-type Instruction = "transform" | "duplicate" | "delete" | "hide";
+type Instruction = "transform" | "duplicate" | "separate" | "delete" | "hide";
 type Rows = { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] };
 
 // ---- 路由 ----
@@ -30,7 +30,7 @@ type Rows = { readonly points: readonly number[]; readonly edges: readonly numbe
 // 图元 → 看这一层摆的那个定义的几何类型的名字，问 API 的登记「这种几何类型的这件事叫哪条命令」（ctx.geometryCommand；管那种几何的那一家在自己的模块上声明的）。
 //   没有哪一家声明 = 这种几何没有这条指令。参数怎么拼是定死的（src/systems/api/registry.ts 的 GeometryInstruction）：{ guid, points?, edges?, faces?, …这条指令自己的 }。
 // 加一家引擎（硬表面）= 那一家在自己的模块上声明，这里不用改（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2：原来这里的一张表搬成了自由建模的声明）。
-const INSTRUCTION: { readonly [K in Instruction]: GeometryInstruction } = { transform: "transformElements", duplicate: "duplicateElements", delete: "deleteElements", hide: "hideElements" };
+const INSTRUCTION: { readonly [K in Instruction]: GeometryInstruction } = { transform: "transformElements", duplicate: "duplicateElements", separate: "separateElements", delete: "deleteElements", hide: "hideElements" };
 const rowArgs = (r: Rows) => ({ ...(r.points.length ? { points: [...r.points] } : {}), ...(r.edges.length ? { edges: [...r.edges] } : {}), ...(r.faces.length ? { faces: [...r.faces] } : {}) });
 const GEOMETRY_TYPES = standardGeometryTypes();
 
@@ -196,12 +196,13 @@ const HIDE_CMD: ApiCommandSpec = {
 // 做成组件 / 创建父物体（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）：这一层选着的东西收进一个新的定义、原地摆一份。照旧只统筹，拼的都是现成的命令：
 //   · 新的定义：选着图元 = 和这一层同一种几何类型（图元才放得进去）；只选着部件 = empty（和 part.createParent 原来一样）。
 //   · 部件 → part.createParent（挪进去，GUID 不变，世界里不动）；一个部件都没选着 = part.addChild 建新的那一份。
-//   · 图元 → 管那种几何的那一家的 duplicateElements（dest = 新的定义，route.down = 新的那一份的摆放），再 deleteElements 删掉原来的。
+//   · 图元 → 管那种几何的那一家的 separateElements（dest = 新的定义，route.down = 新的那一份的摆放）：哪些跟着走、原处留下什么由那一家定
+//     （2026-12-06 Claude Fable 5.2；user：「整张被围住才带上」。原来是 duplicateElements 再 deleteElements：删除菜单的删法删边会带走旁边没选着的面，只选着边、点时面就没了）。
 //   · 选区：这一层选着的直接部件换成新的那一份（图元在新的定义里选着，是管几何的那一家在 dest 里选上的）。
-// 这种几何没有 duplicateElements 或者 deleteElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
+// 这种几何没有 separateElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
 const CREATE_PARENT_CMD: ApiCommandSpec = {
   name: "selection.createParent",
-  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are copied into it (the duplicate command of the layer's geometry type, with dest) and the originals are deleted (its delete command). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
+  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
   params: {
     scene: SCENE, layer: LAYER,
     asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
@@ -212,15 +213,14 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
   run(ctx, a, comment) {
     const C = "selection.createParent", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const asset = a.asset as Guid, part = a.part as string, t = a.transform as PlacementArg | undefined;
-    const copy = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0), del = copy ? elementCall(ctx, C, "delete", h, {}, comment, parts.length > 0) : null;
-    const elements = !!copy && !!del;
+    const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
+    const elements = !!sep;
     const made = { asset, part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { transform: t as unknown as Json } : {}) };
     if (parts.length) call(ctx, { name: "part.createParent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometryType: h.geometryType! } : {}) } });
     else call(ctx, { name: "part.addChild", args: { owner: h.sel.owner, geometryType: h.geometryType!, ...made } });
     if (elements) {
       const down: PlacementArg = { ...(t?.position ? { position: t.position } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
-      call(ctx, { name: copy.name, args: { ...(copy.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
-      call(ctx, del);
+      call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
     }
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c);
   },

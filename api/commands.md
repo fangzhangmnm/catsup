@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 91 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 92 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -15,9 +15,9 @@ API 总的号：1.1.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.5.0（adapter）
+- `mesh` 1.6.0（adapter）
 - `part` 1.7.0（系统层）
-- `selection` 1.3.0（系统层）
+- `selection` 1.3.1（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -310,7 +310,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（50 条）
+## adapter（51 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -852,6 +852,21 @@ Adds elements similar to the selected ones of the same kind, the way Blender's S
   - `compare`（可省）：string — equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edgeFaceAngle always uses equal, as in Blender).
   - `threshold`（可省）：number — Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians.
 
+### mesh.separate
+
+Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' rows in dest.
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `dest`（必有）：guid — The definition whose mesh gets what is separated (not this one).
+  - `route`（可省）：record { up?, down? } — The way from this geometry's layer to dest's layer (default: both have the same coordinates).
+    - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
+    - `down`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers entered on the way down to dest's layer, outermost first.
+
 ### mesh.setEdgeMarks
 
 Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.
@@ -1100,7 +1115,7 @@ Moves, rotates and scales the given parts in their owner, like Blender's object 
 
 ### selection.createParent
 
-Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are copied into it (the duplicate command of the layer's geometry type, with dest) and the originals are deleted (its delete command). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
+Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
 
 - 模块：selection
 - 参数：

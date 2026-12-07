@@ -41,6 +41,19 @@ export function deleteElements(A: EditMesh, faces: readonly number[], edges: rea
   if (ps.length) A.deletePoints(ps);
 }
 
+/**
+ * 分出来之后原处的删法（Blender 的 Separate：mesh_separate_tagged 里 bmesh 的 delete geom=… context=DEL_FACES，bmesh_delete.cc 的 BMO_mesh_delete_oflag_context）。
+ * created 2026-12-06 by Claude Fable 5.2（user 12-06：做成组件「整张被围住才带上」，命令 mesh.separate）。
+ *   给的 = 带走的那些面、边、点（已经往低维收过：面的边和点、边的两头都在里面）。
+ *   删给的面；给的边里留下来的面还走着的不删；给的点里留下来的边还连着的不删。没给的一样都不碰。
+ * 和删除菜单的那一条（上面的 deleteElements）不一样：删边不带走它旁边没给的面。
+ */
+export function separateRemove(A: EditMesh, faces: readonly number[], edges: readonly number[], points: readonly number[]): void {
+  const fs = [...new Set(faces)].filter((f) => A.faceAlive(f));
+  if (fs.length) A.deleteFaces(fs);
+  A.dropUnused([...new Set(points)].filter((p) => A.pointAlive(p)), [...new Set(edges)].filter((e) => A.edgeAlive(e)));
+}
+
 /** 走这条边的角有几个（边上有几张面）。 */
 const loopCount = (A: EditMesh, e: number): number => { const [a, b] = A.edgePoints(e); return [...A.cornersOfPoint(a), ...A.cornersOfPoint(b)].filter((c) => A.cornerEdge(c) === e).length; };
 
