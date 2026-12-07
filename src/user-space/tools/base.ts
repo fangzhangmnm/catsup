@@ -157,8 +157,8 @@ export interface ToolBase {
   /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
   context(at: PointerSample): void;
   /** 键表认出的动作里归引擎的那几个（自由建模的 M 合并、J 连线；2026-12-02）：问装配时递的 keyItems，交回那几项（项里的调用点的那一刻才算）。
-   *  手势里、没递、引擎不认 = null。 */
-  keyItems(at: PointerSample, action: string): readonly SelectionWindowItem[] | null;
+   *  手势里、没递、引擎不认 = null。at = 光标（不在画布上 = null：层次编辑的键 G、Ctrl+G、Ctrl+Shift+G 不要光标，2026-12-06）。 */
+  keyItems(at: PointerSample | null, action: string): readonly SelectionWindowItem[] | null;
   /** 手势里先问这一下的工具认不认这个键（ToolGesture.key；页面在查键表之前问）：认了 = true，已经补过一帧。没有手势、打数打到一半、工具不认 = false。 */
   gestureKey(e: KeyInput): boolean;
   /** 手势里滚了一下滚轮（ToolGesture.wheel；交互内核在拿去缩放之前问）：工具认了 = true（凑够了格就补过一帧）。没有手势、工具不认 = false。 */
@@ -210,7 +210,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();

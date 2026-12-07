@@ -437,7 +437,11 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     return t;
   };
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
-  switch (Math.floor(rnd() * 8)) {
+  switch (Math.floor(rnd() * 10)) {
+    case 8: case 9: {   // 原点复位、应用缩放（2026-12-06）：多半挑主人里一个部件，少数乱写的
+      const part = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5));
+      return { name: rnd() < 0.5 ? "part.resetOrigin" : "part.applyScale", args: { owner, part } };
+    }
     case 7: {   // 合并进这一个（2026-12-06）：into 多半是不在 parts 里的另一个，偶尔就是其中一个（该拒）；GUID 个数照炸开
       const into = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5)), others = ids.filter((g) => g !== into);
       const rest = rnd() < 0.9 && others.length ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(others)))] : parts;

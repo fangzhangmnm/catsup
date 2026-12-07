@@ -43,6 +43,8 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "part.mergeInto", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.makeUnique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.resetOrigin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
+  { command: "part.applyScale", surface: "右键菜单", path: "只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
   { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform-elements.ts" },
   T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
   T("mesh.deleteElements", "橡皮", "src/freeform/tools/erase.ts"),
