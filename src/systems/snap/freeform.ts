@@ -1,4 +1,4 @@
-// src/systems/snap/freeform.ts —— 自由建模的吸附（大刀第三十六刀）：光标吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 光标射线打到的面；点的圈不超过它连着的线在屏幕上长度的三分之一（2026-12-07）。
+// src/systems/snap/freeform.ts —— 自由建模的吸附（大刀第三十六刀）：光标吸附圈里最近的点（含原点）> 线（边上最近的点、三根轴）> 光标射线打到的面；点的圈不超过它连着的线在屏幕上长度的三分之一、线的圈不超过它挨着的面在屏幕上宽度（面积 ÷ 线长）的三分之一（2026-12-07）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
 // 判断照老的 src/editor/tools/mesh-snap.ts meshSnapTarget（user 10-27「点（包括原点）-线（包括轴）-面」），读几何的那一半照新数据重写：
 //   · 只看现在在的这一层自己的几何（层级档 0）；拿着部件挪的时候（held）= 不在拿着的部件下面的每一份（2026-12-06）；帧 = SnapWorld.frame（这一层的原点和三根轴）；
@@ -37,6 +37,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     return a;
   });
   let best: FreeformSnap | null = null, bd = radiusPx;
+  let face: { snap: FreeformSnap; k: number; f: number } | null | undefined;
   /** 吸到的那个点是哪一份的第几个（原点 = null）。 */
   let bestPoint: { k: number; i: number } | null = null;
   // 点
@@ -89,6 +90,8 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     }
   }
   // 线：线段（两头都不在 moving 里），屏幕上的最近点
+  /** 吸到的那条线段是哪一份的第几条（轴 = null）。 */
+  let bestSeg: { k: number; s: number } | null = null;
   L.parts.forEach((lp, k) => {
     const S = lp.shape.segments, N = lp.near?.segments;
     for (let j = 0, m = N ? N.length : S.count; j < m; j++) {
@@ -98,22 +101,64 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
       const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-      if (d <= bd) { bd = d; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s] } } : {}) }; }
+      if (d <= bd) { bd = d; bestSeg = { k, s }; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s] } } : {}) }; }
     }
   });
+  if (best && bestSeg) {
+    // 线的圈不超过它挨着的面在屏幕上宽度的三分之一（2026-12-07 Claude Opus 5.5；同上面点压过线那一条的结构，UX 表第 99 件末尾记的「线压过面」）：
+    //   光标射线打到的面把吸到的线当成自己的一条边（同一条线段，或者屏幕上同一处没焊在一起的另一条）、
+    //   光标离这条线（屏幕上的直线）的距离不小于这张面垂直于这条线的宽度（屏幕上的面积 ÷ 这条线在屏幕上的长度）的三分之一 = 交回面。
+    //   面在屏幕上宽过三个吸附圈时光标在吸附圈里就到不了三分之一，这一段不起作用；缩小了才生效。
+    const h = faceHit();
+    if (h && h.k >= 0) {
+      const bs: { k: number; s: number } = bestSeg, sp = L.parts[bs.k], S0 = sp.shape.segments;
+      const qa = sp.screen(S0.ends[2 * bs.s])!, qb = sp.screen(S0.ends[2 * bs.s + 1])!;
+      const fp = L.parts[h.k], fs = fp.shape, FS = fs.segments, FN = fp.near?.segments;
+      const sameEnds = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+        (hypot(a.x - qa.x, a.y - qa.y) <= SAME_PX && hypot(b.x - qb.x, b.y - qb.y) <= SAME_PX) || (hypot(a.x - qb.x, a.y - qb.y) <= SAME_PX && hypot(b.x - qa.x, b.y - qa.y) <= SAME_PX);
+      let edgeOfFace = false;
+      for (let j = 0, m = FN ? FN.length : FS.count; j < m && !edgeOfFace; j++) {
+        const sg = FN ? FN[j] : j;
+        let mine = false;
+        for (let q = FS.faceStart[sg]; q < FS.faceStart[sg + 1]; q++) if (FS.face[q] === h.f) { mine = true; break; }
+        if (!mine) continue;
+        if (h.k === bs.k && sg === bs.s) { edgeOfFace = true; break; }
+        const ra = fp.screen(FS.ends[2 * sg]), rb = fp.screen(FS.ends[2 * sg + 1]);
+        if (ra && rb && sameEnds(ra, rb)) edgeOfFace = true;
+      }
+      const ux = qb.x - qa.x, uy = qb.y - qa.y, len = hypot(ux, uy);
+      if (edgeOfFace && len > 1e-9) {
+        // 面的宽度 = 屏幕上的面积 ÷ 这条线在屏幕上的长度（垂直于这条线的平均宽度；长方形 = 它的宽，三角形 = 高的一半）。
+        //   不用「离这条线最远的点」：三角形三条边各吃掉自己那一侧高的三分之一，就只剩重心一个点归面。
+        //   面积用环（一圈，带洞的面进洞出洞的两段抵消）在屏幕上的鞋带公式；环上有投不上的点 = 这一段不起作用。
+        let area2 = 0, ok = true;
+        const L0 = fs.faces.loopStart[h.f], L1 = fs.faces.loopStart[h.f + 1];
+        for (let q = L0; q < L1 && ok; q++) {
+          const r0 = fp.screen(fs.faces.loop[q]), r1 = fp.screen(fs.faces.loop[q + 1 < L1 ? q + 1 : L0]);
+          if (!r0 || !r1) ok = false; else area2 += r0.x * r1.y - r1.x * r0.y;
+        }
+        const w = Math.abs(area2) / 2 / len, d = Math.abs((x - qa.x) * uy - (y - qa.y) * ux) / len;
+        if (ok && d >= w / 3) return h.snap;
+      }
+    }
+  }
   if (best) return best;
-  // 面：光标射线先碰到的三角形（三个角都不在 moving 里）
-  const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
-  let bt = Infinity, bon: ElementRef | null = null;
-  L.parts.forEach((lp, k) => {
-    const T = lp.shape.tris, C = T.corners, N = lp.near?.tris;
-    for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
-      const t = N ? N[j] : j;
-      const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
-      if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
-      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);
-      if (s > 1e-9 && s < bt) { bt = s; bon = world.tier(lp.k) === 0 ? { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]] } : null; }
-    }
-  });
-  return Number.isFinite(bt) ? { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) } : null;
+  return faceHit()?.snap ?? null;
+  /** 面：光标射线先碰到的三角形（三个角都不在 moving 里）；k = 哪一份、f = 那一份里的第几张面。只算一次。 */
+  function faceHit(): { snap: FreeformSnap; k: number; f: number } | null {
+    if (face !== undefined) return face;
+    const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
+    let bt = Infinity, bon: ElementRef | null = null, bk = -1, bf = -1;
+    L.parts.forEach((lp, k) => {
+      const T = lp.shape.tris, C = T.corners, N = lp.near?.tris;
+      for (let j = 0, m = N ? N.length : T.count; j < m; j++) {
+        const t = N ? N[j] : j;
+        const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
+        if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
+        const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);
+        if (s > 1e-9 && s < bt) { bt = s; bk = k; bf = T.face[t]; bon = world.tier(lp.k) === 0 ? { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]] } : null; }
+      }
+    });
+    return face = Number.isFinite(bt) ? { snap: { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) }, k: bk, f: bf } : null;
+  }
 }

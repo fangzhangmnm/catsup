@@ -25,7 +25,7 @@ import { freeformSnap } from "../src/systems/snap/freeform.ts";
 
 /** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
 export const STRAIGHT_AT_CENTRE_DEBT: string[] = [];
-export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, freeEdgeMid: 0, indexSame: 0 };
+export const SNAP_SEEN = { alignPoint: 0, alignFace: 0, freePoint: 0, freeFace: 0, freeEdgeMid: 0, freeFaceMid: 0, indexSame: 0 };
 
 /** 问一下吸附：世界和屏幕索引从 cache 来；不给索引再问一遍必须逐字一样，再在随机一处两种各问一遍。交回吸到的点 / 不一样的说明。 */
 function ask(cache: SnapCache, root: string, sys: "align" | "free", path: readonly string[], cam: OrbitCamera, at: { x: number; y: number }, r: () => number): { p: { x: number; y: number; z: number } | null; kind: string | null } | string {
@@ -228,6 +228,47 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       SNAP_SEEN.freeEdgeMid++;
       if (!a.p || a.kind !== "on-edge" || Math.hypot(a.p.x - M[0], a.p.y - M[1], a.p.z - M[2]) > 0.2 * L)
         return `free: asked at the middle ${J(M)} of an edge ${J(A)}–${J(B)} that is ${px.toFixed(1)} px long on screen (pool ${c.pool}, placement ${k}), got ${J(a.p)} (${a.kind})`;
+      break;
+    }
+    // ④ 缩小了的面的正中（自由建模；2026-12-07 Claude Opus 5.5；同 ③ 的结构：线的圈不超过它挨着的面在屏幕上宽度的三分之一）：
+    //   挑只有一个三角形的面，眼睛正对着它退到这个三角形最长边上的高在屏幕上只有 2.6 个吸附圈，正对着重心问 → 交回的是这张面（在视线上），不是边。
+    //   重心离每条边 = 那条边上的高的三分之一 ≥ 面的宽度（面积 ÷ 边长 = 高的一半）的三分之一。屏幕上离重心一个吸附圈（多 2 像素）以内有点、原点、轴线、别的三角形的边 = 换一个。
+    if (sys === "free") for (let tries = 0; tries < 8; tries++) {
+      const c = cands[Math.floor(r() * cands.length)], k = Math.floor(r() * c.n), t = Math.floor(r() * c.g.tris.face.length);
+      const face = c.g.tris.face[t];
+      let same = 0; for (let u = 0; u < c.g.tris.face.length; u++) if (c.g.tris.face[u] === face) same++;
+      if (same !== 1) continue;
+      const [A, B, C] = tri(c, k, t), N = cross(sub(B, A), sub(C, A)), nl = len(N);
+      if (!(nl > 1e-12)) continue;
+      const n: V = [N[0] / nl, N[1] / nl, N[2] / nl];
+      const h = nl / Math.max(len(sub(B, C)), len(sub(C, A)), len(sub(A, B)));
+      const I: V = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3];
+      const cam0 = new OrbitCamera(), D = (h * VP.h) / (2 * Math.tan(cam0.fovY / 2) * 2.6 * SNAP_PX);
+      if (!(D > 1e-6)) continue;
+      const cam = cameraAt(I, n, D), eye = cam.eye(), E: V = [eye.x, eye.y, eye.z];
+      const at = scr(cam, I); if (!at) continue;
+      const dv = sub(I, E), far = len(dv), dir: V = [dv[0] / far, dv[1] / far, dv[2] / far];
+      if (all.some((q) => { const s = hit(E, dir, q.a, q.b, q.c); return s > 1e-9 && s < far * (1 - 1e-7) - 1e-7; })) continue;   // 重心被挡住
+      const R = SNAP_PX + 2, ctol = 1e-6 * Math.max(1, len(I));
+      const mineP = (p: V) => [A, B, C].some((q) => len(sub(p, q)) <= ctol);
+      const nearP = (p: V) => { const q = scr(cam, p); return !q || Math.hypot(q.x - at.x, q.y - at.y) <= R; };
+      let dirty = pts.some(nearP) || all.some((q) => nearP(q.a) || nearP(q.b) || nearP(q.c))
+        || segs.some((q) => !(mineP(q.a) && mineP(q.b)) && segPx(cam, q.a, q.b, at.x, at.y) <= R);
+      const m = c.m.subarray(12 * k, 12 * k + 12), o: V = [m[3], m[7], m[11]];
+      if (nearP(o)) dirty = true;
+      for (const ax of [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]] as V[]) {
+        const al = len(ax); if (!(al > 0)) continue;
+        const u: V = [ax[0] / al, ax[1] / al, ax[2] / al], b = dot(u, dir), w0 = sub(o, E), den = 1 - b * b;
+        if (den < 1e-9) { dirty = true; continue; }
+        const s = (b * dot(dir, w0) - dot(u, w0)) / den, p: V = [o[0] + u[0] * s, o[1] + u[1] * s, o[2] + u[2] * s];
+        if (nearP(p)) dirty = true;
+      }
+      if (dirty) continue;
+      const a = ask(cache, root, "free", table.path(c.ids[k] as InstanceId), cam, at, r);
+      if (typeof a === "string") return a;
+      SNAP_SEEN.freeFaceMid++;
+      if (!a.p || a.kind !== "on-face" || Math.hypot(a.p.x - I[0], a.p.y - I[1], a.p.z - I[2]) > 1e-6 * Math.max(1, far))
+        return `free: asked at the centroid ${J(I)} of a one-triangle face whose height is 2.6 snap radii on screen (pool ${c.pool}, placement ${k}, triangle ${t}), got ${J(a.p)} (${a.kind})`;
       break;
     }
   }
