@@ -38,7 +38,7 @@ export interface LastStepEditModule {
     check(): boolean;
     /** 展开 / 折叠「…」。没有马后炮 = 什么都不做。 */
     setOpen(open: boolean): void;
-    /** 回车：要界面打开条上第一格打字。没有马后炮 = false。 */
+    /** F9：要界面打开条上第一格的输入框。没有马后炮 = false。 */
     typeInto(): boolean;
     /** 人改了一个值。交回要在提示行说的一句（"" = 清掉提示行；null = 不说）。 */
     change(key: string, value: OptionValue): string | null;

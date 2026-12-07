@@ -140,12 +140,12 @@ USER = dict(title="用户态：工具的底座、交互内核、马后炮模块"
                   "手势的状态只有跑过的命令和参数、记号，都在撤销系统手里；工具想跨手势记住的东西写进命令的参数里。"],
             fill="#f3ecfa", stroke=PURPLE)
 API = dict(title="APIRegistry：用户态叫命令的唯一的门", where="src/systems/api/ · through.ts（commandsThroughApi）",
-           body=["给的口和文档上的同名：beginGesture、appendCommand、insertMark、rollbackToMark、publishFrame、commitGesture、cancelGesture、runGesture、adjustLastGesture、lastComments、undo、redo、canUndo、canRedo、topHistoryStep、gestureOpen。",
+           body=["给的口和文档上的同名：beginGesture、appendCommand、insertMark、rollbackToMark、publishFrame、commitGesture、cancelGesture、reopenGesture（2026-12-07 开给用户态：工具的底座给上一步打数用）、runGesture、adjustLastGesture、lastComments、undo、redo、canUndo、canRedo、topHistoryStep、gestureOpen。",
                  "不给的：modifyPreviousCommand、reopenGesture、gestureCommands、commandNames（经它碰了 = 抛）。",
                  "一条命令 = 人叫的那一条：一条系统层的命令在元婴里展开成几条，记号数的是人叫的。查参数、命令的说明在这里。"],
            fill="#fff", stroke="#555")
 DOC = dict(title="文档的口", where="src/document-model/document/index.ts",
-           body=["手势的口（名字 user 定的）和历史的口都在这里转手。多出来的三个：reopenGesture（把最上面那一步重新变成开着的手势）、modifyPreviousCommand（改开着的手势里的上一条）、clearHistory（开机建好场景之后叫一次）。",
+           body=["手势的口（名字 user 定的）和历史的口都在这里转手。多出来的三个：reopenGesture（把最上面那一步重新变成开着的手势；APIRegistry 上有同名的口）、modifyPreviousCommand（改开着的手势里的上一条）、clearHistory（开机建好场景之后叫一次）。",
                  "joinTopHistoryStep：这一笔落定时接在历史最上面那一步后面，撤销一次连它一起退；站在历史中间、历史空着 = 拒。照自适应的规则办事时用。"],
            fill="#eaf5ea", stroke=GREEN)
 h = row([USER, API, DOC], y)

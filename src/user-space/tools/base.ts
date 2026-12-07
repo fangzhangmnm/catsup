@@ -92,7 +92,7 @@ export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; 
 export interface ToolState {
   readonly tool: string;
   /** keyed = 键盘起手的（键鼠快捷范式：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
-  readonly gesture: null | { readonly tool: string; readonly phase: string; readonly keyed: boolean; readonly usesLock: boolean };
+  readonly gesture: null | { readonly tool: string; readonly phase: string; readonly keyed: boolean; readonly usesLock: boolean; /** 这是重新打开的上一步（给上一步打数，UX 表第 103 件）。 */ readonly again?: true };
   readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
   readonly typing: string | null;
   readonly hint: string;
@@ -146,6 +146,10 @@ export interface ToolBase {
   dropCustomFrame(which: "orient" | "pivot"): void;
   /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
   shortcutParadigm(): "keyboard" | "gizmo" | null;
+  /** 给上一步打数（反引号；UX 表第 103 件，user 2026-12-07：「马后炮就是先随便拖一下，然后精确数字更新」）：把刚落定的那一下手势重新打开，光标停在落定那一刻，
+   *  之后的打数、X / Y / Z、退格、回车、Esc 走的就是手势里的那一段；回车 / 点一下 = 照新的换掉那一步，Esc / 右键 / 再叫一次 = 原来那一步原样回来。
+   *  正在给上一步打数时叫 = 退出。没有刚落定的手势（上一步是即时命令、历史最上面换了、换了一层、那把工具不收打数）= 什么都不做，提示行说一句。 */
+  retypeLast(): void;
   key(e: KeyInput): void;
   /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
    *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
@@ -196,6 +200,8 @@ export interface ToolDoc {
   publishFrame(): void;
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
+  /** 把历史最上面那一步重新变成开着的手势（APIRegistry 的同名口；给上一步打数用，UX 表第 103 件）。 */
+  reopenGesture(): boolean;
   /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
   lastComments(): readonly CommandComment[];
   /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
@@ -236,10 +242,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const layerPath = deps.layerPath;
   const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  let g: { gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null } } | null = null;
+  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null } };
+  let g = null as LiveGesture | null;
   /** 手势里按着 Ctrl（这一下吸附反过来；只认按下、松开的那一刻，键的连发不算）。 */
   let ctrlHeld = false;
   let axis: AxisState = axisBegin(1);
+  /** 刚落定的那一下手势，留着给「给上一步打数」（retypeLast）重新打开：手势本身、落定那一刻的光标（在 g.last 里）、锁的轴、打的字、落定成历史里的哪一步、当时在哪一层。
+   *  寿命同落定时交的马后炮：起新手势、换工具 = 丢（closeAfter）；历史最上面不是那一步了、换了一层 = 用的时候发现、丢。只有收打数的手势才留。
+   *  对照：Blender 把上一个操作的实例和参数留在窗口管理器里（F9、Shift+R 读它）；SketchUp 的工具对象自己记着上一步，数值框再打数交给它。 */
+  let kept: { g: LiveGesture; axis: AxisState; typing: string | null; step: number; layer: string } | null = null;
   // 手柄（算出来的那一栏）：自己一本文档的账 + 上一次读的 handles 选项 + 底座自己的变动（换工具、悬停的把手、手势起止）
   const hdc = doc.subscribeChanges({ json: true, tables: true });
   let hOpts = "", hDirty = true, hot: string | null = null;
@@ -373,7 +384,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   // 马后炮：落定时交出去的那一份（UX 表第 43 件）；人做了别的事 = 收回。改参数、什么时候收起归马后炮模块。
   let lastStepN = 0;
-  const closeAfter = (): void => { if (st.lastStepEdit) set({ lastStepEdit: null }); };
+  const closeAfter = (): void => { kept = null; if (st.lastStepEdit) set({ lastStepEdit: null }); };
   /** 这一下按下处是不是这把工具能做的：这一层自己的、没锁的图元，种类在工具声明的 actsOn 里；这一层的直接部件 = 工具声明了 actsOnParts。 */
   const onActable = (tool: ModeToolVariant, c: ToolCtx, at: PointerSample): boolean => {
     const hit = c.pick(at);
@@ -422,8 +433,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
     const gs = g.gesture, comments = g.comments, tool = g.tool, direct = !g.bySelection && g.grip === null, picked = g.bySelection, axisDrag = !!g.axisBefore;   // 选区是谁定的（selection-origin.ts）   // 落定后的提示和马后炮问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
+    const again = g.again, gKeep = g, axisKeep = axis, typedKeep = st.typing;
     let committed = false;
-    if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }
+    if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
+    if (again !== undefined && !committed && !why) why = how === "commit" ? "上一步没变" : "没改上一步";
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false;
     if (axisDrag) setAxisEditing(false);   // 改轴的那一拖完了：回到变换的样子（一下就完）
     // 落定了 = 历史最上面换了一步，pullHandles 那一条规矩把改过的轴丢掉（落定的那一步自己记着当时的中心和朝向）
@@ -439,6 +452,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (typeof say === "string") set({ hint: say });
     }
     const step = committed ? doc.topHistoryStep() : null;
+    if (committed && step !== null && gs.typed) kept = { g: gKeep, axis: axisKeep, typing: typedKeep, step, layer: layerPath().join("/") };   // 留着：给上一步打数时重新打开
+    else if (again === undefined || committed) kept = null;   // 重新打开的没换成新的一步 = 原来留着的那一份照旧作数
     if (committed && gs.lastStepEdit && step !== null) {   // 马后炮（UX 表第 43 件）：问一次，连同落定的那一步交出去
       const edit = gs.lastStepEdit(ctxOf(undefined, tool));
       marks = { m: null, gs: [], hint: null };
@@ -728,6 +743,19 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       setCustom(which === "orient" ? { origin: f.origin, axes: null } : { origin: null, axes: f.axes });
     },
     shortcutParadigm() { return st.shortcutTool === null ? null : assist ? "gizmo" : "keyboard"; },
+    retypeLast() {
+      if (!open) throw new Error("ToolBase: closed");
+      if (g) { if (g.again !== undefined) endGesture("cancel"); return; }   // 正在给上一步打数 = 退出；别的手势里不管
+      const k = kept;
+      if (k && (doc.gestureOpen || doc.topHistoryStep() !== k.step || layerPath().join("/") !== k.layer)) kept = null;
+      if (!kept || !k) { set({ hint: "给上一步打数：上一步不是拖出来的（或者那把工具不收打数），没有可改的" }); return; }
+      if (!doc.reopenGesture()) { set({ hint: "给上一步打数：这一步打不开，没改" }); return; }
+      g = { ...k.g, mark: 0, waiting: true, keyed: true, comments: [], again: k.step, fresh: k.typing !== null };
+      axis = k.axis; hDirty = true; ctrlHeld = false;
+      set({ gesture: { tool: g.tool, phase: "wait", keyed: true, usesLock: false, again: true }, typing: k.typing, locks: locksOf(), snap: null, guides: [], preselect: null,
+        hint: `给上一步打数（${g.gesture.label}）：打数、X / Y / Z 换方向；回车 / 点一下 = 确定，Esc / \` = 不改` });
+      set({ keys: keysNow() });
+    },
     setOption(group, key, value) {
       if (!open) throw new Error("ToolBase: closed");
       if (!g || optionGroup(g.tool, key) !== group) return false;   // 实心：常驻，交互内核写配置
@@ -744,6 +772,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const liftIfHeld = (at: PointerSample): void => { if (g && !g.waiting) lift(at); };
       const hover = (): void => hoverAt(e);
       device = e.device;
+      if (g && g.again !== undefined) {   // 给上一步打数：光标冻在落定那一刻，挪鼠标不重算；按下 = 确定（同手势里「点一下 = 定」，user 12-07），右键 = 不改
+        if (e.kind === "press") { endGesture("commit"); spent = true; }
+        else if (e.kind === "secondary") endGesture("cancel");
+        return;
+      }
       switch (e.kind) {
         case "cancel": spent = false; endGesture("cancel"); under = "none"; set({ preselect: null }); set({ keys: keysNow() }); return;
         case "leave": if (g) { if (!g.waiting) lift(e); return; } endGesture("cancel"); under = "none"; set({ preselect: null }); set({ keys: keysNow() }); return;   // 等着的时候移出画布 = 接着等
@@ -777,15 +810,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       }
       if (!g) return;
       const k = e.key.toLowerCase();
-      if (st.typing === null && (k === "x" || k === "y" || k === "z") && !e.mods.ctrl && !e.mods.alt) {
+      if ((k === "x" || k === "y" || k === "z") && !e.mods.ctrl && !e.mods.alt) {   // 打了数字之后也算锁轴，数字留着（user 12-07：「我希望能够x之后反悔y」；单位里没有 x、y、z，乘只认 * ×）
         const F = frameOf();
         axis = axisPress(axis, { key: k as AxisKey, shift: e.mods.shift, dir: F[k as "x" | "y" | "z"], ref: k });
         set({ locks: locksOf() }); rerun(); return;
       }
       if (e.key === "Enter") { if (st.typing !== null) rerun(); endGesture("commit"); return; }
       if (!g.gesture.typed) return;
-      if (e.key === "Backspace") { const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
-      if (TYPED.test(e.key)) { set({ typing: (st.typing ?? "") + e.key }); rerun(); }
+      if (e.key === "Backspace") { g.fresh = false; const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
+      if (TYPED.test(e.key)) { const head = g.fresh ? "" : st.typing ?? ""; g.fresh = false; set({ typing: head + e.key }); rerun(); }
     },
     context(at) {
       if (!open) throw new Error("ToolBase: closed");

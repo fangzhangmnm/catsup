@@ -47,6 +47,7 @@ export function chordOf(e: KeyEvt): Chord {
   else if (e.code.startsWith("Digit")) name = e.code.slice(5);
   else if (e.code === "NumpadAdd") name = "numpadplus";          // 小键盘的加 / 减：key 是「+」「-」，「+」又是和弦的分隔号（2026-11-28：Blender 的扩选 / 缩选 = Ctrl+小键盘加 / 减）
   else if (e.code === "NumpadSubtract") name = "numpadminus";
+  else if (e.code === "Backquote") name = "`";                   // 反引号按物理键：按着 Shift 时 key 是「~」，有的布局上是死键（2026-12-07，给上一步打数）
   else name = e.key === " " ? "space" : e.key.toLowerCase();
   return (e.ctrl ? "ctrl+" : "") + (e.alt ? "alt+" : "") + (e.shift ? "shift+" : "") + name;
 }
@@ -64,6 +65,9 @@ export const GLOBAL: Layer = {
   bindings: [
     B("w", "tool.key:w:select", "工具：选择（Blender W）", notWalking),
     B("space", "search.space", "空格搜索", notWalking),
+    // 回车 = 确定（user 2026-12-07「回车是commit，以后就这个心智模型」）；UX 表第 101、103 件。Blender 的反引号是视图饼菜单（user：「视图饼完全没用」），F9 = 调整上一步操作。
+    B("`", "lastStep.retype", "给上一步打数（把刚拖完的那一下重新打开：打数、X / Y / Z，回车 = 确定，Esc / 再按一次 = 不改）", (c) => !c.gesture),
+    B("f9", "lastStep.type", "马后炮：打开第一格的输入框（Blender F9）", (c) => !c.gesture),
     B("g", "component.make", "做成组件（选着的部件、点、边、面收进一个新的部件；自由建模里 G 归移动，用 Ctrl+G）"),
     B("h", "hide", "隐藏选中", notWalking),
     B("shift+z", "view.zoomExtents", "缩放到全部"),
@@ -220,7 +224,7 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "workbench:freeform": { title: "自由建模", when: "在网格体里" },
   gesture: { title: "建模 · 手势进行中（硬表面 / 自由建模）", when: "按下了还没落定（轴键只管这一下：落定 / 取消就没了；同一个键再按 = 取消它）" },
   "freeform:pick": { title: "自由建模 · 拾取范围", when: "在网格体里、没在打数时（Blender 的 1 / 2 / 3）" },
-  typing: { title: "打数", when: "手势进行中直接打（移动 / 旋转 / 缩放 / 挤出 / 插入 / 膨胀收缩；S Z 0 = 沿 Z 压平；回车 / 点一下 = 定，退格改，Esc 取消）；或刚做完一步、右下角小窗亮着时打数字按精确值重做" },
+  typing: { title: "打数", when: "手势进行中直接打（移动 / 旋转 / 缩放 / 挤出 / 插入 / 膨胀收缩；S Z 0 = 沿 Z 压平；回车 / 点一下 = 定，退格改，Esc 取消）；或刚拖完一步按反引号 ` = 给上一步打数（同一套打法，没打的照刚才拖的）" },
   "mirror-session": { title: "镜像会话", when: "硬表面「镜像…」把手出来时" },
   "walk:edit": { title: "步行 · 原地编辑", when: "" },
   "walk:place": { title: "步行 · 放置", when: "点地面落人之前" },

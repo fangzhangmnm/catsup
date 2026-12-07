@@ -21,7 +21,7 @@ export interface SelectionMark {
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
     readonly rows?: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive";
+    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim";
 }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer {
@@ -32,6 +32,7 @@ export interface SelectionMarksValue {
     readonly boxes: readonly (readonly number[])[];
     readonly marks: readonly SelectionMark[];
     readonly editingLayer: EditingLayer | null;
+    readonly layerBox: readonly number[] | null;
 }
 declare const ONE = "all";
 type Src = {

@@ -633,6 +633,43 @@ describe("工具的底座（第三十八刀）", () => {
       r.base.close(); r.snap.close();
     }
   });
+  it("⑮ 给上一步打数（反引号；UX 表第 103 件，2026-12-07）：把刚落定的那一下重新打开，打数 / X Y Z 走手势里的那一段；回车 / 按下 = 换掉那一步、历史不多一步；Esc / 再叫一次 = 原样", () => {
+    const d = makeDoc(), r = rig(d);
+    const zs = (): number => Math.max(...pointsFrom(d, 0).map((q) => q.z)), xs = (): number => Math.max(...pointsFrom(d, 0).map((q) => q.x));
+    r.base.setTool("select"); r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 选顶面
+    r.base.retypeLast();
+    eq(r.base.state.gesture, null, "上一步是选（不收打数）= 什么都不做"); eq(d.gestureOpen, false);
+    const l0 = look(d), s0 = steps(d), x0 = xs();
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    r.pointer(r.P("move", r.top.x + 40, r.top.y - 30)); r.key("z");
+    r.pointer(r.P("down", r.top.x + 40, r.top.y - 30)); r.pointer(r.P("up", r.top.x + 40, r.top.y - 30));
+    eq(r.base.state.gesture, null, "随便拖了一下，落定了"); eq(steps(d), s0 + 1, "多了一步");
+    const z1 = zs();
+    assert(Math.abs(z1 - 1) > 1e-6, "顶面沿 Z 挪开了");
+    // 回车 = 换掉那一步
+    r.base.retypeLast();
+    assert(r.base.state.gesture?.again === true && d.gestureOpen, "重新打开了"); assert(Math.abs(zs() - z1) < 1e-9, "打开时样子和落定时一样（照记下来的命令重跑过，戳是新的）"); eq(r.base.state.locks.axis, "z", "锁的轴带回来了");
+    const lr = look(d); r.pointer(r.P("move", r.top.x - 200, r.top.y + 100)); eq(look(d), lr, "光标冻着：挪鼠标不重算");
+    r.key("2"); assert(Math.abs(zs() - 3) < 1e-6, `打 2 = 沿 Z 挪 2（顶面到 3，现在 ${zs()}）`);
+    r.key("Enter");
+    eq(d.gestureOpen, false); eq(r.base.state.gesture, null); eq(steps(d), s0 + 1, "历史条数不变"); assert(Math.abs(zs() - 3) < 1e-6, "落定在 3");
+    assert(r.base.state.lastStepEdit !== null, "马后炮换成新的那一步的");
+    // 打了数字之后按 X = 换方向，数字留着；带回来的那串字像全选着：打的第一个字顶替它
+    r.base.retypeLast(); eq(r.base.state.typing, "2", "上次打的字带回来");
+    r.key("5"); eq(r.base.state.typing, "5", "第一个字顶替带回来的"); r.key("x"); eq(r.base.state.typing, "5", "按 X 数字留着"); eq(r.base.state.locks.axis, "x");
+    r.pointer(r.P("down", 10, 10));   // 按下 = 确定
+    eq(r.base.state.gesture, null); eq(steps(d), s0 + 1); assert(Math.abs(zs() - 1) < 1e-6 && Math.abs(xs() - (x0 + 5)) < 1e-6, `改成沿 X 挪 5（z ${zs()}，x ${xs()}）`);
+    r.pointer(r.P("up", 10, 10)); eq(steps(d), s0 + 1, "确定的那一下不再起别的手势");
+    // Esc / 再叫一次 / 右键 = 原样；打了一样的数回车 = 原样
+    const l2 = look(d);
+    for (const how of ["esc", "again", "secondary", "same"] as const) {
+      r.base.retypeLast(); r.key(how === "same" ? "5" : "9"); if (how !== "same") assert(look(d) !== l2, `${how}：在预演`);
+      if (how === "esc") r.key("Escape"); else if (how === "again") r.base.retypeLast(); else if (how === "secondary") r.pointer(r.P("secondary", 10, 10)); else r.key("Enter");
+      eq(d.gestureOpen, false, how); eq(r.base.state.gesture, null, how); eq(look(d), l2, `${how}：一个字不变`); eq(steps(d), s0 + 1, `${how}：历史条数不变`);
+    }
+    d.undo(); eq(look(d), l0, "撤一步 = 回到拖之前");
+    r.base.retypeLast(); eq(r.base.state.gesture, null, "历史最上面不是那一步了 = 不开");
+  });
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。

@@ -148,6 +148,11 @@ export declare class APIRegistry {
     publishFrame(): void;
     commitGesture(): "committed" | "nothing";
     cancelGesture(): void;
+    /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
+     *  打开了 = true：这一步照记下来的命令重跑过，样子和落定时一样；rollbackToMark(0) = 回到这一步的开头，之后照常 appendCommand / publishFrame。
+     *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
+     *  交 "nothing" = 和原来一字不差或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
+    reopenGesture(): boolean;
     /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
     runGesture(commands: readonly Call[], opts: {
         readonly label?: string;

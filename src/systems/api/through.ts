@@ -5,9 +5,9 @@
 // 所以拿到这个对象的人叫命令只有 APIRegistry 这一个门。读的面、听变动、检查点、修改门原样是文档的。
 import type { APIRegistry } from "./registry.ts";
 
-const THROUGH = ["beginGesture", "appendCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "adjustLastGesture", "lastComments", "undo", "redo", "canUndo", "canRedo", "topHistoryStep", "gestureOpen"] as const;
+const THROUGH = ["beginGesture", "appendCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "reopenGesture", "runGesture", "adjustLastGesture", "lastComments", "undo", "redo", "canUndo", "canRedo", "topHistoryStep", "gestureOpen"] as const;
 /** 文档上叫命令、看命令的口里 APIRegistry 不给的：经这个对象碰了 = 抛。 */
-const CLOSED = ["modifyPreviousCommand", "reopenGesture", "gestureCommands", "commandNames"] as const;
+const CLOSED = ["modifyPreviousCommand", "gestureCommands", "commandNames"] as const;
 
 export function commandsThroughApi<D extends object>(document: D, api: APIRegistry): D {
   const through = new Set<string>(THROUGH), closed = new Set<string>(CLOSED);

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1993" viewBox="0 0 1560 1993" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2008" viewBox="0 0 1560 2008" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
 <defs><marker id="a1f5fbf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/></marker><marker id="ac8660a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8660a"/></marker><marker id="a2e7d32" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker></defs>
-<rect width="1560" height="1993" fill="#fcfcfa"/>
+<rect width="1560" height="2008" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互系统的代码架构</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">交互这一块里面有哪些模块、谁和谁接。边界：从设备事件进来，到发出命令为止。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06（v0.19 的新程序）。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/golden/交互的规则.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。</text>
@@ -73,21 +73,22 @@
 <text x="1232.8" y="364.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">键、指针、滚轮、右键、相机手势</text>
 <text x="24.0" y="701.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、交互</text>
 <text x="106.0" y="701.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">src/user-space/interaction/。交互内核只写规则；不带规则的功能放交互外围；把几块装起来只在组装。</text>
-<rect x="24.0" y="713.0" width="563.3" height="285.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="2.2"/>
+<rect x="24.0" y="713.0" width="563.3" height="295.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="2.2"/>
 <text x="36.0" y="735.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">交互内核</text>
 <text x="36.0" y="755.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行</text>
 <text x="36.0" y="770.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）· last-step-edit.ts（马后炮模块）</text>
 <text x="36.0" y="791.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">算 display：左栏照放置表、键照键表、仪表盘的几格照工具选项的声明、文档那一栏照文档的</text>
 <text x="36.0" y="809.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">口。</text>
 <text x="36.0" y="832.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下键归谁，一处定：弹出的东西（只接 Esc）→ 手势里的工具 → 键表（认出的动作和 act </text>
-<text x="36.0" y="850.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">进同一个门）→ 底座（锁轴、打数、回车、Esc）。</text>
-<text x="36.0" y="873.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半</text>
-<text x="36.0" y="891.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">径 → 缩放。</text>
-<text x="36.0" y="914.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">set 分路：一把工具的配置组 / 共享的配置组 → 工作台的配置；马后炮的保留组 → 马后炮</text>
-<text x="36.0" y="932.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模块（把历史最上面那一步换参数重做；记着能再做一次的那一步）。</text>
-<text x="36.0" y="955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">相机手势写工作台的相机键，不经底座。右键弹出、跟着选区的小页钉在屏幕上的哪里（pinOf）</text>
-<text x="36.0" y="973.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在这里算。</text>
-<rect x="605.3" y="713.0" width="331.4" height="285.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="850.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">进同一个门）→ 底座（锁轴、打数、回车、Esc）。没有手势、马后炮亮着时的回车 = 收起马后</text>
+<text x="36.0" y="868.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">炮；反引号 = 叫底座给上一步打数。</text>
+<text x="36.0" y="891.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半</text>
+<text x="36.0" y="909.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">径 → 缩放。</text>
+<text x="36.0" y="932.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">set 分路：一把工具的配置组 / 共享的配置组 → 工作台的配置；马后炮的保留组 → 马后炮</text>
+<text x="36.0" y="950.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模块（把历史最上面那一步换参数重做；记着能再做一次的那一步）。</text>
+<text x="36.0" y="973.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">相机手势写工作台的相机键，不经底座。右键弹出、跟着选区的小页钉在屏幕上的哪里（pinOf）</text>
+<text x="36.0" y="991.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在这里算。</text>
+<rect x="605.3" y="713.0" width="331.4" height="295.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="617.3" y="735.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">清单</text>
 <text x="617.3" y="755.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">lists/list.ts（形状）· lists/hierarchy.ts（层级</text>
 <text x="617.3" y="770.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）</text>
@@ -102,7 +103,7 @@
 <text x="617.3" y="940.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">reorder。</text>
 <text x="617.3" y="963.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后的资源和孤儿（读依赖图）、素材架、图层各写一</text>
 <text x="617.3" y="981.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">份，接口和树形列表不用改。</text>
-<rect x="954.7" y="713.0" width="314.8" height="285.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<rect x="954.7" y="713.0" width="314.8" height="295.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="966.7" y="735.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">组装</text>
 <text x="966.7" y="755.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">assembly.ts 77 行 · assembleInteraction</text>
 <text x="966.7" y="776.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把吸附的缓存、工具的底座、交互内核、交互外围装</text>
@@ -111,7 +112,7 @@
 <text x="966.7" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交的（排在后面）。右键弹出的项在这里拼：工具交</text>
 <text x="966.7" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的 + 不分引擎的 + 各家挂的。</text>
 <text x="966.7" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">app 壳不直接装底座和交互内核。</text>
-<rect x="1287.5" y="713.0" width="248.5" height="285.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<rect x="1287.5" y="713.0" width="248.5" height="295.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="1299.5" y="735.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">交互外围</text>
 <text x="1299.5" y="755.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">periphery/marks.ts 67 行</text>
 <text x="1299.5" y="776.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把底座的 base.marks 五栏翻成辅助几</text>
@@ -127,138 +128,140 @@
 <text x="472.4" y="661.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">输入（kernel.input）</text>
 <line x1="1411.7" y1="683.0" x2="1411.7" y2="631.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
 <text x="1420.7" y="661.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">标记</text>
-<text x="24.0" y="1072.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、工具</text>
-<text x="106.0" y="1072.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">src/user-space/tools/。工具只填自己的那几格；能写成全局的规矩都在底座。</text>
-<rect x="24.0" y="1084.0" width="594.8" height="216.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="2.2"/>
-<text x="36.0" y="1106.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工具的底座</text>
-<text x="36.0" y="1126.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">base.ts 832 行 · openToolBase</text>
-<text x="36.0" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拿着：手上的模式工具（state.tool）、进着的快捷工具（state.shortcutTool）、开着的手势、</text>
-<text x="36.0" y="1165.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把手、打的数、锁的轴、落定的那一步交的马后炮（state.lastStepEdit）。</text>
-<text x="36.0" y="1188.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下按下归这把工具还是归默认选择行为，只在这里判（pressGoesTo，照变体明写的种类）。</text>
-<text x="36.0" y="1211.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势的生命：起手、每一下预演、落定、取消、多步的下一步；笔抬起和重按的收尾。吸附、拾取、预</text>
-<text x="36.0" y="1229.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">选在这里问系统层。</text>
-<text x="36.0" y="1252.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交出 base.marks 五栏给交互外围。不认识马后炮模块、不认识界面。</text>
-<rect x="636.8" y="1084.0" width="440.6" height="216.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="648.8" y="1106.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工具类型和工具类型变体</text>
-<text x="648.8" y="1126.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">tool.ts 291 行 · ToolClass</text>
-<text x="648.8" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个工具类型 = 一到两个变体：模式工具的变体 mode（kind 五种）、快</text>
-<text x="648.8" y="1165.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">捷工具的变体 shortcut（kind：selection-based / direct-command</text>
-<text x="648.8" y="1183.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）。每个变体明写自己是哪一种。</text>
-<text x="648.8" y="1206.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模式工具的变体上写的：begin（起手，交回一个手势）、handles（把手</text>
-<text x="648.8" y="1224.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）、page（跟着选区的小页）、context（右键）、hover、tapBegins。</text>
-<text x="648.8" y="1247.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势（ToolGesture）上写的：frame（每一下）、typed（打数）、pres</text>
-<text x="648.8" y="1265.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">s / lift / more（多步和笔的收尾）、key、wheel、secondary、sett</text>
-<text x="648.8" y="1283.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">led、lastStepEdit（马后炮）。</text>
-<rect x="1095.4" y="1084.0" width="440.6" height="216.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="1107.4" y="1106.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">全局只有一份的</text>
-<text x="1107.4" y="1126.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">default-selection.ts · select.ts · area-select.ts · select-ext</text>
-<text x="1107.4" y="1141.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ra.ts · context-menu.ts · typed-repeat.ts · handles.ts · key-</text>
-<text x="1107.4" y="1156.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">hints.ts</text>
-<text x="1107.4" y="1177.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">默认选择行为：点、Shift 点、Ctrl 点、Alt 点、双击、框选。各把工</text>
-<text x="1107.4" y="1195.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">具里不写选的代码。</text>
-<text x="1107.4" y="1218.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键的中心表 CONTEXT_TABLE：各家只交项，排在哪一栏、哪一档、什么</text>
-<text x="1107.4" y="1236.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">选区下推荐只在这里写。</text>
-<text x="1107.4" y="1259.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打数里的份数（/N、*N）怎么拆；把手的家族和朝向。</text>
-<line x1="202.4" y1="1002.0" x2="202.4" y2="1054.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
-<text x="211.4" y="1024.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">指针、键、换工具、</text>
-<text x="211.4" y="1040.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">进 / 退出快捷工具</text>
-<line x1="392.4" y1="1054.0" x2="392.4" y2="1002.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
-<text x="401.4" y="1024.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">底座的状态</text>
-<text x="401.4" y="1040.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">（给界面的一份）</text>
-<line x1="1411.7" y1="1054.0" x2="1411.7" y2="1002.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
-<text x="1420.7" y="1032.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">底座的 base.marks</text>
-<rect x="24.0" y="1314.0" width="440.6" height="131.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="36.0" y="1336.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">变换这一族</text>
-<text x="36.0" y="1356.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/tools/transform.ts · transform-elements.ts（管那</text>
-<text x="36.0" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">种几何的引擎交的那一半）</text>
-<text x="36.0" y="1392.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">变换、移动、旋转、缩放、复制、挪。住用户态，对 Selection 下指令：</text>
-<text x="36.0" y="1410.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">部件和图元一起动。手感（量法、锁、吸附、打数、阵列、马后炮）在这个</text>
-<text x="36.0" y="1428.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">文件。</text>
-<rect x="482.6" y="1314.0" width="440.6" height="131.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="494.6" y="1336.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">各家引擎交的工具</text>
-<text x="494.6" y="1356.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/freeform/tools/ · extrude · inset · bevel · knife · poly</text>
-<text x="494.6" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-build · create · erase · context-menu · transform-elements </text>
-<text x="494.6" y="1386.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· handle-gizmo</text>
-<text x="494.6" y="1407.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">自由建模的那几把。属于用户态，经组装的 tools 递进来。右键里图元那</text>
-<text x="494.6" y="1425.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一份、键表里归引擎的动作（M 合并、J 连线）也由这一家交。</text>
-<rect x="941.2" y="1314.0" width="594.8" height="131.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="953.2" y="1336.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">声明的表</text>
-<text x="953.2" y="1356.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/controller/ · keymap（键表）· placement（放置表：左栏的分组）· tool-options（工具选项</text>
-<text x="953.2" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">的声明：onBar、section、wheel）· tool-faces · stance（立场表：笔要不要重按）· feel（门槛的</text>
-<text x="953.2" y="1386.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">像素数）· input-gate</text>
-<text x="953.2" y="1407.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不带状态的表和手感的数。交互内核和底座照表办事；界面上写的键从键表查（keyTextOf、toolKeyT</text>
-<text x="953.2" y="1425.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">extOf），不手抄。</text>
-<text x="24.0" y="1519.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、交互下面的</text>
-<text x="157.0" y="1519.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">不属于交互。交互往下只有三种事：发命令、读、问系统层。</text>
-<rect x="24.0" y="1531.0" width="328.7" height="190.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="1553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工作台</text>
-<text x="36.0" y="1573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/workbench/ · config.ts + config</text>
-<text x="36.0" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-groups.ts · keys.ts · files.ts</text>
-<text x="36.0" y="1609.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三个顶层对象：配置 config（配置组 + 键 + 值；只</text>
-<text x="36.0" y="1627.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有交互内核写，底座只写把手那一组）、视图 view（</text>
-<text x="36.0" y="1645.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在在哪一层、相机）、appState（手上的工具、模</text>
-<text x="36.0" y="1663.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">式）。</text>
-<text x="36.0" y="1686.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不进撤销。存进文件、读回来归 files.ts 和文档的</text>
-<text x="36.0" y="1704.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">生命周期，交互不管。</text>
-<rect x="370.7" y="1531.0" width="313.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="382.7" y="1553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">命令：APIRegistry</text>
-<text x="382.7" y="1573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/api/ · 总接线用 commandsThroughA</text>
-<text x="382.7" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">pi 把文档上手势和历史的口换成它的</text>
-<text x="382.7" y="1609.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用户态叫命令的唯一的门。往下只有指令：开手势、</text>
-<text x="382.7" y="1627.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">跑一条、回到记号、落定、取消；撤销、重做。往上</text>
-<text x="382.7" y="1645.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">：做没做成、命令说了什么。</text>
-<text x="382.7" y="1668.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">对 Selection 下指令 = selection-broadcasti</text>
-<text x="382.7" y="1686.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ng，它再分给部件引擎和管那种几何的引擎。</text>
-<rect x="701.7" y="1531.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="713.7" y="1553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">读：文档和派生数据</text>
-<text x="713.7" y="1573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/（读的面）· src/de</text>
-<text x="713.7" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">rived-data/（摆放表、吸附对象）· lib/e</text>
-<text x="713.7" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ditor-scene</text>
-<text x="713.7" y="1624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">能不能做由工具读文档判；运行时没有人读</text>
-<text x="713.7" y="1642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">命令的登记。交互不往回写派生数据。</text>
-<rect x="985.8" y="1531.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="997.8" y="1553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">3d 的拾取基座和吸附</text>
-<text x="997.8" y="1573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/pick · pointer-frame（光</text>
-<text x="997.8" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">标）· select · snap（cache、freeform</text>
-<text x="997.8" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）</text>
-<text x="997.8" y="1624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这一下光标下是什么、吸到哪、选区现在是</text>
-<text x="997.8" y="1642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">什么。底座和动作的门来问。</text>
-<rect x="1269.9" y="1531.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1281.9" y="1553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画风和相机</text>
-<text x="1281.9" y="1573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/aux.ts（辅助几何）· selection</text>
-<text x="1281.9" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-box.ts · src/view/camera.ts · trans</text>
-<text x="1281.9" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">form-gizmo.ts · handle-pick.ts</text>
-<text x="1281.9" y="1624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">标记长什么样归画风。把手的形状和按没按</text>
-<text x="1281.9" y="1642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中在 src/view。选中的部件的外框不是交</text>
-<text x="1281.9" y="1660.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">互的标记，来处是派生数据「选中的标记」</text>
-<text x="1281.9" y="1678.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
-<line x1="155.5" y1="1449.0" x2="155.5" y2="1501.0" stroke="#2e7d32" stroke-width="2.4" marker-end="url(#a2e7d32)"/>
-<text x="164.5" y="1479.0" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">读、写（set 的那一路）</text>
-<line x1="464.6" y1="1449.0" x2="464.6" y2="1501.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
-<text x="473.6" y="1479.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">指令</text>
-<line x1="534.6" y1="1501.0" x2="534.6" y2="1449.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
-<text x="543.6" y="1479.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">回话</text>
-<line x1="808.2" y1="1501.0" x2="808.2" y2="1449.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
-<text x="817.2" y="1479.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">读</text>
-<line x1="1092.3" y1="1449.0" x2="1092.3" y2="1501.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
-<text x="1101.3" y="1479.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">问</text>
-<line x1="1376.3" y1="1449.0" x2="1376.3" y2="1501.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
-<text x="1385.3" y="1479.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">标记（经画面的口）</text>
-<text x="24.0" y="1763.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、总接线和守卫</text>
-<rect x="24.0" y="1775.0" width="679.1" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="1797.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">总接线（app 壳）</text>
-<text x="36.0" y="1817.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/app/boot.ts</text>
-<text x="36.0" y="1838.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互这一块只叫三个入口：assembleInteraction（组装）、mountUiAdapter（适配器）、attachInput（输入抽</text>
-<text x="36.0" y="1856.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">象层）。只有它 import 适配器。</text>
-<text x="36.0" y="1879.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作</text>
-<text x="36.0" y="1897.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗）。</text>
-<text x="36.0" y="1920.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。</text>
-<rect x="721.1" y="1775.0" width="814.9" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="733.1" y="1797.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">守卫（import 的方向有测试守着）</text>
-<text x="733.1" y="1817.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">test/interaction-ui-interface.test.ts · test/keyboard-whitelist-vs-keymap.test.ts</text>
-<text x="733.1" y="1838.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">适配器和它用到的界面小部件，import 只许指向接口的类型文件、界面小部件、src/controller、src/utilities。</text>
-<text x="733.1" y="1861.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核（kernel、actions、command-say、ui-interface）不 import 适配器、app 壳、交互外围、组装。</text>
-<text x="733.1" y="1884.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各把工具不 import 默认选择行为那几个文件。键盘的监听只许在输入抽象层；放回浏览器的白名单不许和键表撞。</text>
-<text x="733.1" y="1907.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">总接线不直接装底座和交互内核、不读底座。</text>
-<text x="24.0" y="1967.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写。</text>
+<text x="24.0" y="1082.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、工具</text>
+<text x="106.0" y="1082.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">src/user-space/tools/。工具只填自己的那几格；能写成全局的规矩都在底座。</text>
+<rect x="24.0" y="1094.0" width="594.8" height="221.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="2.2"/>
+<text x="36.0" y="1116.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工具的底座</text>
+<text x="36.0" y="1136.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">base.ts 832 行 · openToolBase</text>
+<text x="36.0" y="1157.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拿着：手上的模式工具（state.tool）、进着的快捷工具（state.shortcutTool）、开着的手势、</text>
+<text x="36.0" y="1175.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把手、打的数、锁的轴、落定的那一步交的马后炮（state.lastStepEdit）、刚落定的那一下手势（</text>
+<text x="36.0" y="1193.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">留着给上一步打数时重新打开，寿命同马后炮）。</text>
+<text x="36.0" y="1216.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下按下归这把工具还是归默认选择行为，只在这里判（pressGoesTo，照变体明写的种类）。</text>
+<text x="36.0" y="1239.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势的生命：起手、每一下预演、落定、取消、多步的下一步、把刚落定的那一下重新打开（retypeLa</text>
+<text x="36.0" y="1257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">st：给上一步打数，走的还是手势里打数、锁轴那一段）；笔抬起和重按的收尾。吸附、拾取、预选在</text>
+<text x="36.0" y="1275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这里问系统层。</text>
+<text x="36.0" y="1298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交出 base.marks 五栏给交互外围。不认识马后炮模块、不认识界面。</text>
+<rect x="636.8" y="1094.0" width="440.6" height="221.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="648.8" y="1116.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工具类型和工具类型变体</text>
+<text x="648.8" y="1136.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">tool.ts 291 行 · ToolClass</text>
+<text x="648.8" y="1157.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个工具类型 = 一到两个变体：模式工具的变体 mode（kind 五种）、快</text>
+<text x="648.8" y="1175.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">捷工具的变体 shortcut（kind：selection-based / direct-command</text>
+<text x="648.8" y="1193.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）。每个变体明写自己是哪一种。</text>
+<text x="648.8" y="1216.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">模式工具的变体上写的：begin（起手，交回一个手势）、handles（把手</text>
+<text x="648.8" y="1234.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）、page（跟着选区的小页）、context（右键）、hover、tapBegins。</text>
+<text x="648.8" y="1257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势（ToolGesture）上写的：frame（每一下）、typed（打数）、pres</text>
+<text x="648.8" y="1275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">s / lift / more（多步和笔的收尾）、key、wheel、secondary、sett</text>
+<text x="648.8" y="1293.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">led、lastStepEdit（马后炮）。</text>
+<rect x="1095.4" y="1094.0" width="440.6" height="221.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="1107.4" y="1116.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">全局只有一份的</text>
+<text x="1107.4" y="1136.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">default-selection.ts · select.ts · area-select.ts · select-ext</text>
+<text x="1107.4" y="1151.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ra.ts · context-menu.ts · typed-repeat.ts · handles.ts · key-</text>
+<text x="1107.4" y="1166.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">hints.ts</text>
+<text x="1107.4" y="1187.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">默认选择行为：点、Shift 点、Ctrl 点、Alt 点、双击、框选。各把工</text>
+<text x="1107.4" y="1205.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">具里不写选的代码。</text>
+<text x="1107.4" y="1228.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键的中心表 CONTEXT_TABLE：各家只交项，排在哪一栏、哪一档、什么</text>
+<text x="1107.4" y="1246.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">选区下推荐只在这里写。</text>
+<text x="1107.4" y="1269.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打数里的份数（/N、*N）怎么拆；把手的家族和朝向。</text>
+<line x1="202.4" y1="1012.0" x2="202.4" y2="1064.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
+<text x="211.4" y="1034.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">指针、键、换工具、</text>
+<text x="211.4" y="1050.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">进 / 退出快捷工具</text>
+<line x1="392.4" y1="1064.0" x2="392.4" y2="1012.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
+<text x="401.4" y="1034.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">底座的状态</text>
+<text x="401.4" y="1050.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">（给界面的一份）</text>
+<line x1="1411.7" y1="1064.0" x2="1411.7" y2="1012.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
+<text x="1420.7" y="1042.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">底座的 base.marks</text>
+<rect x="24.0" y="1329.0" width="440.6" height="131.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="36.0" y="1351.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">变换这一族</text>
+<text x="36.0" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/tools/transform.ts · transform-elements.ts（管那</text>
+<text x="36.0" y="1386.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">种几何的引擎交的那一半）</text>
+<text x="36.0" y="1407.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">变换、移动、旋转、缩放、复制、挪。住用户态，对 Selection 下指令：</text>
+<text x="36.0" y="1425.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">部件和图元一起动。手感（量法、锁、吸附、打数、阵列、马后炮）在这个</text>
+<text x="36.0" y="1443.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">文件。</text>
+<rect x="482.6" y="1329.0" width="440.6" height="131.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="494.6" y="1351.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">各家引擎交的工具</text>
+<text x="494.6" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/freeform/tools/ · extrude · inset · bevel · knife · poly</text>
+<text x="494.6" y="1386.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-build · create · erase · context-menu · transform-elements </text>
+<text x="494.6" y="1401.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· handle-gizmo</text>
+<text x="494.6" y="1422.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">自由建模的那几把。属于用户态，经组装的 tools 递进来。右键里图元那</text>
+<text x="494.6" y="1440.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一份、键表里归引擎的动作（M 合并、J 连线）也由这一家交。</text>
+<rect x="941.2" y="1329.0" width="594.8" height="131.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="953.2" y="1351.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">声明的表</text>
+<text x="953.2" y="1371.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/controller/ · keymap（键表）· placement（放置表：左栏的分组）· tool-options（工具选项</text>
+<text x="953.2" y="1386.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">的声明：onBar、section、wheel）· tool-faces · stance（立场表：笔要不要重按）· feel（门槛的</text>
+<text x="953.2" y="1401.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">像素数）· input-gate</text>
+<text x="953.2" y="1422.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不带状态的表和手感的数。交互内核和底座照表办事；界面上写的键从键表查（keyTextOf、toolKeyT</text>
+<text x="953.2" y="1440.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">extOf），不手抄。</text>
+<text x="24.0" y="1534.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、交互下面的</text>
+<text x="157.0" y="1534.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">不属于交互。交互往下只有三种事：发命令、读、问系统层。</text>
+<rect x="24.0" y="1546.0" width="328.7" height="190.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="1568.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">工作台</text>
+<text x="36.0" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/workbench/ · config.ts + config</text>
+<text x="36.0" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-groups.ts · keys.ts · files.ts</text>
+<text x="36.0" y="1624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三个顶层对象：配置 config（配置组 + 键 + 值；只</text>
+<text x="36.0" y="1642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有交互内核写，底座只写把手那一组）、视图 view（</text>
+<text x="36.0" y="1660.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在在哪一层、相机）、appState（手上的工具、模</text>
+<text x="36.0" y="1678.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">式）。</text>
+<text x="36.0" y="1701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不进撤销。存进文件、读回来归 files.ts 和文档的</text>
+<text x="36.0" y="1719.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">生命周期，交互不管。</text>
+<rect x="370.7" y="1546.0" width="313.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="382.7" y="1568.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">命令：APIRegistry</text>
+<text x="382.7" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/api/ · 总接线用 commandsThroughA</text>
+<text x="382.7" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">pi 把文档上手势和历史的口换成它的</text>
+<text x="382.7" y="1624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用户态叫命令的唯一的门。往下只有指令：开手势、</text>
+<text x="382.7" y="1642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">跑一条、回到记号、落定、取消；撤销、重做。往上</text>
+<text x="382.7" y="1660.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">：做没做成、命令说了什么。</text>
+<text x="382.7" y="1683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">对 Selection 下指令 = selection-broadcasti</text>
+<text x="382.7" y="1701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ng，它再分给部件引擎和管那种几何的引擎。</text>
+<rect x="701.7" y="1546.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="713.7" y="1568.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">读：文档和派生数据</text>
+<text x="713.7" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/（读的面）· src/de</text>
+<text x="713.7" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">rived-data/（摆放表、吸附对象）· lib/e</text>
+<text x="713.7" y="1618.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ditor-scene</text>
+<text x="713.7" y="1639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">能不能做由工具读文档判；运行时没有人读</text>
+<text x="713.7" y="1657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">命令的登记。交互不往回写派生数据。</text>
+<rect x="985.8" y="1546.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="997.8" y="1568.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">3d 的拾取基座和吸附</text>
+<text x="997.8" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/pick · pointer-frame（光</text>
+<text x="997.8" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">标）· select · snap（cache、freeform</text>
+<text x="997.8" y="1618.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">）</text>
+<text x="997.8" y="1639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这一下光标下是什么、吸到哪、选区现在是</text>
+<text x="997.8" y="1657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">什么。底座和动作的门来问。</text>
+<rect x="1269.9" y="1546.0" width="266.1" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1281.9" y="1568.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画风和相机</text>
+<text x="1281.9" y="1588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/aux.ts（辅助几何）· selection</text>
+<text x="1281.9" y="1603.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">-box.ts · src/view/camera.ts · trans</text>
+<text x="1281.9" y="1618.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">form-gizmo.ts · handle-pick.ts</text>
+<text x="1281.9" y="1639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">标记长什么样归画风。把手的形状和按没按</text>
+<text x="1281.9" y="1657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中在 src/view。选中的部件的外框不是交</text>
+<text x="1281.9" y="1675.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">互的标记，来处是派生数据「选中的标记」</text>
+<text x="1281.9" y="1693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
+<line x1="155.5" y1="1464.0" x2="155.5" y2="1516.0" stroke="#2e7d32" stroke-width="2.4" marker-end="url(#a2e7d32)"/>
+<text x="164.5" y="1494.0" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">读、写（set 的那一路）</text>
+<line x1="464.6" y1="1464.0" x2="464.6" y2="1516.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
+<text x="473.6" y="1494.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">指令</text>
+<line x1="534.6" y1="1516.0" x2="534.6" y2="1464.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
+<text x="543.6" y="1494.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">回话</text>
+<line x1="808.2" y1="1516.0" x2="808.2" y2="1464.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
+<text x="817.2" y="1494.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="start">读</text>
+<line x1="1092.3" y1="1464.0" x2="1092.3" y2="1516.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
+<text x="1101.3" y="1494.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">问</text>
+<line x1="1376.3" y1="1464.0" x2="1376.3" y2="1516.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
+<text x="1385.3" y="1494.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">标记（经画面的口）</text>
+<text x="24.0" y="1778.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、总接线和守卫</text>
+<rect x="24.0" y="1790.0" width="679.1" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="1812.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">总接线（app 壳）</text>
+<text x="36.0" y="1832.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/app/boot.ts</text>
+<text x="36.0" y="1853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互这一块只叫三个入口：assembleInteraction（组装）、mountUiAdapter（适配器）、attachInput（输入抽</text>
+<text x="36.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">象层）。只有它 import 适配器。</text>
+<text x="36.0" y="1894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作</text>
+<text x="36.0" y="1912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗）。</text>
+<text x="36.0" y="1935.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。</text>
+<rect x="721.1" y="1790.0" width="814.9" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="733.1" y="1812.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">守卫（import 的方向有测试守着）</text>
+<text x="733.1" y="1832.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">test/interaction-ui-interface.test.ts · test/keyboard-whitelist-vs-keymap.test.ts</text>
+<text x="733.1" y="1853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">适配器和它用到的界面小部件，import 只许指向接口的类型文件、界面小部件、src/controller、src/utilities。</text>
+<text x="733.1" y="1876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核（kernel、actions、command-say、ui-interface）不 import 适配器、app 壳、交互外围、组装。</text>
+<text x="733.1" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各把工具不 import 默认选择行为那几个文件。键盘的监听只许在输入抽象层；放回浏览器的白名单不许和键表撞。</text>
+<text x="733.1" y="1922.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">总接线不直接装底座和交互内核、不读底座。</text>
+<text x="24.0" y="1982.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写。</text>
 </svg>

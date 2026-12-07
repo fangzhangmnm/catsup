@@ -52,7 +52,7 @@ import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } 
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
-import { keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
+import { chordOf, keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
@@ -221,7 +221,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
-    repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; } });
+    repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },
+    typeIntoLastStep: () => { const ok = lastStep.typeInto(); if (ok) stale = true; return ok; } });
   /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。开关它的窗 = 动作 HIERARCHY_WINDOW。 */
   const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene,
     layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
@@ -466,8 +467,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
       // ②½ PageUp / PageDown = 手上那把工具标着 wheel 的那一格（同滚轮一格；环切的几刀，照 Blender）
       if ((e.key === "PageUp" || e.key === "PageDown") && !e.mods.ctrl && !e.mods.alt && !popup && stepWheelOption(e.key === "PageUp" ? 1 : -1)) return;
-      // ②¾ 没有手势、马后炮亮着时的回车 = 打开马后炮第一格打字（UX 表第 44 件；user 11-30「只有马中和回车马后才会override键盘」）
-      if (e.key === "Enter" && !e.repeat && !base.state.gesture && !popup && !e.mods.ctrl && !e.mods.alt && !e.mods.shift && lastStep.typeInto()) { stale = true; return; }
+      // ②⅝ 正在给上一步打数时再按一次反引号 = 退出、不改（手势里键表不接键，所以在这里认；UX 表第 103 件）
+      if (base.state.gesture?.again && !e.repeat && chordOf({ key: e.key, code: e.code, ...e.mods }) === "`") { base.retypeLast(); return; }
+      // ②¾ 没有手势、马后炮亮着时的回车 = 确定（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
+      //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
+      if (e.key === "Enter" && !e.repeat && !base.state.gesture && !popup && !e.mods.ctrl && !e.mods.alt && !e.mods.shift && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
       // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
       const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
       if (r && r !== "swallow" && !(popup && popup.fromBase === null) && runAction(r.action, r.label)) return;

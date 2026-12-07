@@ -12,7 +12,7 @@ export interface TreeListRow {
     readonly icon?: string;
     /** 小三角；没有孩子 = null。 */
     readonly caret: "open" | "closed" | null;
-    /** 样子的记号：selected / here / hidden / band。不认识的不画。 */
+    /** 样子的记号：selected / here / hidden / band / fresh（刚出现的：闪一下、滚到看得见）。不认识的不画。 */
     readonly marks: readonly string[];
     /** 「×N」那颗钮：n = 几份、open = 摊开着。 */
     readonly count?: {

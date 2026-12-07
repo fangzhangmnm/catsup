@@ -43,6 +43,7 @@ declare const STANDARD_PALETTE: {
     readonly snapStep: 14251782;
     readonly snapGuide: 6710886;
     readonly snapGrid: 10265519;
+    readonly layerBox: 6710886;
     readonly areaSelect: 6710886;
     readonly labelInk: 8947848;
     readonly paper: 15921386;
@@ -75,6 +76,8 @@ declare const LINE_LOOKS: {
     readonly lock: LineLook;
     /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
     readonly selectionBox: LineLook;
+    /** 打开的组件（正在编辑的那一层）的外框：和选中的部件一样的八个角、一样粗，颜色是灰（2026-12-07，user「框还是和选择的框一个样式，只是颜色不一样」）。 */
+    readonly layerBox: LineLook;
     /** 预选（2026-11-30，user 11-30「拾取高亮也要清晰」）：边 / 面的边线 / 部件的外框，比选中的粗一点，压在边线上面。 */
     readonly preselect: {
         readonly widthPx: 2.5;
