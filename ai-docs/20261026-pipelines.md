@@ -1770,7 +1770,7 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 |---|---|---|
 | 排成行（窗开着、文档、「现在在哪一层」、视图里展开着哪些 / 合不合成一行变过才排） | 实例化物体的表里展开着的那几枝；每一行的定义的 `name`、几何类型；每一份自己的 `hidden` / `select_locked`；Selection 的路径；视图里那两个键 | 一路展开到新出来的、进了别的一层时写视图里展开着哪些（不进撤销） |
 | 点一行 → `partClickCalls` / `sameAssetCalls`（「选」） | 这一层的部件清单 | 行不在现在这一层 = 先写视图（不是命令）；一条写 `view_layer` 的调用，一步 |
-| 行尾的格子（眼睛 / 锁定选择；锁那一格没加）→「选」的 `partFlagCalls` → `document.part.setProperty`（`hidden` / `select_locked`） | 这一份（合起来的一行 = 那几份）自己的那一格 | 藏起、锁定选择的时候先从 Selection 里拿掉（锁不拿）；一步。H / Shift+H / Alt+H、`selection.hide` 走同一个函数（2026-12-07） |
+| 行尾的格子（眼睛 / 锁 / 锁定选择）→「选」的 `partFlagCalls` → `document.part.setProperty`（`hidden` / `locked` / `select_locked`） | 这一份（合起来的一行 = 那几份）自己的那一格 | 藏起、锁定选择的时候先从 Selection 里拿掉（锁不拿）；一步。H / Shift+H / Alt+H、`selection.hide` 走同一个函数（2026-12-07） |
 | 右键一行 → 底座的 `context`（点中的是什么由清单交：`partHit`，不在画布上拾取）→ 和画布上右键同一套项 | 同画布右键 | 现在这一层的孩子 = 没选着先只选它（一步）；合起来的一行 = 先选上每一份；现在在的这一层那一行 = 同点在空处；弹出来的钉在那一行上（`display.popup.anchor`） |
 | 小三角 / 「×N」/ 标题栏「合成一行」开关 | 视图里那两个键 | 写视图（跟着文件走，不进撤销）（2026-12-07） |
 | 改名 → `document.asset.setPropertyValues`（`name`） | 定义的 `name` | 一步 |

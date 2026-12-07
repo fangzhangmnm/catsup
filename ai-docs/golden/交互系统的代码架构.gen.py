@@ -142,7 +142,7 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                 fill="#eaf5ea", stroke=GREEN)
 LISTS = dict(title="清单", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）", span=1.0,
              body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读它；写只在行上的动作和上游变了先跟一遍那一步，排行只读。",
-                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾的格子 = 部件的 hidden / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
+                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾的格子 = 部件的 hidden / locked / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
                    "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。"],
              fill="#eaf5ea", stroke=GREEN)
 h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)
