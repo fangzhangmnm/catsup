@@ -53,6 +53,7 @@ const STANDARD_PALETTE = {
   // 吸附（SU 的老规矩：端点绿、中点青、在边上红、在面上蓝、推断紫）
   snapEndpoint: BASE.green, snapMid: BASE.teal, snapEdge: BASE.orange,   /* 在边上 = 橙（2026-12-03 从红改：user「吸附在边上是红 这个是奇怪，改成橙色，我一开始以为是刀才是红的」；红只留给会被删掉、切开的） */ snapFace: BASE.blue, snapInfer: BASE.violet,
   snapIntersect: GRAY.ink, snapStep: BASE.orange, snapGuide: GRAY.dark, snapGrid: GRAY.light,
+  layerBox: GRAY.dark,       // 打开的组件的外框（八个角，2026-12-07）
   areaSelect: GRAY.dark,     // 框选 / 套索那一圈（以前页面上的 SVG 的 #666；UX 表第 37 件）
   labelInk: GRAY.mid,       // 世界里的小字（空场景的「1 m」）
   paper: PALETTE.background,   // 字的底板 = 画布背景（「背景颜色的小字」盖住后面的网格线）；画风有自己的背景色时自动跟它（col()）
@@ -90,6 +91,8 @@ const LINE_LOOKS = {
   lock: onTop(HINT_PX, 11, 0.75),
   /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
   selectionBox: plain(2),   // 2026-12-07 改成八个角的短线之后加粗一点（短线细了看不出来）
+  /** 打开的组件（正在编辑的那一层）的外框：和选中的部件一样的八个角、一样粗，颜色是灰（2026-12-07，user「框还是和选择的框一个样式，只是颜色不一样」）。 */
+  layerBox: plain(2),
   /** 预选（2026-11-30，user 11-30「拾取高亮也要清晰」）：边 / 面的边线 / 部件的外框，比选中的粗一点，压在边线上面。 */
   preselect: { widthPx: 2.5, depth: "visible", layer: 3 },
   /** 拾取高亮（UX 表第 6 件，user 11-30「拾取高亮也要清晰」）：比预选再粗一点、压在预选上面。 */

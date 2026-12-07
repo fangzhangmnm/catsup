@@ -71,7 +71,7 @@ function placementsOf5(d: Document): Map<string, readonly number[]> {
 }
 const where = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: was …${a.slice(Math.max(0, i - 120), i + 80)}… now …${b.slice(Math.max(0, i - 120), i + 80)}…`; };
 const P = (...ps: number[]) => ps.map(pid).join("/");
-const EMPTY_MARKS = J({ all: { boxes: [], marks: [], editingLayer: null } });
+const EMPTY_MARKS = J({ all: { boxes: [], marks: [], editingLayer: null, layerBox: null } });
 /** 选中的标记的照片（上岸表第 103 件起是派生数据，名单上 SelectionMarks:<根>）：先照编辑器场景 set 一次选区、问一次再拍。空的 = EMPTY_MARKS。 */
 /** 现在在哪一层住在工作台的视图里（上岸表第 125 件）：这里由测试自己拿着，问照片时递进去。 */
 const FIRST_PLACEMENT = [pid(1), pid(2), pid(3)], SECOND_PLACEMENT = [pid(1), pid(2), pid(5)];

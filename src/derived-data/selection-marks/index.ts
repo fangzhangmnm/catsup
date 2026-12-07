@@ -11,7 +11,10 @@
 //     点：选着的点打一条「那几行的点」。
 //     Active Selection（UX 表第 39 件，2026-12-02）：选着的行里 Active Selection 那一个单独一条，槽是 faceActive / edgeActive / pointActive（颜色归画风，preset/colors.ts）。全部的点不再是标记（上岸表第 110 件，edited 2026-11-29 by Claude Opus 5.5；user「只有selected才用编辑标记」）。
 //   · editingLayer：「现在在哪一层」那份摆放（画着的；只这一份，不含它的孩子）= 正在编辑的那一层，交给渲染引擎（FrameInput.editing），
-//     那一层的点和软边淡线由画风画（user 11-29「画风能识别在编辑的那一层（不包括它的孩子）」）。修改锁新程序里还没接（上岸表第 134 件），接上之后锁着的不算正在编辑。
+//     那一层的点和软边淡线由画风画（user 11-29「画风能识别在编辑的那一层（不包括它的孩子）」）。
+//   · 打开的组件（2026-12-07，Claude Opus 5.5；user：「打开的组件画一个灰色虚线框；组件外面的东西变淡。这个也做，尤其是第二条」，照 SketchUp）：
+//     不在最外面一层时，「现在在哪一层」那份摆放和它下面的不动，别的画着的摆放各打一条整个摆放的 faceDim、edgeDim（变淡）；
+//     layerBox = 那份摆放的外框（和选中的部件同一个算法），画风画成灰色的八个角。在最外面一层 = 不淡、没有框。修改锁新程序里还没接（上岸表第 134 件），接上之后锁着的不算正在编辑。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -33,13 +36,13 @@ export interface SelectionInput {
   readonly active: { readonly domain: "point" | "edge" | "face"; readonly row: number } | null;
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer { readonly pool: string; readonly id: number }
-export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null }
+export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null; readonly layerBox: readonly number[] | null }
 
 const ONE = "all";
-const EMPTY: SelectionMarksValue = Object.freeze({ boxes: Object.freeze([]), marks: Object.freeze([]), editingLayer: null });
+const EMPTY: SelectionMarksValue = Object.freeze({ boxes: Object.freeze([]), marks: Object.freeze([]), editingLayer: null, layerBox: null });
 const I34 = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
 /** A × B（都是 4×3 行优先，最后一列平移）。 */
 function mul34(A: ArrayLike<number>, B: ArrayLike<number>): Float64Array {
@@ -86,9 +89,7 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     const pl = this.#pl, t = pl.table;
     const drawn = (path: readonly string[]): InstanceId | undefined => { const id = t.instance(path); return id !== undefined && pl.mask(id) & DRAWN ? id : undefined; };
     const boxes: number[][] = [], marks: SelectionMark[] = [];
-    for (const path of sel.parts) {
-      const top = drawn(path);
-      if (top === undefined) continue;
+    const boxOf = (top: InstanceId): number[] | null => {
       const M = t.matrix(top), back = inv34(M), frame = back ? M : I34, toFrame = back ?? I34;
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], stack: InstanceId[] = [top];
       while (stack.length) {
@@ -98,9 +99,26 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
         if (b) { const c = boxCorners(b, mul34(toFrame, t.matrix(r))); for (let i = 0; i < 24; i += 3) for (let k = 0; k < 3; k++) { const v = c[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } }
         for (const k of t.children(r)) stack.push(k);
       }
-      if (lo[0] <= hi[0]) boxes.push(boxCorners({ min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] }, frame));
+      return lo[0] <= hi[0] ? Array.from(boxCorners({ min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] }, frame)) : null;
+    };
+    for (const path of sel.parts) {
+      const top = drawn(path), b = top === undefined ? null : boxOf(top);
+      if (b) boxes.push(b);
     }
     const id = drawn(sel.layerPath);
+    // 打开的组件：外面画着的摆放都变淡（整个摆放一条），这份摆放和它下面的不动
+    const open = sel.layerPath.length ? t.instance(sel.layerPath) : undefined;
+    let layerBox: number[] | null = null;
+    if (open !== undefined) {
+      if (id !== undefined) layerBox = boxOf(id);
+      const stack: InstanceId[] = [t.root];
+      while (stack.length) {
+        const r = stack.pop()!;
+        if (r === open) continue;
+        if (pl.mask(r) & DRAWN) { const pool = t.asset(r); marks.push({ pool, id: r, domain: "face", material: "faceDim" }, { pool, id: r, domain: "edge", material: "edgeDim" }); }
+        for (const k of t.children(r)) stack.push(k);
+      }
+    }
     let editingLayer: EditingLayer | null = null;
     if (id !== undefined) {
       const pool = t.asset(id);
@@ -114,9 +132,9 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
         if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active` });
       }
     }
-    return { boxes, marks, editingLayer };
+    return { boxes, marks, editingLayer, layerBox };
   }
-  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null }; }
+  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null }; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, SelectionMarks>>();

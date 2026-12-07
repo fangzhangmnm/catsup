@@ -49,7 +49,7 @@ import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux } from "../look/aux.ts";
-import { selectionBoxAux } from "../look/selection-box.ts";
+import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
@@ -234,9 +234,9 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const uiParts = mountUiAdapter({ ui: interaction.ui, places });
 
   // 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
-  //   · 选中的部件的外框：派生数据「选中的标记」→ 画风的 selectionBoxAux；
+  //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；
   //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...layerBoxAux(selMarks.current().layerBox), ...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
   const draw = (): void => {
     if (!dirty) return;
     dirty = false;

@@ -337,9 +337,9 @@
 <text x="958" y="2487" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Blender（11-30 定）</text>
 <rect x="30" y="2498" width="1340" height="46" rx="0" fill="#ffffff" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2517" font-size="13" fill="#222" font-weight="normal" text-anchor="start">部件</text>
-<text x="258" y="2517" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 选这个部件；双击 = 选当前层级下所有同一定义（Shift / Ctrl 双击 = 加上 / 去掉）；进到里面 = 右</text>
-<text x="258" y="2533" font-size="13" fill="#222" font-weight="normal" text-anchor="start">键；双击空处 = 退一层（写视图，不是命令，不占撤销步）</text>
-<text x="958" y="2517" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-02、12-06 定</text>
+<text x="258" y="2517" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 选这个部件；双击 = 进到里面（右键也有）；选当前层级下所有同一定义 = 右键；双击空处 = 退一层（都</text>
+<text x="258" y="2533" font-size="13" fill="#222" font-weight="normal" text-anchor="start">是写视图，不是命令，不占撤销步）</text>
+<text x="958" y="2517" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-07 定</text>
 <rect x="30" y="2544" width="1340" height="30" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2563" font-size="13" fill="#222" font-weight="normal" text-anchor="start">笔、手指</text>
 <text x="258" y="2563" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 切换；框 = 加</text>

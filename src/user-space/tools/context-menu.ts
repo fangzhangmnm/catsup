@@ -49,7 +49,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },
   // ---- 编辑：只在「更多编辑」里
   // ---- 层次编辑（部件引擎工单第 7 刀，2026-12-06；user：「和层次编辑，创建父物体在一组」）：项由 hierarchy-items.ts 交；新建子物体只在空处出，别的只在点在部件上出
-  //   部件那一栏（user 12-06「部件相关的专门一个组」）：进到里面从编辑栏挪过来（user 12-06：双击部件换成选当前层级下所有同一定义，进到里面只在右键）
+  //   部件那一栏（user 12-06「部件相关的专门一个组」）：进到里面从编辑栏挪过来（user 12-06；12-07 起双击部件也是进到里面）
   { id: "enter", band: "hierarchy", tier: "cell", icon: "hierarchy-tree" },
   { id: "newChild", band: "hierarchy", tier: "cell", icon: "object", grid: true },
   { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
@@ -67,7 +67,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "sel.linked", band: "select", tier: "cell", icon: "select-linked" },
   { id: "sel.loop", band: "select", tier: "cell", icon: "select-loop" },
   { id: "sel.ring", band: "select", tier: "cell", icon: "select-ring" },
-  { id: "sel.sameAsset", band: "select", tier: "cell", icon: "select-similar" },   // 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件）
+  { id: "sel.sameAsset", band: "select", tier: "cell", icon: "select-similar" },   // 点在部件上：选当前层级下所有同一定义（只在这里；12-07 起双击部件 = 进到里面，user：「选全部右键菜单」）
   { id: "sel.all", band: "select", tier: "cell", icon: "select" },
   { id: "sel.invert", band: "select", tier: "cell", icon: "selection-invert" },
   // ---- 选择：高级（「更多选择」里；点开是格子。图标 2026-12-03 user 过目的那一轮画的，在图标库待过目层）
