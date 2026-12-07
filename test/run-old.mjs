@@ -107,7 +107,6 @@ import "./rail-face.test.ts";   // 左柱换脸：有选区时删除 = 垃圾桶
 import "./second-mode.test.ts";   // 再点拿着的工具 = 换另一种做法 + 修饰键临时换回（2026-10-30 Opus）
 import "./object-tree.test.ts";   // 层级窗的物件树：只有物件进树、四位码没起名、在哪一层、小眼睛（0.18 I1，2026-10-30 Opus）
 import "./resources.test.ts";   // 资源清点：活着 = 从模型根够得着、孤儿链、材质只数活着的、清理只删孤儿（0.18 I10，2026-10-30 Opus）
-import "./tree-drag.test.ts";   // 通用树拖拽落点：放进去 / 缝里横向定深度 / 不能放进自己（0.18 I3，2026-10-30 Opus）
 import "./identity-id3.test.ts";   // 身份地基 ID-3：跨文件粘贴闭包 / 素材架 / 素材导入（2026-11-04 Opus）
 import "./identity-layer.test.ts";   // 身份层深模块（ID-4，设计书 §9）：只 import 自己、玩具种类、场景店 = 声明的图（2026-11-04 Opus）
 import "./identity-merge.test.ts";   // 粘贴撞上内容不一样：比内容 / 更新 / 留这里的 / 断开 / 导入同一条路（ID-4b，2026-11-04 Opus）

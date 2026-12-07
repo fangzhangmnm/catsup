@@ -132,3 +132,92 @@
   left: 0; top: 0; width: 44px; height: 44px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink, #333) 28%, transparent), 0 4px 14px rgba(0, 0, 0, .18);
 }
+
+/* ── 下拉标准件 select-field（0.3.0 起；WeebPaint styles.css 的那几条搬过来） ──
+   这里只管排版：图标 + 文字 + 右下角小三角（「有三角 = 有菜单」）；按钮的皮（底色 / 边框 / 圆角 / 字号）归宿主自己的类。
+   定宽档（face = "short"）的宽由 select-field 自己量了写进行内样式；这里的 --select-fixed-w 只是量不到时的兜底。 */
+.select-field { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; text-align: left; position: relative; }
+.select-field .select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
+.select-field .select-field-icon { display: inline-flex; flex: none; }
+.select-field .select-field-icon svg { width: 18px; height: 18px; }
+.select-field .select-field-caret { position: absolute; right: 1px; bottom: 1px; width: 8px; height: 8px; opacity: .55; pointer-events: none; }
+.select-field .select-field-caret > svg { display: block; width: 100%; height: 100%; }
+.select-field--fixed { width: var(--select-fixed-w, 72px); flex: none; box-sizing: border-box; }
+
+/* ── 页签条（.wbe-tabs；0.4.0，Claude Opus 5.5）：一排平分的格子，图标在上、小字在下，没有边框，选中的一块底色；永远一排，字放不下省略号；一格点击高度 ≥ 44 px ── */
+.wbe-tabs { display: flex; gap: 2px; padding: 2px 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.wbe-tab { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px;
+  background: transparent; border: none; border-radius: 6px; color: var(--ink-soft, var(--ink)); cursor: pointer; font: inherit; font-size: 11px; line-height: 1.2; }
+.wbe-tab-label { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wbe-tab-icon { display: block; line-height: 0; }
+.wbe-tab-icon svg { width: 18px; height: 18px; display: block; }
+.wbe-tab.on { color: var(--accent, var(--ink)); background: var(--accent-soft, var(--bg-soft)); }
+.wbe-tab:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: -2px; }
+
+/* ── 面板外壳（.wbe-panel；0.4.0）：遮罩 + 卡片（标题 / 页签条 / 能滚的一层 / 底下一排钮），层级 = 宿主的 --z-modal ── */
+.wbe-panel { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; background: rgba(40, 38, 34, .28); padding: 16px; }
+.wbe-panel-card { display: flex; flex-direction: column; max-height: calc(100% - 8px); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  box-shadow: var(--shadow, 0 8px 28px rgba(0, 0, 0, .14)); outline: none; }
+.wbe-panel-card--narrow { width: min(360px, 100%); }
+.wbe-panel-card--wide { width: min(560px, 100%); }
+.wbe-panel-title { font-weight: 600; margin-bottom: 6px; flex: none; }
+.wbe-panel-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.wbe-panel-btns { display: flex; gap: 8px; justify-content: flex-end; flex: none; padding-top: 10px; }
+.wbe-panel-btn { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.wbe-panel-btn.primary { background: var(--accent, var(--ink)); border-color: var(--accent, var(--ink)); color: var(--bg); }
+.wbe-panel-btn.danger { color: var(--danger); border-color: var(--danger); }
+
+/* ── 一项一行（.wbe-row；0.4.0）：名字 + 小标记（「?」「©」）+ 右边控件；点小标记 = 下面展开那一段 ── */
+.wbe-row { border-bottom: 1px solid var(--line); padding: 6px 0; }
+/* 名字和控件一行放不下 = 控件换到名字下面一行、靠右；名字不缩到比自己的字还窄（0.4.1：0.4.0 控件最多占 62%，长下拉框伸出去从右往左盖住名字——
+ *  写歌软件英文手机宽「Note density」只剩「Note d」、「?」被盖住；写歌软件统筹「回库里修」）。 */
+.wbe-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.wbe-row-label { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 14px; color: var(--ink); min-width: auto; }
+.wbe-row-mark { width: 16px; height: 16px; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink-soft, var(--ink));
+  font-size: 11px; line-height: 14px; cursor: pointer; position: relative; }
+.wbe-row-mark::after { content: ""; position: absolute; inset: -14px; }   /* 手指的点击区 ≥ 44 px，样子不变 */
+/* 两个标记并排（「?」「©」）：中间那一侧各只扩到间隔的一半（间隔 = .wbe-row-label 的 gap 4 px），不互相盖（写歌软件统筹审 0.4.0 第 7 处） */
+.wbe-row-mark:has(+ .wbe-row-mark)::after { right: -2px; }
+.wbe-row-mark + .wbe-row-mark::after { left: -2px; }
+.wbe-row-mark[aria-expanded="true"], .wbe-row-mark:hover { color: var(--accent, var(--ink)); border-color: var(--accent, var(--ink)); }
+.wbe-row-ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 100%; margin-left: auto; }
+.wbe-row-note { padding: 2px 0 4px; font-size: 12px; color: var(--ink-soft, var(--ink)); }
+
+/* ---------- 树形列表（0.5.0，tree-list.ts / tree-drag.ts；2026-12-07 从 CatsUp 搬来，Claude Opus 5.5） ----------
+   只画看得见的行：列表 position: relative、高度 = 行数 × 行高（库写在元素上）；每一行绝对定位在 i × 行高。
+   token：--ink --line --bg --accent --accent-soft --ink-soft（宿主 :root 给）；--wbe-tree-hover（没给 = 淡灰）。 */
+.wbe-tree { position: relative; }
+.wbe-tree-rows { position: absolute; inset: 0; }
+.wbe-tree-row { position: absolute; left: 0; right: 0; box-sizing: border-box; display: flex; align-items: center; gap: 2px; border-radius: 6px;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; color: var(--ink); }
+.wbe-tree-row:hover { background: var(--wbe-tree-hover, rgba(0,0,0,.06)); }
+.wbe-tree-row.is-selected { background: var(--accent); color: #fff; }
+.wbe-tree-row.is-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.wbe-tree-row.is-here > .wbe-tree-name { font-weight: 700; color: var(--accent); }
+.wbe-tree-row.is-hidden > .wbe-tree-name { opacity: .45; }
+.wbe-tree-row.in-band { box-shadow: inset 3px 0 0 var(--ink-soft, var(--line)); }   /* 摊开的那一组：同一深度、左边一条竖线圈住——不是缩进，不是孩子 */
+.wbe-tree-row.is-fresh { animation: wbe-tree-fresh 1200ms ease-out; }   /* 时长和 tree-list.ts 的 FLASH_MS 一样 */
+@keyframes wbe-tree-fresh { 0%, 30% { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); } 15% { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+.wbe-tree-caret { width: 22px; height: 28px; flex: none; border: 0; padding: 0; background: none; color: inherit; font-size: 11px; }
+.wbe-tree-kind { display: inline-flex; flex: none; opacity: .65; margin-right: 2px; }
+.wbe-tree-kind svg { width: 15px; height: 15px; }
+.wbe-tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.wbe-tree-name.is-unnamed { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; opacity: .55; }
+.wbe-tree-row.is-hidden > .wbe-tree-name.is-unnamed { opacity: .3; }
+.wbe-tree-count { flex: none; font-size: 12px; color: var(--ink-soft, var(--ink)); padding: 2px 6px; font-variant-numeric: tabular-nums; border: 0; background: none; font-family: inherit; border-radius: 6px; cursor: pointer; }
+.wbe-tree-count:hover { background: var(--wbe-tree-hover, rgba(0,0,0,.06)); }
+.wbe-tree-cell { width: 30px; height: 30px; flex: none; border: 0; padding: 6px; border-radius: 6px; background: none; color: inherit; opacity: .55; }
+.wbe-tree-cell.is-on, .wbe-tree-cell[data-act="rename"] { opacity: 1; }
+.wbe-tree-row:hover .wbe-tree-cell { opacity: 1; }
+.wbe-tree-cell svg { width: 18px; height: 18px; }
+.wbe-tree-row.is-selected .wbe-tree-count, .wbe-tree-row.is-selected .wbe-tree-kind { color: inherit; opacity: .9; }
+.wbe-tree-rename { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 14px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg, #fff); color: var(--ink, #111); }
+.wbe-tree-anchor { position: absolute; left: 0; right: 0; pointer-events: none; visibility: hidden; }
+/* 拖：放进去 = 整行描边；插入 = 一条带缩进的线 + 父亲那行淡底；拖着的那行变淡 */
+.wbe-tree.is-dragging .wbe-tree-row { cursor: grabbing; }
+.wbe-tree-row.is-drag-source { opacity: .45; }
+.wbe-tree-row.is-drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
+.wbe-tree-row.is-drop-parent { background: var(--accent-soft, rgba(0,0,0,.06)); }
+.wbe-tree-drop-line { position: absolute; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1; }
+.wbe-tree-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg, #fff); box-sizing: border-box; }

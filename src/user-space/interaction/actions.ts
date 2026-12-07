@@ -9,7 +9,7 @@ import type { Call } from "../../document-model/undo/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { assetAtPath, readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { HIDDEN, effectiveProperty, hiddenOf, partsOf } from "../../document-model/expansion/index.ts";
-import { dropPartsCalls, selectionAt, selectionView, wholeLayerCalls } from "../../systems/select/index.ts";
+import { partFlagCalls, selectionAt, selectionView, wholeLayerCalls } from "../../systems/select/index.ts";
 import { pickAt } from "../../systems/pick/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
@@ -278,7 +278,7 @@ export function openActions(d: ActionDeps): Actions {
     const guids = chosen.map((p) => p.guid);
     // 藏起选中的 = 对 Selection 的指令（selection.hide）；藏起没选中的、全部显示对的不是选着的东西，留在这里直接叫部件清单的命令。
     const calls: Call[] = which === "selected" ? [{ name: "selection.hide", args: { scene, layer: [...s.layerPath] } }]
-      : [...(which === "others" ? dropPartsCalls(doc.reader, scene, s.layerPath, guids) : []), { name: "document.part.setProperty", args: { owner: layer, parts: guids, name: HIDDEN, value: { value: which !== "showAll" } } } as Call];
+      : [...partFlagCalls(doc.reader, scene, s.layerPath, layer, guids, HIDDEN, which !== "showAll")];
     const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });
   }

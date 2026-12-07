@@ -93,7 +93,10 @@ export interface InteractionPage {
 /** 弹出的东西：右键 = 几栏格子（bands；2026-12-02 胶囊退役），键叫出来的小菜单 = 一列菜单（menu）。pin = 钉在哪（点下去的那一点；键叫出来的 = 光标最后的位置）。n 每弹一次换一个数。 */
 export interface InteractionPopup {
   readonly n: number;
-  readonly pin: PagePin;
+  /** 钉在三维里的哪一点（画布上右键、键叫出来的小菜单）；钉在清单的一行上 = null，看 anchor。 */
+  readonly pin: PagePin | null;
+  /** 钉在清单的一行上（层级窗口里右键一行；2026-12-07 UX 表第 102 件）：界面把它贴在那一行旁边。别的 = null。 */
+  readonly anchor: { readonly list: string; readonly row: string } | null;
   /** 弹在什么上面（界面只拿它挑样式）：selection / unselected / empty = 右键点在哪；menu = 键叫出来的小菜单。 */
   readonly where: string;
   readonly bands: readonly InteractionPopupBand[];
@@ -217,26 +220,39 @@ export interface ListRow {
   readonly rename: boolean;
   readonly drag: boolean;
 }
-export interface ListCell { readonly id: string; readonly icon: string; readonly label: string }
+export interface ListCell { readonly id: string; readonly icon: string; readonly label: string; /** 开着的样子（锁着、锁定了选择）；不是开关的格子 = 不写。 */ readonly on?: boolean }
+/** 清单窗标题栏上的一个开关（层级：合不合成一行）：点了 = list(…, { kind: "option", option: id })。 */
+export interface ListOption { readonly id: string; readonly icon: string; readonly label: string; readonly on: boolean }
+
 /** 一张清单：标题、展开之后的每一行（照显示的先后）。minDragDepth = 拖的时候落点最浅到第几层（层级：根那一行是第 0 层，别的行不能和它并排 = 1）。 */
 export interface ListDisplay {
   readonly title: string;
   readonly rows: readonly ListRow[];
   readonly minDragDepth: number;
+  /** 标题栏上的开关。 */
+  readonly options: readonly ListOption[];
 }
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
- *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）。 */
+ *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）；context = 右键这一行（手指长按没挪）。
+ *  不对着一行的：option = 点了标题栏上的一个开关；page = 标题的下拉里选了一页。 */
 export type ListAction =
   | { readonly kind: "tap"; readonly row: string; readonly clicks: number; readonly shift: boolean; readonly ctrl: boolean }
   | { readonly kind: "expand"; readonly row: string; readonly open: boolean }
   | { readonly kind: "count"; readonly row: string }
   | { readonly kind: "cell"; readonly row: string; readonly cell: string }
   | { readonly kind: "rename"; readonly row: string; readonly name: string }
-  | { readonly kind: "drop"; readonly row: string; readonly parent: string; readonly before: string | null };
+  | { readonly kind: "drop"; readonly row: string; readonly parent: string; readonly before: string | null }
+  | { readonly kind: "context"; readonly row: string }
+  | { readonly kind: "option"; readonly option: string }
+  | { readonly kind: "page"; readonly page: string };
 /** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
 export const HIERARCHY_LIST = "hierarchy";
 export const HIERARCHY_WINDOW = "window.hierarchy";
+/** 清单窗的几页（标题的下拉；2026-12-07）：所有清单同住一扇窗、一次开着一页（user 10-30：「物品栏是一个浮窗……标题可以下拉切换」；
+ *  12-07：「只有一个的下拉也是下拉」）。开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
+ *  加一种清单（资源和孤儿、素材架）= 这里加一行。 */
+export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }];
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];

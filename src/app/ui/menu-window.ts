@@ -52,7 +52,9 @@ export interface FloatWin {
 export interface TitleMenu { items(): PopupMenuItem<string>[]; onPick(id: string): void }
 export function createFloatWin(spec: { id: string; title: string; store: MenuWindowSpec<string>["store"]; onOpenChange?(open: boolean): void; bodyClass?: string; bodyRole?: string; titleMenu?: TitleMenu;
   /** 能拖右下角改大小（画布小窗，施工单十六）：最小多大。大小不记（每次打开回到 CSS 的默认大小）。 */
-  resize?: { min: { w: number; h: number } }; winClass?: string }): FloatWin {
+  resize?: { min: { w: number; h: number } }; winClass?: string;
+  /** 标题栏上关闭钮左边的几颗钮（层级窗口的「合成一行」开关，2026-12-07）：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。 */
+  tools?: readonly HTMLElement[] }): FloatWin {
   const el = document.createElement("div"); el.className = `float-win${spec.winClass ? ` ${spec.winClass}` : ""}`; el.dataset.win = spec.id; el.hidden = true;
   const head = document.createElement("div"); head.className = "float-head";
   const tm = spec.titleMenu;
@@ -64,14 +66,15 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
     title.addEventListener("click", () => openPopupMenu<string>({ anchor: title, align: "start", items: () => tm.items(), onPick: (id) => tm.onPick(id) }));
   }
   const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = "关"; close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
-  head.append(title, close);
+  const tools = spec.tools ?? [];
+  head.append(title, ...tools, close);
   const body = document.createElement("div"); body.className = `float-body${spec.bodyClass ? ` ${spec.bodyClass}` : ""}`; if (spec.bodyRole) body.setAttribute("role", spec.bodyRole);
   el.append(head, body);
   const grip = spec.resize ? document.createElement("div") : null;
   if (grip) { grip.className = "float-grip"; grip.setAttribute("aria-hidden", "true"); el.append(grip); }
   document.body.appendChild(el);
   const win: FloatingWindowHandle = registerFloatingWindow(el, {
-    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || (!!tm && title.contains(t)),
+    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || (!!tm && title.contains(t)) || tools.some((b) => b.contains(t)),
     onMove: (pos) => spec.store.set(spec.id, pos),
     onOpenChange: (open) => spec.onOpenChange?.(open),
     ...(spec.resize ? { resize: { grip, min: spec.resize.min } } : {}),

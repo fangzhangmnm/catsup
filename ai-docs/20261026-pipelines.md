@@ -1763,13 +1763,15 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 ### 层级窗口（2026-12-06，Claude Fable 5.2）
 
-界面：树形列表（`src/app/ui/tree-list.ts`）→ 适配器（`src/user-space/ui-adapter/hierarchy.ts`）→ 接口的 `list(层级, 动作)` → 交互里层级那一张清单（`src/user-space/interaction/lists/hierarchy.ts`）。往回：清单重排 → `display.lists` → 适配器把行交给树形列表。
+界面：树形列表（2026-12-07 起在界面零件库 `@internal/workbench-elements` 的 `mountTreeList`，只画看得见的行）→ 适配器（`src/user-space/ui-adapter/hierarchy.ts`）→ 接口的 `list(层级, 动作)` → 交互里层级那一张清单（`src/user-space/interaction/lists/hierarchy.ts`）。往回：清单重排 → `display.lists` → 适配器把行交给树形列表。
 
 | 动作 | 读什么 | 写什么 |
 |---|---|---|
-| 排成行（窗开着、文档或者「现在在哪一层」变过才排） | 实例化物体的表里展开着的那几枝；每一行的定义的 `name`、几何类型；Selection 的路径 | 不写 |
+| 排成行（窗开着、文档、「现在在哪一层」、视图里展开着哪些 / 合不合成一行变过才排） | 实例化物体的表里展开着的那几枝；每一行的定义的 `name`、几何类型；每一份自己的 `hidden` / `locked` / `select_locked`；Selection 的路径；视图里那两个键 | 一路展开到新出来的、进了别的一层时写视图里展开着哪些（不进撤销） |
 | 点一行 → `partClickCalls` / `sameAssetCalls`（「选」） | 这一层的部件清单 | 行不在现在这一层 = 先写视图（不是命令）；一条写 `view_layer` 的调用，一步 |
-| 眼睛 → `document.part.setProperty`（`hidden`） | 这一份（合起来的一行 = 那几份）自己的 `hidden` | 藏的时候先从 Selection 里拿掉；一步 |
+| 行尾三格（眼睛 / 锁 / 锁定选择）→「选」的 `partFlagCalls` → `document.part.setProperty`（`hidden` / `locked` / `select_locked`） | 这一份（合起来的一行 = 那几份）自己的那一格 | 藏起、锁定选择的时候先从 Selection 里拿掉（锁不拿）；一步。H / Shift+H / Alt+H、`selection.hide` 走同一个函数（2026-12-07） |
+| 右键一行 → 底座的 `context`（点中的是什么由清单交：`partHit`，不在画布上拾取）→ 和画布上右键同一套项 | 同画布右键 | 现在这一层的孩子 = 没选着先只选它（一步）；合起来的一行 = 先选上每一份；现在在的这一层那一行 = 同点在空处；弹出来的钉在那一行上（`display.popup.anchor`） |
+| 小三角 / 「×N」/ 标题栏「合成一行」开关 | 视图里那两个键 | 写视图（跟着文件走，不进撤销）（2026-12-07） |
 | 改名 → `document.asset.setPropertyValues`（`name`） | 定义的 `name` | 一步 |
 | 拖到别的行底下 → `part.setParent` | 两条路径分岔之后每一层的摆放（「选」的 `routeBetween`）；这一份的摆放 | 换主人、摆放写成这一份的覆盖、Selection 里的路径跟着换（`movedPartCalls`）；一步。展开着的、「现在在哪一层」跟着换路径（不进撤销） |
 | 同一个父亲底下拖 → `document.part.reorder` | 主人的部件清单 | 一步 |

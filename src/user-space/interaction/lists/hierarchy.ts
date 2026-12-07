@@ -2,24 +2,27 @@
 // created 2026-12-06 by Claude Fable 5.2。讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md；行为照老程序的层级窗口（src/app/hierarchy-window.ts，user 10-30 定的那几条）。
 // 每样知识的主人：
 //   · 场景里摆了什么、谁是谁的孩子、照什么先后 = 实例化物体的表（数据基座；这里只读）。
-//   · 排成行、展开着哪些、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进文件、不进撤销、不进数据基座。
+//   · 排成行、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进撤销、不进数据基座。
+//   · 展开着哪些、合不合成一行 = 工作台的视图（跟着文件走；user 2026-12-07：「可以，顺便这种数据版本错误丢了就丢了，不敏感」）。这里读、写那两个键，不自己另记一份。
 //   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 不选、不跳层、说一句（user 12-07：「单击孩子……不应该自动跳到父亲」「只有当前层级的孩子能选。然后两边对齐」）；双击 = 进去。
-//   · 眼睛 = 部件上的 hidden（文件模型 API 的 document.part.setProperty）；改名 = 定义上的 name；
+//   · 行尾三格：眼睛 = 部件上的 hidden，锁 = locked，锁定选择 = select_locked（写这一份自己的覆盖；怎么写只有「选」的 partFlagCalls 一份，藏起、锁定选择顺手从 Selection 拿掉）；改名 = 定义上的 name；
 //     拖到别的行底下 = part.setParent（世界里不动；路线 = 「选」的 routeBetween）；同一个父亲底下拖 = document.part.reorder。都是一步、进撤销。
+//   · 右键一行 = 和画布上右键同一个部件一样（底座的 context，点中的是什么由这里交，不在画布上拾取；弹出来的钉在这一行上）：现在这一层的孩子 = 「孩子」那一份，现在在的这一层那一行 = 「自己」那一份（同点在空处），别的层的行 = 不弹、说一句（和单击一样）。
 //   · 行长什么样、怎么拖 = 界面那一侧的树形列表；这里交出去的只有数据（ui-interface.ts 的 ListDisplay）。
 //   · 新出来的部件（2026-12-07，user：「新建组件之类的的时候层级面板能不能对应有展开和提示动画，比如闪一下」）：每排一次记下整棵树里有哪些路径，
 //     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
 //     窗关着时不记；开窗那一次只记、不闪。
-// 没做的：行上右键弹画布右键的同一张表（右键弹出现在钉在画布上的一点）；「合不合成一行」的开关（现在一直合）；锁、锁定选择的格子。
+// 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { valueIn } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../../document-model/undo/index.ts";
-import { HIDDEN, effectiveProperty, hiddenOf, partsOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
+import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
-import { dropPartsCalls, movedPartCalls, partClickCalls, sameAssetCalls } from "../../../systems/select/index.ts";
+import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
+import type { PickHit } from "../../../systems/pick/index.ts";
 import { routeBetween } from "../../../systems/select/route.ts";
-import type { ListAction, ListDisplay, ListMark, ListRow } from "../ui-interface.ts";
+import type { ListAction, ListCell, ListDisplay, ListMark, ListRow } from "../ui-interface.ts";
 import type { InteractionList } from "./list.ts";
 
 export interface HierarchyDeps {
@@ -32,7 +35,22 @@ export interface HierarchyDeps {
   step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
   refuse(text: string): void;
+  /** 展开着哪些、合不合成一行（工作台的视图；按这个场景记）。 */
+  expanded(): readonly string[];
+  setExpanded(ids: readonly string[]): void;
+  merged(): boolean;
+  setMerged(on: boolean): void;
+  /** 右键一行：hit = 点中的那一份部件（null = 现在在的这一层自己，同点在空处）；弹出来的钉在 row 那一行上。 */
+  context(hit: PickHit | null, row: string): void;
 }
+/** 标题栏上「合成一行」那个开关的 id。 */
+const MERGE_OPTION = "merge";
+/** 行尾三格：哪个 property、怎么读；开着 / 关着时格子上的图标和悬停的话；点了这一步叫什么、做完说什么（[开, 关]）。 */
+const FLAG_CELLS: readonly { readonly id: string; readonly flag: string; readonly read: (v: Json | undefined) => boolean; readonly icon: readonly [string, string]; readonly tip: readonly [string, string]; readonly step: readonly [string, string]; readonly did: readonly [string, string] }[] = [
+  { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], tip: ["藏着；点了 = 显示", "点了 = 藏起来"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"] },
+  { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], tip: ["锁着（不能改）；点了 = 解锁", "点了 = 锁上（不能改）"], step: ["锁上", "解锁"], did: ["锁上了", "解锁了"] },
+  { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], tip: ["锁定了选择（点不中、框不中）；点了 = 解开", "点了 = 锁定选择（点不中、框不中，照样看得见）"], step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："] },
+];
 
 const NAME = "name";
 const TITLE = "层级";
@@ -56,8 +74,13 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   const dc = doc.subscribeChanges({ json: true });
   dc.take();
   let isOpen = false, dirty = true, shown: ListDisplay | null = null, shownJson = "";
-  /** 展开着的行（行的 id）：一份部件 = 它的孩子露着；合起来的几份 = 摊开着。只活这一次打开文档。 */
-  const expanded = new Set<string>([instanceRow([])]);
+  /** 展开着的行（行的 id）：一份部件 = 它的孩子露着；合起来的几份 = 摊开着。住工作台的视图：每次排行、每个动作开头从视图读一份，改了写回去（一样就不写）。 */
+  let expanded = new Set<string>(d.expanded());
+  const loadExpanded = (): void => { expanded = new Set(d.expanded()); };
+  const saveExpanded = (): void => { const now = d.expanded(); if (now.length !== expanded.size || now.some((x) => !expanded.has(x))) d.setExpanded([...expanded]); };
+  /** 上次看到的视图里那两个键（变了 = 重排）。 */
+  let viewSeen = "";
+  const viewNow = (): string => JSON.stringify([d.expanded(), d.merged()]);
   /** 上次看到的「现在在哪一层」：变了 = 一路展开到那里。 */
   let layerSeen: readonly string[] | null = null;
   /** 上次排的时候整棵树里有哪些路径（部件 GUID 用 / 连）；null = 还没记（窗关着、刚开）。 */
@@ -72,9 +95,15 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   /** 同一个父亲底下摊开这一组 = 别的组收起（手风琴）。 */
   const openCopies = (id: string): void => { const head = id.slice(0, id.lastIndexOf("|") + 1); for (const k of [...expanded]) if (k !== id && k.startsWith(head)) expanded.delete(k); expanded.add(id); };
 
-  function build(): ListDisplay | null {
+  /** 上一次跟的时候新出来的部件（路径）：这一份清单里带 fresh 记号。 */
+  let fresh = new Set<string>();
+  /** 上游变了的那一下先跟一遍：进了别的一层 = 一路展开到那里（之后人可以自己收起）；和上次比新出来的部件 = 一路展开到它、记成 fresh；
+   *  展开着哪些有变 = 写回视图。写只在这里，排行（build）只读（display 是算出来的只读数据，2026-12-07 Claude Fable 5.2）。 */
+  function follow(): void {
+    fresh = new Set();
     const sc = sceneNow();
-    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1 };
+    if (!sc) return;
+    loadExpanded();
     const t = doc.instances(sc.root), lp = d.layerPath();
     /** 一路展开到 path 那一行露出来（path 自己不展开；同一个定义的几份合着 = 摊开那一组）。 */
     const reveal = (path: readonly string[]): void => {
@@ -86,9 +115,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         id = child;
       }
     };
-    if (layerSeen === null || !same(layerSeen, lp)) { layerSeen = [...lp]; reveal(lp); }   // 进了别的一层：一路展开到那里（之后人可以自己收起）
-    // 新出来的部件：和上次排的时候比
-    const all = new Set<string>(), fresh = new Set<string>();
+    if (layerSeen === null || !same(layerSeen, lp)) { layerSeen = [...lp]; reveal(lp); }
+    const all = new Set<string>();
     const collect = (id: InstanceId, path: readonly string[]): void => { for (const k of t.children(id)) { const p = [...path, t.part(k)!]; all.add(p.join("/")); collect(k, p); } };
     collect(t.root, []);
     if (known !== null) for (const key of all) {
@@ -98,10 +126,24 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       fresh.add(key); reveal(path);
     }
     known = all;
+    saveExpanded();
+  }
+
+  function build(): ListDisplay | null {
+    loadExpanded();
+    const merged = d.merged();
+    const options = [{ id: MERGE_OPTION, icon: "copy", label: merged ? "同一个定义摆的几份合成一行（开着；点了 = 每一份各一行）" : "同一个定义摆的几份合成一行（关着；点了 = 合成一行 ×N）", on: merged }];
+    const sc = sceneNow();
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options };
+    const t = doc.instances(sc.root), lp = d.layerPath();
     const selected = new Set(sc.selected.map((p) => p.join("/")));
     const rows: ListRow[] = [];
     const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
-    const eye = (hidden: boolean) => [{ id: "eye", icon: hidden ? "visibility-hide" : "visibility-show", label: hidden ? "显示" : "藏起来" }];
+    /** 行尾三格：each = 这一行管的那几份（owner 底下的 part / asset），全开着才画成开着。 */
+    const cellsOf = (owner: Guid, each: readonly { readonly part: string; readonly asset: Guid }[]): ListCell[] => FLAG_CELLS.map((c) => {
+      const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
+      return { id: c.id, icon: c.icon[on ? 0 : 1], label: c.tip[on ? 0 : 1], on };
+    });
     const walk = (id: InstanceId, path: readonly string[], depth: number, band: boolean): void => {
       const asset = t.asset(id), kids = t.children(id), rowId = instanceRow(path), open = expanded.has(rowId);
       const parent = t.parent(id), part = t.part(id);
@@ -114,11 +156,11 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (path.length && fresh.has(path.join("/"))) marks.push("fresh");
       const name = nameOf(asset);
       rows.push({ id: rowId, depth, label: name ?? asset.slice(0, 4), ...(name === null ? { unnamed: true as const } : {}), icon: icon(asset), caret: kids.length ? (open ? "open" : "closed") : null,
-        marks, cells: path.length ? eye(hidden) : [], rename: true, drag: path.length > 0 && !t.locked(id) });
+        marks, cells: parent !== null && part !== null ? cellsOf(t.asset(parent), [{ part, asset }]) : [], rename: true, drag: path.length > 0 && !t.locked(id) });
       if (!open) return;
       // 同一个定义摆了几份 = 合成一行（照第一份出现的位置）
       const groups = new Map<Guid, InstanceId[]>();
-      for (const k of kids) { const a = t.asset(k), g = groups.get(a); if (g) g.push(k); else groups.set(a, [k]); }
+      for (const k of kids) { const a = merged ? t.asset(k) : (`${t.part(k)}` as Guid), g = groups.get(a); if (g) g.push(k); else groups.set(a, [k]); }   // 不合成一行 = 每一份各一组
       for (const [a, g] of groups) {
         const pathOf = (k: InstanceId): string[] => [...path, t.part(k)!];
         if (g.length === 1) { walk(g[0], pathOf(g[0]), depth + 1, band); continue; }
@@ -130,12 +172,12 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         if (!spread && g.some((k) => fresh.has(pathOf(k).join("/")))) cm.push("fresh");   // 收着时里面有新出来的 = 整行闪
         if (band || spread) cm.push("band");
         rows.push({ id: cid, depth: depth + 1, label: cname ?? a.slice(0, 4), ...(cname === null ? { unnamed: true as const } : {}), icon: icon(a), caret: null, marks: cm,
-          count: { n: g.length, open: spread }, cells: eye(allHidden), rename: true, drag: false });
+          count: { n: g.length, open: spread }, cells: cellsOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a }))), rename: true, drag: false });
         if (spread) for (const k of g) walk(k, pathOf(k), depth + 1, true);   // 摊开的几份是同一层的兄弟：同一深度，用一条线圈住（不是孩子）
       }
     };
     walk(t.root, [], 0, false);
-    return { title: TITLE, rows, minDragDepth: 1 };
+    return { title: TITLE, rows, minDragDepth: 1, options };
   }
 
   // ---------- 行上的动作 ----------
@@ -161,16 +203,44 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     if (!same(d.layerPath(), parent)) { const lp = d.layerPath(); d.refuse(r.path.length <= lp.length && r.path.every((x, i) => x === lp[i]) ? "现在就在它里面（双击它的父亲 = 出去）" : "不在现在这一层，选不了（双击它的父亲进去）"); return; }   // user 12-07：单击不跳层；只有现在这一层的孩子能选，和画布对齐
     d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
   }
-  function eye(r: RowRef, t: InstancedObjects): void {
+  /** 行尾的一格：这一行管的那几份（一份部件 / 合起来的每一份）一起开或关；全开着 = 关，不然 = 开。写法只有 partFlagCalls 一份。 */
+  function flagCell(r: RowRef, t: InstancedObjects, cellId: string): void {
+    const c = FLAG_CELLS.find((x) => x.id === cellId);
+    if (!c) return;
     const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1), pid = r.kind === "instance" && !r.path.length ? undefined : t.instance(parent);
     if (pid === undefined) return;
     const owner = t.asset(pid);
     const kids = r.kind === "copies" ? t.children(pid).filter((k) => t.asset(k) === r.asset) : [t.instance(r.path)].filter((k): k is InstanceId => k !== undefined);
     if (!kids.length) return;
-    const guids = kids.map((k) => t.part(k)!), hide = !kids.every((k) => hiddenNow(owner, t.part(k)!, t.asset(k)));
-    const name = labelOf(t.asset(kids[0]));
-    d.step([...(hide ? dropPartsCalls(doc.reader, scene, parent, guids) : []), { name: "document.part.setProperty", args: { owner, parts: guids, name: HIDDEN, value: { value: hide } } }],
-      hide ? "藏起来" : "显示", { done: `${hide ? "藏起了" : "显示了"}「${name}」${guids.length > 1 ? `（${guids.length} 份）` : ""}` });
+    const guids = kids.map((k) => t.part(k)!), on = !kids.every((k) => c.read(effectiveProperty(doc.reader, owner, t.part(k)!, t.asset(k), c.flag)));
+    const k = on ? 0 : 1;
+    d.step(partFlagCalls(doc.reader, scene, parent, owner, guids, c.flag, on), c.step[k], { done: `${c.did[k]}「${labelOf(t.asset(kids[0]))}」${guids.length > 1 ? `（${guids.length} 份）` : ""}` });
+  }
+  /** 右键一行（同画布上右键同一个部件）：现在这一层的孩子、现在在的这一层那一行才弹；合起来的一行 = 先选上每一份（同单击它），再照第一份弹。 */
+  function context(r: RowRef, t: InstancedObjects, row: string): void {
+    const lp = d.layerPath();
+    if (r.kind === "instance" && same(r.path, lp)) { d.context(null, row); return; }   // 现在在的这一层自己 = 同点在空处
+    const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1);
+    if (!same(parent, lp)) { d.refuse("不在现在这一层（双击它的父亲进去再右键）"); return; }
+    const pid = t.instance(parent);
+    if (pid === undefined) return;
+    if (r.kind === "copies") {
+      const copies = t.children(pid).filter((k) => t.asset(k) === r.asset);
+      if (!copies.length) return;
+      if (copies.every((k) => t.selectLocked(k))) { d.refuse("锁定了选择，选不了"); return; }
+      const sc = sceneNow(), sel = new Set((sc?.selected ?? []).map((p) => p.join("/")));
+      if (!copies.every((k) => t.selectLocked(k) || sel.has([...parent, t.part(k)!].join("/")))) {
+        const calls = sameAssetCalls(doc.reader, scene, parent, t.part(copies[0])!, "replace", (p) => { const i = t.instance(p); return i !== undefined && !t.selectLocked(i); });
+        if (!d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` })) return;
+      }
+      const first = copies.find((k) => !t.selectLocked(k))!;
+      d.context(partHit([...parent, t.part(first)!], { locked: t.locked(first), selectLocked: false }), row);
+      return;
+    }
+    const id = t.instance(r.path);
+    if (id === undefined) return;
+    if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
+    d.context(partHit(r.path, { locked: t.locked(id), selectLocked: false }), row);
   }
   function rename(r: RowRef, t: InstancedObjects, to: string): void {
     const asset = r.kind === "copies" ? r.asset : (() => { const id = t.instance(r.path); return id === undefined ? null : t.asset(id); })();
@@ -221,7 +291,9 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     setOpen(on) { if (on === isOpen) return; isOpen = on; dirty = true; },
     changed() {
       const c = dc.take() !== null, l = layerSeen === null || !same(layerSeen, d.layerPath());
-      if (c || l) dirty = true;
+      if (c || l || known === null) follow();   // 上游变了、刚开窗：先跟一遍（会写视图），再看视图
+      const v = viewNow();
+      if (c || l || v !== viewSeen) { dirty = true; viewSeen = v; }
       return dirty;
     },
     display() {
@@ -233,16 +305,21 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       return shown;
     },
     act(a) {
+      dirty = true;
+      if (a.kind === "option") { if (a.option === MERGE_OPTION) { const on = !d.merged(); d.setMerged(on); d.say(on ? "层级：同一个定义摆的几份合成一行" : "层级：每一份各一行"); } return; }
+      if (a.kind === "page") return;   // 换页归交互内核
       const sc = sceneNow(), r = parseRow(a.row);
       if (!sc || !r) return;
       const t = doc.instances(sc.root);
-      dirty = true;
-      if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); return; }
-      if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); return; }
+      loadExpanded();
+      if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); saveExpanded(); return; }
+      if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); saveExpanded(); return; }
       if (a.kind === "tap") { tap(a, r, t); return; }
-      if (a.kind === "cell") { if (a.cell === "eye") eye(r, t); return; }
+      if (a.kind === "cell") { flagCell(r, t, a.cell); return; }
       if (a.kind === "rename") { rename(r, t, a.name); return; }
+      if (a.kind === "context") { context(r, t, a.row); return; }
       drop(a, r, t, sc.root);
+      saveExpanded();
     },
     close() { dc.close(); },
   };

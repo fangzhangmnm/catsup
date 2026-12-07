@@ -79,8 +79,9 @@ y += 22
 
 # ── 一、两个外围
 y = band(y, "一、两个外围", "人看到的和人碰到的。两边互不认识，各自只认识下面那一个口。")
-UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· tree-list（树形列表）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· drag-handle（拖动手柄）",
+UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· drag-handle（拖动手柄）",
                   body=["只吃自己的输入和回调。不认识交互内核、文档、工作台。",
+                        "树形列表（只画看得见的行、拖、右键）在界面零件库 @internal/workbench-elements（2026-12-07 搬过去），适配器直接用。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
 ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）；入口 mountUiAdapter",
@@ -140,8 +141,8 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                       "app 壳不直接装底座和交互内核。"],
                 fill="#eaf5ea", stroke=GREEN)
 LISTS = dict(title="清单", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）", span=1.0,
-             body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行是这一张清单自己的状态。",
-                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；眼睛 = 部件的 hidden；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
+             body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读写它。",
+                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾三格 = 部件的 hidden / locked / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
                    "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。"],
              fill="#eaf5ea", stroke=GREEN)
 h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)

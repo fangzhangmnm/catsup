@@ -18,8 +18,8 @@ import { standardGeometryTypes } from "../../document-model/geometry-type/index.
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg } from "../api/transform-shape.ts";
-import { partsOf } from "../../document-model/expansion/index.ts";
-import { dropPartsCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
+import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
+import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
 
 type Instruction = "transform" | "duplicate" | "separate" | "delete" | "hide";
@@ -171,8 +171,7 @@ const HIDE_CMD: ApiCommandSpec = {
     const el = elementCall(ctx, C, "hide", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
-      for (const c of dropPartsCalls(ctx.reader, scene, layer, parts)) call(ctx, c);
-      call(ctx, { name: "document.part.setProperty", args: { owner: h.sel.owner, parts: [...parts], name: "hidden", value: { value: true } } });
+      for (const c of partFlagCalls(ctx.reader, scene, layer, h.sel.owner, parts, HIDDEN, true)) call(ctx, c);
     }
   },
 };

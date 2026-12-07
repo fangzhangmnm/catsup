@@ -29,13 +29,13 @@ export interface SelectField {
 
 /** 把一个现成的按钮节点变成下拉（静态节点：index.html 里的 <button>）。 */
 export function mountSelectField(el: HTMLElement, opts: SelectFieldOpts): SelectField {
-  el.classList.add("select-field");
+  el.classList.add("cu-select-field");
   el.setAttribute("aria-haspopup", "listbox");
   if (opts.ariaLabel) el.setAttribute("aria-label", opts.ariaLabel);
   el.replaceChildren();
-  const iconEl = document.createElement("span"); iconEl.className = "select-field-icon"; iconEl.hidden = true;
-  const label = document.createElement("span"); label.className = "select-field-label";
-  const caret = document.createElement("span"); caret.className = "select-field-caret"; caret.setAttribute("aria-hidden", "true");
+  const iconEl = document.createElement("span"); iconEl.className = "cu-select-field-icon"; iconEl.hidden = true;
+  const label = document.createElement("span"); label.className = "cu-select-field-label";
+  const caret = document.createElement("span"); caret.className = "cu-select-field-caret"; caret.setAttribute("aria-hidden", "true");
   el.append(iconEl, label, caret);
   const refresh = (): void => {
     const v = opts.value(), cur = opts.items().find((it) => it.value === v);

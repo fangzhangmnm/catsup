@@ -101,9 +101,9 @@ class ConfigClient extends Client<Uint8Array, ConfigValues> {
 /** 一张键的表（视图、AppState）：一个模块的文件；字段 = 登记的、住文件的键；一个键的值 = { scope: 值 }。 */
 class KeysClient extends Client<Uint8Array, Obj> {
   readonly who: string;
-  readonly version = version(1, 0, 0);
+  readonly version: Version;
   override readonly fields: readonly string[];
-  constructor(who: string, keys: readonly WorkbenchKey<unknown>[]) { super(); this.who = who; this.fields = keys.filter((k) => k.home === "file").map((k) => k.name); }
+  constructor(who: string, keys: readonly WorkbenchKey<unknown>[], v: Version) { super(); this.who = who; this.version = v; this.fields = keys.filter((k) => k.home === "file").map((k) => k.name); }
   override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
   part(raw: Uint8Array): Parts {
     const content = envelope(raw, this.who).content;
@@ -157,11 +157,13 @@ class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchS
 }
 
 const VIEW = "view", APP_STATE = "app-state", CONFIG = "config";
+/** 视图这个模块的号。1.1.0（2026-12-07，Claude Opus 5.5）：加了层级窗口展开着哪些、合不合成一行两个键（minor：老程序读得懂别的键、这两个带着）。 */
+const VIEW_VERSION = version(1, 1, 0);
 /** 工作台在容器里占的目录。 */
 export const WORKBENCH_PLACE = "workbench/";
 /** 工作台的客户（交给容器转租）。keys = 工作台登记的那三组键。 */
 export function workbenchClient(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] }): AnyClient {
-  return new WorkbenchClient([new ConfigClient(keys.config, "file"), new KeysClient(VIEW, keys.view), new KeysClient(APP_STATE, keys.appState)]);
+  return new WorkbenchClient([new ConfigClient(keys.config, "file"), new KeysClient(VIEW, keys.view, VIEW_VERSION), new KeysClient(APP_STATE, keys.appState, version(1, 0, 0))]);
 }
 
 /** 存的时候叫：三个模块现在的值。不动工作台。 */

@@ -46,9 +46,20 @@ export const ACTIVE_PATH: WorkbenchKey<readonly string[]> = Object.freeze({
   name: "active_path", home: "file", initial: Object.freeze([]) as readonly string[],
   check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== ""),
 });
-/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 层级窗口里展开着哪些行（行的 id：一份部件 = "p:" + 从根下来的部件 GUID 用 / 连，根 = "p:"；合起来的几份 = "x:" + 父亲的路径 + "|" + 定义的 GUID）。按编辑器场景各记一份。
+ *  user 2026-12-07：跟着文件走、存进工作台的视图（「可以，顺便这种数据版本错误丢了就丢了，不敏感」）；路可以断（那一份删掉了）：存着的不改，排行的时候用不上就不用。 */
+export const HIERARCHY_EXPANDED: WorkbenchKey<readonly string[]> = Object.freeze({
+  name: "hierarchy_expanded", home: "file", initial: Object.freeze(["p:"]) as readonly string[],
+  check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string"),
+});
+/** 层级窗口里同一个定义摆了几份要不要合成一行（×N）。按编辑器场景各记一份。user 2026-12-07 同上。 */
+export const HIERARCHY_MERGED: WorkbenchKey<boolean> = Object.freeze({
+  name: "hierarchy_merged", home: "file", initial: true,
+  check: (v: unknown): v is boolean => typeof v === "boolean",
+});
+/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
-  view: [EDITOR_CAMERA, ACTIVE_PATH] as const,
+  view: [EDITOR_CAMERA, ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED] as const,   // 层级窗口的两个 2026-12-07 加的（视图这个模块的号 1.0.0 → 1.1.0，files.ts）
   appState: [TOOL, MODE] as const,
 });

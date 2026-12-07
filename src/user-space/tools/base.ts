@@ -155,7 +155,7 @@ export interface ToolBase {
   /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
   snapNow(): boolean;
   /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
-  context(at: PointerSample): void;
+  context(at: PointerSample, pick?: { readonly hit: PickHit | null }): void;
   /** 键表认出的动作里归引擎的那几个（自由建模的 M 合并、J 连线；2026-12-02）：问装配时递的 keyItems，交回那几项（项里的调用点的那一刻才算）。
    *  手势里、没递、引擎不认 = null。at = 光标（不在画布上 = null：层次编辑的键 G、Ctrl+G、Ctrl+Shift+G 不要光标，2026-12-06）。 */
   keyItems(at: PointerSample | null, action: string): readonly SelectionWindowItem[] | null;
@@ -787,12 +787,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (e.key === "Backspace") { const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
       if (TYPED.test(e.key)) { set({ typing: (st.typing ?? "") + e.key }); rerun(); }
     },
-    context(at) {
+    context(at, pick) {
       if (!open) throw new Error("ToolBase: closed");
       if (g) return;
       if (st.shortcutTool) { exitShortcut("退出了快捷工具"); return; }   // ④ 等着时按右键 = 退出（照 Blender：右键取消），不弹
       const f = modeOf(st.tool).context ?? deps.context;
-      const r = f ? f(ctxOf(), at) : null;
+      // pick = 点中的是什么已经知道了（清单里右键一行；2026-12-07 UX 表第 102 件）：这一次的拾取一律交它，不在画布上拾取，菜单和画布上右键同一个部件一样
+      const ctx = pick ? { ...ctxOf(), pick: () => pick.hit } : ctxOf();
+      const r = f ? f(ctx, at) : null;
       flushMarks();
       if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
         try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }

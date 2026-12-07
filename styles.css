@@ -187,10 +187,10 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .strip-label { color: var(--muted); font-size: 12px; }
 .strip-select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); padding: 4px 8px; min-height: 32px; }
 /* 下拉标准件（src/app/ui/select-field.ts，2026-10-24 Opus；照 WeebPaint C6）：按钮钮面 = 当前项 + 右下角小三角（「有三角 = 有菜单」） */
-.select-field { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-right: 16px; cursor: pointer; text-align: left; }
-.select-field-icon .ico { width: 16px; height: 16px; }
-.select-field-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.select-field-caret { position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; border-left: 4px solid transparent; border-top: 4px solid transparent; border-right: 4px solid currentColor; border-bottom: 4px solid currentColor; opacity: .55; }
+.cu-select-field { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-right: 16px; cursor: pointer; text-align: left; }
+.cu-select-field-icon .ico { width: 16px; height: 16px; }
+.cu-select-field-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu-select-field-caret { position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; border-left: 4px solid transparent; border-top: 4px solid transparent; border-right: 4px solid currentColor; border-bottom: 4px solid currentColor; opacity: .55; }
 .strip-number { display: inline-flex; align-items: center; gap: 2px; }
 .strip-step { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; cursor: pointer; font-size: 16px; }
 .strip-step:active { background: var(--accent-soft); color: var(--accent); }
@@ -231,7 +231,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 /* 只读的一格（工具仪表盘在键鼠快捷范式里；UX 表第 85 件，2026-12-03）：值照常亮，没有钮的样子（去掉边框、底色、小三角），鼠标不变手形。不是灰着：灰着 = 没做的那一档。 */
 .read-only, .read-only * { cursor: default !important; }
 .read-only.strip-icon-toggle, .read-only .strip-select, .read-only.strip-select, .read-only button, .read-only input { border-color: transparent !important; background: none !important; }
-.read-only .select-field-caret, .read-only .strip-step, .read-only .strip-zero { display: none; }
+.read-only .cu-select-field-caret, .read-only .strip-step, .read-only .strip-zero { display: none; }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：手上的模式工具实心、进着的快捷工具空心（.once）；UX 表第 1 件，2026-11-30 */
 .rail-tools .tb-btn.active { background: var(--accent); color: #fff; }
 /* 界面小部件「工具栏」（src/app/ui/tool-rail.ts）里一格装一组的小三角 */
@@ -581,28 +581,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .canvas-win-stats { left: 6px; right: 24px; bottom: 6px; color: var(--muted); }
 /* 层级浮窗（hierarchy-window.ts；0.18 I1）：一行 = 小三角 · 名字 · [锁] · 小眼睛 · …，缩进 = padding-left；没起名（四位码）= 等宽淡色（MoonSinger 同款） */
 .float-win .tree-body { padding: 4px 2px; }
-.tree-row { display: flex; align-items: center; gap: 2px; min-height: 32px; border-radius: 6px; user-select: none; -webkit-user-select: none; }
-.tree-row:hover { background: var(--hover); }
-.tree-row.is-selected { background: var(--accent); color: #fff; }
 /* 现在在的这一层（user 12-07：和选中的行分不清）：选中 = 整行实底；这一层 = 不填实，淡底 + 一圈线 + 字用强调色加粗 */
-.tree-row.is-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.tree-row.is-here > .tree-name { font-weight: 700; color: var(--accent); }
-.tree-row.is-hidden > .tree-name { opacity: .45; }
-.tree-row.is-fresh { animation: tree-fresh 1200ms ease-out; }   /* 刚出现的一行闪一下（做成组件、炸开、合并进这个…；时长和 tree-list.ts 的 FLASH_MS 一样，2026-12-07） */
-@keyframes tree-fresh { 0%, 30% { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); } 15% { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
-.tree-caret { width: 22px; height: 28px; flex: none; border: 0; padding: 0; background: none; color: inherit; font-size: 11px; }
-.tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-.tree-name.is-unnamed { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; opacity: .55; }
-.tree-row.is-hidden > .tree-name.is-unnamed { opacity: .3; }
-.tree-eye, .tree-more { width: 30px; height: 30px; flex: none; border: 0; padding: 5px; border-radius: 6px; background: none; color: inherit; }
-.tree-eye .ico, .tree-more .ico, .tree-lock .ico { width: 18px; height: 18px; }
-.tree-lock { display: inline-flex; opacity: .6; }
-.tree-kind { display: inline-flex; flex: none; opacity: .65; margin-right: 2px; }   /* 种类小图标（user 10-30「每个物体能显示自己的type as icon」） */
-.tree-kind .ico { width: 15px; height: 15px; }
-.tree-count { flex: none; font-size: 12px; color: var(--muted); padding: 2px 6px; font-variant-numeric: tabular-nums; border: 0; background: none; font-family: inherit; border-radius: 6px; cursor: pointer; }
-.tree-count:hover { background: var(--menu-hover); }
-.tree-row.in-band { box-shadow: inset 3px 0 0 var(--muted); }   /* 手风琴摊开的那一组（合成行 + 那几份）：同一深度、左边一条竖线圈住——不是缩进，不是孩子 */   /* 「×N」合成行（user 10-30「collapse同实例变成 x几」） */
-.tree-row.is-selected .tree-count, .tree-row.is-selected .tree-kind { color: inherit; opacity: .9; }
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */
 html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden wp-reference-window { display: none !important; }
@@ -610,15 +589,6 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .float-title-menu:hover { background: var(--hover); }
 /* 标题是下拉的窗：下拉只占字那么宽、关闭钮靠右，中间空着的那段 = 拖把（user 10-30「dropdown占满整个width那窗口没法拖动了」：下拉本身不起拖，占满就没地方抓）。 */
 .float-title-caret { font-size: 11px; opacity: .7; }
-/* 层级拖拽（0.18 I3，ui/tree-drag.ts）：放进去 = 整行描边；插入 = 一条带缩进的线 + 父亲那行淡底；拖着的那行变淡 */
-.tree-pane { position: relative; }
-.tree-row { -webkit-touch-callout: none; touch-action: pan-y; }
-.tree-pane.is-dragging .tree-row { cursor: grabbing; }
-.tree-row.is-drag-source { opacity: .45; }
-.tree-row.is-drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
-.tree-row.is-drop-parent { background: var(--accent-soft, var(--hover)); }
-.tree-drop-line { position: absolute; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
-.tree-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg, #fff); box-sizing: border-box; }
 /* 层级窗第二页「资源」（0.18 I10）：组件 / 材质清点 + 清理没人用的组件 */
 .res-head { font-size: 12px; color: var(--muted); padding: 8px 6px 2px; }
 .res-row { gap: 6px; padding: 0 6px; min-height: 28px; }
@@ -765,7 +735,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-last-step .fstrip-sheet { gap: 4px; }
 /* 每一档都有图标的几选一：只露图标（名字在提示里；field-control.ts） */
 .strip-select.icons-only { min-height: 32px; padding: 4px 16px 4px 6px; }
-.strip-select.icons-only .select-field-label { display: none; }
+.strip-select.icons-only .cu-select-field-label { display: none; }
 /* 窄屏（iPad 竖屏）：提示行收窄一点，给右下角让位（提示行往上多折一行，不压在工具仪表盘和马后炮下面） */
 @media (max-width: 900px) { .hud-bl { max-width: 46vw; } }
 /* 钉在三维位置上的页（src/app/ui/pinned-page.ts；UX 表第 74 件，2026-12-02）：基类只管 position: fixed 和摆在哪；长什么样归子类的 class。 */
@@ -787,5 +757,12 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .nav-rows .menu-item { min-height: 34px; }
 .nav-row-label { flex: 1; text-align: left; }
 .nav-row-more { color: var(--muted, #777); }
-/* 树形列表的行内改名（ui/tree-list.ts，2026-12-06）：名字那一格换成输入框 */
-.tree-rename { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 14px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg, #fff); color: var(--ink, #111); }
+/* 浮窗标题栏上关闭钮左边的几颗钮（menu-window.ts 的 tools；层级窗口的「合成一行」开关，2026-12-07） */
+.float-tools { margin-left: auto; display: inline-flex; gap: 2px; }
+.float-tools + .float-close { margin-left: 0; }
+.float-tool { width: 28px; height: 28px; border: 0; padding: 5px; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.float-tool:hover { background: var(--menu-hover); }
+.float-tool.is-on { background: var(--accent-soft); color: var(--accent); }
+.float-tool .ico { width: 18px; height: 18px; }
+/* 树形列表的宿主 token（@internal/workbench-elements 的 .wbe-tree-*） */
+:root { --wbe-tree-hover: var(--hover); }

@@ -129,3 +129,24 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     snap.close(); src.dispose();
   });
 });
+
+// 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：给部件写藏起、锁、锁定选择只有「选」的 partFlagCalls 一份；藏起、锁定选择 = 选不中了，顺手从 Selection 拿掉，锁照旧选着。
+describe("partFlagCalls：给这一层的直接部件写藏起、锁、锁定选择", () => {
+  it("藏起、锁定选择从 Selection 拿掉，锁不拿；写的是这几份自己的覆盖；关掉不碰 Selection", async () => {
+    const { partFlagCalls } = await import("../src/systems/select/index.ts");
+    const { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, selectLockedOf } = await import("../src/document-model/expansion/index.ts");
+    const { readEditorScene } = await import("../lib/editor-scene/index.ts");
+    const sel = (d: Document): string => readEditorScene(d.reader, SCENE)!.selected.map((p) => p.join("/")).sort().join(" ");
+    for (const [flag, read, drops] of [[HIDDEN, hiddenOf, true], [SELECT_LOCKED, selectLockedOf, true], [LOCKED, lockedOf, false]] as const) {
+      const d = scene();
+      run(d, { name: "document.asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["view_layer"], values: [{ selected: [[pid(1)], [pid(2)]], active: [pid(1)] }] } as never });
+      eq(sel(d), [P(1), P(2)].sort().join(" "), "先选着两个");
+      run(d, ...partFlagCalls(d.reader, SCENE, [], ROOT, [pid(1)], flag, true));
+      eq(read(effectiveProperty(d.reader, ROOT, pid(1), BOX, flag)), true, `${flag} 写上了`);
+      eq(read(effectiveProperty(d.reader, ROOT, pid(2), GROUP, flag)), false, `${flag} 只写这一份`);
+      eq(sel(d), drops ? P(2) : [P(1), P(2)].sort().join(" "), drops ? `${flag}：从 Selection 拿掉了` : `${flag}：选着照旧`);
+      const off = partFlagCalls(d.reader, SCENE, [], ROOT, [pid(2)], flag, false);
+      eq(off.length, 1, `${flag} 关掉 = 只写 property，不碰 Selection`);
+    }
+  });
+});
