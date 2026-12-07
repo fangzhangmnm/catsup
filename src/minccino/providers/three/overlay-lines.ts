@@ -32,7 +32,8 @@ export type AuxPass = "main" | "late" | "native";
 export type AuxLayers = Readonly<Record<AuxPass, number>>;
 export const auxPassOf = (it: { stage?: 0 | 1; resolution?: "main" | "native" }): AuxPass => (it.resolution === "native" ? "native" : it.stage === 1 ? "late" : "main");
 
-const matKey = (it: OverlayLines): string => `${it.widthPx}|${it.depth}|${it.alpha ?? 1}|${it.colors ? 1 : 0}|${it.depthWrite ?? "-"}`;
+// 整组一色的按颜色分开（颜色写在材质上；同一份材质给两种颜色的线 = 后写的盖掉先写的：打开的组件的灰框被选中部件的蓝框染蓝，2026-12-07 修，Claude Opus 5.5）
+const matKey = (it: OverlayLines): string => `${it.widthPx}|${it.depth}|${it.alpha ?? 1}|${it.colors ? "v" : it.color ?? "-"}|${it.depthWrite ?? "-"}`;
 /** 下采样时画成 1 像素线的：细于 2 格（"edge" = 跟线稿走，线稿在像素那条路本来就是 1 像素）。 */
 const thin = (it: OverlayLines): boolean => it.widthPx === "edge" || it.widthPx < 2;
 
