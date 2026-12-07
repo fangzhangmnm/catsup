@@ -588,6 +588,8 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .tree-row.is-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .tree-row.is-here > .tree-name { font-weight: 700; color: var(--accent); }
 .tree-row.is-hidden > .tree-name { opacity: .45; }
+.tree-row.is-fresh { animation: tree-fresh 1200ms ease-out; }   /* 刚出现的一行闪一下（做成组件、炸开、合并进这个…；时长和 tree-list.ts 的 FLASH_MS 一样，2026-12-07） */
+@keyframes tree-fresh { 0%, 30% { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); } 15% { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
 .tree-caret { width: 22px; height: 28px; flex: none; border: 0; padding: 0; background: none; color: inherit; font-size: 11px; }
 .tree-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .tree-name.is-unnamed { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; opacity: .55; }

@@ -89,7 +89,7 @@ const LINE_LOOKS = {
   originAxes: onTop(HINT_PX, 10, 0.4),
   lock: onTop(HINT_PX, 11, 0.75),
   /** 选中的部件的外框（上岸表第 103 件，user 11-29「改成不涂选中色而是画外框吧」）。 */
-  selectionBox: plain(HINT_PX),
+  selectionBox: plain(2),   // 2026-12-07 改成八个角的短线之后加粗一点（短线细了看不出来）
   /** 预选（2026-11-30，user 11-30「拾取高亮也要清晰」）：边 / 面的边线 / 部件的外框，比选中的粗一点，压在边线上面。 */
   preselect: { widthPx: 2.5, depth: "visible", layer: 3 },
   /** 拾取高亮（UX 表第 6 件，user 11-30「拾取高亮也要清晰」）：比预选再粗一点、压在预选上面。 */

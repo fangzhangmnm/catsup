@@ -7,6 +7,9 @@
 //   · 眼睛 = 部件上的 hidden（文件模型 API 的 document.part.setProperty）；改名 = 定义上的 name；
 //     拖到别的行底下 = part.setParent（世界里不动；路线 = 「选」的 routeBetween）；同一个父亲底下拖 = document.part.reorder。都是一步、进撤销。
 //   · 行长什么样、怎么拖 = 界面那一侧的树形列表；这里交出去的只有数据（ui-interface.ts 的 ListDisplay）。
+//   · 新出来的部件（2026-12-07，user：「新建组件之类的的时候层级面板能不能对应有展开和提示动画，比如闪一下」）：每排一次记下整棵树里有哪些路径，
+//     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
+//     窗关着时不记；开窗那一次只记、不闪。
 // 没做的：行上右键弹画布右键的同一张表（右键弹出现在钉在画布上的一点）；「合不合成一行」的开关（现在一直合）；锁、锁定选择的格子。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { valueIn } from "../../../document-model/asset-workpiece/index.ts";
@@ -57,6 +60,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   const expanded = new Set<string>([instanceRow([])]);
   /** 上次看到的「现在在哪一层」：变了 = 一路展开到那里。 */
   let layerSeen: readonly string[] | null = null;
+  /** 上次排的时候整棵树里有哪些路径（部件 GUID 用 / 连）；null = 还没记（窗关着、刚开）。 */
+  let known: Set<string> | null = null;
 
   const sceneNow = () => readEditorScene(doc.reader, scene);
   const nameOf = (asset: Guid): string | null => { const v = valueIn((doc.reader.find(asset, []) as AssetDoc | undefined)?.[NAME]); return typeof v === "string" && v !== "" ? v : null; };
@@ -71,16 +76,28 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const sc = sceneNow();
     if (!sc) return { title: TITLE, rows: [], minDragDepth: 1 };
     const t = doc.instances(sc.root), lp = d.layerPath();
-    if (layerSeen === null || !same(layerSeen, lp)) {   // 进了别的一层：一路展开到那里（之后人可以自己收起）
-      layerSeen = [...lp];
+    /** 一路展开到 path 那一行露出来（path 自己不展开；同一个定义的几份合着 = 摊开那一组）。 */
+    const reveal = (path: readonly string[]): void => {
       let id: InstanceId | undefined = t.root;
-      for (let i = 0; i < lp.length && id !== undefined; i++) {
-        expanded.add(instanceRow(lp.slice(0, i)));
-        const child: InstanceId | undefined = t.instance(lp.slice(0, i + 1));
-        if (child !== undefined && t.children(id).filter((c) => t.asset(c) === t.asset(child)).length > 1) openCopies(copiesRow(lp.slice(0, i), t.asset(child)));
+      for (let i = 0; i < path.length && id !== undefined; i++) {
+        expanded.add(instanceRow(path.slice(0, i)));
+        const child: InstanceId | undefined = t.instance(path.slice(0, i + 1));
+        if (child !== undefined && t.children(id).filter((c) => t.asset(c) === t.asset(child)).length > 1) openCopies(copiesRow(path.slice(0, i), t.asset(child)));
         id = child;
       }
+    };
+    if (layerSeen === null || !same(layerSeen, lp)) { layerSeen = [...lp]; reveal(lp); }   // 进了别的一层：一路展开到那里（之后人可以自己收起）
+    // 新出来的部件：和上次排的时候比
+    const all = new Set<string>(), fresh = new Set<string>();
+    const collect = (id: InstanceId, path: readonly string[]): void => { for (const k of t.children(id)) { const p = [...path, t.part(k)!]; all.add(p.join("/")); collect(k, p); } };
+    collect(t.root, []);
+    if (known !== null) for (const key of all) {
+      if (known.has(key)) continue;
+      const path = key.split("/"), up = path.slice(0, -1).join("/");
+      if (path.length > 1 && !known.has(up)) continue;   // 父亲也是新的：只标最上面那个
+      fresh.add(key); reveal(path);
     }
+    known = all;
     const selected = new Set(sc.selected.map((p) => p.join("/")));
     const rows: ListRow[] = [];
     const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
@@ -94,6 +111,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (same(path, lp)) marks.push("here");
       if (hidden) marks.push("hidden");
       if (band) marks.push("band");
+      if (path.length && fresh.has(path.join("/"))) marks.push("fresh");
       const name = nameOf(asset);
       rows.push({ id: rowId, depth, label: name ?? asset.slice(0, 4), ...(name === null ? { unnamed: true as const } : {}), icon: icon(asset), caret: kids.length ? (open ? "open" : "closed") : null,
         marks, cells: path.length ? eye(hidden) : [], rename: true, drag: path.length > 0 && !t.locked(id) });
@@ -109,6 +127,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         const cm: ListMark[] = [];
         if (!spread && g.some((k) => selected.has(pathOf(k).join("/")))) cm.push("selected");   // 收着时里面有选着的 = 整行亮
         if (allHidden) cm.push("hidden");
+        if (!spread && g.some((k) => fresh.has(pathOf(k).join("/")))) cm.push("fresh");   // 收着时里面有新出来的 = 整行闪
         if (band || spread) cm.push("band");
         rows.push({ id: cid, depth: depth + 1, label: cname ?? a.slice(0, 4), ...(cname === null ? { unnamed: true as const } : {}), icon: icon(a), caret: null, marks: cm,
           count: { n: g.length, open: spread }, cells: eye(allHidden), rename: true, drag: false });
@@ -206,7 +225,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       return dirty;
     },
     display() {
-      if (!isOpen) { shown = null; shownJson = ""; dirty = false; return null; }
+      if (!isOpen) { shown = null; shownJson = ""; dirty = false; known = null; return null; }
       if (!dirty && shown) return shown;
       dirty = false;
       const next = build(), json = JSON.stringify(next);
