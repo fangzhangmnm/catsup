@@ -202,7 +202,7 @@
       "tenants": []
     },
     "view": {
-      "fields": ["active_path", "editor_camera"],
+      "fields": ["active_path", "editor_camera", "hierarchy_expanded", "hierarchy_merged"],
       "tenants": []
     },
     "view_layer": {

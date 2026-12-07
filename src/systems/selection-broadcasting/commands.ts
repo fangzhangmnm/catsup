@@ -232,7 +232,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
     partGuids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many)." },
     childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't." },
     childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with childAssets)." },
-    weld: { shape: { kind: "number" }, optional: true, doc: "Weld distance, meters: afterwards the geometry that came out into this layer is welded onto the geometry that was already here (the weld command of the layer's geometry type; for a mesh, mesh.weldOnto): what came out is not welded with itself, what was here stays where it is. Not done (weldSkipped) when points / edges / faces of this layer were selected before, or when this geometry type has no weld. Default: no weld." },
+    weld: { shape: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
   },
   run(ctx, a, comment) {
     const C = "selection.explode", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
@@ -242,17 +242,9 @@ const EXPLODE_CMD: ApiCommandSpec = {
       comment(said);
     }
     const guids = a.partGuids as string[], childParts = (a.childParts as string[] | undefined) ?? [];
-    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids], ...(a.childAssets !== undefined ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts !== undefined ? { childParts: a.childParts as Json } : {}) } });
+    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], guids: [...guids], ...(a.childAssets !== undefined ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts !== undefined ? { childParts: a.childParts as Json } : {}), ...(a.weld !== undefined ? { weld: a.weld as Json } : {}) } });   // 自动焊接在 part.explode 里（2026-12-07：炸开、合并进这个共用一条）
     const now = partsOf(ctx.reader, h.sel.owner), there = new Set(now === "unreadable" ? [] : now.map((x) => x.guid));
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [...guids, ...childParts].filter((g) => there.has(g)), null)) call(ctx, c);
-    // 自动焊接（2026-12-07 Claude Fable 5.2；user：「炸开的时候加一个马后炮就是自动焊接」「只焊接两个被合并物体之间的」）：炸出来、抄进这一层自己的几何的图元
-    //   = 现在这一层选着的图元（管几何的那一家选上的）。炸开之前这一层就选着图元 = 分不出哪些是炸出来的，不焊、说一句。
-    if (a.weld !== undefined) {
-      const sel = selectionAt(ctx.reader, scene, layer), any = !!sel && sel.point.length + sel.edge.length + sel.face.length > 0;
-      const t = any ? GEOMETRY_TYPES.of(ctx.reader, sel!.owner) : undefined, name = t && t !== "unknown" ? ctx.geometryCommand(t.name, "weldElements") : undefined;
-      if (h.rows || (any && !name)) comment({ code: "weldSkipped", why: h.rows ? `${C}: points / edges / faces were selected before, what came out can't be told apart` : `${C}: this geometry type has no weld` });
-      else if (any && name) call(ctx, { name, args: { guid: sel!.owner, ...rowArgs({ points: sel!.point, edges: sel!.edge, faces: sel!.face }), distance: a.weld as number } });
-    }
   },
 };
 

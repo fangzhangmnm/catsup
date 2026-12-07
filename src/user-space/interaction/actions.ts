@@ -60,6 +60,8 @@ export interface ActionDeps {
   /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
   readonly chromeHidden: () => boolean;
   readonly setChrome: (hidden: boolean) => void;
+  /** 人换到这一层（./layer-change.ts 的那一个入口）。这个文件里不直接写「现在在哪一层」。 */
+  readonly changeLayer: (to: readonly string[]) => void;
   /** 一步落定了、那一步交了马后炮：交给马后炮模块（交互内核拿着；UX 表第 43 件）。 */
   readonly offerLastStep: (step: number | null, edit: LastStepEdit) => void;
   /** 再做一次上一步（UX 表第 68 件；Shift+R）：交给马后炮模块，交回要说的一句。layer = 现在在哪一层的那样东西。 */
@@ -304,7 +306,7 @@ export function openActions(d: ActionDeps): Actions {
     d.say(toSelection ? "缩放到选区" : "缩放到全部");
   }
   /** 有选中的东西没有（这一层的点、边、面，或者选着的部件）。 */
-  const anySelected = (): boolean => { const v = selectionView(doc.reader, scene, layerPath()); return !!v && (hasRows(v) || (sceneNow()?.selected.length ?? 0) > 0); };
+  const anySelected = (): boolean => { const v = selectionView(doc.reader, scene, layerPath()); return !!v && (hasRows(v) || v.parts.length > 0); };   // 只算这一层的（2026-12-07：别的层留在数据里的不算）
 
   return {
     step: (calls, label, edit, said) => step(calls, label, said ?? {}, edit),
@@ -346,15 +348,15 @@ export function openActions(d: ActionDeps): Actions {
         case "delete": remove("delete"); return true;
         case "delete.menu": deleteMenu(); return true;
         case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
-        case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；另一个入口 = 双击部件（user 12-07 改回），写视图，不是命令、不占撤销步
+        case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；另一个入口 = 双击部件（user 12-07 改回），写视图，不是命令、不占撤销步；换层都走 d.changeLayer
           const sc = sceneNow(), lp = layerPath(), a = sc?.active;
           if (!a || a.length !== lp.length + 1 || !same(a.slice(0, lp.length), lp)) { d.say("进到部件里：这一层没有 Active 的部件"); return true; }
-          wb.view.set(ACTIVE_PATH, [...a], scene); d.say("进到这个部件里"); return true;
+          d.changeLayer(a); d.say("进到这个部件里"); return true;
         }
-        case "layer.up": {   // 右键空处「退一层」（UX 表第 42 件）= 写视图，不是命令、不占撤销步（同 Esc）
+        case "layer.up": {   // 右键空处「退一层」（UX 表第 42 件）= 写视图，不占撤销步（同 Esc）；换层都走 d.changeLayer
           const lp = layerPath();
           if (!lp.length) { d.say("已经在最外面一层"); return true; }
-          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene); d.say("退了一层"); return true;
+          d.changeLayer(lp.slice(0, -1)); d.say("退了一层"); return true;
         }
         case "mesh.makeFace": makeFace(); return true;
         case "select.linked": linked(false); return true;
@@ -379,7 +381,7 @@ export function openActions(d: ActionDeps): Actions {
           if (base.state.axisEdit || base.state.customFrame) return false;   // 等着改轴、改过轴 = 交给底座（Esc 先丢这些，再退一层；UX 表第 76 件）
           const lp = layerPath();
           if (!sceneNow() || lp.length === 0) return false;
-          wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）
+          d.changeLayer(lp.slice(0, -1));   // 退一层 = 写视图，不占撤销步（上岸表第 125 件）；换层的那一下清选区、选上刚出来的那一个，并进历史最上面那一步（./layer-change.ts，2026-12-07）
           d.say("退了一层"); return true;
         }
       }

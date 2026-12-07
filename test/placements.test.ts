@@ -134,10 +134,10 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
 describe("partFlagCalls：给这一层的直接部件写藏起、锁、锁定选择", () => {
   it("藏起、锁定选择从 Selection 拿掉，锁不拿；写的是这几份自己的覆盖；关掉不碰 Selection", async () => {
     const { partFlagCalls } = await import("../src/systems/select/index.ts");
-    const { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, selectLockedOf } = await import("../src/document-model/expansion/index.ts");
+    const { HIDDEN, SELECT_LOCKED, effectiveProperty, hiddenOf, selectLockedOf } = await import("../src/document-model/expansion/index.ts");
     const { readEditorScene } = await import("../lib/editor-scene/index.ts");
     const sel = (d: Document): string => readEditorScene(d.reader, SCENE)!.selected.map((p) => p.join("/")).sort().join(" ");
-    for (const [flag, read, drops] of [[HIDDEN, hiddenOf, true], [SELECT_LOCKED, selectLockedOf, true], [LOCKED, lockedOf, false]] as const) {
+    for (const [flag, read, drops] of [[HIDDEN, hiddenOf, true], [SELECT_LOCKED, selectLockedOf, true], ["locked", (v: unknown) => (v as { value?: unknown } | undefined)?.value === true, false]] as const) {
       const d = scene();
       run(d, { name: "document.asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["view_layer"], values: [{ selected: [[pid(1)], [pid(2)]], active: [pid(1)] }] } as never });
       eq(sel(d), [P(1), P(2)].sort().join(" "), "先选着两个");

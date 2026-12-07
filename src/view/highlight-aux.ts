@@ -5,9 +5,11 @@
 //   · pick（拾取高亮）：多步工具里这一下吸到 / 拾到的点、边、面（只会是这一层自己的）。
 //   · remove（2026-12-03）：按下去会被删掉、溶掉、切开的那一样（橡皮、溶解橡皮的预选；刀这一下会落刀的那一样）。
 // 显示的东西归画风（三维 CLAUDE.md 第七节）：不走渲染引擎的「标记」（标记只留给选中的）。几何从拾取读的那一份世界（SnapWorld）拿，世界坐标。
-//   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐）。
+//   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐），
+//   画成和选中的部件同一个八个角的形状（2026-12-07，user：「对组件来说有一个选中的框和一个拾取高亮的框，重复了，能不能拾取高亮走的是八角框？」），只是颜色照角色。
 import type { SnapWorld } from "../derived-data/snap-world/index.ts";
 import type { AuxItem } from "../look/aux.ts";
+import { boxCornerLines } from "../look/selection-box.ts";
 
 /** 高亮的是哪一样：从根下来的部件路径 + 那一份几何里的点 / 边 / 面和行号（拾取的 PickHit 就是这个形状）。 */
 export interface HighlightTarget { readonly path: readonly string[]; readonly domain: "point" | "edge" | "face"; readonly row: number }
@@ -30,9 +32,9 @@ export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: read
       }
     }
     if (!(lo[0] <= hi[0])) return [];
-    const c = (i: number) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
-    const positions: number[] = [];
-    for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) positions.push(...c(a), ...c(b));
+    const box: number[] = [];   // 八个角，第 i 个角 x、y、z 各取 i 的一位（和选中的标记的外框同一个先后）
+    for (let i = 0; i < 8; i++) box.push(i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]);
+    const positions = boxCornerLines(box);
     return [{ kind: "lines", role, id: `${role}-part`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
   const k = w.find(hit.path);

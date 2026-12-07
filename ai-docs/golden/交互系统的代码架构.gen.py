@@ -102,7 +102,7 @@ y_port_label = y - ARROW_GAP
 y = band(y - 6, "二、交互对外的口", "接口上只过数据，不过函数。改成员先报 user。")
 UI_IF = dict(title="交互内核和界面之间的抽象接口（六个成员）", where="src/user-space/interaction/ui-interface.ts · InteractionUiInterface", span=1.6,
              body=["display：界面要显示的状态，一份算出来的只读数据，十五栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）。",
-                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面；2026-12-06 加的）。"],
+                   "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；2026-12-06 加的，12-07 补）。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
 IN_IF = dict(title="输入的口（十个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
              body=["key、pointer、cursor、context（右键）、camera（转 / 平移 / 缩放）、wheel、multiFingerTap。",
@@ -124,7 +124,7 @@ y = y2_bottom + ARROW_GAP
 # ── 三、交互
 y3_label = y - 6
 y = band(y3_label, "三、交互", "src/user-space/interaction/。交互内核只写规则；不带规则的功能放交互外围；把几块装起来只在组装。")
-KERNEL = dict(title="交互内核", where="kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行）· last-step-edit.ts（马后炮模块）", span=1.7,
+KERNEL = dict(title="交互内核", where="kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行）· last-step-edit.ts（马后炮模块）· layer-change.ts（换层的唯一入口：清选区、退出来选上刚出来的那一个，再写视图）", span=1.7,
               body=["算 display：左栏照放置表、键照键表、仪表盘的几格照工具选项的声明、文档那一栏照文档的口。",
                     "一下键归谁，一处定：弹出的东西（只接 Esc）→ 手势里的工具 → 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc）。",
                     "一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半径 → 缩放。",
@@ -141,8 +141,8 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                       "app 壳不直接装底座和交互内核。"],
                 fill="#eaf5ea", stroke=GREEN)
 LISTS = dict(title="清单", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）", span=1.0,
-             body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读写它。",
-                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾三格 = 部件的 hidden / locked / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
+             body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读它；写只在行上的动作和上游变了先跟一遍那一步，排行只读。",
+                   "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾的格子 = 部件的 hidden / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
                    "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。"],
              fill="#eaf5ea", stroke=GREEN)
 h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)

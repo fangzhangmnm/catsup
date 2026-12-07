@@ -43,7 +43,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (cameF || cameE) return `${o.done ?? label}（被选着的围住的${[cameF ? ` ${String(cameF.count)} 张面` : "", cameE ? ` ${String(cameE.count)} 条边` : ""].filter((x) => x).join("、")}一起带上了）`;
   // 并掉了几个点（合并、按距离合并、炸开之后的自动焊接；2026-12-07，user：「能预览看见有多少个点被合并」）；自动焊接没做 = 说为什么
   const mergedN = comments.filter((c) => c.code === "merged").reduce((n, c) => n + Number((c as Said & { readonly count?: unknown }).count ?? 0), 0);
-  if (said.includes("weldSkipped")) return `${o.done ?? label}（没焊：炸开之前这一层就选着点、边、面，或者这种几何不能焊）`;
+  if (said.includes("weldSkipped")) return `${o.done ?? label}（没焊：这种几何不能焊）`;
   if (mergedN > 0 && said.every((c) => c === "merged" || c === "rowsGivenTwice")) return `${o.done ?? label}（并掉了 ${mergedN} 个点）`;
   const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged");
   if (other.length) return `${label}（${other.join("、")}）`;

@@ -100,7 +100,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       try { r = doc.adjustLastGesture(step, calls); }
       catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
       if (r === step) { c.values = next; if (rep && rep.step === step) rep = { ...rep, values: next }; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
-      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串最后跑的那条说的
+      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串每一条说的（2026-12-07 起整串）
       if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
       c.step = r; c.values = next; c.note = noteOf(c.edit); rep = { edit: c.edit, values: next, step: r }; reshow();
       return "";

@@ -23,6 +23,7 @@ import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
+import { autoWeldLastStepEdit } from "./auto-weld.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -258,27 +259,18 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
     ran = { scene, layer: lp, partGuids: ids(out), childAssets: ids(parts.length), childParts: ids(parts.length) };
     return callsOf(ran, null);
   },
-  // 马后炮：自动焊接（user 12-07）——炸出来的几何和这一层原来的几何之间重合的点焊到一起；距离同按距离合并（出厂 0.0001 米）。出厂不焊。
-  lastStepEdit: (): LastStepEdit | null => {
-    if (!ran) return null;
-    const args = ran, S = "session" as const;
-    const fields: LastStepEdit["fields"] = [
-      { key: "weld", def: { kind: "bool", label: "自动焊接", def: false, scope: S, onBar: true } },
-      { key: "distance", def: { kind: "number", label: "焊接距离", def: WELD_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S } },
-    ];
-    let welding = false;
-    return { title: "炸开", fields, values: { weld: false, distance: WELD_DISTANCE },
-      note: (said) => { if (!welding) return null; if (said.some((c) => c.code === "weldSkipped")) return "没焊"; const n = said.filter((c) => c.code === "merged").reduce((t, c) => t + Number((c as { count?: unknown }).count ?? 0), 0); return n > 0 ? `焊掉了 ${n} 个点` : "没有重合的点"; },
-      changed: (v) => { const d = Number(v.distance); if (!(d >= 0)) return null; welding = v.weld === true; return callsOf(args, welding ? d : null); } };
-  } };
+  // 马后炮：自动焊接（共用的那一份 auto-weld.ts；焊在 part.explode 里）
+  lastStepEdit: (): LastStepEdit | null => { const args = ran; return args ? autoWeldLastStepEdit("炸开", (weld) => callsOf(args, weld)) : null; } };
 }
-/** 自动焊接的出厂距离 = mesh.weldOnto 的默认（0.0001 米，同按距离合并）。 */
-const WELD_DISTANCE = 0.0001;
 
 /** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.mergeInto），做完只选着 into。
  *  只在选着两个以上、点在其中一个上时交（弹之前点中的已经成为 Active；点在没选着的上面 = 先只选它，就只剩一个）。炸开出来的部件、装几何的新子物体的 GUID 在这里铸。 */
 function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
   const lp = [...ctx.layerPath];
+  /** 跑的那一刻交的 part.mergeInto 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
+  let ran: { [k: string]: Json } | null = null;
+  const callsOf = (args: { [k: string]: Json }, weld: number | null): readonly Call[] =>
+    [{ name: "part.mergeInto", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
   return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
     if (!rest.length || L === "unreadable") return [];
@@ -289,8 +281,11 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
       out += inner.length;
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
-    return [{ name: "part.mergeInto", args: { owner, into, parts: rest, guids: ids(out), childAssets: ids(rest.length), childParts: ids(rest.length) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
-  } };
+    ran = { owner, into, parts: rest, guids: ids(out), childAssets: ids(rest.length), childParts: ids(rest.length) };
+    return callsOf(ran, null);
+  },
+  // 马后炮：自动焊接（2026-12-07；和炸开同一份 auto-weld.ts）——并进来的几何焊到留下的那一份的几何上
+  lastStepEdit: (): LastStepEdit | null => { const args = ran; return args ? autoWeldLastStepEdit("合并进这个", (weld) => callsOf(args, weld)) : null; } };
 }
 
 /** 做成唯一：选着的部件摆的那个定义抄一份新的，这几个部件改摆新的那一份。 */

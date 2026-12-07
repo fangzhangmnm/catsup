@@ -23,6 +23,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { toolRow } from "../../controller/tool-options.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { openInteractionKernel, type InteractionKernelDeps } from "./kernel.ts";
+import { openLayerChange } from "./layer-change.ts";
 import type { InteractionUiInterface } from "./ui-interface.ts";
 import { openInteractionMarks, type InteractionMarks } from "./periphery/marks.ts";
 
@@ -87,11 +88,13 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
-  const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
+  // 人换一层只有这一个入口（./layer-change.ts：换层的那一下清选区、退出来选上刚出来的那一个；2026-12-07）：底座的工具、交互内核的动作和清单都拿它
+  const changeLayer = openLayerChange({ doc, scene, layerPath, writeLayerPath: (path) => { wb.view.set(ACTIVE_PATH, [...path], scene); } });
+  const base = openToolBase({ doc, scene, layerPath, setLayerPath: changeLayer, snap, tools, context: withCommands(defaultSelectionContext), keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, directTools: new Set(tools.filter((t) => t.mode && (t.mode.kind === "locked-selection-command" || t.mode.kind === "immediate-selection-command" || t.mode.kind === "no-selection-command")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}) });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, changeLayer, snap, registered: new Set(tools.map((t) => t.id)), modeTools, directTools: new Set(tools.filter((t) => t.mode && (t.mode.kind === "locked-selection-command" || t.mode.kind === "immediate-selection-command" || t.mode.kind === "no-selection-command")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
 }

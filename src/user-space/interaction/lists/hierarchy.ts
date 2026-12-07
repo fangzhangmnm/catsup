@@ -5,7 +5,7 @@
 //   · 排成行、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进撤销、不进数据基座。
 //   · 展开着哪些、合不合成一行 = 工作台的视图（跟着文件走；user 2026-12-07：「可以，顺便这种数据版本错误丢了就丢了，不敏感」）。这里读、写那两个键，不自己另记一份。
 //   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 不选、不跳层、说一句（user 12-07：「单击孩子……不应该自动跳到父亲」「只有当前层级的孩子能选。然后两边对齐」）；双击 = 进去。
-//   · 行尾三格：眼睛 = 部件上的 hidden，锁 = locked，锁定选择 = select_locked（写这一份自己的覆盖；怎么写只有「选」的 partFlagCalls 一份，藏起、锁定选择顺手从 Selection 拿掉）；改名 = 定义上的 name；
+//   · 行尾的格子：眼睛 = 部件上的 hidden，锁 = locked，锁定选择 = select_locked（写这一份自己的覆盖；怎么写只有「选」的 partFlagCalls 一份，藏起、锁定选择顺手从 Selection 拿掉）；改名 = 定义上的 name；
 //     拖到别的行底下 = part.setParent（世界里不动；路线 = 「选」的 routeBetween）；同一个父亲底下拖 = document.part.reorder。都是一步、进撤销。
 //   · 右键一行 = 和画布上右键同一个部件一样（底座的 context，点中的是什么由这里交，不在画布上拾取；弹出来的钉在这一行上）：现在这一层的孩子 = 「孩子」那一份，现在在的这一层那一行 = 「自己」那一份（同点在空处），别的层的行 = 不弹、说一句（和单击一样）。
 //   · 行长什么样、怎么拖 = 界面那一侧的树形列表；这里交出去的只有数据（ui-interface.ts 的 ListDisplay）。
@@ -16,7 +16,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { valueIn } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../../document-model/undo/index.ts";
-import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
+import { HIDDEN, SELECT_LOCKED, effectiveProperty, hiddenOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
 import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
@@ -30,7 +30,10 @@ export interface HierarchyDeps {
   readonly scene: Guid;
   /** 现在在哪一层（工作台的视图）。 */
   layerPath(): readonly string[];
+  /** 人换到这一层（交互里换层的那一个入口：换层的那一下清选区）。 */
   setLayerPath(path: readonly string[]): void;
+  /** 现在这一层换了路径（它上面有一层换了主人）：人没有换层，只把视图里记的路径改过来，选区不动。 */
+  relocateLayerPath(path: readonly string[]): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
   step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
@@ -45,10 +48,9 @@ export interface HierarchyDeps {
 }
 /** 标题栏上「合成一行」那个开关的 id。 */
 const MERGE_OPTION = "merge";
-/** 行尾三格：哪个 property、怎么读；开着 / 关着时格子上的图标和悬停的话；点了这一步叫什么、做完说什么（[开, 关]）。 */
+/** 行尾的格子（锁 locked 那一格等 user 批文件模型交出这个名字再加，2026-12-07）：哪个 property、怎么读；开着 / 关着时格子上的图标和悬停的话；点了这一步叫什么、做完说什么（[开, 关]）。 */
 const FLAG_CELLS: readonly { readonly id: string; readonly flag: string; readonly read: (v: Json | undefined) => boolean; readonly icon: readonly [string, string]; readonly tip: readonly [string, string]; readonly step: readonly [string, string]; readonly did: readonly [string, string] }[] = [
   { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], tip: ["藏着；点了 = 显示", "点了 = 藏起来"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"] },
-  { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], tip: ["锁着（不能改）；点了 = 解锁", "点了 = 锁上（不能改）"], step: ["锁上", "解锁"], did: ["锁上了", "解锁了"] },
   { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], tip: ["锁定了选择（点不中、框不中）；点了 = 解开", "点了 = 锁定选择（点不中、框不中，照样看得见）"], step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："] },
 ];
 
@@ -136,10 +138,11 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const sc = sceneNow();
     if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options };
     const t = doc.instances(sc.root), lp = d.layerPath();
-    const selected = new Set(sc.selected.map((p) => p.join("/")));
+    // 只有现在这一层有 Selection（2026-12-07）：别的层的路径留在数据里也不标（和画布、命令读的是同一批；「选」的 selectionView 同一条）
+    const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
     const rows: ListRow[] = [];
     const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
-    /** 行尾三格：each = 这一行管的那几份（owner 底下的 part / asset），全开着才画成开着。 */
+    /** 行尾的格子：each = 这一行管的那几份（owner 底下的 part / asset），全开着才画成开着。 */
     const cellsOf = (owner: Guid, each: readonly { readonly part: string; readonly asset: Guid }[]): ListCell[] => FLAG_CELLS.map((c) => {
       const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
       return { id: c.id, icon: c.icon[on ? 0 : 1], label: c.tip[on ? 0 : 1], on };
@@ -283,7 +286,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     for (const k of [...expanded]) { const head = k.slice(0, 2), moved = re(k.slice(2)); if (moved !== k.slice(2)) { expanded.delete(k); expanded.add(head + moved); } }
     expanded.add(instanceRow(q));
     const lp = d.layerPath();
-    if (startsWith(lp, p)) { layerSeen = [...np, ...lp.slice(p.length)]; d.setLayerPath(layerSeen); }
+    if (startsWith(lp, p)) { layerSeen = [...np, ...lp.slice(p.length)]; d.relocateLayerPath(layerSeen); }
   }
 
   return {
@@ -301,6 +304,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (!dirty && shown) return shown;
       dirty = false;
       const next = build(), json = JSON.stringify(next);
+      fresh = new Set();   // fresh 只在出现后的那一份清单里带着
       if (json !== shownJson || !shown) { shown = next; shownJson = json; }   // 排出来和上次一样 = 交回同一个对象
       return shown;
     },
