@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1498" viewBox="0 0 1560 1498" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="1498" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1534" viewBox="0 0 1560 1534" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="1534" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 撤销和手势</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">预演、多步的手势、落定后改参数、撤销重做，都是同一条时间线上的「回到某一个点」。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是《整体的代码架构》里元婴的「容器和撤销」「文档的口」两格的展开。工具怎么用手势（落定、取消、多步的规矩）在《交互的规则》第四节。</text>
@@ -167,22 +167,24 @@
 <text x="502.0" y="1232.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">runGesture(…, joinTopHistoryStep)：并进历史最上面那一步</text>
 <text x="1142.0" y="1232.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">连同上一步一起</text>
 <text x="24.0" y="1287.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、什么进撤销，什么不进</text>
-<rect x="24.0" y="1299.0" width="492.0" height="143.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<rect x="24.0" y="1299.0" width="492.0" height="179.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="36.0" y="1321.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">进撤销</text>
 <text x="36.0" y="1343.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴里的真相：每样东西的 JSON（property）、表（attribute）、字节。改它们</text>
 <text x="36.0" y="1361.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只经命令；一个手势落定 = 历史里一步。</text>
 <text x="36.0" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴里清掉【版本不对拒读的东西】也是跑成一步，撤了原样回来。</text>
-<rect x="534.0" y="1299.0" width="492.0" height="143.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<rect x="534.0" y="1299.0" width="492.0" height="179.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="546.0" y="1321.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不进撤销</text>
 <text x="546.0" y="1343.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工作台：配置、视图（现在在哪一层、相机）、AppState（手上的工具）。进一层 </text>
-<text x="546.0" y="1361.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">/ 退一层是写视图，不是命令，不占撤销步。</text>
-<text x="546.0" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">派生数据：不进文件、不进撤销记录；扔了只会慢，不会错。</text>
-<text x="546.0" y="1407.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">app 壳带着的东西（没人认领的路径、清单里不认识的键）：清掉不进撤销历史，它</text>
-<text x="546.0" y="1425.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">们不在元婴里。</text>
-<rect x="1044.0" y="1299.0" width="492.0" height="143.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="546.0" y="1361.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">/ 退一层是写视图，不是命令，不占撤销步。换层带的那一笔选区的改动（清掉、退</text>
+<text x="546.0" y="1379.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">出来选上刚出来的那一个）接在历史最上面那一步后面，撤销一次连它一起退；接不</text>
+<text x="546.0" y="1397.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上（历史空着、上面还有能重做的）才自己成一步。</text>
+<text x="546.0" y="1420.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">派生数据：不进文件、不进撤销记录；扔了只会慢，不会错。</text>
+<text x="546.0" y="1443.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">app 壳带着的东西（没人认领的路径、清单里不认识的键）：清掉不进撤销历史，它</text>
+<text x="546.0" y="1461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">们不在元婴里。</text>
+<rect x="1044.0" y="1299.0" width="492.0" height="179.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="1056.0" y="1321.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">和撤销分开的两件事</text>
 <text x="1056.0" y="1343.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改没改过（要不要存）= 检查点 src/document-model/checkpoint，不看历史的</text>
 <text x="1056.0" y="1361.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">游标。</text>
 <text x="1056.0" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">修改锁只管文件，不管内存：锁着时照常能改、能撤销，只是不会存。</text>
-<text x="24.0" y="1472.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手势细节（在程序里）；撤销额度的数。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 画，前身 = ai-docs/20261121-undo-system-gestures.svg。</text>
+<text x="24.0" y="1508.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手势细节（在程序里）；撤销额度的数。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 画，前身 = ai-docs/20261121-undo-system-gestures.svg。</text>
 </svg>

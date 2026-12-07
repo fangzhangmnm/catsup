@@ -123,7 +123,7 @@ y = y2_bottom + ARROW_GAP
 # ── 三、交互
 y3_label = y - 6
 y = band(y3_label, "三、交互", "src/user-space/interaction/。交互内核只写规则；不带规则的功能放交互外围；把几块装起来只在组装。")
-KERNEL = dict(title="交互内核", where="kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行）· last-step-edit.ts（马后炮模块）", span=1.7,
+KERNEL = dict(title="交互内核", where="kernel.ts 483 行 · actions.ts 371 行（动作的门）· command-say.ts（命令说的话 → 提示行）· last-step-edit.ts（马后炮模块）· layer-change.ts（换层的唯一入口：清选区、退出来选上刚出来的那一个，再写视图）", span=1.7,
               body=["算 display：左栏照放置表、键照键表、仪表盘的几格照工具选项的声明、文档那一栏照文档的口。",
                     "一下键归谁，一处定：弹出的东西（只接 Esc）→ 手势里的工具 → 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc）。",
                     "一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半径 → 缩放。",

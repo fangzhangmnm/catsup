@@ -83,15 +83,15 @@ function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: numbe
 }
 
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
- *  parts = selected 里要整个标的那些：站在一个选中的部件里面（active_path 以它开头）时它不整个标——这一层自己的图元选区要看得见；数据里它照样选着。
+ *  parts = selected 里这一层的直接部件。别的层的路径留在数据里也不标：只有现在这一层有 Selection，画着的和命令动的是同一批
+ *  （2026-12-07 Claude Fable 5.2；user：只能选本层。原来别的层选着的部件也标，命令却不管它们）。
  *  这一层走不通（active_path 断了）= 图元的行都是空的。 */
 export function selectionView(reader: AssetReader, scene: Guid, layerPath: readonly string[]): { parts: readonly (readonly string[])[]; layerPath: readonly string[]; face: number[]; edge: number[]; point: number[]; active: ActiveSelection | null } | null {
   const sc = readEditorScene(reader, scene);
   if (!sc) return null;
   const ap = layerPath, layer = assetAtPath(reader, sc.root, ap);
-  const inside = (p: readonly string[]) => p.length <= ap.length && startsWith(ap, p);
   const rows = (d: (typeof DOMAINS)[number]) => (layer === null ? [] : selectedElements(reader, layer, d));
-  return { parts: sc.selected.filter((p) => !inside(p)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point"), active: layer === null ? null : activeSelectionOf(reader, layer) };
+  return { parts: sc.selected.filter((p) => directPart(p, ap)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point"), active: layer === null ? null : activeSelectionOf(reader, layer) };
 }
 
 export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly Call[] {
@@ -298,6 +298,34 @@ export function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly 
   const re = (p: readonly string[]) => (under(p) ? [...to, ...p.slice(from.length)] : p);
   if (!sc.selected.some(under) && !(sc.active && under(sc.active))) return [];
   return [viewCall(scene, sc.selected.map(re), sc.active ? re(sc.active) : null)];
+}
+
+/** 人换了一层（进到一个部件里、退出来、跳到别的一层）→ 要跑的命令（2026-12-07 Claude Fable 5.2；user：「进出都清，连图元一起」「做」）。
+ *  规矩 = 只有现在这一层有 Selection：
+ *    · 离开的那一层、到的那一层自己的图元：选着的都取消，Active Selection 清空；
+ *    · selected 里的部件（哪一层的都算）全部拿掉；
+ *    · 退出来（to 是 from 的前一段）= 选上刚出来的那一个（to 的直接部件里通到 from 的那一个），它成为 active；canSelect 说选不中（藏着、锁定了选择）= 不选。
+ *  现在在哪一层住工作台的视图，这里不知道：「人换了一层」由叫的人说（src/user-space/interaction/layer-change.ts 一个入口）。
+ *  一层换了路径（它上面有一层换了主人）不是换层，用 movedPartCalls。
+ *  元婴和文件照旧存得下任何一层的选区；第三层留在数据里的图元选区这里不找，到了那一层才清。写的都是不算改过的地方（select 列、active 那一格、view_layer）。
+ *  没有要改的 = 空；读不出这个编辑器场景 = 空；一层走不通 = 那一层的图元不管。 */
+export function layerChangeCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[], canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+  const sc = readEditorScene(reader, scene);
+  if (!sc) return [];
+  const out: Call[] = [], seen = new Set<Guid>();
+  for (const path of [from, to]) {
+    const owner = assetAtPath(reader, sc.root, path);
+    if (owner === null || seen.has(owner)) continue;   // 两层摆的是同一个定义 = 清一遍
+    seen.add(owner);
+    clearActive(reader, owner, out);
+    for (const d of DOMAINS) { const rows = selectedElements(reader, owner, d); if (rows.length) out.push(setSelect(owner, d, rows, false)); }
+  }
+  const left = to.length < from.length && startsWith(from, to) ? from.slice(0, to.length + 1) : null;
+  const pick = left !== null && canSelect(left) ? left : null;
+  const selected = pick ? [pick] : [];
+  const changed = selected.length !== sc.selected.length || selected.some((p, i) => !same(p, sc.selected[i])) || (pick === null ? sc.active !== null : sc.active === null || !same(pick, sc.active));
+  if (changed) out.push(viewCall(scene, selected, pick));
+  return out;
 }
 
 /** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。

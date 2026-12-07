@@ -27,7 +27,10 @@ export interface HierarchyDeps {
   readonly scene: Guid;
   /** 现在在哪一层（工作台的视图）。 */
   layerPath(): readonly string[];
+  /** 人换到这一层（交互里换层的那一个入口：换层的那一下清选区）。 */
   setLayerPath(path: readonly string[]): void;
+  /** 现在这一层换了路径（它上面有一层换了主人）：人没有换层，只把视图里记的路径改过来，选区不动。 */
+  relocateLayerPath(path: readonly string[]): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
   step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
@@ -98,7 +101,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       fresh.add(key); reveal(path);
     }
     known = all;
-    const selected = new Set(sc.selected.map((p) => p.join("/")));
+    // 只有现在这一层有 Selection（2026-12-07）：别的层的路径留在数据里也不标（和画布、命令读的是同一批；「选」的 selectionView 同一条）
+    const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
     const rows: ListRow[] = [];
     const icon = (asset: Guid): string => KIND_ICON[geometryTypeName(doc.reader, asset) ?? ""] ?? "object";
     const eye = (hidden: boolean) => [{ id: "eye", icon: hidden ? "visibility-hide" : "visibility-show", label: hidden ? "显示" : "藏起来" }];
@@ -213,7 +217,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     for (const k of [...expanded]) { const head = k.slice(0, 2), moved = re(k.slice(2)); if (moved !== k.slice(2)) { expanded.delete(k); expanded.add(head + moved); } }
     expanded.add(instanceRow(q));
     const lp = d.layerPath();
-    if (startsWith(lp, p)) { layerSeen = [...np, ...lp.slice(p.length)]; d.setLayerPath(layerSeen); }
+    if (startsWith(lp, p)) { layerSeen = [...np, ...lp.slice(p.length)]; d.relocateLayerPath(layerSeen); }
   }
 
   return {
