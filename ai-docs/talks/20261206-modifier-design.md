@@ -76,7 +76,7 @@
 3. mirror 这一轮镜不镜定义的部件。
 4. 能点的是哪一份（mirror 能点、细分只画）。
 
-## 六、第二轮（2026-12-07）：instance 图元表的最低标准
+## 六、第二轮（2026-12-07）：instance 图元表（一千只 Miku、矮人论文、smart component 是思想实验）
 
 user 的原话（照抄；附图 = 2015-11-08 的视频「我家MMD有1000只Miku!」）：
 
@@ -84,7 +84,19 @@ user 的原话（照抄；附图 = 2015-11-08 的视频「我家MMD有1000只Mik
 > 然后我这个还是走同一个动画，那篇矮人论文应该是不同的动画，当然不一定用着到gpu，但是反正你大概能有个概念什么叫instanced
 > 然后还有就是sketchup里面的smart component，不过这个不一定默认开」
 
-定了的（user 的话）：instance 图元表必须有自定义列（例子：猫娘耳朵的类型）；灵活性不能比那份 C++ 程序差；smart component 是参照，不一定默认开。
+同一轮 user 接着说的（照抄）：
+
+> 「矮人那边其实比我的c++还多一个，就是他们的animator controller是在不同的state的」
+> 「也许parts的override制度也可以好好想一下」
+> （AI 把上面那段读成「instance 图元表的最低标准」之后）「不要当成硬标准，这样你容易钻牛角尖。都是思想实验」
+
+user 说了的：图元表必须有自定义列（「我强调了几百遍」；例子：猫娘耳朵的类型）。一千只 Miku、矮人论文（含每个实例的 animator controller 在不同的 state）、smart component 都是思想实验，拿来量结构对不对，不是硬标准、不是这一轮要做的东西。parts 的 override 制度 user 提出可以好好想一下，没定怎么改。
+
+〔2026-12-07 改账，Claude Fable 5.2：这一节原来的标题写的是「最低标准」，这一段原来写成「定了的：灵活性不能比那份 C++ 程序差」，是 AI 读重了，user 当轮纠正，已改。〕
+
+**parts 的 override 现在的样子（读代码，v0.20.4）**：部件的 `override` 里可以写任何 property，整个换掉定义的那一个；程序里读它的只有摆放这一级（`transform`、`hidden`、`locked`、`select_locked`、`layer`，部件和展开那一层读，进实例化物体的表）。读几何的那一串按定义留一份，不看覆盖：覆盖里写 `smooth_default` 不生效。以前定过的：11-19「覆盖以 component 为单位」；12-02「一个 property = 一样会被整个盖掉、整个继承的东西」。
+
+**AI 的观察（没有 user 点头）**：部件的 override、instance 行上的自定义列、smart component 的参数说的是同一件事——这一份和定义不一样的地方；现在三处的写法、谁读得到都不一样。要想 override，先答两问：这一份自己的值除了摆放这一级还有谁读得到（渲染、定义自己的修改器）；读了之后「别人看到的 attribute」怎么分份（现在按定义一份）。
 
 AI 的读法（user 没逐字说）：「矮人论文」读作 GPU Gems 3 第 2 章 Bryan Dudash 的 Animated Crowd Rendering（NVIDIA 的 Skinned Instancing 演示）；instanced = 共用的一份只有一份，每个实例是表里的一行，实例之间不一样的东西全部是这一行上的列。
 
