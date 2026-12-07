@@ -5,7 +5,7 @@
 //   import 只有图标和树的拖拽（./tree-drag.ts，同样不认识三维）。搬进库是之后单独的一步。
 // 输入 = 展开之后的每一行（照显示的先后；展开着哪些归宿主，这里不记）；回调 = 人在一行上做了什么，原样带着行的 id 交回。
 // 这里自己拿着的只有：正在改名的那一行、拖到一半的样子。
-// 手势：点一行 = tap（clicks = 连着第几下）；点小三角 / 「×N」/ 行尾的格子各是各的回调；选着的那一行上有一颗笔 = 在行上改名（回车 = 改，Esc、点到外面 = 不改）；
+// 手势：点一行 = tap（clicks = 连着第几下）；点小三角 / 「×N」/ 行尾的格子各是各的回调；选着的那一行、现在在的这一层那一行上有一颗笔 = 在行上改名（回车 = 改，Esc、点到外面 = 不改）；
 //   拖 = tree-drag.ts（鼠标挪 4 像素起拖、手指长按起拖；一行中间 = 放进去，两行之间的缝 = 插入）。
 // 没做的：只画看得见的行（现在行变了整份重画）；键盘上下走。
 import { iconHtml } from "./icon.ts";
@@ -109,7 +109,7 @@ export function mountTreeList(host: HTMLElement, cb: TreeListCallbacks, opts: { 
         c.type = "button"; c.className = "tree-count"; c.dataset.act = "count"; c.textContent = `×${r.count.n}`; c.setAttribute("aria-expanded", String(r.count.open)); c.title = r.count.open ? "合起来" : "摊开每一份";
         row.append(c);
       }
-      if (r.rename && r.marks.includes("selected")) {
+      if (r.rename && (r.marks.includes("selected") || r.marks.includes("here"))) {
         const b = document.createElement("button");
         b.type = "button"; b.className = "tree-more"; b.dataset.act = "rename"; b.title = "改名"; b.innerHTML = iconHtml("rename");
         row.append(b);

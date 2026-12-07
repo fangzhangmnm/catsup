@@ -3,7 +3,7 @@
 // 每样知识的主人：
 //   · 场景里摆了什么、谁是谁的孩子、照什么先后 = 实例化物体的表（数据基座；这里只读）。
 //   · 排成行、展开着哪些、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进文件、不进撤销、不进数据基座。
-//   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 先写视图进到它的主人那一层（不是命令、不占撤销步）。
+//   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 不选、不跳层、说一句（user 12-07：「单击孩子……不应该自动跳到父亲」「只有当前层级的孩子能选。然后两边对齐」）；双击 = 进去。
 //   · 眼睛 = 部件上的 hidden（文件模型 API 的 document.part.setProperty）；改名 = 定义上的 name；
 //     拖到别的行底下 = part.setParent（世界里不动；路线 = 「选」的 routeBetween）；同一个父亲底下拖 = document.part.reorder。都是一步、进撤销。
 //   · 行长什么样、怎么拖 = 界面那一侧的树形列表；这里交出去的只有数据（ui-interface.ts 的 ListDisplay）。
@@ -128,7 +128,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (pid === undefined) return;
       const first = t.children(pid).find((k) => t.asset(k) === r.asset);
       if (first === undefined) return;
-      goTo(r.parent);
+      if (!same(d.layerPath(), r.parent)) { d.refuse("不在现在这一层，选不了（双击它的父亲进去）"); return; }
       const calls = sameAssetCalls(doc.reader, scene, r.parent, t.part(first)!, a.shift ? "add" : a.ctrl ? "remove" : "replace", (p) => { const i = t.instance(p); return i !== undefined && !t.selectLocked(i); });
       d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` });
       return;
@@ -139,7 +139,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     if (a.clicks >= 2) { goTo(r.path); d.say(`进到「${labelOf(t.asset(id))}」里面`); return; }   // 双击一行 = 进去编辑（写视图，不是命令）
     if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
     const parent = r.path.slice(0, -1);
-    goTo(parent);
+    if (!same(d.layerPath(), parent)) { const lp = d.layerPath(); d.refuse(r.path.length <= lp.length && r.path.every((x, i) => x === lp[i]) ? "现在就在它里面（双击它的父亲 = 出去）" : "不在现在这一层，选不了（双击它的父亲进去）"); return; }   // user 12-07：单击不跳层；只有现在这一层的孩子能选，和画布对齐
     d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
   }
   function eye(r: RowRef, t: InstancedObjects): void {

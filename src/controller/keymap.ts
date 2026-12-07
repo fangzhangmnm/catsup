@@ -78,6 +78,7 @@ export const GLOBAL: Layer = {
     B("ctrl+s", "doc.save", "保存"), B("ctrl+o", "doc.open", "打开本地文件…"),   // 以前直接写在 main.ts 的文档级 keydown 里、不在键表（帮助页不列、冲突守卫看不见；user 10-30「ctrl o ctrl s 修」）
     B("alt+h", "show.all", "全部显示"), B("alt+z", "view.xray", "X 光"),
     B("ctrl+g", "component.make", "做成组件"), B("ctrl+j", "component.mergeInto", "合并进这个（选着的别的部件合并进光标下那一个；Blender Ctrl+J）", (c) => c.actableSelection), B("ctrl+shift+g", "component.explode", "炸开（选着的部件）"),
+    B("p", "component.separate", "分离成同级（选着的点、边、面做成一个新的物体，和正在编辑的这一个同级；Blender P）"),
     B("ctrl+z", "undo", "撤销"), B("ctrl+shift+z", "redo", "重做"), B("ctrl+y", "redo", "重做"),
     B("delete", "delete", "删除", (c) => c.anySelection), B("backspace", "delete", "删除", (c) => c.anySelection),
     B("x", "delete.menu", "删除（光标处弹小菜单；硬表面没有现成的溶解）", (c) => c.mode === "geometry" && !c.walking),   // 动作外 X（统筹 11-13 第 1 条，两个工作台都是；动作里 = 手势层的轴键）

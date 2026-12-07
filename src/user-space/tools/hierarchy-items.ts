@@ -119,6 +119,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）；新建子物体建在点中的那一点（照老程序 11-13 的做法：落在点中的那一点）
   if (pop.on === "element") {
     out.push(createParentItem(ctx, scene, owner, false, elementPoints));
+    if (ctx.layerPath.length > 0 && heldElements(ctx)) out.push(separateSiblingItem(ctx, scene));
     const hit = types.length ? ctx.pick(at) : null;
     const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
     if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
@@ -129,12 +130,12 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
 }
 
 /** 右键格子上写的键（同一个动作的键；keyTextOf 不写被自由建模层盖住的全局键）。 */
-const KEY = { make: keyTextOf("component.make"), explode: keyTextOf("component.explode"), mergeInto: keyTextOf("component.mergeInto") };
+const KEY = { make: keyTextOf("component.make"), explode: keyTextOf("component.explode"), mergeInto: keyTextOf("component.mergeInto"), separate: keyTextOf("component.separate") };
 
 /** 键表认出的层次编辑的键（2026-12-06，Claude Opus 5.5；user 12-06「G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键……改成调用做成组件、炸开、合并进这个」）：
  *  交回和右键「层次编辑」那一栏同一份的项（一项）；做不了 = 一项 disabled、hint 写为什么（交互的动作门照它说「做不了」）；不是这几个动作 = null。
  *  和右键不一样的只有一处：键没有「弹之前先只选点中的那一个」，照现在的选区判；合并进这个的「这个」= 光标下的那一份（老程序 Ctrl+J 的 mergeUnderCursor）。 */
-export const HIERARCHY_KEYS = { "component.make": "做成组件", "component.explode": "炸开", "component.mergeInto": "合并进这个" } as const;
+export const HIERARCHY_KEYS = { "component.make": "做成组件", "component.explode": "炸开", "component.mergeInto": "合并进这个", "component.separate": "分离成同级" } as const;
 type HierarchyKey = keyof typeof HIERARCHY_KEYS;
 const isHierarchyKey = (a: string): a is HierarchyKey => Object.prototype.hasOwnProperty.call(HIERARCHY_KEYS, a);
 export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null {
@@ -145,6 +146,7 @@ export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action
   const parts = ctx.selection.parts;
   if (action === "component.make") return parts.length || heldElements(ctx) ? [createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints)] : no("先选几个部件或者点、边、面");
   if (action === "component.explode") return parts.length ? [explodeItem(ctx, scene, owner)] : no("先选几个部件");
+  if (action === "component.separate") return !heldElements(ctx) ? no("先选几个点、边、面") : ctx.layerPath.length === 0 ? no("最外面这一层没有同级（用做成组件）") : [separateSiblingItem(ctx, scene)];
   if (parts.length < 2) return no("先选两个以上的部件，再把光标放在要留下的那一个上");
   const into = at ? underCursor(ctx, at) : null;
   if (into === null || !parts.includes(into)) return no(at ? "光标下不是选着的部件（光标放在要留下的那一个上）" : "先把光标放在要留下的那一个上");
@@ -220,6 +222,21 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
         changed: (v) => { const t = r.choices[String(v.origin) as Origin]; return t ? callsOf(t) : null; } };
     },
   };
+}
+
+/** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
+ *  这一层选着的点、边、面做成一个新的物体，放在这一层的主人那一层、排在这一层自己那一份的后面，世界里不动。同一条 selection.createParent，多给一个 dest。
+ *  只在这一层不是场景的根（根没有同级）、选着点、边、面时交。做完人还在这一层里，新的那一份在外面那一层选着。 */
+function separateSiblingItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
+  const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath], dest = lp.slice(0, -1);
+  return { id: "separateSibling", label: "分离成同级", ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
+    const sel = selectionAt(ctx.reader, scene, lp), up = selectionAt(ctx.reader, scene, dest);
+    if (!sel || !up || !anyElements(sel)) return [];
+    const L = partsOf(ctx.reader, up.owner);
+    if (L === "unreadable") return [];
+    const next = L[L.findIndex((x) => x.guid === lp[lp.length - 1]) + 1]?.guid;
+    return [{ name: "selection.createParent", args: { scene, layer: lp, asset, part, dest, ...(next !== undefined ? { before: next } : {}) } }];
+  } };
 }
 
 /** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */

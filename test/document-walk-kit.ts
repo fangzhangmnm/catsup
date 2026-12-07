@@ -557,7 +557,7 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
       if (r() < 0.7) t.position = v3();
       if (r() < 0.4) t.rotation = { axis: pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
       if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
-      c = { name: "selection.createParent", args: { ...base, asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component" } : {}) } }; break;
+      c = { name: "selection.createParent", args: { ...base, asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
     }
     case 5: {   // 第 10 刀：炸开这一层选着的部件
       let out = 0;

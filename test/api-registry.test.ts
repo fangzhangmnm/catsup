@@ -82,7 +82,7 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 6, 0))], ["part", "system", J(version(1, 9, 0))], ["selection", "system", J(version(1, 3, 1))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 6, 0))], ["part", "system", J(version(1, 9, 0))], ["selection", "system", J(version(1, 4, 0))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
     eq(J(api.version), J(version(1, 1, 0)), "API 总的号（多了 selection 这个模块 = 1.1.0，工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });

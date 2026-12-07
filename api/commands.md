@@ -17,7 +17,7 @@ API 总的号：1.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.6.0（adapter）
 - `part` 1.9.0（系统层）
-- `selection` 1.3.1（系统层）
+- `selection` 1.4.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -1165,6 +1165,8 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
     - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+  - `dest`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.setParent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer.
+  - `before`（可省）：string — Only with dest: the part of dest the new part is put in front of (default: last).
 
 ### selection.delete
 

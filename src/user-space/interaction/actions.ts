@@ -362,7 +362,7 @@ export function openActions(d: ActionDeps): Actions {
         case "select.similar": similarMenu(); return true;
         case "create.menu": createMenu(); return true;
         case "merge.menu": case "mesh.connect": engineKey(a); return true;   // M、J（2026-12-02）
-        case "component.make": case "component.explode": case "component.mergeInto": hierarchyKey(a); return true;   // G / Ctrl+G、Ctrl+Shift+G、Ctrl+J（2026-12-06）
+        case "component.make": case "component.explode": case "component.mergeInto": case "component.separate": hierarchyKey(a); return true;   // G / Ctrl+G、Ctrl+Shift+G、Ctrl+J（2026-12-06）
         case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
         case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
         case "hide": hide("selected"); return true;

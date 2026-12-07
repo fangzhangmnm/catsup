@@ -54,6 +54,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "newChild", band: "hierarchy", tier: "cell", icon: "object", grid: true },
   { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
   { id: "makeComponent", band: "hierarchy", tier: "cell", icon: "create-parent" },
+  { id: "separateSibling", band: "hierarchy", tier: "cell", icon: "separate-sibling" },   // 2026-12-07：选着的点、边、面分离成和这一层同级的物体（Blender P）
   { id: "makeUnique", band: "hierarchy", tier: "cell", icon: "make-unique" },
   { id: "explode", band: "hierarchy", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开；做成组件（makeComponent）第 10 刀起点在点、边、面上也出
   { id: "mergeInto", band: "hierarchy", tier: "cell", icon: "merge" },   // 第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.mergeInto）

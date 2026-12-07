@@ -41,7 +41,7 @@
 | `part.setOrigin` | 右键菜单：进到一个部件里 › 右键 › 层次编辑 › 设置原点 |
 | `part.setParent` | 层级窗口：左上「层级」› 把一行拖到别的行上（换父亲，世界里不动） |
 | `part.transform` | 工具栏：工具栏 › 挪（按在没选着的部件上拖） |
-| `selection.createParent` | 右键菜单：右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件 |
+| `selection.createParent` | 右键菜单：右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件<br>右键菜单：右键点在点边面上（不在最外面一层）› 层次编辑 › 分离成同级（P） |
 | `selection.duplicate` | 工具栏：工具栏 › 复制 |
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |

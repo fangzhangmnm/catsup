@@ -19,5 +19,6 @@ export declare const HIERARCHY_KEYS: {
     readonly "component.make": "做成组件";
     readonly "component.explode": "炸开";
     readonly "component.mergeInto": "合并进这个";
+    readonly "component.separate": "分离成同级";
 };
 export declare function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action: string, elementPoints: ElementPoints): SelectionWindowItem[] | null;

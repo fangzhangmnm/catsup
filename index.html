@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon-180.png" />
     <link rel="stylesheet" href="./vendor/internal-css/workbench-elements.css?v=e24eb8fe5f00" />
     <link rel="stylesheet" href="./vendor/internal-css/gallery.css?v=60c648e5faba" />
-    <link rel="stylesheet" href="./styles.css?v=033de0c8abd5" />
+    <link rel="stylesheet" href="./styles.css?v=0cba4ea4de38" />
     <script src="./boot-guard.js"></script>
     <script defer src="./vendor/zip-js/zip-full.min.js"></script>   <!-- 加密容器的明文外壳（UMD，挂 window.zip；7z-wasm 惰性加载） -->
   </head>
@@ -25,7 +25,7 @@
     <!-- ICON-SPRITE:BEGIN — 由 scripts/inline-sprites.py 生成，勿手改 -->
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
 <!--
-  172 icons extracted from the family icon library (../../../../20260708 SVG Icons/icons.svg) by extract-icons.py — do not hand-edit; re-run the script instead.
+  173 icons extracted from the family icon library (../20260708 SVG Icons/icons.svg) by extract-icons.py — do not hand-edit; re-run the script instead.
   Family SVG Icons — MIT License, Copyright (c) 2026 fangzhangmnm.
   Contains work derived from (per-icon provenance in data-src):
     Bootstrap Icons — MIT License, Copyright (c) 2019-2024 The Bootstrap Authors · https://github.com/twbs/icons
@@ -320,6 +320,8 @@
   <symbol id="make-unique" data-cat="hierarchy" data-src="own" data-note="做成唯一：左边一只线框小立方体（同一个定义），右边一只淡填小立方体带一个星号（抄出来的独一份）；和 duplicate-3d 分开【CatsUp 右键部件那一栏（层次编辑）的「做成唯一」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】" data-review="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11 L5 8 H12 L9 11 Z M2 11 H9 V18 H2 Z M9 18 L12 15 V8" stroke-width="1.5"/><path d="M14 15 L17 12 H22 L19 15 Z M14 15 H19 V20 H14 Z M19 20 L22 17 V12" stroke-width="1.5" fill="currentColor" fill-opacity="0.25"/><path d="M18 2.5 V8.5 M15.4 4 L20.6 7 M15.4 7 L20.6 4" stroke-width="1.5"/></symbol>
   <!-- explode — 炸开：一只虚线大框（被拆掉的那一份），里面三只实线淡填小块，各带一根箭头穿出框外（左上、右上、下）；和 create-parent 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「炸开」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底；user 从几版里挑的这一版），未过目】 -->
   <symbol id="explode" data-cat="hierarchy" data-src="own" data-note="炸开：一只虚线大框（被拆掉的那一份），里面三只实线淡填小块，各带一根箭头穿出框外（左上、右上、下）；和 create-parent 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「炸开」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底；user 从几版里挑的这一版），未过目】" data-review="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="1" stroke-dasharray="1.8 1.6" stroke-width="1.3"/><rect x="7.2" y="7.2" width="4.5" height="4.5" rx="0.7" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><rect x="12.3" y="7.2" width="4.5" height="4.5" rx="0.7" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><rect x="9.75" y="12" width="4.5" height="4.5" rx="0.7" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><path d="M7.20 7.20 L2.20 2.20 M3.88 2.43 L2.20 2.20 L2.43 3.88 M16.80 7.20 L21.80 2.20 M21.57 3.88 L21.80 2.20 L20.12 2.43 M12.00 16.50 L12.00 22.20 M10.97 20.85 L12.00 22.20 L13.03 20.85" stroke-width="1.4"/></symbol>
+  <!-- separate-sibling — 分离成同级：左边一根树线带两个拐弯，各连一只实线淡填小块（上 = 正在编辑的这一个，下 = 分出来的新物体，两只同一缩进 = 同级）；上面那只的右边伸出一根箭头拐下来指到下面那只 = 从它身上分出来的；和 create-parent（装进去）、explode（拆掉）分工【CatsUp 右键「层次编辑」那一栏的「分离成同级」（选着的点、边、面做成和这一层同级的物体，Blender P）；Claude Fable 5.2 2026-12-07 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 -->
+  <symbol id="separate-sibling" data-cat="hierarchy" data-src="own" data-note="分离成同级：左边一根树线带两个拐弯，各连一只实线淡填小块（上 = 正在编辑的这一个，下 = 分出来的新物体，两只同一缩进 = 同级）；上面那只的右边伸出一根箭头拐下来指到下面那只 = 从它身上分出来的；和 create-parent（装进去）、explode（拆掉）分工【CatsUp 右键「层次编辑」那一栏的「分离成同级」（选着的点、边、面做成和这一层同级的物体，Blender P）；Claude Fable 5.2 2026-12-07 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】" data-review="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2 V18.5 H7.5 M3.5 7.5 H7.5" stroke-width="1.5"/><rect x="7.5" y="4" width="8" height="7" rx="1" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><rect x="7.5" y="15" width="8" height="7" rx="1" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><path d="M15.5 7.5 H20.5 V18.5 H18" stroke-width="1.4" stroke-dasharray="1.8 1.5"/><path d="M19.6 16.6 L17.6 18.5 L19.6 20.4" stroke-width="1.5"/></symbol>
   <!-- common -->
   <!-- back — 返回:左向整箭头(带杆;裸 chevron-left 曾因小尺寸渲染差被 sunset) -->
   <symbol id="back" data-cat="common" data-src="own" data-note="返回:左向整箭头(带杆;裸 chevron-left 曾因小尺寸渲染差被 sunset)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><polyline points="11 6 5 12 11 18"/></symbol>
@@ -542,6 +544,6 @@
     <input type="file" id="objFile" accept=".obj,model/obj" hidden />
     <input type="file" id="glbFile" accept=".catsup,.glb,.zip,model/gltf-binary,application/zip" hidden />
     <input type="file" id="glbImportFile" accept=".glb,model/gltf-binary" hidden />
-    <script type="module" src="./dist/catsup-8869af21a47c.mjs"></script>
+    <script type="module" src="./dist/catsup-0a90220cd154.mjs"></script>
   </body>
 </html>

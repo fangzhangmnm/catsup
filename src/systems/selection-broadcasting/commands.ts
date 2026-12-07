@@ -193,9 +193,17 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     transform: { shape: TRANSFORM_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
+    dest: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.setParent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer." },
+    before: { shape: { kind: "string" }, optional: true, doc: "Only with dest: the part of dest the new part is put in front of (default: last)." },
   },
   run(ctx, a, comment) {
     const C = "selection.createParent", scene = a.scene as Guid, layer = a.layer as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const dest = a.dest as string[] | undefined;
+    if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest");
+    const to = dest === undefined ? null : selectionAt(ctx.reader, scene, dest);
+    if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
+    // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
+    const route = dest === undefined ? null : routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest);
     const asset = a.asset as Guid, part = a.part as string, t = a.transform as PlacementArg | undefined;
     const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
     const elements = !!sep;
@@ -206,7 +214,12 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
       const down: PlacementArg = { ...(t?.position ? { position: t.position } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
       call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
     }
-    for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c);
+    if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }
+    // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.setParent）；
+    //   选区：这一层的直接部件清空，dest 那一层选上新的那一份。
+    call(ctx, { name: "part.setParent", args: { owner: h.sel.owner, parts: [part], to: to.owner, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(a.before !== undefined ? { before: a.before as string } : {}) } });
+    for (const c of replacePartsCalls(ctx.reader, scene, layer, [], null)) call(ctx, c);
+    for (const c of replacePartsCalls(ctx.reader, scene, dest, [part], part)) call(ctx, c);
   },
 };
 

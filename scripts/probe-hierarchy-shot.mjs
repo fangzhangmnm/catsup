@@ -13,6 +13,15 @@ try {
   let rs = await show("开窗");
   check(rs.length >= 2 && rs[0].depth === 0 && rs[1].depth === 1, `有根和它下面的一行：${rs.length} 行`);
   await shot("hier-1-open.png");
+  // 单击不跳层（user 12-07）：开场人在第二行那个物体里面，单击它不选、不跳；双击根 = 出到最外面
+  await page.click(`.tree-row[data-key="${rs[1].key}"] .tree-name`);
+  await page.waitForTimeout(200);
+  rs = await show("在里面时点了第二行");
+  check(rs[1].cls.includes("is-here") && !rs[1].cls.includes("is-selected"), `没选、没跳层：${(await st()).line}`);
+  await page.dblclick(`.tree-row[data-key="${rs[0].key}"] .tree-name`);
+  await page.waitForTimeout(200);
+  rs = await show("双击了根");
+  check(rs[0].cls.includes("is-here"), `到了最外面：${(await st()).line}`);
   // 点第二行 = 选中
   await page.click(`.tree-row[data-key="${rs[1].key}"] .tree-name`);
   await page.waitForTimeout(200);

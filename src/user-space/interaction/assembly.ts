@@ -67,7 +67,21 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 默认选择行为的那一份）；下面的上下文菜单照点中的是什么分三份（UX 表第 42 件）：
    *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/user-space/tools/context-menu.ts）+ 层次编辑（src/user-space/tools/hierarchy-items.ts）+ 各家挂的（这一层自己的图元）。 */
   const elementPoints: Parameters<typeof hierarchyItems>[4] = (c, layer, sel) => p.transformElements.points(c, layer, sel);
-  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => { const pop = f(ctx, at); return pop ? { ...pop, items: [...pop.items, ...baseContextItems(ctx, pop.on), ...hierarchyItems(ctx, at, pop, p.newChildTypes, elementPoints), ...p.contextCommands(ctx, at, pop.on)] } : null; };
+  /** 点在空处（on = self）：这一层的项之外，选着的东西也各交各的（user 12-07：「空白的地方右键的时候，应该是所有的被选中的图元都贡献菜单项」）——
+   *  选着直接部件 = 再照「点在孩子上」问一遍，选着点、边、面 = 再照「点在图元上」问一遍（没有点中的那一个：要点中才有意思的几项各家自己不交）；同一个 id 只留头一份。 */
+  const targetsOf = (ctx: Parameters<ToolContext>[0], pop: ContextPopup): readonly ContextPopup[] => {
+    if (pop.on !== "self") return [pop];
+    const s = ctx.selection, more: ContextPopup[] = [pop];
+    if (s.parts.length) more.push({ ...pop, where: "selection", on: "child" });
+    if (s.point.length + s.edge.length + s.face.length > 0) more.push({ ...pop, where: "selection", on: "element" });
+    return more;
+  };
+  const withCommands = (f: ToolContext): ToolContext => (ctx, at) => {
+    const pop = f(ctx, at);
+    if (!pop) return null;
+    const seen = new Set<string>(), items = [...pop.items, ...targetsOf(ctx, pop).flatMap((t) => [...baseContextItems(ctx, t.on), ...hierarchyItems(ctx, at, t, p.newChildTypes, elementPoints), ...p.contextCommands(ctx, at, t.on)])];
+    return { ...pop, items: items.filter((it) => !seen.has(it.id) && !!seen.add(it.id)) };
+  };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
   const keyItems = (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1] | null, action: string): ContextPopup["items"] | null => hierarchyKeyItems(ctx, at, action, elementPoints) ?? (at ? p.keyItems(ctx, at, action) : null);
   const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
