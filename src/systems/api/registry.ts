@@ -218,7 +218,7 @@ export class APIRegistry {
 
   // ---- 手势：名字和文档的口一样；「一条命令」= 人叫的那一条 ----
   get gestureOpen(): boolean { return this.#doc.gestureOpen; }
-  /** 最近一次叫命令（appendCommand、runGesture / adjustLastGesture 里的每一条，谁最后跑算谁）时它说了什么（连同它里面叫的那几条说的）。那一次抛了 = 空。 */
+  /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */
   lastComments(): readonly CommandComment[] { return this.#last; }
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
@@ -269,8 +269,10 @@ export class APIRegistry {
     if (opts?.joinTopHistoryStep === true) { const r = this.beginGesture(label, { joinTopHistoryStep: true }); if (r) return r; }
     else this.beginGesture(label);
     try {
-      const outs = commands.map((c) => this.appendCommand(c.name, c.args));
+      const said: CommandComment[] = [];
+      const outs = commands.map((c) => { const o = this.appendCommand(c.name, c.args); said.push(...this.#last); return o; });
       this.commitGesture();
+      this.#last = Object.freeze(said);   // 这一串说的话（2026-12-07：一步交好几条时，前面那条说的不丢）
       return outs;
     } catch (e) {
       if (this.#doc.gestureOpen) this.cancelGesture(); else this.#marks = [];
@@ -291,9 +293,11 @@ export class APIRegistry {
     try {
       this.#doc.rollbackToMark(0);
       this.#marks = [0];
-      for (const c of commands) this.appendCommand(c.name, c.args);
+      const said: CommandComment[] = [];
+      for (const c of commands) { this.appendCommand(c.name, c.args); said.push(...this.#last); }
       r = this.#doc.commitGesture();
       this.#marks = [];
+      this.#last = Object.freeze(said);   // 同 runGesture：这一串说的话
     } catch (e) {
       this.#last = NONE; this.#marks = [];
       if (this.#doc.gestureOpen) this.#doc.cancelGesture();   // 取消 = 原来那一步原样回来

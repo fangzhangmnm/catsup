@@ -132,7 +132,7 @@ export declare class APIRegistry {
     /** 这种几何类型的这件事叫哪条命令；没有哪一家声明 = undefined。 */
     geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
     get gestureOpen(): boolean;
-    /** 最近一次叫命令（appendCommand、runGesture / adjustLastGesture 里的每一条，谁最后跑算谁）时它说了什么（连同它里面叫的那几条说的）。那一次抛了 = 空。 */
+    /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */
     lastComments(): readonly CommandComment[];
     beginGesture(label: string, opts: {
         readonly joinTopHistoryStep: true;

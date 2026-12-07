@@ -16,8 +16,8 @@ API 总的号：1.1.0
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.7.0（adapter）
-- `part` 1.9.0（系统层）
-- `selection` 1.5.0（系统层）
+- `part` 1.10.0（系统层）
+- `selection` 1.6.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -1082,6 +1082,7 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
   - `guids`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many).
   - `childAssets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
   - `childParts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with childAssets).
+  - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weldOnto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
 
 ### part.makeUnique
 
@@ -1105,6 +1106,7 @@ Merges the given parts into one more part of the same owner, as the old program'
   - `guids`（必有）：list of string（不许重）（可以空） — As part.explode's guids, for the given parts in order.
   - `childAssets`（可省）：list of guid（不许重） — As part.explode's childAssets.
   - `childParts`（可省）：list of string（不许重） — As part.explode's childParts.
+  - `weld`（可省）：number — As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld.
 
 ### part.resetOrigin
 
@@ -1213,7 +1215,7 @@ Explodes the parts selected in this layer (part.explode): what each one shows is
   - `partGuids`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many).
   - `childAssets`（可省）：list of guid（不许重） — One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't.
   - `childParts`（可省）：list of string（不许重） — One per selected part (goes with childAssets).
-  - `weld`（可省）：number — Weld distance, meters: afterwards the geometry that came out into this layer is welded onto the geometry that was already here (the weld command of the layer's geometry type; for a mesh, mesh.weldOnto): what came out is not welded with itself, what was here stays where it is. Not done (weldSkipped) when points / edges / faces of this layer were selected before, or when this geometry type has no weld. Default: no weld.
+  - `weld`（可省）：number — Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld.
 
 ### selection.hide
 

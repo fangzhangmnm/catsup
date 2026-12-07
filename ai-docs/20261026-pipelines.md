@@ -1785,3 +1785,18 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 | 分离成同级（右键点在点、边、面上 › 层次编辑；P） | 做成组件的同一条 `selection.createParent`，多给 `dest` = 这一层的主人那一层 | 新的那一份建好之后 `part.setParent` 换主人、世界里不动；这一层的直接部件选区清空，`dest` 那一层选上新的那一份 |
 | 炸开，马后炮开了自动焊接 | 炸开的同一条 `selection.explode`，多给 `weld`（米） | `part.explode` 之后：这一层现在选着的图元（炸出来、抄进这一层自己的几何的）交给管这种几何的那一家的 `weldElements`（网格 = `mesh.weldOnto`）：点名的点只并到没点名的点上；整个网格的点过一遍 |
 | 马后炮上的一句（并掉了几个点、焊掉了几个点） | 命令说 `merged`（带几个）→ 马后炮模块在落定时、每改一次值之后问来路的 `LastStepEdit.note` → `display.lastStepEdit.note` → 字段条标题后面的小字 | 不多跑命令 |
+
+## 追记 2026-12-07（Claude Opus 5.5）：自动焊接收成一条——炸开、合并进这个都经 `part.explode` 的 `weld`
+
+上一节「炸开，马后炮开了自动焊接」那一行作废：焊接不再在 `selection.explode` 里照「这一层现在选着的图元」认炸出来的东西（合并进这个的几何进的是另一个定义，那个认法接不上；炸开之前就选着点、边、面时也认不出）。
+
+| 操作 | 走哪条 | 多的一步 |
+|---|---|---|
+| 炸开，马后炮开了自动焊接 | `selection.explode` 带 `weld` → 原样交给 `part.explode` 的 `weld` | 见下面 `part.explode` 一行 |
+| 合并进这个（Ctrl+J、右键），马后炮开了自动焊接 | `part.mergeInto` 带 `weld` → 原样交给它里面那一条 `part.explode` | 同上；焊到留下的那一份摆的定义的几何上 |
+| `part.explode` 带 `weld` | 每一份：几何抄进主人自己的几何（`duplicateAll`，交回抄进来的行号）之后，那几行的点交给管这种几何的那一家的 `weldElements`（网格 = `mesh.weldOnto`），焊到主人里此刻别的点上 | 一份里面自己的点不互相焊；一份一份照给的先后做，后面的也焊到前面抄进来的上；装进新建子物体的不焊；这种几何没有 `weldElements` = 说 `weldSkipped` |
+| 马后炮的样子 | 两项共用 `src/user-space/tools/auto-weld.ts`（「自动焊接」开关 + 「焊接距离」+ 标题后面那一句） | 不多跑命令 |
+| 马后炮上那一句读的话 | `APIRegistry.lastComments()`：`runGesture` / `adjustLastGesture` 之后 = 那一串每一条说的（以前只算最后一条：合并进这个后面还跟着换选区的调用，并掉了几个点读不到）；`appendCommand` 照旧 = 那一条说的 | 不多跑命令 |
+
+碰多少东西：每一份焊一次，`mesh.weldOnto` 每次把主人网格的点整个过一遍（同按距离合并），所以随「份数 × 主人网格的点数」涨。
+

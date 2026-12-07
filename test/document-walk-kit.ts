@@ -453,7 +453,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
         out += Array.isArray(inner) ? inner.length : 0;
       }
       const child = rnd() < 0.8, ps = rest.length ? rest : parts;
-      return { name: "part.mergeInto", args: { owner, into, parts: ps, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: ps.map(() => gid(0x700000 + ++partEngineFresh)), childParts: ps.map(freshPart) } : {}) } };
+      return { name: "part.mergeInto", args: { owner, into, parts: ps, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: ps.map(() => gid(0x700000 + ++partEngineFresh)), childParts: ps.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
     }
     case 6: {   // 第 10 刀（2026-12-06）：炸开。出来的部件的 GUID 个数多半对；装几何的新子物体的 GUID 多半给
       const items = Array.isArray(L) ? L : [];
@@ -464,7 +464,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
         out += Array.isArray(inner) ? inner.length : 0;
       }
       const child = rnd() < 0.8;
-      return { name: "part.explode", args: { owner, parts, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: parts.map(() => gid(0x700000 + ++partEngineFresh)), childParts: parts.map(freshPart) } : {}) } };
+      return { name: "part.explode", args: { owner, parts, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: parts.map(() => gid(0x700000 + ++partEngineFresh)), childParts: parts.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 同上（2026-12-07）
     }
     case 5: {   // 第 8 刀（2026-12-06）：改原点。多半挑一个被部件摆着的定义，少数挑主人自己（可能是根：没人摆着）、乱写的
       const placedAssets = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && x.asset && typeof x.asset === "object" && !Array.isArray(x.asset) && typeof x.asset.ref === "string" ? [x.asset.ref] : [])) : [];

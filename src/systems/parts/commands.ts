@@ -334,6 +334,15 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
   },
 };
 
+/** 自动焊接的参数（part.explode、part.mergeInto 共用一份说明和查法）。 */
+const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weldOnto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
+function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | null {
+  if (a.weld === undefined) return null;
+  const d = a.weld as number;
+  if (!Number.isFinite(d) || d < 0) cancel(cmd, "badArgs", {}, `weld: ${d} must be a number, 0 or more`);
+  return d;
+}
+
 // 炸开（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）。只统筹，照第 9 刀的 duplicate 带 dest 拼：
 //   每个要炸开的部件 P（摆着定义 D）：① D 的直接部件抄到外面这一层 —— part.duplicate（dest = 主人，route.up = P 的摆放；新的 GUID 由叫的人给）；
 //   ② D 的整份几何抄到外面这一层 —— 交给管这种几何的那一家的命令（问 API 的登记 duplicateAll；这里不认识任何一种几何）：
@@ -341,6 +350,10 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
 //      （不换类型、不弹窗；和 selection.duplicate 带 dest 同一条，user 12-06「可以」）；
 //   ③ 从主人的部件清单里删掉 P。D 留着（别处还摆着它的不受影响；没有人摆了 = 孤儿，照引用定生死）。
 // 世界里不动；折不成（要切变、要镜像）= part.duplicate 拒，这一条跟着整条不做。P 自己的覆盖里除了摆放别的不往下传（藏、锁、在哪一层是 P 这一份的事）。
+// 自动焊接（weld，2026-12-07 Claude Opus 5.5；user 12-07：「只焊接两个被合并物体之间的」「不同的自动焊接应该走一个共用的路径」）：炸开、合并进这个、以后别的「几样东西并进一份几何」都经这里。
+//   每一份 P 的几何抄进主人自己的几何之后，抄进来的那几行（抄的那条命令交回的）焊到主人里此刻别的东西上（管这种几何的那一家声明的 weldElements）：
+//   一份里面自己的点不互相焊（各自的拓扑不动），份和份之间、份和主人原来的之间焊。一份一份照给的先后做，后面的也焊到前面抄进来的上。
+//   装进新建的子物体的那几份没有可以焊上去的东西，不焊。这种几何没有 weldElements = 不焊、说 weldSkipped。
 const EXPLODE_CMD: ApiCommandSpec = {
   name: "part.explode",
   doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (childAssets / childParts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
@@ -349,9 +362,10 @@ const EXPLODE_CMD: ApiCommandSpec = {
     guids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
     childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
     childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with childAssets)." },
+    weld: { shape: { kind: "number" }, optional: true, doc: WELD_DOC },
   },
   run(ctx, a, comment) {
-    const C = "part.explode", owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[], childAssets = a.childAssets as Guid[] | undefined, childParts = a.childParts as string[] | undefined;
+    const C = "part.explode", weld = weldOf(C, a), owner = a.owner as Guid, ids = a.parts as string[], news = a.guids as string[], childAssets = a.childAssets as Guid[] | undefined, childParts = a.childParts as string[] | undefined;
     for (const [k, v] of [["childAssets", childAssets], ["childParts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), ownerType = geometryTypeName(ctx.reader, owner);
     // 先全读全查
@@ -371,12 +385,20 @@ const EXPLODE_CMD: ApiCommandSpec = {
       // 清单里读出来的项只在写之前作数：要用的都先抄成字符串
       return { part: it.guid, D, inner: inner.map((x) => x.guid), up, type, copier, fits, guids, child: copier && !fits ? { asset: childAssets![i], part: childParts![i] } : null };
     });
+    let weldSkipped = false;
     const need = plans.reduce((n, p) => n + p.inner.length, 0);
     if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, guids has ${news.length}`);
     for (const p of plans) {
       const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } as unknown as Json } : {};
       if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, guids: p.guids, dest: owner, ...route });
-      if (p.copier && p.fits) call(ctx, p.copier, { guid: p.D, dest: owner, ...route });
+      if (p.copier && p.fits) {
+        const rows = call(ctx, p.copier, { guid: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
+        if (weld !== null && rows?.points?.length) {
+          const welder = ctx.geometryCommand(p.type!, "weldElements");
+          if (welder) call(ctx, welder, { guid: owner, points: [...rows.points], distance: weld });
+          else if (!weldSkipped) { weldSkipped = true; comment({ code: "weldSkipped", geometryType: p.type!, why: `${C}: ${p.type} geometry has no weld` }); }
+        }
+      }
       else if (p.copier && p.child) {
         call(ctx, "part.addChild", { owner, geometryType: p.type!, asset: p.child.asset, part: p.child.part, ...(Object.keys(p.up).length ? { transform: p.up as unknown as Json } : {}) });
         call(ctx, p.copier, { guid: p.D, dest: p.child.asset });
@@ -400,9 +422,11 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
     guids: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's guids, for the given parts in order." },
     childAssets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's childAssets." },
     childParts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's childParts." },
+    weld: { shape: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
   },
   run(ctx, a) {
-    const C = "part.mergeInto", owner = a.owner as Guid, into = a.into as string, ids = a.parts as string[];
+    const C = "part.mergeInto"; weldOf(C, a);
+    const owner = a.owner as Guid, into = a.into as string, ids = a.parts as string[];
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
     if (ids.includes(into)) cancel(C, "badArgs", {}, `into ${into} is one of parts`);
     const T = itemsOf(C, L, owner, [into])[0], D = T.asset.ref;
@@ -416,7 +440,7 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
     const movedIds = items.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了
     for (const g of movedIds) call(ctx, "document.part.setOwner", { owner, part: g, to: D });
     call(ctx, "document.part.setProperty", { owner: D, parts: movedIds, name: TRANSFORM, values: moved });
-    call(ctx, "part.explode", { owner: D, parts: movedIds, guids: a.guids as Json, ...(a.childAssets ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts ? { childParts: a.childParts as Json } : {}) });
+    call(ctx, "part.explode", { owner: D, parts: movedIds, guids: a.guids as Json, ...(a.childAssets ? { childAssets: a.childAssets as Json } : {}), ...(a.childParts ? { childParts: a.childParts as Json } : {}), ...(a.weld !== undefined ? { weld: a.weld as Json } : {}) });
   },
 };
 
