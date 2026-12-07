@@ -26,10 +26,11 @@ export interface CommandContext {
  *  · duplicateElements：{ guid, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-shape.ts；第 9 刀）。
  *  · separateElements：{ guid, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
  *  · deleteElements、hideElements：{ guid, points?, edges?, faces? }。
+ *  · weldElements：{ guid, points?, edges?, faces?, distance } —— 点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
  *  · transformAll：{ guid, transform, pivot? } —— 这样东西的整份几何做一块变换。
  *  · duplicateAll：{ guid, dest, route? } —— 这样东西的整份几何抄进另一个定义（同一种几何类型；route 同 duplicateElements）。一样东西都没有 = 什么都不做、不算没做成（第 10 刀：炸开）。
  *  guid = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
-export type GeometryInstruction = "transformElements" | "duplicateElements" | "separateElements" | "deleteElements" | "hideElements" | "transformAll" | "duplicateAll";
+export type GeometryInstruction = "transformElements" | "duplicateElements" | "separateElements" | "deleteElements" | "hideElements" | "weldElements" | "transformAll" | "duplicateAll";
 /** 管一种几何类型的那一家的声明：这几件事各叫这个模块里的哪条命令。没写的那一件 = 这种几何没有这件事。 */
 export interface GeometryCommands {
     readonly geometryType: string;

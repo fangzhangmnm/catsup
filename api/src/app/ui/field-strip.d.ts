@@ -18,6 +18,10 @@ export interface FieldStripInput {
     readonly open: boolean;
     /** 数值格多一颗「0」归零钮（马后炮；field-control.ts opts.zero）。 */
     readonly zero?: boolean;
+    /** 标题后面的一句小字（马后炮：这一步做了什么）。 */
+    readonly note?: string | null;
+    /** 最右边那颗钮画成「确定」（勾）而不是「关掉」（叉）：马后炮——那一步已经做了，点了只是收起。 */
+    readonly confirm?: boolean;
 }
 export interface FieldStripCallbacks {
     onChange(f: StripField, value: OptionValue): void;

@@ -23,6 +23,8 @@ export interface LastStepEditNow {
     readonly open: boolean;
     /** 要界面打开第一格打字的记号：每要一次换一个更大的序号；0 = 这一份马后炮还没要过。 */
     readonly typing: number;
+    /** 这一步做了什么的一句（来路的 LastStepEdit.note 照命令说的话写的）；没有 = null。 */
+    readonly note: string | null;
 }
 export interface LastStepEditModule {
     /** 现在的样子；没有 = null。 */

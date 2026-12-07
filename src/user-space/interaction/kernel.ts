@@ -296,7 +296,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!n) return null;
     const fields = n.fields.map((f): LastStepEditField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
-    return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing };
+    return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };
   /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
   const documentDisplay = (): DocumentDisplay => {

@@ -59,6 +59,7 @@ const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastSte
     { key: "unselected", def: { kind: "bool", label: "也并到没选中的点上", def: false, scope: S } },
   ];
   return { title: "按距离合并", fields, values: { distance: a.distance ?? MERGE_DISTANCE, unselected: a.unselected === true },
+    note: (said) => { const n = said.filter((c) => c.code === "merged").reduce((t, c) => t + Number((c as { count?: unknown }).count ?? 0), 0); return n > 0 ? `并掉了 ${n} 个点` : "一个点都没并"; },
     changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.mergeByDistance", args: { guid: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
     repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.mergeByDistance", args: { guid: g, points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
 };

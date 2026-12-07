@@ -1257,6 +1257,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const live = r.points.filter((x) => mesh.pointAlive(x));
     if (r.merged > 0 && live.length) glue.columns.write("point", MESH_COLUMNS.select, live, live.map(() => 1));
     if (r.merged === 0 && !moved) mesh.comment({ code: "nothingToMerge" });
+    if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });   // 并掉了几个点（2026-12-07；user：「能预览看见有多少个点被合并」）
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   };
   def("mesh.mergePoints", "Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.", {
@@ -1294,6 +1295,27 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       // 并到没给的点上（Blender 的 EDBM_automerge：find_doubles verts = 所有的点、keep_verts = 没选的）：整个网格的点都过一遍，没给的只当目标
       const given = new Set(ps), all = mesh.allPoints();
       return merged(mesh, glue, removeDoubles(mesh, all, dist, all.filter((x) => !given.has(x))));
+    });
+  });
+
+  // 焊到别的点上（2026-12-07 Claude Fable 5.2；user：「炸开的时候加一个马后炮就是自动焊接」「就是只焊接两个被合并物体之间的」）：
+  //   点名的图元带着的点只并到没点名的点上，点名的点之间不互相并；没点名的点留在原处、不会被并掉。找重合点 = 按距离合并的同一份（removeDoubles，多一个开关）。
+  //   参数的样子 = API 的登记里 weldElements 这件事定死的（points / edges / faces 都收），所以是单独一条，不是 mesh.mergeByDistance 的参数。一个都没并上 = 什么都不做、不说话。
+  def("mesh.weldOnto", "Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    distance: { shape: NUM, optional: true, doc: "Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance)." },
+  }, (w, p, a, C) => {
+    const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
+    if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const given = new Set<number>(rowsOf(C, mesh, "point", a.points, "points"));
+    for (const e of rowsOf(C, mesh, "edge", a.edges, "edges")) for (const x of mesh.edgePoints(e)) given.add(x);
+    for (const f of rowsOf(C, mesh, "face", a.faces, "faces")) for (const c of mesh.ringCorners(f)) given.add(mesh.cornerPoint(c));
+    if (!given.size) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    return atomic(C, () => {
+      const all = mesh.allPoints(), r = removeDoubles(mesh, all, dist, all.filter((x) => !given.has(x)), true);
+      if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });
+      return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
     });
   });
 
@@ -1509,12 +1531,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
 export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
-const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll" }) })]);
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 6, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 7, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

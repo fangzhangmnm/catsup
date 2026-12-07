@@ -29,6 +29,10 @@ export interface FieldStripInput {
   readonly open: boolean;
   /** 数值格多一颗「0」归零钮（马后炮；field-control.ts opts.zero）。 */
   readonly zero?: boolean;
+  /** 标题后面的一句小字（马后炮：这一步做了什么）。 */
+  readonly note?: string | null;
+  /** 最右边那颗钮画成「确定」（勾）而不是「关掉」（叉）：马后炮——那一步已经做了，点了只是收起。 */
+  readonly confirm?: boolean;
 }
 export interface FieldStripCallbacks {
   onChange(f: StripField, value: OptionValue): void;
@@ -146,6 +150,7 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
   const bar = document.createElement("div"); bar.className = "fstrip-bar";
   const items: LineItem[] = [];
   const t = document.createElement("span"); t.className = `fstrip-title${d.titleOnce ? " once" : ""}`; t.textContent = d.title; items.push({ el: t });
+  if (d.note) { const n = document.createElement("span"); n.className = "fstrip-note"; n.textContent = d.note; items.push({ el: n, glue: "prev" as const }); }
   const one = (f: StripField): HTMLElement => (f.def.kind === "bool" && (f.def as { icon?: string }).icon ? iconToggle(f, cb) : cell(f, cb, !!d.zero));
   for (const f of d.bar) {
     if (isMember(f)) continue;
@@ -160,7 +165,7 @@ export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: Fiel
     tail.appendChild(m);
   }
   if (cb.onDismiss) {
-    const x = document.createElement("button"); x.type = "button"; x.className = "fstrip-dismiss"; x.title = "关掉"; x.innerHTML = iconHtml("x");
+    const x = document.createElement("button"); x.type = "button"; x.className = `fstrip-dismiss${d.confirm ? " is-confirm" : ""}`; x.title = d.confirm ? "确定（这一步已经做了，收起这一格）" : "关掉"; x.innerHTML = iconHtml(d.confirm ? "check" : "x");
     x.addEventListener("click", () => cb.onDismiss!());
     tail.appendChild(x);
   }

@@ -732,6 +732,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-bar > .line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 32px; }
 .fstrip-bar > .line > * { flex: none; }
 .fstrip-title { color: var(--muted); font-size: 12px; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
+.fstrip-note { color: var(--accent); font-size: 12px; white-space: nowrap; }   /* 马后炮：这一步做了什么（并掉了几个点） */
+.fstrip-dismiss.is-confirm { color: var(--accent); }
 .fstrip-tail { display: inline-flex; gap: 2px; flex: none; }
 .fstrip-more, .fstrip-dismiss { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 .fstrip-more .ico, .fstrip-dismiss .ico { width: 18px; height: 18px; }

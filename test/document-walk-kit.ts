@@ -567,7 +567,7 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
         out += inner === "unreadable" ? 0 : inner.length;
       }
       const child = r() < 0.8 && n > 0;
-      c = { name: "selection.explode", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { childAssets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), childParts: Array.from({ length: n }, fresh) } : {}) } }; break;
+      c = { name: "selection.explode", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { childAssets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), childParts: Array.from({ length: n }, fresh) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } }; break;   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
     }
     case 0: {
       const t: { [k: string]: Json } = {};

@@ -174,6 +174,8 @@ export interface LastStepEditDisplay {
   readonly open: boolean;
   /** 回车要打开条上第一格打字（UX 表第 44 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
   readonly typing: number;
+  /** 这一步做了什么的一句（并掉了几个点……；2026-12-07）；没有 = null。 */
+  readonly note: string | null;
 }
 /** 开着的这一份文档（左上的保存钮和 ☰；上岸表第 132 件）。 */
 export interface DocumentDisplay {

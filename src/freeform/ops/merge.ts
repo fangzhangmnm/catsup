@@ -65,8 +65,8 @@ export function collapseEdges(A: EditMesh, edges: readonly number[]): MergeResul
 }
 
 /** 按距离合并（bmo_remove_doubles_exec → bmesh_find_doubles_common → 焊）：points 里互相离得不超过 dist（米）的并成一个，落在留下的那个点原来的位置。
- *  keep（Blender 的 keep_verts）里的点只当目标、自己不会被并掉。照行号从小到大：一个还没被并掉的点把它周围 dist 以内、还没有着落的点都收过来。 */
-export function removeDoubles(A: EditMesh, points: readonly number[], dist: number, keep: readonly number[] = []): MergeResult {
+ *  keep（Blender 的 keep_verts）里的点只当目标、自己不会被并掉。onlyOntoKeep = 不在 keep 里的点只并到 keep 里的点上，它们之间不互相并（Blender 没有；2026-12-07）。照行号从小到大：一个还没被并掉的点把它周围 dist 以内、还没有着落的点都收过来。 */
+export function removeDoubles(A: EditMesh, points: readonly number[], dist: number, keep: readonly number[] = [], onlyOntoKeep = false): MergeResult {
   const ps = asc(points), n = ps.length, kept = new Set(keep);
   if (n < 2) return { points: [], merged: 0, goneFaces: [] };
   const at = new Float64Array(3 * n);
@@ -78,6 +78,7 @@ export function removeDoubles(A: EditMesh, points: readonly number[], dist: numb
   const d2 = dist * dist;
   for (let i = 0; i < n; i++) {
     if (dup[i] !== -1 && dup[i] !== i) continue;
+    if (onlyOntoKeep && dup[i] !== i) continue;   // 只有 keep 里的点收别人：不在 keep 里的点之间不互相并（2026-12-07）
     let found = false;
     const take = (j: number): void => {
       if (j === i || dup[j] !== -1) return;

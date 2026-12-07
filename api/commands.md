@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 95 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 96 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -15,9 +15,9 @@ API 总的号：1.1.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.6.0（adapter）
+- `mesh` 1.7.0（adapter）
 - `part` 1.9.0（系统层）
-- `selection` 1.4.0（系统层）
+- `selection` 1.5.0（系统层）
 
 ## 文件模型 API（27 条）
 
@@ -310,7 +310,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（51 条）
+## adapter（52 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -989,6 +989,18 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
 
+### mesh.weldOnto
+
+Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance).
+
 ## 系统层（17 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
@@ -1201,6 +1213,7 @@ Explodes the parts selected in this layer (part.explode): what each one shows is
   - `partGuids`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many).
   - `childAssets`（可省）：list of guid（不许重） — One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't.
   - `childParts`（可省）：list of string（不许重） — One per selected part (goes with childAssets).
+  - `weld`（可省）：number — Weld distance, meters: afterwards the geometry that came out into this layer is welded onto the geometry that was already here (the weld command of the layer's geometry type; for a mesh, mesh.weldOnto): what came out is not welded with itself, what was here stays where it is. Not done (weldSkipped) when points / edges / faces of this layer were selected before, or when this geometry type has no weld. Default: no weld.
 
 ### selection.hide
 

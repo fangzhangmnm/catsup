@@ -33,6 +33,8 @@ export interface LastStepEditNow {
   readonly open: boolean;
   /** 要界面打开第一格打字的记号：每要一次换一个更大的序号；0 = 这一份马后炮还没要过。 */
   readonly typing: number;
+  /** 这一步做了什么的一句（来路的 LastStepEdit.note 照命令说的话写的）；没有 = null。 */
+  readonly note: string | null;
 }
 export interface LastStepEditModule {
   /** 现在的样子；没有 = null。 */
@@ -58,15 +60,17 @@ export interface LastStepEditModule {
 
 export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
   /** step = null 时 anchor = 交来那一刻历史最上面是哪一步（它变了 = 别人落定了一步）。 */
-  let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean; typing: number } | null = null;
+  let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean; typing: number; note: string | null } | null = null;
+  /** 刚跑的那一串说的话 → 来路写的那一句。 */
+  const noteOf = (edit: LastStepEdit): string | null => (edit.note ? edit.note(doc.lastComments().filter((c): c is { readonly code: string } => typeof (c as { code?: unknown } | null)?.code === "string")) : null);
   /** 再做一次上一步要的那一份：和 cur 分开记——马后炮收起了（人点了关、起了新手势又取消）它还在；作不作数只看历史最上面还是不是 step。 */
   let rep: { edit: LastStepEdit; values: Readonly<Record<string, OptionValue>>; step: number } | null = null;
   let shown: LastStepEditNow | null = null, typingN = 0;   // typingN：回车要打字的序号，整个模块一直往上数
-  const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing }) : null; };
+  const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing, note: cur.note }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   return {
     now: () => shown,
-    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0 }; rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
+    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0, note: noteOf(edit) }; rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
     dismiss() { if (cur) { cur = null; reshow(); } },
     check() {
       if (!cur || doc.gestureOpen || doc.topHistoryStep() === (cur.step ?? cur.anchor)) return false;
@@ -89,7 +93,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
         const top = doc.topHistoryStep();
         c.values = next;
         if (top === c.anchor) { reshow(); return `${title}：按这个值做出来还是什么都没变`; }
-        c.step = top; if (top !== null) rep = { edit: c.edit, values: next, step: top }; reshow(); return "";
+        c.step = top; c.note = noteOf(c.edit); if (top !== null) rep = { edit: c.edit, values: next, step: top }; reshow(); return "";
       }
       let r: number | null;
       const step = c.step;
@@ -98,7 +102,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       if (r === step) { c.values = next; if (rep && rep.step === step) rep = { ...rep, values: next }; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
       // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串最后跑的那条说的
       if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
-      c.step = r; c.values = next; rep = { edit: c.edit, values: next, step: r }; reshow();
+      c.step = r; c.values = next; c.note = noteOf(c.edit); rep = { edit: c.edit, values: next, step: r }; reshow();
       return "";
     },
     repeat(layer) {

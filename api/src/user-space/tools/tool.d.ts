@@ -352,4 +352,9 @@ export interface LastStepEdit {
      *  layer = 现在在哪一层的那样东西（没有 = null）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
      *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
     repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly Call[] | null;
+    /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
+     *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
+    note?(said: readonly {
+        readonly code: string;
+    }[]): string | null;
 }
