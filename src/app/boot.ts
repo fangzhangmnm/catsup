@@ -151,18 +151,19 @@ const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, 
 const apis = new WeakMap<Document, APIRegistry>();
 function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }
 
-/** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（方块那一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
- *  四样东西的 GUID 每份新文档现铸（上岸表第 132 件：存成文件之后，两份文件里的东西不该是同一个身份）。 */
+/** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（根这一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
+ *  根定义自己是一份 mesh，方块是它的几何（user 2026-12-07：「根可以是mesh，默认cube是根的几何」；照 SketchUp：最外面一层直接能画，
+ *  学层级之前没有一层可以退出去）。部件是之后人自己做成组件、新建子物体才有的。
+ *  两样东西的 GUID 每份新文档现铸（上岸表第 132 件：存成文件之后，两份文件里的东西不该是同一个身份）。 */
 function seedNewDocument(doc: Document): { activePath: readonly string[] } {
-  const ROOT = crypto.randomUUID(), BOX = crypto.randomUUID(), SCENE = crypto.randomUUID(), PART = crypto.randomUUID();
+  const ROOT = crypto.randomUUID(), SCENE = crypto.randomUUID();
   apiOf(doc).runGesture([
-    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never, { label: "新的文档" });
   doc.clearHistory();
-  return { activePath: [PART] };
+  return { activePath: [] };
 }
 
 // ---------- 开一份文档 / 关掉这一份 ----------

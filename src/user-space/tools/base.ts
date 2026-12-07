@@ -74,7 +74,7 @@ import { add3, cross3, dot3, normalize3, scale3, sub3 } from "../../utilities/ex
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { deviceOf, selectsFirst, snapsNow } from "../../controller/stance.ts";
-import { DEFAULT_SELECTION_KEYS, defaultSelectionGesture } from "./default-selection.ts";
+import { defaultSelectionKeys, defaultSelectionGesture } from "./default-selection.ts";
 import { openSelectionOrigin } from "./selection-origin.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
@@ -410,7 +410,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** 提示行查的表：工具自己的那几行，加上照同一张关系表会归默认选择行为的那几格。①a = 默认选择行为的整张表在前；②b 键鼠 = 光标下是这把工具做不了的东西时用默认选择行为那一行，再加 Shift 点。 */
   const keysTable = (tool: ModeToolVariant): ToolKeys | undefined => {
-    const own = tool.keys ?? {}, D = DEFAULT_SELECTION_KEYS;
+    const own = tool.keys ?? {}, D = defaultSelectionKeys(deps.layerPath());
     if (tool.kind === "select-and-gizmos") { const row = (u: Under) => [...(D[u] ?? []), ...(own[u] ?? [])]; return { point: row("point"), edge: row("edge"), face: row("face"), part: row("part"), none: row("none"), any: own.any ?? [] }; }
     if (tool.kind !== "immediate-selection-command") return tool.keys;
     const tapSelects: readonly KeyHint[] = tool.tapBegins ? [] : [{ keys: "点", does: "选它" }];   // 点一下 = 普通的选区操作（UX 表第 45 件）

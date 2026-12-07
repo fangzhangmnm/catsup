@@ -674,6 +674,43 @@ describe("工具的底座（第三十八刀）", () => {
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。
 // 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：元婴的行号反查被问到就建、建了就留着；哪一样还用得着由壳来说（src/user-space/tools/follow-edit-layer.ts）。
+describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，默认cube是根的几何」）", () => {
+  /** 新文档开局的样子（src/app/boot.ts seedNewDocument）：根是一份 mesh，方块是它的几何，没有部件；人站在根这一层。 */
+  function rootMeshDoc(): Document {
+    let n = 0;
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+    d.runGesture([
+      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    ] as never);
+    return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
+  }
+  const hasExit = (base: ToolBase): boolean => base.state.keys.some((k) => k.does === "退一层");   // 提示行那一排（光标在空处时）
+  it("站在根这一层：点得中根的面、挤得出来；空处的提示里没有「退一层」，在部件里面才有", () => {
+    const d = rootMeshDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
+    let lp: readonly string[] = [];
+    const base = openToolBase({ doc: d, scene: SCENE, layerPath: () => lp, setLayerPath: (q) => { lp = q; }, snap, tools: ALL, snapLock: () => true });
+    const pointer = feeder(base), top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
+    let t = 0;
+    const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } } });
+    base.setTool("select"); pointer(P("down", top.x, top.y)); pointer(P("up", top.x, top.y));
+    eq(selectedElements(d.reader, ROOT, "face").length, 1, "点顶面 = 选中根的一张面");
+    const faces0 = d.reader.table(ROOT, "face")!.end;
+    base.enterShortcutTool("pp", { ...P("move", top.x, top.y).s, clicks: 1, motion: null }, undefined, "keyboard");   // E
+    pointer(P("move", top.x, top.y - 60)); pointer(P("down", top.x, top.y - 60)); pointer(P("up", top.x, top.y - 60));
+    assert(d.reader.table(ROOT, "face")!.end > faces0, `挤出在根上多出了面（提示行：${base.state.hint}）`);
+    pointer(P("move", 5, 5));   // 光标到空处
+    eq(hasExit(base), false, "根这一层：不写「退一层」");
+    eq(lp.length, 0, "还在根这一层");
+  });
+  it("在部件里面（老的开局）：空处的提示里有「退一层」", () => {
+    const d = makeDoc(), r = rig(d);
+    r.base.setTool("select"); r.pointer(r.P("move", 5, 5));
+    eq(hasExit(r.base), true, "部件里面：写着「退一层」");
+  });
+});
+
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
   const prim = (g: string): Call[] => [

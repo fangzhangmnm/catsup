@@ -23,11 +23,15 @@ import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";   // 右�
 const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: "选连着的一整块" }, { keys: "Shift 点", does: "加选 / 换 Active" }, { keys: "Ctrl 点", does: "最短路径" }, { keys: "Alt 点", does: "选一圈" }, { keys: "拖", does: "框选" }] as const;
 /** 点那一格后面插上双击（双击按图元分：点 / 边 / 面各一样）。 */
 const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, { keys: "Shift / Ctrl 双击", does: "加上 / 去掉" }, ...el.slice(1)];
-export const DEFAULT_SELECTION_KEYS: ToolKeys = {
+const ON_NONE = [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }] as const;
+const KEYS_INSIDE: ToolKeys = {
   point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选面环"),
   part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到里面" }, { keys: "拖", does: "框选" }],
-  none: [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }, { keys: "双击", does: "退一层" }],
+  none: [...ON_NONE, { keys: "双击", does: "退一层" }],
 };
+const KEYS_AT_ROOT: ToolKeys = { ...KEYS_INSIDE, none: ON_NONE };
+/** 现在这一层的提示表。根这一层外面没有层，双击空处什么都不做（defaultSelectionGesture），所以不写「退一层」（2026-12-07：根带几何之后，人开局就站在这里）。 */
+export const defaultSelectionKeys = (layerPath: readonly string[]): ToolKeys => (layerPath.length ? KEYS_INSIDE : KEYS_AT_ROOT);
 
 /** 右键：先看点在哪（ContextWhere），再照 CONTEXT_BY_WHERE 那一行交选择那一类的项和选区的指纹。排成哪几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）。 */
 export function defaultSelectionContext(ctx: ToolCtx, at: PointerSample): ContextPopup | null {
