@@ -5,6 +5,8 @@
 > 带引号的是 user 的原话（出处写在后面）；标【AI】的是这一页的归纳和建议，user 没说过。
 > 这一页只考古、不改代码。worktree = `.claude/worktrees/mirror-cut-weld-archaeology`（分支 `mirror-cut-weld-archaeology`）。
 
+> **2026-12-08（Claude Fable 5.2）：第五节的第 1、2、3、5 条做了（v0.21.4），做出来的样子 = `ai-docs/20261207-modifier-workorder.md` 第十四节。** 和第五节不一样的一处：第 2 条的住处不是 `src/systems/to-stored/`，是自由建模的引擎挪点的那一处（依据在那一节）。第 4 条、吸附里的「镜像面」、R4 的清没做。
+
 ## 一、结论（先看这个）
 
 1. **切开是被新程序丢掉的，不是没想到。** 修改器工单第三节第 8 条写着「存着的全部照到镜像面另一侧；不切、不删……不替人切」，标的是【AI 提的】，依据是「Blender 不开 Bisect 时就是这样」。这一条和 user 定过的两处对不上：

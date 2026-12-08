@@ -3,10 +3,12 @@
 // 定了的（工单第二节第 12 条，11-14 对称那一天）：镜像面是物体自己坐标架的坐标面；在中线上 = 那个坐标恰好为零，不要容差；中线焊上；
 //   人自己画在中线上的是硬线，程序造出来的中线不算线；只有一半是真的（11-23）。
 // 做法：
-//   · 存着的全部照到另一侧，不切、不删。存着的几何有落在另一侧的，照样照（会叠在一起），不替人切（Blender 不开 Bisect 时就是这样）。
+//   · 存着的全部照到另一侧。这个函数不切、不删：存着的几何有落在另一侧的，照样照（会叠在一起）。
+//     切开和夹住不在这里（2026-12-08，考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md）：「加对称」那一下先叫 mesh.bisect 把存着的切开、清掉不留的那一半；
+//     之后挪点由自由建模的引擎照 clipPlanes 交的面夹住。
 //   · 点：那个坐标恰好是 0 的两半共用，不照第二份；别的照一份，那个坐标取反。
 //   · 边：两头都共用的边两半共用；别的照一份。没有面的边、没有边的点一样照。
-//   · 面、角：每一个都照一份。面的绕向翻过来（一圈倒着走），所以角的 next、edge 是这里重算的。
+//   · 面、角：一圈点全在镜像面上的面两半共用（2026-12-08；躺在镜像面上的面照一份就是叠着的两张）；别的每一个照一份。面的绕向翻过来（一圈倒着走），所以角的 next、edge 是这里重算的。
 //   · 中线：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、人没有标成棱（sharp_edge）的 = 写成「不画线」（soft）。人标了的照标的。
 //   · 别的列一律照抄（修改器系统照来历带）：UV 照抄 = 两半共用同一块像素。
 // 不按位置找一对，没有容差，不猜哪一半为准（ai-docs/20261123-mirror-data-needs.md 第八节那张表）。
@@ -29,6 +31,12 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     defaults: Object.freeze({ axis: "x" as const }),
     problem: (p: MirrorParams): string | null => (AXES.includes(p.axis) ? null : "axis is x | y | z"),
   });
+
+  /** 镜像面：存着的点不穿过它，面上的点不离开它（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第三节，user 10-28 的 R1、R3）。 */
+  clipPlanes(params: MirrorParams): readonly { readonly axis: 0 | 1 | 2 }[] {
+    const k = AXES.indexOf(params.axis);
+    return k < 0 ? [] : [{ axis: k as 0 | 1 | 2 }];
+  }
 
   evaluate(input: AttributeTables, params: MirrorParams): ModifierResult {
     const domains = input.domains();
@@ -70,13 +78,25 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     }
     const mirroredEdge = (e: number): number => (inRange(e, nE) ? edgeTo[e] : -1);
 
-    // ---- 角：每个活着的照一份；一圈倒着走
+    // ---- 面：一圈点全在镜像面上的 = 两半共用（躺在镜像面上的面照过去还是它自己，照一份就是叠着的两张）；别的照一份
+    const faceShared = new Uint8Array(nF), cornerShared = new Uint8Array(nC);
+    for (let f = 0; f < nF; f++) {
+      if (!input.alive("face", f) || !inRange(fCorner[f], nC)) continue;
+      let all = true, n = 0;
+      for (let c = fCorner[f]; n <= nC; n++) { if (!inRange(c, nC) || mirroredPoint(cPoint[c]) !== cPoint[c]) { all = false; break; } c = cNext[c]; if (c === fCorner[f]) break; }
+      if (!all || n >= nC) continue;
+      faceShared[f] = 1;
+      for (let c = fCorner[f]; ; ) { cornerShared[c] = 1; c = cNext[c]; if (c === fCorner[f]) break; }
+    }
+
+    // ---- 角：每个活着的照一份（共用的面的角不照）；一圈倒着走
     const cornerTo = new Int32Array(nC).fill(-1), cornerFrom: number[] = [], prev = new Int32Array(nC).fill(-1), uses = new Int32Array(nE);
     for (let c = 0; c < nC; c++) {
       if (!input.alive("corner", c)) continue;
+      if (inRange(cEdge[c], nE)) uses[cEdge[c]] += cornerShared[c] ? 2 : 1;   // 共用的面不算「存着的一半只有一张面用它」
+      if (cornerShared[c]) continue;
       cornerTo[c] = nC + cornerFrom.length; cornerFrom.push(c);
       if (inRange(cNext[c], nC)) prev[cNext[c]] = c;
-      if (inRange(cEdge[c], nE)) uses[cEdge[c]]++;
     }
     const rowsC = nC + cornerFrom.length, originC = new Int32Array(rowsC);
     const cornerPoint = new Int32Array(rowsC), cornerNext = new Int32Array(rowsC), cornerEdge = new Int32Array(rowsC);
@@ -92,7 +112,7 @@ export class MirrorModifier extends Modifier<MirrorParams> {
 
     // ---- 面：每张活着的照一份
     const faceFrom: number[] = [];
-    for (let f = 0; f < nF; f++) if (input.alive("face", f)) faceFrom.push(f);
+    for (let f = 0; f < nF; f++) if (input.alive("face", f) && !faceShared[f]) faceFrom.push(f);
     const rowsF = nF + faceFrom.length, originF = new Int32Array(rowsF), faceCorner = new Int32Array(rowsF);
     for (let f = 0; f < nF; f++) { originF[f] = f; faceCorner[f] = fCorner[f]; }
     for (let i = 0; i < faceFrom.length; i++) { const f = faceFrom[i], q = nF + i, c = fCorner[f]; originF[q] = f; faceCorner[q] = inRange(c, nC) ? cornerTo[c] : -1; }

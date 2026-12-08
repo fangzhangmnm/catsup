@@ -9,6 +9,8 @@ export interface ExtrudeOptions {
     readonly normalFlip?: boolean;
     /** 流形挤出：和挤出方向垂直的侧面并进旁边的面。Blender 的 use_dissolve_ortho_edges（Extrude Manifold），默认关。 */
     readonly dissolveOrtho?: boolean;
+    /** 这些边界边不长侧面（Blender 的 edges_exclude）。 */
+    readonly edgesExclude?: ReadonlySet<number>;
 }
 /** 新长出来的一条侧边照着哪几条边带值（bm_extrude_region_edge_flag）：from 不空 = 有接缝的就带接缝、有棱的就带棱。 */
 export interface SideEdgeFrom {

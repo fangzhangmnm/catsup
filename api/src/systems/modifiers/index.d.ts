@@ -13,6 +13,12 @@ export declare const MODIFIER_REGISTRY: ModifierRegistry;
 export declare const MODIFIERS_API: ApiModule;
 /** 清单从哪来（递给 derived attributes）。 */
 export declare const MODIFIER_STEPS: import("../../derived-data/derived-attributes/step.ts").StepSource;
+/** 一样东西挪点时夹在哪几个坐标面上（递给管几何的那一家；它不认识修改器）：清单里这一刻算的每个修改器交的 clipPlanes 合起来。人关着的、不算的不交。 */
+export declare function modifierClipPlanes(reader: {
+    find(asset: string, at: readonly []): unknown;
+}, asset: string): readonly {
+    readonly axis: 0 | 1 | 2;
+}[];
 type Dict = {
     readonly [k: string]: Json;
 };

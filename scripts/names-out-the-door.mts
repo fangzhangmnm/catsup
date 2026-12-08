@@ -31,7 +31,7 @@ const node = {
 
 // 总接线里的那两行（原文），和这里照着装的那一份
 const PRODUCT = {
-  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION]",
+  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION]",
   directories: "directories: [referenceDirectory]",
 };
 const registrations = [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION];

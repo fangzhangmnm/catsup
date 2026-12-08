@@ -57,4 +57,9 @@ export declare abstract class Modifier<P extends ModifierParamValues = ModifierP
     abstract readonly origin: OriginGrade;
     /** 纯函数：只读吃进来的这一份。 */
     abstract evaluate(input: AttributeTables, params: P): ModifierResult;
+    /** 夹住（可以不写；2026-12-08，Blender 镜像修改器的 Clipping）：存着的点不许穿过、落在上面的点不许离开的坐标面——这样东西自己坐标架里第 axis 个坐标是 0 的那一面。
+     *  这是函数自己的数学：存着的点过了这一面，吐出来的两半就叠在一起；面上的点离开这一面，两半之间就裂开。谁照它办修改器不知道。 */
+    clipPlanes?(params: P): readonly {
+        readonly axis: 0 | 1 | 2;
+    }[];
 }

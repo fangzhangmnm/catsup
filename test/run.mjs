@@ -22,6 +22,8 @@ import "./freeform-loop-cut.test.ts";   // 细分边 + 环切：照 Blender 的 
 import "./nurbs.test.ts";   // NURBS 小库：插值过点、直线还是直线、圆还是圆、有理的四分之一圆、蒙皮在列上 = 列的插值曲线（2026-12-03 Opus，桥接和放样那一轮）
 import "./freeform-bridge-loft.test.ts";   // 桥接（照 Blender 的 bmo_bridge / subdivide_edgering）、放样（NURBS 蒙皮）：手算的个数、朝向、位置（2026-12-03 Opus）
 import "./freeform-knife.test.ts";
+import "./freeform-bisect.test.ts";   // 沿坐标面切开（2026-12-08）
+import "./mirror-cut-weld.test.ts";   // 对称的切开和夹住（2026-12-08）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）
 import "./freeform-select.test.ts";   // 选成环、扩选 / 缩选、软选择的距离和衰减（2026-11-28 Fable，上岸表第 14 件剩下的）

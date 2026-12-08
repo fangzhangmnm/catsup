@@ -8,6 +8,7 @@
 //   · MODIFIER_STEPS —— 清单从哪来：递给 derived attributes（src/app/geometry-readings.ts）。
 //   · MODIFIERS_REGISTRATION —— modifiers 这个 property 的定义（名字 → 号），和进门时「哪些条目没算」要说的事：放进文档的登记单。
 //   · MODIFIER_REGISTRY —— 登记册本身（界面要列出有哪几种、每种的参数时读）。
+//   · modifierClipPlanes —— 一样东西挪点时夹在哪几个坐标面上（2026-12-08）：总接线递给自由建模的登记（FREEFORM.registrationWith）。
 // 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "../api/registry.ts";
@@ -33,6 +34,21 @@ export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier()]);
 export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 0, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
+
+/** 一样东西挪点时夹在哪几个坐标面上（递给管几何的那一家；它不认识修改器）：清单里这一刻算的每个修改器交的 clipPlanes 合起来。人关着的、不算的不交。 */
+export function modifierClipPlanes(reader: { find(asset: string, at: readonly []): unknown }, asset: string): readonly { readonly axis: 0 | 1 | 2 }[] {
+  const doc = reader.find(asset, []) as Dict | undefined, value = doc?.[MODIFIERS];
+  if (value === undefined) return [];
+  const slots = readModifiers(value);
+  if (slots === "unreadable" || !slots.length) return [];
+  const g = valueIn(doc![GEOMETRY_TYPE_KEY]), geometry = typeof g === "string" ? g : null, out: { readonly axis: 0 | 1 | 2 }[] = [];
+  for (const slot of slots) {
+    const st = MODIFIER_REGISTRY.standing(slot, geometry);
+    if (st.kind !== "run" || !st.modifier.clipPlanes) continue;
+    for (const pl of st.modifier.clipPlanes(st.params)) if (!out.some((o) => o.axis === pl.axis)) out.push(pl);
+  }
+  return out;
+}
 
 type Dict = { readonly [k: string]: Json };
 /** 文档的登记单：modifiers 的定义；读好的一样东西进门时，清单里不算的条目（人关着的不算在内）各说一句（代号 modifierNotRun），东西原样不动。 */

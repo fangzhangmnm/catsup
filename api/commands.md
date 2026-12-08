@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 100 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 101 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -15,7 +15,7 @@ API 总的号：1.2.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.7.0（adapter）
+- `mesh` 1.8.0（adapter）
 - `modifier` 1.0.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
@@ -311,7 +311,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（52 条）
+## adapter（53 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -376,6 +376,16 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
   - `spread`（可省）：number — Inner arc miter spread, meters (default 0.1).
   - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
   - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
+
+### mesh.bisect
+
+Cuts the whole geometry along one coordinate plane of its own frame (Blender Bisect): edges and faces that cross the plane are split there, the new points lie exactly on it. clear removes everything on one side (what lies on the plane stays); the cut is left open, no cap. Nothing is selected or deselected.
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `axis`（必有）：string — x | y | z: the plane is where this coordinate is 0.
+  - `clear`（可省）：string — positive | negative: also delete the faces, edges and points on that side of the plane. Left out: only cut.
 
 ### mesh.bridgeEdgeLoops
 

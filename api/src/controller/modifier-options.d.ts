@@ -10,6 +10,19 @@ export interface ModifierFace {
 export declare const MODIFIER_FACES: {
     readonly [type: string]: ModifierFace;
 };
+/** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */
+export declare const MIRROR_KEEP: FieldDef;
+/** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。
+ *  mirror（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第五节第 1 条）：先把存着的几何沿镜像面切开、清掉不留的那一半（mesh.bisect），再加修改器；两条是一步。
+ *  keep = 留哪一半；别的种类只有 modifier.add。 */
+export declare function addModifierCalls(asset: string, type: string, guid: string, params: {
+    readonly [k: string]: string | number | boolean;
+} | undefined, keep?: "positive" | "negative"): {
+    readonly name: string;
+    readonly args: {
+        readonly [k: string]: unknown;
+    };
+}[];
 /** 作用域在界面上的样子（user 12-07：「你需要报告是哪种，也有图标展示」）。 */
 export declare const MODIFIER_SCOPE_FACES: {
     readonly [scope: string]: {

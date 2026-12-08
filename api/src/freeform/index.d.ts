@@ -2,6 +2,7 @@ import type { NewChildType } from "../user-space/tools/hierarchy-items.ts";
 import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
+import { type ClipSource } from "./commands.ts";
 import type { ApiModule } from "../systems/api/index.ts";
 import type { Rule } from "../document-model/asset-workpiece/index.ts";
 import type { TransformElements } from "../user-space/tools/transform-elements.ts";
@@ -14,7 +15,8 @@ export interface FreeformRegistration {
     rules(): readonly Rule[];
 }
 export declare const FREEFORM: {
-    readonly registration: FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */
+    readonly registration: FreeformRegistration; /** 同一张注册单，带上「挪点时夹在哪几个坐标面上」从哪来（2026-12-08；总接线递修改器系统的 modifierClipPlanes，自由建模不认识它）。 */
+    readonly registrationWith: (clip: ClipSource) => FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */
     readonly api: ApiModule;
     readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */
     readonly transformElements: TransformElements;

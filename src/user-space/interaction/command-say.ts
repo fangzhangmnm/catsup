@@ -45,7 +45,14 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   const mergedN = comments.filter((c) => c.code === "merged").reduce((n, c) => n + Number((c as Said & { readonly count?: unknown }).count ?? 0), 0);
   if (said.includes("weldSkipped")) return `${o.done ?? label}（没焊：这种几何不能焊）`;
   if (mergedN > 0 && said.every((c) => c === "merged" || c === "rowsGivenTwice")) return `${o.done ?? label}（并掉了 ${mergedN} 个点）`;
-  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged");
-  if (other.length) return `${label}（${other.join("、")}）`;
-  return o.done ?? label;
+  // 沿坐标面切开（mesh.bisect，2026-12-08；「加对称」那一下先切开、清掉不留的那一半）：切了多少、清掉多少说出来；夹在坐标面上的挪动（pointsClipped）说有几下
+  const cut = comments.find((c) => c.code === "bisected") as (Said & { readonly cutEdges?: unknown; readonly cutFaces?: unknown; readonly goneFaces?: unknown; readonly goneEdges?: unknown; readonly gonePoints?: unknown }) | undefined;
+  const clippedN = comments.filter((c) => c.code === "pointsClipped").reduce((n, c) => n + Number((c as Said & { readonly count?: unknown }).count ?? 0), 0);
+  const tail = [
+    cut ? `沿镜像面切开了 ${String(cut.cutEdges)} 条边、${String(cut.cutFaces)} 张面，清掉了另一半的 ${String(cut.goneFaces)} 张面、${String(cut.goneEdges)} 条边、${String(cut.gonePoints)} 个点` : "",
+    clippedN ? `${clippedN} 个点被留在了镜像面上` : "",
+  ].filter((x) => x).join("；");
+  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged" && c !== "bisected" && c !== "nothingToBisect" && c !== "pointsClipped");
+  if (other.length) return `${label}（${[...other, ...(tail ? [tail] : [])].join("、")}）`;
+  return tail ? `${o.done ?? label}（${tail}）` : o.done ?? label;
 }

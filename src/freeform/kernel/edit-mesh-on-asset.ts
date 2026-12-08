@@ -72,7 +72,7 @@ export interface MeshGlue {
    *  settle = 命令收尾（commands.ts 的 def 每条命令跑完叫一次，命令里不各写一遍）：指着的行这一条命令里没了、或者不再是选中的 → 清空。 */
   readonly active: { get(): ActiveSelection | null; set(to: ActiveSelection | null): void; settle(): void };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
-  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[] };
+  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */ clipped(): number };
 }
 
 /** 开写在表上的底座（几何类型是 mesh 的定义）。write 不给 = 只读（写的口调了抛）。 */
@@ -367,13 +367,43 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
 }
 
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
-export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
+/** 夹住（Blender 镜像修改器的 Clipping；2026-12-08，考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第三节的 R1、R3）：这样东西自己坐标架的一个坐标面（第 axis 个坐标是 0）。
+ *  开引擎时递了几个面，这一条命令里每一下挪点（movePoints：算法直接挪的、焊点落位的）照两条办，别的原样：
+ *    · 挪之前就在面上的点（那个坐标恰好是 0）留在面上（那个坐标还是 0，沿着面照常滑）；
+ *    · 挪完到了面的另一侧的点停在面上（那个坐标写成 0）；
+ *    · 挪完落在面上、只差这一下挪动自己的舍入误差的点（那个坐标剩下的不到挪之前的十亿分之一：吸附到面上的点、边时，世界和这一层的坐标来回换算留下的 1e-17 这种数）写成恰好是 0。
+ *      这一条是比例，不是距离：从一米外挪到离面一微米的点照样不算在面上；它只认「这一下是照着面上去的」。
+ *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
+ *  这几个面从哪来引擎不知道（总接线递给登记命令的那一层）。 */
+export interface ClipPlane { readonly axis: 0 | 1 | 2 }
+/** 「这一下是照着面上去的」：挪完那个坐标剩下的不到挪之前的这么多分之一（没有单位的比例；双精度来回换算的误差在 1e-15 上下，人手拖出来的在 1e-4 以上）。 */
+const ARRIVED = 1e-9;
+function clipping(b: MeshBase, planes: readonly ClipPlane[], count: { n: number }): MeshBase {
+  const movePoints: MeshBase["movePoints"] = (rows, meters) => {
+    if (!rows.length) { b.movePoints(rows, meters); return; }
+    const before = new Float64Array(3 * rows.length), to = Array.from(meters);
+    b.pointsAt(rows, before);
+    for (let i = 0; i < rows.length; i++) {
+      let hit = false;
+      for (const { axis } of planes) {
+        const o = 3 * i + axis, was = before[o], now = to[o];
+        if (now !== 0 && (was === 0 || (was > 0 ? now < 0 : now > 0) || Math.abs(now) <= ARRIVED * Math.abs(was))) { to[o] = 0; hit = true; }
+      }
+      if (hit) count.n++;
+    }
+    b.movePoints(rows, to);
+  };
+  return Object.assign(Object.create(b) as MeshBase, { movePoints });
+}
+
+export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: readonly ClipPlane[] = []): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
   // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown-type = 不开
   const type = geometryTypeName(w, g);
   if (type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
   const o = openTableBase(w, g, { w, pass });
-  const { mesh, comments } = editMeshOver(o.base, "atoms");
+  const clipped = { n: 0 };
+  const { mesh, comments } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
   // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
   const write: MeshGlue["columns"]["write"] = (domain, declared, rows, values) => {
@@ -424,7 +454,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid): { readon
   const glue: MeshGlue = {
     columns: { read, write },
     active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
-    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments },
+    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n },
   };
   return { kind: "ok", mesh, glue };
 }

@@ -34,7 +34,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.transform", "mesh.transform", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
     "mesh.dissolve", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
-    "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.flipFaces", "mesh.mergeEach", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
+    "mesh.dissolveLimited", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.deleteElements", "mesh.deleteElements", "mesh.flipFaces", "mesh.bisect", "mesh.mergeEach", "mesh.dissolveDegenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.selectLoop", "mesh.selectLoop", "mesh.selectMore", "mesh.selectLess", "mesh.movePoints",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
     "mesh.selectLinked",   // 2026-11-29：L / Shift+L 选连着的一块
     "mesh.selectShortestPath", "mesh.selectSimilar", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectSharpEdges", "mesh.selectRandom", "mesh.selectMirror",   // 2026-11-30：键表「选」那一节欠的几样
@@ -204,6 +204,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
     case "mesh.smoothPoints": return { name, args: { guid: g, points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.4 ? { factor: rnd() } : {}), ...(rnd() < 0.3 ? { repeat: wild ? 0 : 1 + Math.floor(rnd() * 3) } : {}), ...(rnd() < 0.2 ? { axes: [true, false, rnd() < 0.5] } : {}) } };
     case "mesh.smoothLaplacian": return { name, args: { guid: g, points: rnd() < 0.6 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.4 ? { lambdaFactor: wild ? 0 : 0.1 + rnd() * 5 } : {}), ...(rnd() < 0.3 ? { repeat: 1 + Math.floor(rnd() * 3) } : {}), ...(rnd() < 0.3 ? { preserveVolume: false } : {}), ...(rnd() < 0.2 ? { axes: [rnd() < 0.5, true, true] } : {}) } };
     case "mesh.randomize": return { name, args: { guid: g, points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...(rnd() < 0.5 ? { offset: wild ? 99 : rnd() * 0.3 } : {}), ...(rnd() < 0.3 ? { uniform: rnd() } : {}), ...(rnd() < 0.3 ? { normal: rnd() } : {}), ...(rnd() < 0.3 ? { seed: Math.floor(rnd() * 100) } : {}) } };
+    case "mesh.bisect": return { name, args: { guid: g, axis: wild ? "w" : pick(["x", "y", "z"]), ...(rnd() < 0.5 ? { clear: rnd() < 0.1 ? "both" : pick(["positive", "negative"]) } : {}) } };
     default: return { name: "mesh.flipFaces", args: { guid: g, faces: uniq(rows("face", 3)) } };
   }
 }

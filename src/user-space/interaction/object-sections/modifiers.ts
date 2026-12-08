@@ -10,7 +10,7 @@ import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/ind
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
-import { MODIFIER_FACES, MODIFIER_SCOPE_FACES } from "../../../controller/modifier-options.ts";
+import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, addModifierCalls } from "../../../controller/modifier-options.ts";
 import { OBJECT_GROUP, type ObjectField, type ObjectSection } from "../ui-interface.ts";
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
@@ -97,7 +97,9 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       }
       if (id.startsWith(ADD)) {
         const type = id.slice(ADD.length);
-        d.step([{ name: "modifier.add", args: { asset: s.asset, type, guid: d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid) } }], `加${labelOf(type)}`, { done: `加了「${labelOf(type)}」` });
+        // mirror：存着的几何先沿镜像面切开、清掉另一半（addModifierCalls）。窗里没有点下去的那一点，留坐标是正的那一半；要留另一半 = 右键点在那一半上「加对称」
+        const m = MODIFIER_REGISTRY.get(type), defaults = m ? (m.params.defaults as { readonly [k: string]: string | number | boolean }) : undefined;
+        d.step(addModifierCalls(s.asset, type, d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid), defaults) as never, `加${labelOf(type)}`, { done: `加了「${labelOf(type)}」` });
         return true;
       }
       return false;

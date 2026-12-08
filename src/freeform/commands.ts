@@ -20,7 +20,8 @@ import { CommandCanceled, type CommandRegistry } from "../document-model/command
 import { ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, compileParams, type ApiCommandSpec, type ApiModule, type GeometryCommands, type Param, type PlacementArg, type RouteArg, type Shape, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
-import { copyRowsAcross, openEditMesh, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
+import { copyRowsAcross, openEditMesh, type ClipPlane, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
+import { bisectPlane, type BisectAxis } from "./ops/bisect.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primitive.ts";
 import { deleteElements, deleteLoose, separateRemove } from "./ops/delete.ts";
@@ -71,6 +72,11 @@ const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "spher
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
 let opened: MeshGlue[] = [];
+/** 「这样东西挪点时夹在哪几个坐标面上」从哪来（2026-12-08；夹住 = ./kernel/edit-mesh-on-asset.ts 的 ClipPlane）。
+ *  总接线在登记自由建模时递（freeformRegistration）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
+export type ClipSource = (reader: AssetWriter, asset: Guid) => readonly ClipPlane[];
+/** 正在跑的这条命令用的那一份（def 进门时放上、出门时还原；和 opened 同一个做法）。 */
+let clipSource: ClipSource | null = null;
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
 /** 命令自己查出来的情况（代号统筹 11-26 定，暂定）：代号 + 字段；why 只给开发。数、范围、选项这类参数的样子照旧走 fail（badArgs）。 */
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
@@ -92,12 +98,28 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
   return { x: finite(cmd, `${field}[0]`, a[0]), y: finite(cmd, `${field}[1]`, a[1]), z: finite(cmd, `${field}[2]`, a[2]) };
 };
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
-function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
+function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
   if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
-  const r = openEditMesh(w, p, g);
+  // clip = false：这条命令是把整份几何换一个坐标架摆（mesh.transformAll：改原点、应用缩放、炸开），不是在这个坐标架里挪点，不夹
+  const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : []);
   if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
   opened.push(r.glue);
   return r;
+}
+/** 区域挤出时不长侧面的边（Blender 的 edbm_extrude_edge_exclude_mirror）：要挤的面上、只有这一张面走、两头都躺在同一个夹住的坐标面上（恰好是 0）的边。
+ *  在那里长出来的侧面躺在坐标面上，夹在两半中间。没有夹住的面 = 空。 */
+function onClipPlanes(w: AssetWriter, g: Guid, A: EditMesh, faces: readonly number[]): ReadonlySet<number> {
+  const planes = clipSource ? clipSource(w, g) : [], out = new Set<number>();
+  if (!planes.length) return out;
+  for (const f of faces) for (const c of A.ringCorners(f)) {
+    const e = A.cornerEdge(c);
+    if (e < 0 || out.has(e)) continue;
+    const [a, b] = A.edgePoints(e);
+    if (A.facesOnPair(a, b).length !== 1) continue;
+    const pa = A.pointAt(a), pb = A.pointAt(b);
+    if (planes.some(({ axis }) => pa[axis] === 0 && pb[axis] === 0)) out.add(e);
+  }
+  return out;
 }
 /** 行号（规矩 ①；2026-11-28 改，user「元婴才是免疫系统的边界，然后命令层是边境」「都是抱怨不是报错」；edited by Claude Fable 5.2）：
  *  这里是边境，外面递来的行号只在这里查一遍：不是整数 = badArgs；不是活的 = rowNotAlive（都是说一句，什么都不动）。
@@ -216,21 +238,22 @@ function routeMatrix(cmd: string, route: RouteArg | undefined): number[] {
 /** described 给了 = 每条命令对外怎么叫（名字、说明、参数的样子）顺手放进去（给 API 的登记用；FREEFORM_API_MODULE 就是这么收的）。
  *  adapter（部件引擎工单第 2 刀，2026-12-05）：这些命令是系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口。元婴不查参数的样子，
  *  所以每条的程序开头自己照参数的样子查一遍（不对 = 说一句 badArgs、不跑）：不经 APIRegistry 直接对着文档叫的人（测试、公共随机乱走）得到的回答一样。消灭 adapter 时这一道一起没。 */
-export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, described?: ApiCommandSpec[]): void {
+export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, described?: ApiCommandSpec[], clip: ClipSource | null = null): void {
   const def = (name: string, doc: string, params: Readonly<Record<string, Param>>, run: (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows) => {
     const { mismatch } = compileParams(params, `define ${name}: params`);
     described?.push({ name, doc, params });
     reg.define({ name, run: (w, p, a, comment) => {
       const m = mismatch(a);
       if (m) { comment({ code: "badArgs", why: `${name}: ${m}` }); return undefined; }
-      const outerOpened = opened;
-      opened = [];
+      const outerOpened = opened, outerClip = clipSource;
+      opened = []; clipSource = clip;
       try {
         const out = run(w, p, a as Args, name);
+        for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
         for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
         return out;
-      } finally { opened = outerOpened; }
+      } finally { opened = outerOpened; clipSource = outerClip; }
     } });
   };
 
@@ -304,7 +327,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid, false);
     const t = a.transform as TransformArg;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
@@ -655,7 +678,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     atomic(C, () => { let cur = input; for (let step = 0; step < steps; step++) {   // 2026-12-02（UX 表第 44 件，打数「量 *N」「量 /N」）：照 Blender 的 Extrude Repeat，下一次从这一次长出来的那份接着挤
       const input = cur;
       const dirs = along !== null ? extrudeDirections(mesh, input) : null;
-      const r = extrudeRegion(mesh, input, { normalFlip: a.normalFlip === true, dissolveOrtho: a.dissolveOrtho === true });
+      const r = extrudeRegion(mesh, input, { normalFlip: a.normalFlip === true, dissolveOrtho: a.dissolveOrtho === true, edgesExclude: onClipPlanes(w, a.guid as Guid, mesh, input.faces) });
       const at = new Float64Array(3 * r.copies.length);
       const live = r.copies.map((c) => mesh.pointAlive(c));   // 流形挤出塌掉的点只会是原来的点，新点都还在；照样只挪活着的
       const rows = r.copies.filter((_, i) => live[i]), src = r.sources.filter((_, i) => live[i]);
@@ -1520,6 +1543,24 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return atomic(C, () => adjusted(mesh, randomize(mesh, ps, { offset, uniform, normal, seed })));
   });
 
+  def("mesh.bisect", "Cuts the whole geometry along one coordinate plane of its own frame (Blender Bisect): edges and faces that cross the plane are split there, the new points lie exactly on it. clear removes everything on one side (what lies on the plane stays); the cut is left open, no cap. Nothing is selected or deselected.", {
+    guid: GUID,
+    axis: { shape: { kind: "string" }, doc: "x | y | z: the plane is where this coordinate is 0." },
+    clear: { shape: { kind: "string" }, optional: true, doc: "positive | negative: also delete the faces, edges and points on that side of the plane. Left out: only cut." },
+  }, (w, p, a, C) => {
+    const axis = ["x", "y", "z"].indexOf(a.axis as string);
+    if (axis < 0) fail(C, `axis: ${String(a.axis)} is not x, y or z`);
+    if (has(a, "clear") && a.clear !== "positive" && a.clear !== "negative") fail(C, `clear: ${String(a.clear)} is not positive or negative`);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    return atomic(C, () => {
+      const r = bisectPlane(mesh, axis as BisectAxis, !has(a, "clear") ? null : a.clear === "positive" ? 1 : -1);
+      const gone = r.gone.faces + r.gone.edges + r.gone.points;
+      if (!r.cutEdges && !r.cutFaces && !r.nudged && !gone) mesh.comment({ code: "nothingToBisect" });
+      else mesh.comment({ code: "bisected", cutEdges: r.cutEdges, cutFaces: r.cutFaces, goneFaces: r.gone.faces, goneEdges: r.gone.edges, gonePoints: r.gone.points });
+      return { points: r.points, edges: r.edges, faces: [] };
+    });
+  });
+
   def("mesh.flipFaces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
@@ -1529,14 +1570,17 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 }
 
 /** 自由建模的登记：只登命令（mesh.* 19 条），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
-export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: registerFreeformCommands });
+export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg) });
+/** 同一张登记，带上「夹在哪几个坐标面上」从哪来（ClipSource）。 */
+export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
+  Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 7, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 8, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

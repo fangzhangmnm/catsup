@@ -8,7 +8,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, MODIFIER_ACTION, MODIFIER_SEEN, type WalkAction } from "./document-walk-kit.ts";
-import { MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
+import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
 import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
 import { savedFiles } from "./document-file-kit.ts";
@@ -36,14 +36,15 @@ import { curve, flatten, makeCircle, randomize, relax, smoothLaplacian, smoothPo
 
 const J = (v: unknown) => JSON.stringify(v);
 // 大刀第四十六刀开头（edited 2026-11-26 by Claude Opus 5.5）：文档开着开发检查（devChecks）——每次发布做完把名单比一遍，引擎手里的那一份（Engine1Held / Engine2Held）也在里面。
-function maker(extra: readonly Registration[]): Document {
+function maker(extra: readonly Registration[], clipped = false): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  // clipped = 和产品一样，自由建模挪点时照修改器交的坐标面夹住（2026-12-08）；和内存版对照的那几组不开（内存版不夹）
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, clipped ? FREEFORM.registrationWith(modifierClipPlanes) : FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
 // 文件协议收尾工单第 1 刀（2026-12-04，Claude Fable 5.2）：乱走里的 mesh 带着用户挂的列（test/user-columns-kit.ts）。
 //   twin = false：没写继承规则的、不认识的种类的、声明里带着不认识的键的；twin = true：同名、认识的普通种类、继承规则明写（对照）。造出来的文档照先后记进 sink。
-const userMaker = (twin: boolean, sink: Document[]) => (extra: readonly Registration[]): Document => {
-  const d = maker([...extra.filter((x) => x !== (NEW_MESH_REGISTRATION as Registration)), newMeshWithUserColumns(twin)]);
+const userMaker = (twin: boolean, sink: Document[], clipped = false) => (extra: readonly Registration[]): Document => {
+  const d = maker([...extra.filter((x) => x !== (NEW_MESH_REGISTRATION as Registration)), newMeshWithUserColumns(twin)], clipped);
   sink.push(d);
   return d;
 };
@@ -404,7 +405,7 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
       for (const g of d.reader.guids()) { const L = d.reader.find(g, ["modifiers", "items"]) as unknown; if (Array.isArray(L) && L.some((it) => it && it.enabled === true && it.type === "mirror")) mirrored++; }
     } });
     // 文档登记着 modifiers 的定义（和产品一样）：存的时候这个 property 带着号，开回来才读得了
-    const make = (extra: readonly Registration[]): Document => userMaker(false, walked)([...extra, MODIFIERS_REGISTRATION as Registration]);
+    const make = (extra: readonly Registration[]): Document => userMaker(false, walked, true)([...extra, MODIFIERS_REGISTRATION as Registration]);
     const r = walkDocument({ make, seeds: SEEDS, steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
     eq(r.steps, 900, "6 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
@@ -522,12 +523,12 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
 // 部件引擎工单第 9 刀（2026-12-06）：mesh.duplicate 带 dest 进自由建模的乱走——自己的一段、自己的种子（主乱走那一段的随机序列不动）；放在文件最后，它对拍到的不算进上面几段「真比过几回」的数里。
 //   每对拍完一条点了名的命令，接着把那几样抄进另一个 mesh，和另写一遍的对照比（crossCheckInto）。乱走里的 mesh 带着用户挂的列（没写继承规则的、不认识的种类的、带着不认识的键的）。
 describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模的乱走", () => {
-  it("3 组 × 150 下全绿；抄进另一个 mesh 的那一片和另写一遍的对照逐格一样", () => {
+  it("4 组 × 150 下全绿；抄进另一个 mesh 的那一片和另写一遍的对照逐格一样", () => {   // 2026-12-08：名单里换进 mesh.bisect 之后随机序列变了，3 组里带 dest 的只比到 9 次，加一组
     const KEY = "mesh.duplicate+dest", badBefore = crossBad.length;
     intoOn = true;
     try {
-      const r = walkDocument({ make: userMaker(false, []), seeds: [41, 42, 43], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: meshCall, opening: userOpening(false) });
-      eq(r.steps, 450, "3 × 150");
+      const r = walkDocument({ make: userMaker(false, []), seeds: [41, 42, 43, 44], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: meshCall, opening: userOpening(false) });
+      eq(r.steps, 600, "4 × 150");
     } finally { intoOn = false; }
     eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `抄进另一个 mesh 之后和对照不一样（一共 ${crossBad.length - badBefore} 处）`);
     assert((crossSeen[KEY] ?? 0) >= 10, `带 dest 的真比过：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);

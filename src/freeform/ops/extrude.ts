@@ -20,7 +20,9 @@
 // 和 Blender 不一样的地方：
 //   · 「第一张」：Blender 的 e->l 是半边结构的先后，我们没有，取行号最小的。
 //   · 流形挤出：只剩一条边的点 Blender 也塌掉，这里不动（whyNotJoinEdges 不空的都跳过）；变换里的「自动合并、切开」（Extrude Manifold 那个宏里 TRANSFORM_OT_translate 的 use_automerge_and_split）没有。
-//   · 没搬：use_keep_orig、use_select_history、edges_exclude（镜像修改器的裁切用的；新的线没有镜像）；选区归命令那一层（胶水）。
+//   · 没搬：use_keep_orig、use_select_history；选区归命令那一层（胶水）。
+//   · edges_exclude（2026-12-08 搬来；Blender 给镜像修改器的 Clipping 用的）：点了名的边界边不长侧面；原来的面删掉之后它成了没有面的线 = 连同两头没人用的点一起删掉。
+//     哪些边点名由命令那一层定（躺在夹住的坐标面上、只有一张面的边；Blender 的 edbm_extrude_edge_exclude_mirror）。
 import type { EditMesh, FaceHow } from "../kernel/edit-mesh.ts";
 import { acos, hypot } from "../../utilities/exact-math/index.ts";
 
@@ -30,6 +32,8 @@ export interface ExtrudeOptions {
   readonly normalFlip?: boolean;
   /** 流形挤出：和挤出方向垂直的侧面并进旁边的面。Blender 的 use_dissolve_ortho_edges（Extrude Manifold），默认关。 */
   readonly dissolveOrtho?: boolean;
+  /** 这些边界边不长侧面（Blender 的 edges_exclude）。 */
+  readonly edgesExclude?: ReadonlySet<number>;
 }
 /** 新长出来的一条侧边照着哪几条边带值（bm_extrude_region_edge_flag）：from 不空 = 有接缝的就带接缝、有棱的就带棱。 */
 export interface SideEdgeFrom { readonly edge: number; readonly from: readonly number[] }
@@ -104,8 +108,10 @@ export function extrudeRegion(A: EditMesh, input: ExtrudeInput, opts: ExtrudeOpt
 
   // ⑤ 边界上一张一张长四边形
   const sides: number[] = [], sideEdges: SideEdgeFrom[] = [], dissolvePts: number[] = [], dissolveSeen = new Set<number>();
+  const excluded: number[] = [];
   for (const e of boundary) {
     const [p, q] = A.edgePoints(e);
+    if (opts.edgesExclude?.has(e)) { excluded.push(e); continue; }   // 点了名的不长侧面（bmo_extrude_face_region_exec：skip creating face for excluded edges）
     const now = A.facesOnPair(p, q).sort((x, y) => x - y);   // 这时候原来那条边上的面（删过 / 翻过之后）
     // Blender 的 edge_normal_flip（true = [v2 v1 v1' v2']）：复制出来的面 p → q = false；没有 = 这时候原来那条边上的面 p → q = true
     let flip = dupFwd.has(e) ? !dupFwd.get(e)! : now.length > 0 && goesTo(A, now[0], p, q);
@@ -123,6 +129,15 @@ export function extrudeRegion(A: EditMesh, input: ExtrudeInput, opts: ExtrudeOpt
       for (const v of [p, q]) if (!dissolveSeen.has(v)) { dissolveSeen.add(v); dissolvePts.push(v); }
       A.joinFaces([e]);
     } else sides.push(built.faces[0]);
+  }
+
+  // 点了名的边：原来的面删掉之后成了没有面的线 = 删掉，两头没人用了的点一起删（Blender：The original edge was excluded, this would result in a standalone wire edge）
+  for (const e of excluded) {
+    if (!A.edgeAlive(e)) continue;
+    const [p, q] = A.edgePoints(e);
+    if (A.facesOnPair(p, q).length) continue;
+    A.deleteEdges([e]);
+    A.dropUnused([p, q].filter((x) => A.pointAlive(x)), []);
   }
 
   // ⑥ 单独的点连一条线

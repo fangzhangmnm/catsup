@@ -15,6 +15,17 @@ const XYZ = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label:
 export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
   mirror: { label: "对称", icon: "modifier-mirror", fields: { axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", onBar: true } } },
 };
+/** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */
+export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true };
+/** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。
+ *  mirror（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第五节第 1 条）：先把存着的几何沿镜像面切开、清掉不留的那一半（mesh.bisect），再加修改器；两条是一步。
+ *  keep = 留哪一半；别的种类只有 modifier.add。 */
+export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive"): { readonly name: string; readonly args: { readonly [k: string]: unknown } }[] {
+  const add = { name: "modifier.add", args: { asset, type, guid, ...(params ? { params } : {}) } };
+  if (type !== "mirror") return [add];
+  const axis = typeof params?.axis === "string" ? params.axis : "x";
+  return [{ name: "mesh.bisect", args: { guid: asset, axis, clear: keep === "positive" ? "negative" : "positive" } }, add];
+}
 /** 作用域在界面上的样子（user 12-07：「你需要报告是哪种，也有图标展示」）。 */
 export const MODIFIER_SCOPE_FACES: { readonly [scope: string]: { readonly icon: string; readonly hint: string } } = {
   attributes: { icon: "modifier-scope-attributes", hint: "作用域：图元（吃进去点线面，吐出来点线面）" },
