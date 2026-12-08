@@ -285,6 +285,7 @@ export const LOOP_CUT_TOOL: ToolClass = {
   id: "loopCut",
   mode: {
     kind: "immediate-selection-command",
+    movedRows: true,   // 交给命令的是边的行号和沿边的比例（修改器工单第 4 刀）
     actsOn: ["edge", "face"],
     tapBegins: true,   // 点一下 = 切在正中、接着挪 = 沿边滑
     wants: "选一条边后点加号，或直接点、拖边",

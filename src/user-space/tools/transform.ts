@@ -537,13 +537,13 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "挪它（选着的 = 挪整块选区）；选区不变" }]; return { point: h, edge: h, face: h, part: h }; })();
   const TWEAK_TOOL: ToolClass = {
     id: "tweak",
-    mode: { kind: "immediate-selection-command", actsOnParts: true, keys: TWEAK_KEYS, hover, begin(ctx, at) { return startXform("move", ctx, at, false, false, true); } },
+    mode: { kind: "immediate-selection-command", actsOnParts: true, movedRows: true, keys: TWEAK_KEYS, hover, begin(ctx, at) { return startXform("move", ctx, at, false, false, true); } },
   };
   /** 复制：左栏「复制」（②b，有选区就挂着变换那一整家把手：拖箭头 = 复制出一份挪开，拖环 = 复制出一份转，拖小方块 = 复制出一份缩）；Shift+D（基于选区的快捷工具）。 */
   const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h, part: h }; })();
   const COPY_TOOL: ToolClass = {
     id: "copy",
-    mode: { kind: "immediate-selection-command", actsOnParts: true, keys: COPY_KEYS, hover, handles: handles("transform", "copy"), begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); } },
+    mode: { kind: "immediate-selection-command", actsOnParts: true, movedRows: true, keys: COPY_KEYS, hover, handles: handles("transform", "copy"), begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); } },
     shortcut: { kind: "selection-based", handles: handles("transform", "copy"), start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },
   };
   return Object.freeze([TRANSFORM_TOOL, makeTool("move"), makeTool("rotate"), makeTool("scale"), COPY_TOOL, TWEAK_TOOL]);

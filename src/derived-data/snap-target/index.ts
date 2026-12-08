@@ -50,6 +50,10 @@ export interface SnapTarget {
   readonly tris: { readonly count: number; readonly corners: Int32Array; readonly face: Int32Array };
   /** 共面容差，米。 */
   readonly coplanarTol: number;
+  /** 位移换算（修改器工单第 4 刀，2026-12-07）：points / segments / faces 里的第 i 个 = 存着的那一行（row）照这个矩阵摆过去的样子。
+   *  每样一行 12 个数，3 × 4、一行一行排，这样东西自己的坐标。null = 那一种的每一个都在存着的那一行原来的地方（没有步骤的定义都是 null）。
+   *  同一个行号出现两次（存着的和镜出来的）时，哪一次出现就看这里：单位阵 = 存着的那一次。做法（from-*.ts）不交这一格，由缓存本身照 derived attributes 的位移换算填。 */
+  readonly motion: { readonly points: Float64Array | null; readonly segments: Float64Array | null; readonly faces: Float64Array | null };
 }
 
 /** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
@@ -87,7 +91,7 @@ export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32A
 
 /** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）→ 吸附对象（是哪样东西由这里盖上，做法不知道）。只许读这份表。
  *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
-export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset"> | null;
+export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset" | "motion"> | null;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处被写过算不算数。
  *  touched：账上这样东西写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的那几处由三角形缓存报）。可以多报，不许漏。 */
 export interface SnapTargetKind { readonly tris: DerivedTriMeshes; readonly from: SnapTargetFrom; touched(a: AssetTouched): boolean }
@@ -100,7 +104,8 @@ export type SnapTargets = DerivedData<Guid, SnapTarget | null>;
 function targetPhoto(s: SnapTarget | null): Json {
   if (!s) return null;
   const a = (x: ArrayLike<number>): number[] => Array.from(x);
-  return { asset: s.asset, coplanarTol: s.coplanarTol,
+  const m = (x: Float64Array | null): Json => (x ? Array.from(x) : null);
+  return { asset: s.asset, coplanarTol: s.coplanarTol, motion: { points: m(s.motion.points), segments: m(s.motion.segments), faces: m(s.motion.faces) },
     points: { count: s.points.count, position: a(s.points.position), row: a(s.points.row), faceStart: a(s.points.faceStart), face: a(s.points.face) },
     segments: { count: s.segments.count, ends: a(s.segments.ends), row: a(s.segments.row), faceStart: a(s.segments.faceStart), face: a(s.segments.face) },
     faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
@@ -111,6 +116,14 @@ function targetPhoto(s: SnapTarget | null): Json {
 function toStoredRows(rows: Int32Array, origin: Int32Array | null): void {
   if (!origin) return;
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; rows[i] = r >= 0 && r < origin.length ? origin[r] : -1; }
+}
+
+/** 一格一格的行号（还没翻成存着的行号时）各取那一行的位移换算。那一种的位移换算 = null = 交 null。 */
+function motionsOf(rows: Int32Array, motion: Float64Array | null): Float64Array | null {
+  if (!motion) return null;
+  const out = new Float64Array(12 * rows.length);
+  for (let i = 0; i < rows.length; i++) { const r = rows[i], o = 12 * i; if (r >= 0 && 12 * r + 12 <= motion.length) out.set(motion.subarray(12 * r, 12 * r + 12), o); else out[o] = out[o + 5] = out[o + 10] = 1; }
+  return out;
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
@@ -160,8 +173,9 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
     if (typeof tm === "string") return null;
     const a = read(this.#attributes, asset), body = kind.from(a.traceable, tm);
     if (!body) return null;
+    const motion = { points: motionsOf(body.points.row, a.motion("traceable", "point")), segments: motionsOf(body.segments.row, a.motion("traceable", "edge")), faces: motionsOf(body.faces.row, a.motion("traceable", "face")) };
     toStoredRows(body.points.row, a.origin("traceable", "point")); toStoredRows(body.segments.row, a.origin("traceable", "edge")); toStoredRows(body.faces.row, a.origin("traceable", "face"));
-    return { asset, ...body };
+    return { asset, ...body, motion };
   }
   protected photo(s: SnapTarget | null): Json { return targetPhoto(s); }
 }

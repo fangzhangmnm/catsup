@@ -16,6 +16,7 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
     if (!inDomains.includes(d)) throw new Error(`modifiers: a modifier gave rows for ${d}, which the input does not have`);
     const r = result[d];
     if (!(r.origin instanceof Int32Array) || r.origin.length < r.rows) throw new Error(`modifiers: ${d}: origin is an Int32Array with one entry per row`);
+    if (r.motion !== undefined && (!(r.motion instanceof Float64Array) || r.motion.length < 12 * r.rows)) throw new Error(`modifiers: ${d}: motion is a Float64Array with 12 numbers per row`);
     for (const [name, c] of Object.entries(r.columns ?? {})) if (c.values.length < r.rows * c.width) throw new Error(`modifiers: ${d}.${name}: values are shorter than rows × width`);
   }
   const changed = (d: string): boolean => Object.hasOwn(result, d);
@@ -56,5 +57,5 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
       return v;
     },
   };
-  return { tables, origin: (d) => (changed(d) ? result[d].origin : null) };
+  return { tables, origin: (d) => (changed(d) ? result[d].origin : null), motion: (d) => (changed(d) ? result[d].motion ?? null : null) };
 }

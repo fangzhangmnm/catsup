@@ -334,6 +334,22 @@ describe("守卫：修改器系统（src/systems/modifiers）不碰浏览器、�
   });
 });
 
+/** 修改器工单第 4 刀（2026-12-07，Claude Fable 5.2）：「在修改器算出来的那一行上起手」怎么换回存着的，只在 src/systems/to-stored；
+ *  用户态里叫它的只有工具的底座。各把工具里不出现位移换算（PickHit.motion、吸附对象的 motion）、不 import 那个模块：工具只经 ctx.activeMatrix() 换坐标。 */
+describe("守卫：位移换算只经「回到存着的」（src/systems/to-stored）；各把工具里不读它", () => {
+  it("to-stored 什么都不 import；用户态里只有工具的底座 import 它；工具的文件里没有 .motion", () => {
+    const strip = (src: string): string => src.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const own = [...walk("src/systems/to-stored")];
+    assert(own.includes("src/systems/to-stored/index.ts"), "扫到了");
+    eq(own.flatMap((f) => [...strip(fs.readFileSync(f, "utf8")).matchAll(/\bfrom\s*"([^"]*)"/g)].map((m) => `${f} → ${m[1]}`)).join("\n"), "", "to-stored 不 import 任何东西");
+    const tools = [...walk("src/user-space"), ...walk("src/freeform/tools")].filter((f) => f.endsWith(".ts"));
+    const importers = tools.filter((f) => /systems\/to-stored/.test(strip(fs.readFileSync(f, "utf8"))));
+    eq(importers.join("\n"), "src/user-space/tools/base.ts", "只有工具的底座 import 它");
+    const readers = tools.filter((f) => f !== "src/user-space/tools/base.ts" && /\.motion\b(?!\s*===\s*"(tap|drag)")/.test(strip(fs.readFileSync(f, "utf8")).replace(/\b(at|s|e|a|at0|sample|raw|press|down|up|ev|last|p)\.motion\b/g, "")));
+    eq(readers.join("\n"), "", "工具里不读位移换算（指针样本的 motion = 点还是拖，不算）");
+  });
+});
+
 /** selection-broadcasting（工单第 5 刀）：系统层，无头；对别家只照名字叫命令——它 import 的系统只有 API 的登记和「选」（提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）。 */
 function selectionBroadcastingBad(f: string, src: string): string[] {
   const code = src.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");

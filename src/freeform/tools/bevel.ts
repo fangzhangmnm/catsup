@@ -260,6 +260,7 @@ export const BEVEL_TOOL: ToolClass = {
   id: "bevel",
   mode: {
     kind: "immediate-selection-command",
+    movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）
     actsOn: ["edge", "point"],
     keys: BEVEL_KEYS,
     handles: { family: "split", gizmo(ctx) { return splitGizmo(ctx); } },   // 两根往外分的箭头（user 2026-12-03「两根往外分的箭头……这条边要裂成两条。拖任意一根 = 宽度」；之前是一圈环，user「倒角用小环太难看了」）

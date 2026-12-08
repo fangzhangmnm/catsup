@@ -12,6 +12,9 @@ export interface DerivedAttributesOf {
     readonly final: AttributeTables;
     /** 这一份表的这种图元每一行的来历：存着的哪一行（回不到 = −1）。null = 行原样不动（行号就是存着的行号）。 */
     origin(which: "traceable" | "final", domain: string): Int32Array | null;
+    /** 位移换算（修改器工单第 4 刀）：这一份表的这种图元的每一行 = 存着的那一行照这个矩阵摆过去的样子（整串的乘起来的）。一行 12 个数，3 × 4、一行一行排。
+     *  回不到存着的行（来历 −1）那 12 格是 0。null = 每一行都在存着的那一行原来的地方。 */
+    motion(which: "traceable" | "final", domain: string): Float64Array | null;
 }
 type Src = {
     readonly reader: AssetReader;

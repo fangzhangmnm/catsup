@@ -109,11 +109,17 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     }
     if (soft) edgeColumns.soft = { width: 1, values: soft };
 
+    // 位移换算（修改器工单第 4 刀）：前 n 行是存着的原样（单位阵），后面镜出来的行是同一个反射（第 k 根轴反号，过原点）。
+    const motionOf = (n: number, rows: number): Float64Array => {
+      const m = new Float64Array(12 * rows);
+      for (let i = 0; i < rows; i++) { const o = 12 * i; m[o] = m[o + 5] = m[o + 10] = 1; if (i >= n) m[o + 5 * k] = -1; }
+      return m;
+    };
     const out: { [domain: string]: ModifierDomainResult } = {
-      point: { rows: rowsP, origin: originP, columns: { position: { width: 3, values: position } } },
-      edge: { rows: rowsE, origin: originE, columns: edgeColumns },
-      corner: { rows: rowsC, origin: originC, columns: { point: { width: 1, values: cornerPoint }, next: { width: 1, values: cornerNext }, edge: { width: 1, values: cornerEdge } } },
-      face: { rows: rowsF, origin: originF, columns: { corner: { width: 1, values: faceCorner } } },
+      point: { rows: rowsP, origin: originP, columns: { position: { width: 3, values: position } }, motion: motionOf(nP, rowsP) },
+      edge: { rows: rowsE, origin: originE, columns: edgeColumns, motion: motionOf(nE, rowsE) },
+      corner: { rows: rowsC, origin: originC, columns: { point: { width: 1, values: cornerPoint }, next: { width: 1, values: cornerNext }, edge: { width: 1, values: cornerEdge } }, motion: motionOf(nC, rowsC) },
+      face: { rows: rowsF, origin: originF, columns: { corner: { width: 1, values: faceCorner } }, motion: motionOf(nF, rowsF) },
     };
     return out;
   }

@@ -24,7 +24,11 @@ export function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
   const layer = ctx.layer, sc = ctx.scene;
   if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
   if (!meshViewOf(ctx.reader, layer)) return null;
-  const w = ctx.world(), k = w.find(ctx.layerPath);   // 这一层在吸附的世界里那一份（问表；第五十五刀）
+  // 这一层摆在世界里的矩阵：先问底座（ctx.activeMatrix；起手在修改器算出来的那一半上时，底座交的是乘过位移换算的那一个——修改器工单第 4 刀，工具自己不用知道），
+  //   底座说没有这一行（根）再问吸附的世界里那一份（第五十五刀），都没有 = 单位阵。
+  const am = ctx.activeMatrix();
+  if (am) return { layer, M: Array.from(am) };
+  const w = ctx.world(), k = w.find(ctx.layerPath);
   return { layer, M: k >= 0 ? Array.from(w.matrix(k)) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] };
 }
 /** 选区（点 / 边 / 面）→ 点的行号（升序、不重）。 */

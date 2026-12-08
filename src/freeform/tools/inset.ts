@@ -43,6 +43,7 @@ export const INSET_TOOL: ToolClass = {
   id: "offset",
   mode: {
     kind: "immediate-selection-command",
+    movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）
     actsOn: ["face"],
     wants: "选面后拖环，或直接拖面",
     keys: INSET_KEYS,

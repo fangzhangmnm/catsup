@@ -28,7 +28,7 @@ function meshTouched(a: AssetTouched): boolean {
   return false;
 }
 
-function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "asset"> {
+function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "asset" | "motion"> {
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
   const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
   // 点：活着的

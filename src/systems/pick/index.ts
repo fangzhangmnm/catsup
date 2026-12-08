@@ -39,6 +39,16 @@ export interface PickHit {
   readonly at: Vec3;                        // 点中的地方，世界坐标，米
   readonly locked: boolean;                 // 这个物体一路传下来是不是锁着（不能改；工具自己拒）
   readonly selectLocked: boolean;           // 是不是锁定了选择（物体或者层；上岸表第 79 件）。拾取照常算——它照样点得中、照样挡后面的；选不选由选的那一步拒
+  /** 位移换算（修改器工单第 4 刀，2026-12-07）：点中的这一次出现 = 存着的那一行（row）照这个矩阵摆过去的样子（吸附对象的 motion 里那一行，12 个数，那份几何自己的坐标）。
+   *  没有这一格 = 点中的就是存着的那一行。拾取只原样交，不读它；怎么用只在 src/systems/to-stored。 */
+  readonly motion?: Float64Array;
+}
+/** 吸附对象里第 i 个的位移换算：单位阵、没有 = 不交（点中的就是存着的那一行）。 */
+function motionAt(m: Float64Array | null, i: number): { readonly motion?: Float64Array } {
+  if (!m) return {};
+  const o = 12 * i;
+  for (let k = 0; k < 12; k++) if (m[o + k] !== (k === 0 || k === 5 || k === 10 ? 1 : 0)) return { motion: m.slice(o, o + 12) };
+  return {};
 }
 export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
@@ -106,7 +116,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(dd <= bd)) continue;
         const own = sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
-        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
+        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.points, i) };
       }
     }
     const XP = X?.points;
@@ -133,7 +143,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
         const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
         if (occluded(q, lp, (f) => own.includes(f))) continue;
-        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
+        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
       }
     }
     const XS = X?.segments;
@@ -160,7 +170,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
       if (s > 0 && s < bt) {
         bt = s;
-        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k) };
+        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.faces, sh.tris.face[t]) };
       }
     }
   }

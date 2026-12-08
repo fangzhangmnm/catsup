@@ -31,6 +31,7 @@
 # edited 2026-12-04 晚 by Claude Fable 5.2（文件协议收尾工单第 2 刀）：列的单位那一格——规矩「单位要登记过」拿掉了；几何类型那一格加「必须有是另一件事、角的 edge 进门时恢复」。
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 9 刀）：selection-broadcasting 那一格加「多来一份给了 dest = 抄到另一层」。
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 8 刀）：APIRegistry 那一格加「照几何类型找命令」；部件引擎六条；selection-broadcasting 不再有路由的表。
+# edited 2026-12-07 by Claude Fable 5.2（修改器工单第 3、4 刀）：系统层「修改器系统」那一格多一句——位移换算，和「回到存着的」（src/systems/to-stored）。
 # edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：系统层多一格「修改器系统」（src/systems/modifiers）；derived attributes 那一格改成「照清单一步一步算」。
 # edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：派生数据那张图最左多一格 derived attributes（三角形的缓存、吸附对象、交给显示的三角形和线读的表从它来），五列。
 # edited 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀）：「（地皮）部件引擎」那一格换成部件引擎这一家（src/systems/parts，四条命令）。
@@ -421,7 +422,8 @@ SELECTION_BROADCASTING = [
     G("green", "修改器系统", "src/systems/modifiers/（修改器工单第 2 刀，12-07）· user 12-07：「登记设计一个中心化的修改器系统……建议我们有一个基类」",
       "给一个定义挂一串修改器：存着的 attribute 照这一串算出别人看到的 attribute，命令改的永远是存着的。这一家知道 modifiers 这个 property 的样子和号、登记册（有哪几种修改器）、三条命令（modifier.add / remove / set，写只经文件模型 API）、怎么把 property 读成一步一步、照来历带列。",
       "一个修改器 = 基类 Modifier 的一个子类：五样声明（type、作用域、吃哪几种几何类型、参数的样子、来历的档）加一个纯函数（吃图元表吐图元表）；它没点名的列由这一家照来历带着走。现在只有 mirror。",
-      "它把「清单从哪来」交给数据基座的 derived attributes（总接线递）；数据基座不 import 它。它不知道显示、吸附、工具、谁读结果。界面上的入口 = 右键「层次编辑」一栏的「加对称」「拿掉修改器」（最小的入口；修改器的清单没做）。"),
+      "它把「清单从哪来」交给数据基座的 derived attributes（总接线递）；数据基座不 import 它。它不知道显示、吸附、工具、谁读结果。界面上的入口 = 右键「层次编辑」一栏的「加对称」「拿掉修改器」（最小的入口；修改器的清单没做）。",
+      "位移换算（第 3、4 刀，12-07）：修改器可以交「吐出来的每一行是它照着的那一行照哪个矩阵摆过去的」，derived attributes 把整串的乘起来，吸附对象和拾取带着。人在算出来的那一半上起手时，工具的底座问「回到存着的」src/systems/to-stored/（只认识两个矩阵）：这一下手势里这一层的矩阵换成乘过位移换算的，各把工具不知道。"),
     G("green", "selection-broadcasting", "src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
       "对 Selection 下指令：变换、多来一份、删除、藏（selection.* 四条命令，对外只有这一样）。每条只做三步：问「选」这一层选着什么 → 部件交给部件引擎的命令、图元照几何类型交给管它的引擎的命令（现在只有 mesh）→ 让「选」把 Selection 改对。",
       "图元交给哪条命令问 APIRegistry（管那种几何的引擎声明的；工单第 8 刀起这里没有表）。对别家只照名字叫命令，不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的、变换、多来一份都走它。多来一份给了 dest = 抄到另一层（工单第 9 刀，12-06）：两层之间的路线读出来原样交给两家，折进摆放归部件引擎、乘到点上归管几何的引擎。"),

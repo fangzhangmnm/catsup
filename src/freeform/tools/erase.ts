@@ -30,6 +30,7 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
   id,
   mode: {
     kind: "no-selection-command",
+    movedRows: true,   // 交给命令的只有行号（修改器工单第 4 刀）
     keys: KEYS(byDefault),
     /** 有选区 = 选区旁边挂「删除」「溶解」两个钮（user 2026-12-02「橡皮应该是分删除和溶解」）：点一下对选区做，和 Delete 键、X 的小菜单同一个动作。 */
     page(ctx) {

@@ -45,6 +45,14 @@ export interface SnapTarget {
     };
     /** 共面容差，米。 */
     readonly coplanarTol: number;
+    /** 位移换算（修改器工单第 4 刀，2026-12-07）：points / segments / faces 里的第 i 个 = 存着的那一行（row）照这个矩阵摆过去的样子。
+     *  每样一行 12 个数，3 × 4、一行一行排，这样东西自己的坐标。null = 那一种的每一个都在存着的那一行原来的地方（没有步骤的定义都是 null）。
+     *  同一个行号出现两次（存着的和镜出来的）时，哪一次出现就看这里：单位阵 = 存着的那一次。做法（from-*.ts）不交这一格，由缓存本身照 derived attributes 的位移换算填。 */
+    readonly motion: {
+        readonly points: Float64Array | null;
+        readonly segments: Float64Array | null;
+        readonly faces: Float64Array | null;
+    };
 }
 /** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
 export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array): {
@@ -59,7 +67,7 @@ export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart
 };
 /** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）→ 吸附对象（是哪样东西由这里盖上，做法不知道）。只许读这份表。
  *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
-export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset"> | null;
+export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset" | "motion"> | null;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处被写过算不算数。
  *  touched：账上这样东西写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的那几处由三角形缓存报）。可以多报，不许漏。 */
 export interface SnapTargetKind {

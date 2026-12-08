@@ -11,6 +11,9 @@ export interface PickHit {
     readonly at: Vec3;
     readonly locked: boolean;
     readonly selectLocked: boolean;
+    /** 位移换算（修改器工单第 4 刀，2026-12-07）：点中的这一次出现 = 存着的那一行（row）照这个矩阵摆过去的样子（吸附对象的 motion 里那一行，12 个数，那份几何自己的坐标）。
+     *  没有这一格 = 点中的就是存着的那一行。拾取只原样交，不读它；怎么用只在 src/systems/to-stored。 */
+    readonly motion?: Float64Array;
 }
 export interface PickOptions {
     readonly tolerance: number;

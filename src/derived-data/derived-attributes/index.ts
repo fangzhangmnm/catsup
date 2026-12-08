@@ -34,6 +34,9 @@ export interface DerivedAttributesOf {
   readonly final: AttributeTables;
   /** 这一份表的这种图元每一行的来历：存着的哪一行（回不到 = −1）。null = 行原样不动（行号就是存着的行号）。 */
   origin(which: "traceable" | "final", domain: string): Int32Array | null;
+  /** 位移换算（修改器工单第 4 刀）：这一份表的这种图元的每一行 = 存着的那一行照这个矩阵摆过去的样子（整串的乘起来的）。一行 12 个数，3 × 4、一行一行排。
+   *  回不到存着的行（来历 −1）那 12 格是 0。null = 每一行都在存着的那一行原来的地方。 */
+  motion(which: "traceable" | "final", domain: string): Float64Array | null;
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
@@ -65,6 +68,26 @@ function composed(inner: Int32Array | null, outer: Int32Array | null): Int32Arra
   if (inner === null) return outer;
   const out = new Int32Array(outer.length);
   for (let i = 0; i < outer.length; i++) { const r = outer[i]; out[i] = r >= 0 && r < inner.length ? inner[r] : -1; }
+  return out;
+}
+
+/** 两层位移换算合成一层：outer = 这一步的（一行 12 格，对着这一步吐出来的行），inner = 这一步吃进来的那份的（对着吃进来的行），origin = 这一步的来历（null = 行原样不动）。
+ *  rows = 这一步吐出来几行。结果 = outer ∘ inner（先照 inner 摆，再照 outer 摆）。 */
+function composedMotion(inner: Float64Array | null, outer: Float64Array | null, origin: Int32Array | null, rows: number): Float64Array | null {
+  if (inner === null && outer === null) return null;
+  const out = new Float64Array(12 * rows);
+  for (let i = 0; i < rows; i++) {
+    const r = origin ? origin[i] : i, o = 12 * i;
+    if (r < 0) continue;
+    const a = outer ? outer.subarray(o, o + 12) : null, b = inner && 12 * r + 12 <= inner.length ? inner.subarray(12 * r, 12 * r + 12) : null;
+    if (!a && !b) { out[o] = out[o + 5] = out[o + 10] = 1; continue; }
+    if (!a) { out.set(b!, o); continue; }
+    if (!b) { out.set(a, o); continue; }
+    for (let row = 0; row < 3; row++) {
+      const a0 = a[4 * row], a1 = a[4 * row + 1], a2 = a[4 * row + 2];
+      for (let c = 0; c < 4; c++) out[o + 4 * row + c] = a0 * b[c] + a1 * b[4 + c] + a2 * b[8 + c] + (c === 3 ? a[4 * row + 3] : 0);
+    }
+  }
   return out;
 }
 
@@ -123,26 +146,32 @@ export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
   }
   protected compute(g: Guid): DerivedAttributesOf {
     const stored = attributeTablesOf(this.#r, g), steps = this.#steps(g);
-    if (!steps.length) return Object.freeze({ traceable: stored, final: stored, origin: NO_ORIGIN });
+    if (!steps.length) return Object.freeze({ traceable: stored, final: stored, origin: NO_ORIGIN, motion: NO_ORIGIN });
     let cur = stored, origins = new Map<string, Int32Array | null>(), traceable = stored, traceableOrigins = origins, tracing = true;
+    let motions = new Map<string, Float64Array | null>(), traceableMotions = motions;
     for (const step of steps) {
-      const res = step.evaluate(cur), next = new Map<string, Int32Array | null>();
+      const res = step.evaluate(cur), next = new Map<string, Int32Array | null>(), nextMotions = new Map<string, Float64Array | null>();
       for (const d of res.tables.domains()) {
         const o = res.origin(d);
         if (o !== null && o.length < res.tables.rows(d)) throw new Error(`DerivedAttributes: a step gave ${o.length} origins for ${res.tables.rows(d)} ${d} rows`);
         if (step.origin === "rows-unchanged" && o !== null) throw new Error(`DerivedAttributes: a step declared "rows-unchanged" but gave an origin for ${d}`);
         if (step.origin === "each-from-one" && o !== null) for (let i = 0, n = res.tables.rows(d); i < n; i++) if (o[i] < 0 && res.tables.alive(d, i)) throw new Error(`DerivedAttributes: a step declared "each-from-one" but ${d} row ${i} has no origin`);
         next.set(d, composed(origins.get(d) ?? null, o));
+        const m = res.motion?.(d) ?? null;
+        if (m !== null && m.length < 12 * res.tables.rows(d)) throw new Error(`DerivedAttributes: a step gave a motion of ${m.length} numbers for ${res.tables.rows(d)} ${d} rows (12 per row)`);
+        nextMotions.set(d, composedMotion(motions.get(d) ?? null, m, o, res.tables.rows(d)));
       }
-      cur = res.tables; origins = next;
-      if (tracing && (step.origin === "rows-unchanged" || step.origin === "each-from-one")) { traceable = cur; traceableOrigins = origins; } else tracing = false;
+      cur = res.tables; origins = next; motions = nextMotions;
+      if (tracing && (step.origin === "rows-unchanged" || step.origin === "each-from-one")) { traceable = cur; traceableOrigins = origins; traceableMotions = motions; } else tracing = false;
     }
-    const finalOrigins = origins;
-    return Object.freeze({ traceable, final: cur, origin: (which: "traceable" | "final", d: string) => (which === "final" ? finalOrigins : traceableOrigins).get(d) ?? null });
+    const finalOrigins = origins, finalMotions = motions;
+    return Object.freeze({ traceable, final: cur, origin: (which: "traceable" | "final", d: string) => (which === "final" ? finalOrigins : traceableOrigins).get(d) ?? null,
+      motion: (which: "traceable" | "final", d: string) => (which === "final" ? finalMotions : traceableMotions).get(d) ?? null });
   }
   protected photo(v: DerivedAttributesOf): Json {
     const origins = (which: "traceable" | "final", t: AttributeTables): Json => Object.fromEntries([...t.domains()].sort().map((d) => { const o = v.origin(which, d); return [d, o ? Array.from(o.subarray(0, t.rows(d))) : null]; }));
-    if (v.final === v.traceable) return { same: true, tables: tablesPhoto(v.final), origin: origins("final", v.final) };
-    return { same: false, traceable: tablesPhoto(v.traceable), final: tablesPhoto(v.final), origin: { traceable: origins("traceable", v.traceable), final: origins("final", v.final) } };
+    const motions = (which: "traceable" | "final", t: AttributeTables): Json => Object.fromEntries([...t.domains()].sort().map((d) => { const m = v.motion(which, d); return [d, m ? Array.from(m.subarray(0, 12 * t.rows(d))) : null]; }));
+    if (v.final === v.traceable) return { same: true, tables: tablesPhoto(v.final), origin: origins("final", v.final), motion: motions("final", v.final) };
+    return { same: false, traceable: tablesPhoto(v.traceable), final: tablesPhoto(v.final), origin: { traceable: origins("traceable", v.traceable), final: origins("final", v.final) }, motion: { traceable: motions("traceable", v.traceable), final: motions("final", v.final) } };
   }
 }

@@ -64,6 +64,7 @@ import { selectionAt } from "../../systems/select/index.ts";
 import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
+import { gestureLayerMatrix } from "../../systems/to-stored/index.ts";   // 起手在算出来的那一行上（镜出来的那一半）：这一下手势用哪个「这一层摆在世界里的矩阵」（修改器工单第 4 刀）
 import { pickAt, pickArea, type ExtraSnapTargets, type PickHit } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
@@ -242,8 +243,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const layerPath = deps.layerPath;
   const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null } };
+  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄、不换朝向）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null }; /** 起手那一下点中的那一次出现的位移换算（拾取交的 PickHit.motion）：有 = 这一下手势里 ctx.activeMatrix() 交乘过它的那一个（src/systems/to-stored）。点中的是存着的那一行、键盘起手、按在把手上 = null。 */ motion: Float64Array | null };
   let g = null as LiveGesture | null;
+  /** 正在问工具 begin 的那一下的位移换算（手势还没开，g 还没有）；开了手势就记在 g.motion 上。 */
+  let startMotion: Float64Array | null = null;
   /** 手势里按着 Ctrl（这一下吸附反过来；只认按下、松开的那一刻，键的连发不算）。 */
   let ctrlHeld = false;
   let axis: AxisState = axisBegin(1);
@@ -319,7 +322,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const index = (pf: PointerFrame, vp: Viewport) => snap.index(world(), pf, vp);
     return {
       reader: doc.reader, dependency: doc.dependency, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
-      activeMatrix: () => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(ap); return id === undefined ? null : t.matrix(id); },
+      activeMatrix: () => {
+        if (!sc) return null;
+        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion;
+        if (!mo) return W;
+        // 起手在算出来的那一行上：这一下手势里换成乘过位移换算的（规矩只在 src/systems/to-stored）。根这一层表里没有行（工具照单位阵办）= 照单位阵乘
+        return W ? gestureLayerMatrix(W, mo) : ap.length === 0 ? gestureLayerMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], mo) : null;
+      },
       matrixAt: (path) => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(path); return id === undefined ? null : t.matrix(id); },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face"), parts: sc ? selectionAt(doc.reader, scene, ap)?.parts ?? [] : [] },   // 选着的直接部件问「选」（部件引擎工单第 6 刀）
       world, index,
@@ -482,7 +491,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
     const axes = tap?.axes ?? toolAxes(tool, ctxOf(grip, tool));   // 开手势之前算：读的是起手时的选区
     doc.beginGesture(gesture.label);
-    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at, axes };
+    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at, axes, motion: bySelection ? null : startMotion };
     hDirty = true;
     set({ gesture: { tool, phase: keyed ? "wait" : "drag", keyed, usesLock: false } });
     rerun();
@@ -515,7 +524,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       tap = { fam: th.family, acts: TAP_ACTS.has(th.family) || (th.purpose === "copy" && grip?.id === "mc"), tapped: at.motion === "tap", axes: giz?.axes ?? null };
     }
     const c = ctxOf(grip), who = st.shortcutTool ? "tool" : pressGoesTo(tool, c, at, grip);   // ④：这一下只问快捷工具，它不认 = 接着等（不归默认选择行为）
-    let gesture = who === "tool" || who === "tool-then-selection" ? tool.begin(c, at) : null, bySelection = false;
+    // 这一下点中的是不是这一层自己的、存着的那一行的另一次出现（修改器工单第 4 刀）：是 = 这把工具写了 movedRows 才问它，这一下手势带着那个位移换算；按在把手上的不看
+    let moved: Float64Array | null = null;
+    if (!grip && (who === "tool" || who === "tool-then-selection")) {
+      const h = c.pick(at), lp = layerPath();
+      if (h && h.motion && c.layer !== null && h.asset === c.layer && h.path.length === lp.length && h.path.every((x, i) => x === lp[i])) moved = h.motion;
+    }
+    let gesture: ToolGesture | null = null, bySelection = false;
+    if (who === "tool" || who === "tool-then-selection") {
+      if (moved && !tool.movedRows) marks.hint = "这一处是修改器算出来的那一半，这把工具还不能在它上面起手：在存着的那一半上做";
+      else { startMotion = moved; try { gesture = tool.begin(ctxOf(grip), at); } catch (e) { startMotion = null; throw e; } }
+    }
     if (!gesture && (who === "selection" || who === "tool-then-selection")) {   // 归默认选择行为（工具不认时说的那句提示：默认选择行为起了手势就不留）
       const said = marks;
       marks = { m: null, gs: [], hint: null };
@@ -524,8 +543,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!gesture && marks.hint === null) marks = said;
     }
     flushMarks();
-    if (!gesture) return;   // 起不了；④ = 接着等
-    openGesture(gesture, id, at, false, grip, tap, bySelection);
+    if (!gesture) { startMotion = null; return; }   // 起不了；④ = 接着等
+    try { openGesture(gesture, id, at, false, grip, tap, bySelection); } finally { startMotion = null; }
   };
   /** 手上的工具能不能改轴、这一刻的手柄（带着改过的轴）：没手柄、不收改轴、没有选区 = null。 */
   const axisTarget = (): { th: ToolHandles; giz: NonNullable<ReturnType<ToolHandles["gizmo"]>> } | null => {

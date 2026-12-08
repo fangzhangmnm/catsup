@@ -35,6 +35,10 @@ export interface ModifierDomainResult {
   readonly origin: Int32Array;
   /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历整行照抄。 */
   readonly columns?: { readonly [name: string]: { readonly width: number; readonly values: AttributeNumbers; readonly unit?: string } };
+  /** 位移换算（修改器工单第 4 刀，2026-12-07；可以不写）：吐出来的每一行 = 它照着的那一行照这个矩阵摆过去的样子。一行 12 个数，3 × 4、一行一行排，这样东西自己的坐标。
+   *  不写 = 每一行都在它照着的那一行原来的地方。这是函数自己的数学：吃进来的点动一下，吐出来的点怎么动（mirror = 镜出来的行是一个固定的反射）。
+   *  用处：人在吐出来的那一行上动手时，把这一下换回存着的那一行上（src/systems/to-stored）。修改器不知道谁读它。 */
+  readonly motion?: Float64Array;
 }
 /** 一个修改器交的：图元的种类 → 那一种吐出来的样子。没写的那一种 = 行原样不动、每一列原样。 */
 export type ModifierResult = { readonly [domain: string]: ModifierDomainResult };

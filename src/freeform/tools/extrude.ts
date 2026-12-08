@@ -48,6 +48,7 @@ export const EXTRUDE_TOOL: ToolClass = {
   id: "pp",
   mode: {
     kind: "immediate-selection-command",
+    movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）
     keys: EXTRUDE_KEYS,
     handles: { family: "pull", gizmo: (ctx) => freeformGizmo(ctx, "normal", "center") },   // 永远朝法向（Z = 选区的法向）：一根法向的箭头 + 圆点，不看手柄的朝向那一格
     /** 预选（2026-11-30）：光标下的那一样都亮（这一层的点 / 边、又没有选区时按下去 = 这里不认，归默认选择行为：选它）。 */

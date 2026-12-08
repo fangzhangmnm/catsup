@@ -775,3 +775,68 @@ describe("配置表里画画的出厂值 = 笔的记录里的初值", () => {
     eq(E.size.def, BRUSHES[DEFAULT_BRUSH.eraser].size.base, "橡皮的大小"); eq(E.hardness.def, BRUSHES[DEFAULT_BRUSH.eraser].shape.hardness, "橡皮的硬度");
   });
 });
+
+// 修改器工单第 3、4 刀（2026-12-07，Claude Fable 5.2）：在 mirror 镜出来的那一半上起手。
+import { MODIFIERS_API, MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
+describe("在修改器算出来的那一半上起手（修改器工单第 3、4 刀）", () => {
+  const MIRROR = "00000000-0000-4000-a000-000000000001";
+  /** 根是一份 mesh：方块摆在 x = 2 那一侧，挂一个 x 的 mirror（另一半在 x = −2 那一侧）。 */
+  function mirrorDoc(): Document {
+    let n = 0;
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const x = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
+    x.runGesture([
+      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [2, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+      { name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: MIRROR, params: { axis: "x" } } },
+    ] as never);
+    return x;
+  }
+  /** 吸附对象里的点（米）：存着的那一次出现（没有位移换算、或者是单位阵）和另一次出现分开。 */
+  function occurrences(d: Document): { stored: Map<number, { x: number; y: number; z: number }>; moved: Map<number, { x: number; y: number; z: number }> } {
+    const sh = snapTargetsOf(d).fromScratch(ROOT)!, P = sh.points, M = sh.motion.points, stored = new Map(), moved = new Map();
+    for (let i = 0; i < P.count; i++) {
+      const p = { x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] };
+      const same = !M || [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].every((k) => M[12 * i + k] === (k === 0 || k === 5 || k === 10 ? 1 : 0));
+      (same ? stored : moved).set(P.row[i], p);
+    }
+    return { stored, moved };
+  }
+  function setup() {
+    const d = mirrorDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
+    cam.halfH = Math.tan(cam.fovY / 2) * 8;
+    let lp: readonly string[] = [], t = 0;
+    const base = openToolBase({ doc: d, scene: SCENE, layerPath: () => lp, setLayerPath: (q) => { lp = q; }, snap, tools: ALL, snapLock: () => false });
+    const pointer = feeder(base);
+    const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } } });
+    const drag = (a: { x: number; y: number }, dx: number, dy: number) => { pointer(P("move", a.x, a.y)); pointer(P("down", a.x, a.y)); for (let k = 1; k <= 5; k++) pointer(P("move", a.x + dx * k / 5, a.y + dy * k / 5)); pointer(P("up", a.x + dx, a.y + dy)); };
+    return { d, cam, base, pointer, P, drag };
+  }
+  it("吸附对象：每个存着的点出现两次，另一次出现带着位移换算（x 反号）；点中另一半 = 点中存着的那一行，两半一起选上", () => {
+    const { d, cam, base, pointer, P } = setup(), o = occurrences(d);
+    eq(o.stored.size, 8, "存着的八个点"); eq(o.moved.size, 8, "镜出来的八个点");
+    for (const [row, p] of o.stored) { const m = o.moved.get(row)!; assert(m.x === -p.x && m.y === p.y && m.z === p.z, `第 ${row} 行的另一次出现在镜像面另一侧`); }
+    const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], s = cam.project(o.moved.get(row)!, VP)!;
+    base.setTool("select"); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
+    eq(JSON.stringify(selectedElements(d.reader, ROOT, "point")), JSON.stringify([row]), "点另一半上的点 = 选上存着的那一行");
+  });
+  it("挪：在另一半上的一个点上起手拖，镜出来的那个点跟着光标走，存着的那个点反着动；是一步，撤销回到原样", () => {
+    const { d, cam, base, drag } = setup(), o = occurrences(d), before = look(d);
+    const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], m0 = o.moved.get(row)!, p0 = o.stored.get(row)!, s = cam.project(m0, VP)!;
+    base.setTool("tweak"); drag(s, 40, -25);
+    const o1 = occurrences(d), m1 = o1.moved.get(row)!, p1 = o1.stored.get(row)!, s1 = cam.project(m1, VP)!;
+    assert(Math.hypot(m1.x - m0.x, m1.y - m0.y, m1.z - m0.z) > 1e-6, `镜出来的点动了（提示行：${base.state.hint}）`);
+    assert(Math.abs(s1.x - (s.x + 40)) < 1 && Math.abs(s1.y - (s.y - 25)) < 1, `镜出来的点落在光标下面（差 ${(s1.x - s.x - 40).toFixed(2)}, ${(s1.y - s.y + 25).toFixed(2)} 像素）`);
+    assert(Math.abs((p1.x - p0.x) + (m1.x - m0.x)) < 1e-9 && Math.abs((p1.y - p0.y) - (m1.y - m0.y)) < 1e-9 && Math.abs((p1.z - p0.z) - (m1.z - m0.z)) < 1e-9, "存着的点的位移 = 镜出来的点的位移照镜像面反过来");
+    d.undo(); eq(look(d), before, "撤销一步回到原样");
+  });
+  it("没写 movedRows 的工具（刀）在另一半上不起手、说一句，文档一个字不变；在存着的那一半上照常", () => {
+    const { d, cam, base, pointer, P } = setup(), o = occurrences(d), before = look(d);
+    const top = [...o.moved.values()].filter((p) => p.z === Math.max(...[...o.moved.values()].map((q) => q.z)));
+    const c = { x: top.reduce((a, p) => a + p.x, 0) / top.length, y: top.reduce((a, p) => a + p.y, 0) / top.length, z: top[0].z }, s = cam.project(c, VP)!;
+    base.setTool("knife"); pointer(P("move", s.x, s.y)); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
+    eq(base.state.gesture, null, "没起手势"); assert(base.state.hint.includes("存着的那一半"), `提示行说了一句（${base.state.hint}）`);
+    eq(look(d), before, "文档一个字不变");
+  });
+});
