@@ -1,6 +1,8 @@
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 export interface ElementRef {
     readonly asset: Guid;
     readonly domain: "point" | "edge" | "face";
@@ -55,8 +57,9 @@ export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart
         readonly face: Int32Array;
     };
 };
-/** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 吸附对象。只许读这样东西算改过的地方。 */
-export type SnapTargetFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh) => SnapTarget | null;
+/** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）→ 吸附对象（是哪样东西由这里盖上，做法不知道）。只许读这份表。
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
+export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset"> | null;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处被写过算不算数。
  *  touched：账上这样东西写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的那几处由三角形缓存报）。可以多报，不许漏。 */
 export interface SnapTargetKind {
@@ -76,6 +79,6 @@ type Src = {
     readonly derived: DerivedDataList;
 };
 /** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
-export declare function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets;
+ *  src = 文档（读的面、订阅变动、名单）；attributes = 这份文档的 derived attributes（做法读的表和表的账从它来）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
+export declare function openSnapTargets(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets;
 export {};

@@ -8,7 +8,7 @@
 
 ## 〇、开工之前
 
-- **升小号。** user 12-06：「开始进入施工之前提醒我不要忘了bump minor」。修改器纪元的第一个改程序的提交之前升小号；升之前照家规问 user 一句：现在的开发版要不要先推正式版。两件都要 user 说话，施工的人不自己做。
+- **升小号：做了。** user 2026-12-07：「catsup 修改器纪元 bump minor 然后开worktree做 做好合」；问了要不要先推正式版，user：「不用，往下做」。v0.20.21 → v0.21.0。下面是原来的提醒。user 12-06：「开始进入施工之前提醒我不要忘了bump minor」。修改器纪元的第一个改程序的提交之前升小号；升之前照家规问 user 一句：现在的开发版要不要先推正式版。两件都要 user 说话，施工的人不自己做。
 - 在主仓 main 还是 worktree 做，user 每次定；user 没说 = main。同一时间有别的会话在 main 上提交：提交只点名自己改的文件。
 - 第 1 刀牵到的文件（第四节列着）开工前看一眼有没有别的会话正在改。
 
@@ -124,7 +124,7 @@ user 2026-12-07：「目的是把镜像快点上线」。排法照这一句：�
 
 | 刀 | 是什么 | 做完看到什么 | 等谁 | 开工前要 user 点头的 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 整改（只做镜像要的）：读几何的做法改成吃递进来的表；写死的那一行改成登记；derived attributes 的空壳 | 行为不变 | 升小号 | 第六节的接口 | 没做 |
+| 1 | 整改（只做镜像要的）：读几何的做法改成吃递进来的表；写死的那一行改成登记；derived attributes 的空壳 | 行为不变 | 升小号 | 第六节的接口 | **做了**（2026-12-07，v0.21.0；做出来的样子 = 第十节） |
 | 2 | 修改器系统的骨架、mirror、命令、最小的入口 | **镜像上开发版**：只建左半边，右半边跟着出来（右半边只画、点不中） | 第 1 刀 | 入口放哪；图标 | 没做 |
 | 3 | 另一半点得中、选得中、吸得到 | 点右边 = 选左边，两边一起亮 | 第 2 刀 | 在另一半上起手的工具第一版怎么办（先读 Blender 源码核，报 user） | 没做 |
 | 4 | 「回到存着的」那个模块：挪点在另一半上跟手；改拓扑的工具一类一类接 | 两边都能编辑 | 第 3 刀 | 模块住哪、对外的口；基类加「位移换算」那个可以不写的口 | 没做 |
@@ -309,3 +309,38 @@ abstract class Modifier<P> {
 ## 九、测试
 
 照三维仓的规矩：常驻的只有三样。这一摊加的：`modifier.*` 登记进公共的随机乱走；存了再开带上有 `modifiers` 的定义；derived attributes 上名单（开发时「留着的」和「从头算的」自动对）。别的测试只在开发时用。筑基的那一刀（第 1 刀）不跑无头浏览器的探针。不量速度。
+
+## 十、第 1 刀做出来的样子（2026-12-07，Claude Fable 5.2；v0.21.0，worktree `modifier-1` 合回 main）
+
+user 12-07 直接叫做这一刀（「整改，只做镜像要的：读几何的三份做法改成吃递进来的表；写死的那一行改成登记；derived attributes 的空壳」），第六节的提案没有另外逐条过。做出来和第六节不一样的地方列在这里，第 2 刀照这里的接。
+
+**文件**
+
+| 什么 | 在哪 |
+|---|---|
+| 只读的图元表的形状 `AttributeTables`、从读的面拼出一份 `attributeTablesOf` | 小库 `src/utilities/attribute-tables/`（原来是 `lib/mesh` 的 `MeshTables` / `meshTablesOf`，那边留着别名） |
+| derived attributes 的空壳 `DerivedAttributes` | `src/derived-data/derived-attributes/`（名单上 `DerivedAttributes`） |
+| 开三样、登记读法 | `src/derived-data/of-document.ts`：`configureGeometryReading(文档, 几何类型 → 读法)`、`derivedAttributesOf` |
+| 产品的「几何类型 → 读法」那张表 | `src/app/geometry-readings.ts`（`GEOMETRY_READINGS`、`withGeometryReadings`）；总接线 `src/app/boot.ts` 建文档时递 |
+
+**三份做法的入口现在的样子**
+
+- 三角形：`TriMeshKind.build(tables)`、`patch(tables, mesh, state)`、`touched(a)`（没变）。
+- 吸附对象：`SnapTargetFrom = (tables, tris) => 吸附对象去掉 asset 那一格`；是哪样东西由缓存本身盖上。
+- 显示：`DisplayGeometryFrom = (tables, tris, properties)`；`properties` = 这份做法点名要读的 property 的值（`keys` 里那几个），由缓存本身从元婴读了递进来。
+- 三份做法文件不再 import 元婴读的面，不知道表是存着的还是算出来的。
+
+**和第六节的提案不一样的地方**
+
+1. **名字**：提案里的 `Tables` 做出来叫 `AttributeTables`（attribute 是词典里的词）。
+2. **来历**：`origin(which, domain)` 交 `Int32Array | null`，`null` = 行原样不动（行号就是存着的行号）；没有步骤的定义不为此建一条和行数一样长的数组。
+3. **账**：提案没写下游怎么听。做出来 derived attributes 另交一样 `tablesTouched` = 交出去的表哪里写过（和元婴的账同一个形状）。下游三样听这一本，不听「哪几份动过」，「只挪点时只补碰到的面」才保得住。这一刀里它是元婴的账原样往下传。**第 2 刀要定**：有步骤的定义在这本账上怎么报（整份重算的 = 报成每张表整张换了）。
+4. **来历怎么到下游的行号上**：做法不吃来历。做法交的行号是递进来的那份表的行号；翻成存着的行号由三样缓存本身做（各自知道自己交出去的哪几格是行号），第 2、3 刀接。这一刀来历是「行原样不动」，没有东西要翻。
+5. **`configureGeometryReading` 只收读法，不收 `steps`**；`Step`、`StepResult`、`StepSource`、`OriginGrade` 这一刀没有写进程序，第 2 刀照第六节加。
+6. **没递读法就来问 = 抛**（不是当成没有任何形状）。所以每个建文档的地方都要递：总接线、`scripts/engine-view/main.ts`、十个测试文件（包了一层 `withGeometryReadings`）。
+7. 这一刀里三样都读 `final`（和 `traceable` 是同一个对象）；哪一样读哪一份是第 2、6 刀接线的事。
+
+**守卫**（`test/workpiece-view-imports-guard.test.ts`）：`src/derived-data/` 里除了做法文件（`from-<来源>.ts`），没有文件 import 做法文件、没有 mesh / brep 这样的字面量、没有 `MESH_` 开头的名字。新小库和 `src/app/geometry-readings.ts` 记进了新程序的文件名单。
+
+**没动的**：承重的三样（部件图、依赖图、实例化物体的表）；「选」只认 mesh；自由建模登记在元婴里的那三个文件；元婴的登记单。
+

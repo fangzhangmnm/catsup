@@ -28,6 +28,8 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";   // 这个定义写着哪一种几何类型，问元婴里的几何类型（上岸表第 99 件）
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
 export interface SnapTarget {
@@ -80,8 +82,9 @@ export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32A
   return { points: { faceStart: ps, face: pf }, segments: { faceStart: ss, face: sf } };
 }
 
-/** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 吸附对象。只许读这样东西算改过的地方。 */
-export type SnapTargetFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh) => SnapTarget | null;
+/** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）→ 吸附对象（是哪样东西由这里盖上，做法不知道）。只许读这份表。
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
+export type SnapTargetFrom = (tables: AttributeTables, tris: DerivedTriMesh) => Omit<SnapTarget, "asset"> | null;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处被写过算不算数。
  *  touched：账上这样东西写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的那几处由三角形缓存报）。可以多报，不许漏。 */
 export interface SnapTargetKind { readonly tris: DerivedTriMeshes; readonly from: SnapTargetFrom; touched(a: AssetTouched): boolean }
@@ -106,18 +109,28 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
 /** 一样东西一份。听谁 = 文档模型（种类那一格、做法自己读的列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
 class Targets extends DerivedData<Guid, SnapTarget | null> {
   readonly #r: AssetReader;
+  readonly #attributes: DerivedAttributes;
   readonly #kinds: Readonly<Record<string, SnapTargetKind>>;
-  constructor(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>) {
+  constructor(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, SnapTargetKind>>) {
     super("SnapTarget", src.derived);
     const r = this.#r = src.reader;
+    this.#attributes = attributes;
     this.#kinds = kinds;
     const all = Object.values(kinds);
-    // 文档模型：东西没了 = 放掉；JSON 写过（种类那一格在里面）= 重算；表写过 = 问各种几何的做法（哪一种读的被写了都算；种类换了的也接得住）。
-    this.listen({ subscribe: () => src.subscribeChanges({ json: true, tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+    // 文档模型：东西没了 = 放掉；JSON 写过（种类那一格在里面）= 重算。
+    this.listen({ subscribe: () => src.subscribeChanges({ json: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
       for (const [g, a] of touched) {
         if (!mark.kept(g)) continue;
         if (!r.has(g)) { mark(g, "gone"); continue; }
-        if (a.json.length || all.some((k) => k.touched(a))) mark(g, "rebuild");
+        if (a.json.length) mark(g, "rebuild");
+      }
+    });
+    // derived attributes 的账（交出去的表哪里写过）：问各种几何的做法（哪一种读的被写了都算；种类换了的也接得住）。
+    this.listen(attributes.tablesTouched, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+      for (const [g, a] of touched) {
+        if (!mark.kept(g)) continue;
+        if (!r.has(g)) { mark(g, "gone"); continue; }
+        if (all.some((k) => k.touched(a))) mark(g, "rebuild");
       }
     });
     // 三角形的缓存：它哪几份动过，这里的那几份跟着重算。
@@ -135,13 +148,15 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
     const kind = type !== null && Object.hasOwn(this.#kinds, type) ? this.#kinds[type] : undefined;
     if (!kind) return null;
     const tm = read(kind.tris, asset);
-    return typeof tm === "string" ? null : kind.from(this.#r, asset, tm);
+    if (typeof tm === "string") return null;
+    const body = kind.from(read(this.#attributes, asset).final, tm);
+    return body ? { asset, ...body } : null;
   }
   protected photo(s: SnapTarget | null): Json { return targetPhoto(s); }
 }
 
 /** 开这份 document 的吸附对象：一份 document 只开一次（名单上叫 SnapTarget，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
-export function openSnapTargets(src: Src, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets {
-  return new Targets(src, kinds);
+ *  src = 文档（读的面、订阅变动、名单）；attributes = 这份文档的 derived attributes（做法读的表和表的账从它来）。kinds = 按 geometry_type 登记的几种几何（各带自己的三角形缓存和做法）。 */
+export function openSnapTargets(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, SnapTargetKind>>): SnapTargets {
+  return new Targets(src, attributes, kinds);
 }

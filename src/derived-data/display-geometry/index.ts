@@ -16,6 +16,8 @@ import { GEOMETRY_TYPE_KEY, geometryTypeName } from "../../document-model/geomet
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 // edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：不再听部件图的细账；放不放由外面叫基类的 releaseUnless（照问法放），这里只保新鲜。
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 
 type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
@@ -31,8 +33,10 @@ export interface DisplayGeometry {
   readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };
 }
 
-/** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 交给显示的那一份；读不懂 = 原因。只许读这样东西。不抛。 */
-export type DisplayGeometryFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string) => DisplayGeometry | string;
+/** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）+ 它点名要读的 property 的值（keys 里那几个；没写 = undefined）
+ *  → 交给显示的那一份；读不懂 = 原因。只许读递进来的这三样。不抛。
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
+export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>) => DisplayGeometry | string;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处。
  *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
  *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
@@ -64,19 +68,30 @@ const TYPE_KEY = GEOMETRY_TYPE_KEY;
  *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
 export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | string | null> {
   readonly #r: AssetReader;
+  readonly #attributes: DerivedAttributes;
   readonly #kinds: Readonly<Record<string, DisplayGeometryKind>>;
-  constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>) {
+  constructor(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, DisplayGeometryKind>>) {
     super("DisplayGeometry", src.derived);
     const r = this.#r = src.reader;
+    this.#attributes = attributes;
     this.#kinds = kinds;
     const all = Object.values(kinds);
-    this.listen({ subscribe: () => src.subscribeChanges({ json: true, tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+    // 文档模型的 JSON：种类那一格、每种做法点名要读的 property。
+    this.listen({ subscribe: () => src.subscribeChanges({ json: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
       for (const [g, a] of touched) {
         const j = jsonTouched(a), here = r.has(g);
         // 是不是形状可能变了：留没留着都报（没留着的，记号笔只告诉下游）
         if (j.root || j.keys.has(TYPE_KEY) || !here) { mark(g, here ? "rebuild" : "gone"); continue; }
         if (!mark.kept(g)) continue;
-        if (all.some((k) => k.touched(a) || [...j.keys].some((x) => k.keys.has(x)))) mark(g, "rebuild");
+        if (all.some((k) => [...j.keys].some((x) => k.keys.has(x)))) mark(g, "rebuild");
+      }
+    });
+    // derived attributes 的账（交出去的表哪里写过）：问各种几何的做法读的那几处被写到没有。
+    this.listen(attributes.tablesTouched, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+      for (const [g, a] of touched) {
+        if (!r.has(g)) { mark(g, "gone"); continue; }
+        if (!mark.kept(g)) continue;
+        if (all.some((k) => k.touched(a))) mark(g, "rebuild");
       }
     });
     for (const tris of new Set(all.map((k) => k.tris))) {
@@ -97,7 +112,10 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
   }
   protected compute(asset: Guid, read: DerivedDataRead): DisplayGeometry | string | null {
     const kind = this.#kind(asset);
-    return kind ? kind.from(this.#r, asset, read(kind.tris, asset)) : null;
+    if (!kind) return null;
+    const doc = this.#r.find(asset, []) as { readonly [k: string]: unknown } | undefined, properties: Record<string, unknown> = {};
+    for (const k of kind.keys) properties[k] = doc?.[k];
+    return kind.from(read(this.#attributes, asset).final, read(kind.tris, asset), properties);
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }

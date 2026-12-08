@@ -2,6 +2,8 @@ import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute {
@@ -35,8 +37,10 @@ export interface DisplayGeometry {
         readonly point: Int32Array;
     };
 }
-/** 一种几何交的做法：这样东西的三角形（三角形的缓存里那一份）+ 真相 → 交给显示的那一份；读不懂 = 原因。只许读这样东西。不抛。 */
-export type DisplayGeometryFrom = (reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string) => DisplayGeometry | string;
+/** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）+ 它点名要读的 property 的值（keys 里那几个；没写 = undefined）
+ *  → 交给显示的那一份；读不懂 = 原因。只许读递进来的这三样。不抛。
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
+export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>) => DisplayGeometry | string;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处。
  *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
  *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
@@ -58,7 +62,7 @@ type Src = {
  *  听谁 = 文档模型（种类那一格、每种做法自己读的 property 和列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
 export declare class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | string | null> {
     #private;
-    constructor(src: Src, kinds: Readonly<Record<string, DisplayGeometryKind>>);
+    constructor(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, DisplayGeometryKind>>);
     /** 这样东西是不是形状（登记了的种类；读得懂读不懂都算）。现问，不留。 */
     isShape(g: Guid): boolean;
     /** 这样东西现在交给显示的那一份；不是形状、读不懂 = null。 */

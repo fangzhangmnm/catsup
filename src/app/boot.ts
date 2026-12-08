@@ -67,6 +67,7 @@ import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { documentBuild } from "./document-file.ts";
+import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
@@ -293,7 +294,7 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => documentBuild(documentOptions()), seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory] });
+const lifecycle = mountDocumentPage({ build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory] });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档

@@ -20,6 +20,7 @@ import { clickCalls, selectionView, type SelectMode } from "../../src/systems/se
 import { selectionMarks } from "../../src/workpiece-view/selection-marks.ts";
 import { FREEFORM } from "../../src/freeform/index.ts";
 import { makeTransformTools } from "../../src/user-space/tools/transform.ts";
+import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
 import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene-source.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
 import type { ViewportSize } from "../../src/minccino/contract/view.ts";
@@ -38,7 +39,7 @@ export const BOX = "00000000-0000-4000-8000-000000000002";
 export const SCENE = "00000000-0000-4000-8000-0000000000e5";
 
 let n = 0;
-const doc: Document = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" });
+const doc: Document = withGeometryReadings(createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" }));   // 建好就递「几何类型 → 读法」（修改器工单第 1 刀）
 // 根 = 一个组，摆一份形状（BOX，网格体）。形状一开始是空的：几何由探针跑的命令长出来。
 // 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：根和 BOX 出生时都是 mesh（探针后面给根自己也加一个方块；几何类型不能中途改写），
 //   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。

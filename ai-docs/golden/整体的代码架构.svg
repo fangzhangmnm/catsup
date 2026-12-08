@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="6512" viewBox="0 0 1800 6512" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="6512" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="6550" viewBox="0 0 1800 6550" font-family="'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"><rect width="1800" height="6550" fill="#fbfbf8"/>
 <text x="40.0" y="50.0" font-size="30" font-weight="bold" fill="#1b1b1b" text-anchor="start">三维：大局图</text>
 <text x="240.0" y="50.0" font-size="17" font-weight="normal" fill="#444" text-anchor="start">2026-11-30 · 照四层排：用户态 / 系统 / 数据基座（元婴和派生数据）/ 基础设施层（财政部、渲染引擎、PWA 容器、文件库、小库）</text>
 <text x="40.0" y="78.0" font-size="13.5" font-weight="normal" fill="#444" text-anchor="start">主线 main 的 b8e48776（v0.19.120）· 给人看大局用，和代码不一致时信代码 · 只画现在是什么样，要做的事不在图上</text>
@@ -18,9 +18,9 @@
 <text x="738.7" y="154.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="start">橙色往上：结果传回来</text>
 <text x="40.0" y="200.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">① 用户态</text>
 <text x="144.5" y="200.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">人从这里进来；改数据只经命令这一个入口，做不成就说一句，什么都不变 · 系统和数据基座都不认识这一层</text>
-<rect x="40" y="216" width="459.8" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="40" y="216" width="459.8" height="1126" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="52.0" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">app 壳</text>
-<rect x="52.0" y="256.0" width="435.8" height="257.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<rect x="52.0" y="256.0" width="435.8" height="276.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
 <text x="66.0" y="276.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
 <text x="66.0" y="309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">总接线</text>
 <text x="66.0" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/boot.ts</text>
@@ -29,51 +29,52 @@
 <text x="66.0" y="392.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">口、输入口（attachInput 接上；这里没有键盘和指针的监听）、画</text>
 <text x="66.0" y="411.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">面的口（标记经画风交给渲染引擎）；把相机、选区、现在在哪一层当</text>
 <text x="66.0" y="430.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">参数放进派生数据；一步落定了告诉财政部。只有它谁都认识，没有人</text>
-<text x="66.0" y="449.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> import 它。参考窗（整页一份，宿主 src/app/reference-windo</text>
-<text x="66.0" y="468.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">w-host.ts）由它接到三处：文档的生命周期（牌组的目录登记成注册</text>
-<text x="66.0" y="487.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的目录）、交互内核（浮窗的口）、输入闸的名册。</text>
-<rect x="52.0" y="529.0" width="435.8" height="238.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
-<text x="66.0" y="549.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
-<text x="66.0" y="582.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">开存文件</text>
-<text x="66.0" y="600.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/document-file.ts</text>
-<text x="66.0" y="627.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接文件库和元婴：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪</text>
-<text x="66.0" y="646.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">些（只剩过不了规矩的那几样东西）→ 建正式的；存 = 检查点钉一份 </text>
-<text x="66.0" y="665.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 文件库排成整个包 → 写成了回话。作品里版本不对拒读的东西在这</text>
-<text x="66.0" y="684.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里翻成元婴里的样子放进文档、存的时候取回来原样写回；别的带着的</text>
-<text x="66.0" y="703.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">东西（没人认领的路径……）它拿着，每次存原样写回。坏了的：作品里</text>
-<text x="66.0" y="722.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的和过不了规矩的一样问人，工作台里的说一句、存的时候换成这一版</text>
-<text x="66.0" y="741.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的。排成一个包的字节、从字节拆回包也在这里。</text>
-<rect x="52.0" y="783.0" width="435.8" height="388.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
-<text x="66.0" y="803.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
-<text x="66.0" y="836.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的生命周期（无地）</text>
-<text x="66.0" y="854.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/document-lifecycle.ts · home.ts · document-page.ts ·</text>
-<text x="66.0" y="872.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> local-file.ts · crash-shadow.ts · site-hint.ts；src/deploym</text>
-<text x="66.0" y="890.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">ent.ts · deployment-policy.ts</text>
-<text x="66.0" y="917.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新建、打开、保存、导出一份副本、改名（上岸表第 132 件，12-02</text>
-<text x="66.0" y="936.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）。三种部署方式（第 136 件）：官网、itch、备用版是同一个包，</text>
-<text x="66.0" y="955.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">装在哪只在叶子文件里认，别处问开关表；被套在别人页面里存 = 下</text>
-<text x="66.0" y="974.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">载。崩溃影子（第 135 件）：改过没存、30 秒没再写就把保存的那</text>
-<text x="66.0" y="993.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份字节拍一帧进这台设备上的库，存成了就删；没存就关了、崩了，</text>
-<text x="66.0" y="1012.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">下次开机问恢复、丢弃、这次不管。拿着开着的那一份和它的家：硬盘</text>
-<text x="66.0" y="1031.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上的一个文件（拿得到句柄，存 = 写回原文件，写之前对修改时间）</text>
-<text x="66.0" y="1050.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">或者还没有家（存 = 保存框；拿不到句柄 = 下载的面板）。打开时有</text>
-<text x="66.0" y="1069.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不开的 = 整份拒开，只有丢掉就能开的 = 问人；workpiece/ 外面</text>
-<text x="66.0" y="1088.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没读的、工作台里没读的 = 不问，说一句。存、导出时向装着的工作</text>
-<text x="66.0" y="1107.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">台要三个文件带进包。什么时候装哪一份文档由它定，总接线只管怎么</text>
-<text x="66.0" y="1126.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">装、怎么收；交互内核经「文档的口」拿名字和存没存，把 doc.* 的</text>
-<text x="66.0" y="1145.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动作交回来。没有库。</text>
-<rect x="52.0" y="1187.0" width="435.8" height="124.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="66.0" y="1207.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线 · 正式版在用</text>
-<text x="66.0" y="1240.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">旧的 app 壳和旧的程序</text>
-<text x="66.0" y="1258.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app 其余的 · src/editor</text>
-<text x="66.0" y="1285.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上的正式版还是它；新程序的包不打它、一行不改。</text>
-<rect x="515.8" y="216" width="459.8" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="66.0" y="449.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> import 它。参考窗（整页一份，宿主</text>
+<text x="66.0" y="468.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">src/app/reference-window-host.ts）由它接到三处：文档的生命</text>
+<text x="66.0" y="487.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">周期（牌组的目录登记成注册的目录）、交互内核（浮窗的口）、输入</text>
+<text x="66.0" y="506.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">闸的名册。</text>
+<rect x="52.0" y="548.0" width="435.8" height="238.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="66.0" y="568.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="66.0" y="601.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">开存文件</text>
+<text x="66.0" y="619.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/document-file.ts</text>
+<text x="66.0" y="646.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接文件库和元婴：开包 = 读 → 建试的文档 → 问规矩 → 人选丢掉哪</text>
+<text x="66.0" y="665.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">些（只剩过不了规矩的那几样东西）→ 建正式的；存 = 检查点钉一份 </text>
+<text x="66.0" y="684.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 文件库排成整个包 → 写成了回话。作品里版本不对拒读的东西在这</text>
+<text x="66.0" y="703.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里翻成元婴里的样子放进文档、存的时候取回来原样写回；别的带着的</text>
+<text x="66.0" y="722.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">东西（没人认领的路径……）它拿着，每次存原样写回。坏了的：作品里</text>
+<text x="66.0" y="741.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的和过不了规矩的一样问人，工作台里的说一句、存的时候换成这一版</text>
+<text x="66.0" y="760.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的。排成一个包的字节、从字节拆回包也在这里。</text>
+<rect x="52.0" y="802.0" width="435.8" height="388.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="66.0" y="822.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="66.0" y="855.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的生命周期（无地）</text>
+<text x="66.0" y="873.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app/document-lifecycle.ts · home.ts · document-page.ts ·</text>
+<text x="66.0" y="891.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start"> local-file.ts · crash-shadow.ts ·</text>
+<text x="66.0" y="909.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">site-hint.ts；src/deployment.ts · deployment-policy.ts</text>
+<text x="66.0" y="936.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新建、打开、保存、导出一份副本、改名（上岸表第 132 件，12-02</text>
+<text x="66.0" y="955.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）。三种部署方式（第 136 件）：官网、itch、备用版是同一个包，</text>
+<text x="66.0" y="974.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">装在哪只在叶子文件里认，别处问开关表；被套在别人页面里存 = 下</text>
+<text x="66.0" y="993.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">载。崩溃影子（第 135 件）：改过没存、30 秒没再写就把保存的那</text>
+<text x="66.0" y="1012.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份字节拍一帧进这台设备上的库，存成了就删；没存就关了、崩了，</text>
+<text x="66.0" y="1031.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">下次开机问恢复、丢弃、这次不管。拿着开着的那一份和它的家：硬盘</text>
+<text x="66.0" y="1050.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上的一个文件（拿得到句柄，存 = 写回原文件，写之前对修改时间）</text>
+<text x="66.0" y="1069.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">或者还没有家（存 = 保存框；拿不到句柄 = 下载的面板）。打开时有</text>
+<text x="66.0" y="1088.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不开的 = 整份拒开，只有丢掉就能开的 = 问人；workpiece/ 外面</text>
+<text x="66.0" y="1107.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没读的、工作台里没读的 = 不问，说一句。存、导出时向装着的工作</text>
+<text x="66.0" y="1126.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">台要三个文件带进包。什么时候装哪一份文档由它定，总接线只管怎么</text>
+<text x="66.0" y="1145.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">装、怎么收；交互内核经「文档的口」拿名字和存没存，把 doc.* 的</text>
+<text x="66.0" y="1164.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">动作交回来。没有库。</text>
+<rect x="52.0" y="1206.0" width="435.8" height="124.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="66.0" y="1226.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线 · 正式版在用</text>
+<text x="66.0" y="1259.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">旧的 app 壳和旧的程序</text>
+<text x="66.0" y="1277.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/app 其余的 · src/editor</text>
+<text x="66.0" y="1304.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上的正式版还是它；新程序的包不打它、一行不改。</text>
+<rect x="515.8" y="216" width="459.8" height="1126" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="527.8" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">交互</text>
 <rect x="527.8" y="256.0" width="435.8" height="465.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="541.8" y="276.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="541.8" y="309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">交互</text>
-<text x="541.8" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/user-space（输入抽象层、工具的底座、变换这一族工具）· src/con</text>
-<text x="541.8" y="345.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">troller · src/freeform/tools · src/view 的把手</text>
+<text x="541.8" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/user-space（输入抽象层、工具的底座、变换这一族工具）·</text>
+<text x="541.8" y="345.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/controller · src/freeform/tools · src/view 的把手</text>
 <text x="541.8" y="372.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">边界：从设备事件进来，到发出命令为止。里面是输入抽象层、工具（</text>
 <text x="541.8" y="391.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">含自由建模的工具）、手势、默认选择行为、对齐、gizmo 把手，和入</text>
 <text x="541.8" y="410.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">口、设置的表（键表、放置表、工具选项表）。</text>
@@ -88,11 +89,11 @@
 <text x="541.8" y="581.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">置窗口的一格走「改一个字段」那一路、落成一条命令（2026-12-07</text>
 <text x="541.8" y="600.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）。</text>
 <text x="541.8" y="619.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对画面留一个口（画面的口，UX 表第 37 件）：画面上的标记翻成辅</text>
-<text x="541.8" y="638.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围 src/user-space/interaction/p</text>
-<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">eriphery，组装单独一个文件。</text>
+<text x="541.8" y="638.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">助几何交给画风；翻译在交互外围</text>
+<text x="541.8" y="657.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">src/user-space/interaction/periphery，组装单独一个文件。</text>
 <text x="541.8" y="676.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">→ 交互系统的大局图 ai-docs/golden/交互系统的代码架构.svg（先</text>
 <text x="541.8" y="695.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画了边界）；交互的定义 ai-docs/golden/交互的规则.svg</text>
-<rect x="991.5999999999999" y="216" width="376.2" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="991.5999999999999" y="216" width="376.2" height="1126" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1003.6" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">界面</text>
 <rect x="1003.6" y="256.0" width="352.2" height="218.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1017.6" y="276.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
@@ -117,7 +118,7 @@
 <text x="1017.6" y="702.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">子（files.ts；上岸表第 133 件）：存的时候 app </text>
 <text x="1017.6" y="721.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">壳来要、顺手带进包，改了不算改过文档；配置里住本</text>
 <text x="1017.6" y="740.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">机的那一家经本机键值。</text>
-<rect x="1383.8" y="216" width="376.2" height="1107" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1383.8" y="216" width="376.2" height="1126" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1395.8" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">画风、相机、VR</text>
 <rect x="1395.8" y="256.0" width="352.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1409.8" y="276.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
@@ -139,580 +140,619 @@
 <text x="1409.8" y="683.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/player</text>
 <text x="1409.8" y="710.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧的线里有走进模型看、手柄和头显的输入；新的线没</text>
 <text x="1409.8" y="729.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接。</text>
-<rect x="40.0" y="1333.0" width="860.0" height="162.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="54.0" y="1353.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="54.0" y="1386.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件的用户态那一段</text>
-<text x="54.0" y="1404.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；这一轮只定设计（user 2026-12-04）</text>
-<text x="54.0" y="1431.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件是竖着的一包，三段：小库、系统层、用户态（user 12-04）。这一段是它的工具、右键项、键、面板，只叫 API；下面系统层、小库各有</text>
-<text x="54.0" y="1450.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的一段。有界面的时候才装这一段。</text>
-<text x="54.0" y="1469.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">user：「其实插件会有一个系统层有一个UX层，相当于也是一个vertical的。这一轮不做，只是把设计定下来。大局图里面留下虚框」</text>
-<line x1="110" y1="1509" x2="110" y2="1537" stroke="#2b62b8" stroke-width="3"/>
-<path d="M 103 1535 L 110 1545 L 117 1535 Z" fill="#2b62b8"/>
-<text x="124.0" y="1532.0" font-size="13" font-weight="normal" fill="#2b62b8" text-anchor="start">命令进各家系统</text>
-<line x1="1690" y1="1545" x2="1690" y2="1517" stroke="#c2571a" stroke-width="3"/>
-<path d="M 1683 1519 L 1690 1509 L 1697 1519 Z" fill="#c2571a"/>
-<text x="1676.0" y="1532.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="end">画面回到页面；工具要点中什么、吸到哪也问系统</text>
-<line x1="40" y1="1573" x2="1760" y2="1573" stroke="#111827" stroke-width="4"/>
-<rect x="190" y="1556" width="229.16000000000003" height="34" rx="17" fill="#111827"/>
-<text x="207.0" y="1579.0" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="start">API  ·  无头骑士的边界</text>
-<text x="40.0" y="1613.0" font-size="13.5" font-weight="normal" fill="#111827" text-anchor="start">这条线 = API：系统层的命令和问法，加元婴对外的文件模型 API（document.*；user 12-04：门开在元婴上，只开这一档，不包）。线以下是一个无头的包：不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流。</text>
-<text x="40.0" y="1634.0" font-size="13.5" font-weight="normal" fill="#111827" text-anchor="start">浏览器的东西只有白名单里注入的几样：现在是渲染引擎（WebGL）和 PWA 容器；以后文档这一家的文件接口也从口递进来。现状（读代码，12-04）：线以下往上 import 的只有两处——src/freeform/index.ts 拿着用户态的类型（没搬完），显示拿着渲染引擎的接口类型。</text>
-<text x="40.0" y="1673.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">② 系统</text>
-<text x="123.5" y="1673.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">一个系统干一件事；一个虚线小框 = 一个系统，里面从上到下是它自己的高层到底层；有的系统被别的系统当中间层用（3d 的拾取基座），别的依赖这张图没画</text>
-<rect x="40" y="1689" width="507.9493670886076" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="52.0" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模（工具在用户态的交互里）</text>
-<rect x="52.0" y="1729.0" width="483.9" height="143.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
-<text x="66.0" y="1749.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
-<text x="66.0" y="1782.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模的吸附</text>
-<text x="66.0" y="1800.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap/freeform.ts（目录还在 snap 里）</text>
-<text x="66.0" y="1827.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标吸附圈里最近的点（含原点）&gt; 线（含三根轴）&gt; 射线打到的面。工具问</text>
-<text x="66.0" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它；不在下面命令到底座那一串里。读 3d 的拾取基座。</text>
-<rect x="52.0" y="1888.0" width="483.9" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="66.0" y="1908.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="66.0" y="1941.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">命令</text>
-<text x="66.0" y="1959.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/commands.ts · 登记 src/freeform/index.ts</text>
-<text x="66.0" y="1986.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。adapter（12-05</text>
-<text x="66.0" y="2005.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 圈的）：这些是系统层的命令，程序却登记在元婴里、拿着元婴的写入口——元</text>
-<text x="66.0" y="2024.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">婴外面只许这一家的三个文件这样，要慢慢消灭。</text>
-<rect x="52.0" y="2066.0" width="483.9" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="66.0" y="2086.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="66.0" y="2119.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">操作</text>
-<text x="66.0" y="2137.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/ops</text>
-<text x="66.0" y="2164.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个操作一个文件；只叫底座，不认识 asset。倒角是 Blender bmesh_beve</text>
-<text x="66.0" y="2183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">l.cc 逐个函数搬的。数学全走数学小库，随机只有一个带种子的来源。</text>
-<rect x="52.0" y="2225.0" width="483.9" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="66.0" y="2245.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="66.0" y="2278.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">底座：「编辑网格」接口</text>
-<text x="66.0" y="2296.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/kernel</text>
-<text x="66.0" y="2323.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接</text>
-<text x="66.0" y="2342.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">表的、纯内存的。自由建模私有。</text>
-<rect x="563.9493670886076" y="1689" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="575.9" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放、部件和物体属性</text>
-<rect x="575.9" y="1729.0" width="314.6" height="408.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="589.9" y="1749.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="589.9" y="1782.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件引擎</text>
-<text x="589.9" y="1800.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/parts/（部件引擎工单第 3 刀，12-</text>
-<text x="589.9" y="1818.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">05）· 部件清单的七条在元婴里（文件模型 API）</text>
-<text x="589.9" y="1845.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和自由建模同一级的编辑引擎：管摆放、部件、物</text>
-<text x="589.9" y="1864.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">体属性（property）这些物体这一级的东西。十</text>
-<text x="589.9" y="1883.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">二条命令：挪转缩（照 Blender 的物体变换）、</text>
-<text x="589.9" y="1902.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把摆放写成给的数（物件设置窗口用，12-07）、</text>
-<text x="589.9" y="1921.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">多摆一份、换主人（世界里不动）、创建父物体、</text>
-<text x="589.9" y="1940.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做成唯一、新建子物体、改原点（世界里不动：几</text>
-<text x="589.9" y="1959.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">何整份挪回去交给管那种几何的引擎，自己补里面</text>
-<text x="589.9" y="1978.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的部件和每一份摆放）、原点复位、应用缩放、炸</text>
-<text x="589.9" y="1997.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开、合并进这一个（挪进去再在里面炸开）。</text>
-<text x="589.9" y="2016.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">登记在 APIRegistry 的系统层，写只经文件模</text>
-<text x="589.9" y="2035.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">型 API，不拿元婴的写入口、不碰浏览器。会让</text>
-<text x="589.9" y="2054.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">部件带切变的缩放拒（wouldShear）。界面上的</text>
-<text x="589.9" y="2073.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">入口 = 变换这一族工具（工单第 6 刀，12-05</text>
-<text x="589.9" y="2092.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；右键「层次编辑」一栏 = 部件那一栏（第 7</text>
-<text x="589.9" y="2111.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、8、10 刀和 UX 尾巴，12-06）。</text>
-<rect x="918.5822784810126" y="1689" width="486.7848101265822" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="930.6" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">3d 的拾取基座（被各家当中间层用）</text>
-<rect x="930.6" y="1729.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="944.6" y="1749.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="944.6" y="1782.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
-<text x="944.6" y="1800.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
-<text x="944.6" y="1827.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象</text>
-<text x="944.6" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不认识网格。</text>
-<rect x="930.6" y="1888.0" width="462.8" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="944.6" y="1908.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="944.6" y="1941.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">光标</text>
-<text x="944.6" y="1959.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pointer-frame</text>
-<text x="944.6" y="1986.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线</text>
-<text x="944.6" y="2005.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/</text>
-<text x="944.6" y="2024.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">camera.ts、VR 的指针。</text>
-<rect x="930.6" y="2066.0" width="462.8" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="944.6" y="2086.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="944.6" y="2119.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
-<text x="944.6" y="2137.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
-<text x="944.6" y="2164.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交</text>
-<text x="944.6" y="2183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点</text>
-<text x="944.6" y="2202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）</text>
-<text x="944.6" y="2221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。每一</text>
-<text x="944.6" y="2240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">层各记各的选区；画的（selectionView）和命令读的（selectionAt）都</text>
-<text x="944.6" y="2259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只读现在这一层的，换层不写选区。</text>
-<rect x="930.6" y="2301.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="944.6" y="2321.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="944.6" y="2354.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附里两家共用的口</text>
-<text x="944.6" y="2372.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap 的 cache.ts · increments.ts · intent.ts</text>
-<text x="944.6" y="2399.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向</text>
-<text x="944.6" y="2418.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。</text>
-<rect x="1421.3670886075947" y="1689" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1433.4" y="1713.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
-<rect x="1433.4" y="1729.0" width="314.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1447.4" y="1749.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1447.4" y="1782.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
-<text x="1447.4" y="1800.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view</text>
-<text x="1447.4" y="1827.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把两样派生数据接到渲染引擎的接口上：交给显示</text>
-<text x="1447.4" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的三角形和线、摆放表。读数据基座又认识渲染引</text>
-<text x="1447.4" y="1865.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">擎的只有它。自己不在元婴上开账、不留几何。</text>
-<rect x="40.0" y="2472.0" width="418.0" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="54.0" y="2492.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="54.0" y="2525.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">API 的登记（APIRegistry）</text>
-<text x="54.0" y="2543.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/api（部件引擎工单第 2 刀，12-05）</text>
-<text x="54.0" y="2570.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">整个 API 中心化的登记，也是叫命令的唯一一个门。每条命令对外</text>
-<text x="54.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">怎么叫住这里：名字的规矩、说明、参数的样子；参数的样子在这里</text>
-<text x="54.0" y="2608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">查。每个模块（一个前缀一个）有自己的号，另有 API 总的号。</text>
-<text x="54.0" y="2627.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件模型 API 和 adapter 里的命令交给元婴跑；系统层的命令登</text>
-<text x="54.0" y="2646.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">记在这里，拿到的只有读的入口和「叫一条命令」。元婴拒了、抛了</text>
-<text x="54.0" y="2665.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> = 退回到这一条之前、原因往外说。元婴不知道它。</text>
-<text x="54.0" y="2684.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">照几何类型找命令（工单第 8 刀，12-06）：管一种几何的那一家</text>
-<text x="54.0" y="2703.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在自己的模块上声明「我管哪种几何类型，这几件事各叫我的哪条命</text>
-<text x="54.0" y="2722.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">令」；统筹的系统（selection-broadcasting、部件引擎）跑的</text>
-<text x="54.0" y="2741.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">时候来问。</text>
-<rect x="474.0" y="2472.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="488.0" y="2492.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
-<text x="488.0" y="2525.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">老的自由建模内核</text>
-<text x="488.0" y="2543.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/mesh</text>
-<text x="488.0" y="2570.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线里已经没有文件引它；只有老程序和老的测试还在用。不许改</text>
-<text x="488.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不抄，不拿它的输出当标准。</text>
-<rect x="908.0" y="2472.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="922.0" y="2492.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">搁置</text>
-<text x="922.0" y="2525.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">硬表面</text>
-<text x="922.0" y="2543.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">老的硬表面内核 src/kernel · 对齐引擎 src/systems/snap/align</text>
-<text x="922.0" y="2570.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在新的表里怎么放没有设计。硬表面的对齐引擎归它，读 3d 的拾</text>
-<text x="922.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">取基座；新程序里没接。</text>
-<rect x="1342.0" y="2472.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="1356.0" y="2492.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
-<text x="1356.0" y="2525.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">画画</text>
-<text x="1356.0" y="2543.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/paint</text>
-<text x="1356.0" y="2570.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。新的</text>
-<text x="1356.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上没接。</text>
-<rect x="40.0" y="2783.0" width="1720.0" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="54.0" y="2803.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="54.0" y="2836.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">selection-broadcasting</text>
-<text x="54.0" y="2854.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」</text>
-<text x="54.0" y="2881.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对 Selection 下指令：变换、多来一份、删除、藏（selection.* 四条命令，对外只有这一样）。每条只做三步：问「选」这一层选着什么 → 部件交给部件引擎的命令、图元照几何类型交给管它的引擎的命令（现在只有 mesh）→ 让「选」把 Selection 改对。</text>
-<text x="54.0" y="2900.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">图元交给哪条命令问 APIRegistry（管那种几何的引擎声明的；工单第 8 刀起这里没有表）。对别家只照名字叫命令，不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的、变换、多来一份都走它。多来一份给了 dest = 抄到另一层（工单第 9 刀，</text>
-<text x="54.0" y="2919.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">12-06）：两层之间的路线读出来原样交给两家，折进摆放归部件引擎、乘到点上归管几何的引擎。</text>
-<rect x="40.0" y="2961.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="54.0" y="2981.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="54.0" y="3014.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件的系统层那一段</text>
-<text x="54.0" y="3032.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；这一轮只定设计（user 2026-12-04）</text>
-<text x="54.0" y="3059.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件竖着三段里中间的一段：命令和问法，只叫 API——文件模型 API（document.*）和别</text>
-<text x="54.0" y="3078.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">家系统对外的命令；不拿元婴的写入口。登记进 API，MCP 叫得到；无头骑士只装这一段和</text>
-<text x="54.0" y="3097.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的小库。</text>
-<text x="54.0" y="3116.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和</text>
-<text x="54.0" y="3135.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件没有本质的不同——mesh 是官方第一方，不是插件。</text>
-<rect x="618.7" y="2961.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="632.7" y="2981.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="632.7" y="3014.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）asset 这一家系统</text>
-<text x="632.7" y="3032.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做（user 2026-12-04：「asset也可以有自己的系统……比如一些孤儿管理」）</text>
-<text x="632.7" y="3059.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建在文件模型 API 的 document.asset.* 上面：清孤儿这一类资源管理的算法。</text>
-<rect x="1197.3" y="2961.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="1211.3" y="2981.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="1211.3" y="3014.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）视图的数据模型</text>
-<text x="1211.3" y="3032.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做，以后做，位置留着（user 2026-12-04）</text>
-<text x="1211.3" y="3059.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">用户态的视图在系统层也有一份数据模型：现在在哪一层、相机、手上的工具、配置。只管数</text>
-<text x="1211.3" y="3078.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">据，不知道 DOM；有了它，MCP 和脚本可以改视图。</text>
-<text x="1211.3" y="3097.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在这些住用户态的工作台 src/user-space/workbench/（不碰浏览器）。</text>
-<line x1="110" y1="3165" x2="110" y2="3193" stroke="#2b62b8" stroke-width="3"/>
-<path d="M 103 3191 L 110 3201 L 117 3191 Z" fill="#2b62b8"/>
-<text x="124.0" y="3188.0" font-size="13" font-weight="normal" fill="#2b62b8" text-anchor="start">写：只有经元婴这一条路</text>
-<line x1="1690" y1="3201" x2="1690" y2="3173" stroke="#c2571a" stroke-width="3"/>
-<path d="M 1683 3175 L 1690 3165 L 1697 3175 Z" fill="#c2571a"/>
-<text x="1676.0" y="3188.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="end">读：元婴的真相、派生数据；元婴每次写完报一份账</text>
-<text x="40.0" y="3221.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">③ 数据基座</text>
-<text x="165.5" y="3221.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">元婴（左）和派生数据（右）</text>
-<text x="40.0" y="3255.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">元婴</text>
-<text x="110.0" y="3255.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">免疫系统的边界：维护不变量 · 加一个口都要你批</text>
-<text x="756.4" y="3255.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">派生数据</text>
-<text x="866.4" y="3255.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错 · 里面没有层，箭头 = 谁从谁算出来</text>
-<rect x="56.0" y="3287.0" width="604.4" height="257.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="3307.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="3340.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的口</text>
-<text x="70.0" y="3358.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/document · 命令的登记</text>
-<text x="70.0" y="3385.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命</text>
-<text x="70.0" y="3404.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">令、规矩、派生数据、这一家定义的 property 的名字和号）在这里装起来。宽读窄写，自己不存</text>
-<text x="70.0" y="3423.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">东西。</text>
-<text x="70.0" y="3442.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">property 的定义不在一张中心的表里：给一个 property 定意思的那一家，在自己的文件里、名</text>
-<text x="70.0" y="3461.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">字常量旁边写定义（名字 → 号），随登记单交上来；这里只收成一张表交出去，不比号。没有人定</text>
-<text x="70.0" y="3480.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">义的 property 是公共的：没有号，谁都能读写（上岸表第 171 件，12-04）。</text>
-<text x="70.0" y="3499.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建文档 = 空的，或者照一批读好的内容建。不认识文件库。读好的内容进门时各家先整理一遍（现</text>
-<text x="70.0" y="3518.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在只有几何类型：没写继承规则的列照默认表补上），要对人说的事从这里交出去（12-04）。</text>
-<text x="358.2" y="3557.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="3564.0" width="294.2" height="409.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="3584.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="3617.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件和展开</text>
-<text x="70.0" y="3635.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/expansion</text>
-<text x="70.0" y="3662.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义、部件、主人；部件不重号、不许摆出圈</text>
-<text x="70.0" y="3681.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；九条部件的命令；实例表。</text>
-<rect x="366.2" y="3564.0" width="294.2" height="409.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="380.2" y="3584.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="380.2" y="3617.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何类型（geometry type）</text>
-<text x="380.2" y="3635.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/geometry-type</text>
-<text x="380.2" y="3662.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">注册制；登记着 mesh、brep（只有名字）、</text>
-<text x="380.2" y="3681.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">empty。知道每种类型的真相列、内置列的声</text>
-<text x="380.2" y="3700.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">明（含继承规则；自由建模和选择系统都来这</text>
-<text x="380.2" y="3719.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里拿）和「表和表之间怎么连」的规矩；知道</text>
-<text x="380.2" y="3738.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">数据结构，不知道怎么改。mesh 的四张表上</text>
-<text x="380.2" y="3757.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一列都要写继承规则；进门时没写的（打开</text>
-<text x="380.2" y="3776.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件、命令加列）照 mesh 的默认继承规则表</text>
-<text x="380.2" y="3795.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（图元 × 列的种类）补进声明，说一声。</text>
-<text x="380.2" y="3814.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">真相列在的时候都照规矩查；必须有是另一件</text>
-<text x="380.2" y="3833.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">事：mesh 必须有五列，角的 edge 文件里没</text>
-<text x="380.2" y="3852.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">有 = 打开时照另外五列恢复，说一声。</text>
-<text x="380.2" y="3871.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">规矩 geometry-type：每条命令之后只查这</text>
-<text x="380.2" y="3890.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">条命令碰过的行，打开文件时整份查。没写或</text>
-<text x="380.2" y="3909.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">者写的不是登记过的名字 = unknown-type，</text>
-<text x="380.2" y="3928.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的 attribute 不能写。</text>
-<text x="380.2" y="3947.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和部件和展开并排：谁也不 import 谁。</text>
-<text x="358.2" y="3986.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="3993.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="4013.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="4046.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">管引用</text>
-<text x="70.0" y="4064.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/depen</text>
-<text x="70.0" y="4082.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dency</text>
-<text x="70.0" y="4109.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「什么是引用」只在这里说</text>
-<text x="70.0" y="4128.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；整批改指；找孤儿。</text>
-<rect x="262.8" y="3993.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="276.8" y="4013.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="276.8" y="4046.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">底层的命令</text>
-<text x="276.8" y="4064.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/asset</text>
-<text x="276.8" y="4082.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">-commands</text>
-<text x="276.8" y="4109.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建、删、改一样东西的那几</text>
-<text x="276.8" y="4128.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">条命令。</text>
-<rect x="469.6" y="3993.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="483.6" y="4013.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="483.6" y="4046.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">列的单位（attribut</text>
-<text x="483.6" y="4069.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">e-unit）</text>
-<text x="483.6" y="4087.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/attri</text>
-<text x="483.6" y="4105.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">bute-unit</text>
-<text x="483.6" y="4132.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一列在自己的声明里写明</text>
-<text x="483.6" y="4151.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">是哪一种：bool、enum、i</text>
-<text x="483.6" y="4170.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ndex、floatWithUnit、i</text>
-<text x="483.6" y="4189.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ntWithUnit、genericFlo</text>
-<text x="483.6" y="4208.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">at、genericInt；文件里</text>
-<text x="483.6" y="4227.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">写的是别的词 = 不认识的</text>
-<text x="483.6" y="4246.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">种类。带量纲的两种必须写</text>
-<text x="483.6" y="4265.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一句单位，无量纲是明写的</text>
-<text x="483.6" y="4284.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条；那句话程序没登记过</text>
-<text x="483.6" y="4303.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> = 照数读、原样带着（不</text>
-<text x="483.6" y="4322.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">查）。</text>
-<text x="358.2" y="4361.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="4368.0" width="604.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="4388.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="4421.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">命令的登记</text>
-<text x="70.0" y="4439.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/command-registry</text>
-<text x="70.0" y="4466.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条命令在元婴里只是「名字 → 程序」。说明、参数的样子、查参数是 API 的事（系统层的 APIR</text>
-<text x="70.0" y="4485.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">egistry，12-05 搬出去的）：元婴的正确性靠写的面和每条命令之后的规矩，不靠上面有人先查过</text>
-<text x="70.0" y="4504.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
-<text x="358.2" y="4543.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="4550.0" width="604.4" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="4570.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="4603.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">检查点（checkpoint）</text>
-<text x="70.0" y="4621.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/checkpoint</text>
-<text x="70.0" y="4648.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有</text>
-<text x="70.0" y="4667.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、哪些不一样、钉、回话。</text>
-<text x="70.0" y="4686.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只认识工件（读戳、订阅变动）。不认识文件、保存、网盘：谁让它记、为什么记，它不知道。只动</text>
-<text x="70.0" y="4705.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">了「不算改过的地方」不算改过。</text>
-<text x="358.2" y="4744.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="4751.0" width="604.4" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="4771.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="4804.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">工件</text>
-<text x="70.0" y="4822.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/asset-workpiece· 底层的命令</text>
-<text x="70.0" y="4849.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西 = JSON + 表 + 字节；每条命令之后过规矩。</text>
-<text x="70.0" y="4868.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">版本不对拒读的东西住这一层（上岸表第 171 件，12-04）：文件里号这个程序不认识的一块内容</text>
-<text x="70.0" y="4887.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。这一层对它只知道三件事——它占着一个身份（一个 GUID，或者一样东西上的一个 property 名</text>
-<text x="70.0" y="4906.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；它读不了、写不了；抄、删、撤销的时候整个跟着走。不知道为什么拒读、不知道号、不知道文</text>
-<text x="70.0" y="4925.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">件。</text>
-<text x="70.0" y="4944.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 </text>
-<text x="70.0" y="4963.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">拿掉了（真相列在不在归几何类型）。</text>
-<text x="70.0" y="4982.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。</text>
-<text x="70.0" y="5001.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每条命令之后查规矩（几何类型的、行号的），不过 = 拒这一条；命令跑出来的一步落定前不再查</text>
-<text x="70.0" y="5020.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
-<text x="358.2" y="5059.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
-<rect x="56.0" y="5066.0" width="604.4" height="238.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="70.0" y="5086.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="70.0" y="5119.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">容器和撤销</text>
-<text x="70.0" y="5137.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/undo</text>
-<text x="70.0" y="5164.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。</text>
-<text x="70.0" y="5183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">列是给用户和插件挂东西的（12-04）：列的声明里程序没读懂的键原样带着；不认识的种类的列照</text>
-<text x="70.0" y="5202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">声明里写的存法当成普通的数带着，照常维护行。</text>
-<text x="70.0" y="5221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己记「谁指着这一行」：每个行号列一份反查，被问到才建、写格子时顺手改、上面说放就放。</text>
-<text x="70.0" y="5240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「出编</text>
-<text x="70.0" y="5259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">辑时整样排紧」退场。</text>
-<text x="70.0" y="5278.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。</text>
-<rect x="40" y="3271" width="636.4" height="2049" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>
-<rect x="772.4" y="3287.0" width="971.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="3307.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="3340.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">基类和名单：每一样派生数据都继承基类、登在名单上</text>
-<text x="786.4" y="3358.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts</text>
-<text x="786.4" y="3385.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度；订阅只用来保</text>
-<text x="786.4" y="3404.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新鲜，放不放由财政部叫「照问法放」。</text>
-<text x="786.4" y="3423.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。</text>
-<rect x="772.4" y="3475.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="3495.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="3528.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存</text>
-<text x="786.4" y="3546.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">tri-mesh</text>
-<text x="786.4" y="3573.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西的几何切好的样子只</text>
-<text x="786.4" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">留一份。只挪点时只补碰到的</text>
-<text x="786.4" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">面。</text>
-<rect x="772.4" y="3659.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="3679.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="3712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放表</text>
-<text x="786.4" y="3730.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">placements</text>
-<text x="786.4" y="3757.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个根一份：每一行摆的是哪</text>
-<text x="786.4" y="3776.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">份几何、画不画、能不能选。</text>
-<text x="786.4" y="3795.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这两条规矩只写在这里。</text>
-<rect x="772.4" y="3843.0" width="208.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="3863.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="3896.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">没存的清单</text>
-<text x="786.4" y="3914.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">unsaved-assets</text>
-<text x="786.4" y="3941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">哪些东西改了还没存。</text>
-<rect x="772.4" y="4103.0" width="208.4" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="4123.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="4156.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件图</text>
-<text x="786.4" y="4174.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">part-graph</text>
-<text x="786.4" y="4201.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁摆着谁。摆不出圈那条规矩</text>
-<text x="786.4" y="4220.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问它。</text>
-<rect x="772.4" y="4329.0" width="208.4" height="124.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="786.4" y="4349.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="786.4" y="4382.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">依赖图</text>
-<text x="786.4" y="4400.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dependency-graph</text>
-<text x="786.4" y="4427.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁引用着谁；找孤儿。</text>
-<rect x="1026.8" y="3475.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1040.8" y="3495.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1040.8" y="3528.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附对象</text>
-<text x="1040.8" y="3546.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">snap-target</text>
-<text x="1040.8" y="3573.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西一份「点、线段、面</text>
-<text x="1040.8" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、三角形」，吸附和拾取都读</text>
-<text x="1040.8" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
-<rect x="1026.8" y="3843.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1040.8" y="3863.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1040.8" y="3896.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">交给显示的三角形和线</text>
-<text x="1040.8" y="3914.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">display-geometry</text>
-<text x="1040.8" y="3941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三角形（位置、法向、照材质</text>
-<text x="1040.8" y="3960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">分的段）、每条边一段线、每</text>
-<text x="1040.8" y="3979.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个活着的点一格。</text>
-<rect x="1026.8" y="4103.0" width="208.4" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1040.8" y="4123.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1040.8" y="4156.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">实例化物体的表</text>
-<text x="1040.8" y="4174.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">instanced-objects</text>
-<text x="1040.8" y="4201.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景里真的东西，一行一个；</text>
-<text x="1040.8" y="4220.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">哪几行生了、死了、变了。</text>
-<rect x="1281.2" y="4103.0" width="208.4" height="204.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1295.2" y="4123.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1295.2" y="4156.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">derived query：在不</text>
-<text x="1295.2" y="4179.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">在部件树里</text>
-<text x="1295.2" y="4197.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">in-part-tree</text>
-<text x="1295.2" y="4224.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不存任何东西，每次问当场答</text>
-<text x="1295.2" y="4243.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">：这个根的实例化物体的表里</text>
-<text x="1295.2" y="4262.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">有没有摆着这样东西的行。财</text>
-<text x="1295.2" y="4281.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">政部拿它当问法。</text>
-<rect x="1281.2" y="3659.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1295.2" y="3679.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1295.2" y="3712.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附的世界</text>
-<text x="1295.2" y="3730.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">snap-world</text>
-<text x="1295.2" y="3757.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画的、有吸附对象的那些行，</text>
-<text x="1295.2" y="3776.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">配上层级档、两个锁的记号、</text>
-<text x="1295.2" y="3795.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在这一层。</text>
-<rect x="1281.2" y="3843.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1295.2" y="3863.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1295.2" y="3896.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何的外框</text>
-<text x="1295.2" y="3914.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">geometry-bounds</text>
-<text x="1295.2" y="3941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份几何一份，在它自己的坐</text>
-<text x="1295.2" y="3960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">标里框住它画出来的三角形和</text>
-<text x="1295.2" y="3979.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线。</text>
-<rect x="1535.6" y="3843.0" width="208.4" height="238.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1549.6" y="3863.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1549.6" y="3896.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选中的标记</text>
-<text x="1549.6" y="3914.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">selection-marks</text>
-<text x="1549.6" y="3941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个根一份：选中的部件各一</text>
-<text x="1549.6" y="3960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个外框（在摆放表那棵树上往</text>
-<text x="1549.6" y="3979.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">下走、拼几何的外框），「现</text>
-<text x="1549.6" y="3998.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在在哪一层」选着的面、边，</text>
-<text x="1549.6" y="4017.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和那一层的全部的点、选着的</text>
-<text x="1549.6" y="4036.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点（别的摆放不画点）。选区</text>
-<text x="1549.6" y="4055.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">由壳放进来。</text>
-<rect x="1535.6" y="3475.0" width="208.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1549.6" y="3495.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1549.6" y="3528.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">屏幕索引</text>
-<text x="1549.6" y="3546.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">screen-index</text>
-<text x="1549.6" y="3573.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点、线段、三角形按屏幕上的</text>
-<text x="1549.6" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">格子登记；光标来问时只看附</text>
-<text x="1549.6" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">近的格。</text>
-<line x1="980.8" y1="3515.0" x2="1026.8" y2="3515.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1026.8,3515.0 1015.8,3509.5 1015.8,3520.5" fill="#3d7a3d"/>
-<line x1="980.8" y1="3515.0" x2="1026.8" y2="3883.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1026.8,3883.0 1030.9,3871.4 1020.0,3872.8" fill="#3d7a3d"/>
-<line x1="980.8" y1="4143.0" x2="1026.8" y2="4143.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1026.8,4143.0 1015.8,4137.5 1015.8,4148.5" fill="#3d7a3d"/>
-<line x1="980.8" y1="3699.0" x2="1281.2" y2="3699.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1281.2,3699.0 1270.2,3693.5 1270.2,3704.5" fill="#3d7a3d"/>
-<line x1="1235.2" y1="3515.0" x2="1281.2" y2="3699.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1281.2,3699.0 1283.9,3687.0 1273.2,3689.7" fill="#3d7a3d"/>
-<line x1="1489.6" y1="3699.0" x2="1535.6" y2="3515.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1535.6,3515.0 1527.6,3524.3 1538.3,3527.0" fill="#3d7a3d"/>
-<line x1="1235.2" y1="3515.0" x2="1535.6" y2="3515.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1535.6,3515.0 1524.6,3509.5 1524.6,3520.5" fill="#3d7a3d"/>
-<line x1="1235.2" y1="3883.0" x2="1281.2" y2="3883.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1281.2,3883.0 1270.2,3877.5 1270.2,3888.5" fill="#3d7a3d"/>
-<line x1="1489.6" y1="3883.0" x2="1535.6" y2="3883.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1535.6,3883.0 1524.6,3877.5 1524.6,3888.5" fill="#3d7a3d"/>
-<line x1="980.8" y1="3699.0" x2="1535.6" y2="3883.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1535.6,3883.0 1526.9,3874.3 1523.4,3884.8" fill="#3d7a3d"/>
-<line x1="1235.2" y1="4143.0" x2="1281.2" y2="4143.0" stroke="#3d7a3d" stroke-width="2.2"/>
-<polygon points="1281.2,4143.0 1270.2,4137.5 1270.2,4148.5" fill="#3d7a3d"/>
-<rect x="756.4" y="3271" width="1003.5999999999999" height="1198" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>
-<line x1="684.4" y1="3331" x2="740.4" y2="3331" stroke="#c2571a" stroke-width="3"/>
-<path d="M 738.4 3324 L 748.4 3331 L 738.4 3338 Z" fill="#c2571a"/>
-<text x="716.4" y="3305.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">报账</text>
-<text x="716.4" y="3321.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">照账补</text>
-<text x="682.4" y="3361.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">元婴也认识</text>
-<text x="682.4" y="3376.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">派生数据（</text>
-<text x="682.4" y="3391.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">你拍的规则</text>
-<text x="682.4" y="3406.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">）：工件拿</text>
-<text x="682.4" y="3421.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">着名单；管</text>
-<text x="682.4" y="3436.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">引用用依赖</text>
-<text x="682.4" y="3451.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图；部件和</text>
-<text x="682.4" y="3466.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">展开用部件</text>
-<text x="682.4" y="3481.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图、实例化</text>
-<text x="682.4" y="3496.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">物体的表。</text>
-<text x="50.0" y="5344.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">几条全局的规矩：命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 角起头的边是真相的第六列 · 几何规则和底层动作照 Blender · </text>
-<text x="50.0" y="5364.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">所见就是真相：切了两刀就是两张面 · 行号只在边境（命令层）查一遍，元婴的容器是免疫系统的边界 · 新的线里的数学只走数学小库，随机只有一个带种子的来源</text>
-<rect x="26" y="3197" width="1748" height="2191" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>
-<text x="40.0" y="5432.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">④ 基础设施层：财政部、渲染引擎、PWA 容器、文件库、小库</text>
-<text x="632.6" y="5432.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">小库 = 不依赖格式契约的 · 财政部认识数据基座，别的几家和元婴没有上下关系；这一层怎么设计 user 以后定</text>
-<rect x="40.0" y="5446.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="54.0" y="5466.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="54.0" y="5499.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">财政部（resource management）</text>
-<text x="54.0" y="5517.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/resource-management（目录还在 systems 里）</text>
-<text x="54.0" y="5544.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">管内存回收的节律：壳说「一步落定了」就过一遍，不在部件</text>
-<text x="54.0" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">树里的几何，键是几何的四样派生数据放掉留着的那一份。派</text>
-<text x="54.0" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">生数据自己只保新鲜、不判断留不留。</text>
-<text x="54.0" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和这一层别的几家不同：它 import 派生数据（在不在部件树</text>
-<text x="54.0" y="5620.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里、of-document.ts），认识数据基座。显卡上引擎手里的</text>
-<text x="54.0" y="5639.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那一份它不管。</text>
-<rect x="444.8" y="5446.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="458.8" y="5466.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新旧两个页面都用</text>
-<text x="458.8" y="5499.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎（Minccino）</text>
-<text x="458.8" y="5517.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino</text>
-<text x="458.8" y="5544.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">除了随仓带的 three，什么都不 import：不认识元婴、派生</text>
-<text x="458.8" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">数据、任何系统。显示把派生数据交给它，画风和壳每帧递给</text>
-<text x="458.8" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它样子。</text>
-<text x="458.8" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">VR 的两只眼睛画面新页面没开；材质只有架子。</text>
-<rect x="849.7" y="5446.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="863.7" y="5466.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="863.7" y="5499.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">PWA 容器</text>
-<text x="863.7" y="5517.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">service-worker.js · src/app/pwa-shell.ts</text>
-<text x="863.7" y="5544.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">离线缓存、更新、装到主屏。和元婴没有关系。</text>
-<rect x="1254.5" y="5446.0" width="510.3" height="428.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
-<text x="1268.5" y="5466.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 没接图库和网盘</text>
-<text x="1268.5" y="5499.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
-<text x="1268.5" y="5517.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/catsup-file · 二进制的排法 src/utilities/binary-layout</text>
-<text x="1268.5" y="5544.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">包和一批普通数据之间来回，不带状态。包的样子照文件协议的大局图（文件契约.</text>
-<text x="1268.5" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">svg；上岸表第 165、171 件）：zip 容器 2.0.0（清单 manifest.json：容器</text>
-<text x="1268.5" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己的号；这块地方给了谁，每个客户一行 = 占哪里、是谁）→ 三维内核 21.0.0</text>
-<text x="1268.5" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（workpiece/，头 kernel.json：内核自己的号、谁写的、约定）→ 每样东西的</text>
-<text x="1268.5" y="5620.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">主 JSON 里一张小表（这样东西的类型的号、带几何的加几何类型的一行、每个有</text>
-<text x="1268.5" y="5639.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义的 property 一行，写「读它最低需要哪一版」）。号归客户自己管：每个客</text>
-<text x="1268.5" y="5658.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">户的号写在自己的内容里；房东只记这块地方给了谁、把内容原样交过去。</text>
-<text x="1268.5" y="5677.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">读 = 交回读好的内容、版本不对拒读的东西、带着的东西和它的单子、坏了的、要</text>
-<text x="1268.5" y="5696.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对人说的事；写 = 每次交出整个包。版本不对的（号这个程序不认识、号读不出来</text>
-<text x="1268.5" y="5715.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）和不认识的一律原样带着、原样写回；坏了的（号对得上、内容读不懂）不带着，</text>
-<text x="1268.5" y="5734.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">交一张单子。整份不开只有容器、内核没读成的时候；以前那个整数的契约号不认，</text>
-<text x="1268.5" y="5753.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不转换。这里没有版本的判断。</text>
-<text x="1268.5" y="5772.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由</text>
-<text x="1268.5" y="5791.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法和</text>
-<text x="1268.5" y="5810.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件协议的判断。它只认识类型、文件、字节：有定义的 property、几何类型的名</text>
-<text x="1268.5" y="5829.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">字和号由 app 壳递进来（文档的口收的那张表）；容器还转租给谁（工作台、注册</text>
-<text x="1268.5" y="5848.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的目录）也由叫的人递，里面是什么不看、不认识是谁。</text>
-<rect x="40" y="5890" width="1720" height="365" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="52.0" y="5914.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">小库（utility）：谁都能用</text>
-<rect x="52.0" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="66.0" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="66.0" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">数学</text>
-<text x="66.0" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/exac</text>
-<text x="66.0" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">t-math</text>
-<text x="66.0" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">向量、精确的几何判</text>
-<text x="66.0" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">断、带种子的随机数</text>
-<text x="66.0" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
-<rect x="223.2" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="237.2" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="237.2" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何算法</text>
-<text x="237.2" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/geom</text>
-<text x="237.2" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">etry</text>
-<text x="237.2" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一圈点的法向、切三</text>
-<text x="237.2" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">角（吃普通数组）。</text>
-<rect x="394.4" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="408.4" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="408.4" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拓扑算法</text>
-<text x="408.4" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/topo</text>
-<text x="408.4" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">logy</text>
-<text x="408.4" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只看谁围着谁、不看</text>
-<text x="408.4" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">坐标（吃几个问法和</text>
-<text x="408.4" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编号，不认识网格怎</text>
-<text x="408.4" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">么存）。现在一样：</text>
-<text x="408.4" y="6122.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选着的点、边、面整</text>
-<text x="408.4" y="6141.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个围住的边和面（sel</text>
-<text x="408.4" y="6160.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ection cohomology</text>
-<text x="408.4" y="6179.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 往高维的那一半）。</text>
-<text x="408.4" y="6198.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">分出来 mesh.separa</text>
-<text x="408.4" y="6217.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">te 用。</text>
-<rect x="565.6" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="579.6" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="579.6" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">度量衡</text>
-<text x="579.6" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/unit</text>
-<text x="579.6" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s</text>
-<text x="579.6" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">单位的登记册：一句</text>
-<text x="579.6" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">单位是哪一类量、一</text>
-<text x="579.6" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个国际单位是多少格</text>
-<text x="579.6" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
-<rect x="736.8" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="750.8" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="750.8" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">二进制的排法</text>
-<text x="750.8" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/bina</text>
-<text x="750.8" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">ry-layout</text>
-<text x="750.8" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">zip、safetensors</text>
-<text x="750.8" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、校验。文件库用。</text>
-<rect x="908.0" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="922.0" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="922.0" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">NURBS</text>
-<text x="922.0" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/nurb</text>
-<text x="922.0" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s</text>
-<text x="922.0" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">曲线、曲面取点，过</text>
-<text x="922.0" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点的插值、蒙皮（吃</text>
-<text x="922.0" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">普通数组）。放样用</text>
-<text x="922.0" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，以后硬表面也用。</text>
-<rect x="1079.2" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1093.2" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1093.2" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">网格小库</text>
-<text x="1093.2" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh</text>
-<text x="1093.2" y="6028.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出</text>
-<text x="1093.2" y="6047.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；真相六列的单子现</text>
-<text x="1093.2" y="6066.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在在这里。</text>
-<rect x="1250.4" y="5930.0" width="155.2" height="313.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1264.4" y="5950.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1264.4" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">编辑器场景</text>
-<text x="1264.4" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/editor-scene</text>
-<text x="1264.4" y="6028.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编辑器场景这种东西</text>
-<text x="1264.4" y="6047.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的读法。</text>
-<rect x="1421.6" y="5930.0" width="155.2" height="313.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="1435.6" y="5950.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
-<text x="1435.6" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">过渡的老库</text>
-<text x="1435.6" y="6001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/attr · src/sce</text>
-<text x="1435.6" y="6019.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">ne</text>
-<text x="1435.6" y="6046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">老的属性规矩、旧的</text>
-<text x="1435.6" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景。</text>
-<rect x="1592.8" y="5930.0" width="155.2" height="313.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="1606.8" y="5950.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="1606.8" y="5983.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件自</text>
-<text x="1606.8" y="6006.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">己的小库</text>
-<text x="1606.8" y="6024.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做（user 2026-12-</text>
-<text x="1606.8" y="6042.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">04）</text>
-<text x="1606.8" y="6069.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件竖着三段里最下</text>
-<text x="1606.8" y="6088.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">面一段：它自己的纯</text>
-<text x="1606.8" y="6107.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">算法。放什么是插件</text>
-<text x="1606.8" y="6126.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">作者的事。</text>
-<text x="40.0" y="6295.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
-<rect x="40.0" y="6309.0" width="860.0" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="54.0" y="6329.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="54.0" y="6362.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
-<text x="54.0" y="6380.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">test/测试文件，脚本合计约 6.7 万行（含夹具和探针）</text>
-<text x="54.0" y="6407.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个想法配一条开发时每步对账的性质，挂在公共乱走上。</text>
-<text x="54.0" y="6426.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的。</text>
-<text x="40.0" y="6482.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/golden/整体的代码架构.gen.py；四层的排法：Claude Fable 5.2，2026-11-29；回到一整张：Claude Opus 5.5，2026-11-30。</text>
+<rect x="40.0" y="1352.0" width="860.0" height="162.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="54.0" y="1372.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="54.0" y="1405.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件的用户态那一段</text>
+<text x="54.0" y="1423.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；这一轮只定设计（user 2026-12-04）</text>
+<text x="54.0" y="1450.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件是竖着的一包，三段：小库、系统层、用户态（user 12-04）。这一段是它的工具、右键项、键、面板，只叫 API；下面系统层、小库各有</text>
+<text x="54.0" y="1469.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的一段。有界面的时候才装这一段。</text>
+<text x="54.0" y="1488.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">user：「其实插件会有一个系统层有一个UX层，相当于也是一个vertical的。这一轮不做，只是把设计定下来。大局图里面留下虚框」</text>
+<line x1="110" y1="1528" x2="110" y2="1556" stroke="#2b62b8" stroke-width="3"/>
+<path d="M 103 1554 L 110 1564 L 117 1554 Z" fill="#2b62b8"/>
+<text x="124.0" y="1551.0" font-size="13" font-weight="normal" fill="#2b62b8" text-anchor="start">命令进各家系统</text>
+<line x1="1690" y1="1564" x2="1690" y2="1536" stroke="#c2571a" stroke-width="3"/>
+<path d="M 1683 1538 L 1690 1528 L 1697 1538 Z" fill="#c2571a"/>
+<text x="1676.0" y="1551.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="end">画面回到页面；工具要点中什么、吸到哪也问系统</text>
+<line x1="40" y1="1592" x2="1760" y2="1592" stroke="#111827" stroke-width="4"/>
+<rect x="190" y="1575" width="229.16000000000003" height="34" rx="17" fill="#111827"/>
+<text x="207.0" y="1598.0" font-size="17" font-weight="bold" fill="#ffffff" text-anchor="start">API  ·  无头骑士的边界</text>
+<text x="40.0" y="1632.0" font-size="13.5" font-weight="normal" fill="#111827" text-anchor="start">这条线 = API：系统层的命令和问法，加元婴对外的文件模型 API（document.*；user 12-04：门开在元婴上，只开这一档，不包）。线以下是一个无头的包：不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流。</text>
+<text x="40.0" y="1653.0" font-size="13.5" font-weight="normal" fill="#111827" text-anchor="start">浏览器的东西只有白名单里注入的几样：现在是渲染引擎（WebGL）和 PWA 容器；以后文档这一家的文件接口也从口递进来。现状（读代码，12-04）：线以下往上 import 的只有两处——src/freeform/index.ts 拿着用户态的类型（没搬完），显示拿着渲染引擎的接口类型。</text>
+<text x="40.0" y="1692.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">② 系统</text>
+<text x="123.5" y="1692.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">一个系统干一件事；一个虚线小框 = 一个系统，里面从上到下是它自己的高层到底层；有的系统被别的系统当中间层用（3d 的拾取基座），别的依赖这张图没画</text>
+<rect x="40" y="1708" width="507.9493670886076" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="52.0" y="1732.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模（工具在用户态的交互里）</text>
+<rect x="52.0" y="1748.0" width="483.9" height="143.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="66.0" y="1768.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 缺一块</text>
+<text x="66.0" y="1801.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">自由建模的吸附</text>
+<text x="66.0" y="1819.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap/freeform.ts（目录还在 snap 里）</text>
+<text x="66.0" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标吸附圈里最近的点（含原点）&gt; 线（含三根轴）&gt; 射线打到的面。工具问</text>
+<text x="66.0" y="1865.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它；不在下面命令到底座那一串里。读 3d 的拾取基座。</text>
+<rect x="52.0" y="1907.0" width="483.9" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="66.0" y="1927.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="66.0" y="1960.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">命令</text>
+<text x="66.0" y="1978.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/commands.ts · 登记 src/freeform/index.ts</text>
+<text x="66.0" y="2005.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">都照 Blender 4.5 的源码。行号只在这里（边境）查一遍。adapter（12-05</text>
+<text x="66.0" y="2024.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 圈的）：这些是系统层的命令，程序却登记在元婴里、拿着元婴的写入口——元</text>
+<text x="66.0" y="2043.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">婴外面只许这一家的三个文件这样，要慢慢消灭。</text>
+<rect x="52.0" y="2085.0" width="483.9" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="66.0" y="2105.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="66.0" y="2138.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">操作</text>
+<text x="66.0" y="2156.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/ops</text>
+<text x="66.0" y="2183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个操作一个文件；只叫底座，不认识 asset。倒角是 Blender</text>
+<text x="66.0" y="2202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">bmesh_bevel.cc 逐个函数搬的。数学全走数学小库，随机只有一个带种子的</text>
+<text x="66.0" y="2221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">来源。</text>
+<rect x="52.0" y="2263.0" width="483.9" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="66.0" y="2283.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="66.0" y="2316.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">底座：「编辑网格」接口</text>
+<text x="66.0" y="2334.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/freeform/kernel</text>
+<text x="66.0" y="2361.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">十六个底层动作，都照 Blender。接口不懂 asset，实现才懂；两份实现：接</text>
+<text x="66.0" y="2380.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">表的、纯内存的。自由建模私有。</text>
+<rect x="563.9493670886076" y="1708" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="575.9" y="1732.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放、部件和物体属性</text>
+<rect x="575.9" y="1748.0" width="314.6" height="408.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="589.9" y="1768.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="589.9" y="1801.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件引擎</text>
+<text x="589.9" y="1819.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/parts/（部件引擎工单第 3 刀，12-</text>
+<text x="589.9" y="1837.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">05）· 部件清单的七条在元婴里（文件模型 API）</text>
+<text x="589.9" y="1864.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和自由建模同一级的编辑引擎：管摆放、部件、物</text>
+<text x="589.9" y="1883.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">体属性（property）这些物体这一级的东西。十</text>
+<text x="589.9" y="1902.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">二条命令：挪转缩（照 Blender 的物体变换）、</text>
+<text x="589.9" y="1921.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把摆放写成给的数（物件设置窗口用，12-07）、</text>
+<text x="589.9" y="1940.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">多摆一份、换主人（世界里不动）、创建父物体、</text>
+<text x="589.9" y="1959.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">做成唯一、新建子物体、改原点（世界里不动：几</text>
+<text x="589.9" y="1978.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">何整份挪回去交给管那种几何的引擎，自己补里面</text>
+<text x="589.9" y="1997.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的部件和每一份摆放）、原点复位、应用缩放、炸</text>
+<text x="589.9" y="2016.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开、合并进这一个（挪进去再在里面炸开）。</text>
+<text x="589.9" y="2035.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">登记在 APIRegistry 的系统层，写只经文件模</text>
+<text x="589.9" y="2054.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">型 API，不拿元婴的写入口、不碰浏览器。会让</text>
+<text x="589.9" y="2073.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">部件带切变的缩放拒（wouldShear）。界面上的</text>
+<text x="589.9" y="2092.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">入口 = 变换这一族工具（工单第 6 刀，12-05</text>
+<text x="589.9" y="2111.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；右键「层次编辑」一栏 = 部件那一栏（第 7</text>
+<text x="589.9" y="2130.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、8、10 刀和 UX 尾巴，12-06）。</text>
+<rect x="918.5822784810126" y="1708" width="486.7848101265822" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="930.6" y="1732.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">3d 的拾取基座（被各家当中间层用）</text>
+<rect x="930.6" y="1748.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="944.6" y="1768.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="944.6" y="1801.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拾取</text>
+<text x="944.6" y="1819.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pick</text>
+<text x="944.6" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标点中的是什么。只读吸附的世界、屏幕索引，和调的人带来的吸附对象</text>
+<text x="944.6" y="1865.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不认识网格。</text>
+<rect x="930.6" y="1907.0" width="462.8" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="944.6" y="1927.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="944.6" y="1960.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">光标</text>
+<text x="944.6" y="1978.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/pointer-frame</text>
+<text x="944.6" y="2005.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接口（只有类型，没有实现）：拾取和两家吸附唯一认识的「光标」——射线</text>
+<text x="944.6" y="2024.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、到点 / 线段 / 环的度量、容差。实现在用户态：桌面相机 src/view/</text>
+<text x="944.6" y="2043.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">camera.ts、VR 的指针。</text>
+<rect x="930.6" y="2085.0" width="462.8" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="944.6" y="2105.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="944.6" y="2138.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
+<text x="944.6" y="2156.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
+<text x="944.6" y="2183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交</text>
+<text x="944.6" y="2202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点</text>
+<text x="944.6" y="2221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）</text>
+<text x="944.6" y="2240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。每一</text>
+<text x="944.6" y="2259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">层各记各的选区；画的（selectionView）和命令读的（selectionAt）都</text>
+<text x="944.6" y="2278.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只读现在这一层的，换层不写选区。</text>
+<rect x="930.6" y="2320.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="944.6" y="2340.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="944.6" y="2373.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附里两家共用的口</text>
+<text x="944.6" y="2391.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/snap 的 cache.ts · increments.ts · intent.ts</text>
+<text x="944.6" y="2418.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问「现在的世界」和屏幕索引的那一个口；整格 / 整角取整；按运动方向</text>
+<text x="944.6" y="2437.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。</text>
+<rect x="1421.3670886075947" y="1708" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1433.4" y="1732.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
+<rect x="1433.4" y="1748.0" width="314.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1447.4" y="1768.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1447.4" y="1801.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
+<text x="1447.4" y="1819.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view</text>
+<text x="1447.4" y="1846.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把两样派生数据接到渲染引擎的接口上：交给显示</text>
+<text x="1447.4" y="1865.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的三角形和线、摆放表。读数据基座又认识渲染引</text>
+<text x="1447.4" y="1884.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">擎的只有它。自己不在元婴上开账、不留几何。</text>
+<rect x="40.0" y="2491.0" width="418.0" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="54.0" y="2511.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="54.0" y="2544.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">API 的登记（APIRegistry）</text>
+<text x="54.0" y="2562.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/api（部件引擎工单第 2 刀，12-05）</text>
+<text x="54.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">整个 API 中心化的登记，也是叫命令的唯一一个门。每条命令对外</text>
+<text x="54.0" y="2608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">怎么叫住这里：名字的规矩、说明、参数的样子；参数的样子在这里</text>
+<text x="54.0" y="2627.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">查。每个模块（一个前缀一个）有自己的号，另有 API 总的号。</text>
+<text x="54.0" y="2646.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件模型 API 和 adapter 里的命令交给元婴跑；系统层的命令登</text>
+<text x="54.0" y="2665.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">记在这里，拿到的只有读的入口和「叫一条命令」。元婴拒了、抛了</text>
+<text x="54.0" y="2684.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> = 退回到这一条之前、原因往外说。元婴不知道它。</text>
+<text x="54.0" y="2703.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">照几何类型找命令（工单第 8 刀，12-06）：管一种几何的那一家</text>
+<text x="54.0" y="2722.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在自己的模块上声明「我管哪种几何类型，这几件事各叫我的哪条命</text>
+<text x="54.0" y="2741.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">令」；统筹的系统（selection-broadcasting、部件引擎）跑的</text>
+<text x="54.0" y="2760.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">时候来问。</text>
+<rect x="474.0" y="2491.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="488.0" y="2511.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
+<text x="488.0" y="2544.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">老的自由建模内核</text>
+<text x="488.0" y="2562.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/mesh</text>
+<text x="488.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新的线里已经没有文件引它；只有老程序和老的测试还在用。不许改</text>
+<text x="488.0" y="2608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不抄，不拿它的输出当标准。</text>
+<rect x="908.0" y="2491.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="922.0" y="2511.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">搁置</text>
+<text x="922.0" y="2544.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">硬表面</text>
+<text x="922.0" y="2562.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">老的硬表面内核 src/kernel · 对齐引擎 src/systems/snap/align</text>
+<text x="922.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在新的表里怎么放没有设计。硬表面的对齐引擎归它，读 3d 的拾</text>
+<text x="922.0" y="2608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">取基座；新程序里没接。</text>
+<rect x="1342.0" y="2491.0" width="418.0" height="295.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1356.0" y="2511.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
+<text x="1356.0" y="2544.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">画画</text>
+<text x="1356.0" y="2562.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/paint</text>
+<text x="1356.0" y="2589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧程序里能在模型上画；画画内核是从画画软件拷来的，不改。新的</text>
+<text x="1356.0" y="2608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线上没接。</text>
+<rect x="40.0" y="2802.0" width="1720.0" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="54.0" y="2822.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="54.0" y="2855.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">selection-broadcasting</text>
+<text x="54.0" y="2873.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」</text>
+<text x="54.0" y="2900.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对 Selection 下指令：变换、多来一份、删除、藏（selection.* 四条命令，对外只有这一样）。每条只做三步：问「选」这一层选着什么 → 部件交给部件引擎的命令、图元照几何类型交给管它的引擎的命令（现在只有 mesh）→ 让「选」把 Selection 改对。</text>
+<text x="54.0" y="2919.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">图元交给哪条命令问 APIRegistry（管那种几何的引擎声明的；工单第 8 刀起这里没有表）。对别家只照名字叫命令，不 import 部件引擎和自由建模；里面没有算术、没有哪一种几何的知识。删除、藏起选中的、变换、多来一份都走它。多来一份给了 dest = 抄到另一层（工单第 9 刀，</text>
+<text x="54.0" y="2938.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">12-06）：两层之间的路线读出来原样交给两家，折进摆放归部件引擎、乘到点上归管几何的引擎。</text>
+<rect x="40.0" y="2980.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="54.0" y="3000.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="54.0" y="3033.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件的系统层那一段</text>
+<text x="54.0" y="3051.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；这一轮只定设计（user 2026-12-04）</text>
+<text x="54.0" y="3078.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件竖着三段里中间的一段：命令和问法，只叫 API——文件模型 API（document.*）和别</text>
+<text x="54.0" y="3097.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">家系统对外的命令；不拿元婴的写入口。登记进 API，MCP 叫得到；无头骑士只装这一段和</text>
+<text x="54.0" y="3116.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的小库。</text>
+<text x="54.0" y="3135.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和</text>
+<text x="54.0" y="3154.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件没有本质的不同——mesh 是官方第一方，不是插件。</text>
+<rect x="618.7" y="2980.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="632.7" y="3000.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="632.7" y="3033.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）asset 这一家系统</text>
+<text x="632.7" y="3051.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做（user 2026-12-04：「asset也可以有自己的系统……比如一些孤儿管理」）</text>
+<text x="632.7" y="3078.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建在文件模型 API 的 document.asset.* 上面：清孤儿这一类资源管理的算法。</text>
+<rect x="1197.3" y="2980.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1211.3" y="3000.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="1211.3" y="3033.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）视图的数据模型</text>
+<text x="1211.3" y="3051.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做，以后做，位置留着（user 2026-12-04）</text>
+<text x="1211.3" y="3078.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">用户态的视图在系统层也有一份数据模型：现在在哪一层、相机、手上的工具、配置。只管数</text>
+<text x="1211.3" y="3097.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">据，不知道 DOM；有了它，MCP 和脚本可以改视图。</text>
+<text x="1211.3" y="3116.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在这些住用户态的工作台 src/user-space/workbench/（不碰浏览器）。</text>
+<line x1="110" y1="3184" x2="110" y2="3212" stroke="#2b62b8" stroke-width="3"/>
+<path d="M 103 3210 L 110 3220 L 117 3210 Z" fill="#2b62b8"/>
+<text x="124.0" y="3207.0" font-size="13" font-weight="normal" fill="#2b62b8" text-anchor="start">写：只有经元婴这一条路</text>
+<line x1="1690" y1="3220" x2="1690" y2="3192" stroke="#c2571a" stroke-width="3"/>
+<path d="M 1683 3194 L 1690 3184 L 1697 3194 Z" fill="#c2571a"/>
+<text x="1676.0" y="3207.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="end">读：元婴的真相、派生数据；元婴每次写完报一份账</text>
+<text x="40.0" y="3240.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">③ 数据基座</text>
+<text x="165.5" y="3240.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">元婴（左）和派生数据（右）</text>
+<text x="40.0" y="3274.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">元婴</text>
+<text x="110.0" y="3274.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">免疫系统的边界：维护不变量 · 加一个口都要你批</text>
+<text x="756.4" y="3274.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">派生数据</text>
+<text x="866.4" y="3274.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">从真相算出来，不进文件、不进撤销记录；扔了只会慢，不会错 · 里面没有层，箭头 = 谁从谁算出来</text>
+<rect x="56.0" y="3306.0" width="604.4" height="257.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="3326.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="3359.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的口</text>
+<text x="70.0" y="3377.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/document · 命令的登记</text>
+<text x="70.0" y="3404.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份打开的文档对外的口：手势、撤销重做、历史最上面是哪一步、检查点。各模块交来的登记（命</text>
+<text x="70.0" y="3423.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">令、规矩、派生数据、这一家定义的 property 的名字和号）在这里装起来。宽读窄写，自己不存</text>
+<text x="70.0" y="3442.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">东西。</text>
+<text x="70.0" y="3461.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">property 的定义不在一张中心的表里：给一个 property 定意思的那一家，在自己的文件里、名</text>
+<text x="70.0" y="3480.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">字常量旁边写定义（名字 → 号），随登记单交上来；这里只收成一张表交出去，不比号。没有人定</text>
+<text x="70.0" y="3499.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">义的 property 是公共的：没有号，谁都能读写（上岸表第 171 件，12-04）。</text>
+<text x="70.0" y="3518.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建文档 = 空的，或者照一批读好的内容建。不认识文件库。读好的内容进门时各家先整理一遍（现</text>
+<text x="70.0" y="3537.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在只有几何类型：没写继承规则的列照默认表补上），要对人说的事从这里交出去（12-04）。</text>
+<text x="358.2" y="3576.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="3583.0" width="294.2" height="409.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="3603.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="3636.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件和展开</text>
+<text x="70.0" y="3654.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/expansion</text>
+<text x="70.0" y="3681.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义、部件、主人；部件不重号、不许摆出圈</text>
+<text x="70.0" y="3700.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；九条部件的命令；实例表。</text>
+<rect x="366.2" y="3583.0" width="294.2" height="409.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="380.2" y="3603.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="380.2" y="3636.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何类型（geometry type）</text>
+<text x="380.2" y="3654.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/geometry-type</text>
+<text x="380.2" y="3681.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">注册制；登记着 mesh、brep（只有名字）、</text>
+<text x="380.2" y="3700.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">empty。知道每种类型的真相列、内置列的声</text>
+<text x="380.2" y="3719.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">明（含继承规则；自由建模和选择系统都来这</text>
+<text x="380.2" y="3738.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里拿）和「表和表之间怎么连」的规矩；知道</text>
+<text x="380.2" y="3757.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">数据结构，不知道怎么改。mesh 的四张表上</text>
+<text x="380.2" y="3776.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一列都要写继承规则；进门时没写的（打开</text>
+<text x="380.2" y="3795.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件、命令加列）照 mesh 的默认继承规则表</text>
+<text x="380.2" y="3814.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（图元 × 列的种类）补进声明，说一声。</text>
+<text x="380.2" y="3833.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">真相列在的时候都照规矩查；必须有是另一件</text>
+<text x="380.2" y="3852.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">事：mesh 必须有五列，角的 edge 文件里没</text>
+<text x="380.2" y="3871.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">有 = 打开时照另外五列恢复，说一声。</text>
+<text x="380.2" y="3890.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">规矩 geometry-type：每条命令之后只查这</text>
+<text x="380.2" y="3909.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">条命令碰过的行，打开文件时整份查。没写或</text>
+<text x="380.2" y="3928.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">者写的不是登记过的名字 = unknown-type，</text>
+<text x="380.2" y="3947.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的 attribute 不能写。</text>
+<text x="380.2" y="3966.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和部件和展开并排：谁也不 import 谁。</text>
+<text x="358.2" y="4005.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="4012.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="4032.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="4065.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">管引用</text>
+<text x="70.0" y="4083.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/depen</text>
+<text x="70.0" y="4101.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dency</text>
+<text x="70.0" y="4128.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">「什么是引用」只在这里说</text>
+<text x="70.0" y="4147.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；整批改指；找孤儿。</text>
+<rect x="262.8" y="4012.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="276.8" y="4032.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="276.8" y="4065.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">底层的命令</text>
+<text x="276.8" y="4083.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/asset</text>
+<text x="276.8" y="4101.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">-commands</text>
+<text x="276.8" y="4128.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建、删、改一样东西的那几</text>
+<text x="276.8" y="4147.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">条命令。</text>
+<rect x="469.6" y="4012.0" width="190.8" height="355.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="483.6" y="4032.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="483.6" y="4065.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">列的单位（attribut</text>
+<text x="483.6" y="4088.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">e-unit）</text>
+<text x="483.6" y="4106.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/attri</text>
+<text x="483.6" y="4124.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">bute-unit</text>
+<text x="483.6" y="4151.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一列在自己的声明里写明</text>
+<text x="483.6" y="4170.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">是哪一种：bool、enum、i</text>
+<text x="483.6" y="4189.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ndex、floatWithUnit、i</text>
+<text x="483.6" y="4208.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ntWithUnit、genericFlo</text>
+<text x="483.6" y="4227.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">at、genericInt；文件里</text>
+<text x="483.6" y="4246.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">写的是别的词 = 不认识的</text>
+<text x="483.6" y="4265.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">种类。带量纲的两种必须写</text>
+<text x="483.6" y="4284.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一句单位，无量纲是明写的</text>
+<text x="483.6" y="4303.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条；那句话程序没登记过</text>
+<text x="483.6" y="4322.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> = 照数读、原样带着（不</text>
+<text x="483.6" y="4341.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">查）。</text>
+<text x="358.2" y="4380.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="4387.0" width="604.4" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="4407.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="4440.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">命令的登记</text>
+<text x="70.0" y="4458.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/command-registry</text>
+<text x="70.0" y="4485.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条命令在元婴里只是「名字 → 程序」。说明、参数的样子、查参数是 API 的事（系统层的</text>
+<text x="70.0" y="4504.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">APIRegistry，12-05 搬出去的）：元婴的正确性靠写的面和每条命令之后的规矩，不靠上面有人</text>
+<text x="70.0" y="4523.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">先查过。</text>
+<text x="358.2" y="4562.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="4569.0" width="604.4" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="4589.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="4622.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">检查点（checkpoint）</text>
+<text x="70.0" y="4640.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/checkpoint</text>
+<text x="70.0" y="4667.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">记下某一刻每样东西的戳，之后回答：和那一刻比，改过没有、哪些东西不一样。四个口：改过没有</text>
+<text x="70.0" y="4686.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、哪些不一样、钉、回话。</text>
+<text x="70.0" y="4705.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只认识工件（读戳、订阅变动）。不认识文件、保存、网盘：谁让它记、为什么记，它不知道。只动</text>
+<text x="70.0" y="4724.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">了「不算改过的地方」不算改过。</text>
+<text x="358.2" y="4763.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="4770.0" width="604.4" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="4790.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="4823.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">工件</text>
+<text x="70.0" y="4841.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/asset-workpiece· 底层的命令</text>
+<text x="70.0" y="4868.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西 = JSON + 表 + 字节；每条命令之后过规矩。</text>
+<text x="70.0" y="4887.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">版本不对拒读的东西住这一层（上岸表第 171 件，12-04）：文件里号这个程序不认识的一块内容</text>
+<text x="70.0" y="4906.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。这一层对它只知道三件事——它占着一个身份（一个 GUID，或者一样东西上的一个 property 名</text>
+<text x="70.0" y="4925.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）；它读不了、写不了；抄、删、撤销的时候整个跟着走。不知道为什么拒读、不知道号、不知道文</text>
+<text x="70.0" y="4944.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">件。</text>
+<text x="70.0" y="4963.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不认识「编辑态」（11-29 退役）：网格的真相六列都进文件、进撤销。「内置列」这个口 11-29 </text>
+<text x="70.0" y="4982.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">拿掉了（真相列在不在归几何类型）。</text>
+<text x="70.0" y="5001.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行号反查什么时候放由上面说：问「哪几样东西建着」、说「放掉这一样的」。</text>
+<text x="70.0" y="5020.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每条命令之后查规矩（几何类型的、行号的），不过 = 拒这一条；命令跑出来的一步落定前不再查</text>
+<text x="70.0" y="5039.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<text x="358.2" y="5078.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>
+<rect x="56.0" y="5085.0" width="604.4" height="238.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="70.0" y="5105.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="70.0" y="5138.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">容器和撤销</text>
+<text x="70.0" y="5156.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/undo</text>
+<text x="70.0" y="5183.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三种容器（JSON、定宽的表、字节）；一步、手势、预演；撤销重做；旧值只在这里。</text>
+<text x="70.0" y="5202.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">列是给用户和插件挂东西的（12-04）：列的声明里程序没读懂的键原样带着；不认识的种类的列照</text>
+<text x="70.0" y="5221.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">声明里写的存法当成普通的数带着，照常维护行。</text>
+<text x="70.0" y="5240.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己记「谁指着这一行」：每个行号列一份反查，被问到才建、写格子时顺手改、上面说放就放。</text>
+<text x="70.0" y="5259.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">落定时排紧：拿表末尾的活行填这一步删出来的洞，步与步之间没有死行；存盘原样写。旧的「出编</text>
+<text x="70.0" y="5278.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">辑时整样排紧」退场。</text>
+<text x="70.0" y="5297.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">列上可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真相重装。</text>
+<rect x="40" y="3290" width="636.4" height="2049" rx="12" fill="none" stroke="#6b4fa0" stroke-width="2.5"/>
+<rect x="772.4" y="3306.0" width="971.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="3326.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="3359.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">基类和名单：每一样派生数据都继承基类、登在名单上</text>
+<text x="786.4" y="3377.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts</text>
+<text x="786.4" y="3404.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度；订阅只用来保</text>
+<text x="786.4" y="3423.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">新鲜，放不放由财政部叫「照问法放」。</text>
+<text x="786.4" y="3442.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。</text>
+<rect x="772.4" y="3494.0" width="157.5" height="375.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="3514.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="3547.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">derived</text>
+<text x="786.4" y="3570.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">attributes</text>
+<text x="786.4" y="3588.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">derived-attributes</text>
+<text x="786.4" y="3615.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个定义一份：存着</text>
+<text x="786.4" y="3634.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的 attribute → 别</text>
+<text x="786.4" y="3653.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">人看到的 attribute</text>
+<text x="786.4" y="3672.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。三角形的缓存、吸</text>
+<text x="786.4" y="3691.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">附对象、交给显示的</text>
+<text x="786.4" y="3710.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三角形和线读的表都</text>
+<text x="786.4" y="3729.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">从它来（箭头只画了</text>
+<text x="786.4" y="3748.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">到三角形的缓存的那</text>
+<text x="786.4" y="3767.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条）。现在没有步</text>
+<text x="786.4" y="3786.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">骤，原样递过去；表</text>
+<text x="786.4" y="3805.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的账原样往下传。修</text>
+<text x="786.4" y="3824.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">改器的步骤以后插在</text>
+<text x="786.4" y="3843.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这里。</text>
+<rect x="975.9" y="3494.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="989.9" y="3514.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="989.9" y="3547.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存</text>
+<text x="989.9" y="3565.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">tri-mesh</text>
+<text x="989.9" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西的几何切好</text>
+<text x="989.9" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的样子只留一份。只</text>
+<text x="989.9" y="3630.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">挪点时只补碰到的面</text>
+<text x="989.9" y="3649.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="772.4" y="3891.0" width="157.5" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="3911.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="3944.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放表</text>
+<text x="786.4" y="3962.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">placements</text>
+<text x="786.4" y="3989.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个根一份：每一行</text>
+<text x="786.4" y="4008.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">摆的是哪份几何、画</text>
+<text x="786.4" y="4027.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不画、能不能选。这</text>
+<text x="786.4" y="4046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">两条规矩只写在这里</text>
+<text x="786.4" y="4065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="772.4" y="4113.0" width="157.5" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="4133.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="4166.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">没存的清单</text>
+<text x="786.4" y="4184.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">unsaved-assets</text>
+<text x="786.4" y="4211.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">哪些东西改了还没存</text>
+<text x="786.4" y="4230.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="772.4" y="4430.0" width="157.5" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="4450.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="4483.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">部件图</text>
+<text x="786.4" y="4501.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">part-graph</text>
+<text x="786.4" y="4528.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁摆着谁。摆不出圈</text>
+<text x="786.4" y="4547.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那条规矩问它。</text>
+<rect x="772.4" y="4717.0" width="157.5" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="786.4" y="4737.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="786.4" y="4770.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">依赖图</text>
+<text x="786.4" y="4788.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">dependency-graph</text>
+<text x="786.4" y="4815.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">谁引用着谁；找孤儿</text>
+<text x="786.4" y="4834.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="1179.4" y="3494.0" width="157.5" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1193.4" y="3514.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1193.4" y="3547.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附对象</text>
+<text x="1193.4" y="3565.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">snap-target</text>
+<text x="1193.4" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西一份「点、</text>
+<text x="1193.4" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">线段、面、三角形」</text>
+<text x="1193.4" y="3630.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，吸附和拾取都读。</text>
+<rect x="1179.4" y="4113.0" width="157.5" height="204.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1193.4" y="4133.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1193.4" y="4166.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">交给显示的三角</text>
+<text x="1193.4" y="4189.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">形和线</text>
+<text x="1193.4" y="4207.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">display-geometry</text>
+<text x="1193.4" y="4234.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">三角形（位置、法向</text>
+<text x="1193.4" y="4253.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、照材质分的段）、</text>
+<text x="1193.4" y="4272.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每条边一段线、每个</text>
+<text x="1193.4" y="4291.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">活着的点一格。</text>
+<rect x="975.9" y="4430.0" width="157.5" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="989.9" y="4450.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="989.9" y="4483.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">实例化物体的表</text>
+<text x="989.9" y="4501.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">instanced-objects</text>
+<text x="989.9" y="4528.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景里真的东西，一</text>
+<text x="989.9" y="4547.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行一个；哪几行生了</text>
+<text x="989.9" y="4566.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、死了、变了。</text>
+<rect x="1179.4" y="4430.0" width="157.5" height="265.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1193.4" y="4450.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1193.4" y="4483.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">derived query</text>
+<text x="1193.4" y="4506.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">：在不在部件树</text>
+<text x="1193.4" y="4529.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">里</text>
+<text x="1193.4" y="4547.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">in-part-tree</text>
+<text x="1193.4" y="4574.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不存任何东西，每次</text>
+<text x="1193.4" y="4593.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问当场答：这个根的</text>
+<text x="1193.4" y="4612.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">实例化物体的表里有</text>
+<text x="1193.4" y="4631.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没有摆着这样东西的</text>
+<text x="1193.4" y="4650.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行。财政部拿它当问</text>
+<text x="1193.4" y="4669.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">法。</text>
+<rect x="1383.0" y="3891.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1397.0" y="3911.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1397.0" y="3944.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附的世界</text>
+<text x="1397.0" y="3962.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">snap-world</text>
+<text x="1397.0" y="3989.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画的、有吸附对象的</text>
+<text x="1397.0" y="4008.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那些行，配上层级档</text>
+<text x="1397.0" y="4027.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、两个锁的记号、现</text>
+<text x="1397.0" y="4046.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在这一层。</text>
+<rect x="1383.0" y="4113.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1397.0" y="4133.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1397.0" y="4166.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何的外框</text>
+<text x="1397.0" y="4184.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">geometry-bounds</text>
+<text x="1397.0" y="4211.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份几何一份，在它</text>
+<text x="1397.0" y="4230.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己的坐标里框住它</text>
+<text x="1397.0" y="4249.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画出来的三角形和线</text>
+<text x="1397.0" y="4268.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="1586.5" y="4113.0" width="157.5" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1600.5" y="4133.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1600.5" y="4166.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选中的标记</text>
+<text x="1600.5" y="4184.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">selection-marks</text>
+<text x="1600.5" y="4211.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个根一份：选中的</text>
+<text x="1600.5" y="4230.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">部件各一个外框（在</text>
+<text x="1600.5" y="4249.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">摆放表那棵树上往下</text>
+<text x="1600.5" y="4268.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">走、拼几何的外框）</text>
+<text x="1600.5" y="4287.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，「现在在哪一层」</text>
+<text x="1600.5" y="4306.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选着的面、边，和那</text>
+<text x="1600.5" y="4325.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一层的全部的点、选</text>
+<text x="1600.5" y="4344.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">着的点（别的摆放不</text>
+<text x="1600.5" y="4363.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画点）。选区由壳放</text>
+<text x="1600.5" y="4382.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">进来。</text>
+<rect x="1586.5" y="3494.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1600.5" y="3514.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1600.5" y="3547.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">屏幕索引</text>
+<text x="1600.5" y="3565.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">screen-index</text>
+<text x="1600.5" y="3592.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点、线段、三角形按</text>
+<text x="1600.5" y="3611.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">屏幕上的格子登记；</text>
+<text x="1600.5" y="3630.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">光标来问时只看附近</text>
+<text x="1600.5" y="3649.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的格。</text>
+<line x1="929.9" y1="3534.0" x2="975.9" y2="3534.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="975.9,3534.0 964.9,3528.5 964.9,3539.5" fill="#3d7a3d"/>
+<line x1="1133.4" y1="3534.0" x2="1179.4" y2="3534.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1179.4,3534.0 1168.4,3528.5 1168.4,3539.5" fill="#3d7a3d"/>
+<line x1="1133.4" y1="3534.0" x2="1179.4" y2="4153.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1179.4,4153.0 1184.1,4141.6 1173.1,4142.4" fill="#3d7a3d"/>
+<line x1="929.9" y1="4470.0" x2="975.9" y2="4470.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="975.9,4470.0 964.9,4464.5 964.9,4475.5" fill="#3d7a3d"/>
+<line x1="929.9" y1="3931.0" x2="1383.0" y2="3931.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1383.0,3931.0 1372.0,3925.5 1372.0,3936.5" fill="#3d7a3d"/>
+<line x1="1337.0" y1="3534.0" x2="1383.0" y2="3931.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1383.0,3931.0 1387.2,3919.4 1376.2,3920.7" fill="#3d7a3d"/>
+<line x1="1540.5" y1="3931.0" x2="1586.5" y2="3534.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1586.5,3534.0 1579.8,3544.3 1590.7,3545.6" fill="#3d7a3d"/>
+<line x1="1337.0" y1="3534.0" x2="1586.5" y2="3534.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1586.5,3534.0 1575.5,3528.5 1575.5,3539.5" fill="#3d7a3d"/>
+<line x1="1337.0" y1="4153.0" x2="1383.0" y2="4153.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1383.0,4153.0 1372.0,4147.5 1372.0,4158.5" fill="#3d7a3d"/>
+<line x1="1540.5" y1="4153.0" x2="1586.5" y2="4153.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1586.5,4153.0 1575.5,4147.5 1575.5,4158.5" fill="#3d7a3d"/>
+<line x1="929.9" y1="3931.0" x2="1586.5" y2="4153.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1586.5,4153.0 1577.8,4144.3 1574.3,4154.7" fill="#3d7a3d"/>
+<line x1="1133.4" y1="4470.0" x2="1179.4" y2="4470.0" stroke="#3d7a3d" stroke-width="2.2"/>
+<polygon points="1179.4,4470.0 1168.4,4464.5 1168.4,4475.5" fill="#3d7a3d"/>
+<rect x="756.4" y="3290" width="1003.5999999999999" height="1586" rx="12" fill="none" stroke="#3d7a3d" stroke-width="2.5"/>
+<line x1="684.4" y1="3350" x2="740.4" y2="3350" stroke="#c2571a" stroke-width="3"/>
+<path d="M 738.4 3343 L 748.4 3350 L 738.4 3357 Z" fill="#c2571a"/>
+<text x="716.4" y="3324.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">报账</text>
+<text x="716.4" y="3340.0" font-size="13" font-weight="normal" fill="#c2571a" text-anchor="middle">照账补</text>
+<text x="682.4" y="3380.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">元婴也认识</text>
+<text x="682.4" y="3395.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">派生数据（</text>
+<text x="682.4" y="3410.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">你拍的规则</text>
+<text x="682.4" y="3425.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">）：工件拿</text>
+<text x="682.4" y="3440.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">着名单；管</text>
+<text x="682.4" y="3455.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">引用用依赖</text>
+<text x="682.4" y="3470.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图；部件和</text>
+<text x="682.4" y="3485.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">展开用部件</text>
+<text x="682.4" y="3500.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图、实例化</text>
+<text x="682.4" y="3515.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">物体的表。</text>
+<text x="50.0" y="5363.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">几条全局的规矩：命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 角起头的边是真相的第六列 · 几何规则和底层动作照 Blender · </text>
+<text x="50.0" y="5383.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">所见就是真相：切了两刀就是两张面 · 行号只在边境（命令层）查一遍，元婴的容器是免疫系统的边界 · 新的线里的数学只走数学小库，随机只有一个带种子的来源</text>
+<rect x="26" y="3216" width="1748" height="2191" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>
+<text x="40.0" y="5451.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">④ 基础设施层：财政部、渲染引擎、PWA 容器、文件库、小库</text>
+<text x="632.6" y="5451.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start">小库 = 不依赖格式契约的 · 财政部认识数据基座，别的几家和元婴没有上下关系；这一层怎么设计 user 以后定</text>
+<rect x="40.0" y="5465.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="54.0" y="5485.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="54.0" y="5518.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">财政部（resource management）</text>
+<text x="54.0" y="5536.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/resource-management（目录还在 systems 里）</text>
+<text x="54.0" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">管内存回收的节律：壳说「一步落定了」就过一遍，不在部件</text>
+<text x="54.0" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">树里的几何，键是几何的四样派生数据放掉留着的那一份。派</text>
+<text x="54.0" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">生数据自己只保新鲜、不判断留不留。</text>
+<text x="54.0" y="5620.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">和这一层别的几家不同：它 import 派生数据（在不在部件树</text>
+<text x="54.0" y="5639.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里、of-document.ts），认识数据基座。显卡上引擎手里的</text>
+<text x="54.0" y="5658.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那一份它不管。</text>
+<rect x="444.8" y="5465.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="458.8" y="5485.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新旧两个页面都用</text>
+<text x="458.8" y="5518.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">渲染引擎（Minccino）</text>
+<text x="458.8" y="5536.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino</text>
+<text x="458.8" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">除了随仓带的 three，什么都不 import：不认识元婴、派生</text>
+<text x="458.8" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">数据、任何系统。显示把派生数据交给它，画风和壳每帧递给</text>
+<text x="458.8" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它样子。</text>
+<text x="458.8" y="5620.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">VR 的两只眼睛画面新页面没开；材质只有架子。</text>
+<rect x="849.7" y="5465.0" width="388.8" height="428.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="863.7" y="5485.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="863.7" y="5518.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">PWA 容器</text>
+<text x="863.7" y="5536.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">service-worker.js · src/app/pwa-shell.ts</text>
+<text x="863.7" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">离线缓存、更新、装到主屏。和元婴没有关系。</text>
+<rect x="1254.5" y="5465.0" width="510.3" height="428.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
+<text x="1268.5" y="5485.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">新的线 · 没接图库和网盘</text>
+<text x="1268.5" y="5518.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文件库</text>
+<text x="1268.5" y="5536.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/catsup-file · 二进制的排法 src/utilities/binary-layout</text>
+<text x="1268.5" y="5563.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">包和一批普通数据之间来回，不带状态。包的样子照文件协议的大局图（文件契约.</text>
+<text x="1268.5" y="5582.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">svg；上岸表第 165、171 件）：zip 容器 2.0.0（清单 manifest.json：容器</text>
+<text x="1268.5" y="5601.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己的号；这块地方给了谁，每个客户一行 = 占哪里、是谁）→ 三维内核 21.0.0</text>
+<text x="1268.5" y="5620.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（workpiece/，头 kernel.json：内核自己的号、谁写的、约定）→ 每样东西的</text>
+<text x="1268.5" y="5639.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">主 JSON 里一张小表（这样东西的类型的号、带几何的加几何类型的一行、每个有</text>
+<text x="1268.5" y="5658.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">定义的 property 一行，写「读它最低需要哪一版」）。号归客户自己管：每个客</text>
+<text x="1268.5" y="5677.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">户的号写在自己的内容里；房东只记这块地方给了谁、把内容原样交过去。</text>
+<text x="1268.5" y="5696.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">读 = 交回读好的内容、版本不对拒读的东西、带着的东西和它的单子、坏了的、要</text>
+<text x="1268.5" y="5715.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">对人说的事；写 = 每次交出整个包。版本不对的（号这个程序不认识、号读不出来</text>
+<text x="1268.5" y="5734.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">）和不认识的一律原样带着、原样写回；坏了的（号对得上、内容读不懂）不带着，</text>
+<text x="1268.5" y="5753.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">交一张单子。整份不开只有容器、内核没读成的时候；以前那个整数的契约号不认，</text>
+<text x="1268.5" y="5772.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不转换。这里没有版本的判断。</text>
+<text x="1268.5" y="5791.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它不 import 元婴，元婴也不 import 它（上岸表第 116 件，11-30）：两边由</text>
+<text x="1268.5" y="5810.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> app 壳的 src/app/document-file.ts 接起来。它只 import 二进制的排法和</text>
+<text x="1268.5" y="5829.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件协议的判断。它只认识类型、文件、字节：有定义的 property、几何类型的名</text>
+<text x="1268.5" y="5848.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">字和号由 app 壳递进来（文档的口收的那张表）；容器还转租给谁（工作台、注册</text>
+<text x="1268.5" y="5867.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的目录）也由叫的人递，里面是什么不看、不认识是谁。</text>
+<rect x="40" y="5909" width="1720" height="384" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="52.0" y="5933.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">小库（utility）：谁都能用</text>
+<rect x="52.0" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="66.0" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="66.0" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">数学</text>
+<text x="66.0" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/exac</text>
+<text x="66.0" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">t-math</text>
+<text x="66.0" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">向量、精确的几何判</text>
+<text x="66.0" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">断、带种子的随机数</text>
+<text x="66.0" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="223.2" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="237.2" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="237.2" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">几何算法</text>
+<text x="237.2" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/geom</text>
+<text x="237.2" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">etry</text>
+<text x="237.2" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一圈点的法向、切三</text>
+<text x="237.2" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">角（吃普通数组）。</text>
+<rect x="394.4" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="408.4" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="408.4" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拓扑算法</text>
+<text x="408.4" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/topo</text>
+<text x="408.4" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">logy</text>
+<text x="408.4" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只看谁围着谁、不看</text>
+<text x="408.4" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">坐标（吃几个问法和</text>
+<text x="408.4" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编号，不认识网格怎</text>
+<text x="408.4" y="6122.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">么存）。现在一样：</text>
+<text x="408.4" y="6141.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">选着的点、边、面整</text>
+<text x="408.4" y="6160.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个围住的边和面（sel</text>
+<text x="408.4" y="6179.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">ection cohomology</text>
+<text x="408.4" y="6198.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 往高维的那一半）。</text>
+<text x="408.4" y="6217.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">分出来</text>
+<text x="408.4" y="6236.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">mesh.separate 用</text>
+<text x="408.4" y="6255.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="565.6" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="579.6" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="579.6" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">度量衡</text>
+<text x="579.6" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/unit</text>
+<text x="579.6" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s</text>
+<text x="579.6" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">单位的登记册：一句</text>
+<text x="579.6" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">单位是哪一类量、一</text>
+<text x="579.6" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个国际单位是多少格</text>
+<text x="579.6" y="6122.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<rect x="736.8" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="750.8" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="750.8" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">二进制的排法</text>
+<text x="750.8" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/bina</text>
+<text x="750.8" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">ry-layout</text>
+<text x="750.8" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">zip、safetensors</text>
+<text x="750.8" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、校验。文件库用。</text>
+<rect x="908.0" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="922.0" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="922.0" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">NURBS</text>
+<text x="922.0" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utilities/nurb</text>
+<text x="922.0" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">s</text>
+<text x="922.0" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">曲线、曲面取点，过</text>
+<text x="922.0" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点的插值、蒙皮（吃</text>
+<text x="922.0" y="6103.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">普通数组）。放样用</text>
+<text x="922.0" y="6122.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，以后硬表面也用。</text>
+<rect x="1079.2" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1093.2" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1093.2" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">网格小库</text>
+<text x="1093.2" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh</text>
+<text x="1093.2" y="6047.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 / 认不出</text>
+<text x="1093.2" y="6066.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；真相六列的单子现</text>
+<text x="1093.2" y="6085.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">在在这里。</text>
+<rect x="1250.4" y="5949.0" width="155.2" height="332.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1264.4" y="5969.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1264.4" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">编辑器场景</text>
+<text x="1264.4" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/editor-scene</text>
+<text x="1264.4" y="6047.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">编辑器场景这种东西</text>
+<text x="1264.4" y="6066.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的读法。</text>
+<rect x="1421.6" y="5949.0" width="155.2" height="332.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1435.6" y="5969.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
+<text x="1435.6" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">过渡的老库</text>
+<text x="1435.6" y="6020.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/attr ·</text>
+<text x="1435.6" y="6038.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/scene</text>
+<text x="1435.6" y="6065.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">老的属性规矩、旧的</text>
+<text x="1435.6" y="6084.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景。</text>
+<rect x="1592.8" y="5949.0" width="155.2" height="332.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="1606.8" y="5969.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
+<text x="1606.8" y="6002.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件自</text>
+<text x="1606.8" y="6025.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">己的小库</text>
+<text x="1606.8" y="6043.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做（user 2026-12-</text>
+<text x="1606.8" y="6061.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">04）</text>
+<text x="1606.8" y="6088.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件竖着三段里最下</text>
+<text x="1606.8" y="6107.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">面一段：它自己的纯</text>
+<text x="1606.8" y="6126.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">算法。放什么是插件</text>
+<text x="1606.8" y="6145.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">作者的事。</text>
+<text x="40.0" y="6333.0" font-size="21" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
+<rect x="40.0" y="6347.0" width="860.0" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="54.0" y="6367.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="54.0" y="6400.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">测试</text>
+<text x="54.0" y="6418.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">test/测试文件，脚本合计约 6.7 万行（含夹具和探针）</text>
+<text x="54.0" y="6445.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">必须绿的：类型检查 + 常驻三样（公共乱走、存了再开、红线）。每个想法配一条开发时每步对账的性质，挂在公共乱走上。</text>
+<text x="54.0" y="6464.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">11-28 晚：全套 572 条全过、0 红，墙上 22 秒；新命令都带上了公共乱走（文档版和内存版对拍）。截图探针七个，开头收成一份共用的。</text>
+<text x="40.0" y="6520.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start">没画的：要做的事（在上岸之前那张表里）、讨论的细节、系统之间的依赖。生成脚本 = ai-docs/golden/整体的代码架构.gen.py；四层的排法：Claude Fable 5.2，2026-11-29；回到一整张：Claude Opus 5.5，2026-11-30。</text>
 </svg>

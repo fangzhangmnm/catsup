@@ -24,11 +24,17 @@
 //
 // edited 2026-11-30 by Claude Fable 5.2（上岸表第 111 件）：不再听部件图的细账；放不放由外面叫基类的 releaseUnless（照问法放），这里只保新鲜。
 //
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：上游从「文档模型的表」换成 derived attributes（../derived-attributes）。
+//   插座的 build / patch 不再拿读的面和 GUID 自己去读元婴，改成吃一份递进来的只读的表（它不知道这份表是存着的还是算出来的）；
+//   听的账 = derived attributes 往下传的那一本（交出去的表哪里写过），所以「只挪点时只补碰到的面」照旧。
+//
 // 读的人只有一个问法 get(g)。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
@@ -57,12 +63,12 @@ export type TriMeshDirt = "clean" | "patch" | "rebuild";
 /** 一个部门交的插座：它那一种几何怎么变成 DerivedTriMesh。S = 部门算的时候顺手留下、只有它自己补的时候用的东西（服务不看）。
  *  三个函数抛了都不要紧：build 抛 = 读不懂（原因 = 那个错）；patch 抛 = 当作补不了，服务从头算。 */
 export interface TriMeshKind<S> {
-  /** 从真相从头算一份。读不懂 = 原因那一句。只许读这样东西算改过的地方。 */
-  build(r: AssetReader, g: Guid): { readonly mesh: DerivedTriMesh; readonly state: S } | string;
+  /** 从递进来的表从头算一份。读不懂 = 原因那一句。只许读这份表。 */
+  build(tables: AttributeTables): { readonly mesh: DerivedTriMesh; readonly state: S } | string;
   /** 账上这样东西写过的这些地方，对留着的那一份算哪一种。可以往重里报，不许往轻里报。 */
   touched(a: AssetTouched): TriMeshDirt;
-  /** 照现在的真相原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
-  patch(r: AssetReader, g: Guid, mesh: DerivedTriMesh, state: S): boolean;
+  /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
+  patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S): boolean;
 }
 
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
@@ -80,17 +86,18 @@ function photo(v: DerivedTriMesh | string): Json {
 
 const whyOf = (e: unknown): string => `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
 
-/** 一种几何的三角形缓存 = 一样派生数据：一样东西一份。听谁 = 文档模型的表；怎么派生 = 部门的插座。 */
+/** 一种几何的三角形缓存 = 一样派生数据：一样东西一份。听谁 = derived attributes 的账；怎么派生 = 部门的插座吃 derived attributes 交的表。 */
 class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
-  readonly #r: AssetReader;
+  readonly #attributes: DerivedAttributes;
   readonly #kind: TriMeshKind<S>;
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
-  constructor(name: string, src: { readonly reader: AssetReader; subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList }, kind: TriMeshKind<S>) {
+  constructor(name: string, src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kind: TriMeshKind<S>) {
     super(name, src.derived);
-    const r = this.#r = src.reader;
+    const r = src.reader;
+    this.#attributes = attributes;
     this.#kind = kind;
-    this.listen({ subscribe: () => src.subscribeChanges({ tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+    this.listen(attributes.tablesTouched, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
       for (const [g, a] of touched) {
         if (!mark.kept(g)) continue;
         if (!r.has(g)) { mark(g, "gone"); continue; }
@@ -100,27 +107,23 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
       }
     });
   }
-  protected compute(g: Guid): DerivedTriMesh | string {
+  protected compute(g: Guid, read: DerivedDataRead): DerivedTriMesh | string {
     try {
-      const b = this.#kind.build(this.#r, g);
+      const b = this.#kind.build(read(this.#attributes, g).final);
       if (typeof b === "string") return b;
       this.#state.set(b.mesh, b.state);
       return b.mesh;
     } catch (e) { return whyOf(e); }
   }
-  protected patch(g: Guid, mesh: DerivedTriMesh | string): boolean {
+  protected patch(g: Guid, mesh: DerivedTriMesh | string, read: DerivedDataRead): boolean {
     if (typeof mesh === "string" || !this.#state.has(mesh)) return false;
-    try { return this.#kind.patch(this.#r, g, mesh, this.#state.get(mesh)!); } catch { return false; }
+    try { return this.#kind.patch(read(this.#attributes, g).final, mesh, this.#state.get(mesh)!); } catch { return false; }
   }
   protected photo(v: DerivedTriMesh | string): Json { return photo(v); }
 }
 
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
-export function openDerivedTriMeshes<S>(src: {
-  readonly reader: AssetReader;
-  subscribeChanges(want: { readonly tables?: boolean }): DocumentChangeSubscription;
-  readonly derived: DerivedDataList;
-}, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes {
-  return new TriMeshes(`DerivedTriMesh:${kindName}`, src, kind);
+ *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。 */
+export function openDerivedTriMeshes<S>(src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes {
+  return new TriMeshes(`DerivedTriMesh:${kindName}`, src, attributes, kind);
 }

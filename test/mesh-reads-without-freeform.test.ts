@@ -9,7 +9,10 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { defineChecked } from "./checked-command-kit.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+/** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
+const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { displayGeometriesOf, snapTargetsOf } from "../src/derived-data/of-document.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";

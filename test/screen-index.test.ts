@@ -4,7 +4,10 @@
 //   没有 project 的相机 = null；拿过期的世界来问 = 抛。名单上「留着的 = 从头算的」由 devChecks 每一步自动比（公共乱走也比）。
 import { describe, it, eq } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+/** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
+const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { OrbitCamera } from "../src/view/camera.ts";

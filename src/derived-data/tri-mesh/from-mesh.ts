@@ -14,8 +14,10 @@
 //   圈不重读：能补 = 只有位置被写过，圈还是算的时候那一份（缓存里的 ringPoint）。
 //   找用到这些点的面：自己数一份「点 → 面」（第一次补的时候数，随角数；整份重算就没有了）。不问元婴的反查——问了它就给这样东西建一份留着，这里只是偶尔补一次，用不着。
 //   代价（指导意见）：一趟比位置（随点数，只是比数）+ 动过的点挨着的面。整份重算 = 认一遍圈（随角数）+ 每张面切一次。
-import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { meshTablesOf, pointPositionPerMeter, readMesh } from "../../../lib/mesh/index.ts";
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的；这里不知道它是存着的还是算出来的）。
+import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { pointPositionPerMeter, readMesh } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import { ringTriangles } from "../../utilities/geometry/index.ts";
 import type { DerivedTriMesh, TriMeshDirt, TriMeshKind } from "./index.ts";
@@ -33,9 +35,8 @@ interface State {
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
 const TRUTH: ReadonlySet<string> = new Set(MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`));
 
-/** 从真相从头算一份。 */
-function build(r: AssetReader, g: Guid): { readonly mesh: DerivedTriMesh; readonly state: State } {
-  const geo = meshTablesOf(r, g);
+/** 从递进来的表从头算一份。 */
+function build(geo: AttributeTables): { readonly mesh: DerivedTriMesh; readonly state: State } {
   const rings = readMesh(geo), perMeter = pointPositionPerMeter(geo);
   const nP = geo.rows("point"), nF = geo.rows("face");
   // 点：原样的数留一份（补的时候比）；换成米只在这里一处。死着的行 = 0
@@ -87,9 +88,9 @@ function facesOfPoints(m: DerivedTriMesh): { readonly start: Int32Array; readonl
 }
 
 /** 只挪了点（账上只有 point.position 被写过，所以行数、死活、单位都没变）：照现在的位置原地补。 */
-function patch(r: AssetReader, g: Guid, mesh: DerivedTriMesh, state: State): boolean {
+function patch(geo: AttributeTables, mesh: DerivedTriMesh, state: State): boolean {
   const raw = state.raw, perMeter = state.perMeter;
-  const q = meshTablesOf(r, g).column("point", "position"), moved: number[] = [];
+  const q = geo.column("point", "position"), moved: number[] = [];
   for (let p = 0, o = 0; p < mesh.pointRows; p++, o += 3) {
     if (q[o] === raw[o] && q[o + 1] === raw[o + 1] && q[o + 2] === raw[o + 2]) continue;
     raw[o] = q[o]; raw[o + 1] = q[o + 1]; raw[o + 2] = q[o + 2];

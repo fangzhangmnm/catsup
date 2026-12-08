@@ -3,11 +3,13 @@
 // 上岸表第 10 件（edited 2026-11-28 by Claude Fable 5.2）：点在哪、每张面的一圈、法向、三角形读三角形的缓存（../tri-mesh，和显示同一份），不自己切；
 //   这里只剩样子自己的事：藏没藏、线段、每张面的平面和平不平、把行号换成样子里的号。
 // 上岸表第 64 件（edited 2026-11-28 by Claude Fable 5.2）：搬出编辑引擎，和样子本身住同一个目录。算法一个字没改。
-//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座。
+//   只读递进来的那份表（2026-12-07 之前：元婴的真相，经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座。
 //   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
 // 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
-import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { markerOf, meshTablesOf } from "../../../lib/mesh/index.ts";
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）；是哪样东西由缓存本身盖上。
+import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { markerOf } from "../../../lib/mesh/index.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../utilities/exact-math/vec3.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { ownFaces, type SnapTarget, type SnapTargetFrom } from "./index.ts";
@@ -26,8 +28,7 @@ function meshTouched(a: AssetTouched): boolean {
   return false;
 }
 
-function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapTarget {
-  const geo = meshTablesOf(reader, asset);
+function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "asset"> {
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
   const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
   // 点：活着的
@@ -66,7 +67,7 @@ function meshShape(reader: AssetReader, asset: Guid, tm: DerivedTriMesh): SnapTa
   }
   const own = ownFaces(np, ends, loopStart, loop);   // 点自己的面、线段自己的面（上岸表第 81 件）
   return {
-    asset, coplanarTol: tol,
+    coplanarTol: tol,
     points: { count: np, position, row: prow, ...own.points },
     segments: { count: ns, ends, row: srow, ...own.segments },
     faces: { count: nf, loopStart, loop, plane, planar, row: frow },

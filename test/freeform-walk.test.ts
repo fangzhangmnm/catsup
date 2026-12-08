@@ -2,7 +2,10 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。edited 同日（大刀第三十六刀）：查吸附那一道真问过几次。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
 import { describe, it, eq, assert, todo } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+/** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
+const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
 import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";

@@ -4,7 +4,10 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { TestTable } from "./derived-kit.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
+import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration, type DerivedSource } from "../src/document-model/document/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+/** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
+const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
 import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
 

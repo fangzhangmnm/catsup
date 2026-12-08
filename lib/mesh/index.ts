@@ -10,21 +10,13 @@
 //   上岸表第 112 件（2026-11-30，Claude Fable 5.2）：规矩挂在每条指令之后，发布出去的每一帧都查过；原来留着的「走一圈的步数不超过角的行数」那一条防死循环拿掉了。
 //   一条命令跑到一半的样子没查过：命令自己不许拿没写完的几何来问这里。
 import type { AssetReader, Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "../../src/utilities/attribute-tables/index.ts";
 import { unitEntry } from "../../src/utilities/units/index.ts";   // 单位的登记册（上岸表第 62、97 件）
 
-/** 读出来的一列：行号 × 宽 + 分量。只读。 */
-export interface MeshNumbers { readonly length: number; readonly [i: number]: number }
-/** 读表用的那几样。domain = 图元的种类（point、corner、face、edge）。 */
-export interface MeshTables {
-  domains(): readonly string[];
-  /** 这种表有几行（含死的）。 */
-  rows(domain: string): number;
-  alive(domain: string, row: number): boolean;
-  /** unit = 带量纲的列写的单位那句话，别的列 = 没有。 */
-  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string }[];
-  /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
-  column(domain: string, name: string): MeshNumbers;
-}
+/** 一份只读的图元表、读出来的一列：形状住小库 src/utilities/attribute-tables（修改器工单第 1 刀，2026-12-07 Claude Fable 5.2：这个形状不是多边形网格独有的）。
+ *  MeshTables / MeshNumbers 是老名字，新写的代码直接用那边的 AttributeTables。 */
+export type MeshTables = AttributeTables;
+export type MeshNumbers = AttributeNumbers;
 /** 每张面的角，照环的先后。 */
 export interface FaceRings {
   /** 第 f 张面的角是 corners 里 start[f] 到 start[f + 1] 这一段（死的面 = 空）。长度 = 面的行数 + 1。 */
@@ -61,18 +53,8 @@ export function readMesh(t: MeshTables): FaceRings {
   return { start, corners: Int32Array.from(ring) };
 }
 
-/** 从 asset 那一层读的面和一个 GUID 拼出 MeshTables（原来显示里的 tablesOf 搬过来）。拼出来的东西只在这一次现算里用（表在这期间不许变），用完就扔。 */
-export function meshTablesOf(r: AssetReader, g: Guid): MeshTables {
-  const got = new Map<string, ReturnType<AssetReader["table"]>>();
-  const tab = (k: string) => { let t = got.get(k); if (t === undefined && !got.has(k)) { t = r.table(g, k); got.set(k, t); } return t; };
-  return {
-    domains: () => r.domains(g),
-    rows: (k) => tab(k)?.end ?? 0,
-    alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}) })),
-    column: (k, n) => { const t = tab(k); if (!t) throw new Error(`meshTablesOf: ${g} has no ${k} table`); return t.column(n); },
-  };
-}
+/** 从 asset 那一层读的面和一个 GUID 拼出一份只读的图元表：老名字，实现在小库 src/utilities/attribute-tables 的 attributeTablesOf（只有一份）。 */
+export const meshTablesOf: (r: AssetReader, g: Guid) => MeshTables = attributeTablesOf;
 
 /** 标记列（bool 这类）标没标（显示、吸附对象都用：藏着的面 / 边、锐边……；上岸表第 64 件从显示搬来，edited 2026-11-28 by Claude Fable 5.2）：
  *  不是零就算标着；表里没有这一列 = 都没标；行号 ≥ rows 什么都没标。 */

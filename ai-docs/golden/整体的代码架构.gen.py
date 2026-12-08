@@ -31,6 +31,7 @@
 # edited 2026-12-04 晚 by Claude Fable 5.2（文件协议收尾工单第 2 刀）：列的单位那一格——规矩「单位要登记过」拿掉了；几何类型那一格加「必须有是另一件事、角的 edge 进门时恢复」。
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 9 刀）：selection-broadcasting 那一格加「多来一份给了 dest = 抄到另一层」。
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 8 刀）：APIRegistry 那一格加「照几何类型找命令」；部件引擎六条；selection-broadcasting 不再有路由的表。
+# edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：派生数据那张图最左多一格 derived attributes（三角形的缓存、吸附对象、交给显示的三角形和线读的表从它来），五列。
 # edited 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀）：「（地皮）部件引擎」那一格换成部件引擎这一家（src/systems/parts，四条命令）。
 # edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：系统层多一格「API 的登记（APIRegistry）」；元婴里「命令的登记」那一格改成只有「名字 → 程序」；自由建模的命令那一格写上 adapter。
 # edited 2026-12-04 by Claude Fable 5.2（上岸表第 171 件）：工件那一格写上版本不对拒读的东西；文档的口那一格写上各家交的 property 的定义；
@@ -73,8 +74,14 @@ def wrap(s, size, width):
     out, cur = [], ""
     for ch in s:
         if tw(cur + ch, size) > width:
-            out.append(cur)
-            cur = ch
+            # 英文单词不从中间断开：这一行里有空格、断点落在单词中间 = 从最后一个空格断（2026-12-07）
+            k = cur.rfind(" ")
+            if ch.isascii() and ch.isalnum() and cur[-1:].isascii() and cur[-1:].isalnum() and k > 0:
+                out.append(cur[:k])
+                cur = cur[k + 1:] + ch
+            else:
+                out.append(cur)
+                cur = ch
         else:
             cur += ch
     if cur:
@@ -475,22 +482,23 @@ svg.append(f'<rect x="{PAD}" y="{ftop}" width="{LW}" height="{yend - ftop}" rx="
 # 派生数据：一张图。格子 = (列, 行)；箭头从上游的右边到下游的左边
 D = lambda title, where, *body: dict(status="green", title=title, where=where, body=list(body))
 NODES = {
-    "tri": (0, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
+    "attr": (0, 0, D("derived attributes", "derived-attributes", "一个定义一份：存着的 attribute → 别人看到的 attribute。三角形的缓存、吸附对象、交给显示的三角形和线读的表都从它来（箭头只画了到三角形的缓存的那一条）。现在没有步骤，原样递过去；表的账原样往下传。修改器的步骤以后插在这里。")),
+    "tri": (1, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
     "place": (0, 1, D("摆放表", "placements", "一个根一份：每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里。")),
     "unsaved": (0, 2, D("没存的清单", "unsaved-assets", "哪些东西改了还没存。")),
     "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。")),
     "dep": (0, 4, D("依赖图", "dependency-graph", "谁引用着谁；找孤儿。")),
-    "snapt": (1, 0, D("吸附对象", "snap-target", "一样东西一份「点、线段、面、三角形」，吸附和拾取都读。")),
-    "disp": (1, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）、每条边一段线、每个活着的点一格。")),
+    "snapt": (2, 0, D("吸附对象", "snap-target", "一样东西一份「点、线段、面、三角形」，吸附和拾取都读。")),
+    "disp": (2, 2, D("交给显示的三角形和线", "display-geometry", "三角形（位置、法向、照材质分的段）、每条边一段线、每个活着的点一格。")),
     "inst": (1, 3, D("实例化物体的表", "instanced-objects", "场景里真的东西，一行一个；哪几行生了、死了、变了。")),
     "intree": (2, 3, D("derived query：在不在部件树里", "in-part-tree", "不存任何东西，每次问当场答：这个根的实例化物体的表里有没有摆着这样东西的行。财政部拿它当问法。")),
-    "world": (2, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
-    "gbox": (2, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
-    "sel": (3, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
-    "screen": (3, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；光标来问时只看附近的格。")),
+    "world": (3, 1, D("吸附的世界", "snap-world", "画的、有吸附对象的那些行，配上层级档、两个锁的记号、现在这一层。")),
+    "gbox": (3, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
+    "sel": (4, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
+    "screen": (4, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；光标来问时只看附近的格。")),
 }
-EDGES = [("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree")]
-base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts",
+EDGES = [("attr", "tri"), ("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree")]
+base = dict(status="green", title="基类和名单：每一样派生数据都继承基类、登在名单上", where="src/derived-data/base.ts（DerivedData）· subscribers.ts（DerivedDataSubscribers）· unkeyed.ts · 谁要谁问文档拿 = of-document.ts（哪种几何类型用哪份读法由总接线在建文档时递）",
             body=["每一样说得出「坏没坏、留着的样子、从头算的样子」，开发时每一步对一遍；历史作废时把留着的全部扔掉。接法只有订阅变动一种，没有总调度；订阅只用来保新鲜，放不放由财政部叫「照问法放」。",
                   "输入三类：元婴报的账、别的派生数据、app 壳放进来的参数（相机、现在在哪一层、层的眼睛）。行号反查、显卡上的那一份不是派生数据。"])
 dy = ftop + 16
@@ -498,7 +506,7 @@ bh = box_height(base, RW - 32)
 draw_box(base, RX + 16, dy, RW - 32, bh)
 dy += bh + 26
 CG = 46
-cw = (RW - 32 - 3 * CG) / 4
+cw = (RW - 32 - 4 * CG) / 5   # 五列（2026-12-07 修改器工单第 1 刀：最左多一列 derived attributes）
 nrows = 5
 rh = [max([box_height(b, cw) for (c, r, b) in NODES.values() if r == k] or [0]) for k in range(nrows)]
 ry = [dy + sum(rh[:k]) + 22 * k for k in range(nrows)]

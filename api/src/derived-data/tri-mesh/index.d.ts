@@ -1,5 +1,7 @@
-import type { DocumentChangeSubscription, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
 /** 一样网格切好的样子。数组照表的行号排（点、面），一张面的东西在它自己那一段里。只读。 */
 export interface DerivedTriMesh {
     /** 点表、面表各有几行（含一步当中暂时死着的行）。 */
@@ -25,25 +27,22 @@ export type TriMeshDirt = "clean" | "patch" | "rebuild";
 /** 一个部门交的插座：它那一种几何怎么变成 DerivedTriMesh。S = 部门算的时候顺手留下、只有它自己补的时候用的东西（服务不看）。
  *  三个函数抛了都不要紧：build 抛 = 读不懂（原因 = 那个错）；patch 抛 = 当作补不了，服务从头算。 */
 export interface TriMeshKind<S> {
-    /** 从真相从头算一份。读不懂 = 原因那一句。只许读这样东西算改过的地方。 */
-    build(r: AssetReader, g: Guid): {
+    /** 从递进来的表从头算一份。读不懂 = 原因那一句。只许读这份表。 */
+    build(tables: AttributeTables): {
         readonly mesh: DerivedTriMesh;
         readonly state: S;
     } | string;
     /** 账上这样东西写过的这些地方，对留着的那一份算哪一种。可以往重里报，不许往轻里报。 */
     touched(a: AssetTouched): TriMeshDirt;
-    /** 照现在的真相原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
-    patch(r: AssetReader, g: Guid, mesh: DerivedTriMesh, state: S): boolean;
+    /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
+    patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S): boolean;
 }
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
  *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */
 export type DerivedTriMeshes = DerivedData<Guid, DerivedTriMesh | string>;
 /** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 注册单的 derived 钩子拿到的那个（读的面、订阅变动、名单）。 */
+ *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。 */
 export declare function openDerivedTriMeshes<S>(src: {
-    readonly reader: AssetReader;
-    subscribeChanges(want: {
-        readonly tables?: boolean;
-    }): DocumentChangeSubscription;
+    readonly reader: Pick<AssetReader, "has">;
     readonly derived: DerivedDataList;
-}, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes;
+}, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes;

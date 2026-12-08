@@ -296,3 +296,9 @@
 - **带着的单子（文件协议收尾工单第 5 刀，2026-12-04 夜）留着的几处**（Claude Fable 5.2）：① 列的声明里带着的键清不了（见上一条 ③）。② 整样拒读的东西在画面上没有占位的样子：它多大程序不知道，画成什么样等 user 说。③ app 壳带着的东西清掉不进撤销历史（它们不在元婴里）：存之前在单子上放得回去，存成之后只能从原来的文件找；要进撤销 = 把它们搬进元婴，和上面「文件协议落实」那一条的 ①② 是同一件事。④ 单子一次最多列 30 行。⑤ 「这一份里有没有带着的东西」只在装上时、看过单子之后数：这一次会话里新长出来的（现在没有这样的路）菜单里不会自己出现那一项。
 - **duplicate 带 dest（部件引擎工单第 9 刀，2026-12-06）留着的几处**（Claude Fable 5.2）：① `part.duplicate` 不带原来那一项上程序不认识的键（不给 `dest` 时也一样）。② 面上的材质槽照数抄；两个定义的对照表不一样时怎么办等材质那一轮。③ `mesh.duplicate` 带 `dest` 时 `dest` 的 Active Selection 只清空、没有跟到抄过去的那一个。④ 同名的列单位或者枚举的名字不一样 = 整条不做，没有给人「照哪一边」的选法。
 - **下拉零件有两份（2026-12-07，层级窗口收尾时记）**（Claude Fable 5.2）：三维自己的 `src/app/ui/select-field.ts`（多两样：点开是一横排图标 `popup: "iconRow"`、项上的悬停提示 `hint`）和界面零件库 `@internal/workbench-elements` 0.3.0 起的 `select-field` 是同一个东西的两份。库升到 0.5.0 以后两份的类名撞了，三维这一份的类名先改成 `cu-select-field*` 躲开。到三维要动这个文件、或者库的那一份长出那两样的时候，收成库里一份。
+
+## 追记 2026-12-07（修改器工单第 1 刀，Claude Fable 5.2）
+
+- **`MeshTables` / `MeshNumbers` / `meshTablesOf` 是老名字的别名**：只读的图元表的形状搬进了小库 `src/utilities/attribute-tables`（`AttributeTables`、`AttributeNumbers`、`attributeTablesOf`），`lib/mesh` 里留着三个别名，自由建模（`src/freeform/`）和三个测试还用老名字。还的时候 = 把这些文件里的名字换成新的、删掉别名。到什么程度必须还：`lib/mesh` 搬进 `src/utilities/` 的那一次（上岸表第 70 件）一起做。
+- **测试里建文档要自己递读法表**：十个测试文件把 `createDocument` 包了一层（`withGeometryReadings`）。测试的建文档以后收成一个公共的口时，这一层跟着收进去。
+

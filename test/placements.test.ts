@@ -3,7 +3,10 @@
 //   新冒出来的几何报给显示、锁定选择的照样在世界里（吸得到、挡得住）只是选的那一步拒。名单上每一行「留着的 = 从头算的」由 devChecks 每一步自动比。
 import { describe, it, eq } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+/** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
+const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../src/derived-data/placements/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";

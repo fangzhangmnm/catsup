@@ -3,7 +3,7 @@
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2；user 11-28：「显示用的几何不应该归自由建模引擎管」）：搬出编辑引擎，和样子本身住同一个目录。算法没改。
 //   不再开编辑引擎的底座：「这个角起头的是哪条边」是真相的一列（corner.edge，上岸表第 95 件），直接读。
 // 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：真相那一侧不再查——角起头的边、边的两头是两个不同的点，由几何类型在落定前和打开文件时查过。
-//   只读元婴的真相（经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property smooth_default、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
+//   只读递进来的那份表（2026-12-07 之前：元婴的真相，经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property smooth_default、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
 // 这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。点在哪、每张面的一圈、面法向、三角形读三角形的缓存（和吸附对象同一份；绕向由切面的函数保证）。
 // 每条边被哪几个圈上位置走过（同一张面走两次算两次，藏着的面也算）：这一趟里沿每张面的圈数出来的局部变量（两趟，CSR），算完就丢。
 //   user 11-29（上岸表第 96 件开工时问过三个问题）：留着当局部变量，不问元婴的反查、不进三角形的缓存——它只是 corner.edge 这一列照边重新分一下组，
@@ -11,9 +11,11 @@
 // 上岸表第 104 件（edited 2026-11-29 by Claude Opus 5.5）：加上点——每个活着的点一格，位置直接抄三角形的缓存里照点表的行号排的那一份，不另算。
 //   网格没有「藏点」的列（藏面、藏边有）：活着的点都交；藏着的面、边上的点照样交。
 // 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；smooth_default 的样子不对；太大。
-import type { AssetDoc, AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
+import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { version } from "../../backward-compatibility/index.ts";
-import { markerOf, meshTablesOf, type MeshTables } from "../../../lib/mesh/index.ts";
+import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../utilities/exact-math/index.ts";
@@ -52,8 +54,8 @@ const FAN_STEPS = 256;
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
-function meshDisplayGeometry(reader: AssetReader, asset: Guid, tris: DerivedTriMesh | string): DisplayGeometry | string {
-  try { return compute(meshTablesOf(reader, asset), (reader.find(asset, []) as AssetDoc | undefined)?.smooth_default, tris); } catch (e) {
+function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>): DisplayGeometry | string {
+  try { return compute(tables, properties.smooth_default, tris); } catch (e) {
     // 程序的毛病才走到这里；不往外抛，交回读不懂、说是什么
     return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
@@ -63,7 +65,7 @@ export const MESH_DISPLAY_GEOMETRY: DisplayGeometryFrom = meshDisplayGeometry;
 export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshTouched;
 
 const bad = (detail: string): string => detail;
-function compute(geo: MeshTables, smoothDefault: unknown, tm: DerivedTriMesh | string): DisplayGeometry | string {
+function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMesh | string): DisplayGeometry | string {
   // ---- 三角形的缓存交回原因 = 照样交回；smooth_default
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();

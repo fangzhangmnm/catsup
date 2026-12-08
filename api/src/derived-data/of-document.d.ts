@@ -1,8 +1,24 @@
-import type { AssetReader, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "./base.ts";
-import { type SnapTargets } from "./snap-target/index.ts";
-import { DisplayGeometries } from "./display-geometry/index.ts";
+import { DerivedAttributes } from "./derived-attributes/index.ts";
+import { type TriMeshKind } from "./tri-mesh/index.ts";
+import { type SnapTargetFrom, type SnapTargets } from "./snap-target/index.ts";
+import { DisplayGeometries, type DisplayGeometryFrom } from "./display-geometry/index.ts";
 import { GeometryBounds } from "./geometry-bounds/index.ts";
+/** 一种几何类型的读法 = 三份做法：怎么切三角形、怎么做吸附对象、怎么做交给显示的三角形和线。三份吃的都是 derived attributes 交的表。
+ *  touched：表的账上写过的这些地方，这份做法自己读的有没有被写到（true = 得重算；可以多报，不许漏）。keys：显示的做法点名要读的 property。 */
+export interface GeometryReading {
+    readonly tris: TriMeshKind<any>;
+    readonly snap: {
+        readonly from: SnapTargetFrom;
+        touched(a: AssetTouched): boolean;
+    };
+    readonly display: {
+        readonly from: DisplayGeometryFrom;
+        touched(a: AssetTouched): boolean;
+        readonly keys: ReadonlySet<string>;
+    };
+}
 type Src = {
     readonly reader: AssetReader;
     subscribeChanges(want: {
@@ -11,6 +27,10 @@ type Src = {
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
 };
+/** 总接线在建文档时递：这份文档上每种几何类型用哪份读法。一份文档递一次（第二次 = 抛）；递了不开任何东西，第一次有人问才开。 */
+export declare function configureGeometryReading(src: Src, readings: Readonly<Record<string, GeometryReading>>): void;
+/** 这份文档的 derived attributes（一个定义一份：存着的 attribute → 别人看到的 attribute）。 */
+export declare function derivedAttributesOf(src: Src): DerivedAttributes;
 /** 这份文档的吸附对象（吸附、拾取读）。 */
 export declare function snapTargetsOf(src: Src): SnapTargets;
 /** 这份文档交给显示的三角形和线（显示入口读；拾取经显示入口读）。 */
