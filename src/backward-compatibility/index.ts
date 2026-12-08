@@ -17,7 +17,7 @@
 
 export { version, parseVersion, formatVersion, compareVersions, newestVersion } from "./version.ts";
 export type { Version } from "./version.ts";
-export { judge } from "./judge.ts";
+export { judge, contentJudgement } from "./judge.ts";
 export type { Judgement, JudgedClient } from "./judge.ts";
 export { Client, Unreadable, member, sizeOf } from "./client.ts";
 export type { AnyClient, KeptLease, Lease, NotReadWhy, Parts, ReadParts, Written } from "./client.ts";

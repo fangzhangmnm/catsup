@@ -98,7 +98,7 @@ interface GpuPool {
   /** 反过来的表（行号 → 三角形 / 线段）：有人指到这一份时才建，几何重拿时作废。 */
   faceRev: Rev | null; edgeRev: Rev | null;
   /** 点（上岸表第 102 件）：显卡上的那一份（位置）+ 每格是点表的哪一行；反过来的表（行号 → 第几格）有人指着若干行时才建，几何重拿时作废。 */
-  points: { geo: any; count: number } | null; point: Int32Array; pointRev: Map<number, number> | null;
+  points: { geo: any; count: number } | null; point: Int32Array; pointRev: Rev | null;
   /** 这份几何自己坐标里的包围球；没顶点 = null。 */
   sphere: { c: Vec3; r: number } | null;
   /** 摆放的矩阵（每个 12 个双精度）+ 每个摆放一组槽节点。 */
@@ -1390,8 +1390,8 @@ export class Renderer3 implements RenderProvider {
           e.key = key;
           if (all) { this.dropPtOwn(e); e.obj.geometry = P.geo; }
           else {
-            const rev = (g.pointRev ??= new Map(Array.from(g.point, (r, k) => [r, k] as [number, number])));
-            const idx: number[] = []; for (const r of key.split(",")) { const k = rev.get(Number(r)); if (k !== undefined) idx.push(k); }   // 指着不在的行 = 当没有
+            const rev = (g.pointRev ??= revOf(g.point));   // 同一个行号可以有好几格（修改器镜出来的那一个和存着的是同一行；修改器工单第 2 刀）
+            const idx: number[] = []; for (const t of key.split(",")) { const r = Number(t); if (r >= 0 && r + 1 < rev.off.length) for (let q = rev.off[r]; q < rev.off[r + 1]; q++) idx.push(rev.at[q]); }   // 指着不在的行 = 当没有
             this.dropPtOwn(e);
             const geo = new THREE.BufferGeometry(); geo.setAttribute("position", P.geo.attributes.position);   // 属性共享，不拷
             const index = new THREE.BufferAttribute(new Uint32Array(idx), 1); geo.setIndex(index); geo.boundingSphere = P.geo.boundingSphere;

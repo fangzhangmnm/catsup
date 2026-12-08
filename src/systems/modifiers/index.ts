@@ -1,0 +1,54 @@
+// src/systems/modifiers/index.ts —— 修改器系统：系统层的一家。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单 ai-docs/20261207-modifier-workorder.md 第 2 刀）。
+// user 12-06：「吃进去图元吐出来图元」；12-07：「登记设计一个中心化的修改器系统啊，然后不同的修改器基于这个，建议我们有一个基类」。
+// 这一家知道：modifiers 这个 property 的样子和号（./property.ts）；登记册（./registry.ts）；命令（./commands.ts）；把 property 读成一步一步（./steps.ts）；照来历带列（./carry.ts）。
+// 这一家不知道：显示、吸附、工具、谁读结果。数据基座（derived attributes）不认识这一家，只认识它交的「清单从哪来」。
+// 对外交四样，由总接线接：
+//   · MODIFIERS_API —— 命令的登记（前缀 modifier.）：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
+//   · MODIFIER_STEPS —— 清单从哪来：递给 derived attributes（src/app/geometry-readings.ts）。
+//   · MODIFIERS_REGISTRATION —— modifiers 这个 property 的定义（名字 → 号），和进门时「哪些条目没算」要说的事：放进文档的登记单。
+//   · MODIFIER_REGISTRY —— 登记册本身（界面要列出有哪几种、每种的参数时读）。
+// 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。
+import { version } from "../../backward-compatibility/index.ts";
+import type { ApiModule } from "../api/registry.ts";
+import { GEOMETRY_TYPE_KEY } from "../../document-model/geometry-type/index.ts";
+import { valueIn } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { modifierCommands } from "./commands.ts";
+import { MirrorModifier } from "./mirror.ts";
+import { MODIFIERS, MODIFIERS_VERSION, readModifiers } from "./property.ts";
+import { ModifierRegistry } from "./registry.ts";
+import { modifierSteps } from "./steps.ts";
+
+export { Modifier } from "./modifier.ts";
+export type { ModifierDomainResult, ModifierParams, ModifierParamValues, ModifierResult, ModifierScope } from "./modifier.ts";
+export { MODIFIERS, MODIFIER_ITEMS, readModifiers } from "./property.ts";
+export type { ModifierItem, ModifierSlot } from "./property.ts";
+export { ModifierRegistry } from "./registry.ts";
+export type { ModifierStanding } from "./registry.ts";
+
+/** 产品里有哪几种修改器。 */
+export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier()]);
+/** modifier 这个模块。号从 1.0.0 起。 */
+export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 0, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
+/** 清单从哪来（递给 derived attributes）。 */
+export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
+
+type Dict = { readonly [k: string]: Json };
+/** 文档的登记单：modifiers 的定义；读好的一样东西进门时，清单里不算的条目（人关着的不算在内）各说一句（代号 modifierNotRun），东西原样不动。 */
+export const MODIFIERS_REGISTRATION = Object.freeze({
+  name: "modifiers",
+  properties: Object.freeze({ [MODIFIERS]: MODIFIERS_VERSION }),
+  atDoor<A extends { readonly guid: string; readonly doc: Dict }>(asset: A): { readonly asset: A; readonly notes: readonly { readonly code: string; readonly guid: string; readonly [k: string]: string | number }[] } | null {
+    const value = asset.doc[MODIFIERS];
+    if (value === undefined) return null;
+    const slots = readModifiers(value);
+    if (slots === "unreadable") return { asset, notes: [{ code: "modifierNotRun", guid: asset.guid, type: "", why: "unreadable" }] };
+    const g = valueIn(asset.doc[GEOMETRY_TYPE_KEY]), geometry = typeof g === "string" ? g : null;
+    const notes = slots.flatMap((slot) => {
+      const st = MODIFIER_REGISTRY.standing(slot, geometry);
+      return st.kind === "skipped" ? [{ code: "modifierNotRun", guid: asset.guid, type: "item" in slot ? slot.item.type : "", why: st.why }] : [];
+    });
+    return notes.length ? { asset, notes } : null;
+  },
+});

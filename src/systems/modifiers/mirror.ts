@@ -1,0 +1,120 @@
+// src/systems/modifiers/mirror.ts —— mirror：存着的一半照到镜像面另一侧。来历的档 = 每一行照着一个。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。
+// 定了的（工单第二节第 12 条，11-14 对称那一天）：镜像面是物体自己坐标架的坐标面；在中线上 = 那个坐标恰好为零，不要容差；中线焊上；
+//   人自己画在中线上的是硬线，程序造出来的中线不算线；只有一半是真的（11-23）。
+// 做法：
+//   · 存着的全部照到另一侧，不切、不删。存着的几何有落在另一侧的，照样照（会叠在一起），不替人切（Blender 不开 Bisect 时就是这样）。
+//   · 点：那个坐标恰好是 0 的两半共用，不照第二份；别的照一份，那个坐标取反。
+//   · 边：两头都共用的边两半共用；别的照一份。没有面的边、没有边的点一样照。
+//   · 面、角：每一个都照一份。面的绕向翻过来（一圈倒着走），所以角的 next、edge 是这里重算的。
+//   · 中线：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、人没有标成棱（sharp_edge）的 = 写成「不画线」（soft）。人标了的照标的。
+//   · 别的列一律照抄（修改器系统照来历带）：UV 照抄 = 两半共用同一块像素。
+// 不按位置找一对，没有容差，不猜哪一半为准（ai-docs/20261123-mirror-data-needs.md 第八节那张表）。
+// 这里知道多边形网格的真相六列和 sharp_edge、soft 两个标记的名字；不知道元婴、谁读结果。
+import { version } from "../../backward-compatibility/index.ts";
+import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { Modifier, type ModifierDomainResult, type ModifierParams, type ModifierResult } from "./modifier.ts";
+
+export type MirrorParams = { readonly axis: "x" | "y" | "z" };
+const AXES: readonly string[] = ["x", "y", "z"];
+
+export class MirrorModifier extends Modifier<MirrorParams> {
+  readonly type = "mirror";
+  readonly scope = "attributes" as const;
+  readonly geometryTypes = Object.freeze(["mesh"]);
+  readonly origin = "each-from-one" as const;
+  readonly params: ModifierParams<MirrorParams> = Object.freeze({
+    version: version(1, 0, 0),
+    shape: Object.freeze({ axis: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), doc: "The mirror plane is the coordinate plane of the definition's own frame perpendicular to this axis: x | y | z." }) }),
+    defaults: Object.freeze({ axis: "x" as const }),
+    problem: (p: MirrorParams): string | null => (AXES.includes(p.axis) ? null : "axis is x | y | z"),
+  });
+
+  evaluate(input: AttributeTables, params: MirrorParams): ModifierResult {
+    const domains = input.domains();
+    if (!["point", "corner", "face", "edge"].every((d) => domains.includes(d))) return {};
+    const k = AXES.indexOf(params.axis);
+    const nP = input.rows("point"), nE = input.rows("edge"), nC = input.rows("corner"), nF = input.rows("face");
+    const pos = input.column("point", "position"), ep = input.column("edge", "point");
+    const cPoint = input.column("corner", "point"), cNext = input.column("corner", "next"), cEdge = input.column("corner", "edge"), fCorner = input.column("face", "corner");
+    const inRange = (r: number, n: number): boolean => r >= 0 && r < n;
+
+    // ---- 点：在镜像面上（恰好为零）= 共用；别的照一份
+    const pointTo = new Int32Array(nP).fill(-1), pointFrom: number[] = [];
+    for (let p = 0; p < nP; p++) {
+      if (!input.alive("point", p)) continue;
+      if (pos[3 * p + k] === 0) pointTo[p] = p; else { pointTo[p] = nP + pointFrom.length; pointFrom.push(p); }
+    }
+    const rowsP = nP + pointFrom.length, originP = new Int32Array(rowsP), position = new Float64Array(3 * rowsP);
+    for (let p = 0; p < nP; p++) { originP[p] = p; position[3 * p] = pos[3 * p]; position[3 * p + 1] = pos[3 * p + 1]; position[3 * p + 2] = pos[3 * p + 2]; }
+    for (let i = 0; i < pointFrom.length; i++) {
+      const p = pointFrom[i], q = nP + i;
+      originP[q] = p;
+      position[3 * q] = pos[3 * p]; position[3 * q + 1] = pos[3 * p + 1]; position[3 * q + 2] = pos[3 * p + 2];
+      position[3 * q + k] = -pos[3 * p + k];
+    }
+    const mirroredPoint = (p: number): number => (inRange(p, nP) ? pointTo[p] : -1);
+
+    // ---- 边：两头都共用 = 共用；别的照一份
+    const edgeTo = new Int32Array(nE).fill(-1), edgeFrom: number[] = [];
+    for (let e = 0; e < nE; e++) {
+      if (!input.alive("edge", e)) continue;
+      const a = ep[2 * e], b = ep[2 * e + 1];
+      if (mirroredPoint(a) === a && mirroredPoint(b) === b) edgeTo[e] = e; else { edgeTo[e] = nE + edgeFrom.length; edgeFrom.push(e); }
+    }
+    const rowsE = nE + edgeFrom.length, originE = new Int32Array(rowsE), edgePoint = new Int32Array(2 * rowsE);
+    for (let e = 0; e < nE; e++) { originE[e] = e; edgePoint[2 * e] = ep[2 * e]; edgePoint[2 * e + 1] = ep[2 * e + 1]; }
+    for (let i = 0; i < edgeFrom.length; i++) {
+      const e = edgeFrom[i], q = nE + i;
+      originE[q] = e; edgePoint[2 * q] = mirroredPoint(ep[2 * e]); edgePoint[2 * q + 1] = mirroredPoint(ep[2 * e + 1]);
+    }
+    const mirroredEdge = (e: number): number => (inRange(e, nE) ? edgeTo[e] : -1);
+
+    // ---- 角：每个活着的照一份；一圈倒着走
+    const cornerTo = new Int32Array(nC).fill(-1), cornerFrom: number[] = [], prev = new Int32Array(nC).fill(-1), uses = new Int32Array(nE);
+    for (let c = 0; c < nC; c++) {
+      if (!input.alive("corner", c)) continue;
+      cornerTo[c] = nC + cornerFrom.length; cornerFrom.push(c);
+      if (inRange(cNext[c], nC)) prev[cNext[c]] = c;
+      if (inRange(cEdge[c], nE)) uses[cEdge[c]]++;
+    }
+    const rowsC = nC + cornerFrom.length, originC = new Int32Array(rowsC);
+    const cornerPoint = new Int32Array(rowsC), cornerNext = new Int32Array(rowsC), cornerEdge = new Int32Array(rowsC);
+    for (let c = 0; c < nC; c++) { originC[c] = c; cornerPoint[c] = cPoint[c]; cornerNext[c] = cNext[c]; cornerEdge[c] = cEdge[c]; }
+    for (let i = 0; i < cornerFrom.length; i++) {
+      const c = cornerFrom[i], q = nC + i, before = prev[c];
+      originC[q] = c;
+      cornerPoint[q] = mirroredPoint(cPoint[c]);
+      // 原来：before → c → next，c 起头的边是 c → next。照过去倒着走：c′ → before′，c′ 起头的边 = before 起头的那条边照过去的。
+      cornerNext[q] = before >= 0 ? cornerTo[before] : -1;
+      cornerEdge[q] = before >= 0 ? mirroredEdge(cEdge[before]) : -1;
+    }
+
+    // ---- 面：每张活着的照一份
+    const faceFrom: number[] = [];
+    for (let f = 0; f < nF; f++) if (input.alive("face", f)) faceFrom.push(f);
+    const rowsF = nF + faceFrom.length, originF = new Int32Array(rowsF), faceCorner = new Int32Array(rowsF);
+    for (let f = 0; f < nF; f++) { originF[f] = f; faceCorner[f] = fCorner[f]; }
+    for (let i = 0; i < faceFrom.length; i++) { const f = faceFrom[i], q = nF + i, c = fCorner[f]; originF[q] = f; faceCorner[q] = inRange(c, nC) ? cornerTo[c] : -1; }
+
+    // ---- 中线：共用的边、存着的一半只有一张面用它、没标成棱 = 不画线
+    const edgeColumns: { [name: string]: { width: number; values: AttributeNumbers } } = { point: { width: 2, values: edgePoint } };
+    const has = (name: string): boolean => input.columns("edge").some((c) => c.name === name);
+    const sharp = has("sharp_edge") ? input.column("edge", "sharp_edge") : null, softIn = has("soft") ? input.column("edge", "soft") : null;
+    let soft: Uint8Array | null = null;
+    for (let e = 0; e < nE; e++) {
+      if (edgeTo[e] !== e || uses[e] !== 1 || (sharp && sharp[e] !== 0)) continue;
+      if (!soft) { soft = new Uint8Array(rowsE); if (softIn) for (let q = 0; q < rowsE; q++) soft[q] = softIn[originE[q]] !== 0 ? 1 : 0; }
+      soft[e] = 1;
+    }
+    if (soft) edgeColumns.soft = { width: 1, values: soft };
+
+    const out: { [domain: string]: ModifierDomainResult } = {
+      point: { rows: rowsP, origin: originP, columns: { position: { width: 3, values: position } } },
+      edge: { rows: rowsE, origin: originE, columns: edgeColumns },
+      corner: { rows: rowsC, origin: originC, columns: { point: { width: 1, values: cornerPoint }, next: { width: 1, values: cornerNext }, edge: { width: 1, values: cornerEdge } } },
+      face: { rows: rowsF, origin: originF, columns: { corner: { width: 1, values: faceCorner } } },
+    };
+    return out;
+  }
+}

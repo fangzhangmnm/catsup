@@ -18,6 +18,9 @@ import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
+import { jsonTouched } from "../json-touched.ts";
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：读 derived attributes 的「最后那一份」（修改器算过的）。做法交的行号是递进来的那份表的行号；
+//   这里照 derived attributes 的来历翻成存着的行号再交出去（face / edge / point 三格）：同一个行号可能出现两次（存着的和镜出来的），回不到 = −1。
 
 type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
@@ -49,16 +52,10 @@ function photoOf(v: DisplayGeometry | string | null): Json {
     lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)] };
 }
 
-/** 账上一样东西的 JSON 写到了哪：root = 整个（加了 / 没了 / 换了）；keys = 顶上那一层的哪几个键（写在它们里面也算）。 */
-function jsonTouched(a: AssetTouched): { readonly root: boolean; readonly keys: ReadonlySet<string> } {
-  let root = false;
-  const keys = new Set<string>();
-  for (const t of a.json) {
-    if (t.at.length) { const k = t.at[0]; if (typeof k === "string") keys.add(k); continue; }
-    if (t.children === null) { root = true; continue; }
-    if (t.children.by === null) for (const id of t.children.ids) keys.add(String(id));
-  }
-  return { root, keys };
+/** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
+function toStoredRows(rows: Int32Array, origin: Int32Array | null): void {
+  if (!origin) return;
+  for (let i = 0; i < rows.length; i++) { const r = rows[i]; rows[i] = r >= 0 && r < origin.length ? origin[r] : -1; }
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
@@ -115,7 +112,10 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     if (!kind) return null;
     const doc = this.#r.find(asset, []) as { readonly [k: string]: unknown } | undefined, properties: Record<string, unknown> = {};
     for (const k of kind.keys) properties[k] = doc?.[k];
-    return kind.from(read(this.#attributes, asset).final, read(kind.tris, asset), properties);
+    const a = read(this.#attributes, asset), out = kind.from(a.final, read(kind.tris, asset), properties);
+    if (typeof out === "string") return out;
+    toStoredRows(out.tris.face, a.origin("final", "face")); toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point"));
+    return out;
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }

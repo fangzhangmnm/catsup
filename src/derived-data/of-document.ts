@@ -12,9 +12,11 @@
 //   ① 写死的 { mesh: … } 改成登记：configureGeometryReading(文档, 几何类型 → 读法)，一份文档递一次；没递就来问 = 抛。登记读法的是总接线，不是自由建模：
 //      没有编辑引擎的文档照样画得出、吸得到（11-29 拿掉旧登记的原因照旧守着）。表不经元婴（元婴的登记单上不加东西）。
 //   ② 多开一样 derived attributes（./derived-attributes）：三角形的缓存、吸附对象、交给显示的三角形和线读的表和表的账都从它来。
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：configureGeometryReading 多收一样——清单从哪来（StepSource，修改器系统交一个），原样递给 derived attributes。
+//   三角形的缓存一种几何开两份：读最后那一份的（显示用）、读回得到存着的那一份的（吸附对象用）；两份表是同一个对象的定义只切一次。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "./base.ts";
-import { DerivedAttributes } from "./derived-attributes/index.ts";
+import { DerivedAttributes, type StepSource } from "./derived-attributes/index.ts";
 import { openDerivedTriMeshes, type DerivedTriMeshes, type TriMeshKind } from "./tri-mesh/index.ts";
 import { openSnapTargets, type SnapTargetFrom, type SnapTargetKind, type SnapTargets } from "./snap-target/index.ts";
 import { DisplayGeometries, type DisplayGeometryFrom, type DisplayGeometryKind } from "./display-geometry/index.ts";
@@ -30,13 +32,14 @@ export interface GeometryReading {
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList };
-interface Open { readonly readings: Readonly<Record<string, GeometryReading>>; attributes?: DerivedAttributes; tris?: Readonly<Record<string, DerivedTriMeshes>>;
+interface Open { readonly readings: Readonly<Record<string, GeometryReading>>; readonly steps: readonly StepSource[]; attributes?: DerivedAttributes; tris?: Readonly<Record<string, DerivedTriMeshes>>;
+  traceableTris?: Readonly<Record<string, DerivedTriMeshes>>;
   snap?: SnapTargets; display?: DisplayGeometries; bounds?: GeometryBounds }
 const OPEN = new WeakMap<object, Open>();
 const isSrc = (src: Src): boolean => !!src && !!src.reader && typeof src.subscribeChanges === "function" && !!src.derived;
 
-/** 总接线在建文档时递：这份文档上每种几何类型用哪份读法。一份文档递一次（第二次 = 抛）；递了不开任何东西，第一次有人问才开。 */
-export function configureGeometryReading(src: Src, readings: Readonly<Record<string, GeometryReading>>): void {
+/** 总接线在建文档时递：这份文档上每种几何类型用哪份读法；steps = 一样东西的清单从哪来（没有 = 都原样递过去）。一份文档递一次（第二次 = 抛）；递了不开任何东西，第一次有人问才开。 */
+export function configureGeometryReading(src: Src, readings: Readonly<Record<string, GeometryReading>>, steps: readonly StepSource[] = []): void {
   if (!isSrc(src)) throw new Error("configureGeometryReading: src is the document (reader, subscribeChanges, derived)");
   if (!readings || typeof readings !== "object") throw new Error("configureGeometryReading: readings is { geometry type: { tris, snap, display } }");
   for (const [type, r] of Object.entries(readings)) {
@@ -45,7 +48,8 @@ export function configureGeometryReading(src: Src, readings: Readonly<Record<str
     if (typeof r.display?.from !== "function" || typeof r.display.touched !== "function" || !(r.display.keys instanceof Set)) throw new Error(`configureGeometryReading: ${type}: display is { from, touched, keys }`);
   }
   if (OPEN.has(src.derived)) throw new Error("configureGeometryReading: this document already has its geometry readings");
-  OPEN.set(src.derived, { readings: Object.freeze({ ...readings }) });
+  if (!Array.isArray(steps)) throw new Error("configureGeometryReading: steps is a list of { keys, stepsOf }");
+  OPEN.set(src.derived, { readings: Object.freeze({ ...readings }), steps: Object.freeze(steps.slice()) });
 }
 function openOf(src: Src, who: string): Open {
   if (!isSrc(src)) throw new Error(`${who}: src is the document (reader, subscribeChanges, derived)`);
@@ -56,7 +60,7 @@ function openOf(src: Src, who: string): Open {
 /** 这份文档的 derived attributes（一个定义一份：存着的 attribute → 别人看到的 attribute）。 */
 export function derivedAttributesOf(src: Src): DerivedAttributes {
   const o = openOf(src, "derivedAttributesOf");
-  return (o.attributes ??= new DerivedAttributes(src));
+  return (o.attributes ??= new DerivedAttributes(src, o.steps));
 }
 /** 每种几何类型的三角形缓存（吸附对象和显示读的是同一份）。 */
 function trisOf(src: Src, o: Open): Readonly<Record<string, DerivedTriMeshes>> {
@@ -65,12 +69,19 @@ function trisOf(src: Src, o: Open): Readonly<Record<string, DerivedTriMeshes>> {
   for (const [type, r] of Object.entries(o.readings)) tris[type] = openDerivedTriMeshes(src, attributes, type, r.tris);
   return (o.tris = Object.freeze(tris));
 }
+/** 每种几何类型照「回得到存着的那一份」切的三角形缓存（吸附对象读；两份表是同一个对象的定义交的就是上面那一份）。 */
+function traceableTrisOf(src: Src, o: Open): Readonly<Record<string, DerivedTriMeshes>> {
+  if (o.traceableTris) return o.traceableTris;
+  const attributes = derivedAttributesOf(src), final = trisOf(src, o), tris: Record<string, DerivedTriMeshes> = {};
+  for (const [type, r] of Object.entries(o.readings)) tris[type] = openDerivedTriMeshes(src, attributes, type, r.tris, "traceable", final[type]);
+  return (o.traceableTris = Object.freeze(tris));
+}
 
 /** 这份文档的吸附对象（吸附、拾取读）。 */
 export function snapTargetsOf(src: Src): SnapTargets {
   const o = openOf(src, "snapTargetsOf");
   if (o.snap) return o.snap;
-  const tris = trisOf(src, o), kinds: Record<string, SnapTargetKind> = {};
+  const tris = traceableTrisOf(src, o), kinds: Record<string, SnapTargetKind> = {};
   for (const [type, r] of Object.entries(o.readings)) kinds[type] = { tris: tris[type], from: r.snap.from, touched: r.snap.touched };
   return (o.snap = openSnapTargets(src, derivedAttributesOf(src), kinds));
 }
@@ -95,6 +106,7 @@ export function releaseGeometryDerivedData(src: { readonly derived: object }, ke
   const o = OPEN.get(src.derived);
   if (!o) return;
   o.bounds?.releaseUnless(keep); o.display?.releaseUnless(keep); o.snap?.releaseUnless(keep);
+  if (o.traceableTris) for (const t of Object.values(o.traceableTris)) t.releaseUnless(keep);
   if (o.tris) for (const t of Object.values(o.tris)) t.releaseUnless(keep);
   o.attributes?.releaseUnless(keep);
 }

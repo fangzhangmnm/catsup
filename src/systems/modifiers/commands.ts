@@ -1,0 +1,114 @@
+// src/systems/modifiers/commands.ts —— 修改器的三条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。
+// 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.* 写 property 的那三条）。
+// 不碰浏览器、不 import 用户态、不拿元婴的写入口。指条目用 guid。换先后（modifier.move）等有了第二种修改器再做（工单第 6 刀）。
+// 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
+import { formatVersion } from "../../backward-compatibility/index.ts";
+import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
+import type { Param } from "../api/shape.ts";
+import { ITEM, MODIFIERS, MODIFIER_ITEMS, readModifiers, type ModifierItem, type ModifierSlot } from "./property.ts";
+import type { ModifierRegistry } from "./registry.ts";
+
+type Dict = { readonly [k: string]: Json };
+const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
+
+function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
+  throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
+}
+function call(ctx: CommandContext, name: string, args: Json): unknown {
+  const r: CallResult = ctx.call(name, args);
+  if (!r.done) throw new CommandCanceled(r.said);
+  return r.out;
+}
+/** 这样东西现在的清单。东西不在 = assetNotFound；整个值读不懂 = modifiersUnreadable（不当成没写：不替人修）。written = 这个 property 写着没有。 */
+function slotsOf(cmd: string, ctx: CommandContext, asset: Guid): { readonly slots: readonly ModifierSlot[]; readonly written: boolean } {
+  if (!ctx.reader.has(asset)) cancel(cmd, "assetNotFound", { guid: asset }, `asset ${asset} is not there`);
+  const value = (ctx.reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS], slots = readModifiers(value);
+  if (slots === "unreadable") cancel(cmd, "modifiersUnreadable", { asset }, `the modifiers of ${asset} can't be read`);
+  return { slots, written: value !== undefined };
+}
+/** 清单里 guid 是这个的那一格，读得懂的。不在 = modifierNotFound；那一格读不懂 = modifierUnreadable。 */
+function itemOf(cmd: string, slots: readonly ModifierSlot[], asset: Guid, guid: string): ModifierItem {
+  const slot = slots.find((s) => ("item" in s ? s.item.guid : s.guid) === guid);
+  if (!slot) cancel(cmd, "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
+  if (!("item" in slot)) cancel(cmd, "modifierUnreadable", { asset, modifier: guid }, `modifier ${guid} can't be read (${slot.unreadable})`);
+  return slot.item;
+}
+
+const P = {
+  asset: { shape: { kind: "guid" }, doc: "The definition that carries the modifiers." },
+  guid: { shape: { kind: "guid" }, doc: "The modifier item, by its guid." },
+} as const satisfies { readonly [k: string]: Param };
+
+export function modifierCommands(registry: ModifierRegistry): readonly ApiCommandSpec[] {
+  const add: ApiCommandSpec = {
+    name: "modifier.add",
+    doc: "Adds a modifier at the end of a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given).",
+    params: {
+      asset: P.asset,
+      type: { shape: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
+      guid: { shape: { kind: "guid" }, doc: "The guid of the new item (the caller mints it)." },
+      params: { shape: { kind: "json" }, optional: true, doc: "The modifier's own params (a dictionary); the ones not given take the modifier's defaults." },
+      enabled: { shape: { kind: "boolean" }, optional: true, doc: "Default true." },
+    },
+    run(ctx, args) {
+      const asset = args.asset as Guid, type = args.type as string, guid = args.guid as string;
+      const { slots, written } = slotsOf("modifier.add", ctx, asset);
+      const m = registry.get(type);
+      if (!m) cancel("modifier.add", "modifierTypeNotKnown", { type }, `no modifier is called ${type}`);
+      const geometry = geometryTypeName(ctx.reader, asset);
+      if (geometry === null || !m.geometryTypes.includes(geometry)) cancel("modifier.add", "modifierNotForGeometry", { type, geometry: geometry ?? "" }, `${type} does not work on geometry type ${geometry ?? "(none)"}`);
+      if (slots.some((s) => ("item" in s ? s.item.guid : s.guid) === guid)) cancel("modifier.add", "modifierGuidTaken", { asset, modifier: guid }, `the modifiers of ${asset} already have an item ${guid}`);
+      if (args.params !== undefined && !isDict(args.params)) cancel("modifier.add", "modifierParamsNotRight", { type }, "params is a dictionary");
+      const params: Dict = { ...(m.params.defaults as Dict), ...((args.params as Dict | undefined) ?? {}) };
+      const bad = registry.paramsProblem(type, params);
+      if (bad !== null) cancel("modifier.add", "modifierParamsNotRight", { type }, bad);
+      const item: Dict = { [ITEM.guid]: guid, [ITEM.type]: type, [ITEM.scope]: m.scope, [ITEM.enabled]: args.enabled !== false, [ITEM.version]: formatVersion(m.params.version), [ITEM.params]: params };
+      if (!written) call(ctx, "document.asset.setPropertyValues", { guid: asset, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: [item] }] });
+      else call(ctx, "document.asset.insertPropertyItems", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item] });
+      return undefined;
+    },
+  };
+  const remove: ApiCommandSpec = {
+    name: "modifier.remove",
+    doc: "Removes one modifier item from a definition's modifiers (readable or not).",
+    params: { asset: P.asset, guid: P.guid },
+    run(ctx, args) {
+      const asset = args.asset as Guid, guid = args.guid as string;
+      const { slots } = slotsOf("modifier.remove", ctx, asset);
+      if (!slots.some((s) => ("item" in s ? s.item.guid : s.guid) === guid)) cancel("modifier.remove", "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
+      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], ids: [guid], by: ITEM.guid });
+      return undefined;
+    },
+  };
+  const set: ApiCommandSpec = {
+    name: "modifier.set",
+    doc: "Changes one modifier item: its params (the given ones replace the written ones, the rest stay) and / or whether it is enabled.",
+    params: {
+      asset: P.asset, guid: P.guid,
+      params: { shape: { kind: "json" }, optional: true, doc: "The params to change (a dictionary)." },
+      enabled: { shape: { kind: "boolean" }, optional: true, doc: "Whether the modifier is on." },
+    },
+    run(ctx, args) {
+      const asset = args.asset as Guid, guid = args.guid as string;
+      const { slots } = slotsOf("modifier.set", ctx, asset), it = itemOf("modifier.set", slots, asset, guid);
+      if (args.params === undefined && args.enabled === undefined) cancel("modifier.set", "nothingToSet", { asset, modifier: guid }, "give params, enabled or both");
+      const at = [MODIFIERS, MODIFIER_ITEMS];
+      if (args.params !== undefined) {
+        if (!registry.get(it.type)) cancel("modifier.set", "modifierTypeNotKnown", { type: it.type }, `no modifier is called ${it.type}; its params can't be changed here`);
+        if (!isDict(args.params)) cancel("modifier.set", "modifierParamsNotRight", { type: it.type }, "params is a dictionary");
+        const params: Dict = { ...it.params, ...(args.params as Dict) };
+        const bad = registry.paramsProblem(it.type, params);
+        if (bad !== null) cancel("modifier.set", "modifierParamsNotRight", { type: it.type }, bad);
+        call(ctx, "document.asset.setPropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.params], value: params });
+      }
+      if (args.enabled !== undefined) call(ctx, "document.asset.setPropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.enabled], value: args.enabled as boolean });
+      return undefined;
+    },
+  };
+  return Object.freeze([add, remove, set]);
+}

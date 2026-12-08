@@ -61,6 +61,8 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
   { id: "resetOrigin", band: "hierarchy", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.resetOrigin）
   { id: "applyScale", band: "hierarchy", tier: "cell", icon: "scale-uniform" },
+  { id: "addMirror", band: "hierarchy", tier: "cell", icon: "modifier-mirror" },   // 修改器工单第 2 刀（2026-12-07）：最小的入口——这个定义还没有修改器时出，加一个 mirror（modifier.add），轴在马后炮里改
+  { id: "removeModifier", band: "hierarchy", tier: "cell", icon: "trash-can" },   // 同上：这个定义有修改器时出，拿掉最后一个（modifier.remove）
   { id: "objectSettings", band: "hierarchy", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）   // 同上：缩放不是 1 时出（part.applyScale）
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },

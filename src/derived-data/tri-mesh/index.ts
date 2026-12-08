@@ -28,6 +28,10 @@
 //   插座的 build / patch 不再拿读的面和 GUID 自己去读元婴，改成吃一份递进来的只读的表（它不知道这份表是存着的还是算出来的）；
 //   听的账 = derived attributes 往下传的那一本（交出去的表哪里写过），所以「只挪点时只补碰到的面」照旧。
 //
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：一种几何可以开两份——读 derived attributes 的「最后那一份」的（显示用），和读「回得到存着的那一份」的（吸附对象用）。
+//   一样东西的两份表是同一个对象时（没有「有新造的行」的步骤：没有修改器、只有 mirror）：第二份不另切，直接交第一份留着的那一份（shareWith），只切一次，
+//   文件头上「画出来的 = 吸得到的 = 点得中的」照旧。两份表不一样是第 6 刀（细分）之后的事。
+//
 // 读的人只有一个问法 get(g)。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -56,6 +60,9 @@ export interface DerivedTriMesh {
   readonly triCount: Int32Array;
   readonly tri: Int32Array;
 }
+
+/** 一个三角形的缓存读 derived attributes 的哪一份表。 */
+export type TriMeshReads = "final" | "traceable";
 
 /** 账上写过的东西对一份留着的三角形算哪一种：clean = 没关系；patch = 能原地补；rebuild = 得从头算。 */
 export type TriMeshDirt = "clean" | "patch" | "rebuild";
@@ -92,11 +99,20 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   readonly #kind: TriMeshKind<S>;
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
-  constructor(name: string, src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kind: TriMeshKind<S>) {
+  readonly #which: TriMeshReads;
+  readonly #shareWith: DerivedTriMeshes | null;
+  constructor(name: string, src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kind: TriMeshKind<S>, which: TriMeshReads, shareWith: DerivedTriMeshes | null) {
     super(name, src.derived);
     const r = src.reader;
     this.#attributes = attributes;
     this.#kind = kind;
+    this.#which = which;
+    this.#shareWith = shareWith;
+    // 交的可能就是 shareWith 留着的那一份：它动过，这里跟着重新问
+    if (shareWith) this.listen(shareWith, (keys, mark) => {
+      if (keys === "all") { mark.all("rebuild"); return; }
+      for (const g of keys) if (mark.kept(g)) mark(g, r.has(g) ? "rebuild" : "gone");
+    });
     this.listen(attributes.tablesTouched, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
       for (const [g, a] of touched) {
         if (!mark.kept(g)) continue;
@@ -109,7 +125,9 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   }
   protected compute(g: Guid, read: DerivedDataRead): DerivedTriMesh | string {
     try {
-      const b = this.#kind.build(read(this.#attributes, g).final);
+      const a = read(this.#attributes, g);
+      if (this.#shareWith && a[this.#which] === a.final) return read(this.#shareWith, g);
+      const b = this.#kind.build(a[this.#which]);
       if (typeof b === "string") return b;
       this.#state.set(b.mesh, b.state);
       return b.mesh;
@@ -117,13 +135,15 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   }
   protected patch(g: Guid, mesh: DerivedTriMesh | string, read: DerivedDataRead): boolean {
     if (typeof mesh === "string" || !this.#state.has(mesh)) return false;
-    try { return this.#kind.patch(read(this.#attributes, g).final, mesh, this.#state.get(mesh)!); } catch { return false; }
+    try { return this.#kind.patch(read(this.#attributes, g)[this.#which], mesh, this.#state.get(mesh)!); } catch { return false; }
   }
   protected photo(v: DerivedTriMesh | string): Json { return photo(v); }
 }
 
-/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。 */
-export function openDerivedTriMeshes<S>(src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes {
-  return new TriMeshes(`DerivedTriMesh:${kindName}`, src, attributes, kind);
+/** 开这份文档里 kindName 这一种几何的三角形缓存（名单上叫 DerivedTriMesh:<kindName>；读回得到存着的那一份的叫 DerivedTriMesh:<kindName>:traceable；名字重了 = 抛）。随时能扔。
+ *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。
+ *  which = 读 derived attributes 的哪一份表；shareWith = 读最后那一份的那个缓存：这样东西的两份表是同一个对象时直接交它留着的，不另切。 */
+export function openDerivedTriMeshes<S>(src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>,
+  which: TriMeshReads = "final", shareWith: DerivedTriMeshes | null = null): DerivedTriMeshes {
+  return new TriMeshes(`DerivedTriMesh:${kindName}${which === "final" ? "" : `:${which}`}`, src, attributes, kind, which, shareWith);
 }

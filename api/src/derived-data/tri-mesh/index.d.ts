@@ -22,6 +22,8 @@ export interface DerivedTriMesh {
     readonly triCount: Int32Array;
     readonly tri: Int32Array;
 }
+/** 一个三角形的缓存读 derived attributes 的哪一份表。 */
+export type TriMeshReads = "final" | "traceable";
 /** 账上写过的东西对一份留着的三角形算哪一种：clean = 没关系；patch = 能原地补；rebuild = 得从头算。 */
 export type TriMeshDirt = "clean" | "patch" | "rebuild";
 /** 一个部门交的插座：它那一种几何怎么变成 DerivedTriMesh。S = 部门算的时候顺手留下、只有它自己补的时候用的东西（服务不看）。
@@ -40,9 +42,10 @@ export interface TriMeshKind<S> {
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
  *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */
 export type DerivedTriMeshes = DerivedData<Guid, DerivedTriMesh | string>;
-/** 开这份文档里 kindName 这一种几何的三角形缓存：一种只开一次（名单上叫 DerivedTriMesh:<kindName>，名字重了 = 抛）。随时能扔。
- *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。 */
+/** 开这份文档里 kindName 这一种几何的三角形缓存（名单上叫 DerivedTriMesh:<kindName>；读回得到存着的那一份的叫 DerivedTriMesh:<kindName>:traceable；名字重了 = 抛）。随时能扔。
+ *  src = 文档（「这样东西还在不在」、名单）；attributes = 这份文档的 derived attributes（表和账都从它来）。
+ *  which = 读 derived attributes 的哪一份表；shareWith = 读最后那一份的那个缓存：这样东西的两份表是同一个对象时直接交它留着的，不另切。 */
 export declare function openDerivedTriMeshes<S>(src: {
     readonly reader: Pick<AssetReader, "has">;
     readonly derived: DerivedDataList;
-}, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>): DerivedTriMeshes;
+}, attributes: DerivedAttributes, kindName: string, kind: TriMeshKind<S>, which?: TriMeshReads, shareWith?: DerivedTriMeshes | null): DerivedTriMeshes;

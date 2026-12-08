@@ -125,8 +125,8 @@ user 2026-12-07：「目的是把镜像快点上线」。排法照这一句：�
 | 刀 | 是什么 | 做完看到什么 | 等谁 | 开工前要 user 点头的 | 状态 |
 |---|---|---|---|---|---|
 | 1 | 整改（只做镜像要的）：读几何的做法改成吃递进来的表；写死的那一行改成登记；derived attributes 的空壳 | 行为不变 | 升小号 | 第六节的接口 | **做了**（2026-12-07，v0.21.0；做出来的样子 = 第十节） |
-| 2 | 修改器系统的骨架、mirror、命令、最小的入口 | **镜像上开发版**：只建左半边，右半边跟着出来（右半边只画、点不中） | 第 1 刀 | 入口放哪；图标 | 没做 |
-| 3 | 另一半点得中、选得中、吸得到 | 点右边 = 选左边，两边一起亮 | 第 2 刀 | 在另一半上起手的工具第一版怎么办（先读 Blender 源码核，报 user） | 没做 |
+| 2 | 修改器系统的骨架、mirror、命令、最小的入口 | **镜像上开发版**：只建左半边，右半边跟着出来 | 第 1 刀 | 入口放哪；图标 | **做了**（2026-12-07，v0.21.1；做出来的样子 = 第十一节。第 3 刀的第 1、2 件一起做了：另一半点得中、吸得到） |
+| 3 | 另一半点得中、选得中、吸得到 | 点右边 = 选左边，两边一起亮 | 第 2 刀 | 在另一半上起手的工具第一版怎么办（先读 Blender 源码核，报 user） | 第 1、2 件随第 2 刀做了；第 3、4 件没做 |
 | 4 | 「回到存着的」那个模块：挪点在另一半上跟手；改拓扑的工具一类一类接 | 两边都能编辑 | 第 3 刀 | 模块住哪、对外的口；基类加「位移换算」那个可以不写的口 | 没做 |
 | 5 | `modifier.apply`（应用） | 镜像变成真的面 | 第 2 刀 | 不用 | 没做 |
 | 6 | 细分；两份表；读的人分成两拨；`modifier.move` | 光滑的形状加粗笼子的线框 | 第 2 刀 | 自由建模的底座和中层给修改器系统共用 | 没做 |
@@ -344,3 +344,51 @@ user 12-07 直接叫做这一刀（「整改，只做镜像要的：读几何的
 
 **没动的**：承重的三样（部件图、依赖图、实例化物体的表）；「选」只认 mesh；自由建模登记在元婴里的那三个文件；元婴的登记单。
 
+
+## 十一、第 2 刀做出来的样子（2026-12-07，Claude Fable 5.2；v0.21.1，worktree `modifier-2` 合回 main）
+
+user 12-07 直接叫做这一刀（「修改器系统的骨架（基类、登记册、modifiers 这个 property）、mirror、命令（加、删、改参数）、最小的入口」）。「开工前要 user 点头的」两样（入口放哪、图标）照第五节现成的提案做了，没有另外过。做到一半 user 问「有什么因为我没有拍所以你就消极怠工，然后绕路的东西吗」，于是第 3 刀的第 1、2 件（另一半点得中、吸得到）并进这一刀，图标直接画进待过目层。
+
+**文件**
+
+| 什么 | 在哪 |
+|---|---|
+| 「一步」的形状：`OriginGrade`、`Step`、`StepResult`、`StepSource` | `src/derived-data/derived-attributes/step.ts` |
+| derived attributes 照清单跑、合成来历、账的报法 | `src/derived-data/derived-attributes/index.ts` |
+| 基类 `Modifier`（五样声明加一个函数） | `src/systems/modifiers/modifier.ts` |
+| 登记册 `ModifierRegistry`（有哪几种；清单里的一格这一刻算不算 `standing`） | `src/systems/modifiers/registry.ts` |
+| `modifiers` 这个 property：名字、定义的号、条目的样子、怎么读 | `src/systems/modifiers/property.ts` |
+| 把 property 读成一步一步（交给 derived attributes 的「清单从哪来」） | `src/systems/modifiers/steps.ts` |
+| 照来历带列（只有一份） | `src/systems/modifiers/carry.ts` |
+| 三条命令 | `src/systems/modifiers/commands.ts` |
+| mirror | `src/systems/modifiers/mirror.ts` |
+| 对外交的四样：`MODIFIERS_API`、`MODIFIER_STEPS`、`MODIFIERS_REGISTRATION`、`MODIFIER_REGISTRY` | `src/systems/modifiers/index.ts` |
+| 最小的入口 | `src/user-space/tools/hierarchy-items.ts` 末尾的 `modifierItems` |
+
+**接线**：总接线 `src/app/boot.ts` 的 `API_MODULES` 和登记单各加一行；`src/app/geometry-readings.ts` 的 `withGeometryReadings` 把 `MODIFIER_STEPS` 递给 `configureGeometryReading`（第三个参数）；`scripts/gen-commands.mts`、`scripts/names-out-the-door.mts` 跟着各加一行。
+
+**和第五、六节不一样的地方**
+
+1. **一步交的是整份表**：`StepResult = { tables, origin(domain) }`。derived attributes 不带列；「修改器只交行、来历、自己算的列，别的列照来历带」这一层在修改器系统里（`carry.ts` 把修改器交的包成一步交的样子）。一列到有人读的时候才抄。
+2. **基类的五样**：`type`、`scope`、`geometryTypes`、`params`、`origin`。`params` 一样里装着四件：参数的号（`version`）、每个参数的样子（`shape`，API 的参数的样子那一套）、默认值（`defaults`，只在加的时候用，条目里每一格都明写）、样子之外的规矩（`problem`，可以不写）。
+3. **条目里多一格 `_version`**（第 3.4 节的例子里没画，文字里写着）：那一种修改器的参数的号。读不读问 `src/backward-compatibility/` 新加的 `contentJudgement`（一小块自己带着号、又不是客户的内容；规矩和不是离不了的客户一样）。往那个文件夹里加了这一个函数。
+4. **清单里的一格这一刻怎么办**（`ModifierRegistry.standing`）：算；人关着的；带着不算——六种原因（条目读不懂、type 不认识、号不读、作用域和这个程序的那一种不一样、这种几何类型它不吃、参数不对）。不算的条目原样留在文件里，别的照算。
+5. **说一句**：打开文件时，每个不算的条目（人关着的不在内）一句，走进门的那一条路（登记单的 `atDoor`，代号 `modifierNotRun`；那句话的中文在 `src/app/document-lifecycle.ts` 的 `columnNotesSaid`）。命令那一侧：不认识的 type、不对的参数当场拒、说一句。
+6. **账**（第十节第 3 点留下的）：有步骤的定义的表被写过、或者 `modifiers` / `geometry_type` 被写过 = 往下游报成每张表整张换了。没有步骤的定义照旧原样往下传。
+7. **三角形的缓存一种几何开两份**：读最后那一份的（显示用）和读回得到存着的那一份的（吸附对象用）；一样东西的两份表是同一个对象时第二份直接交第一份留着的，只切一次。现在所有定义都是这种情况（mirror 是「每一行照着一个」）；真分成两份切是第 6 刀。
+8. **行号翻回存着的**：交给显示的三角形和线（`face` / `edge` / `point`）、吸附对象（`points` / `segments` / `faces` 的 `row`）各自在缓存本身里照来历翻。渲染引擎里点的标记照行号找格子改成一个行号可以有好几格。
+9. **另一半点得中、吸得到**（第 3 刀第 1、2 件）：吸附对象读的是镜过的那一份，所以拾取点中镜出来的那一半 = 点中存着的那一行，选中之后两半一起亮。吸附对象和 `ElementRef` 上没有加「是哪一次出现」那一格。**在另一半上起手的工具现在是什么样没有设计过**：工具拿到的是存着的行号和点在另一半上的位置，拖的是存着的那一半（位移不翻），会切的工具拿另一半上的位置去切存着的那一张面。命令各自照常查参数，不会写坏；手感不对。第 3 刀第 4 件、第 4 刀照旧要做。
+10. **mirror 的中线**：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、没标成棱（`sharp_edge`）的，写成「不画线」（`soft`）。存着的一半里本来就有两张面用的共用边不动。平滑不动（两侧共面时没有区别；不共面时照这个定义的平滑方式）。【AI 定的；依据：工单第 11 条、11-14「程序造出来的中线不算线」。镜像面上是一道真的折线（屋脊）时线也不画，要画 = 标成棱。】
+11. **拿掉最后一个条目之后** `modifiers` 留着一份空的清单，不删这个 property。
+12. **最小的入口**：右键「层次编辑」一栏。点在一个部件上 = 它摆的那个定义；点在这一层的图元上、空处 = 这一层的定义。那个定义的清单是空的、几何类型 mirror 吃 = 出「加对称」（默认 X，马后炮里换轴）；清单里有条目 = 出「拿掉修改器」（拿掉最后一个）。开关、放第二个修改器、`modifier.set` 界面上够不着（第 7 刀）。
+13. **图标**：`modifier-mirror` 画进了共享图标库的待过目层（未过目）；「拿掉修改器」用现成的 `trash-can`。细分、两种作用域的图标没画（还没有用它们的地方）。
+
+**守卫**：修改器系统进了「各家系统互相不 import，数据基座不 import 任何一家」那张表（`test/workpiece-view-imports-guard.test.ts`）；无头、mirror 只 import 基类、号、小库（`test/api-registry.test.ts`）。
+
+**测试**：`modifier.*` 进了公共的随机乱走（`test/document-walk-kit.ts` 的 `MODIFIER_ACTION`；`test/freeform-walk.test.ts` 里和 `mesh.*` 混着走 6 组 × 150 下，派生数据的名单每一下对账），走完每一份存了再开、`modifiers` 原样回来。无头的截图探针 = `node scripts/probe-modifier-shot.mjs <输出文件夹>`。
+
+**没做的**
+
+- 第 3 刀第 3 件（「手里拿着的」按存着的行号算）没有专门核；第 4 件（在另一半上起手的工具）。
+- 物件设置窗口、层级窗口里看不出一个定义带着修改器。
+- 部件的覆盖里写 `modifiers` 不生效（第 3.1 节），没有另外拦。

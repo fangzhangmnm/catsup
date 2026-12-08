@@ -1,0 +1,56 @@
+// src/systems/modifiers/modifier.ts —— 修改器的基类：每个修改器继承这一个，写五样声明加一个函数。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单 ai-docs/20261207-modifier-workorder.md 第 2 刀；user 12-07：「登记设计一个中心化的修改器系统啊，
+//   然后不同的修改器基于这个，建议我们有一个基类。修改器都实现这个。基类要够抽象，够窄」「为什么基类要认识cage，think critically」）。
+// 原理（user 12-06）：「吃进去图元吐出来图元」。一个修改器是一个纯函数：吃一份只读的图元表和自己的参数，交「吐出来有哪些行、每一行的来历、它自己算的列」。
+//   它没点名的列（UV、自定义的列）由修改器系统照来历带着走（./carry.ts，只有一份实现）。
+// 一个修改器不知道：元婴、撤销、命令、文件、别的修改器、它没点名的列、谁读结果、cage。
+import type { Version } from "../../backward-compatibility/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { OriginGrade } from "../../derived-data/derived-attributes/step.ts";
+import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import type { Param } from "../api/shape.ts";
+
+export type { OriginGrade };
+
+/** 修改器的作用域（user 12-07：「你需要报告是哪种，也有图标展示。现在先做第一种」）：attributes = 吃图元表吐图元表；parts = 会摆出部件（第二期）。 */
+export type ModifierScope = "attributes" | "parts";
+
+/** 一个修改器的参数：一个普通的字典。 */
+export type ModifierParamValues = { readonly [key: string]: Json };
+
+/** 参数的样子：号（归这一种修改器自己管，写在条目的 _version 里）、每个参数长什么样、默认值（条目里每一格都明写，默认值只在加的时候用）、
+ *  样子之外的规矩（problem：不对 = 一句话，对 = null）。 */
+export interface ModifierParams<P extends ModifierParamValues> {
+  readonly version: Version;
+  readonly shape: { readonly [key: string]: Param };
+  readonly defaults: P;
+  problem?(params: P): string | null;
+}
+
+/** 一种图元吐出来的样子。 */
+export interface ModifierDomainResult {
+  /** 吐出来有几行。 */
+  readonly rows: number;
+  /** 每一行照着吃进来的哪一行（凭空 = −1；「每一行照着一个」这一档不许有 −1）。活不活跟着照着的那一行。 */
+  readonly origin: Int32Array;
+  /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历整行照抄。 */
+  readonly columns?: { readonly [name: string]: { readonly width: number; readonly values: AttributeNumbers; readonly unit?: string } };
+}
+/** 一个修改器交的：图元的种类 → 那一种吐出来的样子。没写的那一种 = 行原样不动、每一列原样。 */
+export type ModifierResult = { readonly [domain: string]: ModifierDomainResult };
+
+/** 每个修改器继承这一个：五样声明加一个函数。 */
+export abstract class Modifier<P extends ModifierParamValues = ModifierParamValues> {
+  /** 条目里的 type。 */
+  abstract readonly type: string;
+  /** 作用域。 */
+  abstract readonly scope: ModifierScope;
+  /** 吃哪几种几何类型（geometry_type 的名字）。 */
+  abstract readonly geometryTypes: readonly string[];
+  /** 参数的样子：查参数、界面、默认值。 */
+  abstract readonly params: ModifierParams<P>;
+  /** 来历到哪一档。 */
+  abstract readonly origin: OriginGrade;
+  /** 纯函数：只读吃进来的这一份。 */
+  abstract evaluate(input: AttributeTables, params: P): ModifierResult;
+}

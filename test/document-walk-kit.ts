@@ -26,6 +26,7 @@ import type { Document, Registration } from "../src/document-model/document/inde
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
 import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
+import { MODIFIERS_API } from "../src/systems/modifiers/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 的四条指令
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
@@ -409,7 +410,7 @@ export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HEL
  *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
 export function walkApiOf(d: Document): APIRegistry {
   const names = new Set(d.commandNames());
-  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
     if (k === "commandNames") return () => t.commandNames().filter((n) => known.has(n));
@@ -547,6 +548,30 @@ export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine"
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
   const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
+} });
+
+/** 修改器的命令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */
+export const MODIFIER_SEEN: Record<string, number> = {};
+let modifierFresh = 0;
+/** 修改器工单第 2 刀（2026-12-07，Claude Fable 5.2）：modifier.* 经 APIRegistry 走的动作。九成挑文档里真有的 mesh 定义和它清单里真有的条目，参数多半对，
+ *  少数乱写（不认识的 type、轴不对、GUID 撞了、指着不在的条目）。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run: (x: Document, r: () => number) => {
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+  const meshes = [...x.reader.guids()].filter((g) => { const t = x.reader.find(g, ["geometry_type", "value"]) as Json | undefined; return t === "mesh"; });
+  const asset = meshes.length && r() < 0.9 ? pick(meshes) : gid(1 + Math.floor(r() * 6));
+  const L = x.reader.find(asset, ["modifiers", "items"]) as Json | undefined;
+  const ids = Array.isArray(L) ? L.flatMap((it) => (it && typeof it === "object" && !Array.isArray(it) && typeof it.guid === "string" ? [it.guid] : [])) : [];
+  const item = ids.length && r() < 0.9 ? pick(ids) : gid(0x720000 + 1 + Math.floor(r() * 3));
+  const axis = r() < 0.1 ? "w" : pick(["x", "y", "z"]);
+  const k = Math.floor(r() * 10);
+  const c: Call = k < 5 || !ids.length
+    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : "mirror", guid: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
+    : k < 9 ? { name: "modifier.set", args: { asset, guid: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
+    : { name: "modifier.remove", args: { asset, guid: item } };
+  const api = walkApiOf(x);
+  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
+  MODIFIER_SEEN[key] = (MODIFIER_SEEN[key] ?? 0) + 1;
 } });
 
 /** 对 Selection 的指令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */

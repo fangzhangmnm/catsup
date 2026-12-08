@@ -82,8 +82,8 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 7, 0))], ["part", "system", J(version(1, 11, 0))], ["selection", "system", J(version(1, 6, 0))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
-    eq(J(api.version), J(version(1, 1, 0)), "API 总的号（多了 selection 这个模块 = 1.1.0，工单第 5 刀）");
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 0, 0))], ["document.part", "document-model", J(version(1, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 7, 0))], ["modifier", "system", J(version(1, 0, 0))], ["part", "system", J(version(1, 11, 0))], ["selection", "system", J(version(1, 6, 0))], ["test", "system", J(version(1, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
+    eq(J(api.version), J(version(1, 2, 0)), "API 总的号（多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -215,7 +215,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(1, 1, 0))); eq(s.modules.size, 6); eq(s.commands.size, 97, "历史的两个动作不算命令");
+    eq(J(s.api), J(version(1, 2, 0))); eq(s.modules.size, 7); eq(s.commands.size, 100, "历史的两个动作不算命令");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["guid", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inherit`"), "record 的键算进参数的样子");
   });
@@ -245,7 +245,8 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.1.0", "API 总的号：1.2.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    assert(page.includes("API 总的号：1.2.0"), "对照：总的号那一行在（号升了这里跟着改）");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.2.0", "API 总的号：1.3.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 
@@ -318,6 +319,18 @@ describe("守卫：部件引擎（src/systems/parts）不碰浏览器、不 impo
     eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
     eq(partEngineBad("src/systems/parts/x.ts", 'import { a } from "../../user-space/tools/base.ts";\nconst w = window.innerWidth;').length, 2, "对照：点得出来");
     eq(partEngineBad("src/systems/parts/x.ts", 'import { a } from "../api/registry.ts";\n// window').length, 0, "对照：别的系统、注释不算");
+  });
+});
+
+/** 修改器系统（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）：系统层，无头——同一条规矩；一个修改器的文件（mirror.ts 这一类）另外不 import 元婴的命令登记、撤销之外的元婴、文件库、别的修改器。 */
+describe("守卫：修改器系统（src/systems/modifiers）不碰浏览器、不 import 用户态；一个修改器只认识基类和小库", () => {
+  it("扫 src/systems/modifiers", () => {
+    const files = [...walk("src/systems/modifiers")];
+    assert(files.includes("src/systems/modifiers/mirror.ts"), "扫到了");
+    eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
+    const OK = ["./modifier.ts", "../../backward-compatibility/index.ts", "../../utilities/"];
+    const bad = [...fs.readFileSync("src/systems/modifiers/mirror.ts", "utf8").matchAll(/\bfrom\s*"([^"]*)"/g)].map((m) => m[1]).filter((to) => !OK.some((ok) => to.startsWith(ok)));
+    eq(bad.join("\n"), "", "mirror 只 import 基类、号、小库");
   });
 });
 

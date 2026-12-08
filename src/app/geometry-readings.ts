@@ -7,6 +7,7 @@
 import { configureGeometryReading, type GeometryReading } from "../derived-data/of-document.ts";
 import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
 import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
+import { MODIFIER_STEPS } from "../systems/modifiers/index.ts";
 import { MESH_DISPLAY_GEOMETRY, MESH_DISPLAY_GEOMETRY_KEYS, MESH_DISPLAY_GEOMETRY_TOUCHED } from "../derived-data/display-geometry/from-mesh.ts";
 
 /** 几何类型（geometry_type 的名字）→ 读法。 */
@@ -18,8 +19,11 @@ export const GEOMETRY_READINGS: Readonly<Record<string, GeometryReading>> = Obje
   }),
 });
 
+/** 一样东西的清单从哪来（存着的 attribute 和别人看到的 attribute 之间的那一串步骤）：现在只有修改器系统交的一个（修改器工单第 2 刀）。 */
+export const GEOMETRY_STEP_SOURCES = Object.freeze([MODIFIER_STEPS]);
+
 /** 给一份刚建好的文档递上产品的那张表，交回这份文档（建文档的地方包一层用）。 */
 export function withGeometryReadings<D extends Parameters<typeof configureGeometryReading>[0]>(doc: D): D {
-  configureGeometryReading(doc, GEOMETRY_READINGS);
+  configureGeometryReading(doc, GEOMETRY_READINGS, GEOMETRY_STEP_SOURCES);
   return doc;
 }

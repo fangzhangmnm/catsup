@@ -230,9 +230,18 @@ const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}�
 const MERGE_SAID: Readonly<Record<string, string>> = { all: "都有才算", any: "有一个就算", first: "取第一个", same: "一样才留" };
 const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边" };
 const DIFFER_SAID: Readonly<Record<string, string>> = { say: "说一声", quiet: "不说" };
+/** 修改器的清单里没算的条目为什么没算（修改器系统交的代号 → 一句话；修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）。 */
+const MODIFIER_NOT_RUN_SAID: Readonly<Record<string, string>> = { unreadable: "条目读不懂", typeNotKnown: "这个程序没有这一种修改器", versionNotRead: "参数是这个程序读不了的版本写的",
+  scopeNotThisProgram: "作用域和这个程序的这一种不一样", geometryTypeNotEaten: "这种几何类型它不管", paramsNotRight: "参数不对" };
 function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: string]: string | number }[]): string[] {
   const groups = new Map<string, { n: number; text: string }>();
   for (const x of notes) {
+    // 修改器的清单里没算的条目：带着、不算，别的照算（和列的事走同一条进门的路，话分开说）
+    if (x.code === "modifierNotRun") {
+      const text = `修改器${x.type ? `「${x.type}」` : ""}没算（${MODIFIER_NOT_RUN_SAID[String(x.why)] ?? x.why}），文件里原样留着`, g = groups.get(text);
+      if (g) g.n++; else groups.set(text, { n: 1, text });
+      continue;
+    }
     const col = `${x.domain}.${x.column}`;
     const text = x.code === "truthColumnRestored" ? "文件里没有这一列，照别的列恢复了，存的时候写进文件"
       : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
@@ -243,7 +252,7 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
     const key = `${col}\u0000${text}`, g = groups.get(key);
     if (g) g.n++; else groups.set(key, { n: 1, text: `列 ${col}：${text}` });
   }
-  return [...groups.values()].map((g) => (g.n > 1 ? `${g.n} 样东西的${g.text}` : g.text));
+  return [...groups.values()].map((g) => (g.n <= 1 ? g.text : g.text.startsWith("修改器") ? `${g.n} 处${g.text}` : `${g.n} 样东西的${g.text}`));
 }
 const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;
 

@@ -1,6 +1,6 @@
 import type { AssetReader, AssetTouched, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "./base.ts";
-import { DerivedAttributes } from "./derived-attributes/index.ts";
+import { DerivedAttributes, type StepSource } from "./derived-attributes/index.ts";
 import { type TriMeshKind } from "./tri-mesh/index.ts";
 import { type SnapTargetFrom, type SnapTargets } from "./snap-target/index.ts";
 import { DisplayGeometries, type DisplayGeometryFrom } from "./display-geometry/index.ts";
@@ -27,8 +27,8 @@ type Src = {
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
 };
-/** 总接线在建文档时递：这份文档上每种几何类型用哪份读法。一份文档递一次（第二次 = 抛）；递了不开任何东西，第一次有人问才开。 */
-export declare function configureGeometryReading(src: Src, readings: Readonly<Record<string, GeometryReading>>): void;
+/** 总接线在建文档时递：这份文档上每种几何类型用哪份读法；steps = 一样东西的清单从哪来（没有 = 都原样递过去）。一份文档递一次（第二次 = 抛）；递了不开任何东西，第一次有人问才开。 */
+export declare function configureGeometryReading(src: Src, readings: Readonly<Record<string, GeometryReading>>, steps?: readonly StepSource[]): void;
 /** 这份文档的 derived attributes（一个定义一份：存着的 attribute → 别人看到的 attribute）。 */
 export declare function derivedAttributesOf(src: Src): DerivedAttributes;
 /** 这份文档的吸附对象（吸附、拾取读）。 */

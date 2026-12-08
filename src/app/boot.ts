@@ -38,6 +38,7 @@ import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { MODIFIERS_API, MODIFIERS_REGISTRATION } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
 import { SELECTION_API } from "../systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 下指令的四条
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
@@ -144,10 +145,10 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
 function documentOptions(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
-const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API];
+const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
 function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }

@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-174 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+175 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`orient-axes`、`orient-normal`、`orient-object`、`orient-world`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`axis-edit`、`orient-custom`、`pivot-custom`、`origin-reset`、`select-lock`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`create-parent`、`make-unique`、`explode`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`orient-axes`、`orient-normal`、`orient-object`、`orient-world`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`axis-edit`、`orient-custom`、`pivot-custom`、`origin-reset`、`select-lock`、`modifier-mirror`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`create-parent`、`make-unique`、`explode`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -115,6 +115,7 @@
 | `pivot-custom` 👁待过目 | 变换中心：自定义——变换中心一家那只盒子缩小、淡掉，中心的点用虚线挪到盒子外面一颗带准星的实心点【CatsUp 自由建模右下角工具仪表盘「变换中心」下拉里「自定义」那一档（UX 表第 76 件）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `origin-reset` 👁待过目 | 原点复位(Blender Apply Location):左下一个坐标角(两根轴 + 轴的交点一个原点记号:圆圈 + 中心一点，和 pivot-object 的原点记号同一个画法)，右上一只小一号的盒子，盒子左下角(它自己的原点)一条虚线带箭头回到坐标角的原点;意思 = 这一份的原点回到外面这一层的原点、世界里不动【CatsUp 自由建模右键「层次编辑」那一栏的「原点复位」格子(只选着一个部件、它的位置不是 0 时出)；user 2026-12-06「原点复位、应用缩放……再在右键加两格」「缺图标就画」；Claude Opus 5.5 2026-12-06 画（cairosvg 渲过 24 / 72 px），未过目】 |
 | `select-lock` 👁待过目 | 锁定选择(点不中、框不中，但照样看得见):空心鼠标指针(同 select) + 右下角锁徽标(遮罩挖洞，和 brush-width-locked 同一个徽标写法)；没锁的时候那一格画 select(只有指针)【CatsUp 层级窗口每一行行尾「锁定选择」那一格（亮着 = 这一份锁定了选择）；Claude Opus 5.5 2026-12-07 画，未过目】 |
+| `modifier-mirror` 👁待过目 | 对称的修改器(mirror):中间一道点划的竖轴 = 镜像面；左边半个形状实线、淡填 = 存着的那一半；右边同一个形状照过去、虚线 = 算出来的另一半。和 select-mirror(选择一家，带虚线圆角框、两个三角)分工：这个没有框，两半在轴上接成一个形状【CatsUp 右键「层次编辑」一栏的「加对称」；以后修改器清单里 mirror 那一行；Claude Fable 5.2 2026-12-07 画（cairosvg 渲过 24 / 96 px），未过目】 |
 
 ## image-processing
 

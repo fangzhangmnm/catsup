@@ -5,6 +5,11 @@
 //   修改器纪元里，存着的表和别人看到的表之间要插进一串步骤（mirror、细分……）；插的地方就是这里。
 // 这一刀（第 1 刀）是空壳：没有步骤，原样递过去——交出去的表读到的就是元婴里存着的，两份表（traceable、final）是同一个对象，来历 = 行原样不动。
 //   照清单一步一步算、合成来历是第 2 刀；两份表分开是第 6 刀。
+// 第 2 刀（edited 2026-12-07 by Claude Fable 5.2）：照清单一步一步算。清单由别家交的 StepSource 读出来（./step.ts；修改器系统交一个），这里只认识「一步」的形状：
+//   · 一样东西没有步骤 = 和第 1 刀一样原样递过去，账原样往下传。
+//   · 有步骤 = 每次整串从头算（照 Blender；12-02「物体这一级先照整批设计」）。每一步交整份表和来历，这里把来历合成一层（指回存着的行，照 Blender 的 CD_ORIGINDEX）。
+//     一步声明的来历的档和它交的结果对不上 = 抛。
+//   · 账：有步骤的定义、清单从哪来的那几个 property 被写过的定义，报成每张表整张换了（工单第十节第 3 点留给这一刀定的）。
 // 这里不认识：修改器、任何一个 property 的名字、任何一种几何类型、谁读它。
 //
 // 往下游交两样：
@@ -12,10 +17,14 @@
 //   · 账：tablesTouched —— 交出去的表哪里写过（和元婴的账同一个形状：哪张表、哪几列、加删过行没有）。下游拿它分「没关系 / 能补 / 得重来」，
 //     所以「只挪点时只补碰到的面」这条路照旧。这一刀里它就是元婴的账原样往下传；有步骤的定义怎么报是第 2 刀的事（整份重算的 = 报成每张表整张换了）。
 //     下游听这本账，不听「哪几份动过」（那样每写一次表就只能整份重来）。
-import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid, TableTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { attributeTablesOf, type AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { DerivedData, type DerivedDataInput, type DerivedDataList } from "../base.ts";
+import { jsonTouched } from "../json-touched.ts";
+import type { Step, StepSource } from "./step.ts";
+
+export type { OriginGrade, Step, StepResult, StepSource } from "./step.ts";
 
 /** 一个定义的那一份。 */
 export interface DerivedAttributesOf {
@@ -30,6 +39,8 @@ export interface DerivedAttributesOf {
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
 
 const NO_ORIGIN = (): null => null;
+const NO_JSON: AssetTouched["json"] = Object.freeze([]);
+const WHOLE: TableTouched = Object.freeze({ whole: true, rows: true, columnsChanged: true, columns: Object.freeze([]) as readonly string[] });
 
 /** 一份表拍成普通 JSON（名单对账用）：每种表的行数、哪些行活着、每一列的说明和数。 */
 function tablesPhoto(t: AttributeTables): Json {
@@ -48,29 +59,90 @@ function tablesPhoto(t: AttributeTables): Json {
   return out;
 }
 
+/** 两层来历合成一层：outer = 这一步的（指着这一步吃进来的行），inner = 这一步吃进来的那份的（指着存着的行）。null = 行原样不动。 */
+function composed(inner: Int32Array | null, outer: Int32Array | null): Int32Array | null {
+  if (outer === null) return inner;
+  if (inner === null) return outer;
+  const out = new Int32Array(outer.length);
+  for (let i = 0; i < outer.length; i++) { const r = outer[i]; out[i] = r >= 0 && r < inner.length ? inner[r] : -1; }
+  return out;
+}
+
 /** 一份文档上的 derived attributes = 一样派生数据（名单上叫 DerivedAttributes）。一个定义一份。
- *  听谁 = 文档模型的表；怎么派生 = 这一刀：原样递过去。 */
+ *  听谁 = 文档模型的表、清单从哪来的那几个 property；怎么派生 = 没有步骤原样递过去，有步骤照清单一步一步算。 */
 export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
   readonly #r: AssetReader;
+  readonly #sources: readonly StepSource[];
   /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。 */
   readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>>;
-  constructor(src: Src) {
+  constructor(src: Src, sources: readonly StepSource[] = []) {
     if (!src || !src.reader || typeof src.subscribeChanges !== "function" || !src.derived) throw new Error("DerivedAttributes: src is the document (reader, subscribeChanges, derived)");
+    for (const s of sources) if (!s || !(s.keys instanceof Set) || typeof s.stepsOf !== "function") throw new Error("DerivedAttributes: a step source is { keys, stepsOf }");
     super("DerivedAttributes", src.derived);
     const r = this.#r = src.reader;
-    this.tablesTouched = Object.freeze({ subscribe: () => src.subscribeChanges({ tables: true }) });
-    // 表写过 = 留着的那一份换新的（拼出来的表只在表没被写过的这一段里用）；东西没了 = 放掉。
-    this.listen({ subscribe: () => src.subscribeChanges({ tables: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
-      for (const g of touched.keys()) mark(g, r.has(g) ? "rebuild" : "gone");
+    this.#sources = Object.freeze(sources.slice());
+    const stepKeyTouched = (a: AssetTouched): boolean => {
+      if (!sources.length || !a.json.length) return false;
+      const j = jsonTouched(a);
+      return j.root || sources.some((s) => [...j.keys].some((k) => s.keys.has(k)));
+    };
+    const want = { tables: true, json: sources.length > 0 };
+    // 没有清单的来源 = 元婴的账原样往下传（第 1 刀的样子）。
+    this.tablesTouched = Object.freeze({ subscribe: () => {
+      const sub = src.subscribeChanges(want);
+      if (!sources.length) return sub;
+      return { close: () => sub.close(), take: (): ReadonlyMap<Guid, AssetTouched> | null => {
+        const m = sub.take();
+        if (!m) return null;
+        const out = new Map<Guid, AssetTouched>();
+        for (const [g, a] of m) {
+          const tabled = a.tables.size > 0 || a.notes;
+          if (!r.has(g)) { if (tabled || a.json.length) out.set(g, a); continue; }
+          // 清单变了，或者表写过而这样东西有步骤：交出去的表整份重算过 = 每张表整张换了
+          if (stepKeyTouched(a) || (tabled && this.#steps(g).length)) {
+            const tables = new Map<string, TableTouched>();
+            for (const d of [...new Set([...r.domains(g), ...a.tables.keys()])].sort()) tables.set(d, WHOLE);
+            out.set(g, Object.freeze({ json: NO_JSON, tables, notes: true, blob: false }));
+          } else if (tabled) out.set(g, Object.freeze({ json: NO_JSON, tables: a.tables, notes: a.notes, blob: false }));
+        }
+        return out.size ? out : null;
+      } };
+    } });
+    // 表写过、清单变了 = 留着的那一份换新的（拼出来的表只在表没被写过的这一段里用）；东西没了 = 放掉。
+    this.listen({ subscribe: () => src.subscribeChanges(want) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+      for (const [g, a] of touched) {
+        if (!r.has(g)) { mark(g, "gone"); continue; }
+        if (a.tables.size > 0 || a.notes || stepKeyTouched(a)) mark(g, "rebuild");
+      }
     });
   }
+  #steps(g: Guid): Step[] {
+    const out: Step[] = [];
+    for (const s of this.#sources) out.push(...s.stepsOf(this.#r, g));
+    return out;
+  }
   protected compute(g: Guid): DerivedAttributesOf {
-    const t = attributeTablesOf(this.#r, g);
-    return Object.freeze({ traceable: t, final: t, origin: NO_ORIGIN });
+    const stored = attributeTablesOf(this.#r, g), steps = this.#steps(g);
+    if (!steps.length) return Object.freeze({ traceable: stored, final: stored, origin: NO_ORIGIN });
+    let cur = stored, origins = new Map<string, Int32Array | null>(), traceable = stored, traceableOrigins = origins, tracing = true;
+    for (const step of steps) {
+      const res = step.evaluate(cur), next = new Map<string, Int32Array | null>();
+      for (const d of res.tables.domains()) {
+        const o = res.origin(d);
+        if (o !== null && o.length < res.tables.rows(d)) throw new Error(`DerivedAttributes: a step gave ${o.length} origins for ${res.tables.rows(d)} ${d} rows`);
+        if (step.origin === "rows-unchanged" && o !== null) throw new Error(`DerivedAttributes: a step declared "rows-unchanged" but gave an origin for ${d}`);
+        if (step.origin === "each-from-one" && o !== null) for (let i = 0, n = res.tables.rows(d); i < n; i++) if (o[i] < 0 && res.tables.alive(d, i)) throw new Error(`DerivedAttributes: a step declared "each-from-one" but ${d} row ${i} has no origin`);
+        next.set(d, composed(origins.get(d) ?? null, o));
+      }
+      cur = res.tables; origins = next;
+      if (tracing && (step.origin === "rows-unchanged" || step.origin === "each-from-one")) { traceable = cur; traceableOrigins = origins; } else tracing = false;
+    }
+    const finalOrigins = origins;
+    return Object.freeze({ traceable, final: cur, origin: (which: "traceable" | "final", d: string) => (which === "final" ? finalOrigins : traceableOrigins).get(d) ?? null });
   }
   protected photo(v: DerivedAttributesOf): Json {
-    if (v.final === v.traceable) return { same: true, tables: tablesPhoto(v.final) };
-    const origins = (which: "traceable" | "final", t: AttributeTables): Json => Object.fromEntries([...t.domains()].sort().map((d) => { const o = v.origin(which, d); return [d, o ? Array.from(o) : null]; }));
+    const origins = (which: "traceable" | "final", t: AttributeTables): Json => Object.fromEntries([...t.domains()].sort().map((d) => { const o = v.origin(which, d); return [d, o ? Array.from(o.subarray(0, t.rows(d))) : null]; }));
+    if (v.final === v.traceable) return { same: true, tables: tablesPhoto(v.final), origin: origins("final", v.final) };
     return { same: false, traceable: tablesPhoto(v.traceable), final: tablesPhoto(v.final), origin: { traceable: origins("traceable", v.traceable), final: origins("final", v.final) } };
   }
 }

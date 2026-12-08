@@ -7,7 +7,8 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, MODIFIER_ACTION, MODIFIER_SEEN, type WalkAction } from "./document-walk-kit.ts";
+import { MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
 import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
 import { savedFiles } from "./document-file-kit.ts";
@@ -389,6 +390,42 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
       strippedAll += cut.stripped;
     }
     assert(strippedAll >= 14, `真去掉过：${strippedAll} 份`);
+  });
+});
+
+// 修改器工单第 2 刀（2026-12-07，Claude Fable 5.2）：modifier.* 进公共的随机乱走——和 mesh.* 混着走，每一下之后派生数据的名单照常对账
+//   （derived attributes、三角形的缓存、吸附对象、交给显示的三角形和线：「留着的」和「从头算的」一样）；走完每一份存了再开，modifiers 原样回来。
+describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再开带着 modifiers", () => {
+  const SEEDS = [81, 82, 83, 84, 85, 86], walked: Document[] = [];
+  const ACTIONS = [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(10).fill(MODIFIER_ACTION)];
+  it("6 组 × 150 下全绿；加、删、改都真做成过，乱写的都被拒过；真有过开着的 mirror", () => {
+    let mirrored = 0;
+    const SEEN: WalkAction = Object.freeze({ name: "mirrorSeen", run: (d: Document) => {
+      for (const g of d.reader.guids()) { const L = d.reader.find(g, ["modifiers", "items"]) as unknown; if (Array.isArray(L) && L.some((it) => it && it.enabled === true && it.type === "mirror")) mirrored++; }
+    } });
+    // 文档登记着 modifiers 的定义（和产品一样）：存的时候这个 property 带着号，开回来才读得了
+    const make = (extra: readonly Registration[]): Document => userMaker(false, walked)([...extra, MODIFIERS_REGISTRATION as Registration]);
+    const r = walkDocument({ make, seeds: SEEDS, steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, 900, "6 × 150");
+    eq(unreadable.join("\n"), "", "认不出的");
+    for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) assert((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
+    for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight", "modifier.set:modifierNotFound"]) assert((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
+    assert(mirrored >= 8, `真有过开着的 mirror：${mirrored}`);
+  });
+  it("每一份走完存了再开：不挡、不问丢不丢，modifiers 这个 property 和存之前的一样，进门没有「没算的条目」", async () => {
+    let n = 0, withItems = 0;
+    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION] };
+    const look = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, d.reader.find(g, ["modifiers"]) ?? null]));
+    for (let i = 0; i < walked.length; i++) {
+      const d = walked[i];
+      if (d.gestureOpen) d.cancelGesture();
+      if (look(d).includes('"items":[{')) withItems++;
+      const door = await inspectPackage(memoryFiles(await savedFiles(d)), { build: documentBuild(opts) });
+      eq(J([door.blocking, door.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：存了再开`);
+      eq(J(door.columnNotes.filter((x) => x.code === "modifierNotRun")), "[]", `第 ${SEEDS[i]} 组：进门没有没算的条目`);
+      eq(look(door.open().document), look(d), `第 ${SEEDS[i]} 组：开回来的 modifiers 和存之前的一样`);
+    }
+    assert(withItems >= 2, `存的时候真带着条目：${withItems} 份`);
   });
 });
 

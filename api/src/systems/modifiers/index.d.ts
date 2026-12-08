@@ -1,0 +1,36 @@
+import type { ApiModule } from "../api/registry.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { ModifierRegistry } from "./registry.ts";
+export { Modifier } from "./modifier.ts";
+export type { ModifierDomainResult, ModifierParams, ModifierParamValues, ModifierResult, ModifierScope } from "./modifier.ts";
+export { MODIFIERS, MODIFIER_ITEMS, readModifiers } from "./property.ts";
+export type { ModifierItem, ModifierSlot } from "./property.ts";
+export { ModifierRegistry } from "./registry.ts";
+export type { ModifierStanding } from "./registry.ts";
+/** 产品里有哪几种修改器。 */
+export declare const MODIFIER_REGISTRY: ModifierRegistry;
+/** modifier 这个模块。号从 1.0.0 起。 */
+export declare const MODIFIERS_API: ApiModule;
+/** 清单从哪来（递给 derived attributes）。 */
+export declare const MODIFIER_STEPS: import("../../derived-data/derived-attributes/step.ts").StepSource;
+type Dict = {
+    readonly [k: string]: Json;
+};
+/** 文档的登记单：modifiers 的定义；读好的一样东西进门时，清单里不算的条目（人关着的不算在内）各说一句（代号 modifierNotRun），东西原样不动。 */
+export declare const MODIFIERS_REGISTRATION: Readonly<{
+    name: "modifiers";
+    properties: Readonly<{
+        modifiers: import("../../backward-compatibility/version.ts").Version;
+    }>;
+    atDoor<A extends {
+        readonly guid: string;
+        readonly doc: Dict;
+    }>(asset: A): {
+        readonly asset: A;
+        readonly notes: readonly {
+            readonly code: string;
+            readonly guid: string;
+            readonly [k: string]: string | number;
+        }[];
+    } | null;
+}>;

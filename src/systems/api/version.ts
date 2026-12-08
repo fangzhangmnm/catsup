@@ -7,4 +7,5 @@
 import { version } from "../../backward-compatibility/index.ts";
 
 // 1.1.0（2026-12-05，部件引擎工单第 5 刀）：多了一个模块 selection（selection-broadcasting 的四条指令）。
-export const API_VERSION = version(1, 1, 0);
+// 1.2.0（2026-12-07，修改器工单第 2 刀）：多了一个模块 modifier（修改器系统的三条命令）。
+export const API_VERSION = version(1, 2, 0);

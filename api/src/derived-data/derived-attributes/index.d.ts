@@ -2,6 +2,8 @@ import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from
 import type { Json } from "../../document-model/undo/index.ts";
 import { type AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { DerivedData, type DerivedDataInput, type DerivedDataList } from "../base.ts";
+import type { StepSource } from "./step.ts";
+export type { OriginGrade, Step, StepResult, StepSource } from "./step.ts";
 /** 一个定义的那一份。 */
 export interface DerivedAttributesOf {
     /** 回得到存着的那一份：从头数，每一步给的来历都是「行原样不动」或者「每一行照着一个」的最长那一段的结果。 */
@@ -20,13 +22,12 @@ type Src = {
     readonly derived: DerivedDataList;
 };
 /** 一份文档上的 derived attributes = 一样派生数据（名单上叫 DerivedAttributes）。一个定义一份。
- *  听谁 = 文档模型的表；怎么派生 = 这一刀：原样递过去。 */
+ *  听谁 = 文档模型的表、清单从哪来的那几个 property；怎么派生 = 没有步骤原样递过去，有步骤照清单一步一步算。 */
 export declare class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
     #private;
     /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。 */
     readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>>;
-    constructor(src: Src);
+    constructor(src: Src, sources?: readonly StepSource[]);
     protected compute(g: Guid): DerivedAttributesOf;
     protected photo(v: DerivedAttributesOf): Json;
 }
-export {};

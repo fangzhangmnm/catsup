@@ -24,6 +24,8 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { EnumOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import { autoWeldLastStepEdit } from "./auto-weld.ts";
+import { MODIFIERS, MODIFIER_REGISTRY, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
+import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -125,6 +127,8 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
     if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
   }
+  // 修改器的最小的入口（修改器工单第 2 刀）：点在一个部件上 = 它摆的那个定义；点在这一层的图元上、空处 = 这一层的定义
+  out.push(...modifierItems(ctx, pop.on === "child" ? onePartAsset(ctx, owner, partsAfterFirst(ctx, at, pop)) : owner));
   // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
   if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
   return out;
@@ -359,4 +363,41 @@ function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: El
         changed: (v) => { const o = r.choices[String(v.to) as OriginTo]; return o ? callsOf(o) : null; } };
     },
   };
+}
+
+// ---- 修改器的最小的入口（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）----
+// 正式的界面（修改器的清单：先后、开关、参数）是工单第 7 刀，设计归 user。这里只有两格：
+//   · 加对称：这个定义的清单里还没有条目时出。点了用默认的轴做完，轴在马后炮里改。
+//   · 拿掉修改器：清单里有条目时出。拿掉最后一个。
+// 能不能加（这种几何类型有没有修改器吃）问登记册；写只交 modifier.add / modifier.remove。
+const MIRROR_AXES: readonly { id: string; label: string }[] = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }];
+/** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
+function onePartAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid | null {
+  if (parts.length !== 1) return null;
+  const L = partsOf(ctx.reader, owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === parts[0]);
+  return it ? it.asset.ref : null;
+}
+function modifierItems(ctx: ToolCtx, asset: Guid | null): SelectionWindowItem[] {
+  if (!asset || !ctx.reader.has(asset)) return [];
+  const slots = readModifiers((ctx.reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS]);
+  if (slots === "unreadable") return [];
+  if (slots.length) {
+    const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
+    return guid === null ? [] : [{ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] }];
+  }
+  const mirror = MODIFIER_REGISTRY.get("mirror"), type = geometryTypeName(ctx.reader, asset);
+  if (!mirror || type === null || !mirror.geometryTypes.includes(type)) return [];
+  const guid = crypto.randomUUID(), first = String((mirror.params.defaults as { readonly axis?: unknown }).axis ?? "x");
+  const callsOf = (axis: string): readonly Call[] => [{ name: "modifier.add", args: { asset, type: "mirror", guid, params: { axis } } }];
+  let ran = false;
+  return [{
+    id: "addMirror", label: "加对称",
+    calls: () => { ran = true; return callsOf(first); },
+    lastStepEdit: (): LastStepEdit | null => {
+      if (!ran) return null;
+      const def: EnumOption = { kind: "enum", label: "镜像面垂直于", values: MIRROR_AXES.map((a) => ({ ...a })), def: first, scope: "session", onBar: true };
+      return { title: "加对称", fields: [{ key: "axis", def }], values: { axis: first },
+        changed: (v) => (MIRROR_AXES.some((a) => a.id === String(v.axis)) ? callsOf(String(v.axis)) : null) };
+    },
+  }];
 }

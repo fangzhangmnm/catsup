@@ -30,6 +30,9 @@ import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
+// edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：吸附对象读 derived attributes 的「回得到存着的那一份」和照它切的三角形（kinds 里递进来的那个缓存）。
+//   做法交的行号是递进来的那份表的行号；这里照来历翻成存着的行号再交出去（points / segments / faces 的 row）：同一个行号可能出现两次（存着的和镜出来的）。
+//   所以修改器镜出来的另一半吸得到、点得中，点中的是存着的那一行。
 
 export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
 export interface SnapTarget {
@@ -104,6 +107,12 @@ function targetPhoto(s: SnapTarget | null): Json {
     tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
 }
 
+/** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
+function toStoredRows(rows: Int32Array, origin: Int32Array | null): void {
+  if (!origin) return;
+  for (let i = 0; i < rows.length; i++) { const r = rows[i]; rows[i] = r >= 0 && r < origin.length ? origin[r] : -1; }
+}
+
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
 
 /** 一样东西一份。听谁 = 文档模型（种类那一格、做法自己读的列）+ 每种几何的三角形缓存；怎么派生 = 照种类找做法，三角形经 read 读。没有原地补：动了就从头算。 */
@@ -149,8 +158,10 @@ class Targets extends DerivedData<Guid, SnapTarget | null> {
     if (!kind) return null;
     const tm = read(kind.tris, asset);
     if (typeof tm === "string") return null;
-    const body = kind.from(read(this.#attributes, asset).final, tm);
-    return body ? { asset, ...body } : null;
+    const a = read(this.#attributes, asset), body = kind.from(a.traceable, tm);
+    if (!body) return null;
+    toStoredRows(body.points.row, a.origin("traceable", "point")); toStoredRows(body.segments.row, a.origin("traceable", "edge")); toStoredRows(body.faces.row, a.origin("traceable", "face"));
+    return { asset, ...body };
   }
   protected photo(s: SnapTarget | null): Json { return targetPhoto(s); }
 }

@@ -43,6 +43,8 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "selection.explode", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 炸开", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.mergeInto", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.makeUnique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "modifier.add", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义还没有修改器）› 层次编辑 › 加对称（轴在马后炮里改）", file: "src/user-space/tools/hierarchy-items.ts" },   // 修改器工单第 2 刀
+  { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.resetOrigin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
   { command: "part.applyScale", surface: "右键菜单", path: "只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
