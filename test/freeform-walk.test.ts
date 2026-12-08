@@ -24,6 +24,7 @@ import { openInMemory, snapshotOf, type MeshSnapshot } from "../src/freeform/ker
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, type PrimitiveKind } from "../src/freeform/ops/add-primitive.ts";
 import { deleteElements, deleteLoose } from "../src/freeform/ops/delete.ts";
+import { shrinkFatten } from "../src/freeform/ops/shrink-fatten.ts";
 import { dissolveLimit } from "../src/freeform/ops/dissolve-limit.ts";
 import { dissolveDegenerate } from "../src/freeform/ops/dissolve-degenerate.ts";
 import { fillFaces } from "../src/freeform/ops/make-face.ts";
@@ -65,7 +66,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformAll"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformAll", "mesh.shrinkFatten"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -103,6 +104,7 @@ function runAlgorithm(c: Call, m: EditMesh): void {
   else if (c.name === "mesh.dissolveLimited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angleLimit as number | undefined, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
   else if (c.name === "mesh.dissolveDegenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
   else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
+  else if (c.name === "mesh.shrinkFatten") shrinkFatten(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }, a.distance as number, a.even === true);
   else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
   else if (c.name === "mesh.transform" || c.name === "mesh.transformAll") {   // transformAll（第 8 刀）= 全部的点；对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
     const t = a.transform as { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
@@ -275,7 +277,7 @@ function crossCheckInto(d: Document, c: Call): void {
 const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
   if (d.gestureOpen) return;
   let c: Call | null = null;
-  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
+  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd, shrinkOn && rnd() < 0.5 ? "mesh.shrinkFatten" : undefined); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
   if (!c) return;
   // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，不比（文档那边照样在「不许悄悄什么都没做」那一道里跑到）
   if (c.name === "mesh.dissolveLimited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
@@ -304,6 +306,8 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
 const INTO_AFTER = new Set(["mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformPoints", "mesh.flipFaces"]);
 /** 只在专门的那一段乱走里开（「mesh.duplicate 带 dest」）：别的几段的随机序列和加它之前一样。 */
 let intoOn = false;
+/** 膨胀 / 收缩那一段乱走开着（2026-12-08）：对拍那一道有一半出 mesh.shrinkFatten。关着 = 不多抽随机数。 */
+let shrinkOn = false;
 
 // 第四十九刀（统筹定的唯一一条常驻检查）：一条命令照常结束（没抛）、工件一格没变、什么都没说（lastComments 空）= 红——
 //   不许悄悄什么都没做。只有下面这张名单里的命令可以：参数合法时本来就可能什么都不做的，每条写一句为什么。
@@ -534,6 +538,22 @@ describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模�
     eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `抄进另一个 mesh 之后和对照不一样（一共 ${crossBad.length - badBefore} 处）`);
     assert((crossSeen[KEY] ?? 0) >= 10, `带 dest 的真比过：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
     console.log(`    mesh.duplicate 带 dest：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
+    crossBad.length = badBefore;
+  });
+});
+
+// 2026-12-08（Claude Opus 5.5）：mesh.shrinkFatten（膨胀 / 收缩）进自由建模的乱走——自己的一段、自己的种子，主乱走那一段的名单和随机序列不动。
+//   主名单里加它试过：随机序列一换，撞上吸附那一道两处和这条命令无关的对照（硬表面对齐的点、自由建模吸附的三角形中心），和别的几段「真做成过几回」的数；记在上岸表。
+describe("膨胀 / 收缩：mesh.shrinkFatten 进自由建模的乱走", () => {
+  it("3 组 × 150 下全绿；文档和内存版逐格一样", () => {
+    const KEY = "mesh.shrinkFatten", badBefore = crossBad.length, seen0 = crossSeen[KEY] ?? 0;
+    shrinkOn = true;
+    try {
+      const r = walkDocument({ make: userMaker(false, []), seeds: [61, 62, 63], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: (d, rnd) => meshCall(d, rnd, rnd() < 0.3 ? KEY : undefined), opening: userOpening(false) });
+      eq(r.steps, 450, "3 × 150");
+    } finally { shrinkOn = false; }
+    eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `膨胀 / 收缩和内存版不一样（一共 ${crossBad.length - badBefore} 处）`);
+    assert((crossSeen[KEY] ?? 0) - seen0 >= 10, `膨胀 / 收缩真比过：${(crossSeen[KEY] ?? 0) - seen0}`);
     crossBad.length = badBefore;
   });
 });

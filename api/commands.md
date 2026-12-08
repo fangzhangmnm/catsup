@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 103 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 104 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -15,7 +15,7 @@ API 总的号：1.2.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.9.0（adapter）
+- `mesh` 1.10.0（adapter）
 - `modifier` 1.1.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
@@ -311,7 +311,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（54 条）
+## adapter（55 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -897,6 +897,19 @@ Sets or clears one mark on edges: sharp / smooth (turning one on clears the othe
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
   - `mark`（必有）：string — sharp | smooth | soft | hide | seam
   - `on`（必有）：boolean — Set (true) or clear (false).
+
+### mesh.shrinkFatten
+
+Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.
+
+- 模块：mesh
+- 参数：
+  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
+  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `distance`（必有）：number — How far each point moves along its normal, meters; > 0 = fatten (outward), < 0 = shrink.
+  - `even`（可省）：boolean — Offset Even: scale each point by its shell factor so the thickness stays even (default false, as in Blender).
 
 ### mesh.smoothLaplacian
 

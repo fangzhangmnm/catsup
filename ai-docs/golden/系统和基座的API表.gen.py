@@ -43,7 +43,7 @@ BANDS = [
     dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
   ]),
   dict(title="基础 API", sub=["系统层最下面一档（user 12-04 定的官方词）：", "各家系统自己的基本动作，一条命令里", "几张表一起写（造面、切边……）。", "文件模型 API 不在这里再包一份。"], groups=[
-    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.transform", "mesh.transformAll", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate", "mesh.duplicateAll", "mesh.separate", "mesh.replaceAll")),
+    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.transform", "mesh.transformAll", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate", "mesh.duplicateAll", "mesh.separate", "mesh.shrinkFatten", "mesh.replaceAll")),
     dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
   ]),
   dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法是 document.asset.add。", "用户态、MCP 可以直接叫。"], groups=[
@@ -171,7 +171,7 @@ notes = [
   "2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.createParent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。",
   "2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。",
   "2026-12-07：自动焊接收成一条——part.explode、part.mergeInto 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weldOnto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。",
-  "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.9.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
+  "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

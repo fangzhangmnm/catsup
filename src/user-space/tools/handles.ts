@@ -21,12 +21,13 @@ import { hypot } from "../../utilities/exact-math/index.ts";
  *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手 = 换朝向）。环切挂它；复制的把手中心画的是同一个圆圈加号。
  *  plusSlide = 圆圈加号 + 两边沿 ±X 的两根箭头（user 2026-12-03「加号旁边能不能加左右移动的箭头，然后箭头拖动preview，加号commit」）：拖箭头 = 预览，点加号 = 落定。环切挂它（X = 那条边的方向）。
  *  split = 从一点往外分开的几根箭头（方向由工具交：HandleGizmo.dirs）；抓任意一根都一样，拖 = 沿那一根往外（user 2026-12-03 倒角：「两根往外分的箭头……意思是『这条边要裂成两条』。拖任意一根 = 宽度」）。倒角挂它。
+ *  arrow = 只有一根法向的箭头（2026-12-08，膨胀 / 收缩；挤出那一家去掉圆点：每个点各沿各的法向走，没有「任意拖」）：拖 = 沿法向定量。
  *  ring = 只有一圈环，躺在选区的平面里（垂直于法向）、和选区一样大（user 2026-12-02「插入应该是一个环，你可以往两个方向拖」、12-03「插入的环能不能和选区一样大而且是3d的」）：抓住环往里、往外拖 = 这把工具定量。插入挂它。 */
-export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "transform" | "plus" | "plusSlide" | "ring" | "split";
+export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "arrow" | "transform" | "plus" | "plusSlide" | "ring" | "split";
 /** 点一下把手是这把工具的事（不是换朝向）的那几家。 */
 export const TAP_ACTS: ReadonlySet<HandleFamily> = new Set(["plus", "plusSlide"]);
 /** 没有朝向可换的那几家（挤出永远朝法向；环面朝相机）：点一下把手 = 取消这一下，什么都不做。 */
-export const FIXED_ORIENT: ReadonlySet<HandleFamily> = new Set(["pull", "ring", "split"]);
+export const FIXED_ORIENT: ReadonlySet<HandleFamily> = new Set(["pull", "arrow", "ring", "split"]);
 /** 变换那一家抓到的把手做哪种：m / 平面片 / 中心 = 挪，r = 转，s / su = 缩（老的 mesh-handles.ts OP_OF 原样）。 */
 export type HandleOp = "move" | "rotate" | "scale";
 /** 按下抓到的把手：axis = 只沿 / 绕这根（世界、单位长）；plane = 只在这个面里（它的法向）；两个都没有 = 中心（这把工具的默认做法）。say = 提示行里怎么说。 */
@@ -61,6 +62,7 @@ const PARTS: Readonly<Record<HandleFamily, readonly HandlePart[]>> = {
   rotate: ["rings", "center"],
   scale: ["cubes", "planes", "center"],
   pull: ["normalArrow", "center"],   // 挤出：一根法向的箭头（建议的拖动方向）+ 中心的圆点（任意拖）；user 2026-12-02「一个圆点任意拖动，一个法向的箭头是建议拖动方向」
+  arrow: ["normalArrow"],   // 膨胀 / 收缩：只有法向的箭头
   transform: ["arrows", "rings", "viewRing", "uniform", "cubes", "planes", "center"],
   plus: ["center"],
   plusSlide: ["center", "slideArrows"],
@@ -75,13 +77,13 @@ const partsOf = (family: HandleFamily, ops?: readonly HandleOp[]): readonly Hand
  *  正对某根轴看时那个旋转环和视线环在屏上重合、一律算视线环：那时绕视线转和绕那根轴转是同一个转法。 */
 const TIER = (h: XformHandle | "mc"): number => (h === "rv" ? 1 : h !== "mc" && h[0] === "r" ? 2 : 0);
 /** 这一家里这个把手抓不抓得到：挤出那一家只有沿 Z 的那一根箭头（法向）。 */
-const grabbable = (family: HandleFamily, parts: readonly HandlePart[], h: XformHandle): boolean => (family === "pull" ? h === "mz" : family === "ring" ? h === "rv" : parts.includes(PART_OF(h)));
+const grabbable = (family: HandleFamily, parts: readonly HandlePart[], h: XformHandle): boolean => (family === "pull" || family === "arrow" ? h === "mz" : family === "ring" ? h === "rv" : parts.includes(PART_OF(h)));
 const PART_OF = (h: XformHandle): HandlePart => (h === "rv" ? "viewRing" : h === "su" ? "uniform" : h[0] === "m" ? "arrows" : h[0] === "r" ? "rings" : h[0] === "p" ? "planes" : "cubes");
 /** 挤出那一根法向的箭头，杆从离中心的圆点多远起（CSS 像素）。 */
 const PULL_ARROW_START_PX = 12;
 /** 缩放没有箭头：方块挪到箭头尖那里、杆从环外画到方块（= 方头箭头）；不挤在中心旁边，手指也分得开。 */
-const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: { arrowStartPx: PULL_ARROW_START_PX }, transform: {}, plus: {}, plusSlide: {}, ring: {}, split: {} };
-const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "圆点 = 任意拖", transform: "中心 = 随手挪", plus: "按住拖 = 定量，点一下 = 照默认的量做", plusSlide: "点一下 = 落定", ring: "", split: "" };
+const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: { arrowStartPx: PULL_ARROW_START_PX }, arrow: { arrowStartPx: PULL_ARROW_START_PX }, transform: {}, plus: {}, plusSlide: {}, ring: {}, split: {} };
+const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "圆点 = 任意拖", arrow: "", transform: "中心 = 随手挪", plus: "按住拖 = 定量，点一下 = 照默认的量做", plusSlide: "点一下 = 落定", ring: "", split: "" };
 const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" || h[0] === "p" ? "move" : h[0] === "r" ? "rotate" : "scale");
 const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
@@ -123,7 +125,7 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   if (!p) return null;
   const op = family === "transform" ? { op: OP_OF(p.id) } : {}, tail = family === "transform" ? OP_SAY[OP_OF(p.id)] : "";
   if (p.id === "mc") return { id: "mc", axis: null, plane: null, say: CENTER_SAY[family], ...op };
-  if (family === "pull") return { id: p.id, axis: g.axes.z, plane: null, say: "沿法向" };
+  if (family === "pull" || family === "arrow") return { id: p.id, axis: g.axes.z, plane: null, say: "沿法向" };
   if (p.id === "su") return { id: "su", axis: null, plane: null, say: "等比缩放", ...op };
   if (p.id === "rv") return { id: "rv", axis: null, plane: null, say: "绕视线转", ...op };   // 视线环：不给轴 = 转动绕过轴心、朝镜头的那根（transform.ts 旋转那一段）
   if (p.id[0] === "p") { const { a, b, n } = planeAxes(p.id); return { id: p.id, axis: null, plane: g.axes[n], say: `在 ${a.toUpperCase()}${b.toUpperCase()} 面里${tail}`, ...op }; }
@@ -138,6 +140,7 @@ export function nextOrient(cur: string): { orient: Orient; say: string } {
 /** 助残 gizmo 刚出来时提示行那一句。 */
 export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): string {
   if (family === "split") return "往外分的箭头：按住往外拖 = 宽，松手落定";
+  if (family === "arrow") return "法向的箭头：按住往外拖 = 膨胀、往里拖 = 收缩，松手落定";
   if (family === "ring") return "环：抓住环往里拖、往外拖 = 定量，松手落定";
   if (family === "plusSlide") return "圆圈加号：点一下 = 落定；两边的箭头：按住拖 = 沿边滑（预览）";
   if (family === "plus") return "圆圈加号：按住拖 = 定量，松手落定；点一下 = 照默认的量做一次";
@@ -157,7 +160,7 @@ const insideTri = (x: number, y: number, [a, b, c]: readonly { x: number; y: num
   return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
 };
 /** 只有一种拖法的几家（不分三根轴）：画成橙、指着变黄（user 2026-12-03「以后把手都橙色吧」）。 */
-const SINGLE: ReadonlySet<HandleFamily> = new Set(["pull", "plus", "plusSlide", "ring", "split"]);
+const SINGLE: ReadonlySet<HandleFamily> = new Set(["pull", "arrow", "plus", "plusSlide", "ring", "split"]);
 /** 环那一家没给半径时环多大（CSS 像素）：照 Blender 插入工具的圆圈（VIEW3D_GGT_tool_generic_handle_free 的 radius 75）。2026-12-03，user「默认的环是不是应该大一点好」（原来借变换把手的环，约 57）。 */
 const RING_PX = 100;   // 75（Blender 插入工具的圆圈）试过，user 12-03「改成100吧」
 /** 环在世界里的半径：RING_PX 个像素在把手原点那里有多长。 */

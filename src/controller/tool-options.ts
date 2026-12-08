@@ -373,6 +373,11 @@ export const TOOL_OPTIONS = {
     ], def: "region", scope: "session", modes: ["freeform"] },
     extrudeEven: { kind: "bool", label: "等厚", def: false, scope: "session", modes: ["freeform"], shownWhen: { key: "extrudeMode", in: ["normals"] } },   // Blender 收缩 / 膨胀的 Offset Even（默认关、Alt 切）
   },
+  /** 膨胀 / 收缩（自由建模，id = shrink；Blender Shrink / Fatten，2026-12-08）：等厚 = Blender 的 Offset Even（默认关）。吸附只有总开关、吸到几何、取整（没有锁轴：每个点沿自己的法向）。 */
+  shrink: {
+    ...PICK, lock: ALIGN.lock, snapToGeometry: ALIGN.snapToGeometry, snapToGrid: ALIGN.snapToGrid, snapLength: ALIGN.snapLength,
+    even: { kind: "bool", label: "等厚", def: false, scope: "session", modes: ["freeform"], section: "膨胀", onBar: true },
+  },
   /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
   // 下面这几行的工具这一版新页面上还没有（硬表面的、画画的）：照老表原样，工具进来时直接读。
   // 矩形的「起点」预设撤了（user 10-27「中心矩形能单独做一个工具吗而不是矩形的预设」）：中心矩形 = 独立工具 crect；Ctrl 临时换起点照旧。

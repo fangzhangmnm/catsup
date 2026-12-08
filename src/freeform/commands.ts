@@ -29,6 +29,7 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
+import { shrinkFatten } from "./ops/shrink-fatten.ts";
 import { duplicate, duplicateClosure } from "./ops/duplicate.ts";
 import { faceNormal } from "./kernel/face-geometry.ts";
 import { bevelEdges, bevelVerts, type BevelMiter, type BevelOffsetType, type BevelOptions, type BevelResult } from "./ops/bevel.ts";
@@ -379,6 +380,22 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
     if (!rows.length) return NONE;
     atomic(C, () => mesh.movePoints(rows, xyz));
+    return NONE;
+  });
+
+  // 2026-12-08（Claude Opus 5.5；user 12-08「alt s没有做」）：膨胀 / 收缩（Blender 的 Shrink / Fatten）。法向和等厚的倍数怎么取在 ops/shrink-fatten.ts。
+  //   和挤出的「沿各自法向」分开：那条先挤再挪，这条只挪；给了面的点只看给的面（Blender 的面选择模式），别的点照点的法向。
+  def("mesh.shrinkFatten", "Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.", {
+    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    distance: { shape: NUM, doc: "How far each point moves along its normal, meters; > 0 = fatten (outward), < 0 = shrink." },
+    even: { shape: { kind: "boolean" }, optional: true, doc: "Offset Even: scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
+  }, (w, p, a, C) => {
+    const distance = finite(C, "distance", a.distance);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };   // 同一个挪法：重复无害
+    if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
+    const moved = atomic(C, () => shrinkFatten(mesh, input, distance, a.even === true));
+    if (!moved.length) mesh.comment({ code: "nothingMoved" });   // 距离是零、一个点的法向都算不出来
     return NONE;
   });
 
@@ -1602,12 +1619,12 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll", replaceAll: "mesh.replaceAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 9, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 10, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

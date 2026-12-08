@@ -48,6 +48,11 @@ export interface ExtrudeFacesResult {
  * [下一个老点 下一个新点 新点 老点]，照着原面；最后只删原来的面（DEL_ONLYFACES），点和边留着当侧面的一边。
  */
 export declare function extrudeFaces(A: EditMesh, faces: readonly number[]): ExtrudeFacesResult;
+type V3 = [number, number, number];
+/** 一张面的 Newell 法向（没归一；算法只经接口，同 inset.ts / make-face.ts）。膨胀 / 收缩（./shrink-fatten.ts）也用这一份。 */
+export declare function newell(A: EditMesh, f: number): V3;
+/** 这张面在 c 这个角上的内角（BM_loop_calc_face_angle）。膨胀 / 收缩（./shrink-fatten.ts）也用这一份。 */
+export declare function cornerAngle(A: EditMesh, c: number): number;
 /**
  * 每个被挤的点往哪「垂直」走（本地、单位长）和等厚的倍数：挤之前按原来的样子算。
  *   有面 = Blender 的 Extrude Along Normals（挤出 + 收缩 / 膨胀）：面选着时收缩 / 膨胀用的法向 = 这个点上选中的面的法向按内角加权（BM_vert_calc_normal_ex），
@@ -60,3 +65,4 @@ export declare function extrudeDirections(A: EditMesh, input: ExtrudeInput): Map
     readonly dir: readonly number[];
     readonly shell: number;
 }>;
+export {};

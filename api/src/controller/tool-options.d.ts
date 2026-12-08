@@ -1732,6 +1732,100 @@ export declare const TOOL_OPTIONS: {
             readonly onBar: true;
         };
     };
+    /** 膨胀 / 收缩（自由建模，id = shrink；Blender Shrink / Fatten，2026-12-08）：等厚 = Blender 的 Offset Even（默认关）。吸附只有总开关、吸到几何、取整（没有锁轴：每个点沿自己的法向）。 */
+    readonly shrink: {
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+        readonly even: {
+            readonly kind: "bool";
+            readonly label: "等厚";
+            readonly def: false;
+            readonly scope: "session";
+            readonly modes: readonly ["freeform"];
+            readonly section: "膨胀";
+            readonly onBar: true;
+        };
+        readonly pickVerts: {
+            readonly kind: "bool";
+            readonly label: "点";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-vertex";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+            readonly section: "拾取范围";
+            readonly onBar: true;
+        };
+        readonly pickEdges: {
+            readonly kind: "bool";
+            readonly label: "边";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-edge";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+            readonly section: "拾取范围";
+            readonly onBar: true;
+        };
+        readonly pickFaces: {
+            readonly kind: "bool";
+            readonly label: "面";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "select-face";
+            readonly share: "pick";
+            readonly modes: readonly ["freeform"];
+            readonly section: "拾取范围";
+            readonly onBar: true;
+        };
+    };
     /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
     readonly circle: {
         readonly segments: {
