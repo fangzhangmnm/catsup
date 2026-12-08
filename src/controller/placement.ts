@@ -78,7 +78,7 @@ export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>
   freeform: [
     { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
     // 先后 = 优先级（user 12-03：「刀 挤出 环切 倒角 面 插入 桥接 放样 | 边标注 | 量角器 圆规」）：栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）
-    { id: "edit", pinned: ["knife", "pp"], pool: ["loopCut", "bevel", "polyBuild", "offset", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）
+    { id: "edit", pinned: ["knife", "pp"], pool: ["loopCut", "bevel", "polyBuild", "offset", "shrink", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）；膨胀（shrink，2026-12-08 user「左栏的那种工具模式也要，叫做膨胀」）排在插入后面
     { id: "mark", pinned: [], pool: ["edgeMark"], budget: 1 },   // 边标注单独一组（user 12-03 前后各一条「|」）
     { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
   ],

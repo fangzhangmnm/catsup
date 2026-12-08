@@ -7,8 +7,8 @@ const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).pad
 const KINDS = ["box", "box", "plane", "cylinder", "cone", "sphere", "circleLoop", "squareLoop"];
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"];
 
-/** 一条随机的 mesh.* 命令，照文档现在的样子挑。 */
-export function meshCall(d: Document, rnd: () => number): Call {
+/** 一条随机的 mesh.* 命令，照文档现在的样子挑。only = 这一条就出它（挑东西、挑行照常；2026-12-08 膨胀 / 收缩自己那一段乱走用，主名单不动 = 主乱走的随机序列不变）。 */
+export function meshCall(d: Document, rnd: () => number, only?: string): Call {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const r = d.reader;
   const live = (g: string, dom: string): number[] => { const t = r.table(g, dom), out: number[] = []; if (t) for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
@@ -30,7 +30,7 @@ export function meshCall(d: Document, rnd: () => number): Call {
   // 上岸表第 99 件：不再中途把东西标成网格体（几何类型不能直接改写）；mesh 的定义出生时就是 mesh（test/document-walk-kit.ts 开场的 3、4 和 testkit.newMesh）
   // 第三十三刀：偶尔把有几何的东西摆进 gid(1) / gid(2)（显示对照要走到「一份几何好几个放置」「放置变了几何没变」）
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "document.part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), part: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
-  const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : pick([
+  const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.addPrimitive" : only ?? pick([
     "mesh.addPrimitive", "mesh.transformPoints", "mesh.transformPoints", "mesh.transform", "mesh.transform", "mesh.extrudeRegion", "mesh.extrudeRegion", "mesh.knife", "mesh.cutLoop", "mesh.cutLoop",
     "mesh.deleteElements", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.mergePoints", "mesh.fillFaces", "mesh.setEdgeMarks", "mesh.flipFaces",
     "mesh.dissolve", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
@@ -42,7 +42,9 @@ export function meshCall(d: Document, rnd: () => number): Call {
     "mesh.duplicate", "mesh.duplicate", "mesh.duplicateMove", "mesh.duplicateMove", "mesh.fillFaces",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
     "mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize", "mesh.movePoints", "mesh.mergeByDistance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
     "mesh.bridgeEdgeLoops", "mesh.bridgeEdgeLoops", "mesh.loft", "mesh.loft",   // 2026-12-03：桥接（照 Blender）、放样（NURBS 蒙皮），各两格
-    "mesh.transformAll", "mesh.transformAll", "mesh.dissolveLimited",   // 2026-12-06（部件引擎工单第 8 刀）：整份几何做一块变换；有限溶解多抽一格（名单变长后掉到对拍要的 3 次以下）
+    "mesh.transformAll", "mesh.transformAll", "mesh.dissolveLimited",
+    "mesh.shrinkFatten", "mesh.shrinkFatten",   // 2026-12-08：膨胀 / 收缩（Blender Shrink / Fatten），两格
+    // 2026-12-06（部件引擎工单第 8 刀）：整份几何做一块变换；有限溶解多抽一格（名单变长后掉到对拍要的 3 次以下）
   ]);
   /** 倒角的附加参数：从宽度那一个随机数里派生（不多抽随机数 = 乱走的随机序列和加它之前一样）。 */
   const bevelExtras = (u: number): Record<string, unknown> => {
@@ -118,6 +120,14 @@ export function meshCall(d: Document, rnd: () => number): Call {
       const faces = some("face", 3, 0.6), edges = some("edge", 3, 0.4), points = some("point", 3, 0.4);
       const value: Record<string, number[]> = name === "mesh.duplicateMove" && rnd() < 0.8 ? { value: wild ? [0, Number.NaN, 0] : v3(1) } : {};
       return { name, args: { guid: g, ...(faces ? { faces } : {}), ...(edges ? { edges } : {}), ...(points ? { points } : {}), ...value } };
+    }
+    case "mesh.shrinkFatten": {   // 2026-12-08：给面、边、点里的一种；等厚从距离派生（不多抽随机数）
+      const which = pick(["faces", "faces", "edges", "points"]), distance = wild ? Number.NaN : rnd() - 0.4;
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 3)), distance, ...(distance > 0.3 ? { even: true } : {}) } };
+    }
+    case "mesh.shrinkFatten": {   // 2026-12-08：给面、边、点里的一种；等厚从距离派生（不多抽随机数）。不在上面的名单里：只在自己那一段乱走里出（only）
+      const which = pick(["faces", "faces", "edges", "points"]), distance = wild ? Number.NaN : rnd() - 0.4;
+      return { name, args: { guid: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 3)), distance, ...(distance > 0.3 ? { even: true } : {}) } };
     }
     case "mesh.extrudeFaces": {
       const along: number | null = rnd() < 0.8 ? (wild ? Number.NaN : rnd() - 0.3) : null, u = along === null ? 1 : Math.abs(along);

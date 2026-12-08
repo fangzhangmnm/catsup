@@ -22,6 +22,7 @@ import { POLY_BUILD_TOOL } from "./tools/poly-build.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
+import { SHRINK_FATTEN_TOOL } from "./tools/shrink-fatten.ts";
 import { KNIFE_TOOL, LOOP_CUT_TOOL } from "./tools/knife.ts";
 import { freeformContextMenu, freeformKeyItems, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
 import type { ShelfEntry } from "../user-space/command-shelf.ts";
@@ -43,7 +44,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; /** 同一
   registrationWith: (clip: ClipSource): FreeformRegistration => { const r = freeformRegistration(clip); return Object.freeze({ name: r.name, commands: r.commands, rules: () => [] }); },
   api: FREEFORM_API_MODULE,
   transformElements: FREEFORM_TRANSFORM_ELEMENTS,
-  tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
+  tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, SHRINK_FATTEN_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,
   newChild: Object.freeze({ geometryType: "mesh", label: "网格", icon: "kind-mesh" }),

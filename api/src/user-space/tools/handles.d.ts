@@ -8,8 +8,9 @@ import type { PointerSample, ToolCtx } from "./tool.ts";
  *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手 = 换朝向）。环切挂它；复制的把手中心画的是同一个圆圈加号。
  *  plusSlide = 圆圈加号 + 两边沿 ±X 的两根箭头（user 2026-12-03「加号旁边能不能加左右移动的箭头，然后箭头拖动preview，加号commit」）：拖箭头 = 预览，点加号 = 落定。环切挂它（X = 那条边的方向）。
  *  split = 从一点往外分开的几根箭头（方向由工具交：HandleGizmo.dirs）；抓任意一根都一样，拖 = 沿那一根往外（user 2026-12-03 倒角：「两根往外分的箭头……意思是『这条边要裂成两条』。拖任意一根 = 宽度」）。倒角挂它。
+ *  arrow = 只有一根法向的箭头（2026-12-08，膨胀 / 收缩；挤出那一家去掉圆点：每个点各沿各的法向走，没有「任意拖」）：拖 = 沿法向定量。
  *  ring = 只有一圈环，躺在选区的平面里（垂直于法向）、和选区一样大（user 2026-12-02「插入应该是一个环，你可以往两个方向拖」、12-03「插入的环能不能和选区一样大而且是3d的」）：抓住环往里、往外拖 = 这把工具定量。插入挂它。 */
-export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "transform" | "plus" | "plusSlide" | "ring" | "split";
+export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "arrow" | "transform" | "plus" | "plusSlide" | "ring" | "split";
 /** 点一下把手是这把工具的事（不是换朝向）的那几家。 */
 export declare const TAP_ACTS: ReadonlySet<HandleFamily>;
 /** 没有朝向可换的那几家（挤出永远朝法向；环面朝相机）：点一下把手 = 取消这一下，什么都不做。 */

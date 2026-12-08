@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-177 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+178 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -15,7 +15,7 @@
 > ⚠ 库里还没有这些图标，当前用 `icon-missing` 占位：`modifier-scope-attributes`、`modifier-scope-parts`
 > 等它们进 `icons.svg` 后重跑本脚本即可换成真图标。
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`orient-axes`、`orient-normal`、`orient-object`、`orient-world`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`axis-edit`、`orient-custom`、`pivot-custom`、`origin-reset`、`select-lock`、`modifier-mirror`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`create-parent`、`make-unique`、`explode`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`modifier-mirror`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`shrink-fatten`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -63,6 +63,7 @@
 | name | 说明 |
 |------|------|
 | `axes` | 3D 坐标轴:等距三轴(三箭头臂长/张角统一) |
+| `axis-edit` 👁待过目 | 改轴——三根彩色轴加右下一支铅笔【CatsUp 自由建模右下角工具仪表盘上单独一格的改轴钮（Ctrl + .；UX 表第 76 件，user 2026-12-03「编辑轴需要一个单独好按的按钮」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `axis-lock-n` 👁待过目 | 只沿法向(锁轴到选中的东西的法向):一张面(平行四边形)中间竖起一根品红箭头 = 面的法向(品红 = 锁线不沿任何轴时的颜色；12-03 user「法向可以改成图标」,原来是 N 字母)；磁铁一家：右上一块小的斜 U 形磁铁(同 snap-to-geometry / snap-to-grid 的磁铁，user 12-03「xyz xyyzzx 也加上磁铁」)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `axis-lock-none` 👁待过目 | 不锁轴:左下三根带箭头、带颜色的坐标轴(X 红朝右、Z 蓝朝上、Y 绿斜着往里，同锁轴那几枚) + 右上磁铁 + 一道从左上到右下的取消斜线(斜线不压轴；user 12-03「不锁是轴磁铁加cancel线」「不锁里面轴没有箭头别人看不出是坐标轴，以及也用颜色」)；磁铁一家【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `axis-lock-x` 👁待过目 | 只沿 X 轴(锁轴):左上红色 X 字母 + 一支往右的红色箭头(X 轴)；轴和面照 Z 朝上、X 朝右、Y 往右上斜着往里画(user 12-03「xyz能不能加上轴，然后xy yz zx的面方向也画对」)；磁铁一家：右上一块小的斜 U 形磁铁(同 snap-to-geometry / snap-to-grid，user 12-03「xyz xyyzzx 也加上磁铁」)【CatsUp 自由建模右下角工具仪表盘「对齐」那一节的「锁轴」下拉（左栏的复制先用；user 2026-12-03「x、y、z、xy、yz、zx、n 这个就是一个带色彩的字的图标，建议做成标准共享图标资源。然后是点了弹出个切换窗」）；颜色固定、不跟 currentColor；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
@@ -93,19 +94,24 @@
 | `merge-center` 👁待过目 | 合并到中心:merge + 右下一个准星(圆 + 四道短线 + 中心点 = 中心)；合并一家：左上缩小的 merge 当偏旁，右下一个部件(user 12-03「合并的merge，然后右下角加图标」「想一下中国人是怎么造字的」)【CatsUp 自由建模右键「合并 ›」点开的「到中心」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `merge-each` 👁待过目 | 分别合并(原名塌缩，user 12-03 改名、英文名一起换；三维命令 mesh.mergeEach，原 mesh.collapseEdges；Blender Collapse，名字来自网格简化的 edge collapse；每一块连着的选中的边各自缩成一个点):两个缩小的 merge 一左上一右下错开摆 = 分别并、各成一个点(像造字的叠字「林」「双」；user 12-03「坍缩的语义应该是分别的意思，你想想怎么表达」)；合并一家【CatsUp 自由建模右键「合并 ›」点开的「塌缩」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `merge-here` 👁待过目 | 合并到点中的这一个:merge + 右下一个实心鼠标指针(= 点中的)；合并一家：左上缩小的 merge 当偏旁，右下一个部件(user 12-03「合并的merge，然后右下角加图标」「想一下中国人是怎么造字的」)【CatsUp 自由建模右键「合并 ›」点开的「到点中的这一个」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
+| `modifier-mirror` 👁待过目 | 对称的修改器(mirror):中间一道点划的竖轴 = 镜像面；左边半个形状实线、淡填 = 存着的那一半；右边同一个形状照过去、虚线 = 算出来的另一半。和 select-mirror(选择一家，带虚线圆角框、两个三角)分工：这个没有框，两半在轴上接成一个形状【CatsUp 右键「层次编辑」一栏的「加对称」；以后修改器清单里 mirror 那一行；Claude Fable 5.2 2026-12-07 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `orient-axes` 👁待过目 | 朝向：坐标架——就是三根彩色的轴本身，画满（user 12-03「axes就是轴本身，不需要准星」）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；坐标架工具还没做，这一档灰着（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；Claude Opus 5.5 2026-12-03 画（第三版：user 12-03「主体就是物体世界比较大，然后你看一下轴能不能叠上去」；无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `orient-custom` 👁待过目 | 朝向：自定义——三根彩色轴歪着（改过的），身后虚线是原来的轴，右上一个转动的小箭头【CatsUp 自由建模右下角工具仪表盘「朝向」下拉里「自定义」那一档：改轴之后、落定之前显示（UX 表第 76 件，user 2026-12-03「轴和朝向如果定轴了，会临时显示变成自定义」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `orient-normal` 👁待过目 | 朝向：法向——一堵立着的墙（淡填，世界的 Y、Z 张成），蓝色 Z 水平伸出墙面（法向朝向下 Z 就是法向），红 X 沿墙的进深、绿 Y 朝上，都躺在墙里；照真的投影算的（user 12-03「法向不要用杨红，而是哪个轴是N就如实画」「orient normal画错了」：上一版的面其实是平躺的，Z 只是朝上）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；Claude Opus 5.5 2026-12-03 画（第三版：user 12-03「主体就是物体世界比较大，然后你看一下轴能不能叠上去」；无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `orient-object` 👁待过目 | 朝向：物体——一只画满的大方块，彩色三轴从方块的正中心长出来（user 12-03「物体中心」）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档；Claude Opus 5.5 2026-12-03 画（第三版：user 12-03「主体就是物体世界比较大，然后你看一下轴能不能叠上去」；无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `orient-world` 👁待过目 | 朝向：世界——一个画满的大地球（圆 + 经线 + 三条纬线），彩色三轴从地球的正中心长出来（user 12-03「轴为什么不在世界中心」）（X 红往右、Y 绿往右上、Z 蓝往上）；朝向一家四枚都是「主体画大、三轴叠上去」【CatsUp 自由建模右下角工具仪表盘「把手」那一节「朝向」下拉的一档（每把工具各记各的；user 2026-12-03「axes，世界，物体，法向」）；Claude Opus 5.5 2026-12-03 画（第三版：user 12-03「主体就是物体世界比较大，然后你看一下轴能不能叠上去」；无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `origin-reset` 👁待过目 | 原点复位(Blender Apply Location):左下一个坐标角(两根轴 + 轴的交点一个原点记号:圆圈 + 中心一点，和 pivot-object 的原点记号同一个画法)，右上一只小一号的盒子，盒子左下角(它自己的原点)一条虚线带箭头回到坐标角的原点;意思 = 这一份的原点回到外面这一层的原点、世界里不动【CatsUp 自由建模右键「层次编辑」那一栏的「原点复位」格子(只选着一个部件、它的位置不是 0 时出)；user 2026-12-06「原点复位、应用缩放……再在右键加两格」「缺图标就画」；Claude Opus 5.5 2026-12-06 画（cairosvg 渲过 24 / 72 px），未过目】 |
 | `pen-knife` 👁待过目 | 笔刀(X-Acto 那种，照 user 给的笔刀照片):斜放的长直笔杆(平头) + 前段一截实心握把(橡胶) + 一节收窄的夹头 + 细长刀片(刀尖朝左下，淡填) = 在网格上切出新边；knife(美工刀)的笔刀版，与 cut(剪刀 = 剪贴板)分工【CatsUp 自由建模左栏第二组「刀」（工具 knife；替掉 knife 图标）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `pivot-bottom` 👁待过目 | 变换中心：底面中间——同一只盒子，底面淡填，底面正中一颗实心点【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（user：「底面中间（非常有用！！！）」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `pivot-center` 👁待过目 | 变换中心：中间——一只细线盒子（看不见的三条边虚线），正中一颗实心点（包围盒的中心）；变换中心一家三枚同一只盒子、点在不同的地方【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（user 2026-12-03「物体（参考blender），中间，底面中间」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
+| `pivot-custom` 👁待过目 | 变换中心：自定义——变换中心一家那只盒子缩小、淡掉，中心的点用虚线挪到盒子外面一颗带准星的实心点【CatsUp 自由建模右下角工具仪表盘「变换中心」下拉里「自定义」那一档（UX 表第 76 件）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `pivot-object` 👁待过目 | 变换中心：物体——同一只盒子往右上挪开，左下单独一个原点记号（圆圈 + 中心一点；原点不一定在东西上）【CatsUp 自由建模右下角工具仪表盘「把手」那一节「变换中心」下拉的一档（照 Blender 的物体原点）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `poly-build` 👁待过目 | 面(Blender Poly Build):四颗实心点围一块淡填的面,三条实线边 + 最后一段虚线(正在点的那一下把面合上)=一下一下点几个点连成面；与 select-vertex(盒上一颗点)分工【CatsUp 自由建模左栏第二组「面」（工具还没做，先占格）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `protractor` 👁待过目 | 量角器:半圆(外弧) + 底下一条直尺边(长方条) + 中间半圆镂空 + 外弧五道刻度 + 底边中点一道短刻 = 量角度；与 compass(圆规)/ rotate(圆箭头)分工；不画指针(画了像车速表)【CatsUp 左柱测量组展开条里的「量角器」工具（以前一直是缺图标虚线框）；2026-10-26 Claude Opus 5.5 重画（user「量角器顺便画一下？」「旧的是以前还不太会画画的你做的，你可以重做」——旧草稿在 WORKBENCH，已撤），未过目】 |
 | `push-pull` 👁待过目 | 推拉(push/pull):等距薄板(顶面菱形+三条竖棱+底沿)+从顶面后角竖直向上的箭头=把面拉出体；与 move 十字箭头不撞【CatsUp 左侧工具条「推拉」钮（默认可见）；2026-09-06 fable 自画未过目】 |
 | `select-edge` 👁待过目 | 拾取边(Blender 边选模式):等轴测线框盒 + 正前那条竖棱加粗(粗 3.4) = 点一下只选中边；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `select-face` 👁待过目 | 拾取面(Blender 面选模式):等轴测线框盒 + 右前那张侧面实填(不透明 0.6) = 点一下只选中面；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `select-lock` 👁待过目 | 锁定选择(点不中、框不中，但照样看得见):空心鼠标指针(同 select) + 右下角锁徽标(遮罩挖洞，和 brush-width-locked 同一个徽标写法)；没锁的时候那一格画 select(只有指针)【CatsUp 层级窗口每一行行尾「锁定选择」那一格（亮着 = 这一份锁定了选择）；Claude Opus 5.5 2026-12-07 画，未过目】 |
 | `select-vertex` 👁待过目 | 拾取点(Blender 点选模式):等轴测线框盒 + 正前上角一颗实心大圆点 = 点一下只选中顶点；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `snap-master` 👁待过目 | 吸附的总开关：一块斜着朝左下吸的大 U 形磁铁（磁铁一家，同 snap-to-geometry / snap-to-grid 右上那块，放大、不带别的）【CatsUp 自由建模右下角工具仪表盘「对齐」那一节第一格：吸附总开关（Ctrl 反的就是它；user 2026-12-03「磁铁是总开关」「好主意」）；旁边两格是 snap-to-geometry、snap-to-grid；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
@@ -113,12 +119,7 @@
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 | `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
-| `axis-edit` 👁待过目 | 改轴——三根彩色轴加右下一支铅笔【CatsUp 自由建模右下角工具仪表盘上单独一格的改轴钮（Ctrl + .；UX 表第 76 件，user 2026-12-03「编辑轴需要一个单独好按的按钮」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
-| `orient-custom` 👁待过目 | 朝向：自定义——三根彩色轴歪着（改过的），身后虚线是原来的轴，右上一个转动的小箭头【CatsUp 自由建模右下角工具仪表盘「朝向」下拉里「自定义」那一档：改轴之后、落定之前显示（UX 表第 76 件，user 2026-12-03「轴和朝向如果定轴了，会临时显示变成自定义」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
-| `pivot-custom` 👁待过目 | 变换中心：自定义——变换中心一家那只盒子缩小、淡掉，中心的点用虚线挪到盒子外面一颗带准星的实心点【CatsUp 自由建模右下角工具仪表盘「变换中心」下拉里「自定义」那一档（UX 表第 76 件）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
-| `origin-reset` 👁待过目 | 原点复位(Blender Apply Location):左下一个坐标角(两根轴 + 轴的交点一个原点记号:圆圈 + 中心一点，和 pivot-object 的原点记号同一个画法)，右上一只小一号的盒子，盒子左下角(它自己的原点)一条虚线带箭头回到坐标角的原点;意思 = 这一份的原点回到外面这一层的原点、世界里不动【CatsUp 自由建模右键「层次编辑」那一栏的「原点复位」格子(只选着一个部件、它的位置不是 0 时出)；user 2026-12-06「原点复位、应用缩放……再在右键加两格」「缺图标就画」；Claude Opus 5.5 2026-12-06 画（cairosvg 渲过 24 / 72 px），未过目】 |
-| `select-lock` 👁待过目 | 锁定选择(点不中、框不中，但照样看得见):空心鼠标指针(同 select) + 右下角锁徽标(遮罩挖洞，和 brush-width-locked 同一个徽标写法)；没锁的时候那一格画 select(只有指针)【CatsUp 层级窗口每一行行尾「锁定选择」那一格（亮着 = 这一份锁定了选择）；Claude Opus 5.5 2026-12-07 画，未过目】 |
-| `modifier-mirror` 👁待过目 | 对称的修改器(mirror):中间一道点划的竖轴 = 镜像面；左边半个形状实线、淡填 = 存着的那一半；右边同一个形状照过去、虚线 = 算出来的另一半。和 select-mirror(选择一家，带虚线圆角框、两个三角)分工：这个没有框，两半在轴上接成一个形状【CatsUp 右键「层次编辑」一栏的「加对称」；以后修改器清单里 mirror 那一行；Claude Fable 5.2 2026-12-07 画（cairosvg 渲过 24 / 96 px），未过目】 |
+| `shrink-fatten` 👁待过目 | 膨胀 / 收缩(Blender Shrink/Fatten):一块实体的剖面(圆角，淡填) + 外面隔开一圈虚线的壳(膨胀之后的样子，虚线 = 新) + 三支从表面沿各自法向往外的箭头(顶上朝上、两侧朝外) = 每个点沿自己的法向走同样远；和 push-pull/extrude(一支箭头把面拉出体)、brush-inflate(一条表面线鼓一个包)分工【CatsUp 自由建模左栏第二组「膨胀」（工具 shrink；也是 Alt+S 进来时左栏末尾那一格）；Claude Opus 5.5 2026-12-08 画（无头浏览器渲过 24 / 96 px 亮暗底），未过目】 |
 
 ## image-processing
 
@@ -205,20 +206,20 @@
 | name | 说明 |
 |------|------|
 | `collection` | 收纳箱 (Blender collection · copy of archive-box) |
+| `create-parent` 👁待过目 | 创建父物体 / 做成组件：左上一只虚线小框（新的父亲）+ 一根拐弯的树线连到右边两只实线淡填小块（原来的部件，被装进去）；和 explode 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「创建父物体」「做成组件」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
+| `explode` 👁待过目 | 炸开：一只虚线大框（被拆掉的那一份），里面三只实线淡填小块，各带一根箭头穿出框外（左上、右上、下）；和 create-parent 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「炸开」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底；user 从几版里挑的这一版），未过目】 |
 | `explode-folder` | 解散文件夹:虚线 folder 残影 + 内容三方块排成一行落在下方 |
 | `hierarchy-tree` 👁待过目 | 层级(场景树 / 大纲):顶行一个实心小块 + 横线，下面两行往右缩进、各一个实心小块 + 横线，一根竖线带两个拐弯把它们连起来 = 谁装着谁；与 layers-stack(图层 = 平铺叠放、没有父子)、folder(文件夹)分工【CatsUp 左上一排「层级」钮（开层级浮窗：组 / 物件的树、小三角、小眼睛）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `kind-brep` 👁待过目 | 种类·硬表面体(SketchUp 式「肥皂膜」：一张张平的面拼成):等距立方体轮廓、顶面涂实 = 「面是平的、一块一块」；和 object(只有轮廓的立方体 = 泛指物件)分工【CatsUp 层级窗每一行名字前的小图标（这个物件是硬表面体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `kind-mesh` 👁待过目 | 种类·网格体(点连成边、边围成面，能雕能拉):一个三角形轮廓、三个角各一个实心圆顶点 = Blender 的网格数据图标，用惯 Blender 的人一眼认得【CatsUp 层级窗每一行名字前的小图标（这个物件是网格体）；2026-10-30 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `lock` | 锁:体 13x11+锁梁抬高(腿3.5),整体居中 |
+| `make-unique` 👁待过目 | 做成唯一：左边一只线框小立方体（同一个定义），右边一只淡填小立方体带一个星号（抄出来的独一份）；和 duplicate-3d 分开【CatsUp 右键部件那一栏（层次编辑）的「做成唯一」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
 | `move-to-folder` | 移入文件夹(定 2 号):小 folder + 弧箭头, 箭头头部在 folder 内 · 尾巴在外 |
 | `object` | 对象:等距 cube(Unity GameObject 式) |
+| `separate-sibling` 👁待过目 | 分离成同级：左边一根树线带两个拐弯，各连一只实线淡填小块（上 = 正在编辑的这一个，下 = 分出来的新物体，两只同一缩进 = 同级）；上面那只的右边伸出一根箭头拐下来指到下面那只 = 从它身上分出来的；和 create-parent（装进去）、explode（拆掉）分工【CatsUp 右键「层次编辑」那一栏的「分离成同级」（选着的点、边、面做成和这一层同级的物体，Blender P）；Claude Fable 5.2 2026-12-07 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
 | `unlock` | 开锁:同 lock 体型+锁梁弹开 |
 | `visibility-hide` | 隐藏:同 show 撑高版+斜杠(mask 留 gap) |
 | `visibility-show` | 可见:撑高眼裂+瞳孔 r4.3(甲方实测原版太小) |
-| `create-parent` 👁待过目 | 创建父物体 / 做成组件：左上一只虚线小框（新的父亲）+ 一根拐弯的树线连到右边两只实线淡填小块（原来的部件，被装进去）；和 explode 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「创建父物体」「做成组件」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
-| `make-unique` 👁待过目 | 做成唯一：左边一只线框小立方体（同一个定义），右边一只淡填小立方体带一个星号（抄出来的独一份）；和 duplicate-3d 分开【CatsUp 右键部件那一栏（层次编辑）的「做成唯一」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
-| `explode` 👁待过目 | 炸开：一只虚线大框（被拆掉的那一份），里面三只实线淡填小块，各带一根箭头穿出框外（左上、右上、下）；和 create-parent 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「炸开」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底；user 从几版里挑的这一版），未过目】 |
-| `separate-sibling` 👁待过目 | 分离成同级：左边一根树线带两个拐弯，各连一只实线淡填小块（上 = 正在编辑的这一个，下 = 分出来的新物体，两只同一缩进 = 同级）；上面那只的右边伸出一根箭头拐下来指到下面那只 = 从它身上分出来的；和 create-parent（装进去）、explode（拆掉）分工【CatsUp 右键「层次编辑」那一栏的「分离成同级」（选着的点、边、面做成和这一层同级的物体，Blender P）；Claude Fable 5.2 2026-12-07 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
 
 ## common
 

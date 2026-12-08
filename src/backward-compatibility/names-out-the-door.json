@@ -51,7 +51,7 @@
     },
     "config": {
       "fields": [],
-      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "loopCut", "move", "offset", "paintEraser", "paintPen", "pick", "pp", "proportional", "rotate", "scale", "select", "selectDrag", "snap", "softErase", "transform", "weldErase"]
+      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "loopCut", "move", "offset", "paintEraser", "paintPen", "pick", "pp", "proportional", "rotate", "scale", "select", "selectDrag", "shrink", "snap", "softErase", "transform", "weldErase"]
     },
     "copy": {
       "fields": ["orient", "pivot"],
@@ -175,6 +175,10 @@
     },
     "select_locked": {
       "fields": ["value"],
+      "tenants": []
+    },
+    "shrink": {
+      "fields": ["even"],
       "tenants": []
     },
     "smooth_default": {

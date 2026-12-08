@@ -184,8 +184,8 @@ export function extrudeFaces(A: EditMesh, faces: readonly number[]): ExtrudeFace
 type V3 = [number, number, number];
 const ZUP: V3 = [0, 0, 1];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** 一张面的 Newell 法向（没归一；算法只经接口，同 inset.ts / make-face.ts）。 */
-function newell(A: EditMesh, f: number): V3 {
+/** 一张面的 Newell 法向（没归一；算法只经接口，同 inset.ts / make-face.ts）。膨胀 / 收缩（./shrink-fatten.ts）也用这一份。 */
+export function newell(A: EditMesh, f: number): V3 {
   const P = A.ringPoints(f).map((p) => A.pointAt(p)), n: V3 = [0, 0, 0];
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length];
@@ -195,8 +195,8 @@ function newell(A: EditMesh, f: number): V3 {
 }
 const unit = (v: V3): V3 | null => { const l = hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
 const addTo = (acc: Map<number, V3>, p: number, d: readonly number[]): void => { const a = acc.get(p) ?? [0, 0, 0]; acc.set(p, [a[0] + d[0], a[1] + d[1], a[2] + d[2]]); };
-/** 这张面在 c 这个角上的内角（BM_loop_calc_face_angle）。 */
-function cornerAngle(A: EditMesh, c: number): number {
+/** 这张面在 c 这个角上的内角（BM_loop_calc_face_angle）。膨胀 / 收缩（./shrink-fatten.ts）也用这一份。 */
+export function cornerAngle(A: EditMesh, c: number): number {
   const p = A.pointAt(A.cornerPoint(c)), a = A.pointAt(A.cornerPoint(A.prevCorner(c))), b = A.pointAt(A.cornerPoint(A.nextCorner(c)));
   const u = unit([a[0] - p[0], a[1] - p[1], a[2] - p[2]]), v = unit([b[0] - p[0], b[1] - p[1], b[2] - p[2]]);
   return u && v ? acos(Math.max(-1, Math.min(1, dot(u, v)))) : 0;
