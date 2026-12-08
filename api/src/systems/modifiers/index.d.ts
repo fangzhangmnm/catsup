@@ -1,4 +1,5 @@
 import type { ApiModule } from "../api/registry.ts";
+import { type AssetReader, type Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { ModifierRegistry } from "./registry.ts";
 export { Modifier } from "./modifier.ts";
@@ -9,7 +10,7 @@ export { ModifierRegistry } from "./registry.ts";
 export type { ModifierStanding } from "./registry.ts";
 /** 产品里有哪几种修改器。 */
 export declare const MODIFIER_REGISTRY: ModifierRegistry;
-/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）。 */
+/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
 export declare const MODIFIERS_API: ApiModule;
 /** 清单从哪来（递给 derived attributes）。 */
 export declare const MODIFIER_STEPS: import("../../derived-data/derived-attributes/step.ts").StepSource;
@@ -19,6 +20,13 @@ export declare function modifierClipPlanes(reader: {
 }, asset: string): readonly {
     readonly axis: 0 | 1 | 2;
 }[];
+/** 一样东西上放这一种修改器、用这份参数，吐出来大约有多少行（图元的种类 → 行数）：照存着的那一份估，不真算。这一种不交估计、参数不对、东西不在 = null。
+ *  界面在会很大的时候先问一句用（工单第 6 刀）。 */
+export declare function modifierOutputRows(reader: AssetReader, asset: Guid, type: string, params: {
+    readonly [k: string]: Json;
+}): {
+    readonly [domain: string]: number;
+} | null;
 type Dict = {
     readonly [k: string]: Json;
 };

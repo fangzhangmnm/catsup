@@ -5,19 +5,23 @@
 //   最后一节「加修改器」：这个定义的几何类型吃得了的每一种一个钮。
 // 每样知识的主人：清单怎么读、一格这一刻算不算 = 修改器系统（readModifiers、MODIFIER_REGISTRY.standing）；改 = 修改器系统的三条命令；
 //   给人看的名字、图标、每个参数是哪种格子 = src/controller/modifier-options.ts。这里只把它们排成节、把一格的改动落成命令。
-// 修改器挂在定义上：同一个定义的每一份一起变（部件的覆盖里写 modifiers 不生效）。换先后没做（modifier.move = 工单第 6 刀）。
+// 修改器挂在定义上：同一个定义的每一份一起变（部件的覆盖里写 modifiers 不生效）。
+// edited 2026-12-08 by Claude Fable 5.2（工单第 6 刀）：每个条目多「上移」「下移」（modifier.move）；排在「有新造的行」的修改器（细分）后面的条目写一句
+//   「算出来的那一部分点不中、吸不到」（不拦，工单第 5 节第 6 刀第 5 件）；细分的级数改到估计的面数很大时先问一句（同一个数再改一次 = 照做）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
-import { MODIFIERS, MODIFIER_REGISTRY, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
+import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
-import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, addModifierCalls } from "../../../controller/modifier-options.ts";
+import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../../controller/modifier-options.ts";
 import { OBJECT_GROUP, type ObjectField, type ObjectSection } from "../ui-interface.ts";
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
 export const MODIFIERS_PAGE = "modifiers";
 /** 一格的 key：modifier/<条目的 guid>/enabled、modifier/<条目的 guid>/param/<参数的名字>。钮的 id：object.modifier.remove/<guid>、object.modifier.apply/<guid>、object.modifier.add/<type>。
  *  这些 id 是这里发出去、界面原样交回的，界面不拼、不拆。 */
-const KEY = "modifier/", REMOVE = "object.modifier.remove/", APPLY = "object.modifier.apply/", ADD = "object.modifier.add/";
+const KEY = "modifier/", REMOVE = "object.modifier.remove/", APPLY = "object.modifier.apply/", ADD = "object.modifier.add/", UP = "object.modifier.up/", DOWN = "object.modifier.down/";
+/** 这一种修改器吐出来的行是不是都回得到吃进来的行（不是 = 排在它后面的修改器算出来的部分点不中）。不认识的种类 = 当作是。 */
+const keepsRows = (type: string): boolean => { const g = MODIFIER_REGISTRY.get(type)?.origin; return g === undefined || g === "rows-unchanged" || g === "each-from-one"; };
 
 const WHY: { readonly [k in Extract<ModifierStanding, { kind: "skipped" }>["why"]]: string } = {
   unreadable: "这个条目读不懂",
@@ -46,9 +50,16 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
   const slotsOf = (asset: Guid): readonly ModifierSlot[] | "unreadable" => readModifiers((reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS]);
   const field = (key: string, def: FieldDef, value: OptionValue): ObjectField => ({ group: OBJECT_GROUP, key, def, value });
 
-  function sectionOf(slot: ModifierSlot, geometry: string | null, at: number): ObjectSection {
+  /** 上一次问过的那一下（细分的级数：估计的面数很大）：同一个条目、同一个数再改一次 = 照做。 */
+  let asked: { readonly guid: string; readonly levels: number } | null = null;
+
+  function sectionOf(slot: ModifierSlot, geometry: string | null, at: number, slots: readonly ModifierSlot[]): ObjectSection {
     const guid = guidOf(slot), st = MODIFIER_REGISTRY.standing(slot, geometry);
-    const remove = guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }];
+    const move = guid === null ? [] : [
+      ...(at > 0 && guidOf(slots[at - 1]) !== null ? [{ id: UP + guid, label: "上移", icon: "chevron-up", hint: "在清单里往前挪一个：修改器照清单的先后算" }] : []),
+      ...(at < slots.length - 1 ? [{ id: DOWN + guid, label: "下移", icon: "chevron-down", hint: "在清单里往后挪一个：修改器照清单的先后算" }] : []),
+    ];
+    const remove = [...move, ...(guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }])];
     if (!("item" in slot)) return { id: `modifier-${guid ?? at}`, title: "读不懂的条目", fields: [], items: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回` };
     const it = slot.item, face = MODIFIER_FACES[it.type], scope = MODIFIER_SCOPE_FACES[it.scope];
     const head = { id: `modifier-${it.guid}`, title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: remove };
@@ -59,7 +70,10 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       if (def && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) fields.push(field(`${KEY}${it.guid}/param/${name}`, def, v));
     }
     const apply = st.kind === "run" ? [{ id: APPLY + it.guid, label: "应用", icon: "check", hint: "从清单的头到这一个为止算出来的写进几何，拿掉这几个" }] : [];
-    return { ...head, items: [...apply, ...remove], fields, note: null };
+    // 前面有一个算着的、有新造的行的修改器（细分）：这一个算出来的部分回不到存着的行
+    const earlier = st.kind === "run" ? slots.slice(0, at).find((x) => "item" in x && !keepsRows(x.item.type) && MODIFIER_REGISTRY.standing(x, geometry).kind === "run") : undefined;
+    const note = earlier && "item" in earlier ? `排在「${labelOf(earlier.item.type)}」后面：这一个算出来的那一部分点不中、吸不到（要点得中 = 把它挪到「${labelOf(earlier.item.type)}」前面）` : null;
+    return { ...head, items: [...apply, ...remove], fields, note };
   }
 
   return {
@@ -67,11 +81,11 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
     sections(s) {
       const slots = slotsOf(s.asset), geometry = geometryTypeName(reader, s.asset);
       if (slots === "unreadable") return [{ id: "modifiers-unreadable", title: null, fields: [], items: [], note: "这个定义的修改器清单读不懂，这里改不了" }];
-      const out = slots.map((slot, i) => sectionOf(slot, geometry, i));
+      const out = slots.map((slot, i) => sectionOf(slot, geometry, i, slots));
       const can = geometry === null ? [] : MODIFIER_REGISTRY.types().filter((t) => MODIFIER_REGISTRY.get(t)!.geometryTypes.includes(geometry));
       out.push({
         id: "modifier-add", title: slots.length ? "加修改器" : null, fields: [],
-        items: can.map((t) => ({ id: ADD + t, label: `加${labelOf(t)}`, ...(MODIFIER_FACES[t] ? { icon: MODIFIER_FACES[t].icon } : {}), hint: "加在清单的最后" })),
+        items: can.map((t) => ({ id: ADD + t, label: `加${labelOf(t)}`, ...(MODIFIER_FACES[t] ? { icon: MODIFIER_FACES[t].icon } : {}), hint: keepsRows(t) ? "加在清单里：排在细分这一类的前面" : "加在清单的最后" })),
         note: can.length ? (slots.length ? null : "这个定义还没有修改器。修改器挂在定义上：同一个定义的每一份一起变") : "这种东西挂不了修改器",
       });
       return out;
@@ -85,6 +99,16 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       if (what === "enabled") d.step([{ name: "modifier.set", args: { asset: s.asset, guid, enabled: value === true } }], value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? "打开了" : "关掉了"}「${title}」` });
       else if (what === "param" && name) {
         if (slot.item.params[name] === value) return true;
+        // 细分的级数：估计的面数很大 = 先问一句、不改；同一个数再改一次 = 照做（慢的事先问，不替人决定不做）
+        if (slot.item.type === "subdivision" && name === "levels" && typeof value === "number" && Number.isInteger(value) && value > Number(slot.item.params[name])) {
+          const faces = modifierOutputRows(reader, s.asset, "subdivision", { ...slot.item.params, levels: value })?.face ?? 0;
+          if (faces > SUBDIVISION_ASK_FACES && !(asked && asked.guid === guid && asked.levels === value)) {
+            asked = { guid, levels: value };
+            d.refuse(`细分到 ${value} 级估计有 ${Math.round(faces / 10000)} 万张面以上（照存着的几何估的，每一级四倍），会很慢。还没改：真要这么细，把这一格再改成 ${value} 一次`);
+            return true;
+          }
+        }
+        asked = null;
         d.step([{ name: "modifier.set", args: { asset: s.asset, guid, params: { [name]: value } } }], "改修改器的参数", { done: `改了「${title}」的参数` });
       }
       return true;
@@ -100,6 +124,16 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
         const guid = id.slice(APPLY.length), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot || !("item" in slot)) { d.refuse("这个修改器不在了，没应用"); return true; }
         d.step([{ name: "modifier.apply", args: { asset: s.asset, guid } }], "应用修改器", { done: `应用了「${labelOf(slot.item.type)}」：算出来的写进了几何` });
+        return true;
+      }
+      if (id.startsWith(UP) || id.startsWith(DOWN)) {
+        const up = id.startsWith(UP), guid = id.slice((up ? UP : DOWN).length), L = slotsOf(s.asset), at = L === "unreadable" ? -1 : L.findIndex((x) => guidOf(x) === guid);
+        if (L === "unreadable" || at < 0) { d.refuse("这个修改器不在了，没挪"); return true; }
+        // 上移 = 挪到前一个的前面；下移 = 挪到后面第二个的前面（后面只有一个 = 挪到最后）
+        const before = up ? (at > 0 ? guidOf(L[at - 1]) : null) : at + 2 < L.length ? guidOf(L[at + 2]) : undefined;
+        if (before === null || (!up && at >= L.length - 1)) { d.refuse(up ? "已经在最前面了，或者前一个条目没有身份、挪不过去" : "已经在最后面了，或者后面的条目没有身份、挪不过去"); return true; }
+        const slot = L[at], title = "item" in slot ? labelOf(slot.item.type) : "读不懂的条目";
+        d.step([{ name: "modifier.move", args: { asset: s.asset, guid, ...(before !== undefined ? { before } : {}) } }], up ? "上移修改器" : "下移修改器", { done: `「${title}」${up ? "往前" : "往后"}挪了一个` });
         return true;
       }
       if (id.startsWith(ADD)) {

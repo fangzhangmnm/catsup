@@ -45,7 +45,8 @@ export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh
  *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
  *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
 export interface DisplayGeometryKind {
-    readonly tris: DerivedTriMeshes;
+    readonly tris: DerivedTriMeshes; /** 照「回得到存着的那一份」切的三角形缓存（线和点那一半用）。 */
+    readonly traceableTris: DerivedTriMeshes;
     readonly from: DisplayGeometryFrom;
     touched(a: AssetTouched): boolean;
     readonly keys: ReadonlySet<string>;

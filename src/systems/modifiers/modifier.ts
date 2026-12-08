@@ -31,9 +31,12 @@ export interface ModifierParams<P extends ModifierParamValues> {
 export interface ModifierDomainResult {
   /** 吐出来有几行。 */
   readonly rows: number;
-  /** 每一行照着吃进来的哪一行（凭空 = −1；「每一行照着一个」这一档不许有 −1）。活不活跟着照着的那一行。 */
+  /** 每一行照着吃进来的哪一行（不照着哪一行 = −1；「每一行照着一个」这一档不许有 −1）。照着一行的：活不活跟着那一行；−1 的 = 新造的，活着。 */
   readonly origin: Int32Array;
-  /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历整行照抄。 */
+  /** 来历带权重（修改器工单第 6 刀，2026-12-08；可以不写）：origin 是 −1 的第 i 行夹在吃进来的 row[start[i] .. start[i + 1]) 这几行之间，各占 weight 那么多（加起来是 1）。
+   *  没点名的列照它带：存小数的列按权重混；别的列（整数、开关、行号）取占得最多的那一行的。origin 是 −1 又没有 blend 的行 = 凭空，没点名的列填默认值。 */
+  readonly blend?: { readonly start: Int32Array; readonly row: Int32Array; readonly weight: Float64Array };
+  /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历带（./carry.ts）。 */
   readonly columns?: { readonly [name: string]: { readonly width: number; readonly values: AttributeNumbers; readonly unit?: string } };
   /** 位移换算（修改器工单第 4 刀，2026-12-07；可以不写）：吐出来的每一行 = 它照着的那一行照这个矩阵摆过去的样子。一行 12 个数，3 × 4、一行一行排，这样东西自己的坐标。
    *  不写 = 每一行都在它照着的那一行原来的地方。这是函数自己的数学：吃进来的点动一下，吐出来的点怎么动（mirror = 镜出来的行是一个固定的反射）。
@@ -60,4 +63,7 @@ export abstract class Modifier<P extends ModifierParamValues = ModifierParamValu
   /** 夹住（可以不写；2026-12-08，Blender 镜像修改器的 Clipping）：存着的点不许穿过、落在上面的点不许离开的坐标面——这样东西自己坐标架里第 axis 个坐标是 0 的那一面。
    *  这是函数自己的数学：存着的点过了这一面，吐出来的两半就叠在一起；面上的点离开这一面，两半之间就裂开。谁照它办修改器不知道。 */
   clipPlanes?(params: P): readonly { readonly axis: 0 | 1 | 2 }[];
+  /** 吐出来大约有多少行（可以不写；修改器工单第 6 刀，2026-12-08）：图元的种类 → 大概的行数，不用真算一遍。这是函数自己的数学（细分 = 每一级四倍）。
+   *  用处：会很大时叫的人先问一句再做。谁问、问了怎么办修改器不知道；命令不看它。 */
+  outputRows?(input: AttributeTables, params: P): { readonly [domain: string]: number };
 }

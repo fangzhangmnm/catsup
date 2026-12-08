@@ -1,14 +1,14 @@
-// src/systems/modifiers/commands.ts —— 修改器的四条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）、应用（modifier.apply）。
-// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。modifier.apply = 工单第 5 刀（2026-12-08，Claude Opus 5.5）。
+// src/systems/modifiers/commands.ts —— 修改器的五条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）、应用（modifier.apply）、换先后（modifier.move）。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。modifier.apply = 工单第 5 刀（2026-12-08，Claude Opus 5.5）。modifier.move、加的时候排在哪 = 工单第 6 刀（2026-12-08，Claude Fable 5.2）。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.* 写 property 的那三条）。
-// 不碰浏览器、不 import 用户态、不拿元婴的写入口。指条目用 guid。换先后（modifier.move）等有了第二种修改器再做（工单第 6 刀）。
+// 不碰浏览器、不 import 用户态、不拿元婴的写入口。指条目用 guid。
 // 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
 import { formatVersion } from "../../backward-compatibility/index.ts";
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { attributeTablesOf, tablesToJson } from "../../utilities/attribute-tables/index.ts";
-import type { Json } from "../../document-model/undo/index.ts";
+import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { ITEM, MODIFIERS, MODIFIER_ITEMS, readModifiers, type ModifierItem, type ModifierSlot } from "./property.ts";
@@ -42,6 +42,9 @@ function itemOf(cmd: string, slots: readonly ModifierSlot[], asset: Guid, guid: 
   return slot.item;
 }
 
+/** 这一档的步骤吐出来的每一行都回得到吃进来的行。 */
+const traceable = (grade: string): boolean => grade === "rows-unchanged" || grade === "each-from-one";
+
 const P = {
   asset: { shape: { kind: "guid" }, doc: "The definition that carries the modifiers." },
   guid: { shape: { kind: "guid" }, doc: "The modifier item, by its guid." },
@@ -50,7 +53,7 @@ const P = {
 export function modifierCommands(registry: ModifierRegistry): readonly ApiCommandSpec[] {
   const add: ApiCommandSpec = {
     name: "modifier.add",
-    doc: "Adds a modifier at the end of a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given).",
+    doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every row comes from one stored row (mirror) goes before the first modifier that makes new rows (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.",
     params: {
       asset: P.asset,
       type: { shape: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
@@ -71,8 +74,10 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       const bad = registry.paramsProblem(type, params);
       if (bad !== null) cancel("modifier.add", "modifierParamsNotRight", { type }, bad);
       const item: Dict = { [ITEM.guid]: guid, [ITEM.type]: type, [ITEM.scope]: m.scope, [ITEM.enabled]: args.enabled !== false, [ITEM.version]: formatVersion(m.params.version), [ITEM.params]: params };
+      // 排在哪（11-14：对称在细分之前）：每一行都回得到存着的行的那一种，排到清单里头一个「有新造的行」的前面——排在它后面的话，算出来的那一部分点不中、吸不到。
+      const before = traceable(m.origin) ? slots.find((x) => "item" in x && registry.get(x.item.type) !== undefined && !traceable(registry.get(x.item.type)!.origin)) : undefined;
       if (!written) call(ctx, "document.asset.setPropertyValues", { guid: asset, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: [item] }] });
-      else call(ctx, "document.asset.insertPropertyItems", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item] });
+      else call(ctx, "document.asset.insertPropertyItems", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item], ...(before && "item" in before ? { before: before.item.guid } : {}) });
       return undefined;
     },
   };
@@ -135,5 +140,25 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       return ids;
     },
   };
-  return Object.freeze([add, remove, set, apply]);
+  // 换先后（工单第 6 刀）：把一个条目挪到另一个条目前面，或者挪到最后。清单有先后（user 12-06：「对顺序敏感」）；排成什么样都照做，不拦。
+  const move: ApiCommandSpec = {
+    name: "modifier.move",
+    doc: "Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.",
+    params: { asset: P.asset, guid: P.guid, before: { shape: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
+    run(ctx, args) {
+      const asset = args.asset as Guid, guid = args.guid as string, before = args.before as string | undefined;
+      const { slots } = slotsOf("modifier.move", ctx, asset), ids = slots.map((s) => ("item" in s ? s.item.guid : s.guid));
+      const from = ids.indexOf(guid);
+      if (from < 0) cancel("modifier.move", "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
+      if (before !== undefined && !ids.includes(before)) cancel("modifier.move", "modifierNotFound", { asset, modifier: before }, `modifier ${before} is not in the modifiers of ${asset}`);
+      if (before === guid || (before === undefined ? from === ids.length - 1 : ids.indexOf(before) === from + 1)) cancel("modifier.move", "modifierAlreadyThere", { asset, modifier: guid }, `modifier ${guid} is already there`);
+      const raw = (ctx.reader.find(asset, [MODIFIERS, MODIFIER_ITEMS]) as readonly Json[])[from];
+      const item = copyJson(raw, "modifier.move: item");   // 抄一份：下面一删，读出来的那一格就不作数了
+      const at = [MODIFIERS, MODIFIER_ITEMS];
+      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid });
+      call(ctx, "document.asset.insertPropertyItems", { guid: asset, at, by: ITEM.guid, items: [item], ...(before !== undefined ? { before } : {}) });
+      return undefined;
+    },
+  };
+  return Object.freeze([add, remove, set, apply, move]);
 }

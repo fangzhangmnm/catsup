@@ -14,6 +14,7 @@
 //   ② 多开一样 derived attributes（./derived-attributes）：三角形的缓存、吸附对象、交给显示的三角形和线读的表和表的账都从它来。
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：configureGeometryReading 多收一样——清单从哪来（StepSource，修改器系统交一个），原样递给 derived attributes。
 //   三角形的缓存一种几何开两份：读最后那一份的（显示用）、读回得到存着的那一份的（吸附对象用）；两份表是同一个对象的定义只切一次。
+// edited 2026-12-08 by Claude Fable 5.2（修改器工单第 6 刀）：交给显示的三角形和线两个缓存都拿——三角形读最后那一份的，线和点读回得到存着的那一份的（两份表不一样的定义才分开用）。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription } from "../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "./base.ts";
 import { DerivedAttributes, type StepSource } from "./derived-attributes/index.ts";
@@ -62,14 +63,14 @@ export function derivedAttributesOf(src: Src): DerivedAttributes {
   const o = openOf(src, "derivedAttributesOf");
   return (o.attributes ??= new DerivedAttributes(src, o.steps));
 }
-/** 每种几何类型的三角形缓存（吸附对象和显示读的是同一份）。 */
+/** 每种几何类型照「最后那一份」切的三角形缓存（显示的三角形读）。 */
 function trisOf(src: Src, o: Open): Readonly<Record<string, DerivedTriMeshes>> {
   if (o.tris) return o.tris;
   const attributes = derivedAttributesOf(src), tris: Record<string, DerivedTriMeshes> = {};
   for (const [type, r] of Object.entries(o.readings)) tris[type] = openDerivedTriMeshes(src, attributes, type, r.tris);
   return (o.tris = Object.freeze(tris));
 }
-/** 每种几何类型照「回得到存着的那一份」切的三角形缓存（吸附对象读；两份表是同一个对象的定义交的就是上面那一份）。 */
+/** 每种几何类型照「回得到存着的那一份」切的三角形缓存（吸附对象、显示的线和点读；两份表是同一个对象的定义交的就是上面那一份）。 */
 function traceableTrisOf(src: Src, o: Open): Readonly<Record<string, DerivedTriMeshes>> {
   if (o.traceableTris) return o.traceableTris;
   const attributes = derivedAttributesOf(src), final = trisOf(src, o), tris: Record<string, DerivedTriMeshes> = {};
@@ -89,8 +90,8 @@ export function snapTargetsOf(src: Src): SnapTargets {
 export function displayGeometriesOf(src: Src): DisplayGeometries {
   const o = openOf(src, "displayGeometriesOf");
   if (o.display) return o.display;
-  const tris = trisOf(src, o), kinds: Record<string, DisplayGeometryKind> = {};
-  for (const [type, r] of Object.entries(o.readings)) kinds[type] = { tris: tris[type], from: r.display.from, touched: r.display.touched, keys: r.display.keys };
+  const tris = trisOf(src, o), traceable = traceableTrisOf(src, o), kinds: Record<string, DisplayGeometryKind> = {};
+  for (const [type, r] of Object.entries(o.readings)) kinds[type] = { tris: tris[type], traceableTris: traceable[type], from: r.display.from, touched: r.display.touched, keys: r.display.keys };
   return (o.display = new DisplayGeometries(src, derivedAttributesOf(src), kinds));
 }
 /** 这份文档每份几何自己的外框（选中的标记读）。 */

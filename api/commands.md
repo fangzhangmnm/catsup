@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 104 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 105 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -16,7 +16,7 @@ API 总的号：1.2.0
 - `document.part` 1.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.10.0（adapter）
-- `modifier` 1.1.0（系统层）
+- `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
 
@@ -1034,18 +1034,18 @@ Welds the named elements onto the rest of the mesh: each point of the named poin
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
   - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance).
 
-## 系统层（22 条）
+## 系统层（23 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
 ### modifier.add
 
-Adds a modifier at the end of a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given).
+Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every row comes from one stored row (mirror) goes before the first modifier that makes new rows (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.
 
 - 模块：modifier
 - 参数：
   - `asset`（必有）：guid — The definition that carries the modifiers.
-  - `type`（必有）：string — The kind of modifier: mirror.
+  - `type`（必有）：string — The kind of modifier: mirror | subdivision.
   - `guid`（必有）：guid — The guid of the new item (the caller mints it).
   - `params`（可省）：json — The modifier's own params (a dictionary); the ones not given take the modifier's defaults.
   - `enabled`（可省）：boolean — Default true.
@@ -1058,6 +1058,16 @@ Applies a modifier: what the definition's modifiers make, from the first item up
 - 参数：
   - `asset`（必有）：guid — The definition that carries the modifiers.
   - `guid`（必有）：guid — The modifier item, by its guid.
+
+### modifier.move
+
+Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.
+
+- 模块：modifier
+- 参数：
+  - `asset`（必有）：guid — The definition that carries the modifiers.
+  - `guid`（必有）：guid — The modifier item, by its guid.
+  - `before`（可省）：guid — Put it just before this item (default: at the end).
 
 ### modifier.remove
 

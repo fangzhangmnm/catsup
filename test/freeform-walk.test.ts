@@ -415,7 +415,10 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
     eq(unreadable.join("\n"), "", "认不出的");
     for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) assert((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
     assert((MODIFIER_SEEN["modifier.apply"] ?? 0) >= 1, `modifier.apply 真做成过（工单第 5 刀；要开着、读得懂的条目才做得成，乱走里少）：${J(MODIFIER_SEEN)}`);
-    for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight", "modifier.set:modifierNotFound"]) assert((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
+    assert((MODIFIER_SEEN["modifier.move"] ?? 0) >= 1, `modifier.move 真做成过（工单第 6 刀）：${J(MODIFIER_SEEN)}`);
+    for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight"]) assert((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
+    // 指着不在清单里的条目：哪一条命令被拒都算（第 6 刀加了细分和换先后，随机序列变了，落在哪一条上不一定）
+    assert(Object.keys(MODIFIER_SEEN).some((k) => k.endsWith(":modifierNotFound")), `指错条目真被拒过：${J(MODIFIER_SEEN)}`);
     assert(mirrored >= 8, `真有过开着的 mirror：${mirrored}`);
   });
   it("每一份走完存了再开：不挡、不问丢不丢，modifiers 这个 property 和存之前的一样，进门没有「没算的条目」", async () => {

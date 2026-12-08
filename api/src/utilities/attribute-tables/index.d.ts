@@ -10,11 +10,13 @@ export interface AttributeTables {
     /** 这种表有几行（含死的）。 */
     rows(domain: string): number;
     alive(domain: string, row: number): boolean;
-    /** unit = 带量纲的列写的单位那句话，别的列 = 没有。 */
+    /** unit = 带量纲的列写的单位那句话，别的列 = 没有。of = 这一列的数是行号：指着哪一种图元的行（不指着任何一行 = −1）；别的列 = 没有
+     *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。 */
     columns(domain: string): readonly {
         readonly name: string;
         readonly width: number;
         readonly unit?: string;
+        readonly of?: string;
     }[];
     /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
     column(domain: string, name: string): AttributeNumbers;

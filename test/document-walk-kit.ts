@@ -30,7 +30,7 @@ import { MODIFIERS_API } from "../src/systems/modifiers/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 的四条指令
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
-import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
+import { derivedAttributesOf, geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { openResourceManagement } from "../src/systems/resource-management/index.ts";
 import { selectionAt, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
@@ -563,11 +563,17 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const ids = Array.isArray(L) ? L.flatMap((it) => (it && typeof it === "object" && !Array.isArray(it) && typeof it.guid === "string" ? [it.guid] : [])) : [];
   const item = ids.length && r() < 0.9 ? pick(ids) : gid(0x720000 + 1 + Math.floor(r() * 3));
   const axis = r() < 0.1 ? "w" : pick(["x", "y", "z"]);
-  const k = Math.floor(r() * 10);
+  const k = Math.floor(r() * 12);
+  // 细分（工单第 6 刀，2026-12-08）：每一级面数四倍，乱走里只在面还少、清单里还没有细分的时候加，免得越走越大
+  const faces = x.reader.has(asset) ? x.reader.table(asset, "face")?.end ?? 0 : 0;
+  const hasSub = Array.isArray(L) && L.some((it) => it && typeof it === "object" && !Array.isArray(it) && it.type === "subdivision");
+  const sub = !hasSub && faces < 40 && r() < 0.35, levels = r() < 0.1 ? 0 : 1;
+  const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : r() < 0.7 ? { axis } : undefined;
   const c: Call = k < 5 || !ids.length
-    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : "mirror", guid: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
+    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : "mirror", guid: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
     : k < 8 ? { name: "modifier.set", args: { asset, guid: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
     : k < 9 ? { name: "modifier.apply", args: { asset, guid: item } }   // 修改器工单第 5 刀（2026-12-08）
+    : k < 10 ? { name: "modifier.move", args: { asset, guid: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, guid: item } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
@@ -909,6 +915,9 @@ function pickCheck(d: Document, root: string, src: AssetSceneSource, cache: Snap
     if (g && g.tris.face.length && pl.count) cands.push({ pool, g, m: pl.matrices, n: pl.count });
   }
   if (!cands.length) return null;
+  // 修改器工单第 6 刀（2026-12-08，Claude Fable 5.2）：开了细分的定义画的是光滑的那一份、点得中的是粗的那一份（两份表不一样），
+  //   「正对着画出来的面一定点得中、不比它远」对它不成立（粗的那一份里切不开的面，分细之后画得出来）。画面里有这样的定义 = 这一下不查。
+  for (const x of cands) { try { const a = derivedAttributesOf(d).get(x.pool); if (a.final !== a.traceable) return null; } catch { /* 读不出：照原来的查 */ } }
   const c = cands[Math.floor(r() * cands.length)], k = Math.floor(r() * c.n), m = c.m.subarray(12 * k, 12 * k + 12);
   const pos = c.g.tris.attributes.position.array, nt = c.g.tris.face.length;
   const w = (j: number) => [0, 1, 2].map((a) => m[4 * a] * pos[3 * j] + m[4 * a + 1] * pos[3 * j + 1] + m[4 * a + 2] * pos[3 * j + 2] + m[4 * a + 3]);

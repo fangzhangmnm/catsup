@@ -14,7 +14,11 @@ export interface ModifierFace {
 const XYZ = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }];
 export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
   mirror: { label: "对称", icon: "modifier-mirror", fields: { axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", onBar: true } } },
+  // 细分（工单第 6 刀，2026-12-08）。级数这一格的上限只是这个控件的：命令不设上限（工单第 3.4 节）；面数会很大时界面先问（下面 SUBDIVISION_ASK_FACES）。
+  subdivision: { label: "细分", icon: "modifier-subdivision", fields: { levels: { kind: "number", label: "级数", def: 1, min: 1, max: 12, step: 1, scope: "session", onBar: true } } },
 };
+/** 细分估计的面数过了这个数，界面先问再做（三维仓的规矩「慢的事先问、不为性能静默不做」）。估计由修改器自己交（modifierOutputRows 的 face 那一格）；命令不看它。 */
+export const SUBDIVISION_ASK_FACES = 200000;
 /** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */
 export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true };
 /** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。

@@ -21,12 +21,12 @@ import { TRANSFORM, parseTransform, placementValue } from "../../document-model/
 import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
 import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { EnumOption } from "../../controller/tool-options.ts";
+import type { EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import { autoWeldLastStepEdit } from "./auto-weld.ts";
-import { MODIFIERS, MODIFIER_REGISTRY, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
+import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { MODIFIER_FACES, MIRROR_KEEP, addModifierCalls } from "../../controller/modifier-options.ts";
+import { MODIFIER_FACES, MIRROR_KEEP, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -368,12 +368,14 @@ function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: El
 
 // ---- 修改器的最小的入口（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）----
 // 正式的界面（修改器的清单：先后、开关、参数）是工单第 7 刀，设计归 user。这里只有两格：
-//   · 加对称：这个定义的清单里还没有条目时出。点了用默认的轴做完，轴在马后炮里改。
+//   · 加对称：这个定义的清单里还没有对称时出。点了用默认的轴做完，轴在马后炮里改。
+//   · 加细分（工单第 6 刀，2026-12-08）：清单里还没有细分时出。点了分一级，级数在马后炮里改。
 //   · 拿掉修改器：清单里有条目时出。拿掉最后一个。
 //   · 应用修改器（工单第 5 刀，2026-12-08）：清单里有这一刻算的条目时出。应用最后一个算的 = 算的全部写进几何、从清单里拿掉。
 // 能不能加（这种几何类型有没有修改器吃）问登记册；写只交 modifier.add / modifier.remove / modifier.apply。
 /** 镜像面那一格的声明：和物件设置窗口的修改器那一页同一份（src/controller/modifier-options.ts）。 */
 const MIRROR_AXIS = MODIFIER_FACES.mirror.fields.axis as EnumOption;
+const SUBDIVISION_LEVELS = MODIFIER_FACES.subdivision.fields.levels as NumberOption;
 /** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
 function onePartAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid | null {
   if (parts.length !== 1) return null;
@@ -395,28 +397,46 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
   if (!asset || !ctx.reader.has(asset)) return [];
   const slots = readModifiers((ctx.reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS]);
   if (slots === "unreadable") return [];
+  const type = geometryTypeName(ctx.reader, asset), out: SelectionWindowItem[] = [];
+  const has = (t: string): boolean => slots.some((x) => "item" in x && x.item.type === t);
+  const eats = (t: string): boolean => { const m = MODIFIER_REGISTRY.get(t); return !!m && type !== null && m.geometryTypes.includes(type); };
+  if (!has("mirror") && eats("mirror")) {
+    const guid = crypto.randomUUID(), first = String((MODIFIER_REGISTRY.get("mirror")!.params.defaults as { readonly axis?: unknown }).axis ?? "x");
+    // 这一下 = 存着的几何沿镜像面切开、清掉不留的那一半，再加修改器（addModifierCalls）。留哪一半 = 点下去的那一点在哪一侧；马后炮里能换轴、换留哪一半。
+    const sideOf = (axis: string): "positive" | "negative" => (clicked && (axis === "x" ? clicked.x : axis === "y" ? clicked.y : clicked.z) < 0 ? "negative" : "positive");
+    const callsOf = (axis: string, keep: "positive" | "negative"): readonly Call[] => addModifierCalls(asset, "mirror", guid, { axis }, keep) as unknown as readonly Call[];
+    let ran = false;
+    out.push({
+      id: "addMirror", label: "加对称",
+      calls: () => { ran = true; return callsOf(first, sideOf(first)); },
+      lastStepEdit: (): LastStepEdit | null => {
+        if (!ran) return null;
+        const def: EnumOption = { ...MIRROR_AXIS, def: first }, keepDef: EnumOption = { ...(MIRROR_KEEP as EnumOption), def: sideOf(first) };
+        return { title: "加对称", fields: [{ key: "axis", def }, { key: "keep", def: keepDef }], values: { axis: first, keep: sideOf(first) },
+          changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) && (v.keep === "positive" || v.keep === "negative") ? callsOf(String(v.axis), v.keep) : null) };
+      },
+    });
+  }
+  if (!has("subdivision") && eats("subdivision")) {
+    // 加细分（工单第 6 刀）：点了分一级做完，级数在马后炮里改。马后炮那一格最多到估计的面数还不算很大的那一级；再往上在物件设置窗口的「修改器」那一页改（那里先问一句）。
+    const guid = crypto.randomUUID();
+    let top = 1;
+    while (top < 12 && (modifierOutputRows(ctx.reader, asset, "subdivision", { levels: top + 1 })?.face ?? 0) <= SUBDIVISION_ASK_FACES) top++;
+    const callsOf = (levels: number): readonly Call[] => addModifierCalls(asset, "subdivision", guid, { levels }) as unknown as readonly Call[];
+    let ran = false;
+    out.push({
+      id: "addSubdivision", label: "加细分",
+      calls: () => { ran = true; return callsOf(1); },
+      lastStepEdit: (): LastStepEdit | null => (ran ? { title: "加细分", fields: [{ key: "levels", def: { ...SUBDIVISION_LEVELS, max: top } }], values: { levels: 1 },
+        changed: (v) => (typeof v.levels === "number" && Number.isInteger(v.levels) && v.levels >= 1 && v.levels <= top ? callsOf(v.levels) : null) } : null),
+    });
+  }
   if (slots.length) {
     const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
     // 应用：最后一个这一刻算的条目（= 清单里算的全部写进几何；工单第 5 刀）。没有算的 = 不出
-    const runs = slots.filter((x) => MODIFIER_REGISTRY.standing(x, geometryTypeName(ctx.reader, asset)).kind === "run"), lastRun = runs.length ? runs[runs.length - 1] : null;
-    const apply = lastRun && "item" in lastRun ? [{ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, guid: lastRun.item.guid } }] }] : [];
-    return guid === null ? apply : [...apply, { id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] }];
+    const runs = slots.filter((x) => MODIFIER_REGISTRY.standing(x, type).kind === "run"), lastRun = runs.length ? runs[runs.length - 1] : null;
+    if (lastRun && "item" in lastRun) out.push({ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, guid: lastRun.item.guid } }] });
+    if (guid !== null) out.push({ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] });
   }
-  const mirror = MODIFIER_REGISTRY.get("mirror"), type = geometryTypeName(ctx.reader, asset);
-  if (!mirror || type === null || !mirror.geometryTypes.includes(type)) return [];
-  const guid = crypto.randomUUID(), first = String((mirror.params.defaults as { readonly axis?: unknown }).axis ?? "x");
-  // 这一下 = 存着的几何沿镜像面切开、清掉不留的那一半，再加修改器（addModifierCalls）。留哪一半 = 点下去的那一点在哪一侧；马后炮里能换轴、换留哪一半。
-  const sideOf = (axis: string): "positive" | "negative" => (clicked && (axis === "x" ? clicked.x : axis === "y" ? clicked.y : clicked.z) < 0 ? "negative" : "positive");
-  const callsOf = (axis: string, keep: "positive" | "negative"): readonly Call[] => addModifierCalls(asset, "mirror", guid, { axis }, keep) as unknown as readonly Call[];
-  let ran = false;
-  return [{
-    id: "addMirror", label: "加对称",
-    calls: () => { ran = true; return callsOf(first, sideOf(first)); },
-    lastStepEdit: (): LastStepEdit | null => {
-      if (!ran) return null;
-      const def: EnumOption = { ...MIRROR_AXIS, def: first }, keepDef: EnumOption = { ...(MIRROR_KEEP as EnumOption), def: sideOf(first) };
-      return { title: "加对称", fields: [{ key: "axis", def }, { key: "keep", def: keepDef }], values: { axis: first, keep: sideOf(first) },
-        changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) && (v.keep === "positive" || v.keep === "negative") ? callsOf(String(v.axis), v.keep) : null) };
-    },
-  }];
+  return out;
 }

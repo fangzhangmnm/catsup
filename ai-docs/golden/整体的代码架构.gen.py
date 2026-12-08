@@ -33,6 +33,7 @@
 # edited 2026-12-06 by Claude Fable 5.2（部件引擎工单第 8 刀）：APIRegistry 那一格加「照几何类型找命令」；部件引擎六条；selection-broadcasting 不再有路由的表。
 # edited 2026-12-08 by Claude Fable 5.2（对称的切开和夹住）：系统层「修改器系统」那一格多一句——夹住（修改器交坐标面，总接线递给自由建模的登记）、「加对称」先切开。
 # edited 2026-12-07 by Claude Fable 5.2（修改器工单第 3、4 刀）：系统层「修改器系统」那一格多一句——位移换算，和「回到存着的」（src/systems/to-stored）。
+# edited 2026-12-08 by Claude Fable 5.2（修改器工单第 6 刀）：修改器系统那一格加细分和 modifier.move；derived attributes、三角形的缓存两格写明两份表什么时候不一样、谁读哪一份；小库多 subdivision。
 # edited 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）：系统层多一格「修改器系统」（src/systems/modifiers）；derived attributes 那一格改成「照清单一步一步算」。
 # edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：派生数据那张图最左多一格 derived attributes（三角形的缓存、吸附对象、交给显示的三角形和线读的表从它来），五列。
 # edited 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀）：「（地皮）部件引擎」那一格换成部件引擎这一家（src/systems/parts，四条命令）。
@@ -222,7 +223,7 @@ BOTTOM = [
          where="src/backward-compatibility",
          body=["文件协议里所有和版本有关的判断（上岸表第 164、165、171 件）：三个数、判断的函数、客户的抽象类（号在自己内容里的自己读、没有号的概念的不判断、成员的号在装着它的客户的表里）、照客户的声明读进来和写出去、带着的东西和它的单子、坏了的单子。什么都不 import。别处不许出现版本的比较（守卫）。接到它的客户：zip 容器、三维内核、asset 类型、工作台和它的模块、参考窗；成员：property、几何类型、配置组。"]),
     dict(status="green", title="小库（utility）", tag="谁都能用", span=1.3,
-         where="src/utilities/exact-math、geometry、units、binary-layout、nurbs · lib/mesh · lib/editor-scene",
+         where="src/utilities/exact-math、geometry、units、binary-layout、nurbs、subdivision · lib/mesh · lib/editor-scene",
          body=["向量和精确的几何判断、带种子的随机数；一圈点的法向和切三角；文件里点的位置是什么单位；网格认得出 / 认不出（真相六列的单子现在在 lib/mesh）。",
                "过渡的老库：src/attr、src/scene。"]),
 ]
@@ -421,9 +422,9 @@ y += row(OTHERS, PAD, body_w, y)
 y += GAP
 SELECTION_BROADCASTING = [
     G("green", "修改器系统", "src/systems/modifiers/（修改器工单第 2 刀，12-07）· user 12-07：「登记设计一个中心化的修改器系统……建议我们有一个基类」",
-      "给一个定义挂一串修改器：存着的 attribute 照这一串算出别人看到的 attribute，命令改的永远是存着的。这一家知道 modifiers 这个 property 的样子和号、登记册（有哪几种修改器）、四条命令（modifier.add / remove / set / apply，写只经文件模型 API；应用 = 从头到这一个条目为止算出来的整份表交给管这种几何的那一家的 replaceAll，经 APIRegistry 照几何类型找，12-08）、怎么把 property 读成一步一步、照来历带列。",
-      "一个修改器 = 基类 Modifier 的一个子类：五样声明（type、作用域、吃哪几种几何类型、参数的样子、来历的档）加一个纯函数（吃图元表吐图元表）；它没点名的列由这一家照来历带着走。现在只有 mirror。",
-      "它把「清单从哪来」交给数据基座的 derived attributes（总接线递）；数据基座不 import 它。它不知道显示、吸附、工具、谁读结果。界面上的入口 = 右键「层次编辑」一栏的「加对称」「拿掉修改器」（最小的入口；修改器的清单没做）。",
+      "给一个定义挂一串修改器：存着的 attribute 照这一串算出别人看到的 attribute，命令改的永远是存着的。这一家知道 modifiers 这个 property 的样子和号、登记册（有哪几种修改器）、五条命令（modifier.add / remove / set / apply / move，写只经文件模型 API；应用 = 从头到这一个条目为止算出来的整份表交给管这种几何的那一家的 replaceAll，经 APIRegistry 照几何类型找，12-08）、怎么把 property 读成一步一步、照来历带列。",
+      "一个修改器 = 基类 Modifier 的一个子类：五样声明（type、作用域、吃哪几种几何类型、参数的样子、来历的档）加一个纯函数（吃图元表吐图元表）；它没点名的列由这一家照来历带着走（照抄；夹在几行之间的按权重混；凭空的填默认值）。现在两种：mirror（每一行照着一个）、细分 subdivision（有新造的行，12-08；分的算法在小库 src/utilities/subdivision）。",
+      "它把「清单从哪来」交给数据基座的 derived attributes（总接线递）；数据基座不 import 它。它不知道显示、吸附、工具、谁读结果。界面上的入口 = 右键「层次编辑」一栏的「加对称」「加细分」「应用修改器」「拿掉修改器」，物件设置窗口的「修改器」那一页（清单：开关、参数、应用、上移、下移、拿掉）。",
       "夹住（12-08）：修改器可以交「存着的点不许穿过、面上的点不许离开的坐标面」（mirror = 镜像面）。总接线把「一样东西夹在哪几个面上」递给自由建模的登记；自由建模的引擎在挪点的那一处照它办（面上的点留在面上、过了面的停在面上），不认识修改器。「加对称」那一下先叫 mesh.bisect 把存着的几何沿镜像面切开、清掉不留的那一半。",
       "位移换算（第 3、4 刀，12-07）：修改器可以交「吐出来的每一行是它照着的那一行照哪个矩阵摆过去的」，derived attributes 把整串的乘起来，吸附对象和拾取带着。人在算出来的那一半上起手时，工具的底座问「回到存着的」src/systems/to-stored/（只认识两个矩阵）：这一下手势里这一层的矩阵换成乘过位移换算的，各把工具不知道。"),
     G("green", "selection-broadcasting", "src/systems/selection-broadcasting/（部件引擎工单第 5 刀，12-05）· user 2026-12-03：「对selection进行指令，这个可以单独做一个系统」",
@@ -491,8 +492,8 @@ svg.append(f'<rect x="{PAD}" y="{ftop}" width="{LW}" height="{yend - ftop}" rx="
 # 派生数据：一张图。格子 = (列, 行)；箭头从上游的右边到下游的左边
 D = lambda title, where, *body: dict(status="green", title=title, where=where, body=list(body))
 NODES = {
-    "attr": (0, 0, D("derived attributes", "derived-attributes", "一个定义一份：存着的 attribute → 别人看到的 attribute。三角形的缓存、吸附对象、交给显示的三角形和线读的表都从它来（箭头只画了到三角形的缓存的那一条）。一样东西的清单由别家交的「清单从哪来」读成一步一步（现在只有修改器系统交的一个），这里照先后跑、把每一步的来历合成一层（指回存着的行）；没有步骤 = 原样递过去、表的账原样往下传，有步骤 = 每次整串从头算、账报成每张表整张换了。交两份表：回得到存着的那一份（吸附对象读）、最后那一份（显示读）；现在两份是同一个对象。下游交出去的行号一律翻回存着的行号。它不认识修改器、不认识 modifiers 这个名字。")),
-    "tri": (1, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子只留一份。只挪点时只补碰到的面。")),
+    "attr": (0, 0, D("derived attributes", "derived-attributes", "一个定义一份：存着的 attribute → 别人看到的 attribute。三角形的缓存、吸附对象、交给显示的三角形和线读的表都从它来（箭头只画了到三角形的缓存的那一条）。一样东西的清单由别家交的「清单从哪来」读成一步一步（现在只有修改器系统交的一个），这里照先后跑、把每一步的来历合成一层（指回存着的行）；没有步骤 = 原样递过去、表的账原样往下传，有步骤 = 每次整串从头算、账报成每张表整张换了。交两份表：回得到存着的那一份（吸附对象、显示的线和点读）、最后那一份（显示的三角形读）；清单里没有「有新造的行」的步骤（没有修改器、只有 mirror）时两份是同一个对象，开了细分的定义两份不一样：画的面是光滑的，画的线和点、吸得到的、点得中的是粗的那一份（12-08）。下游交出去的行号一律翻回存着的行号。它不认识修改器、不认识 modifiers 这个名字。")),
+    "tri": (1, 0, D("三角形的缓存", "tri-mesh", "一样东西的几何切好的样子。只挪点时只补碰到的面。一种几何两个缓存：照最后那一份切的、照回得到存着的那一份切的；两份表是同一个对象的定义只切一次。")),
     "place": (0, 1, D("摆放表", "placements", "一个根一份：每一行摆的是哪份几何、画不画、能不能选。这两条规矩只写在这里。")),
     "unsaved": (0, 2, D("没存的清单", "unsaved-assets", "哪些东西改了还没存。")),
     "part": (0, 3, D("部件图", "part-graph", "谁摆着谁。摆不出圈那条规矩问它。")),

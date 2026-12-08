@@ -38,6 +38,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 应用修改器（modifier.apply，修改器工单第 5 刀，2026-12-08）：做不了的几种
   if (said.includes("modifierOff")) return `${label}：没做，这个修改器关着，没有算出来的可以写`;
   if (said.includes("modifierNotRun")) return `${label}：没做，这个修改器现在不算`;
+  if (said.includes("modifierAlreadyThere")) return `${label}：没挪，它已经在那个位置上了`;
   if (said.includes("cannotReplace") || said.includes("columnNotDeclared")) return `${label}：没做，算出来的写不回这份几何`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;

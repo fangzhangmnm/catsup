@@ -9,7 +9,7 @@
 //   · 键盘入口不登记：清单只管不靠键盘的那一路。
 
 /** 不靠键盘的入口有哪几类（手势基座讨论第九轮 AI 列的五样 + 工具条；搜索框还没做）。 */
-export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索" | "层级窗口";
+export type ShelfSurface = "工具栏" | "工具条" | "右键胶囊" | "胶囊「…」" | "右键菜单" | "马后炮" | "搜索" | "层级窗口" | "物件设置窗口";
 
 export interface ShelfEntry {
   /** 命令的名字（登记册里的）。 */
@@ -43,7 +43,10 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "selection.explode", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 炸开", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.mergeInto", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.makeUnique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "modifier.add", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义还没有修改器）› 层次编辑 › 加对称（轴在马后炮里改）", file: "src/user-space/tools/hierarchy-items.ts" },   // 修改器工单第 2 刀
+  { command: "modifier.add", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改）", file: "src/user-space/tools/hierarchy-items.ts" },   // 修改器工单第 2 刀
+  { command: "modifier.set", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子", file: "src/user-space/interaction/object-sections/modifiers.ts" },
+  { command: "modifier.apply", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「应用」；右键 › 层次编辑 › 应用修改器", file: "src/user-space/interaction/object-sections/modifiers.ts" },
+  { command: "modifier.move", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」", file: "src/user-space/interaction/object-sections/modifiers.ts" },   // 修改器工单第 6 刀
   { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.resetOrigin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06

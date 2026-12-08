@@ -5,13 +5,13 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 104 条命令：上架了 36 条，没上架 68 条，不上架 0 条。
+一共 105 条命令：上架了 39 条，没上架 66 条，不上架 0 条。
 
 ## 登记对不上的
 
-- `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有修改器）› 层次编辑 › 加对称（轴在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
+- `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 
-## 上架了（36 条）
+## 上架了（39 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -37,8 +37,11 @@
 | `mesh.selectSharpEdges` | 胶囊「…」：「选」里右键 › … › 尖锐边 |
 | `mesh.selectSimilar` | 胶囊「…」：「选」里右键点在图元上 › … › 选相似的 |
 | `mesh.transformPoints` | 工具栏：工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换 |
-| `modifier.add` | 右键菜单：右键点在一个部件上、点在点边面上、空处（那个定义还没有修改器）› 层次编辑 › 加对称（轴在马后炮里改） |
+| `modifier.add` | 右键菜单：右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改） |
+| `modifier.apply` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「应用」；右键 › 层次编辑 › 应用修改器 |
+| `modifier.move` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」 |
 | `modifier.remove` | 右键菜单：右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器 |
+| `modifier.set` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子 |
 | `part.addChild` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.applyScale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
 | `part.makeUnique` | 右键菜单：右键点在部件上 › 层次编辑 › 做成唯一 |
@@ -52,7 +55,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（68 条）
+## 没上架：还没有不靠键盘的入口（66 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -116,8 +119,6 @@
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transformAll` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
 | `mesh.weldOnto` | Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. |
-| `modifier.apply` | Applies a modifier: what the definition's modifiers make, from the first item up to and including this one, is written into the stored geometry, and those items are removed from the list, in one step. |
-| `modifier.set` | Changes one modifier item: its params (the given ones replace the written ones, the rest stay) and / or whether it is enabled. |
 | `part.createParent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |
 | `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. |

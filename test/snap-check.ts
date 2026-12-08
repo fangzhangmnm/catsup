@@ -22,6 +22,7 @@ import type { SnapCache } from "../src/systems/snap/cache.ts";
 import { faceUnderCursor, resolvePlane, NO_HAND } from "../src/systems/snap/align/index.ts";
 import { SNAP_FEEL, SNAP_PX } from "../src/controller/feel.ts";
 import { freeformSnap } from "../src/systems/snap/freeform.ts";
+import { derivedAttributesOf } from "../src/derived-data/of-document.ts";
 
 /** 「正对一个画出来的三角形中心问」那一查（第五十刀起是待办，统筹 11-26：吸附归专门的几何轮，架构轮不调数值）：查法没改，查出来的记在这里、不红。 */
 export const STRAIGHT_AT_CENTRE_DEBT: string[] = [];
@@ -112,6 +113,9 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
     if (g && g.tris.face.length && pl.count) cands.push({ pool, g, m: pl.matrices, n: pl.count, ids: pl.ids });
   }
   if (!cands.length) return null;
+  // 修改器工单第 6 刀（2026-12-08，Claude Fable 5.2）：开了细分的定义画的是光滑的那一份、吸得到的是粗的那一份（两份表不一样），
+  //   「画出来的点吸得到」「挡不挡照画出来的三角形判」这两条对它不成立。画面里有这样的定义 = 这一下不问（SNAP_SEEN 照旧查次数，全被跳过不会假绿）。
+  for (const c of cands) { try { const a = derivedAttributesOf(d).get(c.pool); if (a.final !== a.traceable) return null; } catch { /* 这份文档没递读法、这样东西读不出：照原来的查 */ } }
   const table = d.instances(root);   // 第五十三刀：第 k 份摆放是哪个物体 = 表上那一行的路径
   const { tris: all, segs, pts } = worldGeo(src);
   const tri = (c: Cand, k: number, t: number): [V, V, V] => {

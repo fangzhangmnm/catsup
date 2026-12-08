@@ -9,14 +9,17 @@
 //   · MODIFIERS_REGISTRATION —— modifiers 这个 property 的定义（名字 → 号），和进门时「哪些条目没算」要说的事：放进文档的登记单。
 //   · MODIFIER_REGISTRY —— 登记册本身（界面要列出有哪几种、每种的参数时读）。
 //   · modifierClipPlanes —— 一样东西挪点时夹在哪几个坐标面上（2026-12-08）：总接线递给自由建模的登记（FREEFORM.registrationWith）。
-// 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。
+//   · modifierOutputRows —— 一种修改器用一份参数吐出来大约多少行（修改器自己估的；2026-12-08）：界面在会很大的时候先问一句用。
+// 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。现在两种：mirror（./mirror.ts）、细分（./subdivision.ts，2026-12-08）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "../api/registry.ts";
 import { GEOMETRY_TYPE_KEY } from "../../document-model/geometry-type/index.ts";
-import { valueIn } from "../../document-model/asset-workpiece/index.ts";
+import { valueIn, type AssetReader, type Guid } from "../../document-model/asset-workpiece/index.ts";
+import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { modifierCommands } from "./commands.ts";
 import { MirrorModifier } from "./mirror.ts";
+import { SubdivisionModifier } from "./subdivision.ts";
 import { MODIFIERS, MODIFIERS_VERSION, readModifiers } from "./property.ts";
 import { ModifierRegistry } from "./registry.ts";
 import { modifierSteps } from "./steps.ts";
@@ -29,9 +32,9 @@ export { ModifierRegistry } from "./registry.ts";
 export type { ModifierStanding } from "./registry.ts";
 
 /** 产品里有哪几种修改器。 */
-export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier()]);
-/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）。 */
-export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 1, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
+export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier(), new SubdivisionModifier()]);
+/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
+export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 2, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 
@@ -48,6 +51,14 @@ export function modifierClipPlanes(reader: { find(asset: string, at: readonly []
     for (const pl of st.modifier.clipPlanes(st.params)) if (!out.some((o) => o.axis === pl.axis)) out.push(pl);
   }
   return out;
+}
+
+/** 一样东西上放这一种修改器、用这份参数，吐出来大约有多少行（图元的种类 → 行数）：照存着的那一份估，不真算。这一种不交估计、参数不对、东西不在 = null。
+ *  界面在会很大的时候先问一句用（工单第 6 刀）。 */
+export function modifierOutputRows(reader: AssetReader, asset: Guid, type: string, params: { readonly [k: string]: Json }): { readonly [domain: string]: number } | null {
+  const m = MODIFIER_REGISTRY.get(type);
+  if (!m || !m.outputRows || !reader.has(asset) || MODIFIER_REGISTRY.paramsProblem(type, params) !== null) return null;
+  return m.outputRows(attributeTablesOf(reader, asset), params);
 }
 
 type Dict = { readonly [k: string]: Json };
