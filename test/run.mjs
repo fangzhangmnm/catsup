@@ -24,6 +24,7 @@ import "./freeform-bridge-loft.test.ts";   // 桥接（照 Blender 的 bmo_bridg
 import "./freeform-knife.test.ts";
 import "./freeform-bisect.test.ts";   // 沿坐标面切开（2026-12-08）
 import "./mirror-cut-weld.test.ts";   // 对称的切开和夹住（2026-12-08）
+import "./modifier-apply.test.ts";   // 应用修改器（修改器工单第 5 刀，2026-12-08）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）
 import "./freeform-select.test.ts";   // 选成环、扩选 / 缩选、软选择的距离和衰减（2026-11-28 Fable，上岸表第 14 件剩下的）

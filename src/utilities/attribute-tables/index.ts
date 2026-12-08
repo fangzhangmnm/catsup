@@ -34,3 +34,95 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`attributeTablesOf: ${g} has no ${k} table`); return t.column(n); },
   };
 }
+
+// ---- 一份表整份换成另一份（修改器工单第 5 刀「应用」，2026-12-08 Claude Opus 5.5）
+// 两样，都不认识任何一种几何类型、任何一列的意思：
+//   · 一份表和普通 JSON 来回（命令的参数里传整份表用）。
+//   · 「存着的那一份要怎么改才成为给的那一份」：照行号一行一行对，算出加几行、加哪几列、哪几格要写、删哪几行。
+//     给的那一份的行号列已经指着它自己的行，照原来的行号写回去就还对；所以只认「存着的行在前、加的在末尾」这一种（表加行从末尾往后发）。
+
+/** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。 */
+export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly width: number; readonly values: readonly number[] } } } };
+
+export function tablesToJson(t: AttributeTables): AttributeTablesJson {
+  const out: Record<string, AttributeTablesJson[string]> = {};
+  for (const d of t.domains()) {
+    const rows = t.rows(d), dead: number[] = [], columns: Record<string, { width: number; values: number[] }> = {};
+    for (let r = 0; r < rows; r++) if (!t.alive(d, r)) dead.push(r);
+    for (const c of t.columns(d)) { const v = t.column(d, c.name), n = rows * c.width, a = new Array<number>(n); for (let i = 0; i < n; i++) a[i] = v[i]; columns[c.name] = { width: c.width, values: a }; }
+    out[d] = { rows, dead, columns };
+  }
+  return out;
+}
+
+/** JSON 读回成一份只读的表；样子不对 = 一句英文。 */
+export function tablesFromJson(j: unknown): AttributeTables | string {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return "tables is a dictionary of domain to { rows, dead, columns }";
+  const J = j as Record<string, { rows?: unknown; dead?: unknown; columns?: unknown }>;
+  for (const [d, t] of Object.entries(J)) {
+    if (!t || typeof t !== "object" || !Number.isInteger(t.rows) || (t.rows as number) < 0) return `${d}: rows is a whole number`;
+    if (!Array.isArray(t.dead) || !t.dead.every((r) => Number.isInteger(r) && r >= 0 && r < (t.rows as number))) return `${d}: dead is a list of row numbers`;
+    if (!t.columns || typeof t.columns !== "object" || Array.isArray(t.columns)) return `${d}: columns is a dictionary`;
+    for (const [n, c] of Object.entries(t.columns as Record<string, { width?: unknown; values?: unknown }>)) {
+      if (!c || !Number.isInteger(c.width) || (c.width as number) < 1 || !Array.isArray(c.values) || c.values.length !== (t.rows as number) * (c.width as number) || !c.values.every((x) => typeof x === "number")) return `${d}.${n}: { width, values } with rows × width numbers`;
+    }
+  }
+  const T = J as unknown as AttributeTablesJson, dead = new Map(Object.entries(T).map(([d, t]) => [d, new Set(t.dead)]));
+  return {
+    domains: () => Object.keys(T),
+    rows: (d) => T[d]?.rows ?? 0,
+    alive: (d, r) => !!T[d] && r >= 0 && r < T[d].rows && !dead.get(d)!.has(r),
+    columns: (d) => Object.entries(T[d]?.columns ?? {}).map(([name, c]) => ({ name, width: c.width })),
+    column: (d, n) => { const c = T[d]?.columns[n]; if (!c) throw new Error(`tablesFromJson: no column ${d}.${n}`); return c.values; },
+  };
+}
+
+/** 一种图元要怎么改：先加列（声明由改的人定）、再加行、再写格子、最后删行。 */
+export interface TableEdits {
+  readonly domain: string;
+  readonly addColumns: readonly string[];
+  readonly addRows: number;
+  readonly set: readonly { readonly name: string; readonly rows: readonly number[]; readonly values: readonly number[] }[];
+  readonly removeRows: readonly number[];
+}
+
+const sameNumber = (a: number, b: number): boolean => a === b || (a !== a && b !== b);
+
+/** 存着的那一份（stored）要怎么改才成为给的那一份（to）。
+ *  · 行：to 多出来的在末尾加；to 里死的、stored 里活着的 = 删；stored 多出来的活着的 = 删；stored 里死、to 里活 = 改不成（一句英文）。
+ *  · 列：to 有、stored 没有 = 加；宽不一样 = 改不成。stored 有、to 没有 = 改不成（不替人删列）。
+ *  · 格子：只写和 stored 不一样的、新加的行；死的行不写。
+ *  · to 有、stored 没有的图元种类 = 改不成。没有要改的种类不出现在结果里。 */
+export function tableEdits(stored: AttributeTables, to: AttributeTables): readonly TableEdits[] | string {
+  const out: TableEdits[] = [], has = stored.domains();
+  for (const d of to.domains()) {
+    if (!has.includes(d)) return `there is no ${d} table to write into`;
+    const nS = stored.rows(d), nT = to.rows(d), removeRows: number[] = [];
+    for (let r = 0; r < Math.max(nS, nT); r++) {
+      const was = r < nS && stored.alive(d, r), now = r < nT && to.alive(d, r);
+      if (now && !was && r < nS) return `${d} row ${r} is dead in the stored tables and alive in the given ones`;
+      if ((was && !now) || (r >= nS && !now)) removeRows.push(r);   // 末尾加了又是死的 = 加了再删，行号照给的那一份排
+    }
+    const mine = stored.columns(d), theirs = to.columns(d);
+    for (const c of mine) if (!theirs.some((x) => x.name === c.name)) return `the given ${d} table has no column ${c.name}`;
+    const addColumns: string[] = [], set: { name: string; rows: number[]; values: number[] }[] = [];
+    for (const c of theirs) {
+      const old = mine.find((x) => x.name === c.name);
+      if (old && old.width !== c.width) return `${d}.${c.name} is ${old.width} wide in the stored tables and ${c.width} in the given ones`;
+      if (!old) addColumns.push(c.name);
+      const v = to.column(d, c.name), s = old ? stored.column(d, c.name) : null, w = c.width, rows: number[] = [], values: number[] = [];
+      for (let r = 0; r < nT; r++) {
+        if (!to.alive(d, r)) continue;
+        let differs = !s || r >= nS;
+        for (let k = 0; !differs && k < w; k++) differs = !sameNumber(v[r * w + k], s![r * w + k]);
+        if (!differs) continue;
+        rows.push(r);
+        for (let k = 0; k < w; k++) values.push(v[r * w + k]);
+      }
+      if (rows.length) set.push({ name: c.name, rows, values });
+    }
+    const addRows = Math.max(0, nT - nS);
+    if (addColumns.length || addRows || set.length || removeRows.length) out.push({ domain: d, addColumns, addRows, set, removeRows });
+  }
+  return out;
+}

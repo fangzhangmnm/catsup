@@ -35,6 +35,10 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
   // 合并进这个（part.mergeInto，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈
   if (said.includes("wouldLoop")) return `${label}：没做，要合并的部件里摆着留下的这一个，合并了会摆出圈`;
+  // 应用修改器（modifier.apply，修改器工单第 5 刀，2026-12-08）：做不了的几种
+  if (said.includes("modifierOff")) return `${label}：没做，这个修改器关着，没有算出来的可以写`;
+  if (said.includes("modifierNotRun")) return `${label}：没做，这个修改器现在不算`;
+  if (said.includes("cannotReplace") || said.includes("columnNotDeclared")) return `${label}：没做，算出来的写不回这份几何`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
   if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;

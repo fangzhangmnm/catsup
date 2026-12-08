@@ -22,3 +22,37 @@ export interface AttributeTables {
 /** 从 asset 那一层读的面和一个 GUID 拼出一份只读的图元表：读到的就是元婴里存着的。
  *  拼出来的东西只在表没被写过的这一段里用（写过之后重新拼）。 */
 export declare function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables;
+/** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。 */
+export type AttributeTablesJson = {
+    readonly [domain: string]: {
+        readonly rows: number;
+        readonly dead: readonly number[];
+        readonly columns: {
+            readonly [name: string]: {
+                readonly width: number;
+                readonly values: readonly number[];
+            };
+        };
+    };
+};
+export declare function tablesToJson(t: AttributeTables): AttributeTablesJson;
+/** JSON 读回成一份只读的表；样子不对 = 一句英文。 */
+export declare function tablesFromJson(j: unknown): AttributeTables | string;
+/** 一种图元要怎么改：先加列（声明由改的人定）、再加行、再写格子、最后删行。 */
+export interface TableEdits {
+    readonly domain: string;
+    readonly addColumns: readonly string[];
+    readonly addRows: number;
+    readonly set: readonly {
+        readonly name: string;
+        readonly rows: readonly number[];
+        readonly values: readonly number[];
+    }[];
+    readonly removeRows: readonly number[];
+}
+/** 存着的那一份（stored）要怎么改才成为给的那一份（to）。
+ *  · 行：to 多出来的在末尾加；to 里死的、stored 里活着的 = 删；stored 多出来的活着的 = 删；stored 里死、to 里活 = 改不成（一句英文）。
+ *  · 列：to 有、stored 没有 = 加；宽不一样 = 改不成。stored 有、to 没有 = 改不成（不替人删列）。
+ *  · 格子：只写和 stored 不一样的、新加的行；死的行不写。
+ *  · to 有、stored 没有的图元种类 = 改不成。没有要改的种类不出现在结果里。 */
+export declare function tableEdits(stored: AttributeTables, to: AttributeTables): readonly TableEdits[] | string;

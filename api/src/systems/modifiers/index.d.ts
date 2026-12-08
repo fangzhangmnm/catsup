@@ -9,7 +9,7 @@ export { ModifierRegistry } from "./registry.ts";
 export type { ModifierStanding } from "./registry.ts";
 /** 产品里有哪几种修改器。 */
 export declare const MODIFIER_REGISTRY: ModifierRegistry;
-/** modifier 这个模块。号从 1.0.0 起。 */
+/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）。 */
 export declare const MODIFIERS_API: ApiModule;
 /** 清单从哪来（递给 derived attributes）。 */
 export declare const MODIFIER_STEPS: import("../../derived-data/derived-attributes/step.ts").StepSource;

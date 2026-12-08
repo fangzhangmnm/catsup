@@ -566,7 +566,8 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const k = Math.floor(r() * 10);
   const c: Call = k < 5 || !ids.length
     ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : "mirror", guid: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
-    : k < 9 ? { name: "modifier.set", args: { asset, guid: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
+    : k < 8 ? { name: "modifier.set", args: { asset, guid: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
+    : k < 9 ? { name: "modifier.apply", args: { asset, guid: item } }   // 修改器工单第 5 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, guid: item } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);

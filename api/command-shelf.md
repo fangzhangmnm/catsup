@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 101 条命令：上架了 36 条，没上架 65 条，不上架 0 条。
+一共 103 条命令：上架了 36 条，没上架 67 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -52,7 +52,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（65 条）
+## 没上架：还没有不靠键盘的入口（67 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -102,6 +102,7 @@
 | `mesh.makeCircle` | Moves loops into circles (LoopTools Circle). |
 | `mesh.randomize` | Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. |
 | `mesh.relax` | Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations. |
+| `mesh.replaceAll` | Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. |
 | `mesh.selectAround` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |
 | `mesh.selectShortestPath` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.separate` | Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. |
@@ -114,6 +115,7 @@
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transformAll` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
 | `mesh.weldOnto` | Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. |
+| `modifier.apply` | Applies a modifier: what the definition's modifiers make, from the first item up to and including this one, is written into the stored geometry, and those items are removed from the list, in one step. |
 | `modifier.set` | Changes one modifier item: its params (the given ones replace the written ones, the rest stay) and / or whether it is enabled. |
 | `part.createParent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |

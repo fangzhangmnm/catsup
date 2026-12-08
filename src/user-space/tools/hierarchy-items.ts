@@ -370,7 +370,8 @@ function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: El
 // 正式的界面（修改器的清单：先后、开关、参数）是工单第 7 刀，设计归 user。这里只有两格：
 //   · 加对称：这个定义的清单里还没有条目时出。点了用默认的轴做完，轴在马后炮里改。
 //   · 拿掉修改器：清单里有条目时出。拿掉最后一个。
-// 能不能加（这种几何类型有没有修改器吃）问登记册；写只交 modifier.add / modifier.remove。
+//   · 应用修改器（工单第 5 刀，2026-12-08）：清单里有这一刻算的条目时出。应用最后一个算的 = 算的全部写进几何、从清单里拿掉。
+// 能不能加（这种几何类型有没有修改器吃）问登记册；写只交 modifier.add / modifier.remove / modifier.apply。
 /** 镜像面那一格的声明：和物件设置窗口的修改器那一页同一份（src/controller/modifier-options.ts）。 */
 const MIRROR_AXIS = MODIFIER_FACES.mirror.fields.axis as EnumOption;
 /** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
@@ -396,7 +397,10 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
   if (slots === "unreadable") return [];
   if (slots.length) {
     const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
-    return guid === null ? [] : [{ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] }];
+    // 应用：最后一个这一刻算的条目（= 清单里算的全部写进几何；工单第 5 刀）。没有算的 = 不出
+    const runs = slots.filter((x) => MODIFIER_REGISTRY.standing(x, geometryTypeName(ctx.reader, asset)).kind === "run"), lastRun = runs.length ? runs[runs.length - 1] : null;
+    const apply = lastRun && "item" in lastRun ? [{ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, guid: lastRun.item.guid } }] }] : [];
+    return guid === null ? apply : [...apply, { id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] }];
   }
   const mirror = MODIFIER_REGISTRY.get("mirror"), type = geometryTypeName(ctx.reader, asset);
   if (!mirror || type === null || !mirror.geometryTypes.includes(type)) return [];

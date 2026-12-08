@@ -55,7 +55,8 @@ import { allOf, checkerDeselect, checkerTest, selectMirror, selectNonManifold, s
 import { curve, flatten, makeCircle, randomize, relax, smoothLaplacian, smoothPoints, spaceEvenly, straighten, toSphere, type AdjustResult, type V3 } from "./ops/position-adjust/index.ts";
 import { selectedElements } from "../../lib/editor-scene/index.ts";
 import { containedCells } from "../utilities/topology/index.ts";
-import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, MESH_GEOMETRY_TYPE, geometryTypeName, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
+import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS, MESH_GEOMETRY_TYPE, builtinColumnOf, geometryTypeName, type MeshBuiltinName as MeshColumnName } from "../document-model/geometry-type/index.ts";   // 内置列的声明归几何类型（上岸表第 114 件）
+import { attributeTablesOf, tableEdits, tablesFromJson } from "../utilities/attribute-tables/index.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 
 type Dom = "point" | "edge" | "face";
@@ -337,6 +338,32 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!rows.length) return NONE;
     const x = affineOf(t, [c.x, c.y, c.z]);
     atomic(C, () => transformPoints(mesh, rows, x));
+    return NONE;
+  });
+
+  // 整份几何换成给的这一份表（2026-12-08，Claude Opus 5.5；修改器工单第 5 刀「应用」）：经 API 的登记里这一家的声明（GEOMETRY 里的 replaceAll）被找到。
+  //   不开编辑网格：照行号一行一行写（加列 → 加行 → 写格子 → 删行，src/utilities/attribute-tables 的 tableEdits），一条命令里写完，真相六列的规矩写完之后查一次。
+  //   新出来的列只认这种几何类型的内置列（声明问几何类型的 builtinColumnOf）；别的 = 没做。这一家不知道给的表是谁算的。
+  def("mesh.replaceAll", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. A column the stored tables lack is added only if it is one of the mesh's built-in columns. The mesh rules are checked once, after everything is written.", {
+    guid: GUID,
+    tables: { shape: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): row-number columns already point at rows of these tables." },
+  }, (w, p, a, C) => {
+    const g = a.guid as Guid;
+    if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
+    const to = tablesFromJson(a.tables);
+    if (typeof to === "string") fail(C, `tables: ${to}`);
+    const edits = tableEdits(attributeTablesOf(w, g), to);
+    if (typeof edits === "string") cancel(C, "cannotReplace", { guid: g }, edits);
+    for (const e of edits) for (const name of e.addColumns) {
+      if (!builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)) cancel(C, "columnNotDeclared", { guid: g, table: e.domain, column: name }, `${e.domain}.${name} is not a built-in column of a mesh`);
+    }
+    for (const e of edits) {
+      const t = w.table(g, e.domain)!;
+      for (const name of e.addColumns) t.addColumn(p, builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)!);
+      if (e.addRows) t.addRows(p, e.addRows);
+      for (const s of e.set) t.set(p, s.name, s.rows, s.values);
+      if (e.removeRows.length) t.removeRows(p, e.removeRows);
+    }
     return NONE;
   });
 
@@ -1575,12 +1602,12 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
-const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll" }) })]);
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll", replaceAll: "mesh.replaceAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 8, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 9, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

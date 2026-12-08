@@ -1,7 +1,7 @@
 // src/systems/modifiers/index.ts —— 修改器系统：系统层的一家。
 // created 2026-12-07 by Claude Fable 5.2（修改器工单 ai-docs/20261207-modifier-workorder.md 第 2 刀）。
 // user 12-06：「吃进去图元吐出来图元」；12-07：「登记设计一个中心化的修改器系统啊，然后不同的修改器基于这个，建议我们有一个基类」。
-// 这一家知道：modifiers 这个 property 的样子和号（./property.ts）；登记册（./registry.ts）；命令（./commands.ts）；把 property 读成一步一步（./steps.ts）；照来历带列（./carry.ts）。
+// 这一家知道：modifiers 这个 property 的样子和号（./property.ts）；登记册（./registry.ts）；命令（./commands.ts）；应用时算到哪、怎么写回（./apply.ts）；把 property 读成一步一步（./steps.ts）；照来历带列（./carry.ts）。
 // 这一家不知道：显示、吸附、工具、谁读结果。数据基座（derived attributes）不认识这一家，只认识它交的「清单从哪来」。
 // 对外交四样，由总接线接：
 //   · MODIFIERS_API —— 命令的登记（前缀 modifier.）：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
@@ -30,8 +30,8 @@ export type { ModifierStanding } from "./registry.ts";
 
 /** 产品里有哪几种修改器。 */
 export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier()]);
-/** modifier 这个模块。号从 1.0.0 起。 */
-export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 0, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
+/** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）。 */
+export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(1, 1, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 

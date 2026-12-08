@@ -8,22 +8,25 @@ import { carried } from "./carry.ts";
 import { MODIFIERS, readModifiers } from "./property.ts";
 import type { ModifierRegistry } from "./registry.ts";
 
+/** 清单里这一刻算的条目，照先后：条目的 guid、种类、交给 derived attributes 的一步。不算的、人关着的不在里面。derived attributes 的清单、应用（modifier.apply）都读这一份。 */
+export function runningItems(registry: ModifierRegistry, reader: AssetReader, asset: Guid): readonly { readonly guid: string; readonly type: string; readonly step: Step }[] {
+  const value = (reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS];
+  if (value === undefined) return [];
+  const slots = readModifiers(value);
+  if (slots === "unreadable" || !slots.length) return [];
+  const type = geometryTypeName(reader, asset), out: { guid: string; type: string; step: Step }[] = [];
+  for (const slot of slots) {
+    const st = registry.standing(slot, type);
+    if (st.kind !== "run" || !("item" in slot)) continue;
+    const m = st.modifier, params = st.params;
+    out.push({ guid: slot.item.guid, type: slot.item.type, step: { origin: m.origin, evaluate: (input) => carried(input, m.evaluate(input, params)) } });
+  }
+  return out;
+}
+
 export function modifierSteps(registry: ModifierRegistry): StepSource {
   return Object.freeze({
     keys: new Set([MODIFIERS, GEOMETRY_TYPE_KEY]) as ReadonlySet<string>,
-    stepsOf(reader: AssetReader, asset: Guid): readonly Step[] {
-      const value = (reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS];
-      if (value === undefined) return [];
-      const slots = readModifiers(value);
-      if (slots === "unreadable" || !slots.length) return [];
-      const type = geometryTypeName(reader, asset), out: Step[] = [];
-      for (const slot of slots) {
-        const st = registry.standing(slot, type);
-        if (st.kind !== "run") continue;
-        const m = st.modifier, params = st.params;
-        out.push({ origin: m.origin, evaluate: (input) => carried(input, m.evaluate(input, params)) });
-      }
-      return out;
-    },
+    stepsOf: (reader: AssetReader, asset: Guid): readonly Step[] => runningItems(registry, reader, asset).map((x) => x.step),
   });
 }

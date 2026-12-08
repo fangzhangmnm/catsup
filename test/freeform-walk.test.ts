@@ -410,6 +410,7 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
     eq(r.steps, 900, "6 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) assert((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
+    assert((MODIFIER_SEEN["modifier.apply"] ?? 0) >= 1, `modifier.apply 真做成过（工单第 5 刀；要开着、读得懂的条目才做得成，乱走里少）：${J(MODIFIER_SEEN)}`);
     for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight", "modifier.set:modifierNotFound"]) assert((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
     assert(mirrored >= 8, `真有过开着的 mirror：${mirrored}`);
   });

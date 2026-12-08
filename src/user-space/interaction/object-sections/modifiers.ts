@@ -1,6 +1,6 @@
 // src/user-space/interaction/object-sections/modifiers.ts —— 物件设置窗口「修改器」那一页：盯着的那个定义的修改器清单。
 // created 2026-12-07 by Claude Fable 5.2（修改器工单 ai-docs/20261207-modifier-workorder.md 第 7 刀）。
-// 清单里一个条目 = 一节（user 11-19：「它有一栏一栏，每栏是一个组件」）：图标和名字、作用域的图标、开关、参数的格子、「拿掉」。
+// 清单里一个条目 = 一节（user 11-19：「它有一栏一栏，每栏是一个组件」）：图标和名字、作用域的图标、开关、参数的格子、「应用」（这一刻算的才有；工单第 5 刀）、「拿掉」。
 //   不算的条目（不认识的种类、号不读、参数不对……）= 一节，写明为什么，只有「拿掉」；人关着的 = 照常出格子。
 //   最后一节「加修改器」：这个定义的几何类型吃得了的每一种一个钮。
 // 每样知识的主人：清单怎么读、一格这一刻算不算 = 修改器系统（readModifiers、MODIFIER_REGISTRY.standing）；改 = 修改器系统的三条命令；
@@ -15,9 +15,9 @@ import { OBJECT_GROUP, type ObjectField, type ObjectSection } from "../ui-interf
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
 export const MODIFIERS_PAGE = "modifiers";
-/** 一格的 key：modifier/<条目的 guid>/enabled、modifier/<条目的 guid>/param/<参数的名字>。钮的 id：object.modifier.remove/<guid>、object.modifier.add/<type>。
+/** 一格的 key：modifier/<条目的 guid>/enabled、modifier/<条目的 guid>/param/<参数的名字>。钮的 id：object.modifier.remove/<guid>、object.modifier.apply/<guid>、object.modifier.add/<type>。
  *  这些 id 是这里发出去、界面原样交回的，界面不拼、不拆。 */
-const KEY = "modifier/", REMOVE = "object.modifier.remove/", ADD = "object.modifier.add/";
+const KEY = "modifier/", REMOVE = "object.modifier.remove/", APPLY = "object.modifier.apply/", ADD = "object.modifier.add/";
 
 const WHY: { readonly [k in Extract<ModifierStanding, { kind: "skipped" }>["why"]]: string } = {
   unreadable: "这个条目读不懂",
@@ -58,7 +58,8 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       const def = fieldDefOf(it.type, name), v = it.params[name];
       if (def && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) fields.push(field(`${KEY}${it.guid}/param/${name}`, def, v));
     }
-    return { ...head, fields, note: null };
+    const apply = st.kind === "run" ? [{ id: APPLY + it.guid, label: "应用", icon: "check", hint: "从清单的头到这一个为止算出来的写进几何，拿掉这几个" }] : [];
+    return { ...head, items: [...apply, ...remove], fields, note: null };
   }
 
   return {
@@ -93,6 +94,12 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
         const guid = id.slice(REMOVE.length), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot) { d.refuse("这个修改器不在了，没拿"); return true; }
         d.step([{ name: "modifier.remove", args: { asset: s.asset, guid } }], "拿掉修改器", { done: `拿掉了「${"item" in slot ? labelOf(slot.item.type) : "读不懂的条目"}」` });
+        return true;
+      }
+      if (id.startsWith(APPLY)) {
+        const guid = id.slice(APPLY.length), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
+        if (!slot || !("item" in slot)) { d.refuse("这个修改器不在了，没应用"); return true; }
+        d.step([{ name: "modifier.apply", args: { asset: s.asset, guid } }], "应用修改器", { done: `应用了「${labelOf(slot.item.type)}」：算出来的写进了几何` });
         return true;
       }
       if (id.startsWith(ADD)) {

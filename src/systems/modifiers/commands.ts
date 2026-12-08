@@ -1,5 +1,5 @@
-// src/systems/modifiers/commands.ts —— 修改器的三条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）。
-// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。
+// src/systems/modifiers/commands.ts —— 修改器的四条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）、应用（modifier.apply）。
+// created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。modifier.apply = 工单第 5 刀（2026-12-08，Claude Opus 5.5）。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.* 写 property 的那三条）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口。指条目用 guid。换先后（modifier.move）等有了第二种修改器再做（工单第 6 刀）。
 // 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
@@ -7,11 +7,14 @@ import { formatVersion } from "../../backward-compatibility/index.ts";
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import { attributeTablesOf, tablesToJson } from "../../utilities/attribute-tables/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
 import { ITEM, MODIFIERS, MODIFIER_ITEMS, readModifiers, type ModifierItem, type ModifierSlot } from "./property.ts";
 import type { ModifierRegistry } from "./registry.ts";
+import { runSteps } from "./apply.ts";
+import { runningItems } from "./steps.ts";
 
 type Dict = { readonly [k: string]: Json };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
@@ -110,5 +113,27 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       return undefined;
     },
   };
-  return Object.freeze([add, remove, set]);
+  // 应用（工单第 5 刀）：清单里从头到这一个条目为止、这一刻算的那几个的结果写回存着的表，删掉这几个条目；是一步。
+  //   人关着的、不算的条目本来就没算进看到的样子，留在清单里，所以应用前后看到的一样。
+  //   写回 = 整份表交给管这种几何的那一家（APIRegistry 照几何类型找 replaceAll）；这一家不拿元婴的写入口、不认识几何的规矩。
+  const apply: ApiCommandSpec = {
+    name: "modifier.apply",
+    doc: "Applies a modifier: what the definition's modifiers make, from the first item up to and including this one, is written into the stored geometry, and those items are removed from the list, in one step. Only items that run count: switched-off items and items this program does not run stay in the list, so what is seen does not change. The item itself must run. Returns the guids of the items applied.",
+    params: { asset: P.asset, guid: P.guid },
+    run(ctx, args) {
+      const asset = args.asset as Guid, guid = args.guid as string;
+      const { slots } = slotsOf("modifier.apply", ctx, asset), it = itemOf("modifier.apply", slots, asset, guid);
+      const st = registry.standing({ item: it }, geometryTypeName(ctx.reader, asset));
+      if (st.kind === "off") cancel("modifier.apply", "modifierOff", { asset, modifier: guid }, `modifier ${guid} is switched off; there is nothing of it to apply`);
+      if (st.kind === "skipped") cancel("modifier.apply", "modifierNotRun", { asset, modifier: guid, why: st.why }, `modifier ${guid} does not run (${st.said})`);
+      const geometry = geometryTypeName(ctx.reader, asset), write = geometry === null ? undefined : ctx.geometryCommand(geometry, "replaceAll");
+      if (!write) cancel("modifier.apply", "noGeometryCommand", { asset, modifier: guid }, `geometry type ${geometry ?? "(none)"} has no replaceAll`);
+      const running = runningItems(registry, ctx.reader, asset), upTo = running.slice(0, running.findIndex((x) => x.guid === guid) + 1);
+      call(ctx, write, { guid: asset, tables: tablesToJson(runSteps(attributeTablesOf(ctx.reader, asset), upTo.map((x) => x.step))) as unknown as Json });
+      const ids = upTo.map((x) => x.guid);
+      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], ids, by: ITEM.guid });
+      return ids;
+    },
+  };
+  return Object.freeze([add, remove, set, apply]);
 }
