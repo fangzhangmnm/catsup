@@ -293,6 +293,9 @@ export interface ToolGesture {
     readonly label: string;
     /** 手势里按住 Ctrl 把吸附临时打开时（总开关原来关着），这一下另外盖上的选项（空心、只管这一下，松开 Ctrl 拿掉）。
      *  旋转写「取整 = 开」：按住 Ctrl 旋转 = 吸到元素、没吸到就 15° 一档（user 2026-12-03「旋转的取整我也希望ctrl的时候默认开」）。底座照办，工具不用自己判 Ctrl。 */
+    /** 手势里按一下 Alt 切哪一格工具选项（这把工具的配置组里的一个开关；空心，只管这一下，手势结束复原；底座管，工具每一帧照 ctx.config.options 读）。
+     *  照 Blender：膨胀 / 收缩拖着时 Alt 切等厚。不写 = Alt 在手势里没有意思（2026-12-08）。 */
+    readonly altToggles?: string;
     readonly ctrlSnap?: Readonly<Record<string, string | number | boolean>>;
     /** 这一下手势里提示行多写的几格（这把工具自己认的键：插入的 I / B / O……；多步手势在等下一下时「点」做什么）。可以按阶段给（drag = 按着，wait = 等下一下）。
      *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
@@ -302,6 +305,8 @@ export interface ToolGesture {
     /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
      *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
     typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
+    /** 打数认不认份数（「量 /N」「量 *N」，typed-repeat.ts）：写了 = 认，提示行说份数那一句；不写 = 只认一个量（2026-12-08：原来提示行对所有收打数的手势都说份数）。 */
+    readonly typedRepeats?: true;
     /** 多步手势等下一下的时候挂的把手（2026-12-03）：哪一家、原点和轴。底座只在「等着」的时候问；等着时再按下，按在这副把手的哪一个上经 ctx.grip 交给 press。
      *  不写 = 等着的时候不出把手。拖着的时候一律不出把手（底座的规矩：user 2026-12-03「拖动的时候不应该显示gizmos」）。 */
     handles?(ctx: ToolCtx): {

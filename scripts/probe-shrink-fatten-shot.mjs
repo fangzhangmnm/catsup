@@ -20,7 +20,14 @@ try {
   for (let i = 1; i <= 6; i++) { await fire("pointermove", face.x + (far.x - face.x) * i / 6, face.y + (far.y - face.y) * i / 6, { ...M, buttons: 0 }); await page.waitForTimeout(20); }
   const mid = await st();
   check(/膨胀 1 张面/.test(mid.line ?? ""), `Alt+S 起手：${mid.tool} ${mid.line}`);
+  await page.keyboard.press("Alt");   // 拖着时按一下 Alt = 这一下切等厚
+  await fire("pointermove", far.x + 2, far.y, { ...M, buttons: 0 }); await page.waitForTimeout(50);
+  const ev = await st();
+  check(/等厚/.test(ev.line ?? ""), `按一下 Alt = 等厚：${ev.line}`);
   await page.screenshot({ path: path.join(out, "shrink-1-alt-s-moving.png") });
+  await page.keyboard.press("Alt"); await fire("pointermove", far.x + 1, far.y, { ...M, buttons: 0 }); await page.waitForTimeout(50);
+  check(!/等厚/.test((await st()).line ?? ""), `再按一下 Alt = 不等厚：${(await st()).line}`);
+  await page.keyboard.press("Alt"); await fire("pointermove", far.x, far.y, { ...M, buttons: 0 }); await page.waitForTimeout(50);
   await fire("pointerdown", far.x, far.y, { ...M, button: 0, buttons: 1 });
   await fire("pointerup", far.x, far.y, { ...M, button: 0, buttons: 0 });
   await shot("shrink-2-alt-s-done.png");
@@ -28,6 +35,11 @@ try {
   check(s2.canUndo && /膨胀了 1 张面/.test(s2.line ?? ""), `Alt+S 落定：${s2.line}`);
   const after = await page.evaluate(() => [...document.querySelectorAll("#afterStrip .vcb-params-title, #afterStrip .strip-field, #afterStrip .strip-toggle")].map((e) => e.textContent.trim().replace(/\s+/g, " ")));
   console.log("  马后炮：", JSON.stringify(after));
+  check(/等厚/.test(s2.line ?? "") || after.some((x) => x.includes("等厚")), "落定的那一下带着等厚");
+  await page.keyboard.press("Backquote"); await page.waitForTimeout(80); await page.keyboard.type("0.3"); await page.waitForTimeout(80);
+  check(/等厚/.test((await st()).line ?? ""), `反引号打数时等厚还在：${(await st()).line}`);
+  await page.keyboard.press("Enter"); await page.waitForTimeout(120);
+  console.log("  打数之后：", (await st()).line);
   // 左栏：「膨胀」在第二组的候补里（用过才长出来）；没露在栏上就从末尾的「…」里拿
   const rail = await page.evaluate(() => [...document.querySelectorAll("#toolbar button")].map((b) => [b.className, b.title]));
   console.log("  左栏：", JSON.stringify(rail));

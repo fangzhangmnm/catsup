@@ -130,6 +130,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     label: "插入",
     keys: [{ keys: "往中心拖", does: "插得宽" }, { keys: "按住 Ctrl", does: "抬高" }, { keys: "按住 Shift", does: "微调" }, { keys: "I", does: "各自" }, { keys: "B", does: "破口也插" }, { keys: "O", does: "往外插" }],
     frame: (c, s) => { rep = null; return solve(c, s); },
+    typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
     typed(c, text, s) {
       const sp = splitTypedRepeat(text);
       if ("error" in sp) { rep = null; const r = solve(c, s); c.hint(sp.error); return r; }

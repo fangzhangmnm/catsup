@@ -14,6 +14,8 @@ export interface KeyHintInput {
         readonly usesLock: boolean;
         readonly usesSnap: boolean;
         readonly typed: boolean;
+        /** 打数认份数（ToolGesture.typedRepeats）。 */
+        readonly repeats?: boolean;
         readonly secondary: boolean;
     };
 }

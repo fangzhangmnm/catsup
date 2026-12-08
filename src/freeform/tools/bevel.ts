@@ -133,6 +133,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
       extra = { ...extra, segments: Math.min(BEVEL_SEGMENTS_MAX, Math.max(1, seg + n)) };
       return true;
     },
+    typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
     typed(c, text, s) {
       const sp = splitTypedRepeat(text);
       if ("error" in sp) { const r = run(c, s); c.hint(sp.error); return r; }

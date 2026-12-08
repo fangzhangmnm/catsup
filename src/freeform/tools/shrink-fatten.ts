@@ -7,7 +7,7 @@
 //     每个点各自沿自己的法向走同样远（给了面的点只看选着的面，命令里算）；锁轴不管用（Blender 的收缩 / 膨胀没有轴）。
 //   · 吸附（总开关开着）：取整 = 距离取吸附长度的整数倍；吸到几何 = 抓住的那一点落到吸到的点在法向上的投影。Shift = 微调（× 0.1）。
 //   · 打数 = 走多远（带单位；负数 = 收缩）。不认份数（/N、*N）：膨胀没有「几份」的意思。
-//   · 等厚（Blender 的 Offset Even，默认关）：工具仪表盘上的一格、马后炮里也能改。
+//   · 等厚（Blender 的 Offset Even，默认关）：工具仪表盘上的一格、马后炮里也能改；拖着时按一下 Alt = 这一下切等厚（2026-12-08，user「那么做」；底座的 altToggles）。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -86,7 +86,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     if (nW && a) { const b = s.pf.project?.(add3(pivot, nW), s.vp); if (b) { const u = { x: b.x - a.x, y: b.y - a.y }, uu = u.x * u.x + u.y * u.y; if (Math.sqrt(uu) >= 8) return (ds.x * u.x + ds.y * u.y) / uu; } }
     return -ds.y * (worldPerPx(s.pf, s.vp, pivot) || 0);
   };
-  let done: number | null = null, even = ctx.config.options.even === true;
+  let done: number | null = null, even = ctx.config.options.even === true;   // 每一帧照配置读（Alt 切的那一下在 ctx.config.options 里，底座管）；落定之后马后炮改它
   const fine = fineCursor(at);   // Shift 微调（× 0.1，照 Blender）
   const solve = (c: ToolCtx, raw: PointerSample, typed: number | null): number => {
     if (typed !== null) return typed;
@@ -105,20 +105,22 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     c.hint(`${d < 0 ? "收缩" : "膨胀"} ${what} ${fmtLen(Math.abs(d))}（每个点沿自己的法向${even ? "、等厚" : ""}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
   const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+    even = c.config.options.even === true;
     const d = solve(c, s, typed);
     say(c, s, d); done = d;
     return Math.abs(d) > 1e-9 ? callsFor(d) : null;   // 走 0 = 不动数据
   };
   return {
     label: "膨胀 / 收缩",
-    keys: [{ keys: "往外拖 / 往里拖", does: "膨胀 / 收缩" }, { keys: "按住 Shift", does: "微调" }],
+    keys: [{ keys: "往外拖 / 往里拖", does: "膨胀 / 收缩" }, { keys: "按住 Shift", does: "微调" }, { keys: "Alt", does: "切等厚（这一下）" }],
+    altToggles: "even",   // 照 Blender：拖着时按一下 Alt 切等厚，只管这一下
     frame: (c, s) => run(c, s, null),
     typed(c, text, s) {
       const v = parseQuantity(text, { q: "length" });
       if (typeof v !== "number") { const r = run(c, s, null); c.hint(`打的数读不懂：${v.error}`); return r; }
       return run(c, s, v);
     },
-    settled() { return done === null ? "" : `${done < 0 ? "收缩" : "膨胀"}了 ${what} ${fmtLen(Math.abs(done))}`; },
+    settled() { return done === null ? "" : `${done < 0 ? "收缩" : "膨胀"}了 ${what} ${fmtLen(Math.abs(done))}${even ? "（等厚）" : ""}`; },
     lastStepEdit(): LastStepEdit | null {
       if (done === null || Math.abs(done) <= 1e-9) return null;
       const fields = [

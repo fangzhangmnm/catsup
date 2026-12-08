@@ -166,6 +166,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     label: "挤出",
     keys: [{ keys: "按住 Shift", does: "微调" }, { keys: "右键", does: "原地留下（接着按 G 挪开）" }],
     frame: (c, s) => { rep = null; return run(c, s, null); },
+    typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
     typed(c, text, s) {
       const sp = splitTypedRepeat(text);
       if ("error" in sp) { rep = null; const r = run(c, s, null); c.hint(sp.error); return r; }

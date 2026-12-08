@@ -490,6 +490,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       ...(kind === "rotate" ? { ctrlSnap: { snapToGrid: true } } : {}),   // 按住 Ctrl 临时开吸附时取整也开（user 2026-12-03）
       ...g,
       frame(c, s) { arr = null; return g.frame(c, s); },
+      typedRepeats: true,   // 认「量 /N」「量 *N」（提示行照这一项说）
       typed(c, text, s) {
         const sp = splitTypedRepeat(text);
         if ("error" in sp) { arr = null; const r = g.frame(c, s); c.hint(sp.error); return r; }
