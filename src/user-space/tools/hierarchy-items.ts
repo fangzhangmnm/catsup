@@ -26,6 +26,7 @@ import { partsCloud } from "./parts-cloud.ts";
 import { autoWeldLastStepEdit } from "./auto-weld.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import { MODIFIER_FACES } from "../../controller/modifier-options.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -370,7 +371,8 @@ function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: El
 //   · 加对称：这个定义的清单里还没有条目时出。点了用默认的轴做完，轴在马后炮里改。
 //   · 拿掉修改器：清单里有条目时出。拿掉最后一个。
 // 能不能加（这种几何类型有没有修改器吃）问登记册；写只交 modifier.add / modifier.remove。
-const MIRROR_AXES: readonly { id: string; label: string }[] = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }];
+/** 镜像面那一格的声明：和物件设置窗口的修改器那一页同一份（src/controller/modifier-options.ts）。 */
+const MIRROR_AXIS = MODIFIER_FACES.mirror.fields.axis as EnumOption;
 /** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
 function onePartAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid | null {
   if (parts.length !== 1) return null;
@@ -395,9 +397,9 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null): SelectionWindowItem[] 
     calls: () => { ran = true; return callsOf(first); },
     lastStepEdit: (): LastStepEdit | null => {
       if (!ran) return null;
-      const def: EnumOption = { kind: "enum", label: "镜像面垂直于", values: MIRROR_AXES.map((a) => ({ ...a })), def: first, scope: "session", onBar: true };
+      const def: EnumOption = { ...MIRROR_AXIS, def: first };
       return { title: "加对称", fields: [{ key: "axis", def }], values: { axis: first },
-        changed: (v) => (MIRROR_AXES.some((a) => a.id === String(v.axis)) ? callsOf(String(v.axis)) : null) };
+        changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) ? callsOf(String(v.axis)) : null) };
     },
   }];
 }

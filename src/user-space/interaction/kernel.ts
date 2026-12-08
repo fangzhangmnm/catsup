@@ -63,6 +63,8 @@ import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
+import { partSections } from "./object-sections/part.ts";
+import { modifierSections } from "./object-sections/modifiers.ts";
 import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, OBJECT_GROUP, OBJECT_WINDOW, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
@@ -244,8 +246,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
     step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })]]);
   let listPage: string = LIST_PAGES[0].id;
-  /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、排成几节字段、改一格落成哪条命令都在 object-window.ts；这里只接线。 */
-  const objectWindow = openObjectWindow({ doc, scene, layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   function popupFromBase(anchor: InteractionPopup["anchor"] = null): void {
     const w = base.state.selectionWindow;

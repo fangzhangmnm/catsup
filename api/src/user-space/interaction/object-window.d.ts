@@ -1,13 +1,10 @@
-import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
-import type { DepReads } from "../../document-model/dependency/index.ts";
-import { type InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { type ObjectWindowDisplay } from "./ui-interface.ts";
-export interface ObjectWindowDeps {
-    readonly doc: {
-        readonly reader: AssetReader;
-        readonly dependency: DepReads;
+import type { ObjectSectionDeps, ObjectSectionSourceOf } from "./object-sections/source.ts";
+export interface ObjectWindowDeps extends ObjectSectionDeps {
+    readonly doc: ObjectSectionDeps["doc"] & {
         instances(root: Guid): InstancedObjects;
         subscribeChanges(want: {
             readonly json?: boolean;
@@ -17,17 +14,10 @@ export interface ObjectWindowDeps {
             close(): void;
         };
     };
-    readonly scene: Guid;
     /** 现在在哪一层（工作台的视图）。 */
     layerPath(): readonly string[];
-    /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。done = 做成了说的那一句。 */
-    step(calls: readonly Call[], label: string, o?: {
-        readonly done?: string;
-    }): boolean;
-    say(text: string): void;
-    refuse(text: string): void;
-    /** 做成唯一要一个新的 GUID；不给 = crypto.randomUUID。 */
-    newGuid?(): Guid;
+    /** 窗里的节由谁交，照先后。 */
+    readonly sources: readonly ObjectSectionSourceOf[];
 }
 export interface ObjectWindow {
     readonly open: boolean;
@@ -46,6 +36,4 @@ export interface ObjectWindow {
     act(id: string): boolean;
     close(): void;
 }
-/** 窗里的钮交回的 id。 */
-export declare const OBJECT_MAKE_UNIQUE = "object.makeUnique";
 export declare function openObjectWindow(d: ObjectWindowDeps): ObjectWindow;

@@ -44,7 +44,13 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
   kids.push(who);
   for (const s of d.sections) {
     const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
-    if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; h.textContent = s.title; sec.append(h); }
+    if (s.title) {
+      const h = document.createElement("div"); h.className = "object-section-title";
+      if (s.icon) h.innerHTML = iconHtml(s.icon);
+      const t = document.createElement("span"); t.textContent = s.title; h.append(t);
+      for (const m of s.marks ?? []) { const k = document.createElement("span"); k.className = "object-section-mark"; k.title = m.hint; k.setAttribute("aria-label", m.hint); k.innerHTML = iconHtml(m.icon); h.append(k); }
+      sec.append(h);
+    }
     for (const row of rowsOf(s.fields)) {
       const r = document.createElement("div"); r.className = row[0]!.def.kind === "bool" ? "object-toggles" : "object-row";
       for (const f of row) { const c = fieldControl(f.def, f.value, (v) => cur.set(f.key, v), { zero: true }); c.dataset.field = f.key; r.append(c); }

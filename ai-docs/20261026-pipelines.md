@@ -1783,6 +1783,8 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 界面：字段的控件（`src/app/ui/field-control.ts`：开关、带单位的数、文字）→ 适配器（`src/user-space/ui-adapter/object-window.ts`）→ 接口的 `set(OBJECT_GROUP, 那一格, 值)` / `act(那一项)` → 交互里物件设置窗口的模块（`src/user-space/interaction/object-window.ts`）。往回：模块重排 → `display.object` → 适配器重画窗里的几节（有一格正在打字时等打完再画）。
 
+修改器工单第 7 刀（2026-12-07）：模块只分发——这一页的节 = 出在这一页的几家节的来源（`src/user-space/interaction/object-sections/`）照先后交的；改一格、点一个钮照先后问每一家。「修改器」那一页：改一格 → `modifier.set`、「拿掉」→ `modifier.remove`、「加」→ `modifier.add`，各是一步；`modifiers` 这个 property 被写过 → derived attributes 重算 → 显示、吸附对象跟着变。
+
 | 动作 | 读什么 | 写什么 |
 |---|---|---|
 | 排成几节（窗开着、文档或者「现在在哪一层」变过才排） | 盯着的那一个（指针：现在在的这一层，或者一份部件的路径）在实例化物体的表里的那一行；定义的 `name`、几何类型；这一份自己的 `hidden` / `locked` / `select_locked` / `transform`（没盖 = 定义自己的）；依赖图里指着这个定义的那几样东西的部件清单 | 不写 |

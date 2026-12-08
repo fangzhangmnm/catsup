@@ -262,7 +262,7 @@ export const OBJECT_GROUP = "object";
 export const OBJECT_PAGE_KEY = "page";
 export const OBJECT_WINDOW = "window.object";
 /** 物件设置窗口的几页（标题的下拉；user 12-07：「只有一个的下拉也是下拉，然后到时候物体也是第一个就下拉」）。加一页 = 这里加一行。 */
-export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }];
+export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }, { id: "modifiers", title: "修改器" }];
 /** 物件设置窗口的一格：带声明的值（声明多一种文字：名字）。 */
 export interface ObjectField {
   readonly group: typeof OBJECT_GROUP;
@@ -270,10 +270,14 @@ export interface ObjectField {
   readonly def: FieldDef;
   readonly value: OptionValue;
 }
-/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。 */
+/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。
+ *  icon = 小标题前面的图标；marks = 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀加的两格，都可以不写）。
+ *  窗里的节由谁交 = 交互那一侧的节的来源（object-sections/source.ts），界面不知道哪一节是谁的。 */
 export interface ObjectSection {
   readonly id: string;
   readonly title: string | null;
+  readonly icon?: string;
+  readonly marks?: readonly { readonly icon: string; readonly hint: string }[];
   readonly fields: readonly ObjectField[];
   readonly items: readonly InteractionActionItem[];
   readonly note: string | null;

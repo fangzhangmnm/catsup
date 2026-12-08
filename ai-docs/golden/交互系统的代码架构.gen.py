@@ -140,11 +140,11 @@ ASSEMBLY = dict(title="组装", where="assembly.ts 77 行 · assembleInteraction
                       "工具从三处来：底座自带的、变换这一族、各家引擎交的（排在后面）。右键弹出的项在这里拼：工具交的 + 不分引擎的 + 各家挂的。",
                       "app 壳不直接装底座和交互内核。"],
                 fill="#eaf5ea", stroke=GREEN)
-LISTS = dict(title="清单；物件设置窗口", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）· object-window.ts（物件设置窗口）· asset-name.ts", span=1.0,
+LISTS = dict(title="清单；物件设置窗口", where="lists/list.ts（形状）· lists/hierarchy.ts（层级）· object-window.ts（物件设置窗口）· object-sections/（窗里的节由各家交）· asset-name.ts", span=1.0,
              body=["一种视图一份，都是一个形状：把数据基座里的东西排成一行一行带深度的、收行上的动作。交互内核只照名字接。不是派生数据：展开着哪些、同一个定义的几份合不合成一行住工作台的视图（跟着文件走），清单读它；写只在行上的动作和上游变了先跟一遍那一步，排行只读。",
                    "层级：读实例化物体的表；点一行 = 画布上点中同一个部件的那条规矩（先写视图进到它的主人那一层）；行尾的格子 = 部件的 hidden / locked / select_locked（写法只有「选」的 partFlagCalls 一份）；右键一行 = 底座的 context、点中的由清单交，弹出来的钉在那一行上；改名 = 定义的 name；拖 = part.setParent（世界里不动）/ document.part.reorder。",
                    "以后的资源和孤儿（读依赖图）、素材架、图层各写一份，接口和树形列表不用改。",
-                   "物件设置窗口（2026-12-07）：一样东西的字段。盯着谁是这扇窗自己的一个显式的指针（默认 = 现在在的这一层；右键「物件设置」换成点中的那一份部件），不跟着选区变、不进撤销、不写选区。名字的读法和改名的写法 = asset-name.ts（和层级共用）；藏起、锁定、锁定选择 = 「选」的 partFlagCalls（和层级行尾的格子共用）；摆放的数 = part.setPlacement；做成唯一 = part.makeUnique。"],
+                   "物件设置窗口（2026-12-07）：一样东西的字段。盯着谁是这扇窗自己的一个显式的指针（默认 = 现在在的这一层；右键「物件设置」换成点中的那一份部件），不跟着选区变、不进撤销、不写选区。名字的读法和改名的写法 = asset-name.ts（和层级共用）；藏起、锁定、锁定选择 = 「选」的 partFlagCalls（和层级行尾的格子共用）；摆放的数 = part.setPlacement；做成唯一 = part.makeUnique。窗只管盯着谁、开着哪一页；窗里的节由各家交（object-sections/source.ts：page、sections、set、act），现在两家：part.ts（名字、这一份、摆放）、modifiers.ts（「修改器」那一页：清单里一个条目一节）。加一摊东西 = 写一家、交互内核递的那一串里加一行。"],
              fill="#eaf5ea", stroke=GREEN)
 h3, p3 = row([KERNEL, LISTS, ASSEMBLY, PERIPHERY], y)
 y3_top, y3_bottom = y, y + h3

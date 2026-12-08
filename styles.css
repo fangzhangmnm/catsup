@@ -587,7 +587,10 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .object-who .ico { width: 18px; height: 18px; flex: none; }
 .object-section { display: flex; flex-direction: column; gap: 4px; }
-.object-section-title { color: var(--muted); font-size: 11px; }
+.object-section + .object-section { border-top: 1px solid var(--line); padding-top: 8px; }
+.object-section-title { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 4px; }
+.object-section-title svg { width: 14px; height: 14px; flex: none; }
+.object-section-mark { display: inline-flex; opacity: .7; }
 .object-row { display: flex; }
 .object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
 .object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }

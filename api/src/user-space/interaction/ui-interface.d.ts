@@ -302,10 +302,17 @@ export interface ObjectField {
     readonly def: FieldDef;
     readonly value: OptionValue;
 }
-/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。 */
+/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。
+ *  icon = 小标题前面的图标；marks = 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀加的两格，都可以不写）。
+ *  窗里的节由谁交 = 交互那一侧的节的来源（object-sections/source.ts），界面不知道哪一节是谁的。 */
 export interface ObjectSection {
     readonly id: string;
     readonly title: string | null;
+    readonly icon?: string;
+    readonly marks?: readonly {
+        readonly icon: string;
+        readonly hint: string;
+    }[];
     readonly fields: readonly ObjectField[];
     readonly items: readonly InteractionActionItem[];
     readonly note: string | null;
