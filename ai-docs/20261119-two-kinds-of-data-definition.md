@@ -152,6 +152,9 @@
 | 列属性继承规则（user 2026-11-27 定名；原来叫「列的规矩」）| 知道了来历之后，每一列的值怎么从老的带到新的：合并时取谁、凭空长出来时跟不跟旁边。一列一行，住在自由建模的中层，不进文件 | `INHERITANCE_RULES` |
 | 运行时的列（2026-11-27；名字暂定，user 说「列的名字学blender」，Blender 管不进文件、算出来的网格数据叫 runtime）| 表里的一种列：从真相算得出来，只在程序开着时有。不进文件，打开时从真相从头建一次；之后和别的列一样跟着撤销走、填洞时跟着改号。它只在真相变的那一步里跟着变，所以在戳这件事上是普通的列。按类型登记在工件上，名单上一行。定义 = `20261127-mesh-adjacency-in-table-definition.md` | 工件选项 `runtime`（每种东西交 `columns`、`build`、`photo`）；`load.runtime` |
 | 三圈（2026-11-27；照 Blender 的 BMesh）| 网格的邻接，自由建模登记的运行时的列：绕一个点的那些边连成一圈（disk）、绕一条边的那些角连成一圈（radial）、一张面上的角连成一圈（loop，真相里已有下一个，这里补上一个）。底座每写一下顺手维护 | `point.edge`、`edge.disk_next` / `disk_prev`、`edge.corner`、`corner.edge`、`corner.radial_next` / `radial_prev`、`corner.prev` |
+| derived attributes（user 2026-12-07 定名：「叫 derived attributes，简单一点」；还没做） | 一样派生数据，一个定义一份：存着的 attribute 照一步一步的清单（修改器；以后还有角色的姿势）算出来的、别人看到的 attribute。没有步骤 = 原样递过去。交 cage 和最后那一份两份表，每一行带来历。user 11-23 说的「存的 attribute 和别人看到的 attribute 不一样，中间是一个纯函数」里后面那一份。「交两份」「带来历」是 Claude Fable 5.2 的设计，在谈（`talks/20261206-modifier-design.md`） | Blender 的 evaluated mesh |
+| cage（Blender 的词；user 2026-12-07：「cage确实比较适合我的偏好」） | 编辑时能点、能选、能吸的那一份几何，可以和画出来的不是同一份：对称和姿势之后、细分之前。画出来的是最后那一份 | Blender 的 cage |
+| 修改器的作用域（user 2026-12-07） | 一个修改器作用在 attributes 上，还是作用在 parts 上（后一种带着层级的复杂性，吐 instance 的归它）。每个修改器报告自己是哪一种，界面上有图标。第一期只做 attributes 的 | |
 
 「component」这个词单说不用：数据上的叫 property，撤销上的叫全名 WorkpieceComponent。「部件」只指 part。「洗白」是口头的说法，正式的是 unlink 和做成唯一两个。
 
