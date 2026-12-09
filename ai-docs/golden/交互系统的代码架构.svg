@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2401" viewBox="0 0 1560 2401" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2419" viewBox="0 0 1560 2419" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
 <defs><marker id="a1f5fbf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/></marker><marker id="ac8660a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8660a"/></marker><marker id="a2e7d32" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker></defs>
-<rect width="1560" height="2401" fill="#fcfcfa"/>
+<rect width="1560" height="2419" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互系统的代码架构</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">交互这一块里面有哪些模块、谁和谁接。边界：从设备事件进来，到发出命令为止。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06（v0.19 的新程序）。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">规则（工具分几类、默认选择行为、两种范式、对齐）不在这张，在 ai-docs/golden/交互的规则.svg。整个程序的四层在《整体的代码架构》，这张是它用户态里交互那一格的展开。</text>
@@ -270,20 +270,21 @@
 <line x1="1376.3" y1="1857.0" x2="1376.3" y2="1909.0" stroke="#1f5fbf" stroke-width="2.4" marker-end="url(#a1f5fbf)"/>
 <text x="1385.3" y="1887.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">标记（经画面的口）</text>
 <text x="24.0" y="2171.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、总接线和守卫</text>
-<rect x="24.0" y="2183.0" width="679.1" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<rect x="24.0" y="2183.0" width="679.1" height="180.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="36.0" y="2205.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">总接线（app 壳）</text>
 <text x="36.0" y="2225.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/app/boot.ts</text>
 <text x="36.0" y="2246.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互这一块只叫三个入口：assembleInteraction（组装）、mountUiAdapter（适配器）、attachInput（输入抽</text>
 <text x="36.0" y="2264.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">象层）。只有它 import 适配器。</text>
 <text x="36.0" y="2287.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作</text>
-<text x="36.0" y="2305.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗）。</text>
-<text x="36.0" y="2328.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。</text>
-<rect x="721.1" y="2183.0" width="814.9" height="162.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="2305.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗：开关、眼前的样子、照存着的摆回去；样子和</text>
+<text x="36.0" y="2323.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视图里那一格之间的换算在总接线）。</text>
+<text x="36.0" y="2346.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。</text>
+<rect x="721.1" y="2183.0" width="814.9" height="180.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="733.1" y="2205.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">守卫（import 的方向有测试守着）</text>
 <text x="733.1" y="2225.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">test/interaction-ui-interface.test.ts · test/keyboard-whitelist-vs-keymap.test.ts</text>
 <text x="733.1" y="2246.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">适配器和它用到的界面小部件，import 只许指向接口的类型文件、界面小部件、src/controller、src/utilities。</text>
 <text x="733.1" y="2269.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核（kernel、actions、command-say、ui-interface）不 import 适配器、app 壳、交互外围、组装。</text>
 <text x="733.1" y="2292.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各把工具不 import 默认选择行为那几个文件。键盘的监听只许在输入抽象层；放回浏览器的白名单不许和键表撞。</text>
 <text x="733.1" y="2315.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">总接线不直接装底座和交互内核、不读底座。</text>
-<text x="24.0" y="2375.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写；2026-12-07 加物件设置窗口。</text>
+<text x="24.0" y="2393.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手感、键位的清单、界面长什么样（那些在程序和 UX 表里）；VR 的画法（没做）。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 重写；2026-12-07 加物件设置窗口。</text>
 </svg>

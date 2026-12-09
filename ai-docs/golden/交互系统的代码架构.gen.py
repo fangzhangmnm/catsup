@@ -226,7 +226,7 @@ y = y6_bottom + 26
 y = band(y, "六、总接线和守卫")
 BOOT = dict(title="总接线（app 壳）", where="src/app/boot.ts", span=1.0,
             body=["交互这一块只叫三个入口：assembleInteraction（组装）、mountUiAdapter（适配器）、attachInput（输入抽象层）。只有它 import 适配器。",
-                  "递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗）。",
+                  "递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗：开关、眼前的样子、照存着的摆回去；样子和视图里那一格之间的换算在总接线）。",
                   "交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。"],
             fill="#f4f4f4")
 GUARD = dict(title="守卫（import 的方向有测试守着）", where="test/interaction-ui-interface.test.ts · test/keyboard-whitelist-vs-keymap.test.ts", span=1.2,

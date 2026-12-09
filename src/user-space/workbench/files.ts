@@ -157,8 +157,9 @@ class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchS
 }
 
 const VIEW = "view", APP_STATE = "app-state", CONFIG = "config";
-/** 视图这个模块的号。1.1.0（2026-12-07，Claude Opus 5.5）：加了层级窗口展开着哪些、合不合成一行两个键（minor：老程序读得懂别的键、这两个带着）。 */
-const VIEW_VERSION = version(1, 1, 0);
+/** 视图这个模块的号。1.1.0（2026-12-07，Claude Opus 5.5）：加了层级窗口展开着哪些、合不合成一行两个键（minor：老程序读得懂别的键、这两个带着）。
+ *  1.2.0（2026-12-09，Claude Opus 5.5）：加了浮窗开没开、摆在哪（float_window）。 */
+const VIEW_VERSION = version(1, 2, 0);
 /** 工作台在容器里占的目录。 */
 export const WORKBENCH_PLACE = "workbench/";
 /** 工作台的客户（交给容器转租）。keys = 工作台登记的那三组键。 */
