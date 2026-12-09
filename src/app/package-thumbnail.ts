@@ -3,7 +3,8 @@
 // 样子照 11-16 user 定的「缩略图保持现状」：最长边 THUMB_LONG_EDGE（192）见方、JPEG、质量 THUMB_JPEG_QUALITY（80）；
 //   编码用 vendored 的 jpeg-js（不走 canvas.toBlob；user 2026-09-20「自己 vendor jpeg 编码器吧」）。
 // 永远是正方形，取屏幕正中间最大的那一块（user 2026-10-26：「thumb应该永远是1:1的而不是依照设备」）。
-// 拍是白模（渲染引擎的 captureRgba 在截图时换白模、不画选中和叠加层：缩略图 = 模型本身，画风是视图）。
+// 拍是白模、不带网格、把手、标记（渲染引擎的 captureRgba 在截图时换白模；叫的人不递标记、叠加层，网格递 null）：缩略图 = 模型本身，画风是视图。
+// 包里最后一个文件、最长边不超过 256（持久化整理页第七节，照 WeebPaint）：放在哪归文件库的容器，这里的 192 在上限之内。
 // 这个文件不碰 DOM、不认识渲染引擎和相机的类：叫的人（总接线 src/app/boot.ts）递「照这个大小拍一张」的函数，和相机的两个数。
 import encode from "../vendor/jpeg-js/encoder.js";
 import { THUMB_JPEG_QUALITY, THUMB_LONG_EDGE } from "../config.ts";

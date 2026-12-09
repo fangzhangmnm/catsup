@@ -608,7 +608,7 @@ describe("上岸表第 140 件：包里的缩略图（从 app 壳这一层走）
   const manifestOf = (es: [string, Uint8Array][]): Record<string, unknown> => JSON.parse(new TextDecoder().decode(es.find(([p]) => p === "manifest.json")![1])) as Record<string, unknown>;
   const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-  it("存、导出带一张缩略图：清单写着它、包里排第二；另一处打开照常、没有带着的；不给缩略图的存 = 包里没有；拍的时候抛了 = 报一句、照样存", async () => {
+  it("存、导出带一张缩略图：清单写着它、包里最后一个；另一处打开照常、没有带着的；不给缩略图的存 = 包里没有；拍的时候抛了 = 报一句、照样存", async () => {
     // 拍出来的像素是一片灰：走一遍真的缩小和编码
     const pic = packageThumbnail((side) => new Uint8Array(side * side * 4).fill(200));
     eq([pic.bytes[0], pic.bytes[1]].join(), "255,216", "JPEG 的开头");
@@ -616,14 +616,14 @@ describe("上岸表第 140 件：包里的缩略图（从 app 壳这一层走）
     a.life.start(); edit(a.doc(), "house");
     eq((await a.life.save())!.k, "written");
     let es = await entries(d.files.get("house.catsup")!.bytes);
-    eq(es.slice(0, 2).map(([p]) => p).join(), "manifest.json,thumbnail.jpg", "清单第一、缩略图第二");
+    eq(es[0][0], "manifest.json", "清单第一"); eq(es[es.length - 1][0], "thumbnail.jpg", "缩略图最后（图库只拉尾巴）");
     eq(manifestOf(es).thumbnail, "thumbnail.jpg");
-    assert(same(es[1][1], pic.bytes), "包里的就是拍的那一张");
-    eq(es.slice(2).map(([p]) => p).join(), es.slice(2).map(([p]) => p).sort().join(), "别的照路径");
+    assert(same(es[es.length - 1][1], pic.bytes), "包里的就是拍的那一张");
+    eq(es.slice(1, -1).map(([p]) => p).join(), es.slice(1, -1).map(([p]) => p).sort().join(), "别的照路径");
 
     await a.life.exportCopy();
     es = await entries(d.files.get("house-20261202-2359.catsup")!.bytes);
-    assert(manifestOf(es).thumbnail === "thumbnail.jpg" && same(es[1][1], pic.bytes), "导出的副本里也带着");
+    assert(manifestOf(es).thumbnail === "thumbnail.jpg" && same(es[es.length - 1][1], pic.bytes), "导出的副本里也带着");
 
     // 另一处打开：缩略图不算带着的东西；这一处不给缩略图，存回去 = 包里没有
     const b = shell(d, script());

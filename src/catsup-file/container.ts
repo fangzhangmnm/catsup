@@ -10,7 +10,7 @@
 //   清单里 "thumbnail": "thumbnail.jpg" = 包的根上那个文件就是缩略图；没有这个键 = 没有缩略图。值（Thumbnail）= 图的种类 + 字节，容器不看图里面。
 //   图是派生的（每次存的时候现拍一张），所以读的时候宽：键的值不是根上一个 .jpg / .png、或者指的文件不在 = 这份没有缩略图（不挡打开），
 //   那个文件（在的话）照没人认领的路径带着；存的时候这一格照这一次交的写（没交 = 不写这个键）。
-//   包里的先后：manifest.json 第一个、缩略图第二个、别的照路径（照画画软件的 .ora 把封面放在能直接拿到的地方：图库只读文件开头就拿得到清单和封面）。
+//   包里的先后：manifest.json 第一个、别的照路径、缩略图最后一个（照画画软件的 .ora：zip 的目录在文件尾巴上，图库只拉尾巴的一小段就拿得到目录和缩略图，不下载整份）。
 // 加密不在这里（user 2026-12-04）：整份文件的加密在这个文件外面，由家族的加密库再包一层，文件库和容器不知道；单个 blob 的加密归它的主人。
 // 转租给谁由装的人递进来（三维内核、工作台、注册的目录……）；容器不认识其中任何一个。
 // 没有清单、清单解不开 = 号都读不出来；号对得上、清单的样子不对（一行缺一栏、两行的目录一个套着一个）= 坏了：容器是最外面的，两种都是整份不开。
@@ -128,9 +128,9 @@ export class ContainerClient extends Client<Files, ContainerValue> {
     }
     if (t !== null && tName !== null) put(tName, t.bytes);
     const head: [string, Json][] = [["container", formatVersion(needs!)], ...(tName !== null ? [["thumbnail", tName] as [string, Json]] : []), ...Object.entries(others as Record<string, Json>), ["tenants", rows]];
-    // 先后：清单、缩略图、别的照路径（文件头注释）
+    // 先后：清单、别的照路径、缩略图最后（文件头注释）
     const rest = [...out].filter(([p]) => p !== tName).sort((a, b) => byStr(a[0], b[0]));
-    return new Map<string, Uint8Array>([[MANIFEST, utf8.encode(formatObject(head))], ...(t !== null && tName !== null ? [[tName, t.bytes] as [string, Uint8Array]] : []), ...rest]);
+    return new Map<string, Uint8Array>([[MANIFEST, utf8.encode(formatObject(head))], ...rest, ...(t !== null && tName !== null ? [[tName, t.bytes] as [string, Uint8Array]] : [])]);
   }
 
   read(pieces: ReadParts): ContainerValue {

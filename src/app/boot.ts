@@ -286,11 +286,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   opened = {
     wb,
-    // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机离屏拍一张（白模，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
+    // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机离屏拍一张（白模、不带网格，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
     shot() {
       if (vp.w < 2 || vp.h < 2) return null;
       const camera = centerSquare(liveCam(), vp);
-      try { return packageThumbnail((side) => renderer.captureRgba({ camera, viewport: { w: side, h: side } })); }
+      try { return packageThumbnail((side) => renderer.captureRgba({ camera, viewport: { w: side, h: side }, grid: null })); }   // 不带网格、标记、叠加层
       finally { dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。

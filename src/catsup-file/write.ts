@@ -16,7 +16,7 @@ import type { ContainerValue, Thumbnail } from "./container.ts";
 import { KERNEL, TYPES, UNKNOWN_GEOMETRY_TYPE, hasType } from "./types.ts";
 
 export interface Snapshot {
-  /** 整个包的文件（路径 → 字节；先后 = 写进 zip 的先后，由容器定：清单、缩略图、别的照路径）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
+  /** 整个包的文件（路径 → 字节；先后 = 写进 zip 的先后，由容器定：清单、别的照路径、缩略图最后）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
   files(): Promise<ReadonlyMap<string, Uint8Array>>;
   /** files() 交出来之后：让给带着的东西、没写进文件的每一格（拒读的一个字节不动）。之前 = 空的。 */
   skipped(): readonly Skipped[];
@@ -85,7 +85,7 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
       for (const [who, p] of others) value.set(who, await p);
       const out = save(container, { tenants: value, thumbnail: await thumbnail } satisfies ContainerValue, plan.carried);
       skipped = out.skipped;
-      return out.raw;   // 先后由容器定（清单、缩略图、别的照路径）
+      return out.raw;   // 先后由容器定（清单、别的照路径、缩略图最后）
     })()),
     skipped: () => skipped,
   });
