@@ -502,6 +502,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const ki = { kind: e.kind, key: e.key, mods: e.mods };
       if (e.kind === "up") { base.key(ki); return; }
       pull();
+      // ⓪ 键盘归旁边一个不模态的窗（参考窗、画布小窗）：只认键表里查出来的文档的动作（Ctrl+S、Ctrl+O），别的不接、不进底座（2026-12-09）
+      if (e.beside) {
+        const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
+        if (r && r !== "swallow" && DOCUMENT_ACTIONS.has(r.action) && !e.repeat) runAction(r.action, r.label);
+        return;
+      }
       // ① 弹出的东西开着：Esc 只关它
       if (e.key === "Escape" && popup) { setPopup(null); return; }
       // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
