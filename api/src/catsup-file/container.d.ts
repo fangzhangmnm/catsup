@@ -9,6 +9,12 @@ export interface ContainerTenant {
 export declare const MANIFEST = "manifest.json";
 /** 清单里有没有以前那个整数的契约号（只用来把「为什么不开」说清楚）。 */
 export declare function oldContractOf(raw: Files): number | null;
+/** 只读包里的缩略图（图库的卡片用；上岸表第 140 件后一半，2026-12-09 Claude Opus 5.5）：读清单、取清单写的那一个文件，别的不解开。
+ *  清单读不出来、没写缩略图、写的不是根上一张 .jpg / .png、那个文件不在 = null（和打开时宽的读法一样；缩略图是派生的，不说为什么）。 */
+export declare function readThumbnail(source: {
+    paths(): Iterable<string>;
+    read(path: string): Promise<Uint8Array>;
+}): Promise<Thumbnail | null>;
 /** 包里的缩略图：图的种类 + 字节。 */
 export interface Thumbnail {
     readonly type: ThumbnailType;

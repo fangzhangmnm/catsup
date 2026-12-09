@@ -15,12 +15,25 @@
 //     回来时问一次；人没答应之前，这些身份的自动保存只落本机（held）。文件夹这一个家没有这个问题：都是续传。
 //   · 冲突只在同步库的面里三选一；app 不替人回答、不绕开面换字节。「处理…」唯一的后端 = 同步库的 resolve（经文档的生命周期）。
 //   · itch、备用版里做不到的（开关表说没有）：图库页说一句、指到官网，不载登录的脚本。
+//   · 接线的一摊（2026-12-09 Claude Opus 5.5）：
+//     修改锁库的一半（上岸表第 138 件）：deps.locks = 同步库的锁（lockByDefault）+ 图库包的「存一版」「存一版再改」；解锁只在文档的生命周期的 unlock 里叫（人点的那一下）。
+//       星、收起的界面归图库包（同步库开了 fileMarks）。图库包「存一版」要先落开着的那一份 = VerbDoc.flush（只落本机，不把人踢回图库）。
+//     加密（上岸表第 139 件）：deps.read 遇到加密件先问口令（src/app/passwords.ts）；deps.crypt = 同步库的 encrypt / decrypt；图库包的卡片菜单经 encryption 那一组口；
+//       图库页关上时问一次开着的那一份加没加密（卡片菜单里加、解的那一下文档的生命周期不知道）。
+//     开机回到上次开着的那一份：本机键值 last-open 记图库里的身份（deps.remember，文档的生命周期在换家的那一下叫）；挂上图库之后照它打开（reopenLast）。
+//     卡片的缩略图（上岸表第 140 件后一半）：包的尾巴上那一张。本机有 = 从本机那一份读；纯云端 = 不超过 GALLERY_THUMB_CLOUD_MAX_BYTES 的整份拉来读、不落本机，
+//       大的先不出图；加密的不出图（图库包画锁）。缓存 = 图库包的缩略图库 THUMB_DB_NAME（老程序同一个库，user 2026-09-20 批的）。
 import * as Vue from "../../vendor/vue/vue.esm-browser.prod.js";
 import { createGallery, configureGalleryRegistry, snapshotFolderOnce, walkLibrary, type CreateGalleryDeps, type Gallery, type GalleryDocHost, type GItem, type VerbStore, type DataFaceStore, type VueRuntime } from "@internal/gallery";
 import { iconHtml } from "@internal/workbench-elements";
-import { DOC_EXT, FOREGROUND_POLL_MS, GALLERY_REGISTRY_DB, SITE_URL } from "../config.ts";
+import { DOC_EXT, FOREGROUND_POLL_MS, GALLERY_REGISTRY_DB, GALLERY_THUMB_CLOUD_MAX_BYTES, SITE_URL, THUMB_DB_NAME } from "../config.ts";
+import { appEncryption } from "../encryption.ts";
+import { getPassword, isUnlocked, onLockChange, setPassword } from "../crypto-state.ts";
+import { ensureNewPassword, ensureUnlocked, hasPasswordFor, isFreshPasswordSetup, restorePasswordAtBoot, rollbackFreshPassword } from "./passwords.ts";
+import { packageThumbnailOf } from "../systems/document-lifecycle/document-file.ts";
+import { streamZipCodec } from "./zip-codec.ts";
 import { currentPolicy } from "../deployment-policy.ts";
-import { attachCloud, attachFolder, auth, canPushNow, cloudReachable, folderLabel, folderOnline, library, libraryKind, requestStoragePersistence, requireLibrary, setActiveIdentifier, setFolderOnline, setStoreUi } from "./library-store.ts";
+import { attachCloud, attachFolder, auth, canPushNow, cloudReachable, folderLabel, folderOnline, library, libraryId, libraryKind, requestStoragePersistence, requireLibrary, setActiveIdentifier, setFolderOnline, setStoreUi } from "./library-store.ts";
 import { conflictGate, storeUI } from "./library-store-ui.ts";
 import { CloudGate, GATE_COPY, takeRenewFailureCode, type RenewResult } from "./cloud-gate.ts";
 import { neverUploadedIds, planReturn } from "./cloud-return.ts";
@@ -37,7 +50,7 @@ import type { GateHandle } from "./ui/gate-stack.ts";
 import type { DocumentLifecycle, LibraryDeps } from "../systems/document-lifecycle/document-lifecycle.ts";
 
 /** 本机键值：这台设备挂过网盘（老程序用的同一个键，接着用）；图库上次开着的夹。 */
-const KV_ATTACHED = "gallery-attached", KV_FOLDER = "gallery-folder";
+const KV_ATTACHED = "gallery-attached", KV_FOLDER = "gallery-folder", KV_LAST_OPEN = "last-open";
 const OFFLINE_BAR_ID = "offline-bar", UNSYNCED_ID = "unsynced", CONFLICT_ID = "library-conflict";
 const $ = <T extends HTMLElement>(id: string): T => { const el = document.getElementById(id); if (!el) throw new Error(`library: #${id} is missing from the page`); return el as T; };
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -95,12 +108,41 @@ export function mountLibrary(): LibraryHost {
       return { ok: false, why: r.reason === "cancelled" ? "cancelled" : "taken" };
     },
     active: (identifier) => setActiveIdentifier(identifier),
-    async read(identifier) {
+    async read(identifier, o = {}) {
       const f = requireLibrary().file(identifier, { mode: "existing" });
-      if (await f.isEncrypted()) throw new Error("这是加密的模型。这个程序还没接口令，打不开；文件原样留在图库里");
-      const blob = await f.open();
+      // 加密的：手上的口令先试，不对就问人（开机回到上次那一份 = 不问人）。纯云端的这台设备上还没有字节，先 open 一次再看
+      const unlock = async (): Promise<void> => {
+        if (o.quiet ? !(hasPasswordFor(identifier) && (await f.verifyPassword(getPassword(identifier)!))) : !(await ensureUnlocked(identifier, (pw) => f.verifyPassword(pw))))
+          throw new Error(o.quiet ? "它是加密的，手上没有口令：到图库里点开、输口令" : "它是加密的，没有口令");
+      };
+      if (await f.isEncrypted()) await unlock();
+      let blob = await f.open();
+      if (!blob && (await f.isEncrypted())) { await unlock(); blob = await f.open(); }
       return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
     },
+    locks: {
+      byDefault: () => library()?.files.lockByDefault ?? false,
+      unlocked: (identifier) => !!library()?.files.unlockOf(identifier),
+      unlock: async (identifier) => { await requireLibrary().files.unlock(identifier); },   // 只由文档的生命周期在人点「接着改」的那一下叫
+      lock: (identifier) => requireLibrary().files.lock(identifier),
+      saveVersion: (identifier) => ensureGallery().handle.saveVersion(identifier, "new"),
+      saveVersionThenUnlock: (identifier) => ensureGallery().handle.saveVersionThenUnlock(identifier),
+      watch: (changed) => { unlockWatcher = changed; },
+    },
+    crypt: {
+      encrypted: (identifier) => requireLibrary().file(identifier, { mode: "existing" }).isEncrypted(),
+      async encrypt(identifier) {
+        const r = await requireLibrary().file(identifier, { mode: "existing" }).encrypt({ isOnline: canPushNow });
+        afterCrypt(identifier);
+        return r.status === "offline" ? "offline" : r.status === "locked" ? "locked" : r.status === "cloud-deferred" ? "deferred" : "done";
+      },
+      async decrypt(identifier) {
+        const r = await requireLibrary().file(identifier, { mode: "existing" }).decrypt({ isOnline: canPushNow });
+        afterCrypt(identifier);
+        return r.status === "offline" ? "offline" : r.status === "locked" ? "locked" : "done";
+      },
+    },
+    remember: (identifier) => { deviceKvSet(KV_LAST_OPEN, identifier); },
     async pull(identifier, o) {
       const g = gateGuard, probe = conflictGate.escapeProbe?.() ?? null;
       const r = await requireLibrary().file(identifier, { mode: "existing" }).pullIfClean({
@@ -125,6 +167,19 @@ export function mountLibrary(): LibraryHost {
     show: () => { void openPage(); },
   };
 
+  /** 加、解密之后：这一张卡的缩略图作废（加密的不出图），图库重画。 */
+  function afterCrypt(identifier: string): void {
+    void gallery?.thumbs?.invalidate(identifier).catch((e) => funnel(e, "log"));
+    gallery?.handle.refresh();
+  }
+  /** 解锁变了（同步库叫）：告诉文档的生命周期（它订的那一个）。 */
+  let unlockWatcher: (() => void) | null = null, unwatchUnlocks: (() => void) | null = null;
+  function watchUnlocks(): void {
+    unwatchUnlocks?.();
+    const store = library();
+    unwatchUnlocks = store?.files.lockByDefault ? store.files.watchUnlocks(() => unlockWatcher?.()) : null;
+  }
+
   // ---------- 图库页 ----------
   const fullEl = $("galleryFull"), mountEl = $("galleryMount"), homeBar = $("galleryHomeBar"), homeBarText = $("galleryHomeBarText");
   const btnConnect = $<HTMLButtonElement>("galleryConnect"), btnPickFolder = $<HTMLButtonElement>("galleryPickFolder"), btnRegrant = $<HTMLButtonElement>("galleryRegrant");
@@ -143,6 +198,7 @@ export function mountLibrary(): LibraryHost {
       push: async (item: GItem) => { throw new Error(`gallery push(${item.identifier}) is not a sync verb (use resolve)`); },
       unload: async (item: GItem) => { await requireLibrary().file(item.identifier, { mode: "existing" }).offload(); },
       exit: async () => { await life().libraryFlush(); },
+      flush: async () => { await life().libraryFlush(); },   // 图库包「存一版」之前：开着的那一份只落本机，不关、不传（0.9.1）
       dropCheckpoint: () => {},
     };
     const galleryDeps: CreateGalleryDeps = {
@@ -160,7 +216,29 @@ export function mountLibrary(): LibraryHost {
         busy: (label, fn) => withBusy(label, fn),
       },
       ui: { iconHtml: (name, opts) => iconHtml(name as never, opts), tilePlaceholderHtml: () => iconHtml("object" as never) },
-      policy: { isImage: () => false },   // 卡片先只有名字；封面 = 上岸表第 140 件
+      policy: {
+        isImage: () => false,
+        // 卡片的缩略图（上岸表第 140 件后一半）：包的尾巴上那一张。null = 确定没有（进缓存）；抛 = 不知道（不进缓存，纯云端的显示云朵）
+        thumbs: {
+          kinds: ["glb"],   // 同步库的种类表里新老 .catsup 都标 glb（老程序那一行，身份不变）；老程序的 glb 容器读不出 zip = 没有缩略图
+          dbName: THUMB_DB_NAME,
+          galleryId: () => libraryId(),
+          fetch: async (identifier, source) => {
+            const f = requireLibrary().file(identifier, { mode: "existing" });
+            if (await f.isEncrypted()) return null;   // 加密的不出图（图库包画锁）
+            // 本机有 = 整份本机那一份（Blob，只读尾巴上的目录和那一张）；只看云端、纯云端 = 从头拉不超过上限的一段，不落本机；拉满了 = 可能没拉全，不知道
+            let whole: Blob | null;
+            if (source === "local" && (await f.isKeptOffline())) whole = await f.open();
+            else {
+              whole = await f.getHead({ bytesLength: GALLERY_THUMB_CLOUD_MAX_BYTES, source });
+              if (whole && whole.size >= GALLERY_THUMB_CLOUD_MAX_BYTES) throw new Error("thumbnail: the cloud-only model is larger than the thumbnail fetch limit");
+            }
+            if (!whole) throw new Error("thumbnail: the model is not on this device and the cloud gave nothing");
+            const t = await packageThumbnailOf(whole, streamZipCodec);
+            return t ? new Blob([t.bytes as unknown as BlobPart], { type: t.type }) : null;
+          },
+        },
+      },
       tile: { aspect: 1, layout: "cards" },
       folderMemory: { get: () => deviceKvGet(KV_FOLDER) ?? "", set: (p) => deviceKvSet(KV_FOLDER, p || null) },
       isGalleryVisible: isOpen,
@@ -168,6 +246,17 @@ export function mountLibrary(): LibraryHost {
       reloadApp: () => location.reload(),
       text: { lang: "zh" as never, t: (key) => (key === "gal.empty.none" ? "还没有模型。回到编辑器里做一点东西，它会自己存进这里。" : undefined) },
       deviceKv: { get: deviceKvGet, set: deviceKvSet },
+      // 加密件（上岸表第 139 件）：卡片上的锁、卡片菜单里的加密 / 解除、开加密件先问口令。三维的缩略图不经同步库的 peek（种类是 raw），两条解密封面的路 = 没有
+      encryption: {
+        isUnlocked, onLockChange: (cb) => { onLockChange(cb); },
+        isEncryptedPeekBlob: (b) => appEncryption.isEncryptedPeekBlob(b),
+        localPeekThumb: async () => null,
+        decryptCloudPeekThumb: async () => null,
+        isEncrypted: (id) => requireLibrary().file(id, { mode: "existing" }).isEncrypted(),
+        ensureUnlocked: (id) => ensureUnlocked(id, (pw) => requireLibrary().file(id, { mode: "existing" }).verifyPassword(pw)),
+        ensureNewPassword, isFreshPasswordSetup, rollbackFreshPassword,
+        setPassword: (pw) => setPassword(pw),
+      },
     };
     gallery = createGallery(mountEl, galleryDeps);
     return gallery;
@@ -219,6 +308,9 @@ export function mountLibrary(): LibraryHost {
     if (fullEl.hidden) return;
     fullEl.hidden = true; fullEl.setAttribute("aria-hidden", "true");
     delete document.body.dataset.mode;
+    // 卡片菜单里给开着的那一份加、解了密：文档的生命周期跟着改
+    const id = activeId;
+    if (id && library()) void requireLibrary().file(id, { mode: "existing" }).isEncrypted().then((v) => life().libraryCrypt(id, v)).catch((e) => funnel(e, "log"));
   }
   const repaint = (): void => { if (isOpen()) { paintHomeBar(); gallery?.handle.refresh(); } };
 
@@ -402,6 +494,13 @@ export function mountLibrary(): LibraryHost {
   /** 同步库刚建好：身份改了（图库里改名、挪夹，或者家自己改名）= 压着不传的名单和开着的那一份跟着换。身份的事只听同步库这一个入口。 */
   function wired(): void {
     requireLibrary().files.onRenamed((from, to) => { if (held.delete(from)) held.add(to); lifecycle?.libraryMoved(from, to); });
+    watchUnlocks();
+  }
+  /** 挂上图库之后（开机）：试记着的口令，再照上次记下的打开图库里的那一份（开着的还是那一份一笔没动的新文档才开）。 */
+  async function reopenLast(): Promise<void> {
+    await restorePasswordAtBoot();
+    const last = deviceKvGet(KV_LAST_OPEN);
+    if (last) await life().reopenLast(last).catch((e) => funnel(e, "warning"));
   }
   // ---------- 开机 ----------
   let folderEntry: Awaited<ReturnType<typeof bootFolderEntry>> = null;
@@ -412,6 +511,7 @@ export function mountLibrary(): LibraryHost {
       const granted = await ensureFolderPermission(folderEntry, { request: false });
       attachFolder(folderEntry, granted); wired();
       life().libraryAttached();
+      await reopenLast();
       if (granted) void afterReachable("folder");
       else showNotice({ id: "folder-permission", level: "warning", timeoutMs: null, text: `图库的文件夹「${folderLabel() ?? ""}」要重新给一次权限。给之前改动先留在这台设备上。`, actions: [{ label: "重新授权", primary: true, onClick: () => { void regrantFolder(); } }] });
       return;
@@ -420,6 +520,7 @@ export function mountLibrary(): LibraryHost {
     attachCloud(); wired();
     deviceKvSet(KV_ATTACHED, "1");
     life().libraryAttached();
+    await reopenLast();   // 先摆出本机的那一份，再进闸门（闸门问云端时快进它）
     const out = await gate.run("boot");
     note("auth", `boot gate → ${out}`);
     if (out === "no-login") repaint();

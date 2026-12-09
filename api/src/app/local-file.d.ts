@@ -1,6 +1,7 @@
 import type { FileHandle, Picked, Writable } from "../systems/document-lifecycle/ports.ts";
 export type { FileHandle, Picked, Writable };
 /** 认不认这个文件名（打开、拖进来、双击都看它）。 */
+/** 认的文件：.catsup，和加密的副本 .catsup.zip（导出加密的副本时的名字，7-Zip 认得；2026-12-09 加密那一件）。 */
 export declare const accepts: (name: string) => boolean;
 export declare const canPickOpen: () => boolean;
 export declare const canPickSave: () => boolean;

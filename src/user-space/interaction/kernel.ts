@@ -112,6 +112,12 @@ export interface DocumentPort {
     readonly lockFlash: number;
     /** 这一份里有没有程序没读、原样带着的东西（有 = ☰ 里出「带着的东西…」；文件协议收尾工单第 5 刀）。 */
     readonly carried: boolean;
+    /** 有没有文件可以回（回到文件的样子；上岸表第 154 件）。 */
+    readonly revertable: boolean;
+    /** 加密：off = 这一页没有加密；sealed = 加密的；plain = 不是（上岸表第 139 件）。 */
+    readonly crypt: "off" | "sealed" | "plain";
+    /** 图库里的作品、同步库管锁：能存一版（上岸表第 138 件）。 */
+    readonly versions: boolean;
   };
   /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
   cursor(): { take(): boolean; close(): void };
@@ -119,7 +125,16 @@ export interface DocumentPort {
   act(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"]);
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery",
+  "doc.revert", "doc.encrypt", "doc.decrypt", "doc.saveVersion", "doc.unlockWithVersion"]);
+/** 页面这一级的动作（☰ 里文档那几项后面的几段：口令、开发者；2026-12-09 加的）：壳递，原样交回。 */
+export interface PageMenuPort {
+  /** ☰ 里的项（id 交回 act；分段照 sectionBefore）。 */
+  items(): readonly InteractionActionItem[];
+  /** 开一本账：take() = 上次取过以后 items 变过没有。 */
+  cursor(): { take(): boolean; close(): void };
+  act(id: string): void;
+}
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
   readonly scene: Guid;
@@ -140,6 +155,8 @@ export interface InteractionKernelDeps {
   readonly document: DocumentPort;
   /** 这一页上的浮窗的口。不给 = 没有。 */
   readonly windows?: PageWindowsPort;
+  /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
+  readonly pageMenu?: PageMenuPort;
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places"];
@@ -167,7 +184,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), cc = wb.config.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); cc.take(); dc.take();
   /** 文档的口的账；noteSeen = 已经进过提示行的那一句的号（这个内核开起来之前说的不再说）。 */
-  const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null;
+  const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null, pmc = deps.pageMenu?.cursor() ?? null;
   let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
   const lastStep = openLastStepEdit(doc);
@@ -296,6 +313,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关清单窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
+    if (deps.pageMenu?.items().some((w) => w.id === action)) { deps.pageMenu.act(action); stale = true; return true; }   // 页面这一级的动作：原样交给页面的口
     if (action === OBJECT_WINDOW) { objectWindow.setOpen(!objectWindow.open); stale = true; return true; }   // 开 / 关物件设置窗口（盯着谁不变）
     if (action === OBJECT_POINT_ACTIVE) { objectWindow.pointActive(); stale = true; return true; }   // 右键点在部件上「物件设置」：盯着 Active 的那一份（弹菜单之前已经设成点中的那一个），开窗；写的是这扇窗的视图态，不是命令
     if (action === OBJECT_POINT_LAYER) { objectWindow.pointLayer(); stale = true; return true; }   // 右键空处「物件设置」：盯着现在在的这一层，开窗
@@ -369,7 +387,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "doc.exportCopy", label: "导出一份副本" },
         { id: "doc.rename", label: "改名…" },
         ...(s.carried ? [{ id: "doc.carried", label: "文件里这个程序不认识或者读不了的数据…" }] : []),
-        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
+        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }, ...(s.versions ? [{ id: "doc.unlockWithVersion", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
+        ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", hint: "重读文件，内存里改的丢掉" }] : []),
+        ...(s.versions ? [{ id: "doc.saveVersion", label: "存一版", hint: "同一个夹里复制一份，锁着" }] : []),
+        ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", hint: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", hint: "整个图库一个口令；7-Zip 也能开" }] : []),
+        ...(deps.pageMenu?.items() ?? []),
       ],
     };
   };
@@ -418,6 +440,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
     if (wnc?.take()) stale = true;
+    if (pmc?.take()) stale = true;
     for (const l of lists.values()) if (l.open && l.changed()) stale = true;
     if (objectWindow.open && objectWindow.changed()) stale = true;
     if (vpSeen.w !== deps.vp.w || vpSeen.h !== deps.vp.h) { vpSeen = { w: deps.vp.w, h: deps.vp.h }; stale = true; }   // 视口大小变了：钉子在屏幕上的位置要重算
@@ -575,6 +598,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
+    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

@@ -58,6 +58,12 @@ export interface DocumentPort {
         readonly lockFlash: number;
         /** 这一份里有没有程序没读、原样带着的东西（有 = ☰ 里出「带着的东西…」；文件协议收尾工单第 5 刀）。 */
         readonly carried: boolean;
+        /** 有没有文件可以回（回到文件的样子；上岸表第 154 件）。 */
+        readonly revertable: boolean;
+        /** 加密：off = 这一页没有加密；sealed = 加密的；plain = 不是（上岸表第 139 件）。 */
+        readonly crypt: "off" | "sealed" | "plain";
+        /** 图库里的作品、同步库管锁：能存一版（上岸表第 138 件）。 */
+        readonly versions: boolean;
     };
     /** take() = 上次取过以后 state 变过没有（改过没存跟着文档变的不算）。 */
     cursor(): {
@@ -65,6 +71,17 @@ export interface DocumentPort {
         close(): void;
     };
     /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
+    act(id: string): void;
+}
+/** 页面这一级的动作（☰ 里文档那几项后面的几段：口令、开发者；2026-12-09 加的）：壳递，原样交回。 */
+export interface PageMenuPort {
+    /** ☰ 里的项（id 交回 act；分段照 sectionBefore）。 */
+    items(): readonly InteractionActionItem[];
+    /** 开一本账：take() = 上次取过以后 items 变过没有。 */
+    cursor(): {
+        take(): boolean;
+        close(): void;
+    };
     act(id: string): void;
 }
 export interface InteractionKernelDeps {
@@ -87,5 +104,7 @@ export interface InteractionKernelDeps {
     readonly document: DocumentPort;
     /** 这一页上的浮窗的口。不给 = 没有。 */
     readonly windows?: PageWindowsPort;
+    /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
+    readonly pageMenu?: PageMenuPort;
 }
 export declare function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel;

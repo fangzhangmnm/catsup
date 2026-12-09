@@ -1544,7 +1544,7 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 | 保存 | 生命周期 `save` → 家的 `save` 开头问 `locked()` | 交回 `locked`：一个字节都不写（工作台的三个文件也不写），提示行说、牌子闪一下 |
 | 导出一份副本 | 生命周期 `exportCopy` | 照常，跟着眼前的样子 |
 | 新建、打开别的、关页、崩溃影子 | 生命周期的 `unsaved()` | 锁着 = 一律当没改过：不问、不拍（没解锁就离开 = 文件没动过） |
-| 回到文件的样子（revert） | 没做（上岸表第 154 件：重读硬盘上的文件） | |
+| 回到文件的样子（revert） | 2026-12-09 做了，见文末「接线的一摊」追记 | 锁着、解着都给 |
 
 界面：交互内核把文档的口的 `lock`、`lockFlash` 算进 `display.document`（`lock`、`door`、`lockFlash`、☰ 里多一项）；适配器只照这一栏摆牌子、让牌子闪。
 
@@ -1941,3 +1941,21 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 物件设置窗口改对称的轴、留哪一半、从关着打开 | 一步两条：`mesh.bisect`（清掉不留的那一半）→ `modifier.set`（`setModifierCalls`） |
 | 刀的一下按下（刀点） | 拾取 → 底座交这一处画在世界里用的矩阵（`occurrenceMatrix`：这一层的矩阵，算出来的那一半乘过位移换算）→ 刀点换回存着的坐标；两个刀点矩阵不一样 = 两头各在自己的矩阵里走面、在同一条边上接上 |
 | 拖一个点、吸附开着 | 吸附多一个目标：镜像面（总接线递的 `snapPlanes`，读 `modifiers`）——点、线都没吸到时，光标射线打到镜像面、落在这一层几何的外框里（只跟这一层的点数涨），和打到的面比谁近 |
+
+## 追记 2026-12-09（Claude Opus 5.5）：接线的一摊——回到文件的样子、图库里的作品的锁、加密、开机回到上次那一份、还原出厂、卡片的缩略图
+
+都是文档的生命周期（`src/systems/document-lifecycle/document-lifecycle.ts`）现成的几条路上多几步；同步库那一侧的口在 `src/app/library.ts` 的 `deps`，口令在 `src/app/passwords.ts`。
+
+| 动作 | 走哪 | 碰多少 |
+|---|---|---|
+| 回到文件的样子（☰ 在锁那一项下面） | `act("doc.revert")` → 文档的口 → API 的 doc 模块 → 生命周期 `revert`：问人（回 / 先导出一份副本再回 / 取消）→ 硬盘上的文件 = 句柄 `getFile` 重读 → `openBytes(… keepLock)`；图库里的 = `openLibraryBytes`（同步库在本机的那一份） | 整份读一遍（和打开一样） |
+| 「接着改」图库里的作品 | 生命周期 `unlock`：家在图库里 → `deps.locks.unlock` = 同步库 `files.unlock`（这台设备、一天） | O(1) |
+| 「存一版再改」「存一版」 | `doc.unlockWithVersion` / `doc.saveVersion` → `deps.locks` → 图库包 `saveVersionThenUnlock` / `saveVersion`（同夹复制一份、生来锁着；开着的那一份先经 `VerbDoc.flush` = `libraryFlush` 落本机） | 整份复制一次 |
+| 锁着没有 | `edit-lock.ts`：家在图库里 = 同步库 `lockByDefault ∧ !unlockOf(身份)`；解锁变了（过期）= 同步库 `watchUnlocks` → 生命周期 bump | O(1) |
+| 加密保护 / 解除加密 | `doc.encrypt` / `doc.decrypt` → 生命周期：图库里的 = 先落本机、`deps.crypt.encrypt`（同步库：先本机后云端）；硬盘上的文件、还没有家的 = `sealed` 打上、算改过，下次存的时候整份写成容器 | 图库里的整份重包一次 |
+| 存、下载、导出、崩溃影子的那一帧（加密的） | 字节排好之后经 `d.seal.pack`（手上的口令）包成容器；图库里的一份交明文、同步库自己包（手上没口令 = 同步库拒写） | 整份包一次 |
+| 打开一个加密的容器 | `openBytes` 开头 `seal.isContainer` → `seal.open`（手上的口令不对就问人）→ 明文照平常读 | 整份解一次 |
+| 开着的换家 | 家的 `onHome` → `deps.remember`（本机键值 `last-open`：图库里的身份，别的 = null） | O(1) |
+| 开机回到上次那一份 | `library.ts` 挂上图库 → 试记着的口令 → `reopenLast(身份)`：开着的是一笔没动的新文档才开（不问口令） | 整份读一遍 |
+| 还原出厂（☰「开发者」） | 页面的口（`InteractionKernelDeps.pageMenu`）→ `src/app/reset-to-factory.ts`：说明 → 逐字确认 → 放掉同步库 → `wipeAppNamespace` → 删自家四个库 → 本机键值 → 自家的 SW 和缓存 → 带标记刷新；开机第一件事再删一遍 | 和这台设备上的数据一样多 |
+| 图库卡片的缩略图 | 图库包的缩略图缓存没有 → `policy.thumbs.fetch`：本机有 = 整份 Blob；纯云端 = 从头拉不超过 4 MB → `packageThumbnailOf`（只读 zip 的目录、清单、那一张图） | 本机：读目录 + 一张图；纯云端：最多 4 MB |

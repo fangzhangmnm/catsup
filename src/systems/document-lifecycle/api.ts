@@ -10,7 +10,8 @@ import type { Args } from "../api/shape.ts";
 import type { DocumentLifecycle } from "./document-lifecycle.ts";
 
 // 1.1.0（2026-12-09）：doc.open 多一个可以省的参数 library，doc.rename 多一个可以省的参数 name。
-const DOC_VERSION = version(1, 1, 0);
+// 1.2.0（2026-12-09，接线的一摊）：多五条 doc.revert、doc.encrypt、doc.decrypt、doc.saveVersion、doc.unlockWithVersion；doc.unlock 也解图库里的作品。
+const DOC_VERSION = version(1, 2, 0);
 type Run = (l: DocumentLifecycle, args: Args) => Promise<unknown>;
 const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.new", params: {}, doc: "Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.", run: async (l) => { await l.newDocument(); return null; } },
@@ -24,7 +25,12 @@ const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
     run: async (l, a) => { await l.rename(typeof a.name === "string" ? a.name : undefined); return null; } },
   { name: "doc.intoGallery", params: {}, doc: "Save the open document into the attached gallery as a new item. Returns the save outcome, or null when it did not get its turn.", run: (l) => l.intoGallery() },
   { name: "doc.lock", params: {}, doc: "Lock the open file again: unsaved changes are saved first, and it locks only if that worked. Returns the lock state (none / locked / unlocked).", run: async (l) => { await l.lockUp(); return l.state().lock; } },
-  { name: "doc.unlock", params: {}, doc: "Unlock the open file so that saving writes to it. Returns the lock state (none / locked / unlocked).", run: async (l) => { l.unlock(); return l.state().lock; } },
+  { name: "doc.unlock", params: {}, doc: "Unlock the open file (or gallery item) so that saving writes to it. Returns the lock state (none / locked / unlocked).", run: async (l) => { await l.unlock(); return l.state().lock; } },
+  { name: "doc.unlockWithVersion", params: {}, doc: "For a locked gallery item: save a version of it first, and unlock only if that worked. Returns the lock state.", run: async (l) => { await l.unlockWithVersion(); return l.state().lock; } },
+  { name: "doc.saveVersion", params: {}, doc: "For a gallery item: save a copy of it as a version next to it (born locked). Returns null.", run: async (l) => { await l.saveVersion(); return null; } },
+  { name: "doc.revert", params: {}, doc: "Go back to what the file says: read the file on disk (or the stored gallery item) again; the changes in memory are lost. Asks the person first. Returns null.", run: async (l) => { await l.revert(); return null; } },
+  { name: "doc.encrypt", params: {}, doc: "Encrypt the open document (asks for the password). A gallery item is encrypted by the gallery; a file is written encrypted from the next save. Returns the crypt state (off / sealed / plain).", run: async (l) => { await l.encrypt(); return l.state().crypt; } },
+  { name: "doc.decrypt", params: {}, doc: "Remove the encryption of the open document (asks the person first). Returns the crypt state (off / sealed / plain).", run: async (l) => { await l.decrypt(); return l.state().crypt; } },
   { name: "doc.state", params: {}, doc: "Read the state of the open document: name, home, dirty, blank, lock ...", run: async (l) => l.state() },
 ];
 

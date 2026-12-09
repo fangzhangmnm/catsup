@@ -64,6 +64,16 @@ const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
     `这个程序没读、存的时候原样写回的。留着 = 存的时候原样写回，认识它的程序还读得到；清掉 = 从文件里拿掉。${more ? `下面是前 ${rows.length} 样，还有 ${more} 样没列出来。` : ""}`,
     rows.map((r) => ({ label: r.label, value: r.id, note: r.note, blocked: r.blocked }))),
   rename: (now) => openInputSheet("改名", { message: "下次存的时候用这个名字。", defaultValue: now, okLabel: "改" }),
+  // 回到文件的样子（上岸表第 154 件；user 12-09「先做能做的，不说谎」）：三个钮；这一下不能反悔，面板上不写「可以反悔」
+  revert: (fileName, changed) => openChoiceSheet<"revert" | "exportFirst">("回到文件的样子", `重新读一遍 ${fileName} 存着的样子${changed ? "，这里改了还没存进去的都丢掉" : "（这里没有没存的改动；文件在外面被改过的话读到的是新的）"}。回去之后不能撤销。`, [
+    { label: "回到文件的样子", value: "revert", danger: changed },
+    ...(changed ? [{ label: "先导出一份副本，再回", value: "exportFirst" as const, primary: true }] : []),
+  ]),
+  exportForm: (fileName) => openChoiceSheet<"sealed" | "plain">("导出一份副本", `${fileName} 是加密的。加密的副本要口令才打得开（7-Zip 输口令也能开）；明文的副本谁拿到都能看。`, [
+    { label: "加密的副本", value: "sealed", primary: true },
+    { label: "明文的副本", value: "plain", danger: true },
+  ]),
+  decrypt: (fileName, inLibrary) => openConfirmSheet("解除加密？", inLibrary ? `${fileName} 会变回明文，存在这台设备和云端（网盘的版本历史里也是明文）。` : `${fileName} 下次存的时候写成明文，谁拿到文件都能看。`, { okLabel: "解除加密", cancelLabel: "回去", danger: true }),
 };
 
 /** 导出一份副本：触屏 = 分享，电脑 = 下载（src/app/share-or-download.ts）。交回要说的一句；人取消了 = null。 */
@@ -117,7 +127,7 @@ async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
 }
 
 /** 只有总接线知道的几样（workbench = 装着的那一份的工作台的值，workbenchTenant = 工作台的客户：上岸表第 133、165 件）。 */
-export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "seed" | "runStep" | "fits" | "show" | "hide" | "workbench" | "workbenchTenant" | "directories" | "library" | "thumbnail">;
+export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "seed" | "runStep" | "fits" | "show" | "hide" | "workbench" | "workbenchTenant" | "directories" | "library" | "thumbnail" | "seal">;
 
 export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPageParts<D>): DocumentLifecycle {
   initSheets();
@@ -139,7 +149,7 @@ export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPa
   void askLeftovers(lifecycle);
   // 关页：改过没存 = 浏览器的挽留框
   window.addEventListener("beforeunload", (e) => { if (lifecycle.state().dirty) { e.preventDefault(); e.returnValue = ""; } });
-  // 拖进来：只认第一个 .catsup；别的东西不拦
+  // 拖进来：只认第一个 .catsup（加密的副本是 .catsup.zip）；别的东西不拦
   const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener("drop", (e) => {

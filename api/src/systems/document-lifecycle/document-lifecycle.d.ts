@@ -1,7 +1,7 @@
 import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
-import { type LockState } from "./edit-lock.ts";
+import { type LibraryLockState, type LockState } from "./edit-lock.ts";
 import { type Leftover, type ShadowPorts } from "./crash-shadow.ts";
 export type { Leftover };
 export type OpenOutcome = {
@@ -40,6 +40,12 @@ export interface DocumentState {
     readonly lockFlash: number;
     /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = ☰ 里出「带着的东西…」）。 */
     readonly carried: boolean;
+    /** 有没有文件可以回（回到文件的样子）：硬盘上的文件、图库里的一份 = 有；还没有家 = 没有。 */
+    readonly revertable: boolean;
+    /** 加密：off = 这一页没有加密；sealed = 开着的这一份是加密的；plain = 不是。 */
+    readonly crypt: "off" | "sealed" | "plain";
+    /** 图库里的一份、同步库管锁：能「存一版」「存一版再改」。 */
+    readonly versions: boolean;
 }
 /** 带着的单子上给人看的一行（文件协议收尾工单第 5 刀）：label = 在哪；note = 是什么、多大、点一下会怎样；blocked = 这一行点不了的原因。 */
 export interface CarriedRow {
@@ -78,10 +84,54 @@ export interface RegisteredDirectory {
     /** 变了的时候叫 changed（只接一个）。 */
     listen(changed: () => void): void;
 }
+/** 图库里的作品的锁、存一版（上岸表第 138 件）：同步库那一侧的口。解锁的口只许文档的生命周期在人点的那一下叫。 */
+export interface LibraryLocks extends LibraryLockState {
+    unlock(identifier: string): Promise<void>;
+    lock(identifier: string): Promise<void>;
+    /** 存一版：同夹复制一份、生来锁着。交回新那一版的身份；没成 = null（原因由那一侧说）。 */
+    saveVersion(identifier: string): Promise<string | null>;
+    /** 先存一版，成了才解锁。 */
+    saveVersionThenUnlock(identifier: string): Promise<boolean>;
+    /** 解锁变了（解、锁、过期、改名）叫 changed（只接一个）。 */
+    watch(changed: () => void): void;
+}
+/** 图库里的作品的加密（上岸表第 139 件）：同步库做，先本机后云端。 */
+export interface LibraryCrypt {
+    encrypted(identifier: string): Promise<boolean>;
+    /** 明文 → 加密。offline = 要在线做；locked = 手上没口令。 */
+    encrypt(identifier: string): Promise<"done" | "deferred" | "offline" | "locked">;
+    decrypt(identifier: string): Promise<"done" | "offline" | "locked">;
+}
+/** 加密的容器（上岸表第 139 件）：包、解、问口令。这个文件不认识口令；口令只在 app 壳的内存里。 */
+export interface SealPorts {
+    /** 这份字节是不是加密的容器。 */
+    isContainer(bytes: Uint8Array): Promise<boolean>;
+    /** 解开一个加密的容器：先用手上的口令，不对就问人。null = 人取消了。 */
+    open(bytes: Uint8Array, fileName: string): Promise<Uint8Array | null>;
+    /** 用手上的口令包成加密的容器，不问人。手上没有口令 = null。 */
+    pack(plain: Uint8Array, fileName: string): Promise<Uint8Array | null>;
+    /** 手上没有口令时问人要（设过图库口令 = 校验）。false = 人取消了。 */
+    ensure(): Promise<boolean>;
+    /** 手上有没有这一份的口令（不问人；name = 文件名或者图库里的身份）。 */
+    has(name: string): boolean;
+    /** 要加密一份：手上有口令 = 用它；没有 = 问人（没设过就设一个新的）。null = 人取消了；done(用上了没有)：新设的口令一份都没用上 = 撤掉。 */
+    begin(): Promise<{
+        done(used: boolean): void;
+    } | null>;
+}
 /** 同步库那一侧递给文档的生命周期的口：家要的那几样（LibraryPorts），加上读、快进、叫出冲突面、开图库页。 */
 export interface LibraryDeps extends LibraryPorts {
-    /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要）。拿不到 = null；打不开的原因说得出 = 抛一句人话。 */
-    read(identifier: string): Promise<Uint8Array | null>;
+    /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要；加密的 = 解开的明文，手上没口令先问人）。拿不到 = null；打不开的原因说得出 = 抛一句人话。
+     *  quiet = 不问人（开机回到上次那一份）：加密的、手上没口令 = 抛。 */
+    read(identifier: string, o?: {
+        readonly quiet?: boolean;
+    }): Promise<Uint8Array | null>;
+    /** 锁、存一版（上岸表第 138 件）。不给 = 图库里的作品不归锁管。 */
+    readonly locks?: LibraryLocks;
+    /** 加密（上岸表第 139 件）。不给 = 图库里的作品不能加密。 */
+    readonly crypt?: LibraryCrypt;
+    /** 开机回到上次开着的那一份：开着的换成图库里的哪一份（null = 换成了别的）。不给 = 不记。 */
+    remember?(identifier: string | null): void;
     /** 干净快进：本机这一份没有没传的改动、云端有更新 = 换成云端的。true = 换了（叫的人整份重读）。
      *  dirty = 内存里有没有没存的改动（同步库只知道存过的字节）：等云端的那一会儿落了笔 = 不许换。 */
     pull(identifier: string, o: {
@@ -140,6 +190,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
         rename(now: string): Promise<string | null>;
         /** 带着的单子：列给人看（more = 没列出来的还有几样）。交回人点的那一行的 id；null = 关了。 */
         carried(fileName: string, rows: readonly CarriedRow[], more: number): Promise<string | null>;
+        /** 回到文件的样子：问人（changed = 内存里改过）。revert = 回；exportFirst = 先导出一份副本再回；null = 取消。不给 = 直接回。 */
+        revert?(fileName: string, changed: boolean): Promise<"revert" | "exportFirst" | null>;
+        /** 加密的文档导出一份副本：加密的（默认）还是明文的。null = 取消。不给 = 加密的。 */
+        exportForm?(fileName: string): Promise<"sealed" | "plain" | null>;
+        /** 解除加密：问人（inLibrary = 图库里的，本机和云端都会变回明文）。不给 = 照做。 */
+        decrypt?(fileName: string, inLibrary: boolean): Promise<boolean>;
     };
     /** 导出一份副本：把这份字节交给人（下载或者分享）。交回要说的一句；人取消了 = null。 */
     deliver(bytes: Uint8Array, fileName: string): Promise<string | null>;
@@ -162,6 +218,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly directories?: readonly RegisteredDirectory[];
     /** 装着的那一份现在的缩略图（存、导出的那一下叫，同步）。不给、交回 null = 包里不放缩略图。 */
     thumbnail?(): Thumbnail | null;
+    /** 加密的容器（上岸表第 139 件）。不给 = 这一页没有加密。 */
+    readonly seal?: SealPorts;
 }
 export interface DocumentLifecycle {
     state(): DocumentState;
@@ -172,8 +230,22 @@ export interface DocumentLifecycle {
     };
     /** 只有界面才有的两个动作：doc.carried（带着的单子那张面板）、doc.gallery（图库页）。别的 doc.* 在 API 里（./api.ts 的 doc 模块），不经这里。不认识的 = 抛。 */
     act(id: string): void;
-    /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
-    unlock(): void;
+    /** 「接着改」：解开开着的这一份（硬盘上的文件；图库里的作品经同步库）。只许在人的手势里叫（doc.unlock 这个动作）。 */
+    unlock(): Promise<void>;
+    /** 「存一版再改」：图库里锁着的作品先存一版，成了才解锁。只许在人的手势里叫。 */
+    unlockWithVersion(): Promise<void>;
+    /** 「存一版」：图库里的作品复制一份（同夹、生来锁着）。 */
+    saveVersion(): Promise<void>;
+    /** 回到文件的样子（上岸表第 154 件）：问过人之后重读硬盘上的文件 / 图库里存着的那一份。 */
+    revert(): Promise<void>;
+    /** 加密保护（上岸表第 139 件）。 */
+    encrypt(): Promise<void>;
+    /** 解除加密。 */
+    decrypt(): Promise<void>;
+    /** 开机：图库挂上之后，照上次记下的打开图库里的那一份（开着的还是一笔没动的新文档才开；不问人）。 */
+    reopenLast(identifier: string): Promise<void>;
+    /** 图库那一头给一份加了密、解了密（卡片菜单）：开着的是它 = 跟着改。 */
+    libraryCrypt(identifier: string, sealed: boolean): void;
     /** 「锁上（先不改了）」：有没存的改动先存回去，存成了才锁。 */
     lockUp(): Promise<void>;
     /** 开机：一份新文档。 */

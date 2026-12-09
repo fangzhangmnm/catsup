@@ -19,7 +19,7 @@ API 总的号：1.3.0
 - `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
-- `doc` 1.1.0（在文档外面）
+- `doc` 1.2.0（在文档外面）
 
 ## 文件模型 API（27 条）
 
@@ -1345,7 +1345,7 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
 
-## 在文档外面（9 条）
+## 在文档外面（14 条）
 
 管的是文档本身的生死，不是编辑命令：不在一份文档的 APIRegistry 里、不在一步里跑、不进历史；要等（交回 Promise）。整页一个登记处（src/systems/api/outside-document.ts）。要人点头的地方经装它的那一方递进来的问人的口。
 
@@ -1402,7 +1402,42 @@ Lock the open file again: unsaved changes are saved first, and it locks only if 
 
 ### doc.unlock
 
-Unlock the open file so that saving writes to it. Returns the lock state (none / locked / unlocked).
+Unlock the open file (or gallery item) so that saving writes to it. Returns the lock state (none / locked / unlocked).
+
+- 模块：doc
+- 参数：没有
+
+### doc.unlockWithVersion
+
+For a locked gallery item: save a version of it first, and unlock only if that worked. Returns the lock state.
+
+- 模块：doc
+- 参数：没有
+
+### doc.saveVersion
+
+For a gallery item: save a copy of it as a version next to it (born locked). Returns null.
+
+- 模块：doc
+- 参数：没有
+
+### doc.revert
+
+Go back to what the file says: read the file on disk (or the stored gallery item) again; the changes in memory are lost. Asks the person first. Returns null.
+
+- 模块：doc
+- 参数：没有
+
+### doc.encrypt
+
+Encrypt the open document (asks for the password). A gallery item is encrypted by the gallery; a file is written encrypted from the next save. Returns the crypt state (off / sealed / plain).
+
+- 模块：doc
+- 参数：没有
+
+### doc.decrypt
+
+Remove the encryption of the open document (asks the person first). Returns the crypt state (off / sealed / plain).
 
 - 模块：doc
 - 参数：没有

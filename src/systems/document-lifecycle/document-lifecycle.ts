@@ -41,12 +41,23 @@
 //     等着安家（挂着图库时新建的）：改了第一笔，下一次 libraryTick 就存进图库现在开着的夹；一笔没动的不落盘。
 //     图库里的一份不进崩溃影子的库：同步库在本机的那一份就是影子（照画画）。还没有家的、硬盘上的文件照旧。
 //     离开图库里的一份（新建、打开别的）= 先存再走，不问。回到前台、登录落地时 libraryRefresh：这一份干净、云端有更新 = 换成云端的。
+//   · 接线的一摊（2026-12-09 Claude Opus 5.5；持久化整理页第五节乙、第七节、第八节）：
+//     回到文件的样子（上岸表第 154 件）：重读硬盘上的那个文件 / 图库里存着的那一份，内存里改的丢掉；先问人（回、先导出一份副本再回、取消），不能反悔。
+//       锁着、解着都给；硬盘上的文件回去之后锁的样子不变（同一个句柄）。还没有家的没有文件可回。
+//     修改锁库的一半（上岸表第 138 件）：图库里的作品锁着没有由同步库答（LibraryLocks，lockByDefault）；「接着改」「存一版再改」「锁上」「存一版」
+//       只在人点的那一下叫同步库的口。锁着时一个字节都不写（家的 save 那一道照旧）；同步库那一层自己也拒写（LockedError），是第二片奶酪。
+//     加密（上岸表第 139 件）：sealed = 开着的这一份是加密的。图库里的一份由同步库加密（存的时候交明文，同步库照文件现在的样子包壳，手上没口令 = 同步库拒写）；
+//       硬盘上的文件、下载、导出一份副本、崩溃影子的那一帧由这里经 d.seal 包成加密的容器——在哪里都只存密文。崩溃影子手上没口令 = 不拍、说一次。
+//       导出一份副本：加密的 = 先问要加密的副本（默认）还是明文的副本。加密的文件不存进图库（图库的加密由同步库做：先解除、存进去、在图库里再加密）。
+//       口令怎么问、记不记住、验证器在 app 壳（src/app/password-sheet.ts 一带）；这个文件不认识口令。
+//     开机回到上次开着的那一份：开着的换成图库里的一份 = 告诉同步库那一侧记下身份（d.library.remember），换成别的 = 记 null；只记图库里的，新建的空文档不记。
+//       开机挂上图库之后 reopenLast 照记下的打开（开着的还是那一份一笔没动的新文档才开；加密的、手上没口令 = 不问人，说一句）。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { formatVersion } from "../../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
-import { createEditLock, type LockState } from "./edit-lock.ts";
+import { createEditLock, type LibraryLockState, type LockState } from "./edit-lock.ts";
 import { createCrashShadow, type Leftover, type ShadowPorts, type ShadowSubject } from "./crash-shadow.ts";
 
 export type { Leftover };
@@ -77,6 +88,12 @@ export interface DocumentState {
   readonly lockFlash: number;
   /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = ☰ 里出「带着的东西…」）。 */
   readonly carried: boolean;
+  /** 有没有文件可以回（回到文件的样子）：硬盘上的文件、图库里的一份 = 有；还没有家 = 没有。 */
+  readonly revertable: boolean;
+  /** 加密：off = 这一页没有加密；sealed = 开着的这一份是加密的；plain = 不是。 */
+  readonly crypt: "off" | "sealed" | "plain";
+  /** 图库里的一份、同步库管锁：能「存一版」「存一版再改」。 */
+  readonly versions: boolean;
 }
 
 /** 带着的单子上给人看的一行（文件协议收尾工单第 5 刀）：label = 在哪；note = 是什么、多大、点一下会怎样；blocked = 这一行点不了的原因。 */
@@ -107,10 +124,51 @@ export interface RegisteredDirectory {
   listen(changed: () => void): void;
 }
 
+/** 图库里的作品的锁、存一版（上岸表第 138 件）：同步库那一侧的口。解锁的口只许文档的生命周期在人点的那一下叫。 */
+export interface LibraryLocks extends LibraryLockState {
+  unlock(identifier: string): Promise<void>;
+  lock(identifier: string): Promise<void>;
+  /** 存一版：同夹复制一份、生来锁着。交回新那一版的身份；没成 = null（原因由那一侧说）。 */
+  saveVersion(identifier: string): Promise<string | null>;
+  /** 先存一版，成了才解锁。 */
+  saveVersionThenUnlock(identifier: string): Promise<boolean>;
+  /** 解锁变了（解、锁、过期、改名）叫 changed（只接一个）。 */
+  watch(changed: () => void): void;
+}
+/** 图库里的作品的加密（上岸表第 139 件）：同步库做，先本机后云端。 */
+export interface LibraryCrypt {
+  encrypted(identifier: string): Promise<boolean>;
+  /** 明文 → 加密。offline = 要在线做；locked = 手上没口令。 */
+  encrypt(identifier: string): Promise<"done" | "deferred" | "offline" | "locked">;
+  decrypt(identifier: string): Promise<"done" | "offline" | "locked">;
+}
+/** 加密的容器（上岸表第 139 件）：包、解、问口令。这个文件不认识口令；口令只在 app 壳的内存里。 */
+export interface SealPorts {
+  /** 这份字节是不是加密的容器。 */
+  isContainer(bytes: Uint8Array): Promise<boolean>;
+  /** 解开一个加密的容器：先用手上的口令，不对就问人。null = 人取消了。 */
+  open(bytes: Uint8Array, fileName: string): Promise<Uint8Array | null>;
+  /** 用手上的口令包成加密的容器，不问人。手上没有口令 = null。 */
+  pack(plain: Uint8Array, fileName: string): Promise<Uint8Array | null>;
+  /** 手上没有口令时问人要（设过图库口令 = 校验）。false = 人取消了。 */
+  ensure(): Promise<boolean>;
+  /** 手上有没有这一份的口令（不问人；name = 文件名或者图库里的身份）。 */
+  has(name: string): boolean;
+  /** 要加密一份：手上有口令 = 用它；没有 = 问人（没设过就设一个新的）。null = 人取消了；done(用上了没有)：新设的口令一份都没用上 = 撤掉。 */
+  begin(): Promise<{ done(used: boolean): void } | null>;
+}
+
 /** 同步库那一侧递给文档的生命周期的口：家要的那几样（LibraryPorts），加上读、快进、叫出冲突面、开图库页。 */
 export interface LibraryDeps extends LibraryPorts {
-  /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要）。拿不到 = null；打不开的原因说得出 = 抛一句人话。 */
-  read(identifier: string): Promise<Uint8Array | null>;
+  /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要；加密的 = 解开的明文，手上没口令先问人）。拿不到 = null；打不开的原因说得出 = 抛一句人话。
+   *  quiet = 不问人（开机回到上次那一份）：加密的、手上没口令 = 抛。 */
+  read(identifier: string, o?: { readonly quiet?: boolean }): Promise<Uint8Array | null>;
+  /** 锁、存一版（上岸表第 138 件）。不给 = 图库里的作品不归锁管。 */
+  readonly locks?: LibraryLocks;
+  /** 加密（上岸表第 139 件）。不给 = 图库里的作品不能加密。 */
+  readonly crypt?: LibraryCrypt;
+  /** 开机回到上次开着的那一份：开着的换成图库里的哪一份（null = 换成了别的）。不给 = 不记。 */
+  remember?(identifier: string | null): void;
   /** 干净快进：本机这一份没有没传的改动、云端有更新 = 换成云端的。true = 换了（叫的人整份重读）。
    *  dirty = 内存里有没有没存的改动（同步库只知道存过的字节）：等云端的那一会儿落了笔 = 不许换。 */
   pull(identifier: string, o: { dirty(): boolean }): Promise<boolean>;
@@ -153,6 +211,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     rename(now: string): Promise<string | null>;
     /** 带着的单子：列给人看（more = 没列出来的还有几样）。交回人点的那一行的 id；null = 关了。 */
     carried(fileName: string, rows: readonly CarriedRow[], more: number): Promise<string | null>;
+    /** 回到文件的样子：问人（changed = 内存里改过）。revert = 回；exportFirst = 先导出一份副本再回；null = 取消。不给 = 直接回。 */
+    revert?(fileName: string, changed: boolean): Promise<"revert" | "exportFirst" | null>;
+    /** 加密的文档导出一份副本：加密的（默认）还是明文的。null = 取消。不给 = 加密的。 */
+    exportForm?(fileName: string): Promise<"sealed" | "plain" | null>;
+    /** 解除加密：问人（inLibrary = 图库里的，本机和云端都会变回明文）。不给 = 照做。 */
+    decrypt?(fileName: string, inLibrary: boolean): Promise<boolean>;
   };
   /** 导出一份副本：把这份字节交给人（下载或者分享）。交回要说的一句；人取消了 = null。 */
   deliver(bytes: Uint8Array, fileName: string): Promise<string | null>;
@@ -175,6 +239,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly directories?: readonly RegisteredDirectory[];
   /** 装着的那一份现在的缩略图（存、导出的那一下叫，同步）。不给、交回 null = 包里不放缩略图。 */
   thumbnail?(): Thumbnail | null;
+  /** 加密的容器（上岸表第 139 件）。不给 = 这一页没有加密。 */
+  readonly seal?: SealPorts;
 }
 
 export interface DocumentLifecycle {
@@ -183,8 +249,22 @@ export interface DocumentLifecycle {
   cursor(): { take(): boolean; close(): void };
   /** 只有界面才有的两个动作：doc.carried（带着的单子那张面板）、doc.gallery（图库页）。别的 doc.* 在 API 里（./api.ts 的 doc 模块），不经这里。不认识的 = 抛。 */
   act(id: string): void;
-  /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
-  unlock(): void;
+  /** 「接着改」：解开开着的这一份（硬盘上的文件；图库里的作品经同步库）。只许在人的手势里叫（doc.unlock 这个动作）。 */
+  unlock(): Promise<void>;
+  /** 「存一版再改」：图库里锁着的作品先存一版，成了才解锁。只许在人的手势里叫。 */
+  unlockWithVersion(): Promise<void>;
+  /** 「存一版」：图库里的作品复制一份（同夹、生来锁着）。 */
+  saveVersion(): Promise<void>;
+  /** 回到文件的样子（上岸表第 154 件）：问过人之后重读硬盘上的文件 / 图库里存着的那一份。 */
+  revert(): Promise<void>;
+  /** 加密保护（上岸表第 139 件）。 */
+  encrypt(): Promise<void>;
+  /** 解除加密。 */
+  decrypt(): Promise<void>;
+  /** 开机：图库挂上之后，照上次记下的打开图库里的那一份（开着的还是一笔没动的新文档才开；不问人）。 */
+  reopenLast(identifier: string): Promise<void>;
+  /** 图库那一头给一份加了密、解了密（卡片菜单）：开着的是它 = 跟着改。 */
+  libraryCrypt(identifier: string, sealed: boolean): void;
   /** 「锁上（先不改了）」：有没存的改动先存回去，存成了才锁。 */
   lockUp(): Promise<void>;
   /** 开机：一份新文档。 */
@@ -232,6 +312,8 @@ export interface DocumentLifecycle {
 
 /** 只有界面才有的两个动作（act 收的）。 */
 export const INTERFACE_ACTIONS = ["doc.carried", "doc.gallery"] as const;
+/** 加密的文档不进图库（图库的加密由同步库做）。 */
+const SEALED_NOT_INTO_GALLERY = "加密的文件不存进图库：图库里的加密由图库自己做。要进图库 = 先解除加密、存进图库，再在图库里加密；要留着加密的 = 导出一份副本";
 /** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
 export const LIBRARY_AUTOSAVE_IDLE_MS = 30_000;
 
@@ -333,6 +415,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   let autoWrites: { take(): unknown; close(): void } | null = null;
   /** 这一份里有没有带着的东西：装上时、每次看过单子之后数一次。 */
   let anyCarried = false;
+  /** 加密：开着的这一份是加密的；加密、解除之后还没存（硬盘上的文件、还没有家的 = 存的时候才变）。崩溃影子没口令说过没有。 */
+  let sealed = false, sealDirty = false, shadowSealSaid = false;
+  const seal = d.seal ?? null;
   let note: DocumentState["note"] = null;
   const bump = (): void => { version++; };
   const say = (text: string): void => { note = { n: ++noteN, text }; bump(); };
@@ -370,8 +455,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     ...(lib ? { library: lib } : {}), ...(d.fresh ? { fresh: d.fresh } : {}),
     pin() {
       const f = need(), revs = dirs.map((r) => r.rev()), snap = f.freeze({ tenants: carried(), thumbnail: shot() });
+      const target = home.home.kind;
       return {
-        bytes: () => packageBytes(snap, d.codec),
+        bytes: async () => { const plain = await packageBytes(snap, d.codec); return target !== "library" && sealed ? sealPack(plain) : plain; },
         confirm: () => {
           f.confirm(snap); savedRev = revs;
           // 文档里有一格带着版本不对拒读的东西、这一版又往那一格写了：带着的原样留着，这一版写的没进文件。说出来（工作台、注册的目录里拒读的模块不算：那是整个模块照默认）。
@@ -387,14 +473,36 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     blank: () => blank(),
     locked: () => lock.state() === "locked",
     onFileBorn: (h) => lock.keepUnlocked(h),
-    onSaved() { everSaved = true; restored = false; shadow?.saved(); bump(); },
-    onHome(prev, next) { if (prev.kind === "library" || next.kind === "library") { pushed = null; if (cur) followShadow(); } bump(); },
+    onSaved() { everSaved = true; restored = false; sealDirty = false; shadow?.saved(); bump(); },
+    onHome(prev, next) {
+      if (prev.kind === "library" || next.kind === "library") { pushed = null; if (cur) followShadow(); }
+      lib?.remember?.(next.kind === "library" ? next.identifier : null);   // 开机回到上次那一份：只记图库里的
+      bump();
+    },
     onName: bump,
   });
-  /** 修改锁：这一份锁着吗，只问它。 */
-  const lock = createEditLock({ home: () => home.home });
+  /** 修改锁：这一份锁着吗，只问它。图库里的作品由同步库答。 */
+  const lock = createEditLock({ home: () => home.home, ...(lib?.locks ? { library: lib.locks } : {}) });
+  lib?.locks?.watch(() => bump());
+  /** 内存里和文件不一样（不管锁）：回到文件的样子问人时说。 */
+  function changedInMemory(): boolean { return (cur?.dirty ?? false) || restored || dirsChanged() || sealDirty; }
   /** 改过没存。锁着的时候一律没有（见文件头）。 */
-  function unsaved(): boolean { return ((cur?.dirty ?? false) || restored || dirsChanged()) && lock.state() !== "locked"; }
+  function unsaved(): boolean { return changedInMemory() && lock.state() !== "locked"; }
+  let sealedSaid = false;
+  /** 图库里加密的一份、手上没口令：自动保存不做（同步库会拒写），说一次；改动留在内存里，人按存的时候问口令。 */
+  function sealedWithoutPassword(identifier: string): boolean {
+    if (!sealed || !seal || seal.has(identifier)) return false;
+    if (!sealedSaid) { sealedSaid = true; say(`${home.fileName()} 是加密的，手上没有口令：改动不自动存。按「保存」输口令`); }
+    return true;
+  }
+  /** 包成加密的容器：手上没口令先问人；人不给 = 抛（不写明文）。 */
+  async function sealPack(plain: Uint8Array): Promise<Uint8Array> {
+    if (!seal) throw new Error("document-lifecycle: the document is sealed but this page has no seal ports");
+    let c = await seal.pack(plain, home.fileName());
+    if (c === null && (await seal.ensure())) c = await seal.pack(plain, home.fileName());
+    if (c === null) throw new Error("这一份是加密的，手上没有口令：没写（不写明文）");
+    return c;
+  }
   /** 新建之后一笔没动。 */
   function blank(): boolean { return !!cur && !cur.dirty && !everSaved && !dirsChanged(); }
 
@@ -410,7 +518,13 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       return doc || dir;
     },
     ready: () => !busy && !!cur && !cur.document.gestureOpen,
-    bytes: () => packageBytes(need().copy({ tenants: carried() }), d.codec),
+    bytes: async () => {
+      const plain = await packageBytes(need().copy({ tenants: carried() }), d.codec);
+      if (!sealed) return plain;
+      const c = seal ? await seal.pack(plain, home.fileName()) : null;   // 不问人：手上没口令 = 这一拍不拍（不留明文）
+      if (c === null && !shadowSealSaid) { shadowSealSaid = true; say(`${home.fileName()} 是加密的，手上没有口令：崩溃影子不拍（不留明文）。要留住改动请及时存`); }
+      return c;
+    },
     name: () => home.fileName(),
     home: () => (home.home.kind === "file" ? "file" : "none"),
   };
@@ -447,9 +561,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const unreadSaid = (unread: readonly string[]): string => `有 ${unread.length} 处没读（${unread.slice(0, 2).join("；")}${unread.length > 2 ? "……" : ""}）`;
   const logUnread = (unread: readonly string[]): void => { for (const u of unread) console.info(`not read: ${u}`); };
   /** 换成这一份：收掉装着的、换家、装上。装不上 = 换成一份新文档再抛（页面上不留空）。交回读工作台时没读的。 */
-  function install(file: DocumentFile<Document>, h: Home, name: string, how: "fresh" | "opened" | "restored", start: ShowStart, registered: ReadonlyMap<string, unknown> | null = null): readonly string[] {
+  function install(file: DocumentFile<Document>, h: Home, name: string, how: "fresh" | "opened" | "restored", start: ShowStart, registered: ReadonlyMap<string, unknown> | null = null, o: { readonly keepLock?: boolean; readonly sealed?: boolean } = {}): readonly string[] {
     d.hide();
-    lock.reset();   // 换了一份：上一份的解锁到此为止
+    if (!o.keepLock) lock.reset();   // 换了一份：上一份的解锁到此为止（回到文件的样子 = 同一个文件，锁的样子不变）
+    sealed = !!o.sealed; sealDirty = false; shadowSealSaid = false;
     home.load(h, name);
     cur = file; everSaved = how !== "fresh"; restored = how === "restored"; pushed = null; autoHoldUntil = 0;
     loadDirs(registered);
@@ -484,9 +599,17 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     return { k: "refused", name, problems };
   }
   /** how = "restored"：p 是崩溃影子的一帧（没有句柄），装上之后算改过没存。 */
-  async function openBytes(p: Picked, how: "opened" | "restored" = "opened", library: string | null = null, asked = false): Promise<OpenOutcome> {
+  async function openBytes(p: Picked, how: "opened" | "restored" = "opened", library: string | null = null, asked = false, o: { readonly keepLock?: boolean } = {}): Promise<OpenOutcome> {
     if (!asked && !(await home.leave(`打开「${p.name}」`))) return { k: "cancelled" };
     if (looksOldProgram(p.bytes)) return refuse(p.name, [{ at: p.name, reason: `${OLD_PROGRAM_REASON} (a glb container, not a zip package)` }]);
+    // 加密的容器（硬盘上的、崩溃影子的那一帧）：先解开（手上的口令不对就问人）；图库里的由同步库解开、交来的是明文，问同步库它是不是加密的
+    let isSealed = false;
+    if (library !== null) isSealed = (await lib?.crypt?.encrypted(library).catch(() => false)) ?? false;
+    else if (seal && (await seal.isContainer(p.bytes))) {
+      const plain = await seal.open(p.bytes, p.name);
+      if (plain === null) { say(`没打开 ${p.name}：它是加密的，没有口令`); return { k: "cancelled" }; }
+      p = { ...p, bytes: plain }; isSealed = true;
+    }
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
     try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants }); }
     catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
@@ -503,8 +626,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     const columns = columnNotesSaid(door.columnNotes);
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
-    const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，☰ 里「文件里这个程序不认识或者读不了的数据…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name.replace(/\.zip$/i, "")), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants, { ...o, sealed: isSealed })];
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，☰ 里「文件里这个程序不认识或者读不了的数据…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -517,12 +640,28 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     finally { busy = false; bump(); }
   }
   /** 读图库里的一份、装上（叫的人已经问过能不能离开）。拿不到 = 说一句，开着的不动。 */
-  async function openLibraryBytes(identifier: string, fileName: string): Promise<OpenOutcome> {
+  async function openLibraryBytes(identifier: string, fileName: string, o: { readonly quiet?: boolean } = {}): Promise<OpenOutcome> {
     let bytes: Uint8Array | null;
-    try { bytes = await lib!.read(identifier); }
+    try { bytes = await lib!.read(identifier, o.quiet ? { quiet: true } : {}); }
     catch (e) { say(`没打开 ${fileName}：${messageOf(e)}`); return { k: "cancelled" }; }
     if (!bytes) { say(`没打开 ${fileName}：这台设备上没有这一份，云端现在也拿不到`); return { k: "cancelled" }; }
     return openBytes({ name: fileName, bytes, handle: null, mtime: null }, "opened", identifier, true);
+  }
+  /** 导出一份副本；交回交出去了没有（人取消了 = false）。加密的先问要加密的还是明文的。 */
+  async function exportInner(): Promise<boolean> {
+    const f = need();
+    if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return false; }
+    let bytes = await packageBytes(f.copy({ tenants: carried(), thumbnail: shot() }), d.codec), name = `${bare(home.fileName())}-${d.stamp()}${d.suffix}`;
+    let form: "sealed" | "plain" | null = null;
+    if (sealed) {
+      form = d.ask.exportForm ? await d.ask.exportForm(home.fileName()) : "sealed";
+      if (form === null) return false;
+      if (form === "sealed") { bytes = await sealPack(bytes); name += ".zip"; }
+    }
+    const said = await d.deliver(bytes, name);
+    if (said === null) return false;
+    say(form === "sealed" ? `${said}（加密的：要口令才打得开，7-Zip 输口令也能开）` : form === "plain" ? `${said}（明文的：谁拿到都能看）` : said);
+    return true;
   }
   /** 存完之后：记下传上去没有、说一句；撞上云端、人选了「云端覆盖本地」= 整份重读。silent = 自动保存：存成了不出声。 */
   async function reloadTaken(name: string): Promise<void> {
@@ -555,7 +694,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   };
 
   const self: DocumentLifecycle = {
-    state: () => ({ name: home.fileName(), home: home.home.kind, library: !lib ? "off" : lib.attached() ? "attached" : "none", pushed: home.home.kind === "library" ? pushed : null, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash, carried: anyCarried }),
+    state: () => ({ name: home.fileName(), home: home.home.kind, library: !lib ? "off" : lib.attached() ? "attached" : "none", pushed: home.home.kind === "library" ? pushed : null, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash, carried: anyCarried,
+      revertable: home.home.kind !== "none", crypt: !seal ? "off" : sealed ? "sealed" : "plain", versions: home.home.kind === "library" && !!lib?.locks?.byDefault() }),
     cursor() {
       let seen = version, open = true;
       return { take() { if (!open || seen === version) return false; seen = version; return true; }, close() { open = false; } };
@@ -584,6 +724,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     openPicked: (p) => exclusive("打开", () => openBytes(p)),
     save: () => exclusive<SaveOutcome | null>("保存", async () => {
       if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
+      if (sealed && home.home.kind === "none" && lib?.attached()) { say(SEALED_NOT_INTO_GALLERY); return null; }
+      if (home.home.kind === "library" && sealed && seal && !seal.has(home.home.identifier) && !(await seal.ensure())) { say("没存：这一份是加密的，没有口令（不写明文）"); return null; }
       const r = await home.save();
       if (r.k === "locked") lockFlash++;
       return afterStore(r);
@@ -593,6 +735,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       if (!lib || !lib.attached()) { say("还没有图库：先在图库页登录网盘，或者选一个本地文件夹当图库"); lib?.show(); return null; }
       if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
       if (home.home.kind === "library") { say("这一份已经在图库里"); return null; }
+      if (sealed) { say(SEALED_NOT_INTO_GALLERY); return null; }
       return afterStore(await home.intoLibrary(lib.folder()));
     }),
     openFromLibrary: (identifier) => exclusive("打开", async () => {
@@ -607,18 +750,19 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       const h = home.home;
       if (h.kind === "none") {
         // 等着安家的：改了第一笔就存进图库（空白的不落盘）
-        if (h.pendingFolder == null || !lib.attached() || !unsaved() || restored) return;
+        if (h.pendingFolder == null || !lib.attached() || !unsaved() || restored || sealed) return;   // 加密的不自动存进图库
         if (clock() < autoHoldUntil) return;
         autoHoldUntil = clock() + LIBRARY_AUTOSAVE_IDLE_MS;   // 没成 = 隔这么久再试，不一秒说一次
         await quiet("存进图库", async () => { afterStore(await home.intoLibrary(h.pendingFolder!, { implicit: true })); });
       } else if (h.kind === "library") {
         if (!unsaved() || clock() - lastWriteAt < LIBRARY_AUTOSAVE_IDLE_MS || clock() < autoHoldUntil) return;
+        if (sealedWithoutPassword(h.identifier)) return;
         autoHoldUntil = clock() + LIBRARY_AUTOSAVE_IDLE_MS;
         await quiet("自动保存", async () => { afterStore(await home.save({ implicit: true }), true); });
       }
     },
     async libraryFlush() {
-      if (!lib || busy || !cur || cur.document.gestureOpen || home.home.kind !== "library" || !unsaved()) return;
+      if (!lib || busy || !cur || cur.document.gestureOpen || home.home.kind !== "library" || !unsaved() || sealedWithoutPassword(home.home.identifier)) return;
       await quiet("自动保存", async () => { afterStore(await home.save({ implicit: true, push: false }), true); });
     },
     libraryAttached() {
@@ -629,7 +773,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     libraryGone(identifier) {
       const h = home.home;
       if (h.kind !== "library" || (identifier !== null && h.identifier !== identifier)) { bump(); return; }
-      home.release();
+      home.release();   // 换家的那一下告诉同步库那一侧：开机不再回到它
       restored = true;   // 图库里的那一份不在了：手上这一份只在内存里，算改过没存（关页会问、崩溃影子会拍）
       followShadow();
       say(`${home.fileName()} 不在图库里了（进了回收站，或者退出了登录）：手上这一份还在，现在还没有家`);
@@ -657,11 +801,38 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         pushed = null; bump();
       });
     },
-    unlock() {
+    async unlock() {
       if (busy) { say("接着改：上一件事还没做完"); return; }
+      const h = home.home;
+      if (h.kind === "library") {   // 图库里的作品：同步库记这一枚解锁（这台设备、一天，一直在改就一直往后推）
+        if (lock.state() !== "locked" || !lib?.locks) { say(lock.state() === "unlocked" ? "已经解着" : "这一份不归修改锁管"); return; }
+        await exclusive("接着改", async () => { await lib.locks!.unlock(h.identifier); });
+        if (lock.state() !== "unlocked") return;
+        say(`解开了：改了会自己存进图库${unsaved() ? "；锁着时改过的停一会儿就存" : ""}。一天不动自己锁回去；☰ 里「锁上（先不改了）」随时锁回去`);
+        return;
+      }
       if (!lock.unlock()) { say(lock.state() === "unlocked" ? "已经解着" : "这一份不归修改锁管"); return; }
       bump();
       say(`解开了：存得回 ${home.fileName()} 了${unsaved() ? "；锁着时改过的还没存" : ""}。☰ 里「锁上（先不改了）」随时锁回去`);
+    },
+    async unlockWithVersion() {
+      await exclusive("存一版再改", async () => {
+        const h = home.home;
+        if (h.kind !== "library" || !lib?.locks || lock.state() !== "locked") { say("只有图库里锁着的作品能「存一版再改」"); return; }
+        if (!(await lib.locks.saveVersionThenUnlock(h.identifier))) { say("没解开：那一版没存成"); return; }
+        bump();
+        say(`存了一版、解开了：${home.fileName()} 改了会自己存进图库，存下的那一版在图库里这一份的「+」下面`);
+      });
+    },
+    async saveVersion() {
+      await exclusive("存一版", async () => {
+        const h = home.home;
+        if (h.kind !== "library" || !lib?.locks) { say("只有图库里的作品能存一版"); return; }
+        if (need().document.gestureOpen) { say("手上的这一步做完再存一版"); return; }
+        if (unsaved()) { const r = await home.save({ implicit: true, push: false }); if (r.k !== "stored") { say(`没存一版：手上的改动没落进本机（${sayOfSave(r)}）`); return; } }   // 存的是存下来的样子：手上的先落
+        const v = await lib.locks.saveVersion(h.identifier);
+        if (v !== null) say(`存了一版：${lib.stemOf(v)}（锁着，在图库里这一份的「+」下面）`);
+      });
     },
     async lockUp() {
       await exclusive("锁上", async () => {
@@ -671,9 +842,88 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
           const r = await home.save();
           if (r.k !== "written" && r.k !== "stored") { say(`没锁上：改动没存回去（${sayOfSave(r)}）`); return; }
         }
-        lock.lock();
+        const h = home.home;
+        if (h.kind === "library") await lib!.locks!.lock(h.identifier); else lock.lock();
         bump();
-        say("锁上了：在这里改了不会存回文件；点「接着改」再存得回去");
+        say(h.kind === "library" ? "锁上了：在这里改了不会存进图库；点「接着改」再存得进去" : "锁上了：在这里改了不会存回文件；点「接着改」再存得回去");
+      });
+    },
+    async revert() {
+      await exclusive("回到文件的样子", async () => {
+        const h = home.home;
+        if (h.kind === "none") { say("这一份还没有文件可以回：先存成一个文件，或者存进图库"); return; }
+        if (need().document.gestureOpen) { say("手上的这一步做完再回"); return; }
+        const pick = d.ask.revert ? await d.ask.revert(home.fileName(), changedInMemory()) : "revert";
+        if (pick === null) return;
+        if (pick === "exportFirst" && !(await exportInner())) { say("没回：副本没交出去，开着的这一份没动"); return; }
+        if (home.home !== h) return;
+        let out: OpenOutcome;
+        if (h.kind === "file") {
+          const file = await h.handle.getFile();
+          out = await openBytes({ name: h.handle.name, bytes: new Uint8Array(await file.arrayBuffer()), handle: h.handle, mtime: file.lastModified || null }, "opened", null, true, { keepLock: true });
+        } else out = await openLibraryBytes(h.identifier, home.fileName());
+        if (out.k === "opened") say(`回到了文件的样子：${out.name}${pick === "exportFirst" ? "（之前的样子导出了一份副本）" : ""}`);
+      });
+    },
+    async encrypt() {
+      await exclusive("加密保护", async () => {
+        if (!seal) { say("这一页没有加密"); return; }
+        if (sealed) { say("这一份已经是加密的"); return; }
+        const h = home.home;
+        if (h.kind === "none" && lib?.attached()) { say("先存进图库（改一笔就会自己存进去），再在图库里加密"); return; }
+        if (need().document.gestureOpen) { say("手上的这一步做完再加密"); return; }
+        if (h.kind === "library" && !lib?.crypt) { say("这个图库不能加密"); return; }
+        const pw = await seal.begin();
+        if (!pw) { say("没加密：没有口令"); return; }
+        let used = false;
+        try {
+          if (h.kind === "library") {
+            if (unsaved()) { const r = await home.save({ implicit: true, push: false }); if (r.k !== "stored") { say(`没加密：手上的改动没落进本机（${sayOfSave(r)}）`); return; } }   // 同步库加密的是存下来的那一份
+            const r = await lib!.crypt!.encrypt(h.identifier);
+            if (r === "offline") { say("没加密：加密要在线做（云端那一份也要一起换），联网、登录之后再试"); return; }
+            if (r === "locked") { say("没加密：手上没有口令"); return; }
+            used = true; sealed = true;
+            say(r === "deferred" ? `加密了 ${home.fileName()}：本机这一份只存密文，云端那一份稍后换` : `加密了 ${home.fileName()}：本机和云端都只存密文`);
+          } else {
+            used = true; sealed = true; sealDirty = true;
+            say(h.kind === "file" ? `加密了：${lock.state() === "locked" ? "解开、" : ""}存的时候整份文件写成加密的` : "加密了：存的、导出的都是加密的");
+          }
+        } finally { pw.done(used); bump(); }
+      });
+    },
+    async decrypt() {
+      await exclusive("解除加密", async () => {
+        if (!seal || !sealed) { say("这一份没有加密"); return; }
+        const h = home.home;
+        if (need().document.gestureOpen) { say("手上的这一步做完再解除"); return; }
+        if (d.ask.decrypt && !(await d.ask.decrypt(home.fileName(), h.kind === "library"))) return;
+        if (h.kind === "library") {
+          if (!lib?.crypt) { say("这个图库不能解除加密"); return; }
+          if (unsaved()) { const r = await home.save({ implicit: true, push: false }); if (r.k !== "stored") { say(`没解除：手上的改动没落进本机（${sayOfSave(r)}）`); return; } }
+          let r = await lib.crypt.decrypt(h.identifier);
+          if (r === "locked" && (await seal.ensure())) r = await lib.crypt.decrypt(h.identifier);
+          if (r === "offline") { say("没解除：解除加密要在线做，联网、登录之后再试"); return; }
+          if (r === "locked") { say("没解除：没有口令"); return; }
+          sealed = false;
+          say(`解除了加密：${home.fileName()} 本机和云端都变回明文`);
+        } else {
+          sealed = false; sealDirty = true;
+          say("解除了加密：下次存的时候写成明文");
+        }
+        bump();
+      });
+    },
+    libraryCrypt(identifier, v) {
+      const h = home.home;
+      if (h.kind !== "library" || h.identifier !== identifier || sealed === v) return;
+      sealed = v; sealedSaid = false; bump();
+    },
+    async reopenLast(identifier) {
+      if (!lib || !lib.attached() || busy || !cur || !blank() || home.home.kind !== "none") return;
+      await exclusive("回到上次开着的那一份", async () => {
+        if (!(await lib.occupied(identifier).catch(() => true))) { lib.remember?.(null); return; }   // 不在了（进了回收站、改了名）：不再记
+        const out = await openLibraryBytes(identifier, lib.stemOf(identifier) + d.suffix, { quiet: true });
+        if (out.k === "opened") say(`回到上次开着的 ${out.name}${lock.state() === "locked" ? "：锁着，点「接着改」才存得进去" : ""}`);
       });
     },
     async carriedList() {
@@ -701,15 +951,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         } finally { anyCarried = f.carried().length > 0; bump(); }
       });
     },
-    async exportCopy() {
-      await exclusive("导出一份副本", async () => {
-        const f = need();
-        if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return; }
-        const bytes = await packageBytes(f.copy({ tenants: carried(), thumbnail: shot() }), d.codec);
-        const said = await d.deliver(bytes, `${bare(home.fileName())}-${d.stamp()}${d.suffix}`);
-        if (said !== null) say(said);
-      });
-    },
+    async exportCopy() { await exclusive("导出一份副本", async () => { await exportInner(); }); },
     async rename(name) {
       await exclusive("改名", async () => {
         if (home.home.kind === "file") { say(`硬盘上的文件在这里改不了名字，去文件管理器里改：${home.fileName()}`); return; }
