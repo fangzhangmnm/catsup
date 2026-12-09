@@ -33,7 +33,12 @@ export interface DocumentPort {
     state(): {
         /** 带后缀的文件名。 */
         readonly name: string;
-        readonly home: "file" | "none";
+        /** 家：硬盘上的文件、还没有家、图库里的一份（上岸表第 137 件）。 */
+        readonly home: "file" | "none" | "library";
+        /** 图库：off = 这一页没有图库；none = 有、还没挂（没登录网盘、没选文件夹）；attached = 挂着。 */
+        readonly library: "off" | "none" | "attached";
+        /** 家在图库里时最近一次存传上去没有；别的 = null。 */
+        readonly pushed: boolean | null;
         readonly dirty: boolean;
         /** 新建之后一笔没动。 */
         readonly blank: boolean;

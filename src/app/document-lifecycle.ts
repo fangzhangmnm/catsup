@@ -33,10 +33,18 @@
 //     它每变一次换一个数（rev），这里记着上次存的那一刻的数——不一样 = 改过没存（和文档写过一样：关页问、崩溃影子拍、锁着时不算）。不进撤销。
 //   · 包里的缩略图（上岸表第 140 件，2026-12-09）：存、导出一份副本的那一下向页面要一张（d.thumbnail），和文档同一下钉进包；崩溃影子拍的那一份不带。
 //     这个文件不认识图：拍不出来（没给、交回 null）= 这一份包里没有缩略图；拍的时候抛了 = 进报错的入口，照样存（缩略图是派生的，不挡存）。
+//   · 图库里的一份（上岸表第 137 件「接库」，2026-12-09 Claude Fable 5.2）：家多一种（src/app/home.ts），同步库那一侧的口由 d.library 递进来（这个文件不认识同步库）。
+//     打开：图库页点一份 → openFromLibrary（读同步库在本机的那一份；拿不到 = 说一句）。老程序存的模型（glb 容器）= 整份拒开、说明为什么，文件原样留在图库里。
+//     自动保存（建模 = 心跳，家族规则书第 15 条：自动保存就是同意传）：libraryTick 一秒叫一次——图库里的一份改过没存、文档 30 秒没再写 = 存进同步库（本机先落，能传顺手传）；
+//       页面到后台（libraryFlush）= 马上落本机、不传。撞上云端的新版本：自动保存不弹面（同步库的界面包说一句、留给人点「处理…」），人按的存由同步库弹面三选一；
+//       选了「云端覆盖本地」（tookCloud）= 本机那一份已经是云端的，这里整份重读（不问，内存里那一份是陈旧的；人在面里已经选了）。
+//     等着安家（挂着图库时新建的）：改了第一笔，下一次 libraryTick 就存进图库现在开着的夹；一笔没动的不落盘。
+//     图库里的一份不进崩溃影子的库：同步库在本机的那一份就是影子（照画画）。还没有家的、硬盘上的文件照旧。
+//     离开图库里的一份（新建、打开别的）= 先存再走，不问。回到前台、登录落地时 libraryRefresh：这一份干净、云端有更新 = 换成云端的。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { formatVersion } from "../backward-compatibility/index.ts";
-import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
+import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { createEditLock, type LockState } from "./edit-lock.ts";
 import { createCrashShadow, type Leftover, type ShadowPorts, type ShadowSubject } from "./crash-shadow.ts";
@@ -52,7 +60,11 @@ export type OpenOutcome =
 export interface DocumentState {
   /** 带后缀的文件名。 */
   readonly name: string;
-  readonly home: "file" | "none";
+  readonly home: "file" | "none" | "library";
+  /** 图库：off = 这一页没有图库的口；none = 有口、还没挂（没登录网盘、没选文件夹）；attached = 挂着。 */
+  readonly library: "off" | "none" | "attached";
+  /** 家在图库里时，最近一次存有没有传上去；别的家、还没存过 = null。 */
+  readonly pushed: boolean | null;
   /** 改过没存。 */
   readonly dirty: boolean;
   /** 新建之后一笔没动。 */
@@ -93,6 +105,19 @@ export interface RegisteredDirectory {
   rev(): number;
   /** 变了的时候叫 changed（只接一个）。 */
   listen(changed: () => void): void;
+}
+
+/** 同步库那一侧递给文档的生命周期的口：家要的那几样（LibraryPorts），加上读、快进、叫出冲突面、开图库页。 */
+export interface LibraryDeps extends LibraryPorts {
+  /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要）。拿不到 = null；打不开的原因说得出 = 抛一句人话。 */
+  read(identifier: string): Promise<Uint8Array | null>;
+  /** 干净快进：本机这一份没有没传的改动、云端有更新 = 换成云端的。true = 换了（叫的人整份重读）。
+   *  dirty = 内存里有没有没存的改动（同步库只知道存过的字节）：等云端的那一会儿落了笔 = 不许换。 */
+  pull(identifier: string, o: { dirty(): boolean }): Promise<boolean>;
+  /** 这一份没同步好，人要处理：同步库弹它的面三选一。tookCloud = 人选了「云端覆盖本地」而且换成了；别的 = 交回要说的一句。 */
+  resolve(identifier: string): Promise<{ readonly tookCloud: boolean; readonly said: string }>;
+  /** 开图库页（没挂图库 = 页上让人选一个家）。 */
+  show(): void;
 }
 
 export interface ShowStart { readonly activePath?: readonly string[]; /** 包里读到的工作台的值（工作台的客户读出来的；这个文件不看里面）。 */ readonly workbench?: unknown }
@@ -138,6 +163,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly suffix: string;
   /** 报错的入口（不给 = console.error）。 */
   report?(what: string, e: unknown): void;
+  /** 同步库的口（上岸表第 137 件）。不给 = 这一页没有图库。 */
+  readonly library?: LibraryDeps;
+  /** 此刻（毫秒；自动保存数空闲用）。不给 = Date.now。 */
+  now?(): number;
+  /** 撞名时加在名字后面的短码。 */
+  fresh?(): string;
   /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
   readonly crash?: ShadowPorts;
   /** 注册的目录。不给 = 没有。 */
@@ -169,6 +200,24 @@ export interface DocumentLifecycle {
   rename(): Promise<void>;
   /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
   carriedList(): Promise<void>;
+  /** 开图库页。 */
+  gallery(): void;
+  /** 把手上这一份（还没有家的、硬盘上的文件）存进图库现在开着的夹。 */
+  intoGallery(): Promise<SaveOutcome | null>;
+  /** 打开图库里的一份。 */
+  openFromLibrary(identifier: string): Promise<OpenOutcome | null>;
+  /** 图库的自动保存：隔一会儿叫一次（一秒）；页面要到后台了叫 libraryFlush（马上落本机、不传）。 */
+  libraryTick(): Promise<void>;
+  libraryFlush(): Promise<void>;
+  /** 图库刚挂上（开机、登录落地）：开着的是一份还没有家、一笔没动的新文档 = 让它等着安家。 */
+  libraryAttached(): void;
+  /** 图库那一头把一份挪了、改了名 / 把一份送进了回收站、退出了登录（identifier = null：不管是哪一份都放下）。开着的不是它 = 什么都不做。 */
+  libraryMoved(from: string, to: string): void;
+  libraryGone(identifier: string | null): void;
+  /** 回到前台、登录落地：开着的是图库里的一份、没有没存的改动、云端有更新 = 换成云端的。 */
+  libraryRefresh(): Promise<void>;
+  /** 开着的这一份没同步好，人点了「处理…」：同步库弹面三选一。 */
+  libraryResolve(): Promise<void>;
   /** 崩溃影子：隔一会儿叫一次（一秒）；页面要到后台了叫 shadowFlush。拍不拍、删不删由 src/app/crash-shadow.ts 定。 */
   shadowTick(): Promise<void>;
   shadowFlush(): Promise<void>;
@@ -180,7 +229,9 @@ export interface DocumentLifecycle {
   forget(l: Leftover): Promise<void>;
 }
 
-export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"] as const;
+export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"] as const;
+/** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
+export const LIBRARY_AUTOSAVE_IDLE_MS = 30_000;
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -197,10 +248,14 @@ export function explainRefusal(problems: readonly Problem[], refused: PackageDoo
     if (refused.kind === "older-major") return `这个文件是更早的程序存的：${who} 的号是 ${refused.file ? formatVersion(refused.file) : "?"}，这个程序读 ${now}，没有读那一版的转换工具，打不开。`;
     return `这个文件里 ${who} 的内容读不懂${refused.detail !== undefined ? `（${refused.detail}）` : ""}，没有它整份打不开。不替人修。`;
   }
+  if (problems.some((p) => p.reason.startsWith(OLD_PROGRAM_REASON))) return "这是老程序（v0.19.114 以前）存的模型，格式和现在的不一样。这个程序不转换、打不开；文件原样留着，没有动。";
   if (problems.some((p) => p.reason.startsWith("not a readable package"))) return "这个文件不是一个读得出来的 .catsup 包。";
   return "这个文件里有这个程序读不懂、又不能丢掉的东西。";
 }
 
+const OLD_PROGRAM_REASON = "written by the old program";
+/** 老程序存的模型是 glb 容器：开头四个字节 "glTF"。 */
+const looksOldProgram = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46;
 /** 一路进来经过的每一格连成一句：目录（以 "/" 结尾）直接接上，别的格子后面隔一个冒号。 */
 const placeSaid = (parts: readonly string[]): string => parts.reduce((acc, p, i) => acc + p + (p.endsWith("/") || i === parts.length - 1 ? "" : "："), "");
 const CARRIED_WHY: Readonly<Record<CarriedEntry["why"], string>> = {
@@ -270,6 +325,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   /** 这一份是从崩溃影子恢复出来的、还没存过：算改过没存。 */
   let restored = false;
   let busy = false, version = 0, noteN = 0, lockFlash = 0;
+  /** 同步库的口；家在图库里时最近一次存传上去没有；自动保存数空闲用的「文档上次写的时刻」和它的账。 */
+  const lib = d.library ?? null, clock = (): number => (d.now ? d.now() : Date.now());
+  let pushed: boolean | null = null, lastWriteAt = 0, autoHoldUntil = 0;
+  let autoWrites: { take(): unknown; close(): void } | null = null;
   /** 这一份里有没有带着的东西：装上时、每次看过单子之后数一次。 */
   let anyCarried = false;
   let note: DocumentState["note"] = null;
@@ -306,6 +365,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
 
   const home = createHome({ home: { kind: "none" }, name: d.defaultName() }, {
     file: d.file, suffix: d.suffix, ask: d.ask,
+    ...(lib ? { library: lib } : {}), ...(d.fresh ? { fresh: d.fresh } : {}),
     pin() {
       const f = need(), revs = dirs.map((r) => r.rev()), snap = f.freeze({ tenants: carried(), thumbnail: shot() });
       return {
@@ -326,7 +386,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     locked: () => lock.state() === "locked",
     onFileBorn: (h) => lock.keepUnlocked(h),
     onSaved() { everSaved = true; restored = false; shadow?.saved(); bump(); },
-    onHome: bump, onName: bump,
+    onHome(prev, next) { if (prev.kind === "library" || next.kind === "library") { pushed = null; if (cur) followShadow(); } bump(); },
+    onName: bump,
   });
   /** 修改锁：这一份锁着吗，只问它。 */
   const lock = createEditLock({ home: () => home.home });
@@ -349,14 +410,19 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     ready: () => !busy && !!cur && !cur.document.gestureOpen,
     bytes: () => packageBytes(need().copy({ tenants: carried() }), d.codec),
     name: () => home.fileName(),
-    home: () => home.home.kind,
+    home: () => (home.home.kind === "file" ? "file" : "none"),
   };
   /** 开着的换了一份：账换成这一份的，告诉崩溃影子（上一份的帧删掉）。 */
   function followShadow(): void {
-    writes?.close();
+    writes?.close(); autoWrites?.close();
     writes = cur ? cur.document.subscribeChanges({ json: true, tables: true, blob: true }) : null;
-    shadow?.follow(cur ? subject : null, { unshot: restored });
+    autoWrites = cur && lib ? cur.document.subscribeChanges({ json: true, tables: true, blob: true }) : null;
+    lastWriteAt = clock();
+    // 图库里的一份不进崩溃影子的库：同步库在本机的那一份就是影子
+    shadow?.follow(cur && home.home.kind !== "library" ? subject : null, { unshot: restored });
   }
+  /** 新文档的家：挂着图库 = 等着安家进图库现在开着的夹；没挂 = 还没有家。 */
+  const freshHome = (): Home => (lib?.attached() ? { kind: "none", pendingFolder: lib.folder() } : { kind: "none" });
 
   /** 同一时间只做一件。fn 同步叫起（人的手势还在）。出错 = 说一句、报出去、交回 null。 */
   async function exclusive<T>(what: string, fn: () => Promise<T>): Promise<T | null> {
@@ -383,7 +449,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     d.hide();
     lock.reset();   // 换了一份：上一份的解锁到此为止
     home.load(h, name);
-    cur = file; everSaved = how !== "fresh"; restored = how === "restored";
+    cur = file; everSaved = how !== "fresh"; restored = how === "restored"; pushed = null; autoHoldUntil = 0;
     loadDirs(registered);
     let unread: readonly string[];
     try { unread = d.show(file.document, start); }
@@ -405,7 +471,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   }
   /** 一份新文档装上。what = 这一下要说的；工作台里有没读的（本机存着的配置）跟在后面说。 */
   function installFresh(what: string | null): void {
-    const f = freshFile(), unread = install(f.file, { kind: "none" }, d.defaultName(), "fresh", { activePath: f.activePath });
+    const f = freshFile(), unread = install(f.file, freshHome(), d.defaultName(), "fresh", { activePath: f.activePath });
     if (unread.length) say(`${what ?? "本机存着的配置"}：${unreadSaid(unread)}`);
     else if (what !== null) say(what);
   }
@@ -416,8 +482,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     return { k: "refused", name, problems };
   }
   /** how = "restored"：p 是崩溃影子的一帧（没有句柄），装上之后算改过没存。 */
-  async function openBytes(p: Picked, how: "opened" | "restored" = "opened"): Promise<OpenOutcome> {
-    if (!(await home.leave(`打开「${p.name}」`))) return { k: "cancelled" };
+  async function openBytes(p: Picked, how: "opened" | "restored" = "opened", library: string | null = null, asked = false): Promise<OpenOutcome> {
+    if (!asked && !(await home.leave(`打开「${p.name}」`))) return { k: "cancelled" };
+    if (looksOldProgram(p.bytes)) return refuse(p.name, [{ at: p.name, reason: `${OLD_PROGRAM_REASON} (a glb container, not a zip package)` }]);
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
     try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants }); }
     catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
@@ -434,14 +501,49 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     const columns = columnNotesSaid(door.columnNotes);
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
-    const unread = [...outside, ...install(file, p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回，☰ 里「带着的东西…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回，☰ 里「带着的东西…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
+  /** 不出声的一件（自动保存、核对云端）：和别的事排队，别的事在做 = 这一拍跳过；出错 = 说一句、报出去。 */
+  async function quiet(what: string, fn: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try { await fn(); }
+    catch (e) { say(`${what}没做成：${messageOf(e)}`); report(what, e); }
+    finally { busy = false; bump(); }
+  }
+  /** 读图库里的一份、装上（叫的人已经问过能不能离开）。拿不到 = 说一句，开着的不动。 */
+  async function openLibraryBytes(identifier: string, fileName: string): Promise<OpenOutcome> {
+    let bytes: Uint8Array | null;
+    try { bytes = await lib!.read(identifier); }
+    catch (e) { say(`没打开 ${fileName}：${messageOf(e)}`); return { k: "cancelled" }; }
+    if (!bytes) { say(`没打开 ${fileName}：这台设备上没有这一份，云端现在也拿不到`); return { k: "cancelled" }; }
+    return openBytes({ name: fileName, bytes, handle: null, mtime: null }, "opened", identifier, true);
+  }
+  /** 存完之后：记下传上去没有、说一句；撞上云端、人选了「云端覆盖本地」= 整份重读。silent = 自动保存：存成了不出声。 */
+  async function reloadTaken(name: string): Promise<void> {
+    const h = home.home;
+    if (h.kind !== "library") return;
+    const out = await openLibraryBytes(h.identifier, name);
+    if (out.k === "opened") say(`${name}：换成了云端的那一版（这台的那一份在图库的备份箱里）`);
+  }
+  function afterStore(r: SaveOutcome, silent = false): SaveOutcome {
+    if (r.k === "stored") { pushed = r.pushed; if (!silent || r.born) say(sayOfSave(r)); else bump(); }
+    else if (r.k === "tookCloud") { void exclusiveAfter(() => reloadTaken(r.name)); }
+    else say(sayOfSave(r));
+    return r;
+  }
+  /** 手上这一件做完之后接着做一件（busy 还占着的那一拍之后）。 */
+  function exclusiveAfter(fn: () => Promise<void>): Promise<void> {
+    return Promise.resolve().then(async () => { while (busy) await new Promise((r) => setTimeout(r, 0)); await quiet("重读", fn); });
+  }
   const sayOfSave = (r: SaveOutcome): string => {
     switch (r.k) {
       case "blank": return "新的文档，一笔没动：没什么可存";
+      case "stored": return `${r.born ? "存进图库了" : "存好了"}：${r.name}${r.pushed ? "，传上去了" : `，在这台设备的图库里，还没传上去${r.why && r.why !== "not-attempted" ? `（${r.why}）` : ""}`}`;
+      case "tookCloud": return `${r.name}：换成了云端的那一版（这台的那一份在图库的备份箱里）`;
       case "written": return `存好了：${r.name}${unwritten.length ? `；有 ${unwritten.length} 处没写进去：那一格里是版本不对拒读的内容，原样留着（${unwritten.slice(0, 2).join("；")}${unwritten.length > 2 ? "……" : ""}）` : ""}`;
       case "downloaded": return `存成了 ${r.name}（下载或者分享出去的那一份）`;
       case "locked": return "锁着，没存：一个字节都没写。点「接着改」之后才存得回这个文件；导出一份副本随时可以";
@@ -451,7 +553,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   };
 
   const self: DocumentLifecycle = {
-    state: () => ({ name: home.fileName(), home: home.home.kind, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash, carried: anyCarried }),
+    state: () => ({ name: home.fileName(), home: home.home.kind, library: !lib ? "off" : lib.attached() ? "attached" : "none", pushed: home.home.kind === "library" ? pushed : null, dirty: unsaved(), blank: blank(), note, lock: lock.state(), lockFlash, carried: anyCarried }),
     cursor() {
       let seen = version, open = true;
       return { take() { if (!open || seen === version) return false; seen = version; return true; }, close() { open = false; } };
@@ -465,6 +567,8 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       else if (id === "doc.carried") void self.carriedList();
       else if (id === "doc.unlock") self.unlock();
       else if (id === "doc.lock") void self.lockUp();
+      else if (id === "doc.gallery") self.gallery();
+      else if (id === "doc.intoGallery") void self.intoGallery();
       else throw new Error(`document-lifecycle: no action "${id}"`);
     },
     start() { if (cur) throw new Error("document-lifecycle: already started"); installFresh(null); },
@@ -488,9 +592,77 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
       const r = await home.save();
       if (r.k === "locked") lockFlash++;
-      say(sayOfSave(r));
-      return r;
+      return afterStore(r);
     }),
+    gallery() { if (!lib) { say("这一页没有图库"); return; } lib.show(); },
+    intoGallery: () => exclusive<SaveOutcome | null>("存进图库", async () => {
+      if (!lib || !lib.attached()) { say("还没有图库：先在图库页登录网盘，或者选一个本地文件夹当图库"); lib?.show(); return null; }
+      if (need().document.gestureOpen) { say("手上的这一步做完再存"); return null; }
+      if (home.home.kind === "library") { say("这一份已经在图库里"); return null; }
+      return afterStore(await home.intoLibrary(lib.folder()));
+    }),
+    openFromLibrary: (identifier) => exclusive("打开", async () => {
+      if (!lib) { say("这一页没有图库"); return { k: "cancelled" as const }; }
+      const fileName = lib.stemOf(identifier) + d.suffix;
+      if (!(await home.leave(`打开「${fileName}」`))) return { k: "cancelled" as const };
+      return openLibraryBytes(identifier, fileName);
+    }),
+    async libraryTick() {
+      if (!lib || busy || !cur || cur.document.gestureOpen) return;
+      if (autoWrites !== null && autoWrites.take() !== null) lastWriteAt = clock();
+      const h = home.home;
+      if (h.kind === "none") {
+        // 等着安家的：改了第一笔就存进图库（空白的不落盘）
+        if (h.pendingFolder == null || !lib.attached() || !unsaved() || restored) return;
+        if (clock() < autoHoldUntil) return;
+        autoHoldUntil = clock() + LIBRARY_AUTOSAVE_IDLE_MS;   // 没成 = 隔这么久再试，不一秒说一次
+        await quiet("存进图库", async () => { afterStore(await home.intoLibrary(h.pendingFolder!, { implicit: true })); });
+      } else if (h.kind === "library") {
+        if (!unsaved() || clock() - lastWriteAt < LIBRARY_AUTOSAVE_IDLE_MS || clock() < autoHoldUntil) return;
+        autoHoldUntil = clock() + LIBRARY_AUTOSAVE_IDLE_MS;
+        await quiet("自动保存", async () => { afterStore(await home.save({ implicit: true }), true); });
+      }
+    },
+    async libraryFlush() {
+      if (!lib || busy || !cur || cur.document.gestureOpen || home.home.kind !== "library" || !unsaved()) return;
+      await quiet("自动保存", async () => { afterStore(await home.save({ implicit: true, push: false }), true); });
+    },
+    libraryAttached() {
+      if (lib && lib.attached() && cur && home.home.kind === "none" && !everSaved && !restored && home.home.pendingFolder == null) home.load({ kind: "none", pendingFolder: lib.folder() }, bare(home.fileName()));
+      bump();
+    },
+    libraryMoved(from, to) { home.moved(from, to); },
+    libraryGone(identifier) {
+      const h = home.home;
+      if (h.kind !== "library" || (identifier !== null && h.identifier !== identifier)) { bump(); return; }
+      home.release();
+      restored = true;   // 图库里的那一份不在了：手上这一份只在内存里，算改过没存（关页会问、崩溃影子会拍）
+      followShadow();
+      say(`${home.fileName()} 不在图库里了（进了回收站，或者退出了登录）：手上这一份还在，现在还没有家`);
+    },
+    async libraryRefresh() {
+      const h = home.home;
+      if (!lib || busy || !cur || h.kind !== "library" || unsaved() || cur.document.gestureOpen) return;
+      await quiet("核对云端", async () => {
+        if (!(await lib.pull(h.identifier, { dirty: () => home.home !== h || unsaved() }))) return;
+        if (home.home !== h) return;
+        if (unsaved()) { say(`${home.fileName()}：云端更新的一版拉到这台设备了，手上这一份是在旧的一版上改的、没有换；存的时候会盖掉云端那一版`); return; }   // 换字节的那一瞬间落了笔（窗口很窄）：如实说
+        const out = await openLibraryBytes(h.identifier, home.fileName());
+        if (out.k === "opened") say(`${home.fileName()}：换成了云端更新的一版`);
+      });
+    },
+    async libraryResolve() {
+      await exclusive("处理", async () => {
+        const h = home.home;
+        if (!lib || h.kind !== "library") { say("开着的这一份不在图库里"); return; }
+        if (need().document.gestureOpen) { say("手上的这一步做完再处理"); return; }
+        if (unsaved()) { const r = await home.save({ implicit: true, push: false }); if (r.k !== "stored") { say(`没处理：手上的改动没落进本机（${sayOfSave(r)}）`); return; } }   // 先把手上的落进本机：面里比的是本机那一份
+        const r = await lib.resolve(h.identifier);
+        if (r.tookCloud) { await openLibraryBytes(h.identifier, home.fileName()); say(r.said); }
+        else { say(r.said); }
+        pushed = null; bump();
+      });
+    },
     unlock() {
       if (busy) { say("接着改：上一件事还没做完"); return; }
       if (!lock.unlock()) { say(lock.state() === "unlocked" ? "已经解着" : "这一份不归修改锁管"); return; }
@@ -503,7 +675,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         if (need().document.gestureOpen) { say("手上的这一步做完再锁"); return; }
         if (unsaved()) {   // 锁上之前先存好：存成了才锁
           const r = await home.save();
-          if (r.k !== "written") { say(`没锁上：改动没存回去（${sayOfSave(r)}）`); return; }
+          if (r.k !== "written" && r.k !== "stored") { say(`没锁上：改动没存回去（${sayOfSave(r)}）`); return; }
         }
         lock.lock();
         bump();
@@ -547,10 +719,12 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     async rename() {
       await exclusive("改名", async () => {
         if (home.home.kind === "file") { say(`硬盘上的文件在这里改不了名字，去文件管理器里改：${home.fileName()}`); return; }
+        const inLibrary = home.home.kind === "library";
         const raw = await d.ask.rename(bare(home.fileName()));
         if (raw === null) return;
-        const r = home.rename(raw);
-        say(r.k === "renamed" ? `下次存的名字：${r.name}${d.suffix}` : "名字没变");
+        const r = await home.rename(raw);
+        say(r.k === "renamed" ? (inLibrary ? `改名了：${r.name}${d.suffix}${r.oldKept ? "；云端旧名字的那一份留着没动" : ""}` : `下次存的名字：${r.name}${d.suffix}`)
+          : r.k === "taken" ? "没改名：图库里已经有这个名字" : r.k === "cancelled" ? "没改名" : "名字没变");
       });
     },
     shadowTick: () => shadow?.tick() ?? Promise.resolve(),

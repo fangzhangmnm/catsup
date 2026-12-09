@@ -319,8 +319,12 @@ describe("回来问一次（规则书 §1 第 15 条；工单 C4）", () => {
   it("dirty.pushAll 全仓只有一个调用点，在「现在传」的分支里", () => {
     const hits: string[] = [];
     for (const p of walk("src")) for (const line of strip(readFileSync(p, "utf8")).split("\n")) if (/\.pushAll\(\)/.test(line)) hits.push(`${p}: ${line.trim().slice(0, 60)}`);
-    eq(hits.length, 1, hits.join(" | "));
-    assert(hits[0]!.startsWith("src/app/main.ts"), hits[0]!);
+    // 2026-12-09 接库（上岸表第 137 件）：新程序一个调用点（src/app/library.ts 的 afterReachable）、老程序一个（src/app/main.ts，不进编译）
+    eq(hits.length, 2, hits.join(" | "));
+    assert(hits.some((h) => h.startsWith("src/app/main.ts")) && hits.some((h) => h.startsWith("src/app/library.ts")), hits.join(" | "));
+    const lib = strip(readFileSync("src/app/library.ts", "utf8")), nb = lib.slice(lib.indexOf("async function afterReachable"), lib.indexOf("// ---------- 开机"));
+    assert(nb.indexOf("planReturn(") >= 0 && nb.indexOf("planReturn(") < nb.indexOf(".pushAll()") && nb.indexOf("lockSyncGate") < nb.indexOf(".pushAll()"), "新程序：推之前先分类、先问");
+    assert(/if \(v !== "now"\) \{ saidLater = true; inList\(await count\(\)\); return; \}/.test(nb) && /if \(plan\.kind === "list"\) \{ inList\(plan\.total\); return; \}/.test(nb), "新程序：不点就不推；说过稍后的页不问不推");
     const body = src.slice(src.indexOf("async function offerPushLocalOnly"), src.indexOf("// ---- 编辑器横幅"));
     assert(body.indexOf("lockSyncGate") >= 0 && body.indexOf("lockSyncGate") < body.indexOf(".pushAll()"), "先问");
     assert(/if \(v !== "now"\) \{ inList\(await count\(\)\); return; \}/.test(body), "不点就不推");

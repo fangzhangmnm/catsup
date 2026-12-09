@@ -90,7 +90,12 @@ export interface DocumentPort {
   state(): {
     /** 带后缀的文件名。 */
     readonly name: string;
-    readonly home: "file" | "none";
+    /** 家：硬盘上的文件、还没有家、图库里的一份（上岸表第 137 件）。 */
+    readonly home: "file" | "none" | "library";
+    /** 图库：off = 这一页没有图库；none = 有、还没挂（没登录网盘、没选文件夹）；attached = 挂着。 */
+    readonly library: "off" | "none" | "attached";
+    /** 家在图库里时最近一次存传上去没有；别的 = null。 */
+    readonly pushed: boolean | null;
     readonly dirty: boolean;
     /** 新建之后一笔没动。 */
     readonly blank: boolean;
@@ -109,7 +114,7 @@ export interface DocumentPort {
   act(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"]);
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"]);
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
   readonly scene: Guid;
@@ -327,16 +332,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const documentDisplay = (): DocumentDisplay => {
     const s = deps.document.state(), key = (a: string) => { const k = keyTextOf(a); return k ? { hint: k } : {}; };
     const says = s.lock === "locked" ? "锁着：在这里改了不会存（「接着改」之后才存得回文件）"
-      : s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了") : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
+      : s.home === "file" ? (s.dirty ? "改过还没存回文件（点 = 存）" : "存在本地文件里了")
+      : s.home === "library" ? (s.dirty ? "改过，还没存进图库（停一会儿会自己存；点 = 现在存）" : s.pushed === false ? "存在这台设备的图库里，还没传上去" : s.pushed ? "存在图库里，传上去了" : "图库里的")
+      : s.blank ? "新的文档，还没存" : s.dirty ? "还没存（点 = 存）" : "存过一份，之后没再改";
     return {
       name: s.name, state: s.blank ? "blank" : s.dirty ? "dirty" : "saved",
       lock: s.lock, lockFlash: s.lockFlash,
       door: s.lock === "locked" ? { id: "doc.unlock", label: "接着改", icon: "unlock", hint: "锁着：在这里改了不会存回文件。点一下 = 解开这个文件，管到关掉它、换开别的为止" } : null,
       save: { id: "doc.save", label: `${s.name} · ${says}`, icon: "floppy-disk", ...key("doc.save") },
       menu: [
-        { id: "doc.new", label: "新建", sectionBefore: s.name },
+        ...(s.library !== "off" ? [{ id: "doc.gallery", label: "图库…", icon: "gallery", sectionBefore: s.name }] : []),
+        { id: "doc.new", label: "新建", ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
         { id: "doc.open", label: "打开…", ...key("doc.open") },
         { id: "doc.save", label: "保存", ...key("doc.save") },
+        ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.intoGallery", label: "存进图库" }] : []),
         { id: "doc.exportCopy", label: "导出一份副本" },
         { id: "doc.rename", label: "改名…" },
         ...(s.carried ? [{ id: "doc.carried", label: "带着的东西…" }] : []),
@@ -493,6 +502,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const ki = { kind: e.kind, key: e.key, mods: e.mods };
       if (e.kind === "up") { base.key(ki); return; }
       pull();
+      // ⓪ 键盘归旁边一个不模态的窗（参考窗、画布小窗）：只认键表里查出来的文档的动作（Ctrl+S、Ctrl+O），别的不接、不进底座（2026-12-09）
+      if (e.beside) {
+        const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
+        if (r && r !== "swallow" && DOCUMENT_ACTIONS.has(r.action) && !e.repeat) runAction(r.action, r.label);
+        return;
+      }
       // ① 弹出的东西开着：Esc 只关它
       if (e.key === "Escape" && popup) { setPopup(null); return; }
       // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表

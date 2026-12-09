@@ -79,7 +79,7 @@ echo "[build] ✓ three 只在 src/minccino/providers/three/"
 # ---- 0.8 云同步单一接缝 lint（pwa-cloud-store skill §2；JRB 同款）：value-level @internal/store 只准在 src/app-store.ts，
 #      @internal/encryption 只准在 src/encryption.ts；禁深 import 包内部（CSS 两个例外）。守卫测试 test/redline-guard.test.mjs 同时执法。
 echo "[build] 云同步接缝 lint…"
-VIOL=$(grep -rnE '^import\s+(?!type\s)' src --include='*.ts' -P 2>/dev/null | grep -E 'from "@internal/store"' | grep -v '^src/app-store.ts' || true)
+VIOL=$(grep -rnE '^import\s+(?!type\s)' src --include='*.ts' -P 2>/dev/null | grep -E 'from "@internal/store"' | grep -v '^src/app-store.ts' | grep -v '^src/app/library-store.ts' || true)
 [ -z "$VIOL" ] || { echo "[build] ✗ value-level @internal/store import outside src/app-store.ts:"; echo "$VIOL"; exit 1; }
 VIOL=$(grep -rnE '^import\s+(?!type\s)' src --include='*.ts' -P 2>/dev/null | grep -E 'from "@internal/encryption"' | grep -v '^src/encryption.ts' || true)
 [ -z "$VIOL" ] || { echo "[build] ✗ value-level @internal/encryption import outside src/encryption.ts:"; echo "$VIOL"; exit 1; }

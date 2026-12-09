@@ -43,6 +43,9 @@ const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/ut
   "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts",
   // 上岸表第 140 件「包里的缩略图」（2026-12-09 Claude Opus 5.5）：新的线里新写的，拍出来的像素 → 正方形的 JPEG，不是翻译层
   "src/app/package-thumbnail.ts",
+  // 上岸表第 137 件「接库」（2026-12-09 Claude Fable 5.2）：新的线里新写的三个文件（同步库的接缝、同步库的界面包、图库接到网页上），不是翻译层；
+  //   加四个转正的外壳文件（都不认识老内核）：加密的编码器 src/encryption.ts 和它用的 src/crypto/zip.ts、src/crypto/sevenzip.ts（同步库要认得出图库里已有的加密件）、回来时没传的怎么办 src/app/cloud-return.ts（纯函数）
+  "src/app/library-store.ts", "src/app/library-store-ui.ts", "src/app/library.ts", "src/encryption.ts", "src/crypto/zip.ts", "src/crypto/sevenzip.ts", "src/app/cloud-return.ts",
   // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层
   "src/backward-compatibility"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -85,10 +88,17 @@ const OUT: Record<string, readonly string[]> = {
     "src/app/reference-window-host.ts → @internal/reference-window/deck",   // 牌组的编码、解码（库定的目录和清单）
     "src/user-space/ui-adapter/hierarchy.ts → @internal/workbench-elements",   // 树形列表搬进界面零件库（2026-12-07，UX 表第 102 件；user「搬」）：清单窗的适配器直接用库里的 mountTreeList
     "src/app/ui/float-host.ts → @internal/workbench-elements",   // 浮窗的一生住界面零件库（registerFloatingWindow），这个文件只配三维的布局知识（2026-12-06 层级窗口接过来）
+    // 上岸表第 137 件「接库」（2026-12-09 Claude Fable 5.2；user「catsup 接库纪元 1…开worktree做，做好合」）：新程序接同步库、图库包；加密的编码器转正
+    "src/app/library-store.ts → @internal/store",              // 新程序里同步库的唯一接缝（值的 import；守卫 test/redline-guard.test.mjs）
+    "src/app/library.ts → @internal/gallery",                  // 图库页（createGallery）、名册的库名、全库清单
+    "src/app/library.ts → @internal/workbench-elements",       // 图库卡片上的图标（iconHtml）
+    "src/app/library.ts → vendor/vue/vue.esm-browser.prod.js", // 图库包要宿主递 Vue 的运行时（随仓带的）
+    "src/encryption.ts → @internal/encryption",                // 加密库的唯一接缝（转正；同步库要认得出图库里已有的加密件）
+    "src/crypto/sevenzip.ts → vendor/7z-wasm/index.d.ts",      // 只有类型（7z 的模块工厂）
   ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 20;   // 2026-12-09 上岸表第 140 件「包里的缩略图」：src/app/package-thumbnail.ts import vendored 的 JPEG 编码器 = #13（照 #10 耳切的先例，第三方库），19 → 20。 2026-12-07 树形列表搬进界面零件库：src/user-space/ui-adapter/hierarchy.ts import @internal/workbench-elements = #11，18 → 19。 2026-12-06 层级窗口：浮窗的布局知识 src/app/ui/float-host.ts 接进新的线，它 import 界面零件库 @internal/workbench-elements = #11，17 → 18。 2026-12-03 接参考窗（user「开始做」）：新程序的参考窗宿主 src/app/reference-window-host.ts import 家族的内部库 @internal/reference-window 两条 = #11，15 → 17。 上岸表第 130 件「外壳文件转正」：转正的外壳文件 import 家族的内部库三条 = #11，12 → 15。 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 26;   // 2026-12-09 上岸表第 140 件「包里的缩略图」：src/app/package-thumbnail.ts import vendored 的 JPEG 编码器 = #13（照 #10 耳切的先例，第三方库），25 → 26。 2026-12-09 接库（上岸表第 137 件）：#11 加 6 条（同步库的接缝、图库页的三条、加密的编码器转正带来的两条），19 → 25。 2026-12-07 树形列表搬进界面零件库：src/user-space/ui-adapter/hierarchy.ts import @internal/workbench-elements = #11，18 → 19。 2026-12-06 层级窗口：浮窗的布局知识 src/app/ui/float-host.ts 接进新的线，它 import 界面零件库 @internal/workbench-elements = #11，17 → 18。 2026-12-03 接参考窗（user「开始做」）：新程序的参考窗宿主 src/app/reference-window-host.ts import 家族的内部库 @internal/reference-window 两条 = #11，15 → 17。 上岸表第 130 件「外壳文件转正」：转正的外壳文件 import 家族的内部库三条 = #11，12 → 15。 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
@@ -158,11 +168,10 @@ const IN: Record<string, readonly string[]> = {
     "src/app/shelf-actions.ts",
     "src/app/thumbnail.ts",
     "src/app/unlock.ts",
-    "src/encryption.ts",
     "src/format/write.ts",
   ],
 };
-const PIN_IN = 55;   // 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
+const PIN_IN = 54;   // 2026-12-09 接库：src/encryption.ts 转正（自己不再算线外的），#12 少一个，55 → 54。 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {

@@ -10,6 +10,8 @@
 //        面开着（输入闸的名册）默认给（面上的钮靠回车、空格、Tab 的默认行为才能用键盘点）；只拦 ALWAYS_BLOCKED 那张表
 //        画布                  默认不给；只放 returnedToBrowser 那张白名单（刷新、开发者工具、全屏；不和键表撞）
 //   ② 交给谁 —— 输入法、文本框、面：不交给收的那一方（事件照常走到元素自己）；画布：交给 sink（交互内核）。
+//      例外（2026-12-09 Claude Opus 5.5）：面开着、但开着的全是不模态的窗（输入闸的 beside：参考窗、画布小窗）时，按下的键照样交给 sink，带 beside = true；
+//      收的那一方只认文档的动作（存、打开），别的不接。认哪些归收的那一方，这里不认识键表。给不给浏览器照「面」那一路，不变。
 //      面的先后归输入闸（src/controller/input-gate.ts）：Esc 给最上面肯接的那个面；面的地盘外面的键在这里吞掉。
 // 这里不认识键表、工具、交互内核；交互内核不认识 preventDefault。
 // 程序造的键盘事件浏览器不认（打不出字、不触发快捷键），所以没有「拦下来过一会儿再放」：给不给浏览器在这一下里当场定。
@@ -27,11 +29,15 @@ export interface KeyEvent {
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
   /** 按住不放的连发。 */
   readonly repeat: boolean;
+  /** 键盘归旁边一个不模态的窗（参考窗、画布小窗），这一下只是知会：收的那一方只认文档的动作。缺 = 键盘归画布。 */
+  readonly beside?: boolean;
   readonly t: number;
 }
-/** 输入闸里键盘要问的三个口（src/controller/input-gate.ts 的 InputGate 满足；这里不 import 它，装配时递进来）。 */
+/** 输入闸里键盘要问的四个口（src/controller/input-gate.ts 的 InputGate 满足；这里不 import 它，装配时递进来）。 */
 export interface KeyGate {
   admits(source: "key"): boolean;
+  /** 开着的面全是不模态的窗：按下的键带 beside 交给 sink。 */
+  beside(): boolean;
   blocks(source: "key", inside: (root: unknown) => boolean): boolean;
   escape(): "handled" | "blocked" | "none";
 }
@@ -86,7 +92,11 @@ export function attachKeyboardInputRouter(win: Window, opts: { readonly gate?: K
         if (ev.key !== "Tab" && !returnedToBrowser(e)) swallow(ev);
         return;
       }
-      if (!gate.admits("key")) { if (!givenToBrowser("face", e)) ev.preventDefault(); return; }
+      if (!gate.admits("key")) {
+        if (!givenToBrowser("face", e)) ev.preventDefault();
+        if (gate.beside()) opts.sink({ ...e, beside: true });
+        return;
+      }
     }
     if (!givenToBrowser("canvas", e)) ev.preventDefault();
     opts.sink(e);

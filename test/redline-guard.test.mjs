@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SEAM = new Set(["src/app-store.ts", "src/app/device-kv.ts", "src/config.ts"]);
+// 2026-12-09（上岸表第 137 件「接库」，Claude Fable 5.2）：新程序的接缝 = src/app/library-store.ts（老程序的 src/app-store.ts 不进编译、留着）；新程序里同步库的写只在 src/app/library.ts 的 deps.write / rename 一处。
+const SEAM = new Set(["src/app-store.ts", "src/app/library-store.ts", "src/app/device-kv.ts", "src/config.ts"]);
 const BAD = [
   { re: /\blocalStorage\b/, what: "localStorage" },
   { re: /\bindexedDB\b/, what: "indexedDB", allow: new Set(["src/app/crash-store.ts", "src/app/factory-reset.ts"]) },   // T-crash 附加层的独立 IDB（user 2026-09-20 批）；还原出厂只删自家三个 GUID 库（家规 2½，2026-10-25）
@@ -31,12 +32,12 @@ for (const abs of walk(join(ROOT, "src"))) {
   const rel = abs.slice(ROOT.length).replace(/\\/g, "/");
   const src = readFileSync(abs, "utf8");
   const m = src.match(seamRe);
-  if (m && !((m[1] === "store" && rel === "src/app-store.ts") || (m[1] === "encryption" && rel === "src/encryption.ts"))) hits.push(`${rel}: value-level import of @internal/${m[1]} outside the seam`);
+  if (m && !((m[1] === "store" && (rel === "src/app-store.ts" || rel === "src/app/library-store.ts")) || (m[1] === "encryption" && rel === "src/encryption.ts"))) hits.push(`${rel}: value-level import of @internal/${m[1]} outside the seam`);
 }
 // files 写路径只准在 session（保存动词唯一出口）
 for (const abs of walk(join(ROOT, "src"))) {
   const rel = abs.slice(ROOT.length).replace(/\\/g, "/");
-  if (rel === "src/app/session.ts" || rel === "src/app-store.ts") continue;
+  if (rel === "src/app/session.ts" || rel === "src/app-store.ts" || rel === "src/app/library.ts") continue;
   readFileSync(abs, "utf8").split("\n").forEach((l, i) => { if (/\)\s*\.save\(/.test(l.replace(/\/\/.*$/, ""))) hits.push(`${rel}:${i + 1}: store .save( outside session.ts`); });
 }
 // 清缓存只许动自己的（家族 CLAUDE.md「共享模型库 · 命名与共享规矩」第 2 条；2026-10-01 by Claude Fable 5.1）：

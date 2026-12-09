@@ -10,7 +10,7 @@
 //     一秒一次的钟和「页面到后台了」；行李牌拿在这一页手里（Web Locks：页面崩了、关了浏览器自己放，所以别的窗口里开着的文档的帧不会被当成上次留下来的）；
 //     开机时上次留下来的帧，一次一条、不挡画面地问：恢复、丢弃、这次不管（点 × 也是这次不管）。
 import { APP_VERSION } from "../version.ts";
-import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp } from "../config.ts";
+import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp, hex4 } from "../config.ts";
 import { crashStore, mintLuggageTag } from "./crash-store.ts";
 import type { ShadowPorts } from "./crash-shadow.ts";
 import { showNotice } from "./ui/notice.ts";
@@ -54,6 +54,7 @@ async function offerDownload(bytes: Uint8Array, name: string): Promise<boolean> 
 
 const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
   discard: (what) => openConfirmSheet("改过还没存", `${what}的话，没存的改动会丢掉。`, { okLabel: "丢掉，继续", cancelLabel: "回去", danger: true }),
+  // 图库里的一份存不进本机（同步库落不了盘）时也走这一句
   overwriteStale: (fileName) => openConfirmSheet("文件在外面被改过", `${fileName} 在这里打开之后被别的程序改过。照样存 = 用现在的样子盖掉它。`, { okLabel: "盖掉", cancelLabel: "不存", danger: true }),
   download: offerDownload,
   droppable: (fileName, problems) => openConfirmSheet(`${fileName} 里有读不懂的东西`,
@@ -116,7 +117,7 @@ async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
 }
 
 /** 只有总接线知道的几样（workbench = 装着的那一份的工作台的值，workbenchTenant = 工作台的客户：上岸表第 133、165 件）。 */
-export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "seed" | "runStep" | "fits" | "show" | "hide" | "workbench" | "workbenchTenant" | "directories" | "thumbnail">;
+export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "seed" | "runStep" | "fits" | "show" | "hide" | "workbench" | "workbenchTenant" | "directories" | "library" | "thumbnail">;
 
 export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPageParts<D>): DocumentLifecycle {
   initSheets();
@@ -129,6 +130,7 @@ export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPa
     defaultName: () => defaultDocName(),
     stamp: () => downloadStamp(),
     suffix: DOC_EXT,
+    fresh: hex4,
     crash: crashPorts(),
   });
   // 崩溃影子：一秒一次的钟；页面到后台了（iPad 上页面在后台会被系统收掉）不等空闲。开机问上次留下来的。
