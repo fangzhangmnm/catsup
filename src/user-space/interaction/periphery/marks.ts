@@ -48,7 +48,8 @@ export function openInteractionMarks(deps: { readonly base: ToolBase; readonly d
         if (sc) {
           const w = snap.world(sc.root, ap);
           if (m.preselect) out.push(...highlightAux(w, m.preselect, ap, m.preselect.does === "remove" ? "remove" : "preselect"));
-          if (m.snap?.on) out.push(...highlightAux(w, { path: ap, domain: m.snap.on.domain, row: m.snap.on.row }, ap, SNAP_HIGHLIGHT[m.snap.kind] ?? "pick"));
+          // 吸附交的 on 原样递过去（它带着吸到的是那一行的哪一次出现；这里不读）
+          if (m.snap?.on) out.push(...highlightAux(w, { path: ap, ...m.snap.on }, ap, SNAP_HIGHLIGHT[m.snap.kind] ?? "pick"));
         }
       }
       if (m.snap) out.push({ kind: "marker", role: "snap", id: "snap", at: m.snap.at, color: color(SNAP_COLOR[m.snap.kind] ?? "snapFace") });

@@ -5,10 +5,11 @@
 //   · moving 里的点、连着它们的线段、环上有它们的面都不算；
 //   · 不判遮挡（老的也不判）；距离按屏幕（pf.project），帧没有 project（VR）= 点和线都不出，只剩面（老的也是：投不上就跳过）。
 //   吸到点、边、面时交回吸到的是哪一个（on；UX 表第 6 件，2026-11-30：拾取高亮画它）；吸到的是别的部件里的（held 那一路）= 不交 on（ElementRef 只说哪份几何，说不出哪一份摆放）。
+//   on 带着吸到的是那一行的哪一次出现（ElementRef.motion；2026-12-09）：吸到镜出来的那一半，拾取高亮就画在那一半上。
 // 和硬表面那一套（align/）是两个系统（user 定），只共用「吸附对象」（shape.ts）。现算、不留。
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
-import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import { motionAt, type ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapKind } from "./align/solve.ts";
@@ -48,7 +49,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
-      if (d <= bd) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i] } } : {}) }; }
+      if (d <= bd) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i], ...motionAt(lp.shape.motion.points, i) } } : {}) }; }
     }
   });
   const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
@@ -71,7 +72,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
         const u = ((x - qa.x) * ux + (y - qa.y) * uy) / L2;
         if (u < 1 / 3 || u > 2 / 3) continue;
         const d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-        if (d <= md) { md = d; const pa = lp.pt(a), pb = lp.pt(b); mid = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[sg] } } : {}) }; }
+        if (d <= md) { md = d; const pa = lp.pt(a), pb = lp.pt(b); mid = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[sg], ...motionAt(lp.shape.motion.segments, sg) } } : {}) }; }
       }
     });
     if (mid) return mid;
@@ -101,7 +102,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
       const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-      if (d <= bd) { bd = d; bestSeg = { k, s }; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s] } } : {}) }; }
+      if (d <= bd) { bd = d; bestSeg = { k, s }; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s], ...motionAt(lp.shape.motion.segments, s) } } : {}) }; }
     }
   });
   if (best && bestSeg) {
@@ -156,7 +157,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
         const A = C[3 * t], B = C[3 * t + 1], D = C[3 * t + 2];
         if (mov[k][A] || mov[k][B] || mov[k][D]) continue;
         const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, A, B, D);
-        if (s > 1e-9 && s < bt) { bt = s; bk = k; bf = T.face[t]; bon = world.tier(lp.k) === 0 ? { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]] } : null; }
+        if (s > 1e-9 && s < bt) { bt = s; bk = k; bf = T.face[t]; bon = world.tier(lp.k) === 0 ? { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]], ...motionAt(lp.shape.motion.faces, T.face[t]) } : null; }
       }
     });
     return face = Number.isFinite(bt) ? { snap: { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) }, k: bk, f: bf } : null;

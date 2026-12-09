@@ -7,15 +7,17 @@
 // 显示的东西归画风（三维 CLAUDE.md 第七节）：不走渲染引擎的「标记」（标记只留给选中的）。几何从拾取读的那一份世界（SnapWorld）拿，世界坐标。
 //   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐），
 //   画成和选中的部件同一个八个角的形状（2026-12-07，user：「对组件来说有一个选中的框和一个拾取高亮的框，重复了，能不能拾取高亮走的是八角框？」），只是颜色照角色。
+import { occurrenceIn } from "../derived-data/snap-target/index.ts";
 import type { SnapWorld } from "../derived-data/snap-world/index.ts";
 import type { AuxItem } from "../look/aux.ts";
 import { boxCornerLines } from "../look/selection-box.ts";
 
-/** 高亮的是哪一样：从根下来的部件路径 + 那一份几何里的点 / 边 / 面和行号（拾取的 PickHit 就是这个形状）。 */
-export interface HighlightTarget { readonly path: readonly string[]; readonly domain: "point" | "edge" | "face"; readonly row: number }
+/** 高亮的是哪一样：从根下来的部件路径 + 那一份几何里的点 / 边 / 面和行号（拾取的 PickHit 就是这个形状）。
+ *  motion（2026-12-09）= 那一行的哪一次出现（PickHit.motion、ElementRef.motion 原样交进来）；没有 = 存着的那一次。同一个行号可以出现两次，画在哪一次上看它。 */
+export interface HighlightTarget { readonly path: readonly string[]; readonly domain: "point" | "edge" | "face"; readonly row: number; readonly motion?: Float64Array }
 
 export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: readonly string[], role: "preselect" | "pick" | "remove"): AuxItem[] {
-  const id = `${hit.path.join("/")}|${hit.domain}|${hit.row}`;
+  const id = `${hit.path.join("/")}|${hit.domain}|${hit.row}`;   // 两次出现的 key 靠后面拼的坐标分开
   const ownLayer = hit.path.length === layerPath.length && hit.path.every((x, i) => x === layerPath[i]);
   if (!ownLayer) {
     if (hit.path.length <= layerPath.length || !layerPath.every((x, i) => hit.path[i] === x)) return [];
@@ -41,20 +43,19 @@ export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: read
   if (k < 0) return [];
   const sh = w.shape(k), M = w.matrix(k), P = sh.points.position;
   const at = (i: number): number[] => { const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; return [M[0] * x + M[1] * y + M[2] * z + M[3], M[4] * x + M[5] * y + M[6] * z + M[7], M[8] * x + M[9] * y + M[10] * z + M[11]]; };
-  const find = (rows: Int32Array): number => { for (let i = 0; i < rows.length; i++) if (rows[i] === hit.row) return i; return -1; };
   if (hit.domain === "point") {
-    const i = find(sh.points.row);
+    const i = occurrenceIn(sh, hit);
     if (i < 0) return [];
     const positions = at(i);
     return [{ kind: "points", role, id: `${role}-point`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
   if (hit.domain === "edge") {
-    const s = find(sh.segments.row);
+    const s = occurrenceIn(sh, hit);
     if (s < 0) return [];
     const positions = [...at(sh.segments.ends[2 * s]), ...at(sh.segments.ends[2 * s + 1])];
     return [{ kind: "lines", role, id: `${role}-edge`, key: `${id}|${positions.join(",")}`, positions, color: role }];
   }
-  const f = find(sh.faces.row);
+  const f = occurrenceIn(sh, hit);
   if (f < 0) return [];
   const tris: number[] = [], ring: number[] = [];
   for (let t = 0; t < sh.tris.count; t++) if (sh.tris.face[t] === f) for (let j = 0; j < 3; j++) tris.push(...at(sh.tris.corners[3 * t + j]));

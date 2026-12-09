@@ -1,6 +1,6 @@
 import { type Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
-import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import { type ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { SnapKind } from "./align/solve.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";

@@ -3,11 +3,21 @@ import { DerivedData, type DerivedDataList } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
+/** 哪份几何的哪个点 / 边 / 面（存着的行号）。motion（2026-12-09）= 说的是这一行的哪一次出现：那一次出现的位移换算（下面 SnapTarget.motion 里的那一行）；
+ *  没有这一格 = 存着的那一次。只有要说「画在哪、落在哪」的人读它（拾取高亮）；问「是不是这一行」的人只看前三格。 */
 export interface ElementRef {
     readonly asset: Guid;
     readonly domain: "point" | "edge" | "face";
     readonly row: number;
+    readonly motion?: Float64Array;
 }
+/** 吸附对象里第 i 个的位移换算（motions = SnapTarget.motion 里的一种）：单位阵、没有 = 不交（就是存着的那一行）。往外说「哪一次出现」的人（拾取、吸附）都用这一份。 */
+export declare function motionAt(motions: Float64Array | null, i: number): {
+    readonly motion?: Float64Array;
+};
+/** ref 说的那一次出现在这个吸附对象里是第几个（points / segments / faces 里的下标，照 ref.domain）：ref.motion 没有 = 存着的那一次。找不到 = −1。
+ *  同一个行号可以出现两次（存着的和镜出来的），所以拿行号找「画在哪、落在哪」的人都经这里，不自己取第一个；叫的人只原样递拾取、吸附交的那一样，不读位移换算。 */
+export declare function occurrenceIn(target: Pick<SnapTarget, "points" | "segments" | "faces" | "motion">, ref: Pick<ElementRef, "domain" | "row" | "motion">): number;
 export interface SnapTarget {
     readonly asset: Guid;
     /** 点：position = 米，xyz；row = 点那张表的行号。

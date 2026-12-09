@@ -34,7 +34,31 @@ import type { DerivedAttributes } from "../derived-attributes/index.ts";
 //   做法交的行号是递进来的那份表的行号；这里照来历翻成存着的行号再交出去（points / segments / faces 的 row）：同一个行号可能出现两次（存着的和镜出来的）。
 //   所以修改器镜出来的另一半吸得到、点得中，点中的是存着的那一行。
 
-export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number }
+/** 哪份几何的哪个点 / 边 / 面（存着的行号）。motion（2026-12-09）= 说的是这一行的哪一次出现：那一次出现的位移换算（下面 SnapTarget.motion 里的那一行）；
+ *  没有这一格 = 存着的那一次。只有要说「画在哪、落在哪」的人读它（拾取高亮）；问「是不是这一行」的人只看前三格。 */
+export interface ElementRef { readonly asset: Guid; readonly domain: "point" | "edge" | "face"; readonly row: number; readonly motion?: Float64Array }
+const IDENTITY_AT = (k: number): number => (k === 0 || k === 5 || k === 10 ? 1 : 0);
+/** 吸附对象里第 i 个的位移换算（motions = SnapTarget.motion 里的一种）：单位阵、没有 = 不交（就是存着的那一行）。往外说「哪一次出现」的人（拾取、吸附）都用这一份。 */
+export function motionAt(motions: Float64Array | null, i: number): { readonly motion?: Float64Array } {
+  if (!motions) return {};
+  const o = 12 * i;
+  for (let k = 0; k < 12; k++) if (motions[o + k] !== IDENTITY_AT(k)) return { motion: motions.slice(o, o + 12) };
+  return {};
+}
+/** ref 说的那一次出现在这个吸附对象里是第几个（points / segments / faces 里的下标，照 ref.domain）：ref.motion 没有 = 存着的那一次。找不到 = −1。
+ *  同一个行号可以出现两次（存着的和镜出来的），所以拿行号找「画在哪、落在哪」的人都经这里，不自己取第一个；叫的人只原样递拾取、吸附交的那一样，不读位移换算。 */
+export function occurrenceIn(target: Pick<SnapTarget, "points" | "segments" | "faces" | "motion">, ref: Pick<ElementRef, "domain" | "row" | "motion">): number {
+  const rows = ref.domain === "point" ? target.points.row : ref.domain === "edge" ? target.segments.row : target.faces.row;
+  const motions = ref.domain === "point" ? target.motion.points : ref.domain === "edge" ? target.motion.segments : target.motion.faces, motion = ref.motion;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] !== ref.row) continue;
+    if (!motions) { if (!motion) return i; continue; }
+    let same = true;
+    for (let k = 0, o = 12 * i; k < 12 && same; k++) same = motions[o + k] === (motion ? motion[k] : IDENTITY_AT(k));
+    if (same) return i;
+  }
+  return -1;
+}
 export interface SnapTarget {
   readonly asset: Guid;
   /** 点：position = 米，xyz；row = 点那张表的行号。

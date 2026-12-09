@@ -27,7 +27,7 @@ import { SNAP_PX, unitPx } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
-import type { ElementRef, SnapTarget } from "../../derived-data/snap-target/index.ts";
+import { occurrenceIn, type ElementRef, type SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
@@ -116,7 +116,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
   if (hit && part >= 0) {
     const sh = world.shape(part), wp = worldPoints(sh, world.matrix(part));
     if (hit.domain === "point") {
-      const i = sh.points.row.indexOf(hit.row);
+      const i = occurrenceIn(sh, hit);
       if (i >= 0) {
         const p0 = ptW(wp, i);
         let acc = { x: 0, y: 0, z: 0 }, e: Pt3 | undefined, best = 1e-12;
@@ -131,7 +131,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
       }
     }
     if (hit.domain === "edge") {   // 边：落在光标下边上的那一点（不是边的中点）
-      const s = sh.segments.row.indexOf(hit.row);
+      const s = occurrenceIn(sh, hit);
       if (s >= 0) {
         const ia = sh.segments.ends[2 * s], ib = sh.segments.ends[2 * s + 1], a = ptW(wp, ia), b = ptW(wp, ib), u = sub3(b, a), w0 = sub3(a, ray.origin);
         const A = dot3(u, u), B = dot3(u, ray.dir), C = dot3(ray.dir, ray.dir), D = dot3(u, w0), Ee = dot3(ray.dir, w0), den = A * C - B * B;
@@ -142,7 +142,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
       }
     }
     if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
-      const fi = sh.faces.row.indexOf(hit.row), r = fi >= 0 ? facePlaneW(sh, wp, fi) : null;
+      const fi = occurrenceIn(sh, hit), r = fi >= 0 ? facePlaneW(sh, wp, fi) : null;
       if (fi >= 0 && r) {
         let best: { t: number; n: Pt3 } | null = null;
         for (let k = 0; k < sh.tris.count; k++) {

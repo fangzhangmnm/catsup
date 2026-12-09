@@ -17,6 +17,9 @@ import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
+import { freeformSnap } from "../src/systems/snap/freeform.ts";
+import { highlightAux } from "../src/view/highlight-aux.ts";
+import { openInteractionMarks } from "../src/user-space/interaction/periphery/marks.ts";
 import { snapTargetsOf } from "../src/derived-data/of-document.ts";
 import { openLastStepEdit } from "../src/user-space/interaction/last-step-edit.ts";
 import { openToolBase, type ToolBase } from "../src/user-space/tools/base.ts";
@@ -820,6 +823,25 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], s = cam.project(o.moved.get(row)!, VP)!;
     base.setTool("select"); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
     eq(JSON.stringify(selectedElements(d.reader, ROOT, "point")), JSON.stringify([row]), "点另一半上的点 = 选上存着的那一行");
+  });
+  it("预选、拾取高亮画在光标下的那一次出现上：悬停在另一半的点上 = 高亮在另一半，不在存着的那一半（2026-12-09）", () => {
+    const { d, cam, base, pointer, P } = setup(), o = occurrences(d);
+    const snap2 = openSnapCache(d, "SnapForMarks");
+    const marks = openInteractionMarks({ base, doc: d, scene: SCENE, layerPath: () => [], snap: snap2, camera: () => cam as never, vp: VP });
+    const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], m = o.moved.get(row)!, p = o.stored.get(row)!;
+    const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, msg: string) => assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9, `${msg}（${JSON.stringify(a)} ≠ ${JSON.stringify(b)}）`);
+    const pointOf = (role: string) => { const it = marks.items().find((q) => q.kind === "points" && q.role === role) as { positions: number[] } | undefined; return it ? { x: it.positions[0], y: it.positions[1], z: it.positions[2] } : null; };
+    base.setTool("select");
+    let s = cam.project(m, VP)!; pointer(P("move", s.x, s.y));
+    near(pointOf("preselect")!, m, "预选：光标在另一半的点上 = 画在另一半");
+    s = cam.project(p, VP)!; pointer(P("move", s.x, s.y));
+    near(pointOf("preselect")!, p, "预选：光标在存着的那一半的点上 = 画在存着的那一半");
+    // 拾取高亮那一路：吸附交的 on 带着是哪一次出现，高亮照它画
+    const w = snap2.world(ROOT, []), sm = cam.project(m, VP)!;
+    const hit = freeformSnap(w, cam as never, VP, sm.x, sm.y, 12, { has: () => false })!;
+    eq(hit.on?.row, row, "吸到另一半的点 = 存着的那一行");
+    const hp = (highlightAux(w, { path: [], ...hit.on! }, [], "pick")[0] as unknown as { positions: number[] }).positions;
+    near({ x: hp[0], y: hp[1], z: hp[2] }, m, "拾取高亮：吸到另一半的点 = 画在另一半");
   });
   it("挪：在另一半上的一个点上起手拖，镜出来的那个点跟着光标走，存着的那个点反着动；是一步，撤销回到原样", () => {
     const { d, cam, base, drag } = setup(), o = occurrences(d), before = look(d);

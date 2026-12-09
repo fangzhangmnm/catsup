@@ -27,6 +27,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
+import { motionAt } from "../../derived-data/snap-target/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 
 type Vec3 = Ray["origin"];
@@ -42,13 +43,6 @@ export interface PickHit {
   /** 位移换算（修改器工单第 4 刀，2026-12-07）：点中的这一次出现 = 存着的那一行（row）照这个矩阵摆过去的样子（吸附对象的 motion 里那一行，12 个数，那份几何自己的坐标）。
    *  没有这一格 = 点中的就是存着的那一行。拾取只原样交，不读它；怎么用只在 src/systems/to-stored。 */
   readonly motion?: Float64Array;
-}
-/** 吸附对象里第 i 个的位移换算：单位阵、没有 = 不交（点中的就是存着的那一行）。 */
-function motionAt(m: Float64Array | null, i: number): { readonly motion?: Float64Array } {
-  if (!m) return {};
-  const o = 12 * i;
-  for (let k = 0; k < 12; k++) if (m[o + k] !== (k === 0 || k === 5 || k === 10 ? 1 : 0)) return { motion: m.slice(o, o + 12) };
-  return {};
 }
 export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
