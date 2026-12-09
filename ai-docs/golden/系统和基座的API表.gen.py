@@ -3,7 +3,7 @@
 # created 2026-12-03 by Claude Fable 5.2。user 12-03：「我们以后需要维护一张api表的svg」「你先出一个svg看一下」
 #   「我的建议是分三档 元婴的原子 然后system层也分基础和糖 甚至有些糖和算法比如各种fancy的loft可以搬更上面？这里我没想明白」。
 # 现成的命令的名单从 api/commands.md 读（生成的清单，和登记册同一个来源）；哪一条归哪一档写在下面的 BANDS 里——
-#   归法是 Claude Fable 5.2 照 user 说的三档排的草稿，user 没批。清单里有、下面没归类的命令会单列成一组「没归类」，不会悄悄漏掉。
+#   归法是 Claude Fable 5.2 照 user 说的三档排的草稿，user 没批。2026-12-09 加了「在文档外面」一档（doc.*）、修改器系统一组、mesh.bisect（同样是草稿）。清单里有、下面没归类的命令会单列成一组「没归类」，不会悄悄漏掉。
 # 用法：python3 ai-docs/golden/系统和基座的API表.gen.py   → 写 ai-docs/golden/系统和基座的API表.svg
 import re, os, html
 
@@ -21,12 +21,16 @@ def todo(*names): return [("todo", n) for n in names]   # 没做，名字也还�
 BANDS = [
   dict(title="用户态", sub=["从设备事件进来，到叫 API 为止。", "这里的东西只叫 API 这条线下面的。"], groups=[
     dict(name="各家的工具和右键项（大局图画在用户态的交互那一格）", note="自由建模的工具现在住 src/freeform/tools/，目录没搬；部件的右键项以后放 src/user-space/", items=plain("变换 / 移动 / 旋转 / 缩放 / 复制", "挤出", "插入", "倒角", "刀", "环切", "橡皮", "创建", "右键里的即时命令")),
-    dict(name="文档的动作（现成，住 app 壳；没有清点过）", note="user 12-04 同意立成系统层的一家、doc.* 进 API；和无头骑士算单独的一期（上岸表第 168、169 件），排在部件后面", items=plain("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.lock", "doc.unlock")),
+    dict(name="文档这一级只有界面才有的两样", note="别的 doc.* 2026-12-09 进了 API（下面「在文档外面」那一档）；这两样是面板和页，直接交给文档的生命周期", items=plain("doc.carried（文件里这个程序不认识或者读不了的数据的那张面板）", "doc.gallery（图库页）")),
     dict(name="写视图（不是命令、不进撤销）", note="以后经系统层的视图数据模型（下面的虚框），MCP 和脚本也改得到", items=plain("进一层 / 退一层", "相机", "手上的工具", "配置")),
     dict(name="（虚框）插件的用户态那一段", note="现在是空的，这一轮只定设计（user 12-04）：插件是竖着的一包，三段（小库、系统层、用户态），这一段是它的工具、右键项、键、面板", items=todo("工具", "右键项", "键", "面板")),
   ]),
   dict(title="（虚框）视图的数据模型", dashed=True, sub=["系统层。没做，以后做，位置留着", "（user 12-04）。只管数据模型，", "不知道 DOM。有了它，MCP 和脚本", "可以改视图。"], groups=[
     dict(name="现在住用户态的工作台 src/user-space/workbench/（三个顶层对象：配置、视图、AppState）", note="工作台现在不碰浏览器；以后搬到 API 这条线下面，写视图照旧不是命令、不进撤销", items=todo("现在在哪一层", "相机", "手上的工具", "配置", "层的眼睛")),
+  ]),
+  dict(title="在文档外面", sub=["系统层。文档的生命周期（user 12-04", "「同意」；12-09 目录、前缀「可以」）。", "管文档本身的生死：要等、不在一步里", "跑、不进撤销；整页一个登记处，", "不在一份文档的 APIRegistry 里。"], groups=[
+    dict(name="文档的生命周期 src/systems/document-lifecycle/（doc 模块 1.0.0）", note="2026-12-09 从 app 壳搬来（上岸表第 168 件）；每一条原样叫文档的生命周期现成的口；要人点头的地方经装它的那一方递进来的问人的口，API 不替人答；doc.unlock 现在对脚本和 MCP 开放（user 12-09）", items=cmd("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.intoGallery", "doc.lock", "doc.unlock", "doc.state")),
+    dict(name="不进 API 的", note="崩溃影子是附加层，钟和开机的提示归装它的那一方", items=plain("崩溃影子的拍和恢复")),
   ]),
   dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
     dict(name="selection-broadcasting src/systems/selection-broadcasting/", note="四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令", items=cmd("selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.createParent", "selection.explode")),
@@ -36,8 +40,9 @@ BANDS = [
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）", items=cmd("part.makeUnique", "part.transform", "part.setPlacement", "part.duplicate", "part.setParent", "part.createParent", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto", "part.resetOrigin", "part.applyScale")),
+    dict(name="修改器系统 src/systems/modifiers/", note="2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回", items=cmd("modifier.add", "modifier.remove", "modifier.set", "modifier.move", "modifier.apply")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
-    dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.weldOnto", "mesh.mergeEach", "mesh.duplicateMove")),
+    dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.bisect", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.weldOnto", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
     dict(name="自由建模：桥接、放样", note="", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
     dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
@@ -61,12 +66,12 @@ BANDS = [
 
 # 两条接口的线（user 12-03：「Kernel API，就是元婴的系统往上暴露的」「那么我们的api就是系统层和用户态之间的接口」）：画在第几条带子的下面
 SEPS = {0: ("API  ·  无头骑士的边界", "整个接口都叫 API：系统层的，加元婴的文件模型 API（user 12-04）。线以下不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流（user 12-03、12-04）。"),
-        5: ("文件模型 API", "元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。")}
+        6: ("文件模型 API", "元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。")}
 
 classified = {n for b in BANDS for g in b["groups"] for k, n in g["items"] if k == "cmd"}
 left = [n for n in existing if n not in classified]
 if left:
-    BANDS[4]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
+    BANDS[5]["groups"].append(dict(name="没归类（清单里新加的，脚本里还没写归哪一档）", note="", items=cmd(*left)))
 
 # ---------- 画 ----------
 W, PAD, LEFT = 1640, 26, 340
@@ -81,8 +86,8 @@ out = []
 def text(x, y, s, size=13, fill="#1f2328", weight="400", mono=False, anchor="start", italic=False):
     out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" font-family="{MONO if mono else FONT}" text-anchor="{anchor}"{" font-style=\"italic\"" if italic else ""}>{html.escape(s)}</text>')
 
-BAND_FILL = ["#f4f1fb", "#f6eef5", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
-BAND_EDGE = ["#8a6fd1", "#b0569a", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
+BAND_FILL = ["#f4f1fb", "#f6eef5", "#fbefe9", "#e6f3f1", "#fdf6e9", "#eef6f0", "#eef4fb", "#f3f3f5"]
+BAND_EDGE = ["#8a6fd1", "#b0569a", "#c2571a", "#2f8f85", "#d49a2a", "#4d9a66", "#4a7fc4", "#7a7f8a"]
 CH, GAPX, GAPY, CPAD = 24, 7, 7, 9
 
 def chip_style(kind, name):

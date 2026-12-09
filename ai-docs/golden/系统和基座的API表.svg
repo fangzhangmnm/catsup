@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="2781" viewBox="0 0 1640 2781">
-<rect width="1640" height="2781" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="2963" viewBox="0 0 1640 2963">
+<rect width="1640" height="2963" fill="#ffffff"/>
 <rect x="26" y="132" width="1588" height="348" rx="10" fill="#f4f1fb" stroke="#8a6fd1" stroke-width="1.5"/>
 <text x="42" y="162" font-size="17" font-weight="700" fill="#8a6fd1" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态</text>
 <text x="42" y="186" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">从设备事件进来，到叫 API 为止。</text>
@@ -10,46 +10,53 @@
 <text x="42" y="609" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">（user 12-04）。只管数据模型，</text>
 <text x="42" y="628" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">不知道 DOM。有了它，MCP 和脚本</text>
 <text x="42" y="647" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">可以改视图。</text>
-<rect x="26" y="684" width="1588" height="136" rx="10" fill="#e6f3f1" stroke="#2f8f85" stroke-width="1.5"/>
-<text x="42" y="714" font-size="17" font-weight="700" fill="#2f8f85" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对选区下指令</text>
-<text x="42" y="738" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。selection-broadcasting</text>
-<text x="42" y="757" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">（user 12-03：「应该是系统层吧，</text>
-<text x="42" y="776" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统之间是可以相互依赖的」）。</text>
-<text x="42" y="795" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对着 Blender 的 bpy.ops.transform.*。</text>
-<rect x="26" y="832" width="1588" height="156" rx="10" fill="#fdf6e9" stroke="#d49a2a" stroke-width="2" stroke-dasharray="9 6"/>
-<text x="42" y="862" font-size="17" font-weight="700" fill="#d49a2a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">（虚框）插件的系统层那一段</text>
-<text x="42" y="886" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。现在是空的，可能会空很久。</text>
-<text x="42" y="905" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">插件是竖着的一包，三段：小库、系统层、</text>
-<text x="42" y="924" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态。这一段是命令和问法。</text>
-<text x="42" y="943" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">头一条设计思想（user 12-04，试行、</text>
-<text x="42" y="962" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">可以挑战）：官方的和插件没有本质的不同。</text>
-<rect x="26" y="1000" width="1588" height="688" rx="10" fill="#eef6f0" stroke="#4d9a66" stroke-width="1.5"/>
-<text x="42" y="1030" font-size="17" font-weight="700" fill="#4d9a66" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">糖和算法</text>
-<text x="42" y="1054" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。用基础 API 拼的；参数写明，不看选区。</text>
-<text x="42" y="1073" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对着 Blender 的 bmesh.ops。</text>
-<rect x="26" y="1700" width="1588" height="225" rx="10" fill="#eef4fb" stroke="#4a7fc4" stroke-width="1.5"/>
-<text x="42" y="1730" font-size="17" font-weight="700" fill="#4a7fc4" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">基础 API</text>
-<text x="42" y="1754" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层最下面一档（user 12-04 定的官方词）：</text>
-<text x="42" y="1773" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">各家系统自己的基本动作，一条命令里</text>
-<text x="42" y="1792" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">几张表一起写（造面、切边……）。</text>
-<text x="42" y="1811" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API 不在这里再包一份。</text>
-<rect x="26" y="1981" width="1588" height="692" rx="10" fill="#f3f3f5" stroke="#7a7f8a" stroke-width="1.5"/>
-<text x="42" y="2011" font-size="17" font-weight="700" fill="#7a7f8a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API（document-model API）</text>
-<text x="42" y="2035" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">user 12-04 定的官方词。元婴层。</text>
-<text x="42" y="2054" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">正确性元婴保证：单独叫一下，</text>
-<text x="42" y="2073" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文档就是对的。</text>
-<text x="42" y="2092" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">写法是 document.asset.add。</text>
-<text x="42" y="2111" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态、MCP 可以直接叫。</text>
+<rect x="26" y="684" width="1588" height="182" rx="10" fill="#fbefe9" stroke="#c2571a" stroke-width="1.5"/>
+<text x="42" y="714" font-size="17" font-weight="700" fill="#c2571a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">在文档外面</text>
+<text x="42" y="738" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。文档的生命周期（user 12-04</text>
+<text x="42" y="757" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">「同意」；12-09 目录、前缀「可以」）。</text>
+<text x="42" y="776" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">管文档本身的生死：要等、不在一步里</text>
+<text x="42" y="795" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">跑、不进撤销；整页一个登记处，</text>
+<text x="42" y="814" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">不在一份文档的 APIRegistry 里。</text>
+<rect x="26" y="878" width="1588" height="136" rx="10" fill="#e6f3f1" stroke="#2f8f85" stroke-width="1.5"/>
+<text x="42" y="908" font-size="17" font-weight="700" fill="#2f8f85" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对选区下指令</text>
+<text x="42" y="932" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。selection-broadcasting</text>
+<text x="42" y="951" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">（user 12-03：「应该是系统层吧，</text>
+<text x="42" y="970" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统之间是可以相互依赖的」）。</text>
+<text x="42" y="989" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对着 Blender 的 bpy.ops.transform.*。</text>
+<rect x="26" y="1026" width="1588" height="156" rx="10" fill="#fdf6e9" stroke="#d49a2a" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="42" y="1056" font-size="17" font-weight="700" fill="#d49a2a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">（虚框）插件的系统层那一段</text>
+<text x="42" y="1080" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。现在是空的，可能会空很久。</text>
+<text x="42" y="1099" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">插件是竖着的一包，三段：小库、系统层、</text>
+<text x="42" y="1118" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态。这一段是命令和问法。</text>
+<text x="42" y="1137" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">头一条设计思想（user 12-04，试行、</text>
+<text x="42" y="1156" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">可以挑战）：官方的和插件没有本质的不同。</text>
+<rect x="26" y="1194" width="1588" height="676" rx="10" fill="#eef6f0" stroke="#4d9a66" stroke-width="1.5"/>
+<text x="42" y="1224" font-size="17" font-weight="700" fill="#4d9a66" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">糖和算法</text>
+<text x="42" y="1248" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层。用基础 API 拼的；参数写明，不看选区。</text>
+<text x="42" y="1267" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">对着 Blender 的 bmesh.ops。</text>
+<rect x="26" y="1882" width="1588" height="225" rx="10" fill="#eef4fb" stroke="#4a7fc4" stroke-width="1.5"/>
+<text x="42" y="1912" font-size="17" font-weight="700" fill="#4a7fc4" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">基础 API</text>
+<text x="42" y="1936" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">系统层最下面一档（user 12-04 定的官方词）：</text>
+<text x="42" y="1955" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">各家系统自己的基本动作，一条命令里</text>
+<text x="42" y="1974" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">几张表一起写（造面、切边……）。</text>
+<text x="42" y="1993" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API 不在这里再包一份。</text>
+<rect x="26" y="2163" width="1588" height="692" rx="10" fill="#f3f3f5" stroke="#7a7f8a" stroke-width="1.5"/>
+<text x="42" y="2193" font-size="17" font-weight="700" fill="#7a7f8a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API（document-model API）</text>
+<text x="42" y="2217" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">user 12-04 定的官方词。元婴层。</text>
+<text x="42" y="2236" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">正确性元婴保证：单独叫一下，</text>
+<text x="42" y="2255" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文档就是对的。</text>
+<text x="42" y="2274" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">写法是 document.asset.add。</text>
+<text x="42" y="2293" font-size="12.5" fill="#57606a" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">用户态、MCP 可以直接叫。</text>
 <line x1="26" y1="506" x2="1614" y2="506" stroke="#111827" stroke-width="2.5"/>
 <rect x="40" y="492" width="198.2" height="28" rx="14" fill="#111827"/>
 <text x="53" y="511.5" font-size="15" font-weight="700" fill="#ffffff" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">API  ·  无头骑士的边界</text>
 <rect x="248.2" y="495" width="1058.0" height="22" fill="#ffffff"/>
 <text x="256.2" y="510.5" font-size="12.5" fill="#24292f" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">整个接口都叫 API：系统层的，加元婴的文件模型 API（user 12-04）。线以下不知道 UX、UI、DOM，不需要浏览器，Node.js 能跑，只经 API（MCP）交流（user 12-03、12-04）。</text>
-<line x1="26" y1="1951" x2="1614" y2="1951" stroke="#111827" stroke-width="2.5"/>
-<rect x="40" y="1937" width="119.6" height="28" rx="14" fill="#111827"/>
-<text x="53" y="1956.5" font-size="15" font-weight="700" fill="#ffffff" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API</text>
-<rect x="169.60000000000002" y="1940" width="916.0" height="22" fill="#ffffff"/>
-<text x="177.60000000000002" y="1955.5" font-size="12.5" fill="#24292f" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。</text>
+<line x1="26" y1="2133" x2="1614" y2="2133" stroke="#111827" stroke-width="2.5"/>
+<rect x="40" y="2119" width="119.6" height="28" rx="14" fill="#111827"/>
+<text x="53" y="2138.5" font-size="15" font-weight="700" fill="#ffffff" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">文件模型 API</text>
+<rect x="169.60000000000002" y="2122" width="916.0" height="22" fill="#ffffff"/>
+<text x="177.60000000000002" y="2137.5" font-size="12.5" fill="#24292f" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。</text>
 <text x="26.0" y="48.0" font-size="24" fill="#1f2328" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">三维的 API 表（草稿）</text>
 <text x="26.0" y="72.0" font-size="13" fill="#57606a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">生成的：现成的命令照 api/commands.md（116 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。</text>
 <rect x="26" y="90" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
@@ -87,22 +94,12 @@
 <text x="882.6" y="207.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">创建</text>
 <rect x="922.6" y="191" width="114.0" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
 <text x="931.6" y="207.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">右键里的即时命令</text>
-<text x="366.0" y="244.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">文档的动作（现成，住 app 壳；没有清点过）</text>
-<text x="366.0" y="263.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">user 12-04 同意立成系统层的一家、doc.* 进 API；和无头骑士算单独的一期（上岸表第 168、169 件），排在部件后面</text>
-<rect x="366.0" y="274" width="65.0" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="375.0" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.new</text>
-<rect x="438.0" y="274" width="71.8" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="447.0" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.open</text>
-<rect x="516.8" y="274" width="71.8" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="525.8" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.save</text>
-<rect x="595.6" y="274" width="112.1" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="604.6" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.exportCopy</text>
-<rect x="714.6" y="274" width="85.2" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="723.6" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.rename</text>
-<rect x="806.8" y="274" width="71.8" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="815.8" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.lock</text>
-<rect x="885.6" y="274" width="85.2" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="894.6" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.unlock</text>
+<text x="366.0" y="244.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">文档这一级只有界面才有的两样</text>
+<text x="366.0" y="263.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">别的 doc.* 2026-12-09 进了 API（下面「在文档外面」那一档）；这两样是面板和页，直接交给文档的生命周期</text>
+<rect x="366.0" y="274" width="391.9" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.carried（文件里这个程序不认识或者读不了的数据的那张面板）</text>
+<rect x="764.9" y="274" width="151.9" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="773.9" y="290.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">doc.gallery（图库页）</text>
 <text x="366.0" y="327.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">写视图（不是命令、不进撤销）</text>
 <text x="366.0" y="346.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">以后经系统层的视图数据模型（下面的虚框），MCP 和脚本也改得到</text>
 <rect x="366.0" y="357" width="110.2" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
@@ -135,333 +132,340 @@
 <text x="606.0" y="611.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">配置</text>
 <rect x="646.0" y="595" width="66.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
 <text x="655.0" y="611.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">层的眼睛</text>
-<text x="366.0" y="713.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">selection-broadcasting src/systems/selection-broadcasting/</text>
-<text x="366.0" y="732.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令</text>
-<rect x="366.0" y="743" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.transform</text>
-<rect x="530.1" y="743" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="539.1" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.duplicate</text>
-<rect x="694.2" y="743" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="703.2" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.delete</text>
-<rect x="836.3" y="743" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="845.3" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.hide</text>
-<rect x="963.8" y="743" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="972.8" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.createParent</text>
-<rect x="1149.8" y="743" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1158.8" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.explode</text>
-<text x="366.0" y="861.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在是空的</text>
-<text x="366.0" y="880.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做</text>
-<rect x="366.0" y="891" width="174.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
-<text x="375.0" y="907.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">以后的插件交来的命令和问法</text>
-<text x="366.0" y="1029.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件引擎 src/systems/parts/</text>
-<text x="366.0" y="1048.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）</text>
-<rect x="366.0" y="1059" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.makeUnique</text>
-<rect x="500.8" y="1059" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="509.8" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.transform</text>
-<rect x="628.3" y="1059" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="637.3" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setPlacement</text>
-<rect x="777.7" y="1059" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="786.7" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.duplicate</text>
-<rect x="905.2" y="1059" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="914.2" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setParent</text>
-<rect x="1032.7" y="1059" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1041.7" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.createParent</text>
-<rect x="1182.1" y="1059" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1191.1" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.addChild</text>
-<rect x="1302.3" y="1059" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1311.3" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setOrigin</text>
-<rect x="1429.8" y="1059" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1438.8" y="1075.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.explode</text>
-<rect x="366.0" y="1090" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1106.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.mergeInto</text>
-<rect x="493.5" y="1090" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="502.5" y="1106.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.resetOrigin</text>
-<rect x="635.6" y="1090" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="644.6" y="1106.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.applyScale</text>
-<text x="366.0" y="1143.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">（虚框）asset 这一家系统（没做）</text>
-<text x="366.0" y="1162.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面</text>
-<rect x="366.0" y="1173" width="54.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
-<text x="375.0" y="1189.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">清孤儿</text>
-<text x="366.0" y="1226.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：改网格的</text>
-<rect x="366.0" y="1237" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.addPrimitive</text>
-<rect x="515.4" y="1237" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.extrudeFaces</text>
-<rect x="664.9" y="1237" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="673.9" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.extrudeRegion</text>
-<rect x="821.6" y="1237" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="830.6" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.insetFaces</text>
-<rect x="956.4" y="1237" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="965.4" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bevelEdges</text>
-<rect x="1091.2" y="1237" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1100.2" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bevelPoints</text>
-<rect x="1233.4" y="1237" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1242.4" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.knife</text>
-<rect x="1331.6" y="1237" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1340.6" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.cutLoop</text>
-<rect x="1444.4" y="1237" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1453.4" y="1253.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.fillFaces</text>
-<rect x="366.0" y="1268" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolve</text>
-<rect x="486.2" y="1268" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="495.2" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolveLimited</text>
-<rect x="657.6" y="1268" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="666.6" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolveDegenerate</text>
-<rect x="850.9" y="1268" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="859.9" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.deleteLoose</text>
-<rect x="993.0" y="1268" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1002.0" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergePoints</text>
-<rect x="1135.2" y="1268" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1144.2" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergeByDistance</text>
-<rect x="1306.6" y="1268" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1315.6" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.weldOnto</text>
-<rect x="1426.7" y="1268" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1435.7" y="1284.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergeEach</text>
-<rect x="366.0" y="1299" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1315.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicateMove</text>
-<text x="366.0" y="1352.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）</text>
-<rect x="366.0" y="1363" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.curve</text>
-<rect x="464.2" y="1363" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="473.2" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.flatten</text>
-<rect x="577.0" y="1363" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="586.0" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.makeCircle</text>
-<rect x="711.8" y="1363" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="720.8" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.relax</text>
-<rect x="810.0" y="1363" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="819.0" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.spaceEvenly</text>
-<rect x="952.2" y="1363" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="961.2" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.straighten</text>
-<rect x="1087.0" y="1363" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1096.0" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.toSphere</text>
-<rect x="1207.1" y="1363" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1216.1" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.randomize</text>
-<rect x="1334.6" y="1363" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1343.6" y="1379.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.smoothPoints</text>
-<rect x="366.0" y="1394" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1410.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.smoothLaplacian</text>
-<text x="366.0" y="1447.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：桥接、放样</text>
-<rect x="366.0" y="1458" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1474.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.loft</text>
-<rect x="456.9" y="1458" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="465.9" y="1474.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bridgeEdgeLoops</text>
-<text x="366.0" y="1511.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：选的算法</text>
-<rect x="366.0" y="1522" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectAround</text>
-<rect x="515.4" y="1522" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLess</text>
-<rect x="650.2" y="1522" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="659.2" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectMore</text>
-<rect x="785.0" y="1522" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="794.0" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLinked</text>
-<rect x="934.5" y="1522" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="943.5" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLoop</text>
-<rect x="1069.3" y="1522" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1078.3" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectMirror</text>
-<rect x="1218.7" y="1522" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1227.7" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectNonManifold</text>
-<rect x="1404.8" y="1522" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1413.8" y="1538.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectNth</text>
-<rect x="366.0" y="1553" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1569.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectRandom</text>
-<rect x="515.4" y="1553" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="1569.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectSharpEdges</text>
-<rect x="694.2" y="1553" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="703.2" y="1569.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectShortestPath</text>
-<rect x="887.5" y="1553" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="896.5" y="1569.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectSimilar</text>
-<text x="366.0" y="1606.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">没归类（清单里新加的，脚本里还没写归哪一档）</text>
-<rect x="366.0" y="1617" width="98.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bisect</text>
-<rect x="471.5" y="1617" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="480.5" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.add</text>
-<rect x="584.4" y="1617" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="593.4" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.apply</text>
-<rect x="711.8" y="1617" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="720.8" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.move</text>
-<rect x="832.0" y="1617" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="841.0" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.remove</text>
-<rect x="966.8" y="1617" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="975.8" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.set</text>
-<rect x="1079.6" y="1617" width="69.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1088.6" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.new</text>
-<rect x="1155.9" y="1617" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1164.9" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.open</text>
-<rect x="1239.4" y="1617" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1248.4" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.save</text>
-<rect x="1323.0" y="1617" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1332.0" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.exportCopy</text>
-<rect x="1450.5" y="1617" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1459.5" y="1633.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.rename</text>
-<rect x="366.0" y="1648" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1664.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.intoGallery</text>
-<rect x="500.8" y="1648" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="509.8" y="1664.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.lock</text>
-<rect x="584.4" y="1648" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="593.4" y="1664.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.unlock</text>
-<rect x="682.6" y="1648" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="691.6" y="1664.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.state</text>
-<text x="366.0" y="1729.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：已经是命令的</text>
-<rect x="366.0" y="1740" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.movePoints</text>
-<rect x="500.8" y="1740" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="509.8" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transformPoints</text>
-<rect x="672.2" y="1740" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="681.2" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transform</text>
-<rect x="799.7" y="1740" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="808.7" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transformAll</text>
-<rect x="949.1" y="1740" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="958.1" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.deleteElements</text>
-<rect x="1113.2" y="1740" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1122.2" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.flipFaces</text>
-<rect x="1240.7" y="1740" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1249.7" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.setEdgeMarks</text>
-<rect x="1390.1" y="1740" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1399.1" y="1756.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicate</text>
-<rect x="366.0" y="1771" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="1787.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicateAll</text>
-<rect x="515.4" y="1771" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="1787.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.separate</text>
-<rect x="635.6" y="1771" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="644.6" y="1787.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.shrinkFatten</text>
-<rect x="785.0" y="1771" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="794.0" y="1787.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.replaceAll</text>
-<text x="366.0" y="1824.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：底座「编辑网格」接口的底层动作</text>
-<text x="366.0" y="1843.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）</text>
-<rect x="366.0" y="1854" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="375.0" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">addPoints</text>
-<rect x="456.9" y="1854" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="465.9" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">addEdges</text>
-<rect x="540.4" y="1854" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="549.4" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">buildFaces</text>
-<rect x="638.6" y="1854" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="647.6" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">copyPoints</text>
-<rect x="736.8" y="1854" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="745.8" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">copyEdges</text>
-<rect x="827.7" y="1854" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="836.7" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splitEdges</text>
-<rect x="925.9" y="1854" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="934.9" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splitFaces</text>
-<rect x="1024.1" y="1854" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1033.1" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinEdges</text>
-<rect x="1115.0" y="1854" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1124.0" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinFaces</text>
-<rect x="1205.9" y="1854" width="127.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1214.9" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinFaceRegions</text>
-<rect x="1340.7" y="1854" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1349.7" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">weldPoints</text>
-<rect x="1438.9" y="1854" width="120.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1447.9" y="1870.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separatePoints</text>
-<rect x="366.0" y="1885" width="113.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="375.0" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separateEdges</text>
-<rect x="486.2" y="1885" width="127.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="495.2" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separateCorners</text>
-<rect x="621.0" y="1885" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="630.0" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splicePoints</text>
-<rect x="733.8" y="1885" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="742.8" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deletePoints</text>
-<rect x="846.6" y="1885" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="855.6" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deleteEdges</text>
-<rect x="952.2" y="1885" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="961.2" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deleteFaces</text>
-<rect x="1057.7" y="1885" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1066.7" y="1901.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">dropUnused</text>
-<text x="366.0" y="2010.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">一样东西在不在</text>
-<rect x="366.0" y="2021" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2037.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.add</text>
-<rect x="522.8" y="2021" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="531.8" y="2037.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.delete</text>
-<rect x="701.5" y="2021" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="710.5" y="2037.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.copy</text>
-<text x="366.0" y="2074.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">property（JSON）</text>
-<rect x="366.0" y="2085" width="252.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2101.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setPropertyValues</text>
-<rect x="625.2" y="2085" width="274.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="634.2" y="2101.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deletePropertyValues</text>
-<rect x="906.4" y="2085" width="266.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="915.4" y="2101.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.insertPropertyItems</text>
-<text x="366.0" y="2138.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">geometry 的表</text>
-<rect x="366.0" y="2149" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2165.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addAttribute</text>
-<rect x="588.6" y="2149" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="597.6" y="2165.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteAttribute</text>
-<rect x="833.2" y="2149" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="842.2" y="2165.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setAttributeValues</text>
-<rect x="1099.8" y="2149" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1108.8" y="2165.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addElements</text>
-<rect x="1315.1" y="2149" width="230.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1324.1" y="2165.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteElements</text>
-<rect x="366.0" y="2180" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2196.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setGeometryNote</text>
-<rect x="610.6" y="2180" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="619.6" y="2196.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteGeometryNote</text>
-<text x="366.0" y="2233.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">字节</text>
-<rect x="366.0" y="2244" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2260.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlob</text>
-<rect x="552.0" y="2244" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="561.0" y="2260.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobLength</text>
-<rect x="782.0" y="2244" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="791.0" y="2260.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobRange</text>
-<rect x="1004.6" y="2244" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1013.6" y="2260.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteBlob</text>
-<text x="366.0" y="2297.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">拒读的东西</text>
-<rect x="366.0" y="2308" width="296.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2324.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteNotReadProperties</text>
-<text x="366.0" y="2361.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">对正确性敏感的两条（user 12-04：「当然是在元婴层」）</text>
-<rect x="366.0" y="2372" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2388.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.shallowCopy</text>
-<rect x="581.3" y="2372" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="590.3" y="2388.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.remapUsers</text>
-<text x="366.0" y="2425.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件清单的七条</text>
-<text x="366.0" y="2444.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">只有这一份，部件引擎不再包一遍</text>
-<rect x="366.0" y="2455" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.add</text>
-<rect x="515.4" y="2455" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="524.4" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.delete</text>
-<rect x="686.8" y="2455" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="695.8" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setOwner</text>
-<rect x="872.9" y="2455" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="881.9" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.reorder</text>
-<rect x="1051.6" y="2455" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1060.6" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setAsset</text>
-<rect x="1237.6" y="2455" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="1246.6" y="2471.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setProperty</text>
-<rect x="366.0" y="2486" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2502.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.revertProperty</text>
-<text x="366.0" y="2539.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">历史</text>
-<rect x="366.0" y="2550" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="375.0" y="2566.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.undo</text>
-<rect x="478.8" y="2550" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="487.8" y="2566.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.redo</text>
-<text x="366.0" y="2603.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">读（问法）</text>
-<text x="366.0" y="2622.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件</text>
-<rect x="366.0" y="2633" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="375.0" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">hasAsset</text>
-<rect x="449.6" y="2633" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="458.6" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listAssets</text>
-<rect x="547.8" y="2633" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="556.8" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readProperty</text>
-<rect x="660.6" y="2633" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="669.6" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listDomains</text>
-<rect x="766.1" y="2633" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="775.1" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readTable</text>
-<rect x="857.0" y="2633" width="142.4" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="866.0" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readGeometryNotes</text>
-<rect x="1006.4" y="2633" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
-<text x="1015.4" y="2649.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readBlob</text>
-<text x="30.0" y="2709.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在的样子：55 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。</text>
-<text x="30.0" y="2731.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。</text>
-<text x="30.0" y="2753.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。</text>
-<text x="30.0" y="2775.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。</text>
-<text x="30.0" y="2797.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 5 刀）：selection-broadcasting 的四条（变换、多来一份、删除、藏）登记在 APIRegistry 的系统层，selection 模块 1.0.0；mesh 多了 mesh.transform（1.1.0）；API 总的号 1.1.0。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。</text>
-<text x="30.0" y="2819.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。</text>
-<text x="30.0" y="2841.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。</text>
-<text x="30.0" y="2863.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.createParent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicateAll（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。</text>
-<text x="30.0" y="2885.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.createParent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。</text>
-<text x="30.0" y="2907.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。</text>
-<text x="30.0" y="2929.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-07：自动焊接收成一条——part.explode、part.mergeInto 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weldOnto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。</text>
-<text x="30.0" y="2951.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。</text>
-<text x="30.0" y="2973.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。</text>
-<text x="30.0" y="2995.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。</text>
+<text x="366.0" y="713.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">文档的生命周期 src/systems/document-lifecycle/（doc 模块 1.0.0）</text>
+<text x="366.0" y="732.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-09 从 app 壳搬来（上岸表第 168 件）；每一条原样叫文档的生命周期现成的口；要人点头的地方经装它的那一方递进来的问人的口，API 不替人答；doc.unlock 现在对脚本和 MCP 开放（user 12-09）</text>
+<rect x="366.0" y="743" width="69.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.new</text>
+<rect x="442.2" y="743" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="451.2" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.open</text>
+<rect x="525.8" y="743" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="534.8" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.save</text>
+<rect x="609.4" y="743" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="618.4" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.exportCopy</text>
+<rect x="736.8" y="743" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="745.8" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.rename</text>
+<rect x="835.0" y="743" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="844.0" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.intoGallery</text>
+<rect x="969.8" y="743" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="978.8" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.lock</text>
+<rect x="1053.4" y="743" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1062.4" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.unlock</text>
+<rect x="1151.6" y="743" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1160.6" y="759.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">doc.state</text>
+<text x="366.0" y="796.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">不进 API 的</text>
+<text x="366.0" y="815.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">崩溃影子是附加层，钟和开机的提示归装它的那一方</text>
+<rect x="366.0" y="826" width="126.0" height="24" rx="6" fill="#ffffff" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="842.5" font-size="12" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">崩溃影子的拍和恢复</text>
+<text x="366.0" y="907.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">selection-broadcasting src/systems/selection-broadcasting/</text>
+<text x="366.0" y="926.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令</text>
+<rect x="366.0" y="937" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.transform</text>
+<rect x="530.1" y="937" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="539.1" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.duplicate</text>
+<rect x="694.2" y="937" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="703.2" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.delete</text>
+<rect x="836.3" y="937" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="845.3" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.hide</text>
+<rect x="963.8" y="937" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="972.8" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.createParent</text>
+<rect x="1149.8" y="937" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1158.8" y="953.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">selection.explode</text>
+<text x="366.0" y="1055.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在是空的</text>
+<text x="366.0" y="1074.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做</text>
+<rect x="366.0" y="1085" width="174.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
+<text x="375.0" y="1101.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">以后的插件交来的命令和问法</text>
+<text x="366.0" y="1223.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件引擎 src/systems/parts/</text>
+<text x="366.0" y="1242.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）</text>
+<rect x="366.0" y="1253" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.makeUnique</text>
+<rect x="500.8" y="1253" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="509.8" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.transform</text>
+<rect x="628.3" y="1253" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="637.3" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setPlacement</text>
+<rect x="777.7" y="1253" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="786.7" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.duplicate</text>
+<rect x="905.2" y="1253" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="914.2" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setParent</text>
+<rect x="1032.7" y="1253" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1041.7" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.createParent</text>
+<rect x="1182.1" y="1253" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1191.1" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.addChild</text>
+<rect x="1302.3" y="1253" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1311.3" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.setOrigin</text>
+<rect x="1429.8" y="1253" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1438.8" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.explode</text>
+<rect x="366.0" y="1284" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.mergeInto</text>
+<rect x="493.5" y="1284" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="502.5" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.resetOrigin</text>
+<rect x="635.6" y="1284" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="644.6" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.applyScale</text>
+<text x="366.0" y="1337.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">修改器系统 src/systems/modifiers/</text>
+<text x="366.0" y="1356.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回</text>
+<rect x="366.0" y="1367" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.add</text>
+<rect x="478.8" y="1367" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="487.8" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.remove</text>
+<rect x="613.6" y="1367" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="622.6" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.set</text>
+<rect x="726.5" y="1367" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="735.5" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.move</text>
+<rect x="846.6" y="1367" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="855.6" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.apply</text>
+<text x="366.0" y="1420.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">（虚框）asset 这一家系统（没做）</text>
+<text x="366.0" y="1439.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面</text>
+<rect x="366.0" y="1450" width="54.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
+<text x="375.0" y="1466.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">清孤儿</text>
+<text x="366.0" y="1503.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：改网格的</text>
+<rect x="366.0" y="1514" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.addPrimitive</text>
+<rect x="515.4" y="1514" width="98.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bisect</text>
+<rect x="621.0" y="1514" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="630.0" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.extrudeFaces</text>
+<rect x="770.4" y="1514" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="779.4" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.extrudeRegion</text>
+<rect x="927.2" y="1514" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="936.2" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.insetFaces</text>
+<rect x="1062.0" y="1514" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1071.0" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bevelEdges</text>
+<rect x="1196.8" y="1514" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1205.8" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bevelPoints</text>
+<rect x="1338.9" y="1514" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1347.9" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.knife</text>
+<rect x="1437.1" y="1514" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1446.1" y="1530.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.cutLoop</text>
+<rect x="366.0" y="1545" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.fillFaces</text>
+<rect x="493.5" y="1545" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="502.5" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolve</text>
+<rect x="613.6" y="1545" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="622.6" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolveLimited</text>
+<rect x="785.0" y="1545" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="794.0" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.dissolveDegenerate</text>
+<rect x="978.4" y="1545" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="987.4" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.deleteLoose</text>
+<rect x="1120.5" y="1545" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1129.5" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergePoints</text>
+<rect x="1262.6" y="1545" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1271.6" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergeByDistance</text>
+<rect x="1434.0" y="1545" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1443.0" y="1561.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.weldOnto</text>
+<rect x="366.0" y="1576" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1592.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.mergeEach</text>
+<rect x="493.5" y="1576" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="502.5" y="1592.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicateMove</text>
+<text x="366.0" y="1629.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）</text>
+<rect x="366.0" y="1640" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.curve</text>
+<rect x="464.2" y="1640" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="473.2" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.flatten</text>
+<rect x="577.0" y="1640" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="586.0" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.makeCircle</text>
+<rect x="711.8" y="1640" width="91.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="720.8" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.relax</text>
+<rect x="810.0" y="1640" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="819.0" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.spaceEvenly</text>
+<rect x="952.2" y="1640" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="961.2" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.straighten</text>
+<rect x="1087.0" y="1640" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1096.0" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.toSphere</text>
+<rect x="1207.1" y="1640" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1216.1" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.randomize</text>
+<rect x="1334.6" y="1640" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1343.6" y="1656.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.smoothPoints</text>
+<rect x="366.0" y="1671" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1687.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.smoothLaplacian</text>
+<text x="366.0" y="1724.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：桥接、放样</text>
+<rect x="366.0" y="1735" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1751.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.loft</text>
+<rect x="456.9" y="1735" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="465.9" y="1751.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.bridgeEdgeLoops</text>
+<text x="366.0" y="1788.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：选的算法</text>
+<rect x="366.0" y="1799" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectAround</text>
+<rect x="515.4" y="1799" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLess</text>
+<rect x="650.2" y="1799" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="659.2" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectMore</text>
+<rect x="785.0" y="1799" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="794.0" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLinked</text>
+<rect x="934.5" y="1799" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="943.5" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectLoop</text>
+<rect x="1069.3" y="1799" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1078.3" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectMirror</text>
+<rect x="1218.7" y="1799" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1227.7" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectNonManifold</text>
+<rect x="1404.8" y="1799" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1413.8" y="1815.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectNth</text>
+<rect x="366.0" y="1830" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1846.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectRandom</text>
+<rect x="515.4" y="1830" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="1846.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectSharpEdges</text>
+<rect x="694.2" y="1830" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="703.2" y="1846.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectShortestPath</text>
+<rect x="887.5" y="1830" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="896.5" y="1846.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.selectSimilar</text>
+<text x="366.0" y="1911.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：已经是命令的</text>
+<rect x="366.0" y="1922" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.movePoints</text>
+<rect x="500.8" y="1922" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="509.8" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transformPoints</text>
+<rect x="672.2" y="1922" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="681.2" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transform</text>
+<rect x="799.7" y="1922" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="808.7" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.transformAll</text>
+<rect x="949.1" y="1922" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="958.1" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.deleteElements</text>
+<rect x="1113.2" y="1922" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1122.2" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.flipFaces</text>
+<rect x="1240.7" y="1922" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1249.7" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.setEdgeMarks</text>
+<rect x="1390.1" y="1922" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1399.1" y="1938.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicate</text>
+<rect x="366.0" y="1953" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="1969.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.duplicateAll</text>
+<rect x="515.4" y="1953" width="113.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="1969.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.separate</text>
+<rect x="635.6" y="1953" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="644.6" y="1969.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.shrinkFatten</text>
+<rect x="785.0" y="1953" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="794.0" y="1969.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">mesh.replaceAll</text>
+<text x="366.0" y="2006.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">自由建模：底座「编辑网格」接口的底层动作</text>
+<text x="366.0" y="2025.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）</text>
+<rect x="366.0" y="2036" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">addPoints</text>
+<rect x="456.9" y="2036" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="465.9" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">addEdges</text>
+<rect x="540.4" y="2036" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="549.4" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">buildFaces</text>
+<rect x="638.6" y="2036" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="647.6" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">copyPoints</text>
+<rect x="736.8" y="2036" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="745.8" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">copyEdges</text>
+<rect x="827.7" y="2036" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="836.7" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splitEdges</text>
+<rect x="925.9" y="2036" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="934.9" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splitFaces</text>
+<rect x="1024.1" y="2036" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1033.1" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinEdges</text>
+<rect x="1115.0" y="2036" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1124.0" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinFaces</text>
+<rect x="1205.9" y="2036" width="127.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1214.9" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">joinFaceRegions</text>
+<rect x="1340.7" y="2036" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1349.7" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">weldPoints</text>
+<rect x="1438.9" y="2036" width="120.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1447.9" y="2052.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separatePoints</text>
+<rect x="366.0" y="2067" width="113.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separateEdges</text>
+<rect x="486.2" y="2067" width="127.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="495.2" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">separateCorners</text>
+<rect x="621.0" y="2067" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="630.0" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">splicePoints</text>
+<rect x="733.8" y="2067" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="742.8" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deletePoints</text>
+<rect x="846.6" y="2067" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="855.6" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deleteEdges</text>
+<rect x="952.2" y="2067" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="961.2" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">deleteFaces</text>
+<rect x="1057.7" y="2067" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1066.7" y="2083.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">dropUnused</text>
+<text x="366.0" y="2192.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">一样东西在不在</text>
+<rect x="366.0" y="2203" width="149.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2219.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.add</text>
+<rect x="522.8" y="2203" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="531.8" y="2219.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.delete</text>
+<rect x="701.5" y="2203" width="157.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="710.5" y="2219.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.copy</text>
+<text x="366.0" y="2256.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">property（JSON）</text>
+<rect x="366.0" y="2267" width="252.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setPropertyValues</text>
+<rect x="625.2" y="2267" width="274.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="634.2" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deletePropertyValues</text>
+<rect x="906.4" y="2267" width="266.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="915.4" y="2283.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.insertPropertyItems</text>
+<text x="366.0" y="2320.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">geometry 的表</text>
+<rect x="366.0" y="2331" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2347.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addAttribute</text>
+<rect x="588.6" y="2331" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="597.6" y="2347.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteAttribute</text>
+<rect x="833.2" y="2331" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="842.2" y="2347.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setAttributeValues</text>
+<rect x="1099.8" y="2331" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1108.8" y="2347.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.addElements</text>
+<rect x="1315.1" y="2331" width="230.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1324.1" y="2347.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteElements</text>
+<rect x="366.0" y="2362" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2378.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setGeometryNote</text>
+<rect x="610.6" y="2362" width="259.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="619.6" y="2378.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteGeometryNote</text>
+<text x="366.0" y="2415.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">字节</text>
+<rect x="366.0" y="2426" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2442.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlob</text>
+<rect x="552.0" y="2426" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="561.0" y="2442.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobLength</text>
+<rect x="782.0" y="2426" width="215.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="791.0" y="2442.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.setBlobRange</text>
+<rect x="1004.6" y="2426" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1013.6" y="2442.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteBlob</text>
+<text x="366.0" y="2479.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">拒读的东西</text>
+<rect x="366.0" y="2490" width="296.2" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2506.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.deleteNotReadProperties</text>
+<text x="366.0" y="2543.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">对正确性敏感的两条（user 12-04：「当然是在元婴层」）</text>
+<rect x="366.0" y="2554" width="208.3" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2570.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.shallowCopy</text>
+<rect x="581.3" y="2554" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="590.3" y="2570.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.remapUsers</text>
+<text x="366.0" y="2607.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件清单的七条</text>
+<text x="366.0" y="2626.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">只有这一份，部件引擎不再包一遍</text>
+<rect x="366.0" y="2637" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.add</text>
+<rect x="515.4" y="2637" width="164.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="524.4" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.delete</text>
+<rect x="686.8" y="2637" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="695.8" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setOwner</text>
+<rect x="872.9" y="2637" width="171.7" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="881.9" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.reorder</text>
+<rect x="1051.6" y="2637" width="179.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1060.6" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setAsset</text>
+<rect x="1237.6" y="2637" width="201.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="1246.6" y="2653.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.setProperty</text>
+<rect x="366.0" y="2668" width="223.0" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2684.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.part.revertProperty</text>
+<text x="366.0" y="2721.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">历史</text>
+<rect x="366.0" y="2732" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="375.0" y="2748.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.undo</text>
+<rect x="478.8" y="2732" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="487.8" y="2748.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">history.redo</text>
+<text x="366.0" y="2785.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">读（问法）</text>
+<text x="366.0" y="2804.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件</text>
+<rect x="366.0" y="2815" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="375.0" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">hasAsset</text>
+<rect x="449.6" y="2815" width="91.2" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="458.6" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listAssets</text>
+<rect x="547.8" y="2815" width="105.8" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="556.8" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readProperty</text>
+<rect x="660.6" y="2815" width="98.5" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="669.6" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">listDomains</text>
+<rect x="766.1" y="2815" width="83.9" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="775.1" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readTable</text>
+<rect x="857.0" y="2815" width="142.4" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="866.0" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readGeometryNotes</text>
+<rect x="1006.4" y="2815" width="76.6" height="24" rx="6" fill="#f0f0f2" stroke="#b5b8c0" stroke-width="1.3"/>
+<text x="1015.4" y="2831.5" font-size="12" fill="#5a5f6a" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start" font-style="italic">readBlob</text>
+<text x="30.0" y="2891.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现在的样子：55 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。</text>
+<text x="30.0" y="2913.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。</text>
+<text x="30.0" y="2935.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。</text>
+<text x="30.0" y="2957.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。</text>
+<text x="30.0" y="2979.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-05（部件引擎工单第 5 刀）：selection-broadcasting 的四条（变换、多来一份、删除、藏）登记在 APIRegistry 的系统层，selection 模块 1.0.0；mesh 多了 mesh.transform（1.1.0）；API 总的号 1.1.0。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。</text>
+<text x="30.0" y="3001.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。</text>
+<text x="30.0" y="3023.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。</text>
+<text x="30.0" y="3045.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.createParent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicateAll（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。</text>
+<text x="30.0" y="3067.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.createParent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。</text>
+<text x="30.0" y="3089.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。</text>
+<text x="30.0" y="3111.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-07：自动焊接收成一条——part.explode、part.mergeInto 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weldOnto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。</text>
+<text x="30.0" y="3133.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。</text>
+<text x="30.0" y="3155.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。</text>
+<text x="30.0" y="3177.0" font-size="13" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。</text>
 </svg>
