@@ -17,8 +17,12 @@ import { version } from "../../backward-compatibility/index.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { Modifier, type ModifierDomainResult, type ModifierParams, type ModifierResult } from "./modifier.ts";
 
-export type MirrorParams = { readonly axis: "x" | "y" | "z" };
+/** keep（2026-12-09，参数的号 1.1.0，修改器收尾，试行）：存着的那一半在镜像面的哪一侧（positive = 那个坐标是正的一侧）。这个函数照镜不看它；
+ *  夹住、新造的几何落到另一侧、改轴和打开时重切看它。1.0.0 写的条目没有这一格：读成 positive（现在「加对称」不点哪一侧时的默认），物件设置窗口里照这个显示、能改。 */
+export type MirrorParams = { readonly axis: "x" | "y" | "z"; readonly keep?: "positive" | "negative" };
 const AXES: readonly string[] = ["x", "y", "z"];
+/** 留哪一侧：没写 = positive（见上）。 */
+export const mirrorKeep = (p: { readonly keep?: unknown }): "positive" | "negative" => (p.keep === "negative" ? "negative" : "positive");
 
 export class MirrorModifier extends Modifier<MirrorParams> {
   readonly type = "mirror";
@@ -26,16 +30,19 @@ export class MirrorModifier extends Modifier<MirrorParams> {
   readonly geometryTypes = Object.freeze(["mesh"]);
   readonly origin = "each-from-one" as const;
   readonly params: ModifierParams<MirrorParams> = Object.freeze({
-    version: version(1, 0, 0),
-    shape: Object.freeze({ axis: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), doc: "The mirror plane is the coordinate plane of the definition's own frame perpendicular to this axis: x | y | z." }) }),
-    defaults: Object.freeze({ axis: "x" as const }),
-    problem: (p: MirrorParams): string | null => (AXES.includes(p.axis) ? null : "axis is x | y | z"),
+    version: version(1, 1, 0),
+    shape: Object.freeze({
+      axis: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), doc: "The mirror plane is the coordinate plane of the definition's own frame perpendicular to this axis: x | y | z." }),
+      keep: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), optional: true, doc: "Which side of the mirror plane the stored half is on: positive | negative (items written before 1.1.0 have none: positive). Clipping, new geometry that lands on the other side, and recutting read it; the mirror itself does not." }),
+    }),
+    defaults: Object.freeze({ axis: "x" as const, keep: "positive" as const }),
+    problem: (p: MirrorParams): string | null => (!AXES.includes(p.axis) ? "axis is x | y | z" : p.keep !== undefined && p.keep !== "positive" && p.keep !== "negative" ? "keep is positive | negative" : null),
   });
 
   /** 镜像面：存着的点不穿过它，面上的点不离开它（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第三节，user 10-28 的 R1、R3）。 */
-  clipPlanes(params: MirrorParams): readonly { readonly axis: 0 | 1 | 2 }[] {
+  clipPlanes(params: MirrorParams): readonly { readonly axis: 0 | 1 | 2; readonly keep: 1 | -1 }[] {
     const k = AXES.indexOf(params.axis);
-    return k < 0 ? [] : [{ axis: k as 0 | 1 | 2 }];
+    return k < 0 ? [] : [{ axis: k as 0 | 1 | 2, keep: mirrorKeep(params) === "negative" ? -1 : 1 }];
   }
 
   evaluate(input: AttributeTables, params: MirrorParams): ModifierResult {

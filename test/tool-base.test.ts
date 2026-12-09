@@ -780,7 +780,8 @@ describe("配置表里画画的出厂值 = 笔的记录里的初值", () => {
 });
 
 // 修改器工单第 3、4 刀（2026-12-07，Claude Fable 5.2）：在 mirror 镜出来的那一半上起手。
-import { MODIFIERS_API, MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
+import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
+import { addModifierCalls } from "../src/controller/modifier-options.ts";
 describe("在修改器算出来的那一半上起手（修改器工单第 3、4 刀）", () => {
   const MIRROR = "00000000-0000-4000-a000-000000000001";
   /** 根是一份 mesh：方块摆在 x = 2 那一侧，挂一个 x 的 mirror（另一半在 x = −2 那一侧）。 */
@@ -853,12 +854,74 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     assert(Math.abs((p1.x - p0.x) + (m1.x - m0.x)) < 1e-9 && Math.abs((p1.y - p0.y) - (m1.y - m0.y)) < 1e-9 && Math.abs((p1.z - p0.z) - (m1.z - m0.z)) < 1e-9, "存着的点的位移 = 镜出来的点的位移照镜像面反过来");
     d.undo(); eq(look(d), before, "撤销一步回到原样");
   });
-  it("没写 movedRows 的工具（刀）在另一半上不起手、说一句，文档一个字不变；在存着的那一半上照常", () => {
-    const { d, cam, base, pointer, P } = setup(), o = occurrences(d), before = look(d);
-    const top = [...o.moved.values()].filter((p) => p.z === Math.max(...[...o.moved.values()].map((q) => q.z)));
-    const c = { x: top.reduce((a, p) => a + p.x, 0) / top.length, y: top.reduce((a, p) => a + p.y, 0) / top.length, z: top[0].z }, s = cam.project(c, VP)!;
-    base.setTool("knife"); pointer(P("move", s.x, s.y)); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
-    eq(base.state.gesture, null, "没起手势"); assert(base.state.hint.includes("存着的那一半"), `提示行说了一句（${base.state.hint}）`);
-    eq(look(d), before, "文档一个字不变");
+  it("吸附「在镜像面上」（2026-12-09）：光标射线打到镜像面、落在这一层看得见的几何的外框里 = 吸上去；外框外面、没递镜像面 = 没有", () => {
+    // 一张方片摆在 x 从 0.2 到 1 那一段，挂 x 的 mirror：两半中间 −0.2 到 0.2 是空的，镜像面从那里穿过
+    let n = 0;
+    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
+    d.runGesture([
+      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "plane", frame: { o: [0.6, 0, 0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.8, 0.8, 0] } },
+      { name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: MIRROR, params: { axis: "x" } } },
+    ] as never);
+    const cam = camera(), w = openSnapCache(d, "Snap").world(ROOT, []);
+    const planes = [{ origin: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 } }];
+    const s = cam.project({ x: 0, y: 0.3, z: 0.5 }, VP)!;   // 方片在 z = 0.5：落点不在三根轴上
+    const hit = freeformSnap(w, cam as never, VP, s.x, s.y, 12, { has: () => false }, null, undefined, planes);
+    eq(hit?.kind, "on-mirror-plane", "吸在镜像面上");
+    assert(Math.abs(hit!.p.x) < 1e-9 && Math.abs(hit!.p.y - 0.3) < 1e-6 && Math.abs(hit!.p.z - 0.5) < 1e-6, `落点在光标下的镜像面上（${JSON.stringify(hit!.p)}）`);
+    eq(freeformSnap(w, cam as never, VP, s.x, s.y, 12, { has: () => false }, null), null, "没递镜像面 = 没有");
+    const far = cam.project({ x: 0, y: 3, z: 0.5 }, VP)!;
+    eq(freeformSnap(w, cam as never, VP, far.x, far.y, 12, { has: () => false }, null, undefined, planes), null, "外框外面 = 没有");
+  });
+  it("把手出在点选时点中的那一半（2026-12-09）：点另一半上的点 = 变换的把手在那一半；框选 / 换了选区 = 回到存着的那一半", () => {
+    const { d, cam, base, pointer, P } = setup(), o = occurrences(d);
+    const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], m = o.moved.get(row)!, p = o.stored.get(row)!, s = cam.project(m, VP)!;
+    base.setTool("transform");
+    pointer(P("move", s.x, s.y)); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
+    eq(JSON.stringify(selectedElements(d.reader, ROOT, "point")), JSON.stringify([row]), "点中的是存着的那一行");
+    const h = base.marks.handles;
+    assert(h !== null, "出了把手");
+    assert(Math.hypot(h!.origin.x - m.x, h!.origin.y - m.y, h!.origin.z - m.z) < 1e-9, `把手在镜出来的那一半（${JSON.stringify(h!.origin)}，那一半的点 ${JSON.stringify(m)}）`);
+    // 点存着的那一半上的同一个点 = 把手回到存着的那一半
+    const sp = cam.project(p, VP)!;
+    pointer(P("move", sp.x, sp.y)); pointer(P("down", sp.x, sp.y)); pointer(P("up", sp.x, sp.y));
+    const h2 = base.marks.handles!;
+    assert(Math.hypot(h2.origin.x - p.x, h2.origin.y - p.y, h2.origin.z - p.z) < 1e-9, "点存着的那一半 = 把手在存着的那一半");
+  });
+  it("刀在另一半上起手（2026-12-09）：刀点各自换回存着的坐标，一刀从一半划到另一半 = 两段在镜像面上接上，切的是存着的那一份", () => {
+    // 一张横跨镜像面的方片，加对称之后切开、留 x ≥ 0 那一半：存着的 = x 从 0 到 1 的那一片，镜出来的 = −1 到 0
+    let n = 0;
+    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
+    d.runGesture([
+      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "plane", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 0] } },
+      ...(addModifierCalls(ROOT, "mirror", MIRROR, { axis: "x" }, "positive") as never[]),
+    ] as never);
+    const cam = camera(), snap = openSnapCache(d, "Snap");
+    cam.halfH = Math.tan(cam.fovY / 2) * 4;
+    let t = 0;
+    const base = openToolBase({ doc: d, scene: SCENE, layerPath: () => [], setLayerPath: () => {}, snap, tools: ALL, snapLock: () => false });
+    const pointer = feeder(base);
+    const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } } });
+    const tap = (w: { x: number; y: number; z: number }) => { const s = cam.project(w, VP)!; pointer(P("move", s.x, s.y)); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y)); };
+    const facesBefore = d.reader.table(ROOT, "face")!.end;
+    base.setTool("knife");
+    tap({ x: -0.5, y: -0.3, z: 0 });   // 第一个刀点在镜出来的那一半的面里
+    assert(base.state.gesture !== null, `刀在另一半上起了手（${base.state.hint}）`);
+    tap({ x: 0.5, y: 0.3, z: 0 });     // 第二个刀点在存着的那一半的面里：刀线跨过镜像面
+    base.key({ kind: "down", key: "Enter", mods: { shift: false, ctrl: false, alt: false } });
+    eq(base.state.gesture, null, "回车落刀");
+    const T = d.reader.table(ROOT, "point")!, pos = T.column("position"), xs: number[] = [];
+    for (let r = 0; r < T.end; r++) if (T.alive(r)) xs.push(pos[3 * r]);
+    assert(xs.every((x) => x >= 0), `存着的点都还在 x ≥ 0 那一侧（${xs.join(", ")}）`);
+    assert(d.reader.table(ROOT, "face")!.end > facesBefore, `存着的那一片被切开了（${base.state.hint}）`);
+    // 刀线在存着的那一份上：从 (0.5, 0.3) 到镜像面上，再到第一个刀点换回来的 (0.5, −0.3)——两段在镜像面上接上
+    const U = 1e6;   // 位置这一列存的是微米
+    const near = (x: number, y: number) => { for (let r = 0; r < T.end; r++) if (T.alive(r) && Math.hypot(pos[3 * r] / U - x, pos[3 * r + 1] / U - y) < 1e-6) return true; return false; };
+    assert(near(0.5, 0.3) && near(0.5, -0.3) && near(0, 0), "两个刀点都落在存着的那一片上（镜出来的那个换回来了），两段在镜像面上的 (0, 0) 接上");
   });
 });

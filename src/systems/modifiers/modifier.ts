@@ -46,6 +46,8 @@ export interface ModifierDomainResult {
 /** 一个修改器交的：图元的种类 → 那一种吐出来的样子。没写的那一种 = 行原样不动、每一列原样。 */
 export type ModifierResult = { readonly [domain: string]: ModifierDomainResult };
 
+/** 一个夹住的坐标面：第 axis 个坐标是 0 的那一面；keep = 存着的那一半在哪一侧（1 = 正，−1 = 负；没有 = 不分。2026-12-09 加，修改器收尾）。 */
+export interface ClipPlaneOf { readonly axis: 0 | 1 | 2; readonly keep?: 1 | -1 }
 /** 每个修改器继承这一个：五样声明加一个函数。 */
 export abstract class Modifier<P extends ModifierParamValues = ModifierParamValues> {
   /** 条目里的 type。 */
@@ -62,7 +64,7 @@ export abstract class Modifier<P extends ModifierParamValues = ModifierParamValu
   abstract evaluate(input: AttributeTables, params: P): ModifierResult;
   /** 夹住（可以不写；2026-12-08，Blender 镜像修改器的 Clipping）：存着的点不许穿过、落在上面的点不许离开的坐标面——这样东西自己坐标架里第 axis 个坐标是 0 的那一面。
    *  这是函数自己的数学：存着的点过了这一面，吐出来的两半就叠在一起；面上的点离开这一面，两半之间就裂开。谁照它办修改器不知道。 */
-  clipPlanes?(params: P): readonly { readonly axis: 0 | 1 | 2 }[];
+  clipPlanes?(params: P): readonly ClipPlaneOf[];
   /** 吐出来大约有多少行（可以不写；修改器工单第 6 刀，2026-12-08）：图元的种类 → 大概的行数，不用真算一遍。这是函数自己的数学（细分 = 每一级四倍）。
    *  用处：会很大时叫的人先问一句再做。谁问、问了怎么办修改器不知道；命令不看它。 */
   outputRows?(input: AttributeTables, params: P): { readonly [domain: string]: number };

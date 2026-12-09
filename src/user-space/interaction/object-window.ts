@@ -10,6 +10,8 @@
 //   · 窗里的节由谁交：一串节的来源（object-sections/source.ts；user 11-13：「每个类型会汇报说它有哪些功能，而不是说我们手写」）。这一页的节 = 出在这一页的那几家照先后交的；
 //     改了一格、点了一个钮 = 照先后问每一家，谁认谁做。窗不认识名字、摆放、修改器。
 // 往窗里加一摊东西 = 写一家节的来源，在交互内核递进来的那一串里加一行（要新的一页 = OBJECT_PAGES 加一行）。
+import { modifierBadges } from "./modifier-badges.ts";
+import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { InstancedObjects } from "../../document-model/expansion/index.ts";
 import { readEditorScene } from "../../../lib/editor-scene/index.ts";
@@ -32,6 +34,8 @@ export interface ObjectWindow {
   pointActive(): void;
   /** 换成盯着现在在的这一层（右键空处「物件设置」），并且开窗。 */
   pointLayer(): void;
+  /** 换成盯着这一份（从根下来的路；根 = []），开窗，换到给的那一页（层级行上修改器的小图标；2026-12-09）。 */
+  pointPath(path: readonly string[], page?: string): void;
   /** 上游（文档、现在在哪一层）或者自己的状态从上次问过以后变过没有。 */
   changed(): boolean;
   /** 这一刻的样子；窗没开着 = null。 */
@@ -43,6 +47,8 @@ export interface ObjectWindow {
   close(): void;
 }
 
+/** 第一行后面修改器的小图标点了 = 换到「修改器」那一页。 */
+export const OBJECT_SHOW_MODIFIERS = "object.showModifiers";
 type Pointer = { readonly kind: "layer" } | { readonly kind: "part"; readonly path: readonly string[] };
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -75,7 +81,9 @@ export function openObjectWindow(d: ObjectWindowDeps): ObjectWindow {
     if (!s) return { page, who: "读不出这个场景", icon: "object", sections: [] };
     const label = assetLabel(doc.reader, s.asset);
     const who = s.layer ? (s.path.length ? `现在在的这一层：「${label}」` : `最外面一层：「${label}」`) : `部件「${label}」`;
-    return { page, who, icon: assetIcon(doc.reader, s.asset), sections: sources.filter((x) => x.page === page).flatMap((x) => x.sections(s)) };
+    // 第一行后面：带着的修改器的小图标（2026-12-09，试行；层级的行上是同一份），点了 = 换到「修改器」那一页
+    const badges = modifierBadges(doc.reader, s.asset).map((b) => ({ id: OBJECT_SHOW_MODIFIERS, label: b.label, icon: b.icon, on: b.on }));
+    return { page, who, icon: assetIcon(doc.reader, s.asset), ...(badges.length ? { badges } : {}), sections: sources.filter((x) => x.page === page).flatMap((x) => x.sections(s)) };
   }
 
   return {
@@ -87,6 +95,7 @@ export function openObjectWindow(d: ObjectWindowDeps): ObjectWindow {
       pointer = { kind: "part", path: [...a] }; isOpen = true; dirty = true;
     },
     pointLayer() { pointer = { kind: "layer" }; isOpen = true; dirty = true; },
+    pointPath(path, to) { pointer = same(path, d.layerPath()) ? { kind: "layer" } : { kind: "part", path: [...path] }; if (to && OBJECT_PAGES.some((p) => p.id === to)) page = to; isOpen = true; dirty = true; },
     changed() {
       const c = dc.take() !== null, lp = d.layerPath(), l = layerSeen === null || !same(layerSeen, lp);
       if (l) layerSeen = [...lp];
@@ -107,6 +116,7 @@ export function openObjectWindow(d: ObjectWindowDeps): ObjectWindow {
       if (s) sources.some((x) => x.set(s, key, value));
     },
     act(id) {
+      if (id === OBJECT_SHOW_MODIFIERS) { page = MODIFIERS_PAGE; dirty = true; return true; }
       const s = subject();
       if (!s || !sources.some((x) => x.act(s, id))) return false;
       dirty = true;

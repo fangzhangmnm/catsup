@@ -591,6 +591,14 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-section-title { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 4px; }
 .object-section-title svg { width: 14px; height: 14px; flex: none; }
 .object-section-mark { display: inline-flex; opacity: .7; }
+/* 修改器的小图标（第一行后面）；拖着换先后的小标题（2026-12-09） */
+.object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.object-badge .ico, .object-badge svg { width: 16px; height: 16px; }
+.object-badge.is-off { opacity: .35; }
+.object-section-title.is-draggable { cursor: grab; touch-action: none; user-select: none; }
+.object-section.is-dragging { opacity: .5; }
+.object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
+.object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
 .object-row { display: flex; }
 .object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
 .object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }

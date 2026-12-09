@@ -38,6 +38,7 @@ export const POLY_BUILD_TOOL: ToolClass = {
   id: "polyBuild",
   mode: {
     kind: "no-selection-command",
+    movedRows: true,   // 交给命令的是存着的点的行号；在修改器算出来的那一半上起手 = 点的先后照那一半看（2026-12-09，试行）；朝向照邻面（make-face.ts）
     keys: KEYS,
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;

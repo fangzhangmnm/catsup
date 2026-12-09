@@ -18,6 +18,7 @@ import { valueIn, type AssetReader, type Guid } from "../../document-model/asset
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { modifierCommands } from "./commands.ts";
+import type { ClipPlaneOf } from "./modifier.ts";
 import { MirrorModifier } from "./mirror.ts";
 import { SubdivisionModifier } from "./subdivision.ts";
 import { MODIFIERS, MODIFIERS_VERSION, readModifiers } from "./property.ts";
@@ -25,7 +26,8 @@ import { ModifierRegistry } from "./registry.ts";
 import { modifierSteps } from "./steps.ts";
 
 export { Modifier } from "./modifier.ts";
-export type { ModifierDomainResult, ModifierParams, ModifierParamValues, ModifierResult, ModifierScope } from "./modifier.ts";
+export { mirrorKeep } from "./mirror.ts";
+export type { ClipPlaneOf, ModifierDomainResult, ModifierParams, ModifierParamValues, ModifierResult, ModifierScope } from "./modifier.ts";
 export { MODIFIERS, MODIFIER_ITEMS, readModifiers } from "./property.ts";
 export type { ModifierItem, ModifierSlot } from "./property.ts";
 export { ModifierRegistry } from "./registry.ts";
@@ -39,12 +41,12 @@ export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", vers
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 
 /** 一样东西挪点时夹在哪几个坐标面上（递给管几何的那一家；它不认识修改器）：清单里这一刻算的每个修改器交的 clipPlanes 合起来。人关着的、不算的不交。 */
-export function modifierClipPlanes(reader: { find(asset: string, at: readonly []): unknown }, asset: string): readonly { readonly axis: 0 | 1 | 2 }[] {
+export function modifierClipPlanes(reader: { find(asset: string, at: readonly []): unknown }, asset: string): readonly ClipPlaneOf[] {
   const doc = reader.find(asset, []) as Dict | undefined, value = doc?.[MODIFIERS];
   if (value === undefined) return [];
   const slots = readModifiers(value);
   if (slots === "unreadable" || !slots.length) return [];
-  const g = valueIn(doc![GEOMETRY_TYPE_KEY]), geometry = typeof g === "string" ? g : null, out: { readonly axis: 0 | 1 | 2 }[] = [];
+  const g = valueIn(doc![GEOMETRY_TYPE_KEY]), geometry = typeof g === "string" ? g : null, out: ClipPlaneOf[] = [];
   for (const slot of slots) {
     const st = MODIFIER_REGISTRY.standing(slot, geometry);
     if (st.kind !== "run" || !st.modifier.clipPlanes) continue;
@@ -66,6 +68,8 @@ type Dict = { readonly [k: string]: Json };
 export const MODIFIERS_REGISTRATION = Object.freeze({
   name: "modifiers",
   properties: Object.freeze({ [MODIFIERS]: MODIFIERS_VERSION }),
+  /** 修改器挂在定义上（工单第 3.1 节）：部件的覆盖里写 modifiers 不起作用，写覆盖的命令拒（2026-12-09，试行）。 */
+  definitionOnly: Object.freeze([MODIFIERS]),
   atDoor<A extends { readonly guid: string; readonly doc: Dict }>(asset: A): { readonly asset: A; readonly notes: readonly { readonly code: string; readonly guid: string; readonly [k: string]: string | number }[] } | null {
     const value = asset.doc[MODIFIERS];
     if (value === undefined) return null;

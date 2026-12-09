@@ -176,7 +176,7 @@ export declare function carrierIntersect(A: {
 }): Pt3 | null;
 /** 直线 p(t)=p0+t·d 与膜区域（外环−洞，even-odd）的相交 t 区间。环 pts 为该面基下 2D。 */
 export declare function lineFaceIntervals(p0: Pt, d: Pt, rings: readonly (readonly Pt[])[]): [number, number][];
-export type SnapKind = "endpoint" | "midpoint" | "on-edge" | "origin" | "center" | "pool-origin" | "axis-x" | "axis-y" | "axis-z" | "axis-dir" | "align" | "align-combo" | "edge-align" | "on-extension" | "intersection" | "cross-line" | "on-guide" | "guide-point" | "guide-cross" | "grid-point" | "increment" | "tool" | "on-face" | "h-stop";
+export type SnapKind = "endpoint" | "midpoint" | "on-edge" | "origin" | "center" | "pool-origin" | "axis-x" | "axis-y" | "axis-z" | "axis-dir" | "align" | "align-combo" | "edge-align" | "on-extension" | "intersection" | "cross-line" | "on-guide" | "guide-point" | "guide-cross" | "grid-point" | "increment" | "tool" | "on-face" | "on-mirror-plane" | "h-stop";
 /** 1-DOF 约束的视觉提示：从源点到吸附点的虚线（SU from-point 同款）。 */
 export interface SnapHint {
     a: Pt3;

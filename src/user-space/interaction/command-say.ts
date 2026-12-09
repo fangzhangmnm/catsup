@@ -38,6 +38,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 应用修改器（modifier.apply，修改器工单第 5 刀，2026-12-08）：做不了的几种
   if (said.includes("modifierOff")) return `${label}：没做，这个修改器关着，没有算出来的可以写`;
   if (said.includes("modifierNotRun")) return `${label}：没做，这个修改器现在不算`;
+  if (said.includes("propertyOnlyOnDefinition")) return `${label}：没做，这一样只认定义上的（比如修改器），写在这一份部件上不起作用；要这一份不一样，先做成唯一`;   // 2026-12-09
   if (said.includes("modifierAlreadyThere")) return `${label}：没挪，它已经在那个位置上了`;
   if (said.includes("cannotReplace") || said.includes("columnNotDeclared")) return `${label}：没做，算出来的写不回这份几何`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
@@ -56,8 +57,11 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   const tail = [
     cut ? `沿镜像面切开了 ${String(cut.cutEdges)} 条边、${String(cut.cutFaces)} 张面，清掉了另一半的 ${String(cut.goneFaces)} 张面、${String(cut.goneEdges)} 条边、${String(cut.gonePoints)} 个点` : "",
     clippedN ? `${clippedN} 个点被留在了镜像面上` : "",
+    // 新造的几何落到镜像面不留的那一侧（2026-12-09，试行）：整块在那一侧 = 翻到存着的那一半（看到的不变）；跨着面 = 沿面切开、清掉那一侧
+    ...comments.filter((c) => c.code === "bornKeptSide").map((c) => { const b = c as Said & { readonly mirrored?: unknown; readonly cut?: unknown; readonly goneFaces?: unknown };
+      return [Number(b.mirrored) ? `新造的 ${String(b.mirrored)} 个点落在另一半，翻到了存着的那一半` : "", Number(b.cut) ? `新造的几何跨着镜像面，沿面切开，清掉了另一半的 ${String(b.goneFaces)} 张面` : ""].filter((x) => x).join("；"); }),
   ].filter((x) => x).join("；");
-  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged" && c !== "bisected" && c !== "nothingToBisect" && c !== "pointsClipped");
+  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged" && c !== "bisected" && c !== "nothingToBisect" && c !== "pointsClipped" && c !== "bornKeptSide");
   if (other.length) return `${label}（${[...other, ...(tail ? [tail] : [])].join("、")}）`;
   return tail ? `${o.done ?? label}（${tail}）` : o.done ?? label;
 }

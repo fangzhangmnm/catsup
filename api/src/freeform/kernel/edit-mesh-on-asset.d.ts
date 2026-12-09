@@ -28,6 +28,11 @@ export interface MeshGlue {
         set(to: ActiveSelection | null): void;
         settle(): void;
     };
+    /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。 */
+    readonly clip: {
+        readonly planes: readonly ClipPlane[];
+        free<T>(fn: () => T): T;
+    };
     /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
     readonly book: {
         born(domain: Domain3): number[];
@@ -48,6 +53,9 @@ export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
  *  这几个面从哪来引擎不知道（总接线递给登记命令的那一层）。 */
 export interface ClipPlane {
     readonly axis: 0 | 1 | 2;
+    /** 留哪一侧（2026-12-09，修改器收尾，试行）：1 = 这个坐标是正的那一侧，−1 = 负的那一侧；没有 = 不分。
+     *  给了的：这一条命令新造的几何落到另一侧，命令收尾时照 ../ops/keep-side.ts 办（整块在另一侧 = 翻过来；跨着面 = 沿面切开、清掉另一侧）。 */
+    readonly keep?: 1 | -1;
 }
 export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip?: readonly ClipPlane[]): {
     readonly kind: "ok";

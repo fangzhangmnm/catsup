@@ -40,6 +40,7 @@
 //   那边说的一句经这里进提示行（提示行只有这里一个说话的）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
 // 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
+import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
@@ -239,7 +240,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。
    *  所有清单同住一扇窗（接口的 LIST_PAGES），一次开着一页：listPage = 现在（上次）那一页。 */
-  const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene,
+  const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene, showModifiers: (path) => { objectWindow.pointPath(path, MODIFIERS_PAGE); stale = true; },
     layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
     expanded: () => wb.view.get(HIERARCHY_EXPANDED, scene), setExpanded: (ids) => { wb.view.set(HIERARCHY_EXPANDED, [...ids], scene); },
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },

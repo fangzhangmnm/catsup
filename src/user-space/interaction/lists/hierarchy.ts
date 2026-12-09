@@ -13,6 +13,7 @@
 //     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
 //     窗关着时不记；开窗那一次只记、不闪。
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
+import { modifierBadges } from "../modifier-badges.ts";
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../../document-model/undo/index.ts";
 import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
@@ -30,6 +31,8 @@ export interface HierarchyDeps {
   /** 现在在哪一层（工作台的视图）。 */
   layerPath(): readonly string[];
   setLayerPath(path: readonly string[]): void;
+  /** 点了行上修改器的小图标：看这一份（从根下来的路）的修改器（交互内核递：物件设置窗口盯着它、开「修改器」那一页）。不递 = 点了什么都不做。 */
+  showModifiers?(path: readonly string[]): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
   step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
@@ -45,6 +48,8 @@ export interface HierarchyDeps {
 /** 标题栏上「合成一行」那个开关的 id。 */
 const MERGE_OPTION = "merge";
 /** 行尾的格子（眼睛、锁、锁定选择；文件模型交出 LOCKED / lockedOf = user 2026-12-07 批「可以」）：哪个 property、怎么读；开着 / 关着时格子上的图标和悬停的话；点了这一步叫什么、做完说什么（[开, 关]）。 */
+/** 修改器的小图标那几格的 id 前缀（后面是条目的 guid）。 */
+const MOD_CELL = "modifier/";
 const FLAG_CELLS: readonly { readonly id: string; readonly flag: string; readonly read: (v: Json | undefined) => boolean; readonly icon: readonly [string, string]; readonly tip: readonly [string, string]; readonly step: readonly [string, string]; readonly did: readonly [string, string] }[] = [
   { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], tip: ["藏着；点了 = 显示", "点了 = 藏起来"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"] },
   { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], tip: ["锁着（不能改）；点了 = 解锁", "点了 = 锁上（不能改）"], step: ["锁上", "解锁"], did: ["锁上了", "解锁了"] },
@@ -142,6 +147,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
       return { id: c.id, icon: c.icon[on ? 0 : 1], label: c.tip[on ? 0 : 1], on };
     });
+    /** 带着的修改器（2026-12-09，试行）：每个一格，排在眼睛、锁前面；点了 = 物件设置窗口盯着这一行、开「修改器」那一页。 */
+    const modCells = (asset: Guid): ListCell[] => modifierBadges(doc.reader, asset).map((b) => ({ id: MOD_CELL + b.guid, icon: b.icon, label: b.label, on: b.on }));
     const walk = (id: InstanceId, path: readonly string[], depth: number, band: boolean): void => {
       const asset = t.asset(id), kids = t.children(id), rowId = instanceRow(path), open = expanded.has(rowId);
       const parent = t.parent(id), part = t.part(id);
@@ -154,7 +161,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (path.length && fresh.has(path.join("/"))) marks.push("fresh");
       const name = nameOf(asset);
       rows.push({ id: rowId, depth, label: name ?? asset.slice(0, 4), ...(name === null ? { unnamed: true as const } : {}), icon: icon(asset), caret: kids.length ? (open ? "open" : "closed") : null,
-        marks, cells: parent !== null && part !== null ? cellsOf(t.asset(parent), [{ part, asset }]) : [], rename: true, drag: path.length > 0 && !t.locked(id) });
+        marks, cells: [...modCells(asset), ...(parent !== null && part !== null ? cellsOf(t.asset(parent), [{ part, asset }]) : [])], rename: true, drag: path.length > 0 && !t.locked(id) });
       if (!open) return;
       // 同一个定义摆了几份 = 合成一行（照第一份出现的位置）
       const groups = new Map<Guid, InstanceId[]>();
@@ -170,7 +177,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         if (!spread && g.some((k) => fresh.has(pathOf(k).join("/")))) cm.push("fresh");   // 收着时里面有新出来的 = 整行闪
         if (band || spread) cm.push("band");
         rows.push({ id: cid, depth: depth + 1, label: cname ?? a.slice(0, 4), ...(cname === null ? { unnamed: true as const } : {}), icon: icon(a), caret: null, marks: cm,
-          count: { n: g.length, open: spread }, cells: cellsOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a }))), rename: true, drag: false });
+          count: { n: g.length, open: spread }, cells: [...modCells(a), ...cellsOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a })))], rename: true, drag: false });
         if (spread) for (const k of g) walk(k, pathOf(k), depth + 1, true);   // 摊开的几份是同一层的兄弟：同一深度，用一条线圈住（不是孩子）
       }
     };
@@ -311,6 +318,11 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); saveExpanded(); return; }
       if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); saveExpanded(); return; }
       if (a.kind === "tap") { tap(a, r, t); return; }
+      if (a.kind === "cell" && a.cell.startsWith(MOD_CELL)) {   // 修改器的小图标：看这一行的修改器（合起来的几份 = 第一份）
+        const path = r.kind === "copies" ? (() => { const pid = t.instance(r.parent), k = pid === undefined ? undefined : t.children(pid).find((x) => t.asset(x) === r.asset); return k === undefined ? null : [...r.parent, t.part(k)!]; })() : r.path;
+        if (path && d.showModifiers) d.showModifiers(path);
+        return;
+      }
       if (a.kind === "cell") { flagCell(r, t, a.cell); return; }
       if (a.kind === "rename") { rename(r, t, a.name); return; }
       if (a.kind === "context") { context(r, t, a.row); return; }

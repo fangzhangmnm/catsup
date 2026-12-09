@@ -31,7 +31,7 @@ const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]
 /** 这份做法读的 property。 */
 export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["smooth_default"]);
 /** smooth_default 的意思是这份做法定的：它的定义（名字 → 现在的号）。总接线把这张登记单递给文档的口。 */
-export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ smooth_default: version(1, 0, 0) }) });
+export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ smooth_default: version(1, 0, 0) }), definitionOnly: Object.freeze(["smooth_default"]) });   // definitionOnly（2026-12-09）：这份做法只读定义上的 smooth_default，部件的覆盖里写了不起作用，写覆盖的命令拒
 /** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。 */
 function meshTouched(a: AssetTouched): boolean {
   if (a.notes) return true;

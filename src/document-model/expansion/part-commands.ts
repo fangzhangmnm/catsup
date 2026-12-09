@@ -91,7 +91,12 @@ function ensureParts(w: AssetWriter, p: WritePass, owner: Guid, o: { readonly ke
 }
 
 /** 把部件的动作经登记册登记。名字都以 "document.part." 或者 "document.asset." 开头。 */
-export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
+export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definitions?: { readonly definitionOnly: ReadonlySet<string> }): void {
+  /** 只认定义上的 property 不许写进覆盖（2026-12-09，修改器收尾，试行）：写了不起作用，说一句、不写。 */
+  const onlyOnDefinition = (C: string, names: readonly string[]): void => {
+    const n = names.find((x) => definitions?.definitionOnly.has(x));
+    if (n !== undefined) cancel(C, "propertyOnlyOnDefinition", { name: n }, `${n} only counts on the definition itself; a part's override of it would do nothing (make the part unique to change it for this part only)`);
+  };
   /** owner、part（{ guid, asset, override? }）、before?：插一项（没有部件清单 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "document.part.add", run(w, p, a) {
     const C = "document.part.add", owner = a.owner as Guid, own = ownerOf(C, w, owner), { keyed } = own;
@@ -102,6 +107,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const item: { [k: string]: Json } = { guid, asset: { ref: asset } };
     if (has(pa, "override")) {
       for (const [n, v] of Object.entries(pa.override as { readonly [k: string]: Json })) if (!isObj(v)) badArg(C, `override.${n} is a property value: a dictionary of fields`);
+      if (isObj(pa.override)) onlyOnDefinition(C, Object.keys(pa.override as { readonly [k: string]: Json }));
       item.override = clone(pa.override as Json);
     }
     // 元婴自己把住要写进去的这一项（不靠上面有人先查过参数的样子；部件引擎工单第 2 刀，2026-12-05）：读得懂的一项、摆的是一个引用
@@ -160,6 +166,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>): void {
     const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.name as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
     if (typeof name !== "string" || name === "") badArg(C, "name is a non-empty string");   // 元婴自己把住：数字会被悄悄当成字符串的键写进去
+    onlyOnDefinition(C, [name]);
     if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
     // 盖的值和 asset 自己的那个 property 一个样子：一个字典（只有一个值的 = { value: … }）
     if (vs.some((v) => !isObj(v))) badArg(C, "a property value is a dictionary of fields (a single value is written as a dictionary with one field named value)");

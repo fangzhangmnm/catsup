@@ -10,8 +10,8 @@ import type { Version } from "../../backward-compatibility/index.ts";
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
     readonly name: string;
-    /** 往登记册里登记命令。 */
-    commands?(reg: CommandRegistry<AssetWriter>): void;
+    /** 往登记册里登记命令。definitions = 各家交的定义收成的那一张表（2026-12-09 加：部件的命令要知道哪些 property 只认定义上的）。 */
+    commands?(reg: CommandRegistry<AssetWriter>, definitions: Definitions): void;
     /** 交规矩。derived() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
     rules?(derived: () => DocumentDerived): readonly Rule[];
     /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法：一个名字一样，document.derived.get(名字) 拿得到。
@@ -27,6 +27,9 @@ export interface Registration {
     readonly properties?: Readonly<Record<string, Version>>;
     /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
     readonly geometryTypes?: Readonly<Record<string, Version>>;
+    /** 这一家定义的 property 里只认定义上的那几个（2026-12-09，修改器收尾，试行）：部件的覆盖里写了不起作用，所以写覆盖的命令（document.part.add、document.part.setProperty）拒。
+     *  只许列自己 properties 里有的名字。文件里已经写在覆盖里的照样带着、不读（不替人删）。 */
+    readonly definitionOnly?: readonly string[];
     /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，
      *  不许改人写的值——交回整理过的那一份和要对人说的事（document.doorNotes 交出去）。不用整理 = null。照登记单的先后一家一家过。
      *  现在只有几何类型交：列的继承规则没写的照默认表补上。 */
@@ -44,7 +47,8 @@ export type DoorNote = {
 /** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
 export interface Definitions {
     readonly properties: Readonly<Record<string, Version>>;
-    readonly geometryTypes: Readonly<Record<string, Version>>;
+    readonly geometryTypes: Readonly<Record<string, Version>>; /** 只认定义上的 property（Registration.definitionOnly 收起来的）。 */
+    readonly definitionOnly: ReadonlySet<string>;
 }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource {

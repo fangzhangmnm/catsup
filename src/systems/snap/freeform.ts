@@ -27,7 +27,10 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   index?: ScreenIndex | null,
   /** 拿着的部件（从根下来的路径；UX 表第 70 件 / 上岸表第 153 件，2026-12-06）：给了（可以是空的：复制时新的那几份还没有）= 吸附的世界里不在它们下面的每一份都参赛（别的部件、外面的、兄弟），拿着的那几份不吸自己；
    *  不给 = 只看现在在的这一层自己的几何（层级档 0）。 */
-  held?: readonly (readonly string[])[]): FreeformSnap | null {
+  held?: readonly (readonly string[])[],
+  /** 镜像面（世界坐标的一点和法向；2026-12-09，修改器收尾，试行）：给了 = 光标射线打到镜像面、落点在这一层看得见的几何（两半）的外框里，算一个目标「在镜像面上」，
+   *  和面同一档（点、线都没吸到时，和光标射线打到的面比谁近）。不给 = 没有。拿着部件挪的时候（held）不看。 */
+  planes?: readonly { readonly origin: Pt3; readonly normal: Pt3 }[]): FreeformSnap | null {
   const own: number[] = [];
   const under = (p: readonly string[]) => held!.some((h) => h.length <= p.length && h.every((x, i) => p[i] === x));
   for (let k = 0; k < world.count; k++) if (held ? !under(world.path(k)) : world.tier(k) === 0) own.push(k);
@@ -38,7 +41,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     return a;
   });
   let best: FreeformSnap | null = null, bd = radiusPx;
-  let face: { snap: FreeformSnap; k: number; f: number } | null | undefined;
+  let face: { snap: FreeformSnap; k: number; f: number; t: number } | null | undefined;
   /** 吸到的那个点是哪一份的第几个（原点 = null）。 */
   let bestPoint: { k: number; i: number } | null = null;
   // 点
@@ -144,9 +147,29 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
     }
   }
   if (best) return best;
-  return faceHit()?.snap ?? null;
+  const fh = faceHit(), ph = planeHit();
+  return ph && (!fh || ph.t < fh.t) ? ph.snap : fh?.snap ?? null;
+  /** 镜像面：光标射线打到哪一个镜像面最近、落点在这一层自己的几何的外框（世界坐标，两半都算）里。 */
+  function planeHit(): { snap: FreeformSnap; t: number } | null {
+    if (!planes?.length || held) return null;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const lp of L.parts) for (let i = 0; i < lp.shape.points.count; i++) { const q = lp.pt(i), v = [q.x, q.y, q.z]; for (let a = 0; a < 3; a++) { if (v[a] < lo[a]) lo[a] = v[a]; if (v[a] > hi[a]) hi[a] = v[a]; } }
+    if (!(lo[0] <= hi[0])) return null;
+    const ray = pf.ray(x, y, vp);
+    let out: { snap: FreeformSnap; t: number } | null = null;
+    for (const pl of planes) {
+      const den = dot3(pl.normal, ray.dir);
+      if (Math.abs(den) < 1e-12) continue;
+      const t = dot3(pl.normal, sub3(pl.origin, ray.origin)) / den;
+      if (!(t > 1e-9) || (out && t >= out.t)) continue;
+      const p = add3(ray.origin, scale3(ray.dir, t)), v = [p.x, p.y, p.z], pad = 1e-9 * Math.max(1, ...hi.map((h, a) => h - lo[a]));
+      if (v.some((c, a) => c < lo[a] - pad || c > hi[a] + pad)) continue;
+      out = { snap: { p, kind: "on-mirror-plane" }, t };
+    }
+    return out;
+  }
   /** 面：光标射线先碰到的三角形（三个角都不在 moving 里）；k = 哪一份、f = 那一份里的第几张面。只算一次。 */
-  function faceHit(): { snap: FreeformSnap; k: number; f: number } | null {
+  function faceHit(): { snap: FreeformSnap; k: number; f: number; t: number } | null {
     if (face !== undefined) return face;
     const ray = pf.ray(x, y, vp), o = ray.origin, dv = ray.dir;
     let bt = Infinity, bon: ElementRef | null = null, bk = -1, bf = -1;
@@ -160,6 +183,6 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
         if (s > 1e-9 && s < bt) { bt = s; bk = k; bf = T.face[t]; bon = world.tier(lp.k) === 0 ? { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[T.face[t]], ...motionAt(lp.shape.motion.faces, T.face[t]) } : null; }
       }
     });
-    return face = Number.isFinite(bt) ? { snap: { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) }, k: bk, f: bf } : null;
+    return face = Number.isFinite(bt) ? { snap: { p: add3(o, scale3(dv, bt)), kind: "on-face", ...(bon ? { on: bon } : {}) }, k: bk, f: bf, t: bt } : null;
   }
 }

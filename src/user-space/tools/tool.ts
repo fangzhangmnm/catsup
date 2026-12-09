@@ -104,6 +104,10 @@ export interface ToolCtx {
   activeMatrix(): Float64Array | null;
   /** 从根下来的这一条路上那一份摆在世界里的矩阵（3 × 4；实例化物体的表，同 activeMatrix）。没有这一行 = null。变换这一族问选着的部件摆在哪（第 6 刀）。 */
   matrixAt(path: readonly string[]): Float64Array | null;
+  /** 点中的这一样（这一层自己的点、边、面）画在世界里用的矩阵（2026-12-09，修改器收尾）：点中的是存着的那一次出现 = 这一层摆在世界里的矩阵；
+   *  是修改器算出来的那一次出现 = 乘过它的位移换算的那一个（规矩在 src/systems/to-stored，工具不读位移换算）。一刀里每个刀点各自换（刀点可以落在两半上）。
+   *  不是这一层的、这一层没有行（根照单位阵）以外问不到 = null。 */
+  occurrenceMatrix(hit: { readonly motion?: Float64Array | null }): Float64Array | null;
   /** 拾取和吸附读的那一份世界 + 这台相机下的屏幕索引。 */
   world(): SnapWorld;
   index(pf: PointerFrame, vp: Viewport): ScreenIndex | null;

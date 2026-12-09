@@ -217,7 +217,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -247,6 +247,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   let g = null as LiveGesture | null;
   /** 正在问工具 begin 的那一下的位移换算（手势还没开，g 还没有）；开了手势就记在 g.motion 上。 */
   let startMotion: Float64Array | null = null;
+  /** 最近一次点选（点一下归默认选择行为）点中的是这一层自己的算出来的那一行（2026-12-09，修改器收尾，试行）：它的位移换算和点完之后的选区。
+   *  有、选区还是那时候的 = 把手出在那一半上，从把手起的手势也带这个换算（写了 movedRows 的工具）；选区变了（框选、撤销、换层……）= 不作数，回到存着的那一半。视图态：不进文件、不进撤销、不写选区。 */
+  let picked: { motion: Float64Array; sig: string | null } | null = null;
+  /** 现在算把手（handlesNow、按下时找按在哪个把手上）：activeMatrix 照 picked 的换算。 */
+  let askingHandles = false;
+  const pickedMotion = (tool: string): Float64Array | null => {
+    if (!picked || !tools.get(tool)?.mode?.movedRows) return null;
+    const sig = selectionSig();
+    if (picked.sig === null) picked.sig = sig; else if (picked.sig !== sig) { picked = null; return null; }
+    return picked.motion;
+  };
   /** 手势里按着 Ctrl（这一下吸附反过来；只认按下、松开的那一刻，键的连发不算）。 */
   let ctrlHeld = false;
   /** 手势里按着 Alt（按下的那一刻切手势写的 altToggles 那一格；按住时的连发不算；2026-12-08）。从 Alt+S 进来时 Alt 本来就按着：底座没见过这一下按下，不切。 */
@@ -326,12 +337,18 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       reader: doc.reader, dependency: doc.dependency, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
       activeMatrix: () => {
         if (!sc) return null;
-        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion;
+        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion ?? (askingHandles ? pickedMotion(tool) : null);
         if (!mo) return W;
         // 起手在算出来的那一行上：这一下手势里换成乘过位移换算的（规矩只在 src/systems/to-stored）。根这一层表里没有行（工具照单位阵办）= 照单位阵乘
         return W ? gestureLayerMatrix(W, mo) : ap.length === 0 ? gestureLayerMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], mo) : null;
       },
       matrixAt: (path) => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(path); return id === undefined ? null : t.matrix(id); },
+      occurrenceMatrix: (hit) => {
+        if (!sc) return null;
+        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? (ap.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null) : t.matrix(id);
+        if (!W) return null;
+        return hit.motion ? gestureLayerMatrix(W, hit.motion) : Float64Array.from(W);
+      },
       selection: { point: rows("point"), edge: rows("edge"), face: rows("face"), parts: sc ? selectionAt(doc.reader, scene, ap)?.parts ?? [] : [] },   // 选着的直接部件问「选」（部件引擎工单第 6 刀）
       world, index,
       pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
@@ -341,7 +358,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         if (extraSnapTargets) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraSnapTargets });   // 工具带来的吸附对象原样递给拾取，不记那一份（2026-12-02）
         const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, opts); pickMemo = { at, tool, hit }; return hit;
       }) as ToolCtx["pick"],   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
-      snapFreeform: (at, moving, held) => { const w = world(); return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp), held); },
+      snapFreeform: (at, moving, held) => {
+        const w = world(), F = w.frame, cl = layer !== null && deps.snapPlanes ? deps.snapPlanes(layer) : [];
+        // 镜像面（2026-12-09，修改器收尾，试行）：这一层的定义交的坐标面换到世界里（法向 = 另外两根轴的叉积）。哪几个面由组装的那一处递，底座不认识修改器
+        const planes = cl.map(({ axis }) => ({ origin: F.origin, normal: cross3(axis === 0 ? F.y : axis === 1 ? F.z : F.x, axis === 0 ? F.z : axis === 1 ? F.x : F.y) }));
+        return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp), held, planes.length ? planes : undefined);
+      },
       get lock() { if (g) used.lock = true; return axisConstraint(axis); },
       grip: grip !== undefined ? grip : g?.grip ?? null,
       customFrame: custom && "orient" in optionsOf(tool) ? custom.frame : null,   // 只给配置里有朝向那一格的工具（变换这一族）；挤出、插入照自己的
@@ -369,7 +391,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (st.shortcutTool && !assist) return null;
     const id = assist ? st.shortcutTool! : using(), th = assist ? assistHandlesOf(id) : tools.get(id)?.mode?.handles, ho = frameOpts(id);
     if (!th) return null;
-    const giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
+    askingHandles = !assist;
+    let giz: ReturnType<ToolHandles["gizmo"]>;
+    try { giz = th.gizmo(ctxOf(), ho.orient, ho.pivot); } finally { askingHandles = false; }
     if (!giz) return null;
     return { family: th.family, origin: giz.origin, axes: giz.axes, hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}), ...(giz.dirs ? { dirs: giz.dirs } : {}), ...(giz.wedgeAlong ? { wedgeAlong: giz.wedgeAlong } : {}) };
   };
@@ -519,7 +543,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const id = st.shortcutTool ?? st.tool, tool = modeOf(id), th = st.shortcutTool ? undefined : tool.handles;   // ④：下一下按下走同一个工具类型的模式工具的变体的起手（进着快捷工具不出手柄）
     let grip: Grip | null = null, tap: TapRec | null = null;
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
-      const c0 = ctxOf(null), ho = frameOpts(id), giz = th.gizmo(c0, ho.orient, ho.pivot);
+      askingHandles = true;
+      let giz: ReturnType<ToolHandles["gizmo"]>;
+      try { giz = th.gizmo(ctxOf(null), frameOpts(id).orient, frameOpts(id).pivot); } finally { askingHandles = false; }
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       if (grip && at.motion === "tap" && at.clicks >= 2 && !tapsOnGrip) grip = null;   // 连击里中途冒出来的把手不接这一下：双击、三击照「选」（user 11-30）；从把手上起的连点照旧换朝向
       tapsOnGrip = at.motion === "tap" && grip !== null;
@@ -535,13 +561,17 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     let gesture: ToolGesture | null = null, bySelection = false;
     if (who === "tool" || who === "tool-then-selection") {
       if (moved && !tool.movedRows) marks.hint = "这一处是修改器算出来的那一半，这把工具还不能在它上面起手：在存着的那一半上做";
-      else { startMotion = moved; try { gesture = tool.begin(ctxOf(grip), at); } catch (e) { startMotion = null; throw e; } }
+      else { startMotion = moved ?? (grip ? pickedMotion(id) : null); try { gesture = tool.begin(ctxOf(grip), at); } catch (e) { startMotion = null; throw e; } }   // 从把手起：把手出在哪一半，手势就在哪一半（picked）
     }
     if (!gesture && (who === "selection" || who === "tool-then-selection")) {   // 归默认选择行为（工具不认时说的那句提示：默认选择行为起了手势就不留）
       const said = marks;
       marks = { m: null, gs: [], hint: null };
       gesture = defaultSelectionGesture(c, at); bySelection = gesture !== null;
-      if (at.motion === "tap") { origin.reset(); hDirty = true; }   // 点了一下（归默认选择行为，选区变没变都算）= 人选的：把手照常出
+      if (at.motion === "tap") {
+        origin.reset(); hDirty = true;
+        const h = c.pick(at), lp = layerPath();   // 点中的是这一层自己的算出来的那一行 = 记下它的换算（把手出在那一半）；别的 = 回到存着的那一半
+        picked = h && h.motion && c.layer !== null && h.asset === c.layer && h.path.length === lp.length && h.path.every((x, i) => x === lp[i]) ? { motion: h.motion, sig: null } : null;
+      }   // 点了一下（归默认选择行为，选区变没变都算）= 人选的：把手照常出
       if (!gesture && marks.hint === null) marks = said;
     }
     flushMarks();
@@ -887,7 +917,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (notches !== 0) rerun();
       return true;
     },
-    layerChanged() { if (!open) return; pickMemo = null; hDirty = true; follow.align(); },
+    layerChanged() { if (!open) return; pickMemo = null; picked = null; hDirty = true; follow.align(); },
     cursor() {
       const c = { changed: null as Set<ToolField> | null };
       cursors.add(c);

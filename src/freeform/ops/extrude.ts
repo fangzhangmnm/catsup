@@ -168,16 +168,26 @@ export interface ExtrudeFacesResult {
  * 挤出各自的面 = bmo_extrude_discrete_faces_exec：每张面单独复制一份（点、边都是它自己的，BM_face_copy），原来那一圈每条边长一张四边形
  * [下一个老点 下一个新点 新点 老点]，照着原面；最后只删原来的面（DEL_ONLYFACES），点和边留着当侧面的一边。
  */
-export function extrudeFaces(A: EditMesh, faces: readonly number[]): ExtrudeFacesResult {
-  const out: number[] = [], copiesAll: number[] = [], sourcesAll: number[] = [], ofFace: number[] = [], sides: number[] = [];
+export function extrudeFaces(A: EditMesh, faces: readonly number[], skipSide?: (p: number, q: number) => boolean): ExtrudeFacesResult {
+  const out: number[] = [], copiesAll: number[] = [], sourcesAll: number[] = [], ofFace: number[] = [], sides: number[] = [], skipped: [number, number][] = [];
   for (const f of faces) {
     const ring = A.ringPoints(f), cp = A.copyPoints(ring), n = ring.length;
     out.push(A.buildFaces([cp], [{ from: f }]).faces[0]);
     ring.forEach((p, i) => { copiesAll.push(cp[i]); sourcesAll.push(p); ofFace.push(f); });
-    const rings = ring.map((p, i) => [ring[(i + 1) % n], cp[(i + 1) % n], cp[i], p]);
-    sides.push(...A.buildFaces(rings, rings.map(() => ({ from: f }))).faces);
+    // skipSide（2026-12-09，修改器收尾）：这条边不长侧面——两头都躺在夹住的坐标面上的边，长出来的侧面夹在两半中间（同区域挤出的 edgesExclude）
+    const keep = ring.map((p, i) => !(skipSide && skipSide(p, ring[(i + 1) % n])));
+    ring.forEach((p, i) => { if (!keep[i]) skipped.push([p, ring[(i + 1) % n]]); });
+    const rings = ring.map((p, i) => [ring[(i + 1) % n], cp[(i + 1) % n], cp[i], p]).filter((_, i) => keep[i]);
+    if (rings.length) sides.push(...A.buildFaces(rings, rings.map(() => ({ from: f }))).faces);
   }
   A.deleteFaces(faces);
+  // 不长侧面的那条原来的边：原来的面删掉之后没有面了 = 删掉，两头没人用了的点一起删（同区域挤出）
+  for (const [p, q] of skipped) {
+    if (!A.pointAlive(p) || !A.pointAlive(q) || A.facesOnPair(p, q).length) continue;
+    const es = A.edgeRowsOfPair(p, q).filter((e) => A.edgeAlive(e));
+    if (es.length) A.deleteEdges(es);
+    A.dropUnused([p, q].filter((x) => A.pointAlive(x)), []);
+  }
   return { faces: out, copies: copiesAll, sources: sourcesAll, ofFace, sides };
 }
 

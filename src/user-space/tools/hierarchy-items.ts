@@ -21,12 +21,12 @@ import { TRANSFORM, parseTransform, placementValue } from "../../document-model/
 import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
 import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { EnumOption, NumberOption } from "../../controller/tool-options.ts";
+import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import { autoWeldLastStepEdit } from "./auto-weld.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { MODIFIER_FACES, MIRROR_KEEP, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
+import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -404,16 +404,17 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const guid = crypto.randomUUID(), first = String((MODIFIER_REGISTRY.get("mirror")!.params.defaults as { readonly axis?: unknown }).axis ?? "x");
     // 这一下 = 存着的几何沿镜像面切开、清掉不留的那一半，再加修改器（addModifierCalls）。留哪一半 = 点下去的那一点在哪一侧；马后炮里能换轴、换留哪一半。
     const sideOf = (axis: string): "positive" | "negative" => (clicked && (axis === "x" ? clicked.x : axis === "y" ? clicked.y : clicked.z) < 0 ? "negative" : "positive");
-    const callsOf = (axis: string, keep: "positive" | "negative"): readonly Call[] => addModifierCalls(asset, "mirror", guid, { axis }, keep) as unknown as readonly Call[];
+    // 马后炮多一格「清掉另一半」（2026-12-09，试行）：默认开着；关了 = 只切开、不清
+    const callsOf = (axis: string, keep: "positive" | "negative", clear: boolean): readonly Call[] => addModifierCalls(asset, "mirror", guid, { axis }, keep, clear) as unknown as readonly Call[];
     let ran = false;
     out.push({
       id: "addMirror", label: "加对称",
-      calls: () => { ran = true; return callsOf(first, sideOf(first)); },
+      calls: () => { ran = true; return callsOf(first, sideOf(first), true); },
       lastStepEdit: (): LastStepEdit | null => {
         if (!ran) return null;
         const def: EnumOption = { ...MIRROR_AXIS, def: first }, keepDef: EnumOption = { ...(MIRROR_KEEP as EnumOption), def: sideOf(first) };
-        return { title: "加对称", fields: [{ key: "axis", def }, { key: "keep", def: keepDef }], values: { axis: first, keep: sideOf(first) },
-          changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) && (v.keep === "positive" || v.keep === "negative") ? callsOf(String(v.axis), v.keep) : null) };
+        return { title: "加对称", fields: [{ key: "axis", def }, { key: "keep", def: keepDef }, { key: "clear", def: MIRROR_CLEAR as BoolOption }], values: { axis: first, keep: sideOf(first), clear: true },
+          changed: (v) => (MIRROR_AXIS.values.some((a) => a.id === String(v.axis)) && (v.keep === "positive" || v.keep === "negative") && typeof v.clear === "boolean" ? callsOf(String(v.axis), v.keep, v.clear) : null) };
       },
     });
   }

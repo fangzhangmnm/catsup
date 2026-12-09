@@ -59,6 +59,8 @@ export interface InteractionParts {
   readonly document: InteractionKernelDeps["document"];
   /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */
   readonly windows?: InteractionKernelDeps["windows"];
+  /** 一个定义的镜像面（吸附的「在镜像面上」；2026-12-09）。总接线递修改器系统的那一份；不给 = 没有。 */
+  readonly snapPlanes?: (asset: string) => readonly { readonly axis: 0 | 1 | 2 }[];
 }
 
 export function assembleInteraction(p: InteractionParts): Interaction {
@@ -88,7 +90,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
-    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); } });
+    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, k, v); }, ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
   const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, directTools: new Set(tools.filter((t) => t.mode && (t.mode.kind === "locked-selection-command" || t.mode.kind === "immediate-selection-command" || t.mode.kind === "no-selection-command")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}) });

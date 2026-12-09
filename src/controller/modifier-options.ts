@@ -13,7 +13,11 @@ export interface ModifierFace {
 }
 const XYZ = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }];
 export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
-  mirror: { label: "对称", icon: "modifier-mirror", fields: { axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", onBar: true } } },
+  mirror: { label: "对称", icon: "modifier-mirror", fields: {
+    axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", onBar: true },
+    // 留哪一半（2026-12-09，参数的号 1.1.0）：改了 = 照新的一侧再切一次、清掉另一半（setModifierCalls）
+    keep: { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true },
+  } },
   // 细分（工单第 6 刀，2026-12-08）。级数这一格的上限只是这个控件的：命令不设上限（工单第 3.4 节）；面数会很大时界面先问（下面 SUBDIVISION_ASK_FACES）。
   subdivision: { label: "细分", icon: "modifier-subdivision", fields: { levels: { kind: "number", label: "级数", def: 1, min: 1, max: 12, step: 1, scope: "session", onBar: true } } },
 };
@@ -21,14 +25,34 @@ export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
 export const SUBDIVISION_ASK_FACES = 200000;
 /** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */
 export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true };
+/** 「加对称」的马后炮里「清掉另一半」那一格（2026-12-09，修改器收尾，试行）：默认开着；关了 = 只切开、不清，存着的另一半留着（镜出来会叠着）。 */
+export const MIRROR_CLEAR: FieldDef = { kind: "bool", label: "清掉另一半", def: true, scope: "session", onBar: true };
+type CallOf = { readonly name: string; readonly args: { readonly [k: string]: unknown } };
+/** 沿镜像面切开、清掉不留的那一半（clear = false：只切）。 */
+const bisectCall = (asset: string, axis: string, keep: "positive" | "negative", clear = true): CallOf =>
+  ({ name: "mesh.bisect", args: { guid: asset, axis, ...(clear ? { clear: keep === "positive" ? "negative" : "positive" } : {}) } });
 /** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。
  *  mirror（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第五节第 1 条）：先把存着的几何沿镜像面切开、清掉不留的那一半（mesh.bisect），再加修改器；两条是一步。
- *  keep = 留哪一半；别的种类只有 modifier.add。 */
-export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive"): { readonly name: string; readonly args: { readonly [k: string]: unknown } }[] {
-  const add = { name: "modifier.add", args: { asset, type, guid, ...(params ? { params } : {}) } };
-  if (type !== "mirror") return [add];
+ *  keep = 留哪一半，写进条目的参数（2026-12-09）；clear = false 只切不清（马后炮里「清掉另一半」关掉）。别的种类只有 modifier.add。 */
+export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive", clear = true): CallOf[] {
+  if (type !== "mirror") return [{ name: "modifier.add", args: { asset, type, guid, ...(params ? { params } : {}) } }];
   const axis = typeof params?.axis === "string" ? params.axis : "x";
-  return [{ name: "mesh.bisect", args: { guid: asset, axis, clear: keep === "positive" ? "negative" : "positive" } }, add];
+  return [bisectCall(asset, axis, keep, clear), { name: "modifier.add", args: { asset, type, guid, params: { ...(params ?? {}), axis, keep } } }];
+}
+/** 改一个已经在清单里的修改器（物件设置窗口的一格）交哪几条命令（2026-12-09，修改器收尾，试行）。
+ *  mirror 改了轴、改了留哪一半、从关着打开（这之后它算着）= 同一步里沿新的镜像面再切一次、清掉不留的那一半，和「加对称」一样；
+ *  存着的几何没有跨着面 = 切开那一条什么都不做（说一句「没有要切的」）。别的 = 只有 modifier.set。
+ *  now = 条目现在的参数和开没开；change = 这一下改的。 */
+export function setModifierCalls(asset: string, type: string, guid: string, now: { readonly params: { readonly [k: string]: unknown }; readonly enabled: boolean }, change: { readonly params?: { readonly [k: string]: string | number | boolean }; readonly enabled?: boolean }): CallOf[] {
+  const set: CallOf = { name: "modifier.set", args: { asset, guid, ...(change.params ? { params: change.params } : {}), ...(change.enabled !== undefined ? { enabled: change.enabled } : {}) } };
+  if (type !== "mirror") return [set];
+  const params = { ...now.params, ...(change.params ?? {}) }, enabled = change.enabled ?? now.enabled;
+  const axisChanged = change.params?.axis !== undefined && change.params.axis !== now.params.axis;
+  const keepChanged = change.params?.keep !== undefined && change.params.keep !== (now.params.keep ?? "positive");
+  const turnedOn = change.enabled === true && !now.enabled;
+  if (!enabled || !(axisChanged || keepChanged || turnedOn)) return [set];
+  const axis = typeof params.axis === "string" ? params.axis : "x", keep = params.keep === "negative" ? "negative" : "positive";
+  return [bisectCall(asset, axis, keep), set];
 }
 /** 作用域在界面上的样子（user 12-07：「你需要报告是哪种，也有图标展示」）。 */
 export const MODIFIER_SCOPE_FACES: { readonly [scope: string]: { readonly icon: string; readonly hint: string } } = {

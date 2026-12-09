@@ -92,6 +92,9 @@ interface Held {
   readonly layer: Guid;
   /** 这一层摆在世界里的矩阵和它的逆。 */
   readonly M: M34; readonly Minv: M34;
+  /** 这一层摆在世界里本来的矩阵（没乘起手那一下点中的那一次出现的换算）和它的逆；和 M 不一样 = 这一下是在算出来的那一半上起手的（2026-12-09）。
+   *  部件不归这一层的修改器管，部件那一半照这一个算：跟着光标走。 */
+  readonly P: M34; readonly Pinv: M34;
   /** 图元那一半带着动的点（行号、世界里的位置）；没有图元 / 这一层不是那一家的几何 = null。 */
   readonly el: { readonly rows: readonly number[]; readonly world: readonly Pt3[] } | null;
   /** 部件那一半：guid 和它摆在世界里的矩阵。 */
@@ -130,7 +133,8 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     if (!el && !parts.length) return null;
     const cloud: Pt3[] = el ? [...el.world] : [], anchors: Pt3[] = el ? [...el.world] : [];
     for (const p of pc) { anchors.push({ x: p.W[3], y: p.W[7], z: p.W[11] }); cloud.push(...p.points); }
-    return { layer, M, Minv, el, parts, cloud, anchors };
+    const pm = ctx.matrixAt(ctx.layerPath), P: M34 = pm ? Array.from(pm) : ctx.layerPath.length === 0 ? [...IDENT] : M, Pinv = inv(P) ?? Minv;
+    return { layer, M, Minv, P, Pinv, el, parts, cloud, anchors };
   }
   /** 只拿着一个部件、没有别的。 */
   const loneOf = (H: Held): { readonly guid: string; readonly W: M34 } | null => (!H.el && H.parts.length === 1 ? H.parts[0] : null);
@@ -245,7 +249,9 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     };
     // ---- 世界里的一下变换 → 这一层的坐标里的挪、转、缩（selection.transform 的参数）----
     /** 说得成 = { transform, pivot }；说不成（这一层自己被不均匀地缩过，到了这一层里带切变）= { why }。 */
-    const argOf = (x: Xf): { readonly transform: { [k: string]: Json }; readonly pivot?: [number, number, number] } | { readonly why: string } => {
+    /** 图元和部件同时拿着、又是在算出来的那一半上起手的（M 和 P 不一样）：图元照 M（镜过的那一个）、部件照 P 分两条交（2026-12-09）。 */
+    const split = !duplicate && !!H.el && H.parts.length > 0 && H.M.some((v, i) => v !== H.P[i]);   // 复制（先复制再变换选区里抄出来的那几样）没分：照旧一条 selection.transform
+    const argOf = (x: Xf, Minv: M34 = H.Minv, M: M34 = H.M): { readonly transform: { [k: string]: Json }; readonly pivot?: [number, number, number] } | { readonly why: string } => {
       if (x.k === "move") return { transform: { position: v3(lin(Minv, x.d)) } };
       const pv = v3(apply(Minv, x.c));
       if (x.k === "rotate") {
@@ -273,6 +279,11 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
         return [E.matrixCall(layer, H.el.rows, mul(Minv, mul(matrixOf(x), M)))];   // 只有图元：照矩阵做
       }
       const more = { transform: a.transform, ...(a.pivot ? { pivot: a.pivot } : {}) };
+      if (!direct && split) {
+        const b = argOf(x, H.Pinv, H.P);
+        if ("why" in b) return { blocked: `没做：${b.why}，部件的摆放存不了切变` };
+        return [E.matrixCall(layer, H.el!.rows, mul(Minv, mul(matrixOf(x), M))), { name: "part.transform", args: { owner: layer, parts: H.parts.map((q) => q.guid), transform: b.transform, ...(b.pivot ? { pivot: b.pivot } : {}) } }];
+      }
       if (!direct) return [{ name: "selection.transform", args: { scene, layer: [...lp], ...more } }];
       return own ? [E.matrixCall(layer, H.el!.rows, mul(Minv, mul(matrixOf(x), M)))] : [{ name: "part.transform", args: { owner: layer, parts: [child!], ...more } }];
     };
@@ -532,7 +543,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪 / 转 / 缩" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
   const TRANSFORM_TOOL: ToolClass = {
     id: "transform",
-    mode: { kind: "select-and-gizmos", keys: TRANSFORM_KEYS, handles: handles("transform"), hover, begin(ctx, at) { const op = ctx.grip?.op; return op ? startXform(op, ctx, at, false) : null; } },
+    mode: { kind: "select-and-gizmos", movedRows: true, keys: TRANSFORM_KEYS, handles: handles("transform"), hover, begin(ctx, at) { const op = ctx.grip?.op; return op ? startXform(op, ctx, at, false) : null; } },
   };
   /** 挪（Tweak；user 2026-11-13）：②b 立即选择指令式，没有把手。按在已选的上面拖 = 挪整块选区；按在没选的上面拖 = 只挪它自己，选区不变；点一下、空白处 = 默认选择行为。 */
   const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "挪它（选着的 = 挪整块选区）；选区不变" }]; return { point: h, edge: h, face: h, part: h }; })();

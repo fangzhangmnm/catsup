@@ -71,6 +71,8 @@ export interface MeshGlue {
    *  get = 现在指着谁，没有 = null。set = 指过去（null = 清空）；表和那一行在建定义时就有，没有的这里补建；指着的行得是选中的（mesh 的规矩在这条命令之后查）。
    *  settle = 命令收尾（commands.ts 的 def 每条命令跑完叫一次，命令里不各写一遍）：指着的行这一条命令里没了、或者不再是选中的 → 清空。 */
   readonly active: { get(): ActiveSelection | null; set(to: ActiveSelection | null): void; settle(): void };
+  /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。 */
+  readonly clip: { readonly planes: readonly ClipPlane[]; free<T>(fn: () => T): T };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */ clipped(): number };
 }
@@ -375,12 +377,17 @@ export function meshViewOf(r: AssetReader, g: Guid): MeshView | null {
  *      这一条是比例，不是距离：从一米外挪到离面一微米的点照样不算在面上；它只认「这一下是照着面上去的」。
  *  在不在面上 = 恰好是 0，没有容差。新加的点（addPoints）不管；拷贝出来的点落在原来的位置上，之后再挪就照上面两条。
  *  这几个面从哪来引擎不知道（总接线递给登记命令的那一层）。 */
-export interface ClipPlane { readonly axis: 0 | 1 | 2 }
+export interface ClipPlane {
+  readonly axis: 0 | 1 | 2;
+  /** 留哪一侧（2026-12-09，修改器收尾，试行）：1 = 这个坐标是正的那一侧，−1 = 负的那一侧；没有 = 不分。
+   *  给了的：这一条命令新造的几何落到另一侧，命令收尾时照 ../ops/keep-side.ts 办（整块在另一侧 = 翻过来；跨着面 = 沿面切开、清掉另一侧）。 */
+  readonly keep?: 1 | -1;
+}
 /** 「这一下是照着面上去的」：挪完那个坐标剩下的不到挪之前的这么多分之一（没有单位的比例；双精度来回换算的误差在 1e-15 上下，人手拖出来的在 1e-4 以上）。 */
 const ARRIVED = 1e-9;
-function clipping(b: MeshBase, planes: readonly ClipPlane[], count: { n: number }): MeshBase {
+function clipping(b: MeshBase, planes: readonly ClipPlane[], count: { n: number; off: boolean }): MeshBase {
   const movePoints: MeshBase["movePoints"] = (rows, meters) => {
-    if (!rows.length) { b.movePoints(rows, meters); return; }
+    if (!rows.length || count.off) { b.movePoints(rows, meters); return; }
     const before = new Float64Array(3 * rows.length), to = Array.from(meters);
     b.pointsAt(rows, before);
     for (let i = 0; i < rows.length; i++) {
@@ -402,7 +409,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
   if (type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
   const o = openTableBase(w, g, { w, pass });
-  const clipped = { n: 0 };
+  const clipped = { n: 0, off: false };
   const { mesh, comments } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms");
   const t = (d: BaseDomain) => w.table(g, d);
   // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
@@ -455,6 +462,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
     columns: { read, write },
     active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
     book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n },
+    clip: { planes: clip, free<T>(fn: () => T): T { const was = clipped.off; clipped.off = true; try { return fn(); } finally { clipped.off = was; } } },
   };
   return { kind: "ok", mesh, glue };
 }

@@ -229,6 +229,7 @@ export const CREATE_TOOL: ToolClass = {
   id: "create",
   mode: {
     kind: "no-selection-command",
+    movedRows: true,   // 在修改器算出来的那一半上起手：坐标架照那一半换回存着的坐标（左手的），mesh.addPrimitive 把面翻回朝外（2026-12-09，试行）；在空处起手、落在不留的那一半 = 命令收尾时整块翻过来（ops/keep-side.ts）
     keys: CREATE_KEYS,
     /** 按下之前（2026-12-02）：落点的吸附标记 + 拾取高亮（落在哪个点 / 边 / 面上）+ 点一下会放出来的那个形状的线框 + 提示行一句。落点和朝向和按下时同一份（anchorAt、planOf）。 */
     hover(ctx, at) {

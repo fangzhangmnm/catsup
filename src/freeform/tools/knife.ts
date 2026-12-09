@@ -43,20 +43,22 @@ const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] -
 const toPt = (v: readonly number[]): Pt3 => ({ x: v[0], y: v[1], z: v[2] });
 const toV = (p: Pt3): V3 => [p.x, p.y, p.z];
 
-/** 一个刀点：给命令的样子、去重的键、本地坐标、在哪几张面上。 */
-interface Stop { readonly kv: KnifeVert; readonly key: string; readonly local: V3; readonly faces: readonly number[] }
+/** 一个刀点：给命令的样子、去重的键、本地坐标（存着的那一份的坐标）、在哪几张面上、画在世界里用哪个矩阵（M：点中的是哪一次出现；2026-12-09，刀点可以落在修改器算出来的那一半上）。 */
+interface Stop { readonly kv: KnifeVert; readonly key: string; readonly local: V3; readonly faces: readonly number[]; readonly M: M34 }
 /** 下了的一下：刀点 + 点在屏幕哪里（算「沿屏幕直线」用）。 */
 interface Placed { readonly stop: Stop; readonly sx: number; readonly sy: number; readonly pf: PointerSample["pf"]; readonly vp: PointerSample["vp"] }
 
-const pointStop = (V: MeshView, p: number): Stop => ({ kv: { point: p }, key: `p${p}`, local: [...V.pointAt(p)] as V3, faces: V.facesOfPoint(p) });
+const pointStop = (V: MeshView, p: number, M: M34): Stop => ({ kv: { point: p }, key: `p${p}`, local: [...V.pointAt(p)] as V3, faces: V.facesOfPoint(p), M });
 /** 边上 t 处（t 从这条边写的第一个点量）；离两头太近 = 那一头。 */
-function edgeStop(V: MeshView, e: number, t: number): Stop {
+function edgeStop(V: MeshView, e: number, t: number, M: M34): Stop {
   const [a, b] = V.edgePoints(e);
-  if (t <= END_T) return pointStop(V, a);
-  if (t >= 1 - END_T) return pointStop(V, b);
+  if (t <= END_T) return pointStop(V, a, M);
+  if (t >= 1 - END_T) return pointStop(V, b, M);
   const pa = V.pointAt(a), pb = V.pointAt(b);
-  return { kv: { edge: e, t }, key: `e${e}:${t.toFixed(9)}`, local: [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t], faces: V.facesOnPair(a, b) };
+  return { kv: { edge: e, t }, key: `e${e}:${t.toFixed(9)}`, local: [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t], faces: V.facesOnPair(a, b), M };
 }
+const worldOf = (s: Stop): Pt3 => applyM(s.M, toPt(s.local));
+const sameM = (a: M34, b: M34): boolean => a.every((v, i) => v === b[i]);
 
 /** 拾取到的 → 刀点。不是这一层自己的 / 锁着 = null。 */
 /** 吸附开着、勾了取整时刀点在边上的那一档（世界长度，米）；没开 = null（UX 表第 86 件，2026-12-03：刀的吸附只接取整，吸到点和边是常驻的）。 */
@@ -71,30 +73,36 @@ function roundOnEdge(M: M34, d: V3, t: number, step: number): number {
   const near = t <= 0.5, along = (near ? t : 1 - t) * Lw, r = Math.min(Lw, Math.round(along / step) * step) / Lw;
   return near ? r : 1 - r;
 }
-function stopOfHit(ctx: ToolCtx, V: MeshView, Minv: M34, h: PickHit | null, step: { readonly M: M34; readonly len: number } | null = null): Stop | null {
+function stopOfHit(ctx: ToolCtx, V: MeshView, h: PickHit | null, stepLen: number | null = null): Stop | null {
   const sc = ctx.scene, layer = ctx.layer;
   if (!h || !sc || h.locked || h.asset !== layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
-  const local = toV(applyM(Minv, h.at));
-  if (h.domain === "point") return pointStop(V, h.row);
+  // 这一下点中的那一次出现的矩阵（点在修改器算出来的那一半上 = 乘过位移换算的；底座给，2026-12-09）：每个刀点各自换回存着的坐标
+  const om = ctx.occurrenceMatrix(h), M: M34 | null = om ? Array.from(om) : null;
+  if (!M) return null;
+  const local = toV(applyM(invM(M), h.at));
+  if (h.domain === "point") return pointStop(V, h.row, M);
   if (h.domain === "edge") {
     const [a, b] = V.edgePoints(h.row), pa = V.pointAt(a), d = sub(V.pointAt(b), pa), dd = dot(d, d);
     const t = dd > 0 ? Math.max(0, Math.min(1, dot(sub(local, pa), d) / dd)) : 0.5;
-    return edgeStop(V, h.row, step ? roundOnEdge(step.M, d, t, step.len) : t);
+    return edgeStop(V, h.row, stepLen !== null ? roundOnEdge(M, d, t, stepLen) : t, M);
   }
-  return { kv: { face: h.row, at: local }, key: `f${h.row}:${local.map((x) => x.toFixed(9)).join(",")}`, local, faces: [h.row] };
+  return { kv: { face: h.row, at: local }, key: `f${h.row}:${local.map((x) => x.toFixed(9)).join(",")}`, local, faces: [h.row], M };
 }
 
-/** 从 A 走到 B：沿屏幕上 A→B 那条直线（= 过两条视线的平面）穿过相连的面。交回一段一段的刀线（两头的刀点 + 在哪张面里）；走不通 = null。 */
-function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: Stop[]; edges: { a: number; b: number; face: number }[] } | null {
-  if (A.stop.key === B.stop.key) return null;
-  const stops: Stop[] = [A.stop], edges: { a: number; b: number; face: number }[] = [];
-  const shared = A.stop.faces.find((f) => B.stop.faces.includes(f));
-  if (shared !== undefined) { stops.push(B.stop); edges.push({ a: 0, b: 1, face: shared }); return { stops, edges }; }
+/** 在一次出现（M）里从 A 往 B 走：沿屏幕上 A→B 那条直线（= 过两条视线的平面）穿过相连的面。toEnd = 走到 B 的面上才算到（同一次出现）；
+ *  不是 = B 在别的一次出现里，只朝它在屏幕上的方向走，走到走不动为止（到了开口的边，比如镜像面上的那一圈）。交回走过的刀点、一段一段的刀线、到没到。 */
+function walkIn(V: MeshView, M: M34, A: Placed, B: Placed, toEnd: boolean): { stops: Stop[]; edges: { a: number; b: number; face: number }[]; reached: boolean } {
+  const Minv = invM(M), stops: Stop[] = [A.stop], edges: { a: number; b: number; face: number }[] = [];
+  const Bl = toEnd ? B.stop.local : toV(applyM(Minv, worldOf(B.stop)));   // B 在这一次出现里的位置
+  if (toEnd) {
+    const shared = A.stop.faces.find((f) => B.stop.faces.includes(f));
+    if (shared !== undefined) { stops.push(B.stop); edges.push({ a: 0, b: 1, face: shared }); return { stops, edges, reached: true }; }
+  }
   // 刀的平面（本地坐标）：过 A、B 和 A 那条视线
   const Aw = applyM(M, toPt(A.stop.local)), ray = A.pf.ray(A.sx, A.sy, A.vp);
   const Cw = { x: Aw.x + ray.dir.x, y: Aw.y + ray.dir.y, z: Aw.z + ray.dir.z };
-  const Al = A.stop.local, n = cross(sub(B.stop.local, Al), sub(toV(applyM(Minv, Cw)), Al)), nl = hypot(...n);
-  if (!(nl > 0)) return null;
+  const Al = A.stop.local, n = cross(sub(Bl, Al), sub(toV(applyM(Minv, Cw)), Al)), nl = hypot(...n);
+  if (!(nl > 0)) return { stops, edges, reached: false };
   const N: V3 = [n[0] / nl, n[1] / nl, n[2] / nl], d0 = dot(N, Al);
   // 屏幕上的进度：0 = A，1 = B
   const dx = B.sx - A.sx, dy = B.sy - A.sy, dd = dx * dx + dy * dy;
@@ -106,8 +114,8 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
   let cur = A.stop, sCur = 0, curIdx = 0;
   for (let guard = 0; guard < 10000; guard++) {
     const cands = cur.faces.filter((f) => !visited.has(f));
-    const end = cands.find((f) => B.stop.faces.includes(f));
-    if (end !== undefined) { stops.push(B.stop); edges.push({ a: curIdx, b: stops.length - 1, face: end }); return { stops, edges }; }
+    const end = toEnd ? cands.find((f) => B.stop.faces.includes(f)) : undefined;
+    if (end !== undefined) { stops.push(B.stop); edges.push({ a: curIdx, b: stops.length - 1, face: end }); return { stops, edges, reached: true }; }
     let best: { face: number; stop: Stop; s: number } | null = null;
     for (const f of cands) {
       const ring = V.ringPoints(f);
@@ -115,11 +123,11 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
         const u = ring[i], v = ring[(i + 1) % ring.length], pu = V.pointAt(u), pv = V.pointAt(v);
         const du = dot(N, pu) - d0, dv = dot(N, pv) - d0, scale = Math.max(1e-12, hypot(...sub(pu, pv)));
         let st: Stop | null = null;
-        if (Math.abs(du) <= 1e-9 * scale) st = pointStop(V, u);
+        if (Math.abs(du) <= 1e-9 * scale) st = pointStop(V, u, M);
         else if (du * dv < 0) {
           const tt = du / (du - dv), e = V.edgeRowsOfPair(u, v)[0];
           if (e === undefined) continue;
-          st = edgeStop(V, e, V.edgePoints(e)[0] === u ? tt : 1 - tt);
+          st = edgeStop(V, e, V.edgePoints(e)[0] === u ? tt : 1 - tt, M);
         }
         if (!st || st.key === cur.key || (("edge" in cur.kv) && ("edge" in st.kv) && cur.kv.edge === st.kv.edge)) continue;
         const s = sOf(st.local);
@@ -127,23 +135,40 @@ function walk(V: MeshView, M: M34, Minv: M34, A: Placed, B: Placed): { stops: St
         if (!best || s < best.s) best = { face: f, stop: st, s };
       }
     }
-    if (!best) return null;
+    if (!best) return { stops, edges, reached: false };
     visited.add(best.face);
     for (const f of cur.faces) if (f !== best.face && !best.stop.faces.includes(f)) visited.add(f);   // 走过的这一处旁边、不往前的面不回头
     stops.push(best.stop);
     edges.push({ a: curIdx, b: stops.length - 1, face: best.face });
     cur = best.stop; sCur = best.s; curIdx = stops.length - 1;
   }
-  return null;
+  return { stops, edges, reached: false };
+}
+
+/** 从 A 走到 B。两个刀点在同一次出现里 = 在那里面走。不在（一个在存着的那一半、一个在修改器算出来的那一半；2026-12-09，试行）=
+ *  两头各在自己那一次出现里朝对方走，走到走不动；两边停在同一条边上（或者同一个点上）= 在那里接上：存着的几何上切的是两段各自换回来的刀线。
+ *  这里不认识修改器：只认「两个刀点画在世界里用的矩阵不一样」。接不上 = null（走不通）。 */
+function walk(V: MeshView, A: Placed, B: Placed): { stops: Stop[]; edges: { a: number; b: number; face: number }[] } | null {
+  if (A.stop.key === B.stop.key && sameM(A.stop.M, B.stop.M)) return null;
+  if (sameM(A.stop.M, B.stop.M)) { const r = walkIn(V, A.stop.M, A, B, true); return r.reached ? r : null; }
+  const ra = walkIn(V, A.stop.M, A, B, false), rb = walkIn(V, B.stop.M, B, A, false);
+  const xa = ra.stops[ra.stops.length - 1], xb = rb.stops[rb.stops.length - 1];
+  const meet = xa.key === xb.key || ("edge" in xa.kv && "edge" in xb.kv && xa.kv.edge === xb.kv.edge);
+  if (!meet) return null;
+  // 接上：A 那一路走完，接 B 那一路倒着走回 B（B 那一路的最后一个刀点 = A 那一路的最后一个）
+  const stops = [...ra.stops], edges = [...ra.edges], idx = new Map<number, number>([[rb.stops.length - 1, ra.stops.length - 1]]);
+  for (let i = rb.stops.length - 2; i >= 0; i--) { idx.set(i, stops.length); stops.push(rb.stops[i]); }
+  for (const e of rb.edges) edges.push({ a: idx.get(e.b)!, b: idx.get(e.a)!, face: e.face });
+  return { stops, edges };
 }
 
 /** 一串刀点 → 命令的刀网（同一个刀点只出现一次）；stops = 这一刀到现在全部的刀点（和 verts 一一对着）。没有刀线时 edges 是空的。走不通 = null。 */
-function netOf(V: MeshView, M: M34, Minv: M34, placed: readonly Placed[]): { verts: KnifeVert[]; edges: KnifeEdge[]; stops: Stop[] } | null {
+function netOf(V: MeshView, placed: readonly Placed[]): { verts: KnifeVert[]; edges: KnifeEdge[]; stops: Stop[] } | null {
   const verts: KnifeVert[] = [], edges: KnifeEdge[] = [], stops: Stop[] = [], idx = new Map<string, number>();
   const at = (s: Stop): number => { let k = idx.get(s.key); if (k === undefined) { k = verts.length; idx.set(s.key, k); verts.push(s.kv); stops.push(s); } return k; };
   if (placed.length) at(placed[0].stop);
   for (let i = 1; i < placed.length; i++) {
-    const w = walk(V, M, Minv, placed[i - 1], placed[i]);
+    const w = walk(V, placed[i - 1], placed[i]);
     if (!w) return null;
     for (const e of w.edges) { const a = at(w.stops[e.a]), b = at(w.stops[e.b]); if (a !== b) edges.push({ a, b, face: e.face }); }
   }
@@ -171,13 +196,14 @@ export const KNIFE_TOOL: ToolClass = {
   id: "knife",
   mode: {
     kind: "no-selection-command",
+    movedRows: true,   // 刀点各自换（stopOfHit 问 ctx.occurrenceMatrix）：刀可以在修改器算出来的那一半上起手、从一半切到另一半（2026-12-09，试行）
     keys: KNIFE_KEYS,
     begin(ctx, at) { return startKnife(ctx, at); },
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
       if (!G || !V) return;
-      const h = ctx.pick(at), s = stopOfHit(ctx, V, invM(G.M), h);
-      ctx.mark(s && h ? { at: applyM(G.M, toPt(s.local)), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
+      const h = ctx.pick(at), s = stopOfHit(ctx, V, h);
+      ctx.mark(s && h ? { at: worldOf(s), kind: "knife", on: h } : null);   // 拾取高亮 = 这一下会落刀点的那个点 / 边 / 面（UX 表第 6 件）
       ctx.hint(s ? "切割" : "切割：在这一层的模型上点");
     },
   },
@@ -187,19 +213,18 @@ export const KNIFE_TOOL: ToolClass = {
 function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const G = layerGeom(ctx), V0 = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
-  const { layer, M } = G, Minv = invM(M);
-  const stepOf = (c: ToolCtx, s: PointerSample): { readonly M: M34; readonly len: number } | null => { const L = knifeStep(c, s); return L === null ? null : { M, len: L }; };
-  const first = stopOfHit(ctx, V0, Minv, ctx.pick(at), stepOf(ctx, at));
+  const { layer } = G;
+  const first = stopOfHit(ctx, V0, ctx.pick(at), knifeStep(ctx, at));
   if (!first) { ctx.hint("切割：在这一层的模型上点"); return null; }
   const placed: Placed[] = [{ stop: first, sx: at.x, sy: at.y, pf: at.pf, vp: at.vp }];
   let cuts = 0;
   const view = (c: ToolCtx): MeshView | null => meshViewOf(c.reader, layer);
   /** 光标下的刀点：这一刀已经有的、还没落进网格的刀点和网格一起参加拾取（已经是网格的点的那些不用交）。ph = 拾取到的网格上的点 / 边 / 面（点中自己的刀点 = null）。 */
   const stopAt = (c: ToolCtx, V: MeshView, s: PointerSample): { stop: Stop | null; ph: PickHit | null } => {
-    const own = (netOf(V, M, Minv, placed)?.stops ?? placed.map((p) => p.stop)).filter((st) => !("point" in st.kv));
-    const r = c.pick(s, { points: own.map((st) => applyM(M, toPt(st.local))) });
+    const own = (netOf(V, placed)?.stops ?? placed.map((p) => p.stop)).filter((st) => !("point" in st.kv));
+    const r = c.pick(s, { points: own.map(worldOf) });
     if (r && r.domain === "extra") return { stop: r.kind === "point" ? own[r.index] : null, ph: null };
-    return { stop: stopOfHit(c, V, Minv, r, stepOf(c, s)), ph: r };
+    return { stop: stopOfHit(c, V, r, knifeStep(c, s)), ph: r };
   };
   return {
     label: "切割",
@@ -208,19 +233,20 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const V = view(c);
       if (!V) return null;
       const { stop: h, ph } = stopAt(c, V, s), last = placed[placed.length - 1];
-      c.mark(h ? { at: applyM(M, toPt(h.local)), kind: "knife", on: ph } : null);
+      c.mark(h ? { at: worldOf(h), kind: "knife", on: ph } : null);
       // 从上一个刀点到光标的引导线 = 真正会走出来的那条路：问的就是按下时的那个 walk（2026-12-02，user「一起做」；原来画两点之间的空间直线，弯的面上对不上，走不通时也照画）
-      const w = h && h.key !== last.stop.key ? walk(V, M, Minv, last, { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp }) : null;
-      c.guides(w ? w.edges.map((e) => ({ a: applyM(M, toPt(w.stops[e.a].local)), b: applyM(M, toPt(w.stops[e.b].local)), axis: null })) : []);
-      const net = netOf(V, M, Minv, placed);
+      const w = h && !(h.key === last.stop.key && sameM(h.M, last.stop.M)) ? walk(V, last, { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp }) : null;
+      // 引导线画在各自那一次出现里：一段刀线两头是同一张面上的，画在它们所在的那一半（跨两半的那一处接在镜像面上，两边算出来是同一点）
+      c.guides(w ? w.edges.map((e) => ({ a: applyM(w.stops[e.b].M, toPt(w.stops[e.a].local)), b: worldOf(w.stops[e.b]), axis: null })) : []);
+      const net = netOf(V, placed);
       cuts = net ? net.edges.length : 0;
-      c.hint(h && h.key !== last.stop.key && !w ? `切割：${placed.length} 个刀点；到光标这里走不通（要隔着相连的面，屏幕上的直线能穿过去），点了不算` : `切割：${placed.length} 个刀点`);
+      c.hint(h && !(h.key === last.stop.key && sameM(h.M, last.stop.M)) && !w ? `切割：${placed.length} 个刀点；到光标这里走不通（要隔着相连的面，屏幕上的直线能穿过去），点了不算` : `切割：${placed.length} 个刀点`);
       if (!net || !net.edges.length) return null;
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
       return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
     /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
-    page() { const l = placed[placed.length - 1]; return { pin: { center: applyM(M, toPt(l.stop.local)), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
+    page() { const l = placed[placed.length - 1]; return { pin: { center: worldOf(l.stop), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
     more: () => true,   // 刀点下完才算完：按住当中的重按不落刀（下一个刀点是笔的语法的下一步，没做）
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
@@ -229,8 +255,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const h = stopAt(c, V, s).stop;
       if (!h) { c.hint("切割：这一下没点在这一层的模型上，不算"); return; }
       const next: Placed = { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp };
-      if (h.key === placed[placed.length - 1].stop.key) return;
-      if (!walk(V, M, Minv, placed[placed.length - 1], next)) { c.hint("切割：和上一个刀点之间走不通（要隔着相连的面，屏幕上的直线能穿过去），这一下不算"); return; }
+      if (h.key === placed[placed.length - 1].stop.key && sameM(h.M, placed[placed.length - 1].stop.M)) return;
+      if (!walk(V, placed[placed.length - 1], next)) { c.hint("切割：和上一个刀点之间走不通（要隔着相连的面，屏幕上的直线能穿过去），这一下不算"); return; }
       placed.push(next);
     },
     settled() { return cuts ? `切了 ${cuts} 段刀线` : undefined; },

@@ -32,8 +32,8 @@ import type { Version } from "../../backward-compatibility/index.ts";
 /** 一张登记单：一层或者一个部门交的。三样都可以没有。 */
 export interface Registration {
   readonly name: string;
-  /** 往登记册里登记命令。 */
-  commands?(reg: CommandRegistry<AssetWriter>): void;
+  /** 往登记册里登记命令。definitions = 各家交的定义收成的那一张表（2026-12-09 加：部件的命令要知道哪些 property 只认定义上的）。 */
+  commands?(reg: CommandRegistry<AssetWriter>, definitions: Definitions): void;
   /** 交规矩。derived() 在文档建好之后才叫得到东西：规矩只许把它存着，到 check 里面再叫。 */
   rules?(derived: () => DocumentDerived): readonly Rule[];
   /** 建自己的表（建的时候表自己登记进工件的名单），交回要挂到 document 上的读法：一个名字一样，document.derived.get(名字) 拿得到。
@@ -47,6 +47,9 @@ export interface Registration {
   readonly properties?: Readonly<Record<string, Version>>;
   /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
   readonly geometryTypes?: Readonly<Record<string, Version>>;
+  /** 这一家定义的 property 里只认定义上的那几个（2026-12-09，修改器收尾，试行）：部件的覆盖里写了不起作用，所以写覆盖的命令（document.part.add、document.part.setProperty）拒。
+   *  只许列自己 properties 里有的名字。文件里已经写在覆盖里的照样带着、不读（不替人删）。 */
+  readonly definitionOnly?: readonly string[];
   /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，
    *  不许改人写的值——交回整理过的那一份和要对人说的事（document.doorNotes 交出去）。不用整理 = null。照登记单的先后一家一家过。
    *  现在只有几何类型交：列的继承规则没写的照默认表补上。 */
@@ -55,7 +58,7 @@ export interface Registration {
 /** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。 */
 export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 /** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
-export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>> }
+export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>>; /** 只认定义上的 property（Registration.definitionOnly 收起来的）。 */ readonly definitionOnly: ReadonlySet<string> }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
 /** 自带的三张登记单交出来的读法。 */
@@ -242,10 +245,16 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
       gathered[k][name] = v as Version;
     }
   }
-  const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes) });
+  const only = new Set<string>();
+  for (const r of regs as readonly Registration[]) {
+    if (r.definitionOnly === undefined) continue;
+    if (!Array.isArray(r.definitionOnly)) throw new Error(`${who}: registration ${r.name}: definitionOnly is a list of property names`);
+    for (const name of r.definitionOnly) if (!r.properties || !Object.prototype.hasOwnProperty.call(r.properties, name)) throw new Error(`${who}: registration ${r.name}: definitionOnly names ${String(name)}, which it does not define`); else only.add(name);
+  }
+  const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes), definitionOnly: only });
   const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), definitions, doorNotes: [], ready: false };
   // 1. 命令
-  for (const r of a.regs) r.commands?.(a.reg);
+  for (const r of a.regs) r.commands?.(a.reg, definitions);
   // 2. 规矩：交一个取表的函数，表建好之前叫它 = 抛
   const derived = (): DocumentDerived => {
     if (!a.ready) throw new Error("document: the derived data is not built yet (a rule asked for it outside check)");

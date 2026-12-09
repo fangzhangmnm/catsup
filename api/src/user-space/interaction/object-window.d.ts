@@ -26,6 +26,8 @@ export interface ObjectWindow {
     pointActive(): void;
     /** 换成盯着现在在的这一层（右键空处「物件设置」），并且开窗。 */
     pointLayer(): void;
+    /** 换成盯着这一份（从根下来的路；根 = []），开窗，换到给的那一页（层级行上修改器的小图标；2026-12-09）。 */
+    pointPath(path: readonly string[], page?: string): void;
     /** 上游（文档、现在在哪一层）或者自己的状态从上次问过以后变过没有。 */
     changed(): boolean;
     /** 这一刻的样子；窗没开着 = null。 */
@@ -36,4 +38,6 @@ export interface ObjectWindow {
     act(id: string): boolean;
     close(): void;
 }
+/** 第一行后面修改器的小图标点了 = 换到「修改器」那一页。 */
+export declare const OBJECT_SHOW_MODIFIERS = "object.showModifiers";
 export declare function openObjectWindow(d: ObjectWindowDeps): ObjectWindow;

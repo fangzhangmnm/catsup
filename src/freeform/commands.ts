@@ -29,6 +29,7 @@ import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
 import { insetIndividual, insetRegion } from "./ops/inset.ts";
 import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
+import { keepBornOnSide } from "./ops/keep-side.ts";
 import { shrinkFatten } from "./ops/shrink-fatten.ts";
 import { duplicate, duplicateClosure } from "./ops/duplicate.ts";
 import { faceNormal } from "./kernel/face-geometry.ts";
@@ -74,6 +75,8 @@ const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "spher
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
 let opened: MeshGlue[] = [];
+/** 开过的胶水 → 它那一份 mesh（命令收尾时 keepBornOnSide 要）。 */
+const meshOfGlue = new WeakMap<MeshGlue, EditMesh>();
 /** 「这样东西挪点时夹在哪几个坐标面上」从哪来（2026-12-08；夹住 = ./kernel/edit-mesh-on-asset.ts 的 ClipPlane）。
  *  总接线在登记自由建模时递（freeformRegistration）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
 export type ClipSource = (reader: AssetWriter, asset: Guid) => readonly ClipPlane[];
@@ -105,7 +108,7 @@ function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true)
   // clip = false：这条命令是把整份几何换一个坐标架摆（mesh.transformAll：改原点、应用缩放、炸开），不是在这个坐标架里挪点，不夹
   const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : []);
   if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
-  opened.push(r.glue);
+  opened.push(r.glue); meshOfGlue.set(r.glue, r.mesh);
   return r;
 }
 /** 区域挤出时不长侧面的边（Blender 的 edbm_extrude_edge_exclude_mirror）：要挤的面上、只有这一张面走、两头都躺在同一个夹住的坐标面上（恰好是 0）的边。
@@ -251,6 +254,15 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       opened = []; clipSource = clip;
       try {
         const out = run(w, p, a as Args, name);
+        // 新造的几何落到夹住的面不留的那一侧（2026-12-09，修改器收尾，试行；./ops/keep-side.ts）：整块在那一侧 = 翻过来；跨着面 = 沿面切开、清掉那一侧
+        for (const gl of opened) {
+          const mesh = meshOfGlue.get(gl);
+          if (!mesh || !gl.clip.planes.some((pl) => pl.keep)) continue;
+          const born = gl.book.born("point");
+          if (!born.length) continue;
+          const r = keepBornOnSide(mesh, born, gl.clip.planes, (fn) => gl.clip.free(fn));
+          if (r.mirrored || r.cut) comment({ code: "bornKeptSide", mirrored: r.mirrored, cut: r.cut, goneFaces: r.goneFaces });
+        }
         for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
         for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
@@ -280,6 +292,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       // 选区照 Blender（加基本体走 EDBM_op_call_and_selectf，select_extend = false：先全不选，再选上新的、带冲刷）（2026-12-02，user「三个和blender对齐」）
       const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
       const born = addPrimitive(mesh, { kind, frame: fr, size: [sz.x, sz.y, flat ? 0 : sz.z], segments });
+      // 坐标架是左手的（三根轴的行列式是负的：照一个镜子摆的，比如在修改器镜出来的那一半上起手；2026-12-09）= 面朝里了，翻过来朝外
+      if (det < 0 && born.faces.length) mesh.flipFaces(born.faces);
       for (const d of ["point", "edge", "face"] as const) {
         if (was[d].length) glue.columns.write(d, MESH_COLUMNS.select, was[d], was[d].map(() => 0));
         const rows = d === "point" ? born.points : d === "edge" ? born.edges : born.faces;
@@ -760,7 +774,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!fs0.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => { let fs = fs0; for (let step = 0; step < steps && fs.length; step++) {   // 2026-12-02（UX 表第 44 件）：下一次从这一次复制出来的面接着挤
       const no = new Map(fs.map((f) => { const n = faceNormal(mesh, f); return [f, n] as const; }));
-      const r = extrudeFaces(mesh, fs);
+      const planes = clipSource ? clipSource(w, a.guid as Guid) : [];
+      const r = extrudeFaces(mesh, fs, planes.length ? (x, y) => { const px = mesh.pointAt(x), py = mesh.pointAt(y); return planes.some(({ axis }) => px[axis] === 0 && py[axis] === 0); } : undefined);
       if (along !== 0) {
         const at = new Float64Array(3 * r.copies.length);
         mesh.pointsAt(r.copies, at);
@@ -772,7 +787,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       clear("face", r.sides); clear("point", r.sources);
       if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.select, [...r.faces], r.faces.map(() => 1));   // BM_face_select_set(faces.out)
       const isCopy = new Set(r.copies);
-      clear("edge", r.sources.flatMap((s) => mesh.edgesOfPoint(s)).filter((e) => { const [x, y] = mesh.edgePoints(e); return !isCopy.has(x) && !isCopy.has(y); }));
+      clear("edge", r.sources.filter((s) => mesh.pointAlive(s)).flatMap((s) => mesh.edgesOfPoint(s)).filter((e) => { const [x, y] = mesh.edgePoints(e); return !isCopy.has(x) && !isCopy.has(y); }));
       fs = r.faces.filter((f) => mesh.faceAlive(f));
     } });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
@@ -1619,12 +1634,12 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll", replaceAll: "mesh.replaceAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 10, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 10, 1), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

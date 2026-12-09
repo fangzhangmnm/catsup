@@ -19,6 +19,8 @@ export interface HierarchyDeps {
     /** 现在在哪一层（工作台的视图）。 */
     layerPath(): readonly string[];
     setLayerPath(path: readonly string[]): void;
+    /** 点了行上修改器的小图标：看这一份（从根下来的路）的修改器（交互内核递：物件设置窗口盯着它、开「修改器」那一页）。不递 = 点了什么都不做。 */
+    showModifiers?(path: readonly string[]): void;
     /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
     step(calls: readonly Call[], label: string, o?: {
         readonly done?: string;

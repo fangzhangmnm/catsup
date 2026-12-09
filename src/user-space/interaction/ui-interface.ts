@@ -281,12 +281,17 @@ export interface ObjectSection {
   readonly fields: readonly ObjectField[];
   readonly items: readonly InteractionActionItem[];
   readonly note: string | null;
+  /** 按住小标题那一条拖着换先后（2026-12-09，修改器清单）：同一个 group 的几节之间拖；松手在哪一节前面 = act(drops[那一节的 id])，在这一组最后 = act(drops[""])。
+   *  drops 里没有的落点（拖回原处）= 不交。不能拖的节不写。 */
+  readonly drag?: { readonly group: string; readonly drops: { readonly [beforeSection: string]: string } };
 }
 /** 物件设置窗口这一刻的样子：开着哪一页；第一行写清盯着的是谁（user 10-28：「选窗要说明选择的是哪个object」）；一节一节的字段。 */
 export interface ObjectWindowDisplay {
   readonly page: string;
   readonly who: string;
   readonly icon: string;
+  /** 第一行后面的小图标（2026-12-09：盯着的定义带着的修改器，照清单的先后；on = 算着，不是 = 淡的）：点了 = act(id)。没有 = 不写。 */
+  readonly badges?: readonly { readonly id: string; readonly label: string; readonly icon: string; readonly on: boolean }[];
   readonly sections: readonly ObjectSection[];
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */

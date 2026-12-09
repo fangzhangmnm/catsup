@@ -8,6 +8,7 @@ export declare const MESH_DISPLAY_REGISTRATION: Readonly<{
     properties: Readonly<{
         smooth_default: import("../../backward-compatibility/version.ts").Version;
     }>;
+    definitionOnly: readonly string[];
 }>;
 /** 多边形网格的那一份做法、它读的表有没有被写到（和它的三角形缓存一起交给 DisplayGeometries）。 */
 export declare const MESH_DISPLAY_GEOMETRY: DisplayGeometryFrom;

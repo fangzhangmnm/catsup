@@ -47,7 +47,7 @@ export interface ExtrudeFacesResult {
  * 挤出各自的面 = bmo_extrude_discrete_faces_exec：每张面单独复制一份（点、边都是它自己的，BM_face_copy），原来那一圈每条边长一张四边形
  * [下一个老点 下一个新点 新点 老点]，照着原面；最后只删原来的面（DEL_ONLYFACES），点和边留着当侧面的一边。
  */
-export declare function extrudeFaces(A: EditMesh, faces: readonly number[]): ExtrudeFacesResult;
+export declare function extrudeFaces(A: EditMesh, faces: readonly number[], skipSide?: (p: number, q: number) => boolean): ExtrudeFacesResult;
 type V3 = [number, number, number];
 /** 一张面的 Newell 法向（没归一；算法只经接口，同 inset.ts / make-face.ts）。膨胀 / 收缩（./shrink-fatten.ts）也用这一份。 */
 export declare function newell(A: EditMesh, f: number): V3;

@@ -157,7 +157,8 @@ const DOCUMENT_ASSET: ApiModule = {
 };
 
 const DOCUMENT_PART: ApiModule = {
-  prefix: "document.part", version: V1, layer: "document-model",
+  prefix: "document.part", version: version(1, 0, 1),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、smooth_default）
+  layer: "document-model",
   commands: [
     { name: "document.part.add",
       doc: "Adds one part to the owner's parts list, before the given part or at the end.",

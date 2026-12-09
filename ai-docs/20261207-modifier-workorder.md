@@ -635,3 +635,36 @@ user 12-08：「catsup 修改器第六刀，做，做好了合」。第一期七
 - 在光滑的面上点：点中的是视线上粗笼子的面；粗笼子里切不开的面（面积是零）分细之后画得出来、点不中。
 - 「面数很大先问」不是弹框（上面）；估计只照存着的那一份估，不算前面的 mirror 翻的倍。
 - 每一步各留一份结果、只重算改了的那一段（第七节）：有步骤的定义每写一次表整串重算，细分级数高时每挪一下点都重分一遍。
+
+
+## 十七、收尾十一件做出来的样子（2026-12-09，Claude Opus 5.5；v0.21.10，worktree `modifier-tails` 合回 main；**都是试行**）
+
+user 12-09 列了十一件（各节「没做的」里攒下来的），「如果没有特别复杂的涉及架构的，都是接线和孤立的算法，就一口气做完，开worktree，做好合。开始做之前先看一下我有什么要拍的ux，一口气拍」。AI 列了十一个要拍的问题、每个带推荐，user：「就这么做。刀之类的以及其他的拓扑两边都能切」「都是试行」。所以下面每一条都是试行，以后照手感改。
+
+| 件 | 做法 | 在哪 |
+|---|---|---|
+| 行上看出带着修改器 | 层级的行、物件设置窗口第一行后面，照清单的先后每个修改器一个小图标；算着的实、关着的 / 不算的淡；点了 = 物件设置窗口盯着这一行、开「修改器」那一页 | 读法一份：`src/user-space/interaction/modifier-badges.ts`；层级 = 行尾格子（排在眼睛、锁前面，id `modifier/<guid>`，`HierarchyDeps.showModifiers`）；窗 = `ObjectWindowDisplay.badges`（接口加了一格）、`ObjectWindow.pointPath` |
+| 清单拖着排 | 按住一节的小标题拖，松在哪一节前面 = `modifier.move` 到它前面，最后 = 挪到最后；「上移」「下移」两个钮拿掉了 | `ObjectSection.drag`（接口加了一格：`group` + 落点 → act id，界面不拼）；适配器 `dragByTitle`（挪过 4 像素才算拖） |
+| 覆盖里写修改器 | 登记单多一项 `definitionOnly`（只认定义上的 property），收进 `Definitions.definitionOnly`；`document.part.add` 带着它的覆盖、`document.part.setProperty` 写它 = 拒（`propertyOnlyOnDefinition`）。现在两个：`modifiers`（修改器系统）、`smooth_default`（显示几何）。老文件里已经写在覆盖里的照样带着，「修改器」那一页常驻一句 | 元婴：`src/document-model/document/index.ts`、`expansion/part-commands.ts`（`Registration.commands` 多递一个 definitions）；`document.part` 模块 1.0.1 |
+| 刀在那一半上；拓扑两边都能切 | 刀写了 `movedRows`；每个刀点问底座 `ctx.occurrenceMatrix(hit)`（新加的口：点中的那一次出现画在世界里用的矩阵），各自换回存着的坐标。两个刀点不在同一次出现里 = 两头各在自己那一次出现里朝对方走，走到走不动（镜像面上的开口），停在同一条边 / 同一个点上 = 接上 | `src/freeform/tools/knife.ts`（`walkIn` / `walk`；刀不认识修改器，只认「两个矩阵不一样」）；`src/user-space/tools/base.ts` |
+| 创建、画面在那一半上 | 两把都写了 `movedRows`。创建：坐标架照那一半换回来是左手的，`mesh.addPrimitive` 照行列式是负的把面翻回朝外（不只为镜像：给左手坐标架都这样）。画面：点的是存着的点，朝向照邻面（make-face 本来的规矩） | `src/freeform/commands.ts`、两把工具 |
+| 把手出在哪一半 | 底座记下最近一次点选（点一下归默认选择行为）点中的是不是算出来的那一次出现；选区还是那时的 = 把手出在那一半，从把手起的手势也带那个换算（工具写了 `movedRows` 才算；变换的模式工具也写了）；选区变了、换层 = 不作数。视图态，不进文件、不进撤销 | `base.ts` 的 `picked`、`askingHandles` |
+| 部件跟着照镜过的方向动 | 变换这一族记两个矩阵：`M`（乘过换算的，给图元）、`P`（这一层本来的，给部件）。不一样又同时拿着图元和部件 = 分两条：图元 `matrixCall`、部件 `part.transform`。复制（先复制再变换选区）没分，照旧 | `src/user-space/tools/transform.ts` |
+| 吸附「在镜像面上」 | 光标射线打到镜像面、落点在这一层看得见的几何（两半）的外框里 = 一个目标，和面同一档（点、线都没吸到时，和打到的面比谁近；取整开着时和面一样让给取整），颜色用面的；没加开关。镜像面由总接线递（`snapPlanes` → `modifierClipPlanes`），底座和吸附不认识修改器 | `src/systems/snap/freeform.ts`（`SnapKind` 加 `on-mirror-plane`）、`base.ts`、`assembly.ts`、`boot.ts` |
+| 改轴、重新打开时重切 | 对称的参数多一格 `keep`（positive / negative，参数的号 1.0.0 → 1.1.0；老条目没有这一格 = positive，写在 mirror.ts 的文件头，窗里照这个显示、能改）。改轴、改留哪一半、从关着打开 = 同一步里 `mesh.bisect` 清掉不留的那一半再 `modifier.set` | `src/controller/modifier-options.ts` 的 `setModifierCalls`（物件设置窗口用）；`addModifierCalls` 把 keep 写进条目 |
+| 新造的几何落到另一侧 | 自由建模的引擎在每条命令收尾时看这条命令新长出来的点：严格在不留那一侧的连成一块一块；一块连着的面、边全在那一侧或者面上 = 整块翻过来（点反号、面翻过来），跨着面 = 同一条命令里 `bisectPlane` 清掉那一侧。说一句 `bornKeptSide` | `src/freeform/ops/keep-side.ts`；`ClipPlane.keep`（修改器的 `clipPlanes` 交）；`edit-mesh-on-asset.ts` 的 `clip.free`（翻过去那一下不夹） |
+| 挤出各自的面的夹层面 | 两头都在夹住的面上的边不长侧面，留下的空线和没人用的点删掉（同区域挤出） | `src/freeform/ops/extrude.ts` 的 `extrudeFaces(…, skipSide)` |
+| 加对称清掉另一半要不要问 | 不问（照旧：提示行说清掉了多少，一步撤销）；马后炮多一格「清掉另一半」（默认开；关了 = 只切不清） | `MIRROR_CLEAR`、`hierarchy-items.ts` |
+| 拿掉时问不问应用 | 不问，两个钮照旧，结案 | — |
+
+**模块的号**：`mesh` 1.10.0 → 1.10.1、`document.part` 1.0.0 → 1.0.1（签名没变、意思变了）；mirror 的参数 1.1.0。
+
+**测试**：`test/modifier-tails.test.ts`（新造的几何翻过来 / 切开、左手坐标架、挤出各自的面、改轴 / 改留哪一半 / 打开时重切、老条目、覆盖里写修改器被拒）；`test/tool-base.test.ts` 多三条（刀从一半划到另一半在镜像面上接上、吸附「在镜像面上」、把手出在点中的那一半），原来「刀在另一半上不起手」那一条换掉了。全套：`freeform-walk` 的 3 红和 main 上一样（第十六节记过），别的都绿。无头截图探针 `probe-modifier-list-shot.mjs` 跑了、看过图。
+
+**没做的、界限**
+
+- 部件和图元一起拿着、又是复制（Shift+D / 复制的把手）在那一半上起手：没分两条，部件照镜过的方向动。
+- 画面：点的几个点分在两半上（不是镜像面上的）= 照存着的那几行围，看到的不是点的那几处；没拦。
+- 吸附「在镜像面上」只在外框里：一个闭合的对称形状，镜像面在外框里多半被外面的面挡着（面近），斜着看、拖到中线附近才吸得上。
+- 刀跨两半时两边没停在同一条边上（中间隔着别的开口）= 这一下不算，提示行照旧说走不通。
+- 层级行上的修改器小图标用的是树形列表现成的格子（点了是按钮），没有改界面零件库。

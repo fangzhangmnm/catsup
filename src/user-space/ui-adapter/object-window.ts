@@ -36,11 +36,46 @@ function rowsOf(fields: readonly ObjectField[]): ObjectField[][] {
   }
   return rows;
 }
+/** 按住一节的小标题拖着换先后（2026-12-09）：松手的位置在同一组的哪一节前面 = 交那一节在 drops 里的 id；在这一组最后 = drops[""]；没有（拖回原处）= 不交。
+ *  只判是点还是拖、落在哪；做什么由交互内核定。挪过 4 像素才算拖。 */
+function dragByTitle(pane: HTMLElement, h: HTMLElement, sec: HTMLElement, drops: { readonly [before: string]: string }, cur: Current): void {
+  h.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const x0 = e.clientX, y0 = e.clientY, group = sec.dataset.dragGroup;
+    let dragging = false, target: string | null = null, marked: HTMLElement | null = null;
+    const mates = (): HTMLElement[] => [...pane.querySelectorAll<HTMLElement>(".object-section")].filter((x) => x.dataset.dragGroup === group);
+    const mark = (el: HTMLElement | null, end: boolean): void => {
+      marked?.classList.remove("is-drop-before", "is-drop-after"); marked = el;
+      el?.classList.add(end ? "is-drop-after" : "is-drop-before");
+    };
+    const move = (ev: PointerEvent): void => {
+      if (!dragging && (ev.clientX - x0) * (ev.clientX - x0) + (ev.clientY - y0) * (ev.clientY - y0) < 16) return;
+      if (!dragging) { dragging = true; sec.classList.add("is-dragging"); }
+      const all = mates(), next = all.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      target = next ? next.dataset.section ?? null : "";
+      const ok = target !== null && drops[target] !== undefined;
+      mark(ok ? (next ?? all[all.length - 1] ?? null) : null, ok && !next);
+    };
+    const up = (): void => {
+      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", cancel);
+      sec.classList.remove("is-dragging"); mark(null, false);
+      if (dragging && target !== null && drops[target] !== undefined) cur.act(drops[target]!);
+    };
+    const cancel = (): void => { target = null; up(); };
+    h.setPointerCapture(e.pointerId);
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", cancel);
+  });
+}
 /** 照 display.object 重画窗里的几节（整块重画）。 */
 function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
   const kids: HTMLElement[] = [];
   const who = document.createElement("div"); who.className = "object-who"; who.innerHTML = iconHtml(d.icon);
   const whoText = document.createElement("span"); whoText.textContent = d.who; who.append(whoText);
+  for (const b of d.badges ?? []) {   // 带着的修改器的小图标（2026-12-09）：点了 = 交回 id
+    const k = document.createElement("button"); k.type = "button"; k.className = `object-badge${b.on ? "" : " is-off"}`; k.title = b.label; k.setAttribute("aria-label", b.label); k.innerHTML = iconHtml(b.icon);
+    k.addEventListener("click", () => cur.act(b.id));
+    who.append(k);
+  }
   kids.push(who);
   for (const s of d.sections) {
     const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
@@ -49,6 +84,7 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
       if (s.icon) h.innerHTML = iconHtml(s.icon);
       const t = document.createElement("span"); t.textContent = s.title; h.append(t);
       for (const m of s.marks ?? []) { const k = document.createElement("span"); k.className = "object-section-mark"; k.title = m.hint; k.setAttribute("aria-label", m.hint); k.innerHTML = iconHtml(m.icon); h.append(k); }
+      if (s.drag) { sec.dataset.dragGroup = s.drag.group; h.classList.add("is-draggable"); h.title = "按住这一条拖：换先后"; dragByTitle(pane, h, sec, s.drag.drops, cur); }
       sec.append(h);
     }
     for (const row of rowsOf(s.fields)) {

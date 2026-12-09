@@ -301,6 +301,7 @@ export type SnapKind =
   | "grid-point" | "increment"                    // 格点 / 整数长度（0.11 ⑤ 绝对网格）
   | "tool"                                        // 工具自带目标（B22）：标签在 Snap3.label
   | "on-face"   // 裸落在膜内（2-D 目标；仅当平面来自膜且点在环内）
+  | "on-mirror-plane"   // 在镜像面上（自由建模；2026-12-09，修改器收尾，试行：挪点时镜像面上没有点、边的地方也吸得上）
   | "h-stop";   // pp 高度通道咬合（标量吸附，非光标目标）
 /** 1-DOF 约束的视觉提示：从源点到吸附点的虚线（SU from-point 同款）。 */
 export interface SnapHint { a: Pt3; b: Pt3; axis: "x" | "y" | "z" | "u" | "v" | "i" | "d"; }   // d = 锁住的方向不平行于任何轴（axis-dir）

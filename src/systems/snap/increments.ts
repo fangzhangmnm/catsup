@@ -56,7 +56,7 @@ export const gridSnap = {
  * = 都不算，工具拿光标**真实的**位置去问 gridSnap 取整；吸到点、边、停靠点、轴线这些才算、优先于取整。
  * （2026-11-12：求解器的「整数长度」以前被旋转、量角器当成具体的东西，开着吸附时 15° 档根本轮不到——probe-grid-snap 抓到的。）
  */
-export const snapIsGridOnly = (kind: string | null | undefined): boolean => kind == null || kind === "grid-point" || kind === "increment" || kind === "on-face";
+export const snapIsGridOnly = (kind: string | null | undefined): boolean => kind == null || kind === "grid-point" || kind === "increment" || kind === "on-face" || kind === "on-mirror-plane";   // 镜像面和面同一档（2026-12-09）
 
 /**
  * 吸到的这一下盖不盖过取整（2026-12-04，Claude Opus 5.5；user 12-03「有严重的吸附到自己的问题，导致取整被自我吸附给覆盖」）：取整开着时，只有具体的东西（snapIsGridOnly 说不是的）才盖过取整；

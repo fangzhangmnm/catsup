@@ -23,7 +23,7 @@ export type MarkColor = "axisX" | "axisY" | "axisZ" | "snapGuide" | "snapEndpoin
 /** 引导线锁的是哪根轴 → 颜色类型（不沿哪根轴的 = snapGuide）。 */
 const AXIS_COLOR: Readonly<Record<"x" | "y" | "z", MarkColor>> = { x: "axisX", y: "axisY", z: "axisZ" };
 /** 吸附的种类 → 颜色类型（没列的种类 = 在面上的那一种）。 */
-const SNAP_COLOR: Readonly<Record<string, MarkColor>> = { endpoint: "snapEndpoint", "on-edge": "snapEdge", "on-face": "snapFace", origin: "snapInfer" };
+const SNAP_COLOR: Readonly<Record<string, MarkColor>> = { endpoint: "snapEndpoint", "on-edge": "snapEdge", "on-face": "snapFace", "on-mirror-plane": "snapFace", origin: "snapInfer" };   // 镜像面用面的颜色（2026-12-09，不另加颜色）
 const color = (c: MarkColor): AuxColor => c;
 /** 吸附的种类 → 拾到的那一样画成哪种高亮（没列的 = 拾取高亮）：刀这一下会落刀的那一样 = 会被切开的（和橡皮的预选同一种；2026-12-03）。 */
 const SNAP_HIGHLIGHT: Readonly<Record<string, "pick" | "remove">> = { knife: "remove" };
