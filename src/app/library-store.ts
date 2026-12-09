@@ -10,18 +10,23 @@
 //              新程序存的 .catsup 是 zip 包，老程序存的是 glb 容器；同步库不看内容（零内容格式知识），分辨在打开那一刻（文档的生命周期）。
 //   persistence "app-managed"：挂上图库的那一下人的手势里叫 requestStoragePersistence()。同。
 //   encryption  真的编码器（src/encryption.ts，老程序接的那一份）：图库里已经有加密的模型，同步库要认得出它们是加密件（云端名多一个 .zip）。
-//              新程序还没接口令（上岸表第 139 件）：crypt.getPassword 一律交回没有 = 加密件 status locked，打不开、也不会被写成明文。
+//              口令（上岸表第 139 件，2026-12-09 Claude Opus 5.5）：crypt.getPassword = 口令的政策模块 src/crypto-state.ts 的那一个口（只在内存里，关页就忘）。
+//              图库口令的验证器住同步库的 collection "app-state" 的 galleryPasswordVerifier（跟账号走；src/password-verifier.ts），和老程序同一项。
 //   reconcilePolicy "app-driven"：回前台、登录落地、前台 60 秒一次，由 app 叫。同。
 //   validateAdopt 只看字节头：zip 包（PK\x03\x04，新程序的 .catsup）或者 glb 容器（"glTF"，老程序的）。挡的是 captive-portal 的 HTML 之类。
 //   autoCacheOpenedFile true。readOnlyFiles false。offlineUploadReplay "manual"（回来怎么传由 src/app/library.ts 照家族规则书第 15 条办，不让库另弹一张面）。同。
 //   uploads.resumable true（user 10-25 批）。同。
 //   signedIn = 登录了没有（文件夹 = 恒真）；isOnline = 浏览器有网 ∧ 人没选「离线继续」（文件夹 = 权限在不在）。同。
 //   activeIdentifier = 开着的那一份（家的 setHome 经 LibraryPorts.active 告诉这里）。hidden = 写入方的半成品。同。
-//   lockByDefault、fileMarks 不开：修改锁库的一半是上岸表第 138 件。
+//   lockByDefault true、fileMarks true（上岸表第 138 件「修改锁：库的一半」，2026-12-09 Claude Opus 5.5；家族「源文件原则上只读」迁移）：
+//              图库里的作品默认锁着，人点「接着改」才解（一天、跟设备、一直在改就往后推）；锁着时 save 抛 LockedError = 文档的生命周期那一道之外的第二片奶酪。
+//              星（加了星的拒绝进回收站）、收起（纯显示）记在同步库自己的一份同步文件里（云端 `.catsup/store.file-marks.json`）；界面归图库包。
 // 开机顺序（skill §2 Boot order，CatsUp 2026-09-22 的教训）：这台设备挂过图库、或者网址带着登录回程的碎片 = 先 attachCloud() 再 initAuth()，
 //   不然登录回程失败的诊断没有地方报。从没挂过图库的设备不建库、不 initAuth。
 import { createStore, createOneDriveProvider, createFolderProvider, requestStoragePersistence, DEFAULT_GRAPH_TIMEOUTS } from "@internal/store";
 import type { Store, DocKind, GraphTransportOptions, StoreUI } from "@internal/store";
+import { getPassword } from "../crypto-state.ts";
+import { isVerifierRecord, wireVerifierStore } from "../password-verifier.ts";
 import { APP_ID, AUTHORITY, CLIENT_ID, DOC_EXT, HIDDEN_NAME_RE, LEGACY_DOC_EXT, MSAL_URL, PROJECT_EXT, SCOPES } from "../config.ts";
 import { appEncryption } from "../encryption.ts";
 import { cloudOnline } from "./user-offline.ts";
@@ -73,7 +78,9 @@ function buildStore(o: { provider: Parameters<typeof createStore>[0]["provider"]
     appId: APP_ID,
     persistence: "app-managed",
     encryption: appEncryption,
-    crypt: { getPassword: () => null },   // 口令没接（上岸表第 139 件）：加密件 = locked
+    crypt: { getPassword },   // 口令只在内存里（src/crypto-state.ts）；没有 = 加密件 locked，读不出、也不会被写成明文
+    lockByDefault: true,
+    fileMarks: true,
     reconcilePolicy: "app-driven",
     docKinds: DOC_KINDS,
     uploads: { resumable: true },
@@ -87,11 +94,26 @@ function buildStore(o: { provider: Parameters<typeof createStore>[0]["provider"]
     hidden: (id) => HIDDEN_NAME_RE.test(id),
   });
 }
+const VERIFIER_KEY = "galleryPasswordVerifier";
+let _verifierReady: Promise<void> = Promise.resolve();
+/** 图库口令的验证器接上了没有（没挂图库 = 立刻）。问口令、第一次加密之前先等它（不然会把真的验证器当成没设过）。 */
+export function verifierReady(): Promise<void> { return _verifierReady; }
+/** 同步库刚建好：验证器接到 collection "app-state" 的那一项上。写了马上落本机（collection 本机写有防抖：设完口令马上关页也不丢）。 */
+function wireVerifier(store: Store): void {
+  const col = store.collection("app-state");
+  _verifierReady = col.init().then(() => {
+    wireVerifierStore({
+      get: () => { const v = col.getItem(VERIFIER_KEY); return isVerifierRecord(v) ? v : null; },
+      set: async (rec) => { col.setItem(VERIFIER_KEY, rec); const r = await col.flushLocal().catch((e: unknown) => ({ ok: false, error: e })); if (!r.ok) _ui?.reportError(r.error instanceof Error ? r.error : new Error(`[app-state] password verifier not written locally: ${String((r as { error?: unknown }).error)}`), "warning"); },
+    });
+  }).catch(() => { /* 接不上 = 当作没有验证器；同步库已经报过 */ });
+}
 /** 挂上网盘这一个家（已经挂着网盘 = 原样交回）。挂着文件夹时不许叫：换家走刷新。 */
 export function attachCloud(): Store {
   if (_store && !_folder) return _store;
   if (_store) throw new Error("library-store: a folder library is attached (switching homes goes through a reload)");
   _store = buildStore({ provider: od.provider, signedIn: () => od.auth.isSignedIn(), isOnline: cloudOnline });
+  wireVerifier(_store);
   return _store;
 }
 /** 开机挂上文件夹这一个家（online = 权限在不在）。 */
@@ -101,16 +123,19 @@ export function attachFolder(entry: FolderEntryLike, online: boolean): Store {
   const label = entry.label || (entry.handle as { name?: string }).name || "文件夹";
   _folder = { label, dbId: entry.dbId, online };
   _store = buildStore({ provider: createFolderProvider(entry.handle as Parameters<typeof createFolderProvider>[0]), signedIn: () => true, isOnline: () => _folder?.online ?? false, databaseId: entry.dbId });
+  wireVerifier(_store);
   return _store;
 }
 /** 放掉同步库的实例（还原出厂之前）。之后只能刷新。 */
 export async function disposeLibrary(): Promise<void> {
   const s = _store;
   _store = null; _folder = null; _active = null;
+  wireVerifierStore(null); _verifierReady = Promise.resolve();
   if (s) await s.dispose();
 }
 
 export { requestStoragePersistence };
+export { LockedError, StarredError } from "@internal/store";
 export { wipeAppNamespace, scanAppNamespace } from "@internal/store";
 export type { Store };
 export type { StoreUI, StoreTextKey, StoreTextParams, ResolveChoice, Item, SyncState } from "@internal/store";

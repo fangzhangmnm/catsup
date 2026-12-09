@@ -7,6 +7,8 @@ export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
+/** 一个包（整份，Blob）里的缩略图：只读 zip 的目录、清单和那一张图（图库的卡片用；上岸表第 140 件）。不是 zip、没有缩略图 = null。 */
+export declare function packageThumbnailOf(blob: Blob, codec: ZipCodec): Promise<Thumbnail | null>;
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
 export declare function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource>;
 /** 这个模块向「文档」要的四样：读法、各家交的定义的表、检查点、问规矩。Document 满足它。 */

@@ -41,6 +41,8 @@
     "src/app/library-store.ts", "src/app/library-store-ui.ts", "src/app/library.ts", "src/encryption.ts", "src/crypto/zip.ts", "src/crypto/sevenzip.ts", "src/app/cloud-return.ts",
     // 上岸表第 140 件「包里的缩略图」（2026-12-09）
     "src/app/package-thumbnail.ts",
+    // 接线的一摊（2026-12-09）：口令接到网页上、还原出厂
+    "src/app/passwords.ts", "src/app/reset-to-factory.ts",
     "src/types/*.d.ts", "test/**/*.ts"],
   // src/paint/kernel/test = 从画画仓原样拷来的内核测试：画画仓自己不做类型检查（它的 include 只列源码），这里照它的样子不查；内核源码照常查（贴图主线 0-1，2026-11-10 Opus）
   "exclude": [

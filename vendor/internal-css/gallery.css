@@ -244,7 +244,8 @@
    其余 badge 保持 --ink-soft 灰。 */
 .gallery-tile-state-icon.b-conflictBoth { color: var(--warn); }
 .gallery-tile-state-icon.b-newerOnCloud { color: var(--accent); }
-/* 「编辑中」角标叠在第 1 行（name）右侧，可压住右端文字（用户：可重叠）。0.2.1：文字从 CSS content 搬进模板走 i18n（gal.tile.active；WXHW 改「打开中」） */
+/* 「编辑中」角标在第 1 行（name）右侧。0.2.1：文字从 CSS content 搬进模板走 i18n（gal.tile.active；WXHW 改「打开中」）。
+   0.9.3：不再压住名字（MoonSinger 统筹 2026-11-13「『打开中』的标记压住文件名」）——角标浮在右边，名字（overflow:hidden 自成一块）自动让开、太长打省略号。 */
 /* 0.6.1：加密的文档卡片左上角一把大锁（覆盖层之上、名字行之下），解锁与否都显示——一眼分出加密和不加密
    （WXHW user 2026-09-30「gallery里面加密和不加密也需要有辨识度。左上角加一把大锁？」）。宿主可改位置 / 大小；列表布局不画。 */
 .gallery-tile-lockmark {
@@ -275,16 +276,47 @@
 .gallery-attention-bar { justify-content: space-between; color: var(--warn, #c98a00); }
 .gallery-attention-text { font-weight: 600; }
 .gallery-breadcrumb.gallery-attention-bar .gallery-attention-toggle { border: 1px solid var(--warn, #c98a00); border-radius: 14px; padding: 2px 12px; color: var(--warn, #c98a00); }
+/* ── 0.9.0：锁 / 星 / 收起（user 2026-11-08；设计稿 = 家族根 ai-docs/20261108-design-lock-star-versions.md）。宿主可改颜色；token 没有就用后面的兜底色。 ──
+   星：名字前一粒星 + 卡片一圈细描边（界面高亮）。解着锁：状态行一支笔。锁着是常态，不画任何东西。 */
+.gallery-tile.starred { border-color: var(--star, #d9a400); box-shadow: 0 0 0 1px var(--star, #d9a400); }
+.gallery-tile-star { display: inline-flex; width: 13px; height: 13px; margin-right: 4px; vertical-align: -1px; color: var(--star, #d9a400); flex: none; }
+.gallery-tile-star svg { width: 100%; height: 100%; display: block; }
+.gallery-tile-state-icon.editing { color: var(--accent); }
+/* 摊开出来的卡片（收起项 / 存下来的各版）淡一档：还在收起着，只是点开看 */
+.gallery-tile.dim { opacity: .62; }
+.gallery-tile.dim .gallery-tile-thumb { filter: saturate(.75); }
+/* 原作卡片左下角的「+N」（它存下来的各版收在它底下）：槽和缩略图同一块几何、不吃指针事件，钮吃 */
+.gallery-tile-versions-slot { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: var(--tile-aspect, 1 / 1); pointer-events: none; z-index: 2; }
+.gallery-tile-versions {
+  position: absolute; left: 8px; bottom: 8px; min-width: 30px; height: 24px; padding: 0 8px; border-radius: 12px; border: 0; cursor: pointer; pointer-events: auto;
+  font-size: 12px; font-weight: 600; line-height: 24px; color: #fff; background: rgba(0, 0, 0, .55);
+}
+.gallery-tile-versions.open { background: var(--accent, #3b6fd4); }
+.gallery-grid.list .gallery-tile-versions-slot { position: static; width: auto; aspect-ratio: auto; grid-area: menu; justify-self: end; margin-right: 34px; }
+.gallery-grid.list .gallery-tile-versions { position: static; }
+/* 收起的细条：横跨整排，留在它们原来的时间线位置；点一下原地摊开 */
+.gallery-fold-strip {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 12px; cursor: pointer; text-align: left;
+  font: inherit; font-size: 12px; color: var(--ink-soft, #777); background: transparent; border: 1px dashed var(--line, #ccc); border-radius: 8px;
+}
+.gallery-fold-strip.open { border-style: solid; color: var(--ink, #333); }
+.gallery-fold-strip-ico { display: inline-flex; width: 14px; height: 14px; flex: none; }
+.gallery-fold-strip-ico svg { width: 100%; height: 100%; display: block; }
+@media (hover: hover) { .gallery-fold-strip:hover { background: var(--bg-soft, rgba(0,0,0,.04)); } }
+/* 顶上那一条：只看加星的 / 全部展开 */
+.gallery-marks-bar { gap: 10px; color: var(--ink-soft, #777); }
+.gallery-marks-text { font-size: 12px; }
+.gallery-breadcrumb.gallery-marks-bar .gallery-marks-toggle { border: 1px solid var(--line, #ccc); border-radius: 14px; padding: 2px 12px; margin-right: 8px; }
 .gallery-tile-active-tag {
-  position: absolute; right: 6px; top: 8px;
+  float: right;   /* 0.9.3：浮在名字那一行右边（原来 absolute 压在名字右端）；它在模板里排在名字前面，名字那一块让开它 */
   pointer-events: none;
-  font-size: 10px;
+  font-size: 10px; line-height: 15px;
+  margin: 1px 0 0 6px;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-radius: 3px;
-  padding: 1px 6px;
-  margin-left: 6px;
-  vertical-align: middle;
+  padding: 0 6px;
+  white-space: nowrap;
 }
 .gallery-empty {
   flex: 1;
@@ -454,7 +486,7 @@
 .gallery-grid.list .gallery-tile.folder .gallery-tile-thumb svg { width: 26px; height: 26px; }
 .gallery-grid.list .gallery-tile-name-row { grid-area: name; padding: 0; min-width: 0; }
 .gallery-grid.list .gallery-tile-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.3; }
-.gallery-grid.list .gallery-tile-active-tag { position: static; display: inline-block; margin: 0 0 2px; }
+.gallery-grid.list .gallery-tile-active-tag { float: none; position: static; display: inline-block; margin: 0 0 2px; }
 .gallery-grid.list .gallery-tile-menu-btn { grid-area: menu; position: static; background: transparent; border-color: transparent; color: var(--ink-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .gallery-grid.list .gallery-tile-menu-popup { right: 12px; top: 40px; }
 .gallery-grid.list .gallery-tile-menu-popup.up { top: auto; bottom: 40px; }

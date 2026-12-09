@@ -42,6 +42,17 @@ export function oldContractOf(raw: Files): number | null {
   try { const c = parseManifest(raw).contract; return typeof c === "number" ? c : null; } catch { return null; }
 }
 
+/** 只读包里的缩略图（图库的卡片用；上岸表第 140 件后一半，2026-12-09 Claude Opus 5.5）：读清单、取清单写的那一个文件，别的不解开。
+ *  清单读不出来、没写缩略图、写的不是根上一张 .jpg / .png、那个文件不在 = null（和打开时宽的读法一样；缩略图是派生的，不说为什么）。 */
+export async function readThumbnail(source: { paths(): Iterable<string>; read(path: string): Promise<Uint8Array> }): Promise<Thumbnail | null> {
+  const paths = new Set(source.paths());
+  if (!paths.has(MANIFEST)) return null;
+  let m: Record<string, Json>;
+  try { m = parseManifest(new Map([[MANIFEST, await source.read(MANIFEST)]])); } catch { return null; }
+  const type = thumbnailTypeOf(m.thumbnail);
+  if (type === null || !paths.has(m.thumbnail as string)) return null;
+  return { type, bytes: await source.read(m.thumbnail as string) };
+}
 /** 包里的缩略图：图的种类 + 字节。 */
 export interface Thumbnail { readonly type: ThumbnailType; readonly bytes: Uint8Array }
 export type ThumbnailType = "image/jpeg" | "image/png";

@@ -79,6 +79,13 @@ import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from
 import { showNotice } from "./ui/notice.ts";
 import { centerSquare, packageThumbnail, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
+import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
+import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
+import type { PageMenuPort } from "../user-space/interaction/kernel.ts";
+
+// 开机第一件事：上一页刚还原出厂 = 自家的库再删一遍（排在任何人打开它们之前；src/app/reset-to-factory.ts）
+const resetFinished = finishResetAtBoot();
+wirePasswords();   // 问口令的面板、在这台设备上记住（上岸表第 139 件）
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -253,7 +260,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
@@ -326,8 +333,19 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
+/** 页面这一级的动作（☰ 里文档那几项后面）：「口令」一段、「开发者」一段（还原出厂设置；家族规则第 2½ 条）。 */
+const FACTORY_RESET = "page.factoryReset";
+const pageMenu: PageMenuPort = {
+  items: () => [...passwordMenuItems(), { id: FACTORY_RESET, label: "还原出厂设置…", sectionBefore: "开发者", hint: "这台设备上的数据清成刚装好的样子" }],
+  cursor() { let seen = passwordMenuVersion(); return { take: () => { const v = passwordMenuVersion(); if (v === seen) return false; seen = v; return true; }, close() {} }; },
+  act(id) {
+    if (passwordMenuAct(id)) return;
+    if (id === FACTORY_RESET) void resetToFactory({ beforeWipe: () => lifecycle.libraryFlush() });
+  },
+};
+
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow });
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。
@@ -340,4 +358,5 @@ const documentPort = {
   act: (id: string): void => { if (outsideApi.has(id)) outsideApi.call(id).catch((e) => console.error(`[boot] ${id} failed`, e)); else lifecycle.act(id); },
 };
 lifecycle.start();   // 开机 = 一份新文档
+void resetFinished;   // 还原出厂的收尾自己说一句
 libraryHost.start(lifecycle);   // 这台设备挂过图库（网盘、本地文件夹）= 挂上；网盘的走闸门（先摆出本机的，再问登录和云端）

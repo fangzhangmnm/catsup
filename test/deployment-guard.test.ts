@@ -88,7 +88,7 @@ describe("浏览器里存的东西全带自家前缀", () => {
   // 哪个文件可以碰哪一种浏览器存储。新开一种存储 = 先申请（家族规则书第 5 节），批了再进这张表。
   const ALLOWED: Record<string, readonly string[]> = {
     "localStorage": ["src/app/device-kv.ts"],
-    "indexedDB": ["src/app/crash-store.ts"],
+    "indexedDB": ["src/app/crash-store.ts", "src/app/reset-to-factory.ts"],   // 还原出厂只删自家前缀的四个库（家族根 CLAUDE.md 第 2½ 条；2026-12-09）
     "locks.request": ["src/app/document-page.ts"],
   };
   const NEVER: [RegExp, string][] = [[/\bsessionStorage\b/, "sessionStorage"], [/\bcaches\s*\.\s*(open|delete|keys|match|has)\b/, "Cache Storage"], [/\bnew\s+BroadcastChannel\b/, "BroadcastChannel"],
@@ -98,7 +98,7 @@ describe("浏览器里存的东西全带自家前缀", () => {
     for (const p of SRC) {
       const c = code(p);
       for (const [word, files] of Object.entries(ALLOWED)) if (new RegExp(`\\b${word.replace(".", "\\s*\\.\\s*")}\\b`).test(c) && !files.includes(p)) bad.push(`${p}：${word}`);
-      for (const [re, what] of NEVER) if (re.test(c)) bad.push(`${p}：${what}`);
+      for (const [re, what] of NEVER) if (re.test(c) && !(what === "Cache Storage" && p === "src/app/reset-to-factory.ts" && !/caches\s*\.\s*(open|match|has)\b/.test(c))) bad.push(`${p}：${what}`);   // 还原出厂只列、只删 catsup- 前缀的缓存（第 2½ 条）
     }
     eq(bad.join("\n"), "");
   });

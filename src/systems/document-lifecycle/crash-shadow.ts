@@ -23,8 +23,8 @@ export interface ShadowSubject {
   written(): boolean;
   /** 现在能不能拍：一步开着、新建打开保存做到一半 = 不能。 */
   ready(): boolean;
-  /** 和保存同一份字节。不钉、不动检查点。 */
-  bytes(): Promise<Uint8Array>;
+  /** 和保存同一份字节（加密的 = 包好的密文）。不钉、不动检查点。null = 这一拍拍不了（加密的、手上没口令：不留明文），文档下一次写过再试。 */
+  bytes(): Promise<Uint8Array | null>;
   /** 带后缀的文件名（给恢复时看的，不是身份）。 */
   name(): string;
   home(): "file" | "none";
@@ -85,7 +85,7 @@ export function createCrashShadow(ports: ShadowPorts): CrashShadow {
     unshot = false;   // 排字节的那一段里文档又写了 = 下一下 written() 报出来，再拍
     try {
       const bytes = await s.bytes();
-      if (epoch !== at) return;
+      if (epoch !== at || bytes === null) return;
       await ports.store.put(t, new Blob([bytes as unknown as BlobPart]), { state: "crash", name: s.name(), at: ports.now(), homeKind: s.home() === "file" ? "file" : "transient" });
       if (epoch !== at) { drop(t); return; }   // 写的那一段里存成了、换了一份：这一帧不留
       framed = true;

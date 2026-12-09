@@ -26,6 +26,8 @@ export declare function libraryId(): string;
 export declare function canPushNow(): boolean;
 /** 开着的是图库里的哪一份（云端那一份没了时，同步库的收敛不碰它）。 */
 export declare function setActiveIdentifier(identifier: string | null): void;
+/** 图库口令的验证器接上了没有（没挂图库 = 立刻）。问口令、第一次加密之前先等它（不然会把真的验证器当成没设过）。 */
+export declare function verifierReady(): Promise<void>;
 /** 挂上网盘这一个家（已经挂着网盘 = 原样交回）。挂着文件夹时不许叫：换家走刷新。 */
 export declare function attachCloud(): Store;
 /** 开机挂上文件夹这一个家（online = 权限在不在）。 */
@@ -33,6 +35,7 @@ export declare function attachFolder(entry: FolderEntryLike, online: boolean): S
 /** 放掉同步库的实例（还原出厂之前）。之后只能刷新。 */
 export declare function disposeLibrary(): Promise<void>;
 export { requestStoragePersistence };
+export { LockedError, StarredError } from "@internal/store";
 export { wipeAppNamespace, scanAppNamespace } from "@internal/store";
 export type { Store };
 export type { StoreUI, StoreTextKey, StoreTextParams, ResolveChoice, Item, SyncState } from "@internal/store";

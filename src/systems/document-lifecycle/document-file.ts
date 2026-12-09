@@ -26,7 +26,7 @@
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
-import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
+import { DirectoryClient, KERNEL, TYPES, blobSource, folderOf, hasType, memorySink, memorySource, readPackage, readThumbnail, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
 import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../../document-model/undo/index.ts";
@@ -41,6 +41,12 @@ export async function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uin
   const sink = memorySink();
   await writeZip(await snap.files(), sink, codec);
   return sink.bytes();
+}
+/** 一个包（整份，Blob）里的缩略图：只读 zip 的目录、清单和那一张图（图库的卡片用；上岸表第 140 件）。不是 zip、没有缩略图 = null。 */
+export async function packageThumbnailOf(blob: Blob, codec: ZipCodec): Promise<Thumbnail | null> {
+  let files: FileSource;
+  try { files = await zipFiles(blobSource(blob), codec); } catch { return null; }
+  return readThumbnail(files);
 }
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
 export function packageSource(bytes: Uint8Array, codec: ZipCodec): Promise<FileSource> { return zipFiles(memorySource(bytes), codec); }

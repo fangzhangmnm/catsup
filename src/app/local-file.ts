@@ -13,8 +13,11 @@ import type { FileHandle, Picked, Writable } from "../systems/document-lifecycle
 export type { FileHandle, Picked, Writable };
 
 const TYPES = [{ description: "CatsUp 模型（.catsup）", accept: { "application/x-catsup": [DOC_EXT] } }];
+/** 打开时多认加密的副本（.catsup.zip）。 */
+const OPEN_TYPES = [...TYPES, { description: "加密的 CatsUp 模型（.catsup.zip）", accept: { "application/zip": [".zip"] } }];
 /** 认不认这个文件名（打开、拖进来、双击都看它）。 */
-export const accepts = (name: string): boolean => name.toLowerCase().endsWith(DOC_EXT);
+/** 认的文件：.catsup，和加密的副本 .catsup.zip（导出加密的副本时的名字，7-Zip 认得；2026-12-09 加密那一件）。 */
+export const accepts = (name: string): boolean => { const n = name.toLowerCase(); return n.endsWith(DOC_EXT) || n.endsWith(`${DOC_EXT}.zip`); };
 type G = { showOpenFilePicker?: (o: unknown) => Promise<FileHandle[]>; showSaveFilePicker?: (o: unknown) => Promise<FileHandle> };
 const g = globalThis as unknown as G;
 export const canPickOpen = (): boolean => !embedded() && typeof g.showOpenFilePicker === "function";
@@ -31,7 +34,7 @@ let pendingInput: ((p: Picked | null) => void) | null = null;
 export async function pickOpen(): Promise<Picked | null> {
   if (canPickOpen()) {
     let hs: FileHandle[];
-    try { hs = await g.showOpenFilePicker!({ types: TYPES, multiple: false, excludeAcceptAllOption: false }); }
+    try { hs = await g.showOpenFilePicker!({ types: OPEN_TYPES, multiple: false, excludeAcceptAllOption: false }); }
     catch (e) { if (aborted(e)) return null; throw e; }
     return readHandle(hs[0]!);
   }
@@ -40,7 +43,7 @@ export async function pickOpen(): Promise<Picked | null> {
   pendingInput?.(null);
   return new Promise((resolve, reject) => {
     const inp = document.createElement("input");
-    inp.type = "file"; inp.accept = DOC_EXT; inp.hidden = true;
+    inp.type = "file"; inp.accept = `${DOC_EXT},.zip`; inp.hidden = true;
     const done = (p: Picked | null): void => { if (pendingInput === done) pendingInput = null; inp.remove(); resolve(p); };
     pendingInput = done;
     inp.addEventListener("change", async () => {

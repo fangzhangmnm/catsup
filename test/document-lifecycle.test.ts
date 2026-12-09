@@ -52,11 +52,20 @@ function disk() {
   return { files, handle, picked, touch: (name: string) => { files.get(name)!.mtime = ++clock; } };
 }
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
-function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[], extra: Partial<LifecycleDeps<Document>> = {}) {
+function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[], extra: Partial<Omit<LifecycleDeps<Document>, "ask">> & { ask?: Partial<LifecycleDeps<Document>["ask"]> } = {}) {
   const log: string[] = [];
   /** 带着的单子：每出来一次，点 label 里有 picks 里下一个词的那一行；picks 空了 = 关掉。rows = 最后一次出来的那几行。 */
   const picks: string[] = [], carriedRows: { last: readonly CarriedRow[] } = { last: [] };
   let shown: Document | null = null, wb: Workbench | null = null;
+  const askDefault = (): LifecycleDeps<Document>["ask"] => ({
+      discard: async (what) => { log.push(`discard? ${what}`); return s.discard; },
+      overwriteStale: async (n) => { log.push(`stale? ${n}`); return s.overwrite; },
+      download: async (b, n) => { log.push(`download ${n}`); if (s.download) d.files.set(n, { bytes: b, mtime: 0 }); return s.download; },
+      droppable: async (n, ps) => { log.push(`droppable? ${n} ${ps.length}`); return s.droppable; },
+      refused: async (n, why) => { log.push(`refused ${n}: ${why}`); },
+      rename: async () => null,
+      carried: async (_n, rows) => { carriedRows.last = rows; const want = picks.shift(); if (want === undefined) return null; const r = rows.find((x) => x.label.includes(want)); if (!r) throw new Error(`带着的单子上没有 ${want}：${rows.map((x) => x.label).join(" | ")}`); return r.id; },
+    });
   const deps: LifecycleDeps<Document> = {
     codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands as never, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
     fits: () => null,
@@ -74,21 +83,13 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
       mtime: async (h) => (await h.getFile()).lastModified || null, isStale: (a, b) => a != null && b != null && a !== b,
       pickOpen: async () => null,
     },
-    ask: {
-      discard: async (what) => { log.push(`discard? ${what}`); return s.discard; },
-      overwriteStale: async (n) => { log.push(`stale? ${n}`); return s.overwrite; },
-      download: async (b, n) => { log.push(`download ${n}`); if (s.download) d.files.set(n, { bytes: b, mtime: 0 }); return s.download; },
-      droppable: async (n, ps) => { log.push(`droppable? ${n} ${ps.length}`); return s.droppable; },
-      refused: async (n, why) => { log.push(`refused ${n}: ${why}`); },
-      rename: async () => null,
-      carried: async (_n, rows) => { carriedRows.last = rows; const want = picks.shift(); if (want === undefined) return null; const r = rows.find((x) => x.label.includes(want)); if (!r) throw new Error(`带着的单子上没有 ${want}：${rows.map((x) => x.label).join(" | ")}`); return r.id; },
-    },
     deliver: async (b, n) => { d.files.set(n, { bytes: b, mtime: 0 }); return `delivered ${n}`; },
     defaultName: () => "20261202-abcd", stamp: () => "20261202-2359", suffix: ".catsup",
     report: (what, e) => { log.push(`error ${what}: ${e instanceof Error ? e.message : String(e)}`); },
     ...(crash ? { crash } : {}),
     ...(directories ? { directories } : {}),
     ...extra,
+    ask: { ...askDefault(), ...(extra.ask ?? {}) },
   };
   const life = openDocumentLifecycle(deps);
   return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows };
@@ -796,5 +797,165 @@ describe("上岸表第 137 件：图库里的一份——存了再开、自动�
     // 硬盘上的文件也可以存进图库：家换成图库里的一份
     a.life.unlock(); edit(a.doc(), "house2");
     eq((await a.life.intoGallery())!.k, "stored"); eq(a.life.state().home, "library"); eq(a.life.state().name, "house.catsup");
+  });
+});
+
+// ---------- 接线的一摊（2026-12-09 Claude Opus 5.5）：回到文件的样子、图库里的作品的锁、加密不写明文、开机回到上次那一份 ----------
+/** 假的加密：容器 = "SEAL" 四个字节 + 口令的长度 + 明文；口令只在内存里。 */
+function fakeSeal(password: string | null) {
+  const st = { password, asked: 0, cancel: false };
+  const MAGIC = [0x53, 0x45, 0x41, 0x4c];
+  const isC = (b: Uint8Array): boolean => b.length > 5 && MAGIC.every((m, i) => b[i] === m);
+  const seal = {
+    isContainer: async (b: Uint8Array) => isC(b),
+    open: async (b: Uint8Array) => { if (!st.password) { st.asked++; if (st.cancel) return null; st.password = "pw"; } return b.slice(5); },
+    pack: async (plain: Uint8Array) => { if (!st.password) return null; const out = new Uint8Array(plain.length + 5); out.set(MAGIC); out[4] = st.password.length; out.set(plain, 5); return out; },
+    ensure: async () => { st.asked++; if (st.cancel) return false; st.password = "pw"; return true; },
+    has: () => st.password !== null,
+    begin: async () => { if (!st.password) { st.asked++; if (st.cancel) return null; st.password = "pw"; } return { done: () => {} }; },
+  };
+  return { st, seal, isC };
+}
+/** 假的同步库的锁：lockByDefault 开着；新建的生来解着（同步库照这样做）。 */
+function withLocks(lib: ReturnType<typeof fakeLibrary>) {
+  const unlocked = new Set<string>(), versions: string[] = [];
+  let changed: (() => void) | null = null;
+  const write = lib.deps.write;
+  const locks = {
+    byDefault: () => true, unlocked: (id: string) => unlocked.has(id),
+    unlock: async (id: string) => { unlocked.add(id); changed?.(); }, lock: async (id: string) => { unlocked.delete(id); changed?.(); },
+    saveVersion: async (id: string) => { const v = id.replace(/\.catsup$/, ".backup-20261209.catsup"); lib.files.set(v, lib.files.get(id)!); versions.push(v); return v; },
+    saveVersionThenUnlock: async (id: string) => { await locks.saveVersion(id); unlocked.add(id); return true; },
+    watch: (cb: () => void) => { changed = cb; },
+  };
+  const remembered: (string | null)[] = [];
+  const deps: LibraryDeps = { ...lib.deps, locks, remember: (id) => { remembered.push(id); },
+    write: async (id, bytes, o) => { if (!o.create && !unlocked.has(id)) throw new Error(`LockedError ${id}`); const r = await write(id, bytes, o); if (o.create) unlocked.add(id); return r; } };   // 同步库那一层也拒写（第二片奶酪）
+  return { deps, unlocked, versions, remembered, expire: (id: string) => { unlocked.delete(id); changed?.(); } };
+}
+
+describe("接线的一摊：回到文件的样子（上岸表第 154 件）", () => {
+  it("锁着时改了：回到文件的样子 = 重读硬盘上的那一份，内存里改的丢掉，还是锁着；解着回也一样、还是解着", async () => {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house"); await a.life.save();
+    const want = await lookOf(a.doc().reader);
+    const b = shell(d, script(), undefined, undefined, { ask: { revert: async (_n, changed) => { asked.push(changed); return "revert"; } } });
+    const asked: boolean[] = [];
+    b.life.start(); await b.life.openPicked(d.picked("house.catsup"));
+    eq(b.life.state().lock, "locked"); eq(b.life.state().revertable, true);
+    edit(b.doc(), "demo");
+    eq(b.life.state().dirty, false, "锁着：改过没存一律报没有");
+    await b.life.revert();
+    eq(JSON.stringify(asked), "[true]", "问人的时候说内存里改过");
+    eq(await lookOf(b.doc().reader), want, "回到了文件的样子"); eq(b.life.state().lock, "locked");
+    await b.life.unlock(); edit(b.doc(), "demo 2");
+    eq(b.life.state().dirty, true);
+    await b.life.revert();
+    eq(await lookOf(b.doc().reader), want); eq(b.life.state().lock, "unlocked", "同一个文件：解着的还解着"); eq(b.life.state().dirty, false);
+  });
+  it("先导出一份副本再回：副本交出去了才回；人取消 = 不回；还没有家的没有文件可回", async () => {
+    const d = disk();
+    let pick: "revert" | "exportFirst" | null = "exportFirst";
+    const a = shell(d, script(), undefined, undefined, { ask: { revert: async () => pick } });
+    a.life.start();
+    eq(a.life.state().revertable, false);
+    edit(a.doc(), "house"); await a.life.revert(); eq(a.life.state().dirty, true, "还没有家：没回");
+    await a.life.save(); edit(a.doc(), "house 2");
+    const now = await lookOf(a.doc().reader);
+    pick = null; await a.life.revert(); eq(await lookOf(a.doc().reader), now, "取消 = 不动");
+    pick = "exportFirst"; await a.life.revert();
+    assert(d.files.has("house-20261202-2359.catsup"), "先导出了一份副本");
+    const c = shell(d, script()); c.life.start(); await c.life.openPicked(d.picked("house-20261202-2359.catsup"));
+    eq(await lookOf(c.doc().reader), now, "副本是回之前的样子");
+    eq(a.life.state().dirty, false, "回到了文件的样子");
+  });
+});
+
+describe("接线的一摊：图库里的作品的锁（上岸表第 138 件）", () => {
+  it("新建进图库的生来解着；别处打开 = 锁着，存一个字节都不写；接着改 → 存得进去；锁上 = 先存再锁；过期 = 锁回去", async () => {
+    const lib = fakeLibrary(), L = withLocks(lib), c = clockAt();
+    const a = shell(disk(), script(), undefined, undefined, { library: L.deps, now: c.now });
+    a.life.start(); edit(a.doc(), "house"); await a.life.libraryTick();
+    eq(a.life.state().home, "library"); eq(a.life.state().lock, "unlocked", "新建的生来解着"); eq(L.remembered.at(-1), "20261202-abcd.catsup", "开着的是图库里的这一份：记下");
+    L.expire("20261202-abcd.catsup"); eq(a.life.state().lock, "locked", "过期 = 锁回去");
+    lib.writes.length = 0;
+    edit(a.doc(), "demo"); c.t += LIBRARY_AUTOSAVE_IDLE_MS * 2; await a.life.libraryTick();
+    eq(lib.writes.length, 0, "锁着：不自动存"); eq((await a.life.save())!.k, "locked");
+    await a.life.unlock(); eq(a.life.state().lock, "unlocked"); eq(a.life.state().dirty, true, "锁着时改的成了改过没存");
+    edit(a.doc(), "demo 2"); await a.life.lockUp();
+    eq(lib.writes.join("|"), "20261202-abcd.catsup pushed", "锁上之前先存"); eq(a.life.state().lock, "locked");
+    await a.life.unlockWithVersion();
+    eq(L.versions.join(), "20261202-abcd.backup-20261209.catsup"); eq(a.life.state().lock, "unlocked");
+    await a.life.saveVersion(); eq(L.versions.length, 2);
+    await a.life.newDocument(); eq(L.remembered.at(-1), null, "换成了新文档：不再记");
+  });
+  it("开机回到上次那一份：开着的是一笔没动的新文档才开；不在了 = 不再记", async () => {
+    const lib = fakeLibrary(), L = withLocks(lib), c = clockAt();
+    const a = shell(disk(), script(), undefined, undefined, { library: L.deps, now: c.now });
+    a.life.start(); edit(a.doc(), "house"); await a.life.libraryTick();
+    const want = await lookOf(a.doc().reader);
+    const b = shell(disk(), script(), undefined, undefined, { library: L.deps, now: c.now });
+    b.life.start(); await b.life.reopenLast("20261202-abcd.catsup");
+    eq(b.life.state().home, "library"); eq(await lookOf(b.doc().reader), want);
+    const e = shell(disk(), script(), undefined, undefined, { library: L.deps, now: c.now });
+    e.life.start(); edit(e.doc(), "mine"); const mine = e.doc(); await e.life.reopenLast("20261202-abcd.catsup");
+    assert(e.doc() === mine, "开着的不是一笔没动的新文档：不换");
+    const f = shell(disk(), script(), undefined, undefined, { library: L.deps, now: c.now });
+    f.life.start(); L.remembered.length = 0; await f.life.reopenLast("gone.catsup");
+    eq(f.life.state().home, "none"); eq(JSON.stringify(L.remembered), "[null]");
+  });
+});
+
+describe("接线的一摊：加密不写明文（上岸表第 139 件）", () => {
+  it("硬盘上的文件加密之后：存进硬盘的是容器、再开是加密的；导出默认加密的副本；明文的要人选；崩溃影子的那一帧也是容器", async () => {
+    const d = disk(), S = fakeSeal(null), c = clockAt(), kv = new Map<string, CrashRecord>();
+    const crashKV: CrashKV = { put: async (r) => { kv.set(r.tag, r); }, get: async (t) => kv.get(t) ?? null, take: async (t) => { const r = kv.get(t) ?? null; kv.delete(t); return r; }, delete: async (t) => { kv.delete(t); }, list: async () => [...kv.values()] };
+    let tag = 0, form: "sealed" | "plain" | null = "sealed";
+    const crash: ShadowPorts = { store: createCrashStore(crashKV), mintTag: () => `tag${++tag}` as never, now: c.now, report: () => {} };
+    const a = shell(d, script(), crash, undefined, { seal: S.seal, now: c.now, ask: { exportForm: async () => form } });
+    a.life.start(); edit(a.doc(), "secret"); await a.life.save();
+    eq(a.life.state().crypt, "plain");
+    await a.life.encrypt();
+    eq(a.life.state().crypt, "sealed"); eq(a.life.state().dirty, true, "加密了还没存：算改过");
+    await a.life.save();
+    assert(S.isC(d.files.get("house.catsup")!.bytes), "硬盘上的是容器"); eq(a.life.state().dirty, false);
+    await a.life.exportCopy(); assert(S.isC(d.files.get("house-20261202-2359.catsup.zip")!.bytes), "导出默认加密的副本，名字带 .zip");
+    form = "plain"; await a.life.exportCopy(); assert(!S.isC(d.files.get("house-20261202-2359.catsup")!.bytes), "人选了明文的");
+    edit(a.doc(), "secret 2"); await a.life.shadowTick(); c.t += SHADOW_IDLE_MS * 2; await a.life.shadowTick();
+    eq(kv.size, 1); assert(S.isC(new Uint8Array(await ([...kv.values()][0]!.bytes as Blob).arrayBuffer())), "崩溃影子的那一帧也是容器");
+    const want = await lookOf(a.doc().reader); await a.life.save();
+    const S2 = fakeSeal(null), b = shell(d, script(), undefined, undefined, { seal: S2.seal });
+    b.life.start(); await b.life.openPicked(d.picked("house.catsup"));
+    eq(S2.st.asked, 1, "手上没口令：问了人一次"); eq(b.life.state().crypt, "sealed"); eq(await lookOf(b.doc().reader), want);
+    S2.st.password = null; S2.st.cancel = true;
+    const e = shell(d, script(), undefined, undefined, { seal: S2.seal }); e.life.start();
+    eq((await e.life.openPicked(d.picked("house.catsup")))!.k, "cancelled", "没有口令 = 不打开");
+  });
+  it("手上没口令：崩溃影子不拍（不留明文）、说一次；人按存要口令，不给 = 不写；解除加密之后存成明文", async () => {
+    const d = disk(), S = fakeSeal("pw"), c = clockAt(), kv = new Map<string, CrashRecord>();
+    const crashKV: CrashKV = { put: async (r) => { kv.set(r.tag, r); }, get: async (t) => kv.get(t) ?? null, take: async (t) => { const r = kv.get(t) ?? null; kv.delete(t); return r; }, delete: async (t) => { kv.delete(t); }, list: async () => [...kv.values()] };
+    let tag = 0;
+    const crash: ShadowPorts = { store: createCrashStore(crashKV), mintTag: () => `tag${++tag}` as never, now: c.now, report: () => {} };
+    const a = shell(d, script(), crash, undefined, { seal: S.seal, now: c.now });
+    a.life.start(); edit(a.doc(), "secret"); await a.life.encrypt(); await a.life.save();
+    S.st.password = null; S.st.cancel = true;
+    edit(a.doc(), "secret 2"); await a.life.shadowTick(); c.t += SHADOW_IDLE_MS * 2; await a.life.shadowTick();
+    eq(kv.size, 0, "没口令：不拍"); assert(a.life.state().note!.text.includes("崩溃影子不拍"), "说了一句");
+    const kept = d.files.get("house.catsup")!.bytes;
+    eq(await a.life.save(), null); assert(d.files.get("house.catsup")!.bytes === kept, "没口令、人不给：一个字节都没写");
+    S.st.cancel = false;
+    await a.life.decrypt(); eq(a.life.state().crypt, "plain"); await a.life.save();
+    assert(!S.isC(d.files.get("house.catsup")!.bytes), "解除之后存成明文");
+  });
+  it("挂着图库：加密的文件不存进图库（图库的加密由同步库做）", async () => {
+    const lib = fakeLibrary(), S = fakeSeal("pw"), c = clockAt(), d = disk();
+    const a = shell(d, script({ canPickSave: false }), undefined, undefined, { seal: S.seal, now: c.now });
+    a.life.start(); edit(a.doc(), "secret"); await a.life.encrypt(); await a.life.save();
+    const bytes = d.files.get("20261202-abcd.catsup")!.bytes; assert(S.isC(bytes), "下载的是容器");
+    const b = shell(disk(), script(), undefined, undefined, { seal: S.seal, library: lib.deps, now: c.now });
+    b.life.start(); await b.life.openPicked({ name: "x.catsup", bytes, handle: null, mtime: null });
+    eq(b.life.state().crypt, "sealed");
+    edit(b.doc(), "more"); await b.life.libraryTick(); c.t += LIBRARY_AUTOSAVE_IDLE_MS * 2; await b.life.libraryTick();
+    eq(await b.life.save(), null); eq(await b.life.intoGallery(), null); eq(lib.files.size, 0, "图库里一份都没有");
   });
 });
