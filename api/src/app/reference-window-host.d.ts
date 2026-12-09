@@ -1,5 +1,4 @@
-import "@internal/reference-window";
-import type { WpReferenceWindow, RefPanelRect, RefImportQuestion, RefImportChoice } from "@internal/reference-window";
+import type { WpReferenceWindow, RefPanelRect, RefImportQuestion, RefImportChoice, RefLowResMode } from "@internal/reference-window";
 /** 牌组在包里的目录（库照 app 的名字定的；以 "/" 结尾）。 */
 export declare const REFERENCE_DIRECTORY: string;
 /** 参考窗在容器的清单里那一行写的名字（参考窗是容器转租出去的一个客户）。清单里不写号、这里也不编号（user 2026-12-04：号归客户自己管）：
@@ -23,6 +22,14 @@ export interface ReferenceWindowHostDeps {
     /** 关窗、Esc 之后焦点还给画布。 */
     focusCanvas(): void;
 }
+/** 参考窗眼前的样子：开没开、摆在哪（这一页上没摆过 = null）、收没收成小图标、打码的档位和样子。 */
+export interface ReferenceWindowLook {
+    readonly open: boolean;
+    readonly rect: RefPanelRect | null;
+    readonly minimized: boolean;
+    readonly lowRes: number;
+    readonly lowResMode: RefLowResMode;
+}
 export interface ReferenceWindowHost {
     /** 换了一份文档。 */
     load(files: ReferenceFiles): void;
@@ -34,6 +41,16 @@ export interface ReferenceWindowHost {
     toggle(): void;
     isOpen(): boolean;
     hasFocus(): boolean;
+    /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
+    look(): ReferenceWindowLook;
+    /** 照存着的样子开、摆（文档装上时；不算人动的）。摆完钳回视口（库的 reclamp）。rect = null = 位置不动；lowResMode 不是库认得的样子 = 不动。 */
+    restore(s: {
+        readonly open: boolean;
+        readonly rect: Partial<RefPanelRect> | null;
+        readonly minimized: boolean;
+        readonly lowRes: number;
+        readonly lowResMode: unknown;
+    }): void;
     /** 显示着的牌组有几张（带着没显示的 = 0）。 */
     count(): number;
     /** 导入（菜单、拖放、粘贴的文件都走这一条）。 */

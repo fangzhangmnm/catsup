@@ -10,6 +10,8 @@
 // edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：照 APIRegistry 写——每条命令的说明和参数的样子现在住 API 那边（src/systems/api）；
 //   按「程序在哪一层」分段（文件模型 API / adapter / 系统层）；页首多一节「模块和号」（API 总的号、每个模块的号）。
 //   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
+import type { ApiOutsideSurface } from "../src/systems/api/index.ts";
+import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
@@ -51,8 +53,9 @@ const LAYERS: readonly (readonly [CommandLayer, string, string])[] = [
 const LAYER_NAME: Readonly<Record<CommandLayer, string>> = { "document-model": "文件模型 API", adapter: "adapter", system: "系统层" };
 
 /** 整页的字。 */
-export function render(api: APIRegistry): string {
+export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] = PRODUCT_OUTSIDE): string {
   const list = api.commands(), modules = api.modules(), actions = modules.flatMap((m) => m.actions);
+  const outsideEntries = outside.flatMap((m) => m.entries.map((e) => ({ ...e, module: m.prefix, layer: "system" as const })));
   return [
     "# 命令清单",
     "",
@@ -67,17 +70,23 @@ export function render(api: APIRegistry): string {
     "## 模块和号", "",
     "号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。", "",
     `API 总的号：${formatVersion(api.version)}`, "",
-    ...modules.map((m) => `- \`${m.prefix}\` ${formatVersion(m.version)}（${LAYER_NAME[m.layer]}）`), "",
+    ...modules.map((m) => `- \`${m.prefix}\` ${formatVersion(m.version)}（${LAYER_NAME[m.layer]}）`),
+    ...outside.map((m) => `- \`${m.prefix}\` ${formatVersion(m.version)}（在文档外面）`), "",
     ...LAYERS.flatMap(([layer, head, what]) => {
       const cs = list.filter((c) => c.layer === layer);
       return [`## ${head}（${cs.length} 条）`, "", what, "", ...cs.flatMap(section)];
     }),
+    `## 在文档外面（${outsideEntries.length} 条）`, "",
+    "管的是文档本身的生死，不是编辑命令：不在一份文档的 APIRegistry 里、不在一步里跑、不进历史；要等（交回 Promise）。整页一个登记处（src/systems/api/outside-document.ts）。要人点头的地方经装它的那一方递进来的问人的口。", "",
+    ...outsideEntries.flatMap(section),
     `## 历史（${actions.length} 条）`, "",
     "不是编辑命令：不在手势里跑、不进历史、不能预演。是 document 的 undo / redo 两个口。", "",
     ...actions.flatMap((h) => [`### ${h.name}`, "", h.doc, ""]),
   ].join("\n");
 }
 
+/** 产品里在文档外面的那一类有哪些模块（和总接线 src/app/boot.ts 建登记处时递的一样）。 */
+export const PRODUCT_OUTSIDE: readonly ApiOutsideSurface[] = [DOC_SURFACE];
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
 export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API];
 /** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
@@ -97,6 +106,6 @@ if (proc?.argv[1]) {
     const { writeFileSync } = (await import("node:fs" as string)) as { writeFileSync(p: string, s: string): void };
     const page = commandsPage();
     writeFileSync(OUT, page);
-    console.log(`[gen-commands] ${OUT} ← ${page.split("\n").filter((l) => l.startsWith("### ")).length - 2} 条命令 + 历史 2 个动作`);
+    console.log(`[gen-commands] ${OUT} ← ${page.split("\n").filter((l) => l.startsWith("### ")).length - 2 - PRODUCT_OUTSIDE.flatMap((m) => m.entries).length} 条命令 + 在文档外面的 ${PRODUCT_OUTSIDE.flatMap((m) => m.entries).length} 条 + 历史 2 个动作`);
   }
 }

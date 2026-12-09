@@ -1533,7 +1533,7 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 
 ## 追记 2026-12-02（上岸表第 134 件，Claude Fable 5.2）：新程序的修改锁（无地的一半）
 
-同一晚照 user 改的定义重写过：**锁只管文件，不管内存。**「这一份锁着吗」只有 `src/app/edit-lock.ts` 回答（文档的生命周期拿着它）：家是硬盘上的文件、这一次打开没解 = 锁着；还没有家 = 不管。元婴写入的门、工具的底座、交互内核都不为这把锁拦东西。
+同一晚照 user 改的定义重写过：**锁只管文件，不管内存。**「这一份锁着吗」只有 `src/systems/document-lifecycle/edit-lock.ts` 回答（文档的生命周期拿着它）：家是硬盘上的文件、这一次打开没解 = 锁着；还没有家 = 不管。元婴写入的门、工具的底座、交互内核都不为这把锁拦东西。
 
 | 动作 | 走哪 | 锁着时 |
 |---|---|---|
@@ -1550,7 +1550,7 @@ user 12-02：「同一个mesh内部图元的的duplicate为什么需要外面的
 
 ## 追记 2026-12-02（上岸表第 135 件，Claude Fable 5.2）：新程序的崩溃影子
 
-规矩（什么时候拍、什么时候删、哪几帧算上次留下来的）只在 `src/app/crash-shadow.ts`；一帧怎么放进 IndexedDB 在 `src/app/crash-store.ts`；文档的生命周期只在三处叫它；钟、「页面到后台了」、行李牌拿在哪个窗口手里、开机的提示在 `src/app/document-page.ts`。崩溃影子是附加层：整个坏了，改过没存的标记、关页的挽留框、存 = 回家照常。
+规矩（什么时候拍、什么时候删、哪几帧算上次留下来的）只在 `src/systems/document-lifecycle/crash-shadow.ts`；一帧怎么放进 IndexedDB 在 `src/app/crash-store.ts`；文档的生命周期只在三处叫它；钟、「页面到后台了」、行李牌拿在哪个窗口手里、开机的提示在 `src/app/document-page.ts`。崩溃影子是附加层：整个坏了，改过没存的标记、关页的挽留框、存 = 回家照常。
 
 | 时机 | 走哪 | 碰多少 |
 |---|---|---|
@@ -1623,14 +1623,14 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 | 步骤 | 走哪 | 碰多少 |
 |---|---|---|
-| 拆 zip、每个文件读一遍 | `src/app/document-file.ts` 的 `packageSource` → 文件库 `readPackage` | 整个包 |
+| 拆 zip、每个文件读一遍 | `src/systems/document-lifecycle/document-file.ts` 的 `packageSource` → 文件库 `readPackage` | 整个包 |
 | 从容器往里走，每一格照号判断：读、读并说一句、封着带走、整份不开 | `src/backward-compatibility/tree.ts` 的 `open`，判断只有 `judge.ts` 一个函数；每个客户（`src/catsup-file/container.ts`、`kernel.ts`，`src/user-space/workbench/files.ts`）只交结构和现在的号 | 整个包 |
 | 每个客户的内容拆开时照改名和退役的表换名字：租客的名字在客户的 `part` 里过一遍换名字的函数，字段在 `part` 之后换；表现在是空的（2026-12-04，文件协议收尾工单第 4 刀） | `src/backward-compatibility/tree.ts` 的 `open`、`name-changes.ts` | 整个包 |
 | 读不懂、不认识的 | 一律带着（`Carried`）：没人认领的路径、不认识的客户和字段、号对不上的、样子不对的；离不了的（容器、内核）封着 = 整份不开 | 带着的那些 |
 | 几何的文件头里每一列的声明（2026-12-04 文件协议收尾） | 文件库 `src/catsup-file/format.ts`：骨架（哪种图元、叫什么、数在哪个数组、数组自己写的类型和形状）读不懂 = 这份几何读不懂；不认识的键、不认识的种类的词、样子不认识的继承规则放进这一列的 `carried`；不认识的种类照数组的类型定存法 | 列数 |
 | 读好的内容进门（2026-12-04） | 文档的口 `finish` 里各家登记单的 `atDoor`：现在只有几何类型（`GeometryTypes.tablesAtDoor`）——继承规则的词容器不认识的挪进 `carried.inherit`；没写继承规则的列照 mesh 的默认继承规则表补进声明；要说的事收进 `document.doorNotes`；这种几何类型的一列真相列不在、登记里写了怎么恢复（mesh 的角的 `edge`）= 照别的真相列恢复、放进表里（2026-12-04 晚） | 列数 |
 | 建试的文档、问规矩、人选丢掉哪些 | `inspectPackage`（过不了元婴规矩的那几样东西才问人）；进门说的事交成 `door.columnNotes` | 整份 |
-| 装上：工作台的值交给总接线读进工作台，注册的目录的文件交给主人 | `src/app/document-lifecycle.ts` 的 `install` | 工作台、那几个目录 |
+| 装上：工作台的值交给总接线读进工作台，注册的目录的文件交给主人 | `src/systems/document-lifecycle/document-lifecycle.ts` 的 `install` | 工作台、那几个目录 |
 | 说话 | 带着的每一样、文件比程序新的每一格：提示行一句，每一条进控制台；列进门时补上的继承规则、带着的不认识的种类和键另说一句（同一张表的同一列合成一条），每一条进控制台 | 带着的条数 |
 
 **存**（每次整个包；原来「只写改过的」那一种没人用，拿掉了）
@@ -1652,7 +1652,7 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 |---|---|---|
 | 每一格的号从哪来 | 号在自己内容里的客户自己读（容器读 `manifest.json` 的 `container`、内核读 `kernel.json` 的 `kernel`、一样东西读小表的 `type`、工作台读 `workbench.json`、模块读自己的文件）；成员（property、几何类型、配置组）的号由装着它的客户从自己的表里取；没有号的概念的客户（注册的目录）不判断 | 每个客户自己的头 |
 | 每一格怎么办 | `src/backward-compatibility/tree.ts`：读 / 读并说一句 / 拒读（号不认识、号读不出来、不认识是谁）/ 坏了（号对得上、内容读不懂） | 整个包 |
-| 版本不对拒读的东西放哪 | 作品里整样拒读的东西、拒读的 property：内核和 asset 类型的客户自己拿着（`keeps`），文件库原样交出来，`src/app/document-file.ts` 翻成元婴里的样子（工件的 `_not_read`）放进文档；别的由 app 壳带着 | 拒读的那些 |
+| 版本不对拒读的东西放哪 | 作品里整样拒读的东西、拒读的 property：内核和 asset 类型的客户自己拿着（`keeps`），文件库原样交出来，`src/systems/document-lifecycle/document-file.ts` 翻成元婴里的样子（工件的 `_not_read`）放进文档；别的由 app 壳带着 | 拒读的那些 |
 | 坏了的 | 不带着。作品里的 = 丢掉就能开的，和过不了规矩的一起列给人；工作台里的 = 说一句 | 坏了的那些 |
 | 每个 property 的号对着谁判断 | 文档的口从各家的登记单收的那张表（`document.definitions`）；表里没有的名字 = 公共的，不判断 | 表的大小 |
 

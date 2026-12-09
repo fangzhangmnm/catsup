@@ -30,7 +30,7 @@
       "tenants": []
     },
     "catsup-container": {
-      "fields": [],
+      "fields": ["thumbnail"],
       "tenants": ["catsup-kernel", "catsup-workbench", "reference-window"]
     },
     "catsup-kernel": {
@@ -210,7 +210,7 @@
       "tenants": []
     },
     "view": {
-      "fields": ["active_path", "editor_camera", "hierarchy_expanded", "hierarchy_merged"],
+      "fields": ["active_path", "editor_camera", "float_window", "hierarchy_expanded", "hierarchy_merged"],
       "tenants": []
     },
     "view_layer": {

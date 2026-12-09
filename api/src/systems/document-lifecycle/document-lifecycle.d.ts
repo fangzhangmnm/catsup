@@ -1,6 +1,6 @@
-import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type ZipCodec } from "./document-file.ts";
+import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
-import type { Picked } from "./local-file.ts";
+import type { Picked } from "./ports.ts";
 import { type LockState } from "./edit-lock.ts";
 import { type Leftover, type ShadowPorts } from "./crash-shadow.ts";
 export type { Leftover };
@@ -160,6 +160,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly crash?: ShadowPorts;
     /** 注册的目录。不给 = 没有。 */
     readonly directories?: readonly RegisteredDirectory[];
+    /** 装着的那一份现在的缩略图（存、导出的那一下叫，同步）。不给、交回 null = 包里不放缩略图。 */
+    thumbnail?(): Thumbnail | null;
 }
 export interface DocumentLifecycle {
     state(): DocumentState;
@@ -168,7 +170,7 @@ export interface DocumentLifecycle {
         take(): boolean;
         close(): void;
     };
-    /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.carried / doc.unlock / doc.lock。不认识的 = 抛。 */
+    /** 只有界面才有的两个动作：doc.carried（带着的单子那张面板）、doc.gallery（图库页）。别的 doc.* 在 API 里（./api.ts 的 doc 模块），不经这里。不认识的 = 抛。 */
     act(id: string): void;
     /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
     unlock(): void;
@@ -215,7 +217,8 @@ export interface DocumentLifecycle {
     /** 人明说丢掉一帧。 */
     forget(l: Leftover): Promise<void>;
 }
-export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"];
+/** 只有界面才有的两个动作（act 收的）。 */
+export declare const INTERFACE_ACTIONS: readonly ["doc.carried", "doc.gallery"];
 /** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
 export declare const LIBRARY_AUTOSAVE_IDLE_MS = 30000;
 /** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */

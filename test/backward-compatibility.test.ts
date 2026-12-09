@@ -403,7 +403,7 @@ describe("守卫：src/backward-compatibility 是纯模块", () => {
     // 不叫 judge、compareVersions，不摸三个数里的任何一位。newestVersion（一行放几样东西的号：取最新的）是这个文件夹交出去的，外面可以叫。
     // 老程序的目录不进编译、不在这条线上。整数的契约号、整数的拍子（CONTRACT、beat）在新程序里不再出现。
     const OLD = ["src/editor/", "src/kernel/", "src/mesh/", "src/scene/", "src/format/", "src/paint/", "src/player/", "src/minccino/"];
-    const NEW_LINE = ["src/catsup-file/", "src/user-space/workbench/", "src/app/document-file.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/boot.ts", "src/app/reference-window-host.ts", "src/app/home.ts"];
+    const NEW_LINE = ["src/catsup-file/", "src/user-space/workbench/", "src/systems/document-lifecycle/document-file.ts", "src/systems/document-lifecycle/document-lifecycle.ts", "src/app/document-page.ts", "src/app/boot.ts", "src/app/reference-window-host.ts", "src/systems/document-lifecycle/home.ts"];
     const bad: string[] = [];
     for (const f of fs.readdirSync("src", { recursive: true })) {
       const p = `src/${f.replaceAll("\\", "/")}`;

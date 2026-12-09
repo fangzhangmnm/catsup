@@ -25,7 +25,7 @@ export const STANDARD_REGISTRATIONS: readonly Registration[] = Object.freeze(LIS
 
 /** 新的线自带的 asset 类型（上岸表第 116 件，user 2026-11-30：「有哪些 asset 类型」的名单归元婴，不归文件库 对）。
  *  每种类型写明能不能带表（tables）、能不能带内容（blob）（上岸表第 117 件，user 2026-11-30 批）：往不能带的类型上放，工件写的面当场拒。
- *  每种类型在包里怎么放是文件库的另一张表（src/catsup-file/types.ts）；两张表由 app 壳在建文档时对一遍（src/app/document-file.ts）：名字、能不能带表、能不能带内容都得对上。 */
+ *  每种类型在包里怎么放是文件库的另一张表（src/catsup-file/types.ts）；两张表由 app 壳在建文档时对一遍（src/systems/document-lifecycle/document-file.ts）：名字、能不能带表、能不能带内容都得对上。 */
 const carries = (tables: boolean, blob: boolean): AssetTypeSpec => Object.freeze({ tables, blob });
 export const STANDARD_TYPES: Readonly<Record<string, AssetTypeSpec>> = Object.freeze({
   definitions: carries(true, false),

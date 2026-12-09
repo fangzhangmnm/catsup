@@ -12,7 +12,7 @@ import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modif
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
 import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
 import { savedFiles } from "./document-file-kit.ts";
-import { documentBuild, inspectPackage } from "../src/app/document-file.ts";
+import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layout/index.ts";
 import { meshCall } from "./freeform-walk-kit.ts";

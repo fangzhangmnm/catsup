@@ -1,6 +1,6 @@
 // test/document-file-kit.ts —— 测试里「把一份文档存成包、再从包开回来」的两个帮手（上岸表第 116 件）。不叫 .test.ts。
-// created 2026-11-30 by Claude Fable 5.2。文档的口不再认识文件库；存和开经 app 壳的 src/app/document-file.ts。
-import { DocumentFile, documentBuild, inspectPackage, type Problem } from "../src/app/document-file.ts";
+// created 2026-11-30 by Claude Fable 5.2。文档的口不再认识文件库；存和开经 app 壳的 src/systems/document-lifecycle/document-file.ts。
+import { DocumentFile, documentBuild, inspectPackage, type Problem } from "../src/systems/document-lifecycle/document-file.ts";
 import { STANDARD_TYPES, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import type { FileSource } from "../src/catsup-file/index.ts";
 

@@ -9,3 +9,4 @@ export { DOCUMENT_MODEL_API } from "./document-model-api.ts";
 export { commandsThroughApi } from "./through.ts";
 export { ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE } from "./transform-shape.ts";
 export type { PlacementArg, RouteArg, TransformArg, Vec3Arg } from "./transform-shape.ts";
+export { OutsideDocumentRegistry, type ApiOutsideInfo, type ApiOutsideModule, type ApiOutsideSpec, type ApiOutsideSurface } from "./outside-document.ts";

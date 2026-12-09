@@ -11,7 +11,7 @@
 //       带量纲的列单位那句话程序没登记过：照收、原样带着（上面那几列里的 spawn_rate）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
-import { documentBuild, inspectPackage } from "../src/app/document-file.ts";
+import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layout/index.ts";
 import { meshDefaultInheritance } from "../src/document-model/geometry-type/index.ts";

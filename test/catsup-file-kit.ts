@@ -8,12 +8,12 @@ import { formatObject, memoryFiles, TYPES, type FileSource, type Json } from "..
 import { version } from "../src/backward-compatibility/index.ts";
 import { Checkpoint } from "../src/document-model/checkpoint/index.ts";
 import { DocumentLoadError } from "../src/document-model/document/index.ts";
-import { inspectPackage, newDocumentFile, type CarriedEntry, type Notice, type BlobFactories, type Build, type Difference, type DocumentFile, type FileSide, type Problem, type Snapshot } from "../src/app/document-file.ts";
-export { OpenRefusedError, sourceOf } from "../src/app/document-file.ts";
+import { inspectPackage, newDocumentFile, type CarriedEntry, type Notice, type BlobFactories, type Build, type Difference, type DocumentFile, type FileSide, type Problem, type Snapshot } from "../src/systems/document-lifecycle/document-file.ts";
+export { OpenRefusedError, sourceOf } from "../src/systems/document-lifecycle/document-file.ts";
 export type { Difference, Problem, Snapshot };
 
 // 上岸表第 116 件（2026-11-30 Claude Fable 5.2）：文件库不再造工件、不再管改没改过。下面这一小段照原来文件库的口（create / inspect / CatsupFile）
-//   在 app 壳的协调模块（src/app/document-file.ts）上面拼出来：建的是一份光的工件加检查点（不经文档的口），所以这几份测试还能直接摸工件。
+//   在 app 壳的协调模块（src/systems/document-lifecycle/document-file.ts）上面拼出来：建的是一份光的工件加检查点（不经文档的口），所以这几份测试还能直接摸工件。
 /** 原来文件库收的选项：工件的选项去掉类型（类型 = 文件库那张表的九个名字），加内容怎么建回 blob。 */
 export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> { readonly blobs?: BlobFactories }
 interface KitDoc extends FileSide { readonly workpiece: AssetWorkpiece }

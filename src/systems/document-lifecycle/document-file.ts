@@ -26,12 +26,12 @@
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
-import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../catsup-file/index.ts";
-import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../backward-compatibility/index.ts";
-import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
-import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
-import { GEOMETRY_TYPE_KEY, geometryTypeNameIn } from "../document-model/geometry-type/index.ts";
-import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../document-model/document/index.ts";
+import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
+import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
+import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
+import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../../document-model/undo/index.ts";
+import { GEOMETRY_TYPE_KEY, geometryTypeNameIn } from "../../document-model/geometry-type/index.ts";
+import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 
 export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };

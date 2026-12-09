@@ -43,9 +43,9 @@
 //     离开图库里的一份（新建、打开别的）= 先存再走，不问。回到前台、登录落地时 libraryRefresh：这一份干净、云端有更新 = 换成云端的。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
-import { formatVersion } from "../backward-compatibility/index.ts";
+import { formatVersion } from "../../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
-import type { Picked } from "./local-file.ts";
+import type { Picked } from "./ports.ts";
 import { createEditLock, type LockState } from "./edit-lock.ts";
 import { createCrashShadow, type Leftover, type ShadowPorts, type ShadowSubject } from "./crash-shadow.ts";
 
@@ -181,7 +181,7 @@ export interface DocumentLifecycle {
   state(): DocumentState;
   /** 开一本账：take() = 上次取过以后 state 变过没有（改过没存那一格跟着文档变的不算，读的人自己听文档）。 */
   cursor(): { take(): boolean; close(): void };
-  /** 交互内核交回来的动作：doc.new / doc.open / doc.save / doc.exportCopy / doc.rename / doc.carried / doc.unlock / doc.lock。不认识的 = 抛。 */
+  /** 只有界面才有的两个动作：doc.carried（带着的单子那张面板）、doc.gallery（图库页）。别的 doc.* 在 API 里（./api.ts 的 doc 模块），不经这里。不认识的 = 抛。 */
   act(id: string): void;
   /** 「接着改」：解开开着的这个硬盘上的文件。只许在人的手势里叫（doc.unlock 这个动作）。 */
   unlock(): void;
@@ -229,7 +229,8 @@ export interface DocumentLifecycle {
   forget(l: Leftover): Promise<void>;
 }
 
-export const DOCUMENT_ACTIONS = ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"] as const;
+/** 只有界面才有的两个动作（act 收的）。 */
+export const INTERFACE_ACTIONS = ["doc.carried", "doc.gallery"] as const;
 /** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
 export const LIBRARY_AUTOSAVE_IDLE_MS = 30_000;
 
@@ -559,17 +560,9 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       return { take() { if (!open || seen === version) return false; seen = version; return true; }, close() { open = false; } };
     },
     act(id) {
-      if (id === "doc.new") void self.newDocument();
-      else if (id === "doc.open") void self.open();
-      else if (id === "doc.save") void self.save();
-      else if (id === "doc.exportCopy") void self.exportCopy();
-      else if (id === "doc.rename") void self.rename();
-      else if (id === "doc.carried") void self.carriedList();
-      else if (id === "doc.unlock") self.unlock();
-      else if (id === "doc.lock") void self.lockUp();
+      if (id === "doc.carried") void self.carriedList();
       else if (id === "doc.gallery") self.gallery();
-      else if (id === "doc.intoGallery") void self.intoGallery();
-      else throw new Error(`document-lifecycle: no action "${id}"`);
+      else throw new Error(`document-lifecycle: no interface action "${id}"`);
     },
     start() { if (cur) throw new Error("document-lifecycle: already started"); installFresh(null); },
     async newDocument() {

@@ -36,6 +36,9 @@ export interface InputGate {
     owner(): Owner;
     /** 这一下能不能进场景（编辑器 + 走路）。 */
     admits(source: Source): boolean;
+    /** 键盘归的只是不模态的窗（开着的面全是 refwin：参考窗、画布小窗），场景还在旁边：文档的动作（存、打开）的键照样知会场景。
+     *  2026-12-09 Claude Opus 5.5（参考窗有焦点时 Ctrl+S 不存）。 */
+    beside(): boolean;
     /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这块地盘里。 */
     blocks(source: Source, inside: (root: unknown) => boolean): boolean;
     /** 把 Esc 交给最上面肯接的那个：handled = 接了；blocked = 模态面不接，吞掉；none = 没人管，照常往下走。 */

@@ -1,5 +1,5 @@
 import { type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
-import { ContainerClient, type ContainerTenant, type Files } from "./container.ts";
+import { ContainerClient, type ContainerTenant, type Files, type Thumbnail } from "./container.ts";
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import type { FileSource } from "./files.ts";
 export interface Problem {
@@ -51,6 +51,8 @@ export interface PackageRead {
     readonly damaged: readonly Problem[];
     /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、没读的不在里面）。里面是什么文件库不看。 */
     readonly tenants: ReadonlyMap<string, unknown>;
+    /** 包里的缩略图（上岸表第 140 件）；没有、整份不开 = null。是派生的：打开的人不用它，存的时候现拍一张。 */
+    readonly thumbnail: Thumbnail | null;
     /** 带着的东西（由读这一份的人拿着的那些）：存的时候原样递回来。 */
     readonly carried: Carried;
     /** 带着的东西的单子（是什么、多大）。 */

@@ -14,7 +14,7 @@
 //   · 换家只有 setHome 一个出口：离开图库里的一份、换成图库里的另一份，都在这里告诉同步库「现在开着的是谁」（ports.library.active），
 //     不然自动保存会把新文档的字节写进上一份的身份（写歌 2026-10-21 修过的毛病）。
 //   · 排字节、写文件出错 = 抛出去（抛之前把钉的那一份放掉）；叫的那一处报给人。
-import type { FileHandle } from "./local-file.ts";
+import type { FileHandle } from "./ports.ts";
 
 export type Home =
   | { readonly kind: "library"; readonly identifier: string }                              // 图库里的一份

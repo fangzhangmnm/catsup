@@ -77,3 +77,14 @@ export class OutsideDocumentRegistry {
 ## 四、什么时候做
 
 等接库合回（接库正在往 `Home` 里加一种、往 `HomePorts` 里加一组库的口）。第三节第 1 条和第 4 条同一刀做：登记处没有 `doc` 这个模块就没有人用。
+
+## 五、做出来之后回写（2026-12-09，Claude Fable 5.2）
+
+做了，和上面不一样的几处：
+
+- `doc` 模块是九条，不是八条：多 `doc.intoGallery`（存进图库；接库那一件加的动作）。只有界面才有的是两样：`doc.carried`、`doc.gallery`（图库页），留在文档的生命周期的 `act` 上。
+- 交回的是文档的生命周期现成的口交回的，没有另编 `"done"` / `"cancelled"` / `"busy"`：`doc.new`、`doc.exportCopy`、`doc.rename` 交回 null（那三个口本来不交回东西）；没轮到做 = 文档的生命周期交回的 null。
+- `doc.open` 的 `source`、`doc.rename` 的 `name` 两个参数没加：九条现在都不带参数。
+- 类型多一个 `ApiOutsideSurface`（一个模块对外的样子，不带做法）：命令清单的生成脚本读它，不用先有一个文档的生命周期。
+- 崩溃影子的库的窄的样子里，一帧上写的几样叫 `CrashFrameMeta`（`ports.ts`）。
+

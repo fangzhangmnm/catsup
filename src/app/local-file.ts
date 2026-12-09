@@ -8,10 +8,9 @@
 import { embedded } from "../deployment.ts";
 import { DOC_EXT } from "../config.ts";
 
-export interface Writable { write(data: BlobPart): Promise<void>; close(): Promise<void> }
-export interface FileHandle { name: string; getFile(): Promise<File>; createWritable(): Promise<Writable> }
-/** 拿到手的一个文件：字节、句柄（拿不到 = null）、打开那一刻的修改时间。 */
-export interface Picked { name: string; bytes: Uint8Array; handle: FileHandle | null; mtime: number | null }
+// 句柄和拿到手的一个文件的样子由文档的生命周期这一家声明（上岸表第 168 件），这里照着实现。
+import type { FileHandle, Picked, Writable } from "../systems/document-lifecycle/ports.ts";
+export type { FileHandle, Picked, Writable };
 
 const TYPES = [{ description: "CatsUp 模型（.catsup）", accept: { "application/x-catsup": [DOC_EXT] } }];
 /** 认不认这个文件名（打开、拖进来、双击都看它）。 */

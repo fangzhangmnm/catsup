@@ -1,6 +1,6 @@
 // src/catsup-file/read.ts —— 读一个包：每个文件读一遍，照客户的声明读进来，交回读好的内容、拒读的东西、带着的东西、坏了的、要对人说的事。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第五刀第 3 段，原来叫 door.ts：进门检查和打开）。
-// edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。照读好的内容建文档、问规矩、人选丢掉哪些，由 app 壳的 src/app/document-file.ts 做。这里不 import 元婴。
+// edited 2026-11-30 by Claude Fable 5.2（上岸表第 116 件）：只剩「读」。照读好的内容建文档、问规矩、人选丢掉哪些，由 app 壳的 src/systems/document-lifecycle/document-file.ts 做。这里不 import 元婴。
 // rewritten 2026-12-03 / 12-04 by Claude Fable 5.2（上岸表第 165、171 件）：包是文件协议大局图的样子（zip 容器 → 三维内核 → asset 类型；
 //   容器 → 叫的人递进来的别的客户）。号对不对得上、读不读、带不带着，全部由 src/backward-compatibility 的 open 办；这里没有任何版本的判断。
 //   · 整份不开：容器、内核的号对不上、读不出来、坏了。以前的整数契约号 = 清单里没有读得成三个数的容器的号 = 不开，不转换。

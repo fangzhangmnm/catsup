@@ -21,7 +21,7 @@ describe("参考窗的接缝", () => {
     assert(rest.length === 0, `宿主多 import 了：${rest}`);
   });
   it("文档的生命周期、壳里接文件的那一个、文件库、交互内核里没有参考窗的字样", () => {
-    const files = ["src/app/document-lifecycle.ts", "src/app/document-file.ts", "src/user-space/interaction/kernel.ts", ...fs.readdirSync(at("src/catsup-file")).map((f: string) => `src/catsup-file/${f}`)];
+    const files = ["src/systems/document-lifecycle/document-lifecycle.ts", "src/systems/document-lifecycle/document-file.ts", "src/user-space/interaction/kernel.ts", ...fs.readdirSync(at("src/catsup-file")).map((f: string) => `src/catsup-file/${f}`)];
     for (const f of files) assert(!/reference-window|REFERENCE_DIRECTORY|\.catsup\/references/.test(read(f)), `${f} 认识参考窗`);
   });
 });

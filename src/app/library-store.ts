@@ -1,6 +1,6 @@
 // src/app/library-store.ts —— 新程序里 @internal/store 的**唯一** value-level import（单一接缝；守卫 test/redline-guard.test.mjs + build.sh lint）。
 // created 2026-12-09 by Claude Fable 5.2（上岸表第 137 件「接库」）。老程序的接缝 src/app-store.ts 不进编译、留给老程序；这里是照同一份表态新写的。
-// 只做三样：建同步库（表态全在 buildStore 一处）、登录的转口（auth）、现在挂着的是哪一种家。文档怎么存、什么时候存不在这里（src/app/home.ts、src/app/document-lifecycle.ts）。
+// 只做三样：建同步库（表态全在 buildStore 一处）、登录的转口（auth）、现在挂着的是哪一种家。文档怎么存、什么时候存不在这里（src/systems/document-lifecycle/home.ts、src/systems/document-lifecycle/document-lifecycle.ts）。
 //
 // 表态（pwa-cloud-store skill §2；每条都是决定，和老程序的接缝同值的写「同」）：
 //   provider   OneDrive personal only（authority /consumers，家族硬规则 #7）+ AppFolder（硬规则 #6）；或者一个本地文件夹（folder provider = 另一朵云）。同。

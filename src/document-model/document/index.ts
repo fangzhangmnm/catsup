@@ -4,7 +4,7 @@
 // 它自己不存任何东西、不做任何判断，只装配和转手。装配的先后只写在 assemble / finish 这两处：
 //   1. 照登记单的先后叫 commands → 登记册；2. 照先后叫 rules，交一个取表的函数（这时表还没有，规矩只许存着它）；
 //   3. 造工件，命令表、规矩一起递进去；照读好的内容放进去（没给 = 空的）；立检查点（建的这一刻 = 第一个检查点）。
-//      上岸表第 116 件（edited 2026-11-30 by Claude Fable 5.2，user 批）：这里不认识文件库。读包、写包、「约定」「谁写的」由 app 壳的 src/app/document-file.ts 接；
+//      上岸表第 116 件（edited 2026-11-30 by Claude Fable 5.2，user 批）：这里不认识文件库。读包、写包、「约定」「谁写的」由 app 壳的 src/systems/document-lifecycle/document-file.ts 接；
 //   4. 照先后叫 derived，交给它工件的那几样（DerivedSource）；5. 订上「历史作废」（第 4 节）：名单上每张表从头重算（DerivedDataSubscribers.rebuildAll）
 //   → 规矩从头查 → 叫 onBroken 的人（一个抛了不拖累别的；都叫完、有抛的 = 抛 AggregateError，核心照它的规矩记成作废时听的人抛的）。
 //   规矩从头查本身抛了 = onBroken 照样叫，problems 是 null、错放在 problemsError；这个错也进最后抛的 AggregateError（没人听 onBroken 也看得见）。

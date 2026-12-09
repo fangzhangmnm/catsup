@@ -1,25 +1,25 @@
 // src/app/document-page.ts —— 文档的生命周期接到网页上：问人的对话框、浏览器的文件接口、压缩、拖进来、关页的挽留框、装成 PWA 之后双击打开。
-// created 2026-12-02 by Claude Fable 5.2（上岸表第 132 件）。文档的生命周期本身（规矩）在 src/app/document-lifecycle.ts，不碰 DOM；这里只有接线和给人看的话。
+// created 2026-12-02 by Claude Fable 5.2（上岸表第 132 件）。文档的生命周期本身（规矩）在 src/systems/document-lifecycle/document-lifecycle.ts，不碰 DOM；这里只有接线和给人看的话。
 // 总接线 src/app/boot.ts 只叫 mountDocumentPage 一次，递进来四样只有总接线知道的：怎么建文档、新文档里放什么、一份文档能不能装、怎么装和怎么收。
 // 给人看的话：
 //   · 拿不到句柄时的下载面板照写歌的做法（提案第三节）：一行「文件名 · 大小。下载或分享到『文件』里；以后从菜单『打开』」，钮 = 分享（触屏设备、能分享文件时才有）、下载、关。
 //   · 整份拒开、丢掉就能开的：先一段人话，下面照原样列每一条（包里的路径：原因）。
 //   · 带着的单子（文件协议收尾工单第 5 刀）：一行一样（在哪 / 是什么、多大、点一下会怎样），点一行 = 清掉或者放回去，点完单子再出来；每一行的话由文档的生命周期拼。
 //   · 关页：改过没存 = 浏览器的挽留框。不写家。
-//   · 崩溃影子（上岸表第 135 件）：规矩在 src/app/crash-shadow.ts，这里只接三样浏览器的东西——
+//   · 崩溃影子（上岸表第 135 件）：规矩在 src/systems/document-lifecycle/crash-shadow.ts，这里只接三样浏览器的东西——
 //     一秒一次的钟和「页面到后台了」；行李牌拿在这一页手里（Web Locks：页面崩了、关了浏览器自己放，所以别的窗口里开着的文档的帧不会被当成上次留下来的）；
 //     开机时上次留下来的帧，一次一条、不挡画面地问：恢复、丢弃、这次不管（点 × 也是这次不管）。
 import { APP_VERSION } from "../version.ts";
 import { CRASH_DB_NAME, DOC_EXT, defaultDocName, downloadStamp, hex4 } from "../config.ts";
 import { crashStore, mintLuggageTag } from "./crash-store.ts";
-import type { ShadowPorts } from "./crash-shadow.ts";
+import type { ShadowPorts } from "../systems/document-lifecycle/crash-shadow.ts";
 import { showNotice } from "./ui/notice.ts";
 import { initSheets, openChoiceSheet, openConfirmSheet, openInputSheet, openRowsSheet } from "./ui/sheets.ts";
 import { deliverFile, downloadFile, preferShare } from "./share-or-download.ts";
 import { streamZipCodec } from "./zip-codec.ts";
 import * as localFile from "./local-file.ts";
-import { openDocumentLifecycle, type DocumentLifecycle, type Leftover, type LifecycleDeps, type LifecycleDocument } from "./document-lifecycle.ts";
-import type { Problem } from "./document-file.ts";
+import { openDocumentLifecycle, type DocumentLifecycle, type Leftover, type LifecycleDeps, type LifecycleDocument } from "../systems/document-lifecycle/document-lifecycle.ts";
+import type { Problem } from "../systems/document-lifecycle/document-file.ts";
 
 /** 列给人看最多几条；多的说还有几条。 */
 const MAX_LINES = 12;

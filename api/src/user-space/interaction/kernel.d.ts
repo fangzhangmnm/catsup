@@ -3,6 +3,7 @@ import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { type FloatWindowState } from "../workbench/keys.ts";
 import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
@@ -28,6 +29,10 @@ export interface PageWindowsPort {
         close(): void;
     };
     act(id: string): void;
+    /** 这扇窗眼前的样子（存进工作台的视图；2026-12-09）。 */
+    state(id: string): FloatWindowState;
+    /** 照存着的样子开、摆（文档装上时；不算人动的，不叫变了）。 */
+    restore(id: string, s: FloatWindowState): void;
 }
 export interface DocumentPort {
     state(): {

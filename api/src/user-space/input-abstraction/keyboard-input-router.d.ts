@@ -13,11 +13,15 @@ export interface KeyEvent {
     };
     /** 按住不放的连发。 */
     readonly repeat: boolean;
+    /** 键盘归旁边一个不模态的窗（参考窗、画布小窗），这一下只是知会：收的那一方只认文档的动作。缺 = 键盘归画布。 */
+    readonly beside?: boolean;
     readonly t: number;
 }
-/** 输入闸里键盘要问的三个口（src/controller/input-gate.ts 的 InputGate 满足；这里不 import 它，装配时递进来）。 */
+/** 输入闸里键盘要问的四个口（src/controller/input-gate.ts 的 InputGate 满足；这里不 import 它，装配时递进来）。 */
 export interface KeyGate {
     admits(source: "key"): boolean;
+    /** 开着的面全是不模态的窗：按下的键带 beside 交给 sink。 */
+    beside(): boolean;
     blocks(source: "key", inside: (root: unknown) => boolean): boolean;
     escape(): "handled" | "blocked" | "none";
 }

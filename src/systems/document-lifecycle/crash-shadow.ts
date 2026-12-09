@@ -10,7 +10,7 @@
 //   · 别的窗口里开着的文档的帧不算上次留下来的：每个窗口拿着自己那张行李牌（ports.hold），开机时问「这张牌别处拿着吗」（ports.heldElsewhere）。
 //   · 拍不成（库打不开、存满了）= 报一次，等文档下一次写过再试；别的照常。
 //   · 一次只拍一帧：上一帧还在排字节、还在写，这一下不拍。
-import type { CrashStore, LuggageTag } from "./crash-store.ts";
+import type { CrashStore, LuggageTag } from "./ports.ts";
 
 /** 文档多久没有再写才拍（毫秒）。 */
 export const SHADOW_IDLE_MS = 30_000;

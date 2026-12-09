@@ -2,8 +2,8 @@
 //   从文档的生命周期走的（打开默认锁着、接着改、锁上、锁着不存）在 test/document-lifecycle.test.ts。
 // created 2026-12-02 by Claude Fable 5.2。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { createEditLock } from "../src/app/edit-lock.ts";
-import type { Home } from "../src/app/home.ts";
+import { createEditLock } from "../src/systems/document-lifecycle/edit-lock.ts";
+import type { Home } from "../src/systems/document-lifecycle/home.ts";
 
 describe("修改锁：这一份锁着吗", () => {
   it("还没有家 = 不管；硬盘上的文件 = 默认锁着，解锁跟着这一次打开的这个句柄，换了句柄又是锁着", () => {
@@ -40,12 +40,14 @@ describe("修改锁：守卫", () => {
   const all = files("src").map((p) => ({ p: p.replace(/\\/g, "/"), text: readFileSync(p, "utf8") }));
   const whoHas = (re: RegExp): string[] => all.filter((f) => re.test(f.text.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))).map((f) => f.p).sort();
 
-  it("解锁只有一个入口：修改锁的 unlock 只有文档的生命周期叫，生命周期的 unlock 只挂在 doc.unlock 这个动作上", () => {
-    eq(whoHas(/\block\.unlock\(/).join(), "src/app/document-lifecycle.ts");
-    const life = readFileSync("src/app/document-lifecycle.ts", "utf8");
-    eq((life.match(/self\.unlock\(\)/g) ?? []).length, 1, "生命周期里只有 act 的那一支叫 self.unlock()");
-    assert(/id === "doc\.unlock"\) self\.unlock\(\)/.test(life), "那一支是 doc.unlock");
-    eq(whoHas(/lifecycle\.unlock\(|life\.unlock\(/).join(), "", "别处没有直接叫生命周期的 unlock 的");
+  it("解锁只有一个入口：修改锁的 unlock 只有文档的生命周期叫，生命周期的 unlock 只挂在 API 的 doc.unlock 这一条上", () => {
+    eq(whoHas(/\block\.unlock\(/).join(), "src/systems/document-lifecycle/document-lifecycle.ts");
+    const life = readFileSync("src/systems/document-lifecycle/document-lifecycle.ts", "utf8");
+    eq((life.match(/self\.unlock\(\)/g) ?? []).length, 0, "生命周期自己不叫 self.unlock()");
+    // 上岸表第 168 件：doc.* 进了 API（src/systems/document-lifecycle/api.ts 的 doc 模块），叫生命周期的 unlock 的只有 doc.unlock 那一条
+    eq(whoHas(/\b(?:lifecycle|life|l)\.unlock\(/).join(), "src/systems/document-lifecycle/api.ts", "别处没有直接叫生命周期的 unlock 的");
+    const api = readFileSync("src/systems/document-lifecycle/api.ts", "utf8");
+    eq((api.match(/\bl\.unlock\(\)/g) ?? []).length, 1); assert(/name: "doc\.unlock"[^\n]*l\.unlock\(\)/.test(api), "那一条是 doc.unlock");
   });
   it("锁只管文件，不管内存：新程序里没有一处为它装元婴写入的门", () => {
     eq(whoHas(/\.setWriteLock\(/).filter((p) => !p.startsWith("src/document-model/")).join(), "");

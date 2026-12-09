@@ -1,19 +1,5 @@
-export interface Writable {
-    write(data: BlobPart): Promise<void>;
-    close(): Promise<void>;
-}
-export interface FileHandle {
-    name: string;
-    getFile(): Promise<File>;
-    createWritable(): Promise<Writable>;
-}
-/** 拿到手的一个文件：字节、句柄（拿不到 = null）、打开那一刻的修改时间。 */
-export interface Picked {
-    name: string;
-    bytes: Uint8Array;
-    handle: FileHandle | null;
-    mtime: number | null;
-}
+import type { FileHandle, Picked, Writable } from "../systems/document-lifecycle/ports.ts";
+export type { FileHandle, Picked, Writable };
 /** 认不认这个文件名（打开、拖进来、双击都看它）。 */
 export declare const accepts: (name: string) => boolean;
 export declare const canPickOpen: () => boolean;

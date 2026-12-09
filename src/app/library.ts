@@ -1,7 +1,7 @@
 // src/app/library.ts —— 图库接到网页上：挂哪一个家（网盘 / 本地文件夹）、图库页、登录、网盘掉登录和没网时的闸门、回来时没传的怎么办。
 // created 2026-12-09 by Claude Fable 5.2（上岸表第 137 件「接库」）。新程序的一份；老程序的同一摊（src/app/main.ts、session.ts、gallery-host.ts）不进编译。
 // 每样知识的主人：
-//   · 一份文档怎么存进图库、什么时候自动存、撞上云端之后重读 = 家（src/app/home.ts）和文档的生命周期（src/app/document-lifecycle.ts）；这里只把同步库的口递给它们（deps）。
+//   · 一份文档怎么存进图库、什么时候自动存、撞上云端之后重读 = 家（src/systems/document-lifecycle/home.ts）和文档的生命周期（src/systems/document-lifecycle/document-lifecycle.ts）；这里只把同步库的口递给它们（deps）。
 //   · 同步库怎么建、现在挂着哪一种家 = src/app/library-store.ts（唯一接缝）。同步库的界面包 = src/app/library-store-ui.ts。
 //   · 闸门的状态机 = src/app/cloud-gate.ts（纯逻辑，家族设计稿 ai-docs/20261103-cloud-gate-design.md）；这里只接它的口（续签、问云端、罩子、离线条）。
 //   · 回来时没传的分两类怎么办 = src/app/cloud-return.ts（纯函数，家族规则书第 15 条）；这里只照它交回的办。
@@ -34,7 +34,7 @@ import { inputGate } from "./input-dom.ts";
 import { closeNotice, showNotice } from "./ui/notice.ts";
 import { lockSyncGate, openChoiceSheet, openConfirmSheet, openInputSheet, openSyncGate, withBusy } from "./ui/sheets.ts";
 import type { GateHandle } from "./ui/gate-stack.ts";
-import type { DocumentLifecycle, LibraryDeps } from "./document-lifecycle.ts";
+import type { DocumentLifecycle, LibraryDeps } from "../systems/document-lifecycle/document-lifecycle.ts";
 
 /** 本机键值：这台设备挂过网盘（老程序用的同一个键，接着用）；图库上次开着的夹。 */
 const KV_ATTACHED = "gallery-attached", KV_FOLDER = "gallery-folder";

@@ -1,10 +1,10 @@
-import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type PackageRead, type Problem, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
-import { type Carried, type CarriedEntry, type Notice } from "../backward-compatibility/index.ts";
-import { type AssetReader, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
-import { type WorkpieceBlob } from "../document-model/undo/index.ts";
-import { type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../document-model/document/index.ts";
+import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type PackageRead, type Problem, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
+import { type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
+import { type AssetReader, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
+import { type WorkpieceBlob } from "../../document-model/undo/index.ts";
+import { type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 export { DirectoryClient };
-export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
+export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
 /** 一个包的字节（zip）→ 包里的文件。不是 zip = rejected。 */
@@ -31,6 +31,12 @@ export interface DocumentFileOptions<D extends FileSide> {
 }
 /** 存、导出的时候顺手带上的：容器转租出去的别的客户的值（是谁 → 值，可以是还没到的）。没给的客户 = 不写。 */
 export type TenantValues = Readonly<Record<string, unknown>>;
+/** 存、导出时交给 freeze / copy 的：顺手带上的客户的值、包里的缩略图（上岸表第 140 件；不给 = 包里没有缩略图）。 */
+export interface WriteExtras {
+    readonly writtenBy?: string;
+    readonly tenants?: TenantValues;
+    readonly thumbnail?: Thumbnail | null;
+}
 /** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
  *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
 export declare function documentBuild(opts: DocumentOptions): Build<Document>;
@@ -133,15 +139,9 @@ export declare class DocumentFile<D extends FileSide> {
     differences(): readonly Difference[];
     /** 钉一份要写的（整个包）。tenants = 容器转租出去的别的客户的值（是谁 → 值），顺手带上；没给的客户 = 不写。带着的东西原样写回。
      *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
-    freeze(opts?: {
-        readonly writtenBy?: string;
-        readonly tenants?: TenantValues;
-    }): Snapshot;
+    freeze(opts?: WriteExtras): Snapshot;
     /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
-    copy(opts?: {
-        readonly writtenBy?: string;
-        readonly tenants?: TenantValues;
-    }): Snapshot;
+    copy(opts?: WriteExtras): Snapshot;
     /** 带着的单子，现算（文件协议收尾工单第 5 刀）：这一刻这份文档里程序没读、原样带着的每一样。先后 = 元婴里的东西照 GUID，再是这里带着的。 */
     carried(): readonly CarriedItem[];
     /** 清掉这里带着的一样（单子上 clean 是 "on-save" 的一行）：从这一刻起存的时候不写回。不是这样的一行、已经清掉了 = 抛。 */

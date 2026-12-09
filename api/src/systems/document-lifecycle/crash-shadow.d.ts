@@ -1,4 +1,4 @@
-import type { CrashStore, LuggageTag } from "./crash-store.ts";
+import type { CrashStore, LuggageTag } from "./ports.ts";
 /** 文档多久没有再写才拍（毫秒）。 */
 export declare const SHADOW_IDLE_MS = 30000;
 /** 开着的那一份文档，崩溃影子要问的几样。文档的生命周期递。 */

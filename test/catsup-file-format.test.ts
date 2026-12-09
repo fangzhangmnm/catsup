@@ -70,7 +70,7 @@ function loadInto(bytes: Uint8Array) {
   k.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null });
   const g = readGeometry(bytes);
   if (typeof g === "string") throw new Error(g);
-  for (const [kind, t] of g.domains) k.aw.load.table(gid(1), kind, t.rows, t.columns as unknown as readonly ColumnInit[]);   // 文件库读出来的列的声明 → 元婴收的样子（产品里这一步在 src/app/document-file.ts）
+  for (const [kind, t] of g.domains) k.aw.load.table(gid(1), kind, t.rows, t.columns as unknown as readonly ColumnInit[]);   // 文件库读出来的列的声明 → 元婴收的样子（产品里这一步在 src/systems/document-lifecycle/document-file.ts）
   if (g.notes) k.aw.load.tableNotes(gid(1), g.notes);
   return k;
 }

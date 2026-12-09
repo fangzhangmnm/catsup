@@ -9,12 +9,22 @@ export interface ContainerTenant {
 export declare const MANIFEST = "manifest.json";
 /** 清单里有没有以前那个整数的契约号（只用来把「为什么不开」说清楚）。 */
 export declare function oldContractOf(raw: Files): number | null;
-/** 读出来 / 要写的：是谁 → 这个客户的值。 */
-export type ContainerValue = ReadonlyMap<string, unknown>;
+/** 包里的缩略图：图的种类 + 字节。 */
+export interface Thumbnail {
+    readonly type: ThumbnailType;
+    readonly bytes: Uint8Array;
+}
+export type ThumbnailType = "image/jpeg" | "image/png";
+/** 读出来 / 要写的：每个租客（是谁 → 它的值）、缩略图（没有 = null）。 */
+export interface ContainerValue {
+    readonly tenants: ReadonlyMap<string, unknown>;
+    readonly thumbnail: Thumbnail | null;
+}
 export declare class ContainerClient extends Client<Files, ContainerValue> {
     #private;
     readonly who: "catsup-container";
     readonly version: Version;
+    readonly fields: string[];
     readonly tenants: readonly AnyClient[];
     readonly cannotDoWithout: readonly string[];
     /** essential = 离不了谁（是谁的名字）：它拒读、它坏了、文件里没有它 = 整份不开。 */

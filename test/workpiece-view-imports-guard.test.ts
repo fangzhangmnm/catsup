@@ -29,18 +29,18 @@ const fs = (await import("node:fs" as string)) as { readdirSync(p: string, o: { 
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string };
 
 /** 新的线。 */
-const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/subdivision",   /* 细分的算法小库（修改器工单第 6 刀，2026-12-08 Claude Fable 5.2）：新的线里新写的小库，不是翻译层 */ "src/utilities/topology",   /* 拓扑算法小库（2026-12-06 Claude Fable 5.2；user「是否应该放拓扑小库？小库应该是对数据结构无知的」）：新的线里新写的小库，不是翻译层 */ "src/utilities/attribute-tables",   /* 只读的图元表的形状（修改器工单第 1 刀，2026-12-07 Claude Fable 5.2）：从 lib/mesh 搬出来的小库，新的线里新写的，不是翻译层 */ "src/app/geometry-readings.ts",   /* 总接线递给派生数据的「几何类型 → 读法」那张表（同一刀）：新的线里新写的文件，不是翻译层 */ "src/utilities/nurbs",   /* NURBS 小库（2026-12-03 Claude Opus 5.5，放样那一轮；user「nurbs可以做成小库」）：新的线里新写的小库，不是翻译层 */ "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "src/document-model/checkpoint",   /* 检查点（上岸表第 116 件，2026-11-30 Claude Fable 5.2）：元婴里紧挨着工件的一层 */ "src/app/document-file.ts",   /* app 壳里把文件库和文档的口接起来的模块（同一件）：新的线里新写的文件，不是翻译层 */ "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/systems/api",   /* APIRegistry（部件引擎工单第 2 刀，2026-12-05 Claude Fable 5.2）：系统层新写的一家，不是翻译层 */ "src/systems/parts",   /* 部件引擎（部件引擎工单第 3 刀，2026-12-05 Claude Opus 5.5）：系统层新写的一家，只叫 APIRegistry 登记的命令，不是翻译层 */ "src/systems/to-stored",   /* 「回到存着的」（修改器工单第 4 刀，2026-12-07 Claude Fable 5.2）：系统层新写的一家，只认识两个矩阵，不是翻译层 */ "src/systems/modifiers",   /* 修改器系统（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）：系统层新写的一家，不是翻译层 */ "src/systems/selection-broadcasting",   /* selection-broadcasting（部件引擎工单第 5 刀，2026-12-05 Claude Fable 5.2）：系统层新写的一家，对别家只照名字叫命令，不是翻译层 */ "src/controller", "src/user-space/tools", "src/user-space/input-abstraction",   /* 输入抽象层（UX 表第 2 件，2026-11-30 Claude Opus 5.5；原 src/app/pointer-route.ts 搬进来） */ "src/app/boot.ts", "src/app/ui-sync.ts", "src/user-space/interaction",   /* 交互内核对界面零件留的口和动作的门（UX 表第 33 件，2026-12-01 Claude Fable 5.2；原 src/app/key-actions.ts 搬进来）：新的线里新写的，不是翻译层 */ "src/user-space/ui-adapter",   /* 适配器（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：原来名单上的 src/app/view-column.ts（右上角那一列）、src/app/context-popup.ts（右键弹出）搬进来，加上从 src/app/boot.ts 搬来的左栏、撤销钮、提示行；新的线里的文件换了住处，不是翻译层 */ "src/app/ui/drag-handle.ts",   /* 拖动手柄（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/tool-rail.ts",   /* 工具栏（2026-12-02 Claude Fable 5.2）：左栏的一列工具钮，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/field-strip.ts", /* 断行（2026-12-03 Claude Opus 5.5；user「好好的做一个深模块窄接口管一下断行」）：工具仪表盘的条、提示行的键帽共用，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/line-break.ts",   /* 带「…」的字段条（UX 表第 43 件，2026-12-02 Claude Opus 5.5）：工具仪表盘和马后炮共用，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/icon-grid.ts",   /* 图标格子（2026-12-02 Claude Opus 5.5）：右键弹出的几栏格子，顶替退役的胶囊 src/app/ui/capsule.ts（UX 表第 4 件，11-30）那一行；新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/pinned-page.ts", "src/app/ui/pinned-page-placement.ts", "src/app/ui/anchored-window.ts", "src/app/ui/anchored-placement.ts", "src/app/ui/nav-menu.ts", "src/app/ui/menu-window.ts", "src/app/ui/float-host.ts",   /* 层级窗口（2026-12-06 Claude Fable 5.2）：树形列表是新写的界面零件；树的拖拽、浮窗的壳（createFloatWin）、浮窗的布局知识是接过来的现成零件（都不认识老内核），原地不动、算新的线的文件 */   /* 钉在一个矩形上的窗、它的摆放规则、多级菜单（UX 表第 89 件，2026-12-03 Claude Fable 5.2）：新的线里新写的界面小部件，不是翻译层 */   /* 钉在三维位置上的页和它的摆放规则（UX 表第 74 件，2026-12-02 Claude Fable 5.2）：右键弹出和跟着选区的小页共用的基类，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/key-cast.ts",   /* 显示按键（UX 表第 6 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/user-space/command-shelf.ts",   /* 命令的上架登记（UX 表第 5 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/user-space/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
+const LINE = ["src/systems/document-lifecycle",   /* 文档的生命周期这一家（上岸表第 168 件，2026-12-09 Claude Fable 5.2）：从 src/app/ 搬进系统层的五个文件，加它自己声明的口、doc 模块、入口 */ "src/systems/api/outside-document.ts", "src/document-model/undo", "src/document-model/expansion", "src/utilities/exact-math", "src/utilities/geometry", "src/utilities/subdivision",   /* 细分的算法小库（修改器工单第 6 刀，2026-12-08 Claude Fable 5.2）：新的线里新写的小库，不是翻译层 */ "src/utilities/topology",   /* 拓扑算法小库（2026-12-06 Claude Fable 5.2；user「是否应该放拓扑小库？小库应该是对数据结构无知的」）：新的线里新写的小库，不是翻译层 */ "src/utilities/attribute-tables",   /* 只读的图元表的形状（修改器工单第 1 刀，2026-12-07 Claude Fable 5.2）：从 lib/mesh 搬出来的小库，新的线里新写的，不是翻译层 */ "src/app/geometry-readings.ts",   /* 总接线递给派生数据的「几何类型 → 读法」那张表（同一刀）：新的线里新写的文件，不是翻译层 */ "src/utilities/nurbs",   /* NURBS 小库（2026-12-03 Claude Opus 5.5，放样那一轮；user「nurbs可以做成小库」）：新的线里新写的小库，不是翻译层 */ "src/utilities/units", "src/utilities/binary-layout", "src/workpiece-view", "src/paint-blob", "src/document-model/asset-workpiece", "src/catsup-file", "src/document-model/dependency", "src/document-model/attribute-unit", "src/document-model/geometry-type", "src/document-model/derived", "src/document-model/command-registry", "src/document-model/asset-commands", "src/document-model/document", "src/document-model/checkpoint",   /* 检查点（上岸表第 116 件，2026-11-30 Claude Fable 5.2）：元婴里紧挨着工件的一层 */ "src/systems/document-lifecycle/document-file.ts",   /* app 壳里把文件库和文档的口接起来的模块（同一件）：新的线里新写的文件，不是翻译层 */ "lib/mesh", "src/freeform", "src/view", "src/systems/pick", "lib/editor-scene", "src/systems/select", "src/adaptive", "src/systems/snap", "src/systems/resource-management", "src/systems/pointer-frame", "src/systems/api",   /* APIRegistry（部件引擎工单第 2 刀，2026-12-05 Claude Fable 5.2）：系统层新写的一家，不是翻译层 */ "src/systems/parts",   /* 部件引擎（部件引擎工单第 3 刀，2026-12-05 Claude Opus 5.5）：系统层新写的一家，只叫 APIRegistry 登记的命令，不是翻译层 */ "src/systems/to-stored",   /* 「回到存着的」（修改器工单第 4 刀，2026-12-07 Claude Fable 5.2）：系统层新写的一家，只认识两个矩阵，不是翻译层 */ "src/systems/modifiers",   /* 修改器系统（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）：系统层新写的一家，不是翻译层 */ "src/systems/selection-broadcasting",   /* selection-broadcasting（部件引擎工单第 5 刀，2026-12-05 Claude Fable 5.2）：系统层新写的一家，对别家只照名字叫命令，不是翻译层 */ "src/controller", "src/user-space/tools", "src/user-space/input-abstraction",   /* 输入抽象层（UX 表第 2 件，2026-11-30 Claude Opus 5.5；原 src/app/pointer-route.ts 搬进来） */ "src/app/boot.ts", "src/app/ui-sync.ts", "src/user-space/interaction",   /* 交互内核对界面零件留的口和动作的门（UX 表第 33 件，2026-12-01 Claude Fable 5.2；原 src/app/key-actions.ts 搬进来）：新的线里新写的，不是翻译层 */ "src/user-space/ui-adapter",   /* 适配器（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：原来名单上的 src/app/view-column.ts（右上角那一列）、src/app/context-popup.ts（右键弹出）搬进来，加上从 src/app/boot.ts 搬来的左栏、撤销钮、提示行；新的线里的文件换了住处，不是翻译层 */ "src/app/ui/drag-handle.ts",   /* 拖动手柄（UX 表第 34 件，2026-12-02 Claude Fable 5.2）：新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/tool-rail.ts",   /* 工具栏（2026-12-02 Claude Fable 5.2）：左栏的一列工具钮，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/field-strip.ts", /* 断行（2026-12-03 Claude Opus 5.5；user「好好的做一个深模块窄接口管一下断行」）：工具仪表盘的条、提示行的键帽共用，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/line-break.ts",   /* 带「…」的字段条（UX 表第 43 件，2026-12-02 Claude Opus 5.5）：工具仪表盘和马后炮共用，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/icon-grid.ts",   /* 图标格子（2026-12-02 Claude Opus 5.5）：右键弹出的几栏格子，顶替退役的胶囊 src/app/ui/capsule.ts（UX 表第 4 件，11-30）那一行；新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/pinned-page.ts", "src/app/ui/pinned-page-placement.ts", "src/app/ui/anchored-window.ts", "src/app/ui/anchored-placement.ts", "src/app/ui/nav-menu.ts", "src/app/ui/menu-window.ts", "src/app/ui/float-host.ts",   /* 层级窗口（2026-12-06 Claude Fable 5.2）：树形列表是新写的界面零件；树的拖拽、浮窗的壳（createFloatWin）、浮窗的布局知识是接过来的现成零件（都不认识老内核），原地不动、算新的线的文件 */   /* 钉在一个矩形上的窗、它的摆放规则、多级菜单（UX 表第 89 件，2026-12-03 Claude Fable 5.2）：新的线里新写的界面小部件，不是翻译层 */   /* 钉在三维位置上的页和它的摆放规则（UX 表第 74 件，2026-12-02 Claude Fable 5.2）：右键弹出和跟着选区的小页共用的基类，新的线里新写的界面小部件，不是翻译层 */ "src/app/ui/key-cast.ts",   /* 显示按键（UX 表第 6 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/user-space/command-shelf.ts",   /* 命令的上架登记（UX 表第 5 件，2026-11-30 Claude Opus 5.5）：新的线里新写的文件，不是翻译层 */ "src/look", "src/user-space/workbench", "src/derived-data",   // 地基里的派生数据（上岸表第 64 件起整个目录进名单：三角形的缓存、吸附对象……）。三角形的缓存（上岸表第 10 件；第 63 件从 src/derived-tri-mesh 搬到这里，2026-11-28 Claude Fable 5.2）：新的线里新写的一项读的服务，照 lib/mesh、src/document-model/derived 的先例进名单，不是翻译层
   // 小刀「改工具选项的那一条界面」（统筹 11-26 定）：页面接过来的现成界面零件，原地不动、不拷，算新的线的文件（改工具选项的那一条用到的控件和它牵着的）
   "src/app/ui/field-control.ts", "src/app/ui/select-field.ts", "src/app/ui/notice.ts", "src/app/ui/popup-menu.ts", "src/app/ui/choice-layer.ts", "src/app/ui/icon.ts", "src/app/input-dom.ts",
   // 上岸表第 130 件「外壳文件转正」（2026-12-02 Claude Fable 5.2；user 12-02「外壳文件分类思路同意。」「做」）：老程序里不认识老内核的外壳文件，原地不动、不拷，算新的线的文件。
   //   ① 叶子文件：本机键值、配置常量、文档名、崩溃影子的库、对话框和闸门的栈（两个文件）、网盘闸门的文案和状态、搬家、图库的家、离线的开关、口令的三个文件、PWA 容器的接线
-  "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/app/crash-shadow.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
+  "src/app/device-kv.ts", "src/config.ts", "src/app/doc-names.ts", "src/app/crash-store.ts", "src/systems/document-lifecycle/crash-shadow.ts", "src/app/ui/sheets.ts", "src/app/ui/gate-stack.ts", "src/app/cloud-gate.ts", "src/app/home-move.ts", "src/app/gallery-home.ts", "src/app/user-offline.ts",
   "src/crypto-state.ts", "src/password-verifier.ts", "src/remember-password.ts", "src/app/pwa-shell.ts",
   //   ② 黑匣子和报错的入口：老编辑器记账的那一行切去 src/app/editor-trace-line.ts（留给老程序）之后，这三个文件和黑匣子用的版本号不再连着老编辑器
   "src/app/debug-log.ts", "src/app/error-funnel.ts", "src/app/debug-lines.ts", "src/version.ts",
   // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02 Claude Fable 5.2）：新的线里新写的六个文件（部署方式的叶子文件、压缩、浏览器的文件接口、家、文档的生命周期、它接到网页上的那一个），不是翻译层；
   //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；什么都不 import）
-  "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts",
+  "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/systems/document-lifecycle/home.ts", "src/systems/document-lifecycle/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/systems/document-lifecycle/edit-lock.ts",
   // 上岸表第 140 件「包里的缩略图」（2026-12-09 Claude Opus 5.5）：新的线里新写的，拍出来的像素 → 正方形的 JPEG，不是翻译层
   "src/app/package-thumbnail.ts",
   // 上岸表第 137 件「接库」（2026-12-09 Claude Fable 5.2）：新的线里新写的三个文件（同步库的接缝、同步库的界面包、图库接到网页上），不是翻译层；
@@ -283,10 +283,10 @@ describe("第七刀之三第一段：翻译层的户口（施工单 1.1）", () 
     eq(bad.join("\n"), "");
     eq([...files("src/catsup-file")].length > 0, true, "src/catsup-file 不在了：这一条一起删");
   });
-  it("上岸表第 116 件：元婴（src/document-model）和派生数据（src/derived-data）不 import 文件库；import 文件库的只有 app 壳的 src/app/document-file.ts", () => {
+  it("上岸表第 116 件：元婴（src/document-model）和派生数据（src/derived-data）不 import 文件库；import 文件库的只有 app 壳的 src/systems/document-lifecycle/document-file.ts", () => {
     const bad: string[] = [];
     for (const d of ["src", "lib"]) for (const f of files(d)) {
-      if (f.startsWith("src/catsup-file/") || f === "src/app/document-file.ts") continue;
+      if (f.startsWith("src/catsup-file/") || f === "src/systems/document-lifecycle/document-file.ts") continue;
       for (const t of targets(f)) if (t.startsWith("src/catsup-file/")) bad.push(`${f} → ${t}`);
     }
     eq(bad.join("\n"), "", "文件库和文档的口由 app 壳接起来，别处不直接 import 文件库");
@@ -495,7 +495,7 @@ const ASSEMBLY_OK_DIRS = ["src/document-model/document"];
 const TOP = "src/app/boot.ts";
 /** 上岸表第 116 件（2026-11-30 Claude Fable 5.2；user 11-29「应该由壳来协调」，做法 11-30 批）：app 壳里把文件库和文档的口接起来的那一个模块也 import 文档的口
  *  （建文档、检查点的样子）。和总接线同在 app 壳、同一个角色；钉的数从 1 个变成 2 个，别的文件照旧不许。 */
-const FILE_SIDE = "src/app/document-file.ts";
+const FILE_SIDE = "src/systems/document-lifecycle/document-file.ts";
 // 原来点名放过的三个量的脚本第三十一刀删了，名单一起拿掉。
 /** 一个文件里往 src/document-model/document import 的（含 import type）。 */
 function docImports(f: string, src: string): string[] {
@@ -514,7 +514,7 @@ function assemblyCalls(f: string, src: string): string[] {
 }
 describe("大刀第二十一刀第 5 节：document 是唯一的装配口", () => {
   it("新的线里别的库不许 import src/document-model/document（类型也不许）", () => {
-    const bad = LINE.filter((d) => d !== DOC && d !== TOP && d !== FILE_SIDE).flatMap((d) => [...files(d)].flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
+    const bad = LINE.filter((d) => d !== DOC && d !== TOP && d !== FILE_SIDE).flatMap((d) => [...files(d)].filter((f) => f !== FILE_SIDE).flatMap((f) => docImports(f, fs.readFileSync(f, "utf8"))));
     eq(bad.join("\n"), "", "document 在最上面：线里别的库不知道它");
     const src = ['import { createDocument } from "../document/index.ts";', 'import type { Document } from "../document/index.ts";', 'import { x } from "../documents/index.ts";'].join("\n");
     eq(docImports("src/document-model/undo/x.ts", src).join("；"), ["src/document-model/undo/x.ts → src/document-model/document/index.ts", "src/document-model/undo/x.ts → src/document-model/document/index.ts"].join("；"), "对照：值和类型各点得出来，名字像的不算");
@@ -810,5 +810,28 @@ describe("上岸表第 111 件：派生数据不为了释放去订阅；释放�
     const callers = [...files(DD)].filter((f) => /releaseUnless/.test(code(f))).sort();
     eq(callers.join(","), "src/derived-data/base.ts,src/derived-data/of-document.ts");
     eq(/releaseGeometryDerivedData/.test(code("src/systems/resource-management/index.ts")), true, "叫的人是财政部");
+  });
+});
+
+// 上岸表第 168 件（2026-12-09 Claude Fable 5.2）：文档的生命周期是系统层的一家，在无头骑士那条线下面。
+describe("上岸表第 168 件：文档的生命周期这一家（src/systems/document-lifecycle）不认识 app 壳和用户态、不碰浏览器的全局", () => {
+  const DIR = "src/systems/document-lifecycle";
+  const OK = ["src/systems/document-lifecycle/", "src/systems/api/", "src/document-model/", "src/catsup-file/", "src/backward-compatibility/"];
+  it("往外只 import 自己、API 的登记、元婴、文件库、文件协议", () => {
+    const bad = [...files(DIR)].flatMap((f) => targets(f).filter((t) => !OK.some((p) => t.startsWith(p))).map((t) => `${f} → ${t}`));
+    eq(bad.join("\n"), "");
+    eq([...files(DIR)].length >= 8, true, "对照：这一家的文件数得到");
+  });
+  it("不碰浏览器的全局（window、DOM 的 document、navigator、localStorage、indexedDB、location）", () => {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const re = /\b(?:window|navigator|localStorage|sessionStorage|indexedDB|location)\s*\.|\bdocument\s*\.\s*(?:body|head|createElement|querySelector|addEventListener|getElementById)\b/;
+    const bad = [...files(DIR)].filter((f) => re.test(strip(fs.readFileSync(f, "utf8"))));
+    eq(bad.join(","), "");
+    eq(re.test("window.addEventListener('x')"), true, "对照：点得出来");
+  });
+  it("别的系统、元婴、派生数据、文件库不 import 它（它在文档外面）；import 它的只有 app 壳和测试", () => {
+    const users = ["src/systems", "src/document-model", "src/derived-data", "src/catsup-file", "src/user-space", "src/freeform", "src/workpiece-view"]
+      .flatMap((d) => [...files(d)]).filter((f) => !f.startsWith(DIR + "/") && targets(f).some((t) => t.startsWith(DIR + "/")));
+    eq(users.join(","), "");
   });
 });

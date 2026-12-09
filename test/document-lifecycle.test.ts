@@ -1,12 +1,14 @@
 // test/document-lifecycle.test.ts —— 常驻的「存了再开」，从 app 壳这一层走（上岸表第 132 件）：
-//   文档的生命周期（src/app/document-lifecycle.ts）新建 → 改 → 存成硬盘上的一个文件（假的句柄接住字节）→ 另一个生命周期把这些字节打开 → 和存之前内存里的一样。
+//   文档的生命周期（src/systems/document-lifecycle/document-lifecycle.ts）新建 → 改 → 存成硬盘上的一个文件（假的句柄接住字节）→ 另一个生命周期把这些字节打开 → 和存之前内存里的一样。
 //   压缩用产品里的那一份（src/app/zip-codec.ts）。期望值都是算出来的对照（存之前的样子），没有手抄的。
 // created 2026-12-02 by Claude Fable 5.2。
+import { OutsideDocumentRegistry } from "../src/systems/api/index.ts";
+import { DOC_SURFACE, docModule } from "../src/systems/document-lifecycle/index.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { LIBRARY_AUTOSAVE_IDLE_MS, openDocumentLifecycle, type CarriedRow, type LibraryDeps, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
-import { documentBuild } from "../src/app/document-file.ts";
+import { LIBRARY_AUTOSAVE_IDLE_MS, openDocumentLifecycle, type CarriedRow, type LibraryDeps, type LifecycleDeps, type RegisteredDirectory } from "../src/systems/document-lifecycle/document-lifecycle.ts";
+import { documentBuild } from "../src/systems/document-lifecycle/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
 import { lookOf } from "./catsup-file-kit.ts";
@@ -19,7 +21,7 @@ import { version } from "../src/backward-compatibility/index.ts";
 import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { packageThumbnail } from "../src/app/package-thumbnail.ts";
-import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/app/crash-shadow.ts";
+import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/systems/document-lifecycle/crash-shadow.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const BOX = gid(2), ROOT = gid(1), SCENE = gid(0xe5), PART = gid(0x99);
@@ -94,6 +96,41 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
 const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
+
+describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫（文档的生命周期是系统层的一家）", () => {
+  it("经登记处新建、改、存、解锁、再存 = 和直接叫文档的生命周期一样：字节逐个相同；交回的是文档的生命周期交回的", async () => {
+    // 对照：直接叫
+    const d0 = disk(), a = shell(d0, script());
+    a.life.start(); edit(a.doc(), "house"); eq((await a.life.save())!.k, "written");
+    // 经登记处
+    const d1 = disk(), b = shell(d1, script()), api = new OutsideDocumentRegistry([docModule(b.life)]);
+    b.life.start();
+    eq(((await api.call("doc.save")) as { k: string }).k, "blank");
+    edit(b.doc(), "house");
+    eq(((await api.call("doc.state")) as { dirty: boolean }).dirty, true);
+    eq(((await api.call("doc.save")) as { k: string }).k, "written");
+    eq(await lookOf(b.doc().reader), await lookOf(a.doc().reader));
+    eq(d1.files.get("house.catsup")!.bytes.length, d0.files.get("house.catsup")!.bytes.length, "存出来的一样大");
+    eq(await api.call("doc.lock"), "locked");
+    edit(b.doc(), "house 2");
+    eq(((await api.call("doc.save")) as { k: string }).k, "locked", "锁着：一个字节都不写");
+    eq(await api.call("doc.unlock"), "unlocked");
+    eq(((await api.call("doc.save")) as { k: string }).k, "written");
+    eq(await api.call("doc.new"), null); eq(b.life.state().home, "none");
+  });
+  it("登记处：没有的名字、参数对不上 = 抛，什么都没做；只有界面才有的两样不在里面；doc 模块对外的样子和登记的一样", async () => {
+    const d = disk(), a = shell(d, script()), api = new OutsideDocumentRegistry([docModule(a.life)]);
+    a.life.start(); edit(a.doc(), "house");
+    let threw = 0;
+    for (const call of [() => api.call("doc.nope"), () => api.call("doc.save", { extra: 1 }), () => api.call("doc.save", 3)]) { try { await call(); } catch { threw++; } }
+    eq(threw, 3); eq(d.files.size, 0, "没存"); eq(a.life.state().dirty, true);
+    eq(api.has("doc.carried"), false); eq(api.has("doc.gallery"), false);
+    eq(JSON.stringify(api.entries().map((e) => e.name)), JSON.stringify(DOC_SURFACE.entries.map((e) => e.name).sort()));
+    eq(JSON.stringify(api.modules().map((m) => m.prefix)), JSON.stringify(["doc"]));
+    let dup = false; try { new OutsideDocumentRegistry([docModule(a.life), docModule(a.life)]); } catch { dup = true; }
+    eq(dup, true, "一个前缀登记两次 = 抛");
+  });
+});
 
 describe("上岸表第 132 件：文档的生命周期，存了再开（从 app 壳这一层走）", () => {
   it("新建 → 一笔没动 = 没什么可存；改 → 存成硬盘上的文件 → 另一处打开 = 和内存里一样；再改再存 = 写回原文件", async () => {

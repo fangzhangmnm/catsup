@@ -20,13 +20,13 @@
 //   开机走「新建」（newDocument）：一份内存里的新文档 = 一个编辑器场景 + 一个根 + 根里一个方块（user 2026-12-02 夜：新建放一个方块），
 //   建的这一步不进撤销历史。一份文档里现在只有一个编辑器场景，打开就进那一个。
 // 新建、打开、保存（无地；上岸表第 132 件，2026-12-02 Claude Fable 5.2）：什么时候开哪一份、关哪一份不在这个文件里定——
-//   文档的生命周期（src/app/document-lifecycle.ts，经 src/app/document-page.ts 接到网页上）拿着开着的那一份和它的家，
+//   文档的生命周期（src/systems/document-lifecycle/document-lifecycle.ts，经 src/app/document-page.ts 接到网页上）拿着开着的那一份和它的家，
 //   这个文件只交给它四样：建文档的选项（documentOptions）、新文档里放什么（seedNewDocument）、一份文档能不能装（fits）、怎么装和怎么收（openDocument / closeDocument）。
 // 工作台存进文件、配置的本机那一家（上岸表第 133 件，2026-12-03 Claude Fable 5.2）：工作台一份文档一个，在 openDocument 里建。
 //   · 打开的文件带来的工作台的值（start.workbench）在这里读进刚建的工作台；存、导出的时候文档的生命周期来要（workbenchStored）。文件名、是谁、现在的号、里面的样子归 src/user-space/workbench/files.ts（工作台是容器转租出去的一个客户，这里把它的客户递给文档的生命周期）。
 //   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
-// 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/app/edit-lock.ts）；这个文件不为它装元婴写入的门。
+// 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/systems/document-lifecycle/edit-lock.ts）；这个文件不为它装元婴写入的门。
 // 包里的缩略图（上岸表第 140 件，2026-12-09 Claude Opus 5.5）：存、导出的时候文档的生命周期来要（thumbnailNow）；这里照开着的那一份的相机叫渲染引擎拍，
 //   拍成什么样（正方形、多大、JPEG）在 src/app/package-thumbnail.ts，放在包里哪里归文件库的容器。
 // 参考窗（2026-12-03 Claude Fable 5.2；库 @internal/reference-window，宿主 = src/app/reference-window-host.ts）：整页只有一份，不跟着文档换；牌组跟着文档走。
@@ -39,7 +39,7 @@
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
 import { SELECTION_API } from "../systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 下指令的四条
@@ -69,8 +69,9 @@ import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera, type Flo
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
+import { docModule } from "../systems/document-lifecycle/index.ts";
 import { mountLibrary } from "./library.ts";   // 图库（上岸表第 137 件）：同步库的口递给文档的生命周期，图库页、登录、闸门都在那一个文件里
-import { documentBuild } from "./document-file.ts";
+import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
 import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
@@ -252,7 +253,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: lifecycle, windows: pageWindows, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的输入范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
@@ -329,5 +330,14 @@ const libraryHost = mountLibrary();
 const lifecycle = mountDocumentPage({ library: libraryHost.deps, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
+// API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。
+//   交互内核的「文档的口」：doc.* 里登记过的经登记处叫（界面点的、键表认出的、以后的脚本和 MCP 是同一个门）；只有界面才有的两样（带着的单子、图库页）交给文档的生命周期。
+//   做成没成从 state().note 出来；这里只接住没人接的错。
+const outsideApi = new OutsideDocumentRegistry([docModule(lifecycle)]);
+const documentPort = {
+  state: () => lifecycle.state(),
+  cursor: () => lifecycle.cursor(),
+  act: (id: string): void => { if (outsideApi.has(id)) outsideApi.call(id).catch((e) => console.error(`[boot] ${id} failed`, e)); else lifecycle.act(id); },
+};
 lifecycle.start();   // 开机 = 一份新文档
 libraryHost.start(lifecycle);   // 这台设备挂过图库（网盘、本地文件夹）= 挂上；网盘的走闸门（先摆出本机的，再问登录和云端）

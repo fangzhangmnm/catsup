@@ -34,7 +34,7 @@
 //     条上 = 标了 onBar 的，别的进「…」；值 = 配置，手势里改过的照空心那一份。
 //   · 马后炮模块（./last-step-edit.ts）住这里：底座落定时交出 state.lastStepEdit → offer；底座收回（起新手势、换工具）→ dismiss；文档变了 → check（最上面不是那一步了 = 收起）。
 //     展开、折叠、关掉 = act 的三个保留 id；改值 = set(LAST_STEP_EDIT_GROUP, …)，说的话进提示行。
-// 文档的口（上岸表第 132 件，2026-12-02）：新建、打开、保存、导出一份副本、改名不在这里做——一份文档的生命周期住 app 壳（src/app/document-lifecycle.ts），
+// 文档的口（上岸表第 132 件，2026-12-02）：新建、打开、保存、导出一份副本、改名不在这里做——一份文档的生命周期住 app 壳（src/systems/document-lifecycle/document-lifecycle.ts），
 //   比这个内核活得长（换一份文档 = 这个内核关掉、照新的一份再开一个）。壳递进来一个口 deps.document：state() = 名字、家、改过没存、刚才那件事说的一句；
 //   这里把它算成 display.document 那一栏（保存钮上的话、☰ 里的几项），把 doc.* 这几个动作（界面点的、键表认出的 Ctrl+S / Ctrl+O）原样交回 act。
 //   那边说的一句经这里进提示行（提示行只有这里一个说话的）。

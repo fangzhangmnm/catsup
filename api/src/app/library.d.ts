@@ -1,4 +1,4 @@
-import type { DocumentLifecycle, LibraryDeps } from "./document-lifecycle.ts";
+import type { DocumentLifecycle, LibraryDeps } from "../systems/document-lifecycle/document-lifecycle.ts";
 export interface LibraryHost {
     /** 递给文档的生命周期的口。 */
     readonly deps: LibraryDeps;

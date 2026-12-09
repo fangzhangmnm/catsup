@@ -1,4 +1,4 @@
-import type { FileHandle } from "./local-file.ts";
+import type { FileHandle } from "./ports.ts";
 export type Home = {
     readonly kind: "library";
     readonly identifier: string;

@@ -1,6 +1,6 @@
 // src/catsup-file/shapes.ts —— 文件库自己声明的形状：包里一样东西读出来是什么样、写的时候向调的人要什么（上岸表第 116 件）。
 // created 2026-11-30 by Claude Fable 5.2（user 11-29：「文件库在代码里和元婴有关系 这个需要修，应该由壳来协调」）。
-// 文件库不 import 元婴：下面这些是文件格式这一边的说法。元婴的读法、列的声明在结构上对得上，由 app 壳把两边接起来（src/app/document-file.ts）。
+// 文件库不 import 元婴：下面这些是文件格式这一边的说法。元婴的读法、列的声明在结构上对得上，由 app 壳把两边接起来（src/systems/document-lifecycle/document-file.ts）。
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 

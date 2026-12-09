@@ -10,7 +10,7 @@
 
 号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
 
-API 总的号：1.2.0
+API 总的号：1.3.0
 
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.1（文件模型 API）
@@ -19,6 +19,7 @@ API 总的号：1.2.0
 - `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
+- `doc` 1.0.0（在文档外面）
 
 ## 文件模型 API（27 条）
 
@@ -1343,6 +1344,73 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
+
+## 在文档外面（9 条）
+
+管的是文档本身的生死，不是编辑命令：不在一份文档的 APIRegistry 里、不在一步里跑、不进历史；要等（交回 Promise）。整页一个登记处（src/systems/api/outside-document.ts）。要人点头的地方经装它的那一方递进来的问人的口。
+
+### doc.new
+
+Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.
+
+- 模块：doc
+- 参数：没有
+
+### doc.open
+
+Ask for a file and open it. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.
+
+- 模块：doc
+- 参数：没有
+
+### doc.save
+
+Save = write the open document back to its home. Returns the save outcome (blank / written / downloaded / locked / declined / cancelled ...), or null when it did not get its turn.
+
+- 模块：doc
+- 参数：没有
+
+### doc.exportCopy
+
+Hand a copy of the open document to the person (download or share). Does not clear the unsaved mark. Returns null.
+
+- 模块：doc
+- 参数：没有
+
+### doc.rename
+
+Ask for a new name for the open document. Returns null.
+
+- 模块：doc
+- 参数：没有
+
+### doc.intoGallery
+
+Save the open document into the attached gallery as a new item. Returns the save outcome, or null when it did not get its turn.
+
+- 模块：doc
+- 参数：没有
+
+### doc.lock
+
+Lock the open file again: unsaved changes are saved first, and it locks only if that worked. Returns the lock state (none / locked / unlocked).
+
+- 模块：doc
+- 参数：没有
+
+### doc.unlock
+
+Unlock the open file so that saving writes to it. Returns the lock state (none / locked / unlocked).
+
+- 模块：doc
+- 参数：没有
+
+### doc.state
+
+Read the state of the open document: name, home, dirty, blank, lock ...
+
+- 模块：doc
+- 参数：没有
 
 ## 历史（2 条）
 

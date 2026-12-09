@@ -8,5 +8,5 @@ export interface FileSource {
 }
 export declare function memoryFiles(files: ReadonlyMap<string, Uint8Array>): FileSource;
 export declare function zipFiles(source: ByteSource, codec: ZipCodec): Promise<FileSource>;
-/** 照路径的字典序一个一个写进去（都压）。 */
+/** 照给的先后一个一个写进去（都压）。先后由交 files 的人定（包 = 容器定的：清单、别的照路径、缩略图最后；上岸表第 140 件之前这里照路径重排）。 */
 export declare function writeZip(files: ReadonlyMap<string, Uint8Array>, sink: ByteSink, codec: ZipCodec): Promise<void>;

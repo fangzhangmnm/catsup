@@ -376,7 +376,26 @@ export interface InteractionDisplay {
     };
     /** 物件设置窗口（2026-12-07 加的）；窗没开着 = null。 */
     readonly object: ObjectWindowDisplay | null;
+    /** 界面画的浮窗（清单窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
+     *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
+    readonly places: {
+        readonly [window: string]: WindowPlaceDisplay;
+    };
 }
+/** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
+export interface WindowPlaceDisplay {
+    readonly left: number;
+    readonly top: number;
+}
+/** 人挪了界面画的浮窗交回 set 时写的组（保留的名字，不是配置里的组；同 OBJECT_GROUP）。键用 windowPlaceKey 拼、交互内核用 windowPlaceOfKey 拆，别处不拼字。 */
+export declare const WINDOW_PLACE_GROUP = "window.place";
+/** 「哪扇窗的哪个数」拼成 set 的键。 */
+export declare const windowPlaceKey: (window: string, field: "left" | "top") => string;
+/** set 的键拆回「哪扇窗的哪个数」；不是 windowPlaceKey 拼的 = null。 */
+export declare function windowPlaceOfKey(key: string): {
+    readonly window: string;
+    readonly field: "left" | "top";
+} | null;
 export type InteractionDisplayColumn = keyof InteractionDisplay;
 export interface InteractionUiCursor {
     /** 第一次 = null（整份都读）；之后 = 上次取过以后变了的栏。 */

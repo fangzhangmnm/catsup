@@ -1,0 +1,61 @@
+// src/systems/api/outside-document.ts —— API 里在文档外面的那一类条目，和它们的登记处。
+// created 2026-12-09 by Claude Fable 5.2（上岸表第 168 件；提案 ai-docs/20261209-document-lifecycle-system-proposal.md）。
+// user 2026-12-04：文档的生命周期立成系统层的一家、doc.* 进 API（「同意」）；2026-12-09：API 登记册加这一类条目（「可以」）。
+//
+// 和 APIRegistry（./registry.ts）里的命令不是一种：
+//   · 命令在一份文档里面：一份文档一个 APIRegistry，命令在一步里跑、进撤销。
+//   · 这一类在文档外面：管的是文档本身的生死（新建、打开、保存……）。要等（交回 Promise）；不在一步里跑、不进撤销；一份文档的 APIRegistry 里叫不到。
+// 整页（或者一个不开浏览器的进程）一个登记处。它只知道名字的规矩、参数的样子怎么查、照名字叫；不知道哪一家登记了什么。
+// 「同一时间只做一件」、要不要人点头，归登记的那一家自己管。
+// 文件名、类型名是工作叫法（user 没定名）。
+import type { Version } from "../../backward-compatibility/index.ts";
+import { compileParams, type Args, type Param } from "./shape.ts";
+
+/** 一条的对外的样子（命令清单、升号时的对照读这一半）。 */
+export interface ApiOutsideInfo {
+  readonly name: string;
+  /** 一句说明，英文，给开发的人和脚本看。交回什么写在这里。 */
+  readonly doc: string;
+  readonly params: { readonly [key: string]: Param };
+}
+/** 一条的登记：对外的样子 + 做法。交回的是普通数据。 */
+export interface ApiOutsideSpec extends ApiOutsideInfo { run(args: Args): Promise<unknown> }
+/** 一个模块对外的样子（一个前缀一个）：号是它自己的三个数，意思同 ApiModule.version。 */
+export interface ApiOutsideSurface { readonly prefix: string; readonly version: Version; readonly entries: readonly ApiOutsideInfo[] }
+export interface ApiOutsideModule extends ApiOutsideSurface { readonly entries: readonly ApiOutsideSpec[] }
+
+const NAME_RE = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
+const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+interface Entry { readonly info: ApiOutsideInfo & { readonly module: string }; mismatch(args: unknown): string | null; run(args: Args): Promise<unknown> }
+
+export class OutsideDocumentRegistry {
+  readonly #entries = new Map<string, Entry>();
+  readonly #modules: { readonly prefix: string; readonly version: Version }[] = [];
+
+  /** 名字不合规矩、不在自己的前缀下面、重了，参数的样子写错 = 当场抛。 */
+  constructor(modules: readonly ApiOutsideModule[]) {
+    for (const m of modules) {
+      if (this.#modules.some((x) => x.prefix === m.prefix)) throw new Error(`outside-document: module "${m.prefix}" is registered twice`);
+      this.#modules.push(Object.freeze({ prefix: m.prefix, version: m.version }));
+      for (const e of m.entries) {
+        if (!NAME_RE.test(e.name) || e.name.slice(0, e.name.lastIndexOf(".")) !== m.prefix) throw new Error(`outside-document: "${e.name}" is not "<${m.prefix}>.<action>"`);
+        if (this.#entries.has(e.name)) throw new Error(`outside-document: "${e.name}" is registered twice`);
+        if (typeof e.doc !== "string" || e.doc === "") throw new Error(`outside-document: "${e.name}" has no doc`);
+        const { params, mismatch } = compileParams(e.params, e.name);
+        this.#entries.set(e.name, { info: Object.freeze({ name: e.name, module: m.prefix, doc: e.doc, params }), mismatch, run: (args) => e.run(args) });
+      }
+    }
+  }
+  has(name: string): boolean { return this.#entries.has(name); }
+  /** 照名字叫一条。没有这一条、参数对不上 = 抛，什么都没做。 */
+  async call(name: string, args: unknown = {}): Promise<unknown> {
+    const e = this.#entries.get(name);
+    if (!e) throw new Error(`outside-document: no entry "${name}"`);
+    const bad = e.mismatch(args);
+    if (bad !== null) throw new Error(`outside-document: ${name}: ${bad}`);
+    return e.run(args as Args);
+  }
+  entries(): readonly (ApiOutsideInfo & { readonly module: string })[] { return Object.freeze([...this.#entries.keys()].sort(byStr).map((n) => this.#entries.get(n)!.info)); }
+  modules(): readonly { readonly prefix: string; readonly version: Version }[] { return Object.freeze([...this.#modules].sort((a, b) => byStr(a.prefix, b.prefix))); }
+}
