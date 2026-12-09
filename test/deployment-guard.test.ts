@@ -59,7 +59,7 @@ describe("部署方式只认一次", () => {
 
 describe("开关表", () => {
   // 家族规则书第 2 节里现在的程序用得上的两行
-  const TABLE = { site: { siteHint: false, untestedWhenStorageFails: false }, itch: { siteHint: true, untestedWhenStorageFails: false }, local: { siteHint: true, untestedWhenStorageFails: true } } as const;
+  const TABLE = { site: { siteHint: false, untestedWhenStorageFails: false, cloud: true, folderGallery: true }, itch: { siteHint: true, untestedWhenStorageFails: false, cloud: false, folderGallery: false }, local: { siteHint: true, untestedWhenStorageFails: true, cloud: false, folderGallery: true } } as const;
   it("逐格；表是冻住的", () => {
     for (const d of ["site", "itch", "local"] as const) {
       eq(JSON.stringify(policy(d)), JSON.stringify(TABLE[d]), d);

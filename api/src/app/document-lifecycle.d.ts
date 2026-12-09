@@ -1,5 +1,5 @@
 import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type ZipCodec } from "./document-file.ts";
-import { type HomePorts, type SaveOutcome } from "./home.ts";
+import { type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
 import { type LockState } from "./edit-lock.ts";
 import { type Leftover, type ShadowPorts } from "./crash-shadow.ts";
@@ -20,7 +20,11 @@ export type OpenOutcome = {
 export interface DocumentState {
     /** 带后缀的文件名。 */
     readonly name: string;
-    readonly home: "file" | "none";
+    readonly home: "file" | "none" | "library";
+    /** 图库：off = 这一页没有图库的口；none = 有口、还没挂（没登录网盘、没选文件夹）；attached = 挂着。 */
+    readonly library: "off" | "none" | "attached";
+    /** 家在图库里时，最近一次存有没有传上去；别的家、还没存过 = null。 */
+    readonly pushed: boolean | null;
     /** 改过没存。 */
     readonly dirty: boolean;
     /** 新建之后一笔没动。 */
@@ -73,6 +77,23 @@ export interface RegisteredDirectory {
     rev(): number;
     /** 变了的时候叫 changed（只接一个）。 */
     listen(changed: () => void): void;
+}
+/** 同步库那一侧递给文档的生命周期的口：家要的那几样（LibraryPorts），加上读、快进、叫出冲突面、开图库页。 */
+export interface LibraryDeps extends LibraryPorts {
+    /** 读图库里的一份（同步库在本机的那一份；本机没有就向云端要）。拿不到 = null；打不开的原因说得出 = 抛一句人话。 */
+    read(identifier: string): Promise<Uint8Array | null>;
+    /** 干净快进：本机这一份没有没传的改动、云端有更新 = 换成云端的。true = 换了（叫的人整份重读）。
+     *  dirty = 内存里有没有没存的改动（同步库只知道存过的字节）：等云端的那一会儿落了笔 = 不许换。 */
+    pull(identifier: string, o: {
+        dirty(): boolean;
+    }): Promise<boolean>;
+    /** 这一份没同步好，人要处理：同步库弹它的面三选一。tookCloud = 人选了「云端覆盖本地」而且换成了；别的 = 交回要说的一句。 */
+    resolve(identifier: string): Promise<{
+        readonly tookCloud: boolean;
+        readonly said: string;
+    }>;
+    /** 开图库页（没挂图库 = 页上让人选一个家）。 */
+    show(): void;
 }
 export interface ShowStart {
     readonly activePath?: readonly string[]; /** 包里读到的工作台的值（工作台的客户读出来的；这个文件不看里面）。 */
@@ -129,6 +150,12 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly suffix: string;
     /** 报错的入口（不给 = console.error）。 */
     report?(what: string, e: unknown): void;
+    /** 同步库的口（上岸表第 137 件）。不给 = 这一页没有图库。 */
+    readonly library?: LibraryDeps;
+    /** 此刻（毫秒；自动保存数空闲用）。不给 = Date.now。 */
+    now?(): number;
+    /** 撞名时加在名字后面的短码。 */
+    fresh?(): string;
     /** 崩溃影子的口（库、行李牌、时刻；上岸表第 135 件）。不给 = 没有崩溃影子。 */
     readonly crash?: ShadowPorts;
     /** 注册的目录。不给 = 没有。 */
@@ -160,6 +187,24 @@ export interface DocumentLifecycle {
     rename(): Promise<void>;
     /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
     carriedList(): Promise<void>;
+    /** 开图库页。 */
+    gallery(): void;
+    /** 把手上这一份（还没有家的、硬盘上的文件）存进图库现在开着的夹。 */
+    intoGallery(): Promise<SaveOutcome | null>;
+    /** 打开图库里的一份。 */
+    openFromLibrary(identifier: string): Promise<OpenOutcome | null>;
+    /** 图库的自动保存：隔一会儿叫一次（一秒）；页面要到后台了叫 libraryFlush（马上落本机、不传）。 */
+    libraryTick(): Promise<void>;
+    libraryFlush(): Promise<void>;
+    /** 图库刚挂上（开机、登录落地）：开着的是一份还没有家、一笔没动的新文档 = 让它等着安家。 */
+    libraryAttached(): void;
+    /** 图库那一头把一份挪了、改了名 / 把一份送进了回收站、退出了登录（identifier = null：不管是哪一份都放下）。开着的不是它 = 什么都不做。 */
+    libraryMoved(from: string, to: string): void;
+    libraryGone(identifier: string | null): void;
+    /** 回到前台、登录落地：开着的是图库里的一份、没有没存的改动、云端有更新 = 换成云端的。 */
+    libraryRefresh(): Promise<void>;
+    /** 开着的这一份没同步好，人点了「处理…」：同步库弹面三选一。 */
+    libraryResolve(): Promise<void>;
     /** 崩溃影子：隔一会儿叫一次（一秒）；页面要到后台了叫 shadowFlush。拍不拍、删不删由 src/app/crash-shadow.ts 定。 */
     shadowTick(): Promise<void>;
     shadowFlush(): Promise<void>;
@@ -170,7 +215,9 @@ export interface DocumentLifecycle {
     /** 人明说丢掉一帧。 */
     forget(l: Leftover): Promise<void>;
 }
-export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock"];
+export declare const DOCUMENT_ACTIONS: readonly ["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery"];
+/** 图库里的一份：文档多久没再写才自动存（毫秒；和老程序、画画的无地标准同一个数）。 */
+export declare const LIBRARY_AUTOSAVE_IDLE_MS = 30000;
 /** 整份拒开时给人的一段话：为什么打不开。refused = 起头的那一格（容器、内核的号对不上、读不出来、坏了）；没有 = 别的原因。 */
 export declare function explainRefusal(problems: readonly Problem[], refused?: PackageDoor<FileSide>["cannotOpen"]): string;
 export declare function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle;

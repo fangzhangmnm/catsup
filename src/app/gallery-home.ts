@@ -6,6 +6,7 @@
 //   没选过文件夹的设备不开名册的库（device-kv `folder-home-used`；照 MoonSinger src/library-home.ts：用户有意图才碰存储）。
 import { galleryRegistry, type DirHandleLike, type GalleryEntry } from "@internal/gallery";
 import { deviceKvGet, deviceKvSet } from "./device-kv.ts";
+import { embedded } from "../deployment.ts";
 
 export type HomeState = "folder" | "cloud" | "browser-only" | "none";
 
@@ -32,9 +33,7 @@ const KV_FOLDER_USED = "folder-home-used";
 const picker = (): ((o?: unknown) => Promise<unknown>) | undefined => (globalThis as { showDirectoryPicker?: (o?: unknown) => Promise<unknown> }).showDirectoryPicker;
 /** 这个浏览器能选文件夹吗（iPad / 手机 / 被跨源套着都不能）。 */
 export function canPickFolder(): boolean {
-  let embedded = false;
-  try { embedded = window.top !== window; } catch { embedded = true; }
-  return !embedded && typeof picker() === "function";
+  return !embedded() && typeof picker() === "function";   // 被套在别人页面里没有只问部署方式的叶子文件（2026-12-09 接库时改；守卫 test/deployment-guard.test.ts）
 }
 /** 文件夹选择框（**必须在点击的同步栈里调**：FSA 要手势）。同一个夹再选复用名册条目。取消 = null。 */
 export function pickFolderEntry(): Promise<GalleryEntry | null> {

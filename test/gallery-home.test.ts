@@ -23,7 +23,10 @@ describe("守卫：图库必须有家（规则书第 13 条）", () => {
   it("createStore 全仓一处，provider 必填", () => {
     const hits: string[] = [];
     for (const p of walk("src")) { const n = strip(read(p)).split("createStore(").length - 1; if (n) hits.push(`${p}:${n}`); }
-    eq(hits.join(" "), "src/app-store.ts:1");
+    // 2026-12-09 接库（上岸表第 137 件）：新程序的接缝 src/app/library-store.ts 一处、老程序的 src/app-store.ts 一处（不进编译），各自只有一个调用点
+    eq(hits.sort().join(" "), "src/app-store.ts:1 src/app/library-store.ts:1");
+    const lib = strip(read("src/app/library-store.ts"));
+    assert(/function buildStore\(o: \{ provider: /.test(lib) && !/provider:\s*null/.test(lib), "新程序的接缝：provider 必填");
     assert(/function buildStore\(o: \{ provider: /.test(store));
     assert(!/provider:\s*null/.test(strip(store)), "不许 provider: null 建库");
   });

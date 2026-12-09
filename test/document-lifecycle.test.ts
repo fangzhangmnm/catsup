@@ -5,7 +5,7 @@
 import { describe, it, eq, assert } from "./runner.mjs";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { openDocumentLifecycle, type CarriedRow, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
+import { LIBRARY_AUTOSAVE_IDLE_MS, openDocumentLifecycle, type CarriedRow, type LibraryDeps, type LifecycleDeps, type RegisteredDirectory } from "../src/app/document-lifecycle.ts";
 import { documentBuild } from "../src/app/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
@@ -49,7 +49,7 @@ function disk() {
   return { files, handle, picked, touch: (name: string) => { files.get(name)!.mtime = ++clock; } };
 }
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
-function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[]) {
+function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[], extra: Partial<LifecycleDeps<Document>> = {}) {
   const log: string[] = [];
   /** 带着的单子：每出来一次，点 label 里有 picks 里下一个词的那一行；picks 空了 = 关掉。rows = 最后一次出来的那几行。 */
   const picks: string[] = [], carriedRows: { last: readonly CarriedRow[] } = { last: [] };
@@ -85,6 +85,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
     report: (what, e) => { log.push(`error ${what}: ${e instanceof Error ? e.message : String(e)}`); },
     ...(crash ? { crash } : {}),
     ...(directories ? { directories } : {}),
+    ...extra,
   };
   const life = openDocumentLifecycle(deps);
   return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows };
@@ -593,5 +594,120 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     eq(c.life.state().dirty, true, "解开之后成了改过没存的");
     eq((await c.life.save())!.k, "written");
     assert(!(await unpack(d.files.get("odd.catsup")!.bytes)).has("extras/readme.txt"));
+  });
+});
+
+// ---------- 上岸表第 137 件：图库里的一份（接库） ----------
+/** 假的同步库：身份 → 字节；两台设备共用一份 = 「云端」。记下每一次写。cloudWins = 下一次不是自动保存的写撞上云端、人选了「云端覆盖本地」（本机的换成 cloudWins）。 */
+function fakeLibrary() {
+  const files = new Map<string, Uint8Array>(), writes: string[] = [];
+  const st = { attached: true, folder: "", canPush: true, cloudWins: null as Uint8Array | null, newer: null as Uint8Array | null, shown: 0, active: null as string | null };
+  const deps: LibraryDeps = {
+    attached: () => st.attached, folder: () => st.folder,
+    join: (folder, stem) => `${folder ? folder + "/" : ""}${stem}.catsup`, stemOf: (id) => id.replace(/^.*\//, "").replace(/\.catsup$/, ""),
+    occupied: async (id) => files.has(id),
+    write: async (id, bytes, o) => {
+      if (o.create && files.has(id)) throw new Error("name collision");
+      if (st.cloudWins && !o.implicit) { files.set(id, st.cloudWins); st.cloudWins = null; writes.push(`${id} tookCloud`); return { pushed: false, tookCloud: true }; }
+      files.set(id, bytes.slice());
+      const pushed = o.push && st.canPush;
+      writes.push(`${id}${o.create ? " create" : ""}${o.implicit ? " implicit" : ""}${pushed ? " pushed" : ""}`);
+      return { pushed, ...(pushed ? {} : { why: "not-attempted" }) };
+    },
+    rename: async (from, to) => { if (files.has(to)) return { ok: false, why: "taken" }; files.set(to, files.get(from)!); files.delete(from); return { ok: true }; },
+    active: (id) => { st.active = id; },
+    read: async (id) => files.get(id) ?? null,
+    pull: async (id, o) => { if (!st.newer || o.dirty()) return false; files.set(id, st.newer); st.newer = null; return true; },
+    resolve: async () => ({ tookCloud: false, said: "没处理" }),
+    show: () => { st.shown++; },
+  };
+  return { files, writes, st, deps };
+}
+/** 一口钟：自动保存数空闲用。 */
+const clockAt = (t = 1_000_000) => { const c = { t, now: () => c.t }; return c; };
+
+describe("上岸表第 137 件：图库里的一份——存了再开、自动保存、撞上云端、老程序的文件", () => {
+  it("挂着图库新建 = 等着安家：一笔没动不落盘；改了第一笔 → 下一拍存进图库；别的设备从图库打开 = 和内存里一样", async () => {
+    const lib = fakeLibrary(), c = clockAt(), a = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now, fresh: () => "beef" });
+    a.life.start();
+    eq(a.life.state().library, "attached"); eq(a.life.state().home, "none");
+    await a.life.libraryTick(); eq(lib.files.size, 0, "一笔没动：不落盘");
+    edit(a.doc(), "house");
+    await a.life.libraryTick();
+    eq(lib.writes.join("|"), "20261202-abcd.catsup create implicit pushed");
+    eq(a.life.state().home, "library"); eq(a.life.state().dirty, false); eq(a.life.state().pushed, true); eq(lib.st.active, "20261202-abcd.catsup");
+    const want = await lookOf(a.doc().reader);
+
+    const b = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now });
+    b.life.start();
+    const o = (await b.life.openFromLibrary("20261202-abcd.catsup"))!;
+    eq(o.k, "opened"); eq(b.life.state().home, "library"); eq(b.life.state().name, "20261202-abcd.catsup");
+    eq(JSON.stringify(await lookOf(b.doc().reader)), JSON.stringify(want), "从图库打开的和存之前内存里的一样");
+  });
+  it("自动保存：图库里的一份改过，文档 30 秒没再写才存；页面到后台 = 马上落本机、不传；图库里的一份不进崩溃影子的库", async () => {
+    const lib = fakeLibrary(), c = clockAt(), kv = new Map<string, CrashRecord>();
+    const crashKV: CrashKV = { put: async (r) => { kv.set(r.tag, r); }, get: async (t) => kv.get(t) ?? null, take: async (t) => { const r = kv.get(t) ?? null; kv.delete(t); return r; }, delete: async (t) => { kv.delete(t); }, list: async () => [...kv.values()] };
+    let tag = 0;
+    const crash: ShadowPorts = { store: createCrashStore(crashKV), mintTag: () => `tag${++tag}` as never, now: c.now, report: () => {} };
+    const a = shell(disk(), script(), crash, undefined, { library: lib.deps, now: c.now });
+    a.life.start(); edit(a.doc(), "one"); await a.life.libraryTick();
+    eq(lib.writes.length, 1); lib.writes.length = 0;
+    edit(a.doc(), "two");
+    await a.life.libraryTick(); c.t += LIBRARY_AUTOSAVE_IDLE_MS - 1000; await a.life.libraryTick();
+    eq(lib.writes.length, 0, "还没空够 30 秒：不存"); eq(a.life.state().dirty, true);
+    c.t += 2000; await a.life.libraryTick();
+    eq(lib.writes.join("|"), "20261202-abcd.catsup implicit pushed"); eq(a.life.state().dirty, false);
+    edit(a.doc(), "three"); await a.life.libraryFlush();
+    eq(lib.writes[1], "20261202-abcd.catsup implicit", "到后台：落本机，不传"); eq(a.life.state().pushed, false);
+    c.t += SHADOW_IDLE_MS * 3; edit(a.doc(), "four"); await a.life.shadowTick(); c.t += SHADOW_IDLE_MS * 3; await a.life.shadowTick(); await a.life.shadowFlush();
+    eq(kv.size, 0, "图库里的一份：崩溃影子的库里什么都没有");
+  });
+  it("离开图库里的一份（新建）= 先存再走，不问；人按存撞上云端、选了「云端覆盖本地」= 整份重读成云端的", async () => {
+    const lib = fakeLibrary(), c = clockAt(), a = shell(disk(), script({ discard: false }), undefined, undefined, { library: lib.deps, now: c.now, fresh: () => "beef" });
+    a.life.start(); edit(a.doc(), "mine"); await a.life.libraryTick();
+    const first = lib.files.get("20261202-abcd.catsup")!;
+    edit(a.doc(), "mine2");
+    await a.life.newDocument();
+    assert(!a.log.some((l) => l.startsWith("discard?")), "没有问丢不丢");
+    eq(lib.writes[1], "20261202-abcd.catsup implicit pushed", "离开之前存了");
+    // 新的这一份又等着安家；改一笔、存进图库（撞名 → 加短码）
+    edit(a.doc(), "other"); eq((await a.life.save())!.k, "stored"); eq(a.life.state().name, "20261202-abcd-beef.catsup");
+    // 云端那一头是 first（别的设备存的）；这台改了、按存，撞上、选云端
+    edit(a.doc(), "other2"); lib.st.cloudWins = first;
+    eq((await a.life.save())!.k, "tookCloud");
+    for (let i = 0; i < 20 && a.life.state().dirty; i++) await new Promise((r) => setTimeout(r, 5));
+    const b = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now });
+    b.life.start(); await b.life.openFromLibrary("20261202-abcd.catsup");
+    lib.files.set("x.catsup", first);
+    eq(JSON.stringify(await lookOf(a.doc().reader)), JSON.stringify(await lookOf((await (async () => { const z = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now }); z.life.start(); await z.life.openFromLibrary("x.catsup"); return z; })()).doc().reader)), "内存里的换成了云端的那一版");
+    eq(a.life.state().home, "library"); eq(a.life.state().dirty, false);
+  });
+  it("回到前台：图库里的一份干净、云端有更新 = 换成云端的；手上改过 = 不换", async () => {
+    const lib = fakeLibrary(), c = clockAt(), a = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now });
+    a.life.start(); edit(a.doc(), "v1"); await a.life.libraryTick();
+    const v1 = lib.files.get("20261202-abcd.catsup")!, lookV1 = JSON.stringify(await lookOf(a.doc().reader));
+    edit(a.doc(), "v2"); await a.life.save();
+    const lookV2 = JSON.stringify(await lookOf(a.doc().reader));
+    edit(a.doc(), "v3"); lib.st.newer = v1;
+    await a.life.libraryRefresh();
+    assert(lib.st.newer !== null, "手上改过：没有去换"); eq(a.life.state().dirty, true);
+    await a.life.save(); lib.st.newer = v1;
+    await a.life.libraryRefresh();
+    eq(JSON.stringify(await lookOf(a.doc().reader)), lookV1, "干净：换成了云端的"); assert(lookV1 !== lookV2);
+  });
+  it("老程序存的模型（glb 容器）= 整份拒开、说明为什么，开着的那一份不动；图库没挂时存 = 照旧存成文件", async () => {
+    const lib = fakeLibrary(), c = clockAt(), d = disk(), a = shell(d, script(), undefined, undefined, { library: lib.deps, now: c.now });
+    lib.st.attached = false;
+    a.life.start(); eq(a.life.state().library, "none");
+    edit(a.doc(), "house"); await a.life.libraryTick(); eq(lib.files.size, 0, "没挂图库：不往图库存");
+    eq((await a.life.save())!.k, "written"); eq(a.life.state().home, "file");
+    const before = JSON.stringify(await lookOf(a.doc().reader));
+    lib.st.attached = true; lib.files.set("old.catsup", new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0]));
+    const o = (await a.life.openFromLibrary("old.catsup"))!;
+    eq(o.k, "refused"); assert(a.log.some((l) => l.startsWith("refused old.catsup") && l.includes("老程序")), a.log.join("\n"));
+    eq(JSON.stringify(await lookOf(a.doc().reader)), before); eq(a.life.state().home, "file");
+    // 硬盘上的文件也可以存进图库：家换成图库里的一份
+    a.life.unlock(); edit(a.doc(), "house2");
+    eq((await a.life.intoGallery())!.k, "stored"); eq(a.life.state().home, "library"); eq(a.life.state().name, "house.catsup");
   });
 });
