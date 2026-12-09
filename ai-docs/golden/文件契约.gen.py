@@ -138,7 +138,7 @@ def zip_picture(X, Y):
         T(X + 506, yy, v, 12, fill=SUB, anchor="end")
     R(X + 536, y0, 214, 112, GRAY, fill="#ffffff")
     T(X + 550, y0 + 24, "缩略图", 15, 700)
-    para(X + 550, y0 + 48, "固定的位置，不解开整个文件也拿得到。", 186, 13, SUB)
+    para(X + 550, y0 + 44, "根上的 thumbnail.jpg，清单里写着它；zip 里排第二（清单第一），只读文件开头就拿得到。192 见方的白模，存的时候现拍。", 186, 12, SUB, lh=16)
     R(X + 766, y0, 198, 112, GRAY, fill="#ffffff", dash="6 5")
     T(X + 780, y0 + 24, "加密不在这里", 15, 700)
     para(X + 780, y0 + 44, "整份文件的加密在文件外面，加密库再包一层，这里谁都不知道。blob 自己的加密归它的主人。", 172, 12, SUB, lh=16)
@@ -489,8 +489,8 @@ def shapes(X, Y):
     T(x, Y + 28, "清单和头（JSON）", 16, 700)
     y = Y + 56
     T(x, y, "manifest.json", 13, 700, mono=True); T(x + 120, y, "zip 容器的清单", 12, fill=SUB)
-    y = code(x, y + 20, ['{ "container": "2.0.0",', '  "tenants": [', '    { "place": "workpiece/", "who": "catsup-kernel" },', '    { "place": "workbench/", "who": "catsup-workbench" } ] }'])
-    y = para(x, y + 2, "tenants 每行只有占哪里、是谁，没有号。", cw[0] - 32, 12, SUB) + 12
+    y = code(x, y + 20, ['{ "container": "2.0.0",', '  "thumbnail": "thumbnail.jpg",', '  "tenants": [', '    { "place": "workpiece/", "who": "catsup-kernel" },', '    { "place": "workbench/", "who": "catsup-workbench" } ] }'])
+    y = para(x, y + 2, "tenants 每行只有占哪里、是谁，没有号。thumbnail = 根上的缩略图（没有就不写这个键）。", cw[0] - 32, 12, SUB) + 12
     T(x, y, "workpiece/kernel.json", 13, 700, mono=True); T(x + 180, y, "内核的头", 12, fill=SUB)
     y = code(x, y + 20, ['{ "kernel": "21.0.0",', '  "written_by": "CatsUp v0.20.2-…",', '  "conventions": { "up": "+Z", "length": "m",', '                   "angle": "deg", "color": "sRGB" } }'])
     y += 14

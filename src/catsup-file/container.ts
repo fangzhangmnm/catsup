@@ -6,7 +6,11 @@
 //   tenants = 这块地方给了谁，每个客户一行：占哪里（一个目录，以 "/" 结尾）· 是谁。不写租客的号：号是租客自己的事。
 //   容器对每个租客只做两件事：记下这块地方给了谁；把那个目录下的文件原样交给它。里面是什么不看。
 //   没人认领的路径（不在任何一行的目录下面）、清单里不认识的键：原样带着，原样写回。
-// 留好的一个位置（上岸表第 140 件接）：清单里的键 thumbnail（缩略图）。别的东西不许用这个名字。
+// 缩略图（上岸表第 140 件，2026-12-09 Claude Opus 5.5；键名 12-03 起留着）：容器自己的一个字段，不是租客。
+//   清单里 "thumbnail": "thumbnail.jpg" = 包的根上那个文件就是缩略图；没有这个键 = 没有缩略图。值（Thumbnail）= 图的种类 + 字节，容器不看图里面。
+//   图是派生的（每次存的时候现拍一张），所以读的时候宽：键的值不是根上一个 .jpg / .png、或者指的文件不在 = 这份没有缩略图（不挡打开），
+//   那个文件（在的话）照没人认领的路径带着；存的时候这一格照这一次交的写（没交 = 不写这个键）。
+//   包里的先后：manifest.json 第一个、缩略图第二个、别的照路径（照画画软件的 .ora 把封面放在能直接拿到的地方：图库只读文件开头就拿得到清单和封面）。
 // 加密不在这里（user 2026-12-04）：整份文件的加密在这个文件外面，由家族的加密库再包一层，文件库和容器不知道；单个 blob 的加密归它的主人。
 // 转租给谁由装的人递进来（三维内核、工作台、注册的目录……）；容器不认识其中任何一个。
 // 没有清单、清单解不开 = 号都读不出来；号对得上、清单的样子不对（一行缺一栏、两行的目录一个套着一个）= 坏了：容器是最外面的，两种都是整份不开。
@@ -38,12 +42,30 @@ export function oldContractOf(raw: Files): number | null {
   try { const c = parseManifest(raw).contract; return typeof c === "number" ? c : null; } catch { return null; }
 }
 
-/** 读出来 / 要写的：是谁 → 这个客户的值。 */
-export type ContainerValue = ReadonlyMap<string, unknown>;
+/** 包里的缩略图：图的种类 + 字节。 */
+export interface Thumbnail { readonly type: ThumbnailType; readonly bytes: Uint8Array }
+export type ThumbnailType = "image/jpeg" | "image/png";
+const THUMBNAIL_FILE: Readonly<Record<ThumbnailType, string>> = { "image/jpeg": "thumbnail.jpg", "image/png": "thumbnail.png" };
+/** 清单里写的缩略图的文件名 → 种类。不是根上一个 .jpg / .jpeg / .png = null。 */
+function thumbnailTypeOf(name: unknown): ThumbnailType | null {
+  if (typeof name !== "string" || name === "" || name.includes("/") || name.includes("\\") || name === MANIFEST) return null;
+  const n = name.toLowerCase();
+  return n.endsWith(".png") ? "image/png" : n.endsWith(".jpg") || n.endsWith(".jpeg") ? "image/jpeg" : null;
+}
+function checkThumbnail(t: unknown): Thumbnail | null {
+  if (t === null) return null;
+  const o = t as Partial<Thumbnail> | undefined;
+  if (!o || typeof o !== "object" || !Object.hasOwn(THUMBNAIL_FILE, o.type as string) || !(o.bytes instanceof Uint8Array)) throw new Error("container: thumbnail is null or { type: \"image/jpeg\" | \"image/png\", bytes: Uint8Array }");
+  return { type: o.type as ThumbnailType, bytes: o.bytes };
+}
+
+/** 读出来 / 要写的：每个租客（是谁 → 它的值）、缩略图（没有 = null）。 */
+export interface ContainerValue { readonly tenants: ReadonlyMap<string, unknown>; readonly thumbnail: Thumbnail | null }
 
 export class ContainerClient extends Client<Files, ContainerValue> {
   readonly who = CONTAINER.who;
   readonly version = CONTAINER.version;
+  override readonly fields = ["thumbnail"];
   override readonly tenants: readonly AnyClient[];
   override readonly cannotDoWithout: readonly string[];
   readonly #places: ReadonlyMap<string, string>;
@@ -77,15 +99,18 @@ export class ContainerClient extends Client<Files, ContainerValue> {
     if (why !== null) throw new Unreadable(`${MANIFEST}: tenants: ${why}`);
     if (new Set(leases.map((l) => l.who)).size !== leases.length) throw new Unreadable(`${MANIFEST}: tenants: a name is listed twice`);
     const claimed = leases.slice();
+    // 缩略图：清单里写的是根上的一个图、文件也在 = 容器的；不然 = 没有（那个文件照没人认领的路径带着）
+    const tt = thumbnailTypeOf(m.thumbnail), tb = tt !== null ? raw.get(m.thumbnail as string) : undefined;
+    const thumbnail: Thumbnail | null = tt !== null && tb !== undefined ? { type: tt, bytes: tb } : null;
     for (const path of [...raw.keys()].sort(byStr)) {
-      if (path === MANIFEST) continue;
+      if (path === MANIFEST || (thumbnail !== null && path === m.thumbnail)) continue;
       const l = claimed.find((x) => path.startsWith(x.place));
       if (l) (l.raw as Map<string, Uint8Array>).set(path.slice(l.place.length), raw.get(path)!);
       else leases.push({ place: path, who: "", raw: raw.get(path)! });   // 没人认领的路径
     }
     const fields: Record<string, Json> = {};
-    for (const [k, v] of Object.entries(m)) if (k !== "container" && k !== "tenants") fields[k] = v;
-    return { fields, leases };
+    for (const [k, v] of Object.entries(m)) if (k !== "container" && k !== "tenants" && k !== "thumbnail") fields[k] = v;
+    return { fields: { ...fields, thumbnail }, leases };
   }
 
   join(pieces: Parts, needs: Version | null): Files {
@@ -94,29 +119,35 @@ export class ContainerClient extends Client<Files, ContainerValue> {
       if (out.has(path) || path === MANIFEST) throw new Error(`container: two things want the path ${JSON.stringify(path)}`);
       out.set(path, bytes);
     };
+    const { thumbnail, ...others } = pieces.fields as Record<string, unknown>;
+    const t = checkThumbnail(thumbnail ?? null), tName = t === null ? null : THUMBNAIL_FILE[t.type];
     for (const l of [...pieces.leases].sort((a, b) => byStr(a.place, b.place))) {
       if (l.who === "") { put(l.place, l.raw as Uint8Array); continue; }
       rows.push({ place: l.place, who: l.who });
       for (const [rel, bytes] of l.raw as Files) put(l.place + rel, bytes);
     }
-    out.set(MANIFEST, utf8.encode(formatObject([["container", formatVersion(needs!)], ...Object.entries(pieces.fields as Record<string, Json>), ["tenants", rows]])));
-    return new Map([...out].sort((a, b) => byStr(a[0], b[0])));
+    if (t !== null && tName !== null) put(tName, t.bytes);
+    const head: [string, Json][] = [["container", formatVersion(needs!)], ...(tName !== null ? [["thumbnail", tName] as [string, Json]] : []), ...Object.entries(others as Record<string, Json>), ["tenants", rows]];
+    // 先后：清单、缩略图、别的照路径（文件头注释）
+    const rest = [...out].filter(([p]) => p !== tName).sort((a, b) => byStr(a[0], b[0]));
+    return new Map<string, Uint8Array>([[MANIFEST, utf8.encode(formatObject(head))], ...(t !== null && tName !== null ? [[tName, t.bytes] as [string, Uint8Array]] : []), ...rest]);
   }
 
   read(pieces: ReadParts): ContainerValue {
     const out = new Map<string, unknown>();
     for (const t of pieces.tenants.values()) out.set(t.who, t.value);
     for (const e of this.cannotDoWithout) if (!out.has(e)) throw new Unreadable(`${MANIFEST}: no tenant ${e}`);
-    return out;
+    return { tenants: out, thumbnail: (pieces.fields.thumbnail as Thumbnail | null | undefined) ?? null };
   }
 
   write(value: ContainerValue): Written {
-    const tenants = [...value].map(([who, v]) => {
+    const thumbnail = checkThumbnail(value.thumbnail);
+    const tenants = [...value.tenants].map(([who, v]) => {
       const place = this.#places.get(who);
       if (place === undefined) throw new Error(`container: ${who} is not a tenant`);
       return { place, who, value: v };
     });
-    return { fields: {}, tenants, needs: this.version };
+    return { fields: { thumbnail }, tenants, needs: this.version };
   }
 }
 

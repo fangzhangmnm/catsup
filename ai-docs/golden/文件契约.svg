@@ -104,8 +104,10 @@
 <text x="534" y="806" font-size="12" font-weight="400" fill="#57606a" text-anchor="end">不编号，库自己读</text>
 <rect x="564" y="714" width="214" height="112" rx="10" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>
 <text x="578" y="738" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">缩略图</text>
-<text x="578" y="762" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">固定的位置，不解开整个文件也</text>
-<text x="578" y="781" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">拿得到。</text>
+<text x="578" y="758" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">根上的 thumbnail.jpg，清单里</text>
+<text x="578" y="774" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">写着它；zip 里排第二（清单第一），</text>
+<text x="578" y="790" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">只读文件开头就拿得到。192 见方</text>
+<text x="578" y="806" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">的白模，存的时候现拍。</text>
 <rect x="794" y="714" width="198" height="112" rx="10" fill="#ffffff" stroke="#6e7781" stroke-width="1.4" stroke-dasharray="6 5"/>
 <text x="808" y="738" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">加密不在这里</text>
 <text x="808" y="758" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">整份文件的加密在文件外面，加</text>
@@ -395,27 +397,29 @@
 <text x="44" y="2736" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">manifest.json</text>
 <text x="164" y="2736" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">zip 容器的清单</text>
 <text x="44" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "container": "2.0.0",</text>
-<text x="44" y="2773" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "tenants": [</text>
-<text x="44" y="2790" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workpiece/", "who": "catsup-kernel" },</text>
-<text x="44" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workbench/", "who": "catsup-workbench" } ] }</text>
-<text x="44" y="2826" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">tenants 每行只有占哪里、是谁，没有号。</text>
-<text x="44" y="2856" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/kernel.json</text>
-<text x="224" y="2856" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">内核的头</text>
-<text x="44" y="2876" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "kernel": "21.0.0",</text>
-<text x="44" y="2893" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "written_by": "CatsUp v0.20.2-…",</text>
-<text x="44" y="2910" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "conventions": { "up": "+Z", "length": "m",</text>
-<text x="44" y="2927" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">                   "angle": "deg", "color": "sRGB" } }</text>
-<text x="44" y="2958" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/workbench.json</text>
-<text x="248" y="2958" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">工作台的头</text>
-<text x="44" y="2978" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "workbench": "1.0.0" }</text>
-<text x="44" y="3009" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/&lt;模块&gt;.json</text>
-<text x="224" y="3009" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">config · view · app-state</text>
-<text x="44" y="3029" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "version": "1.0.0", "content": { … } }</text>
-<text x="44" y="3048" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">模块自己的号在自己的文件里。config 的 content：</text>
-<text x="44" y="3068" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "groups": { "&lt;配置组&gt;": {</text>
-<text x="44" y="3085" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "version": "1.0.0",</text>
-<text x="44" y="3102" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "values": { "&lt;键&gt;": &lt;值&gt;, … } } } }</text>
-<text x="44" y="3121" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置组是配置里的成员，号写在这张表里；住文件的键全部明写。</text>
+<text x="44" y="2773" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "thumbnail": "thumbnail.jpg",</text>
+<text x="44" y="2790" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "tenants": [</text>
+<text x="44" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workpiece/", "who": "catsup-kernel" },</text>
+<text x="44" y="2824" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workbench/", "who": "catsup-workbench" } ] }</text>
+<text x="44" y="2843" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">tenants 每行只有占哪里、是谁，没有号。thumbnail = 根上的缩略图（没有就不写这个</text>
+<text x="44" y="2861" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">键）。</text>
+<text x="44" y="2891" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/kernel.json</text>
+<text x="224" y="2891" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">内核的头</text>
+<text x="44" y="2911" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "kernel": "21.0.0",</text>
+<text x="44" y="2928" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "written_by": "CatsUp v0.20.2-…",</text>
+<text x="44" y="2945" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "conventions": { "up": "+Z", "length": "m",</text>
+<text x="44" y="2962" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">                   "angle": "deg", "color": "sRGB" } }</text>
+<text x="44" y="2993" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/workbench.json</text>
+<text x="248" y="2993" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">工作台的头</text>
+<text x="44" y="3013" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "workbench": "1.0.0" }</text>
+<text x="44" y="3044" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/&lt;模块&gt;.json</text>
+<text x="224" y="3044" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">config · view · app-state</text>
+<text x="44" y="3064" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "version": "1.0.0", "content": { … } }</text>
+<text x="44" y="3083" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">模块自己的号在自己的文件里。config 的 content：</text>
+<text x="44" y="3103" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "groups": { "&lt;配置组&gt;": {</text>
+<text x="44" y="3120" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "version": "1.0.0",</text>
+<text x="44" y="3137" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "values": { "&lt;键&gt;": &lt;值&gt;, … } } } }</text>
+<text x="44" y="3156" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置组是配置里的成员，号写在这张表里；住文件的键全部明写。</text>
 <text x="572" y="2708" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">一样东西的主 JSON</text>
 <text x="572" y="2736" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/definitions/&lt;GUID&gt;/properties.json</text>
 <text x="572" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{</text>

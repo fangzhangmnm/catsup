@@ -10,7 +10,7 @@
 //   · 一个 GUID 不止一个文件夹 = 不开（blocking）。
 // 读只读一遍：每个文件至多读一次。读盘本身失败（read rejected）= readPackage rejected。
 import { listCarried, open, type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
-import { ContainerClient, oldContractOf, type ContainerTenant, type Files } from "./container.ts";
+import { ContainerClient, oldContractOf, type ContainerTenant, type ContainerValue, type Files, type Thumbnail } from "./container.ts";
 import { KernelClient, type KernelValue } from "./kernel.ts";
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import { KERNEL, folderOf } from "./types.ts";
@@ -56,6 +56,8 @@ export interface PackageRead {
   readonly damaged: readonly Problem[];
   /** 容器转租出去的别的客户读出来的值：是谁 → 值（文件里没有、没读的不在里面）。里面是什么文件库不看。 */
   readonly tenants: ReadonlyMap<string, unknown>;
+  /** 包里的缩略图（上岸表第 140 件）；没有、整份不开 = null。是派生的：打开的人不用它，存的时候现拍一张。 */
+  readonly thumbnail: Thumbnail | null;
   /** 带着的东西（由读这一份的人拿着的那些）：存的时候原样递回来。 */
   readonly carried: Carried;
   /** 带着的东西的单子（是什么、多大）。 */
@@ -75,9 +77,9 @@ export async function readPackage(source: FileSource, format: PackageFormat): Pr
   const r = open(container, { raw });
   if (r.kind === "needs-consent") throw new Error("readPackage: a conversion from an old major needs consent, and no such conversion is wired");
   if (r.kind === "cannot-open") {
-    return { cannotOpen: { ...r.cause, oldContract: oldContractOf(raw) }, blocking: [{ at: r.cause.where.join("") || "manifest.json", reason: reasonOf(r.cause) }], manifest: null, assets: [], notReadAssets: [], damaged: [], tenants: new Map(), carried: NOTHING, carriedList: [], notices: [r.cause] };
+    return { cannotOpen: { ...r.cause, oldContract: oldContractOf(raw) }, blocking: [{ at: r.cause.where.join("") || "manifest.json", reason: reasonOf(r.cause) }], manifest: null, assets: [], notReadAssets: [], damaged: [], tenants: new Map(), thumbnail: null, carried: NOTHING, carriedList: [], notices: [r.cause] };
   }
-  const kernel = r.value.get(KERNEL.who) as KernelValue;
+  const value = r.value as ContainerValue, kernel = value.tenants.get(KERNEL.who) as KernelValue;
   const blocking: Problem[] = [], byGuid = new Map<string, string[]>();
   for (const a of [...kernel.assets, ...kernel.notRead]) { const l = byGuid.get(a.guid) ?? []; l.push(folderOf(a.type, a.guid)); byGuid.set(a.guid, l); }
   for (const [g, fs] of byGuid) if (fs.length > 1) blocking.push({ at: KERNEL.place, reason: `GUID ${g} has more than one folder: ${fs.join(", ")}` });
@@ -92,7 +94,7 @@ export async function readPackage(source: FileSource, format: PackageFormat): Pr
   }
   const notReadAssets = kernel.notRead.filter((a) => once(a.guid)).map((a): NotReadAsset => ({ folder: folderOf(a.type, a.guid), guid: a.guid, type: a.type, files: a.files, why: a.why, ...(a.detail !== undefined ? { detail: a.detail } : {}) }));
   const damaged = r.damaged.map((d): Problem => ({ at: d.where.join(""), reason: d.detail }));
-  const tenants = new Map(r.value);
+  const tenants = new Map(value.tenants);
   tenants.delete(KERNEL.who);
-  return { cannotOpen: null, blocking, manifest: { conventions: kernel.conventions, writtenBy: kernel.writtenBy }, assets, notReadAssets, damaged, tenants, carried: r.carried, carriedList: listCarried(r.carried), notices: r.notices };
+  return { cannotOpen: null, blocking, manifest: { conventions: kernel.conventions, writtenBy: kernel.writtenBy }, assets, notReadAssets, damaged, tenants, thumbnail: value.thumbnail, carried: r.carried, carriedList: listCarried(r.carried), notices: r.notices };
 }

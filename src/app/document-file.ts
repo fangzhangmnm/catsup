@@ -26,7 +26,7 @@
 // 里面的做法从原来文件库的 door.ts、file.ts（2026-11-22 Claude Opus 5.5）搬来；钉出来的 Snapshot 的样子和字节没变。
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
-import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type ZipCodec } from "../catsup-file/index.ts";
+import { DirectoryClient, KERNEL, TYPES, folderOf, hasType, memorySink, memorySource, readPackage, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../catsup-file/index.ts";
 import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../backward-compatibility/index.ts";
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../document-model/undo/index.ts";
@@ -34,7 +34,7 @@ import { GEOMETRY_TYPE_KEY, geometryTypeNameIn } from "../document-model/geometr
 import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../document-model/document/index.ts";
 
 export { DirectoryClient };
-export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, ZipCodec };
+export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
 
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export async function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array> {
@@ -67,6 +67,8 @@ export interface DocumentFileOptions<D extends FileSide> {
 }
 /** 存、导出的时候顺手带上的：容器转租出去的别的客户的值（是谁 → 值，可以是还没到的）。没给的客户 = 不写。 */
 export type TenantValues = Readonly<Record<string, unknown>>;
+/** 存、导出时交给 freeze / copy 的：顺手带上的客户的值、包里的缩略图（上岸表第 140 件；不给 = 包里没有缩略图）。 */
+export interface WriteExtras { readonly writtenBy?: string; readonly tenants?: TenantValues; readonly thumbnail?: Thumbnail | null }
 
 /** 产品用的 build：照选项建 Document。建之前把两张表对一遍：元婴的类型名单里的每一种，文件库都得知道在包里怎么放，
  *  而且两边说的「能不能带表」「能不能带内容」一样（上岸表第 117 件：元婴收得下的，文件库都存得出去）。对不上 = 当场抛。 */
@@ -331,15 +333,15 @@ export class DocumentFile<D extends FileSide> {
 
   /** 钉一份要写的（整个包）。tenants = 容器转租出去的别的客户的值（是谁 → 值），顺手带上；没给的客户 = 不写。带着的东西原样写回。
    *  一步开着、上一份还没回话 = 抛；有一样写不出来 = 抛 CannotWriteError；抛了 = 什么都没钉。 */
-  freeze(opts: { readonly writtenBy?: string; readonly tenants?: TenantValues } = {}): Snapshot {
-    if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { writtenBy?, tenants? }");
+  freeze(opts: WriteExtras = {}): Snapshot {
+    if (!opts || typeof opts !== "object") throw new Error("freeze: opts is { writtenBy?, tenants?, thumbnail? }");
     if (opts.writtenBy !== undefined && typeof opts.writtenBy !== "string") throw new Error("freeze: writtenBy is a string");
     const cp = this.document.checkpoint;
     const pin = cp.pin();
     // 从这里到 snapshot 交回之间没有 await：读到的就是钉的那一刻的样子
     try {
       const writtenBy = opts.writtenBy ?? this.#writtenBy;
-      const snap = this.#snapshot(writtenBy, opts.tenants);
+      const snap = this.#snapshot(writtenBy, opts);
       META.set(snap, { pin, writtenBy, cleared: [...this.#cleared] });
       this.#pending = snap;
       return snap;
@@ -347,13 +349,13 @@ export class DocumentFile<D extends FileSide> {
   }
 
   /** 整份照现在的样子排一份（导出一份副本用）：不钉、不动检查点、不影响改没改过。一步开着 = 读到的是那一步当中的样子，叫的人先看 gestureOpen。 */
-  copy(opts: { readonly writtenBy?: string; readonly tenants?: TenantValues } = {}): Snapshot {
-    return this.#snapshot(opts.writtenBy ?? this.#writtenBy, opts.tenants);
+  copy(opts: WriteExtras = {}): Snapshot {
+    return this.#snapshot(opts.writtenBy ?? this.#writtenBy, opts);
   }
 
-  #snapshot(writtenBy: string, tenants: TenantValues | undefined): Snapshot {
+  #snapshot(writtenBy: string, extras: WriteExtras): Snapshot {
     const r = this.document.reader;
-    return snapshot(sourceOf(r), this.#format, { write: [...r.guids()], manifest: { conventions: this.#conventions, writtenBy }, tenants, carried: this.#carriedToWrite(this.#cleared) });
+    return snapshot(sourceOf(r), this.#format, { write: [...r.guids()], manifest: { conventions: this.#conventions, writtenBy }, tenants: extras.tenants, thumbnail: extras.thumbnail ?? null, carried: this.#carriedToWrite(this.#cleared) });
   }
 
   #clearedEntries(ids: Iterable<string>): CarriedEntry[] {

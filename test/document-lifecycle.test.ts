@@ -18,6 +18,7 @@ import { badPlaces } from "../src/catsup-file/types.ts";
 import { version } from "../src/backward-compatibility/index.ts";
 import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
+import { packageThumbnail } from "../src/app/package-thumbnail.ts";
 import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/app/crash-shadow.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -49,7 +50,7 @@ function disk() {
   return { files, handle, picked, touch: (name: string) => { files.get(name)!.mtime = ++clock; } };
 }
 type Script = { canPickSave: boolean; saveAs: string | null; discard: boolean; overwrite: boolean; download: boolean; droppable: boolean };
-function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[]) {
+function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, directories?: readonly RegisteredDirectory[], extra?: Partial<LifecycleDeps<Document>>) {
   const log: string[] = [];
   /** 带着的单子：每出来一次，点 label 里有 picks 里下一个词的那一行；picks 空了 = 关掉。rows = 最后一次出来的那几行。 */
   const picks: string[] = [], carriedRows: { last: readonly CarriedRow[] } = { last: [] };
@@ -85,6 +86,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
     report: (what, e) => { log.push(`error ${what}: ${e instanceof Error ? e.message : String(e)}`); },
     ...(crash ? { crash } : {}),
     ...(directories ? { directories } : {}),
+    ...extra,
   };
   const life = openDocumentLifecycle(deps);
   return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows };
@@ -593,5 +595,50 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     eq(c.life.state().dirty, true, "解开之后成了改过没存的");
     eq((await c.life.save())!.k, "written");
     assert(!(await unpack(d.files.get("odd.catsup")!.bytes)).has("extras/readme.txt"));
+  });
+});
+
+describe("上岸表第 140 件：包里的缩略图（从 app 壳这一层走）", () => {
+  /** 包里的文件，照写进 zip 的先后。 */
+  async function entries(bytes: Uint8Array): Promise<[string, Uint8Array][]> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), out: [string, Uint8Array][] = [];
+    for (const p of z.paths()) out.push([p, await z.read(p)]);
+    return out;
+  }
+  const manifestOf = (es: [string, Uint8Array][]): Record<string, unknown> => JSON.parse(new TextDecoder().decode(es.find(([p]) => p === "manifest.json")![1])) as Record<string, unknown>;
+  const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  it("存、导出带一张缩略图：清单写着它、包里排第二；另一处打开照常、没有带着的；不给缩略图的存 = 包里没有；拍的时候抛了 = 报一句、照样存", async () => {
+    // 拍出来的像素是一片灰：走一遍真的缩小和编码
+    const pic = packageThumbnail((side) => new Uint8Array(side * side * 4).fill(200));
+    eq([pic.bytes[0], pic.bytes[1]].join(), "255,216", "JPEG 的开头");
+    const d = disk(), a = shell(d, script(), undefined, undefined, { thumbnail: () => pic });
+    a.life.start(); edit(a.doc(), "house");
+    eq((await a.life.save())!.k, "written");
+    let es = await entries(d.files.get("house.catsup")!.bytes);
+    eq(es.slice(0, 2).map(([p]) => p).join(), "manifest.json,thumbnail.jpg", "清单第一、缩略图第二");
+    eq(manifestOf(es).thumbnail, "thumbnail.jpg");
+    assert(same(es[1][1], pic.bytes), "包里的就是拍的那一张");
+    eq(es.slice(2).map(([p]) => p).join(), es.slice(2).map(([p]) => p).sort().join(), "别的照路径");
+
+    await a.life.exportCopy();
+    es = await entries(d.files.get("house-20261202-2359.catsup")!.bytes);
+    assert(manifestOf(es).thumbnail === "thumbnail.jpg" && same(es[1][1], pic.bytes), "导出的副本里也带着");
+
+    // 另一处打开：缩略图不算带着的东西；这一处不给缩略图，存回去 = 包里没有
+    const b = shell(d, script());
+    b.life.start();
+    const o = (await b.life.openPicked(d.picked("house.catsup")))!;
+    assert(o.k === "opened" && o.unread.length === 0, `照常打开、没有没读的：${JSON.stringify(o)}`);
+    b.life.unlock(); edit(b.doc(), "house 2");
+    eq((await b.life.save())!.k, "written");
+    es = await entries(d.files.get("house.catsup")!.bytes);
+    assert(!("thumbnail" in manifestOf(es)) && !es.some(([p]) => p.startsWith("thumbnail")), "不给缩略图 = 清单里没有这个键、包里没有这个文件");
+
+    const c = shell(d, script({ saveAs: "boom.catsup" }), undefined, undefined, { thumbnail: () => { throw new Error("boom"); } });
+    c.life.start(); edit(c.doc(), "x");
+    eq((await c.life.save())!.k, "written", "拍不出来照样存");
+    assert(c.log.some((l) => l === "error 拍缩略图: boom"), `报了一句：${c.log.join(" | ")}`);
+    assert(!("thumbnail" in manifestOf(await entries(d.files.get("boom.catsup")!.bytes))), "这一份包里没有缩略图");
   });
 });

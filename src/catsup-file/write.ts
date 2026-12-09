@@ -12,10 +12,11 @@ import type { KernelAsset, KernelValue, NotReadAsset } from "./kernel.ts";
 import type { AssetSource, Json, Manifest } from "./shapes.ts";
 import { CannotWriteError, hasGeometry, writeGeometry } from "./format.ts";
 import { containerOf, type PackageFormat } from "./read.ts";
+import type { ContainerValue, Thumbnail } from "./container.ts";
 import { KERNEL, TYPES, UNKNOWN_GEOMETRY_TYPE, hasType } from "./types.ts";
 
 export interface Snapshot {
-  /** 整个包的文件（路径 → 字节，照路径排好）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
+  /** 整个包的文件（路径 → 字节；先后 = 写进 zip 的先后，由容器定：清单、缩略图、别的照路径）。可以叫好几次，给同一份。有一样内容、一个客户的值交不出来 = rejected。 */
   files(): Promise<ReadonlyMap<string, Uint8Array>>;
   /** files() 交出来之后：让给带着的东西、没写进文件的每一格（拒读的一个字节不动）。之前 = 空的。 */
   skipped(): readonly Skipped[];
@@ -29,6 +30,8 @@ export interface WritePlan {
   readonly tenants?: Readonly<Record<string, unknown>>;
   /** 带着的东西（读的时候交出来的那一份）。新建的不用给。 */
   readonly carried?: Carried;
+  /** 包里的缩略图（上岸表第 140 件；可以是还没到的）。不给、null = 这个包里没有缩略图。 */
+  readonly thumbnail?: Thumbnail | null | Promise<Thumbnail | null>;
 }
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -70,6 +73,8 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
   }
   const others = Object.entries(plan.tenants ?? {}).map(([who, v]): [string, Promise<unknown>] => { const p = Promise.resolve(v); p.catch(() => {}); return [who, p]; });
   if (others.some(([who]) => who === KERNEL.who)) throw new Error(`snapshot: ${KERNEL.who} is written from the source, not from plan.tenants`);
+  const thumbnail = Promise.resolve(plan.thumbnail ?? null);
+  thumbnail.catch(() => {});
   const conventions = JSON.parse(JSON.stringify(m.conventions)) as Json, writtenBy = m.writtenBy;
   let done: Promise<ReadonlyMap<string, Uint8Array>> | null = null, skipped: readonly Skipped[] = [];
   return Object.freeze({
@@ -78,9 +83,9 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
       for (const f of fixed) assets.push({ ...f.asset, content: f.content ? { format: f.content.format, bytes: await f.content.bytes } : null });
       const value = new Map<string, unknown>([[KERNEL.who, { conventions, writtenBy, assets, notRead } satisfies KernelValue]]);
       for (const [who, p] of others) value.set(who, await p);
-      const out = save(container, value, plan.carried);
+      const out = save(container, { tenants: value, thumbnail: await thumbnail } satisfies ContainerValue, plan.carried);
       skipped = out.skipped;
-      return new Map([...out.raw].sort((a, b) => byStr(a[0], b[0])));
+      return out.raw;   // 先后由容器定（清单、缩略图、别的照路径）
     })()),
     skipped: () => skipped,
   });

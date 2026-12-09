@@ -26,9 +26,9 @@ export async function zipFiles(source: ByteSource, codec: ZipCodec): Promise<Fil
   });
 }
 
-/** 照路径的字典序一个一个写进去（都压）。 */
+/** 照给的先后一个一个写进去（都压）。先后由交 files 的人定（包 = 容器定的：清单、缩略图、别的照路径；上岸表第 140 件之前这里照路径重排）。 */
 export async function writeZip(files: ReadonlyMap<string, Uint8Array>, sink: ByteSink, codec: ZipCodec): Promise<void> {
   const w = new ZipWriter(sink, codec);
-  for (const p of [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) await w.add(p, files.get(p)!, false);
+  for (const [p, bytes] of files) await w.add(p, bytes, false);
   await w.finish();
 }

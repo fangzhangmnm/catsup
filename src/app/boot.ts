@@ -27,6 +27,8 @@
 //   · 配置里住本机的那一家 = 本机键值（src/app/device-kv.ts）里的一格 workbench.config：每建一个工作台读一次（所以跨文档留着），改了当场写。
 //   交互内核经「文档的口」（就是生命周期本身）拿到名字、存没存，把 doc.* 的动作交回去。不碰同步库、图库、IDB。
 // 修改锁，无地的一半（上岸表第 134 件，2026-12-02 Claude Fable 5.2）：锁只管文件，归文档的生命周期（src/app/edit-lock.ts）；这个文件不为它装元婴写入的门。
+// 包里的缩略图（上岸表第 140 件，2026-12-09 Claude Opus 5.5）：存、导出的时候文档的生命周期来要（thumbnailNow）；这里照开着的那一份的相机叫渲染引擎拍，
+//   拍成什么样（正方形、多大、JPEG）在 src/app/package-thumbnail.ts，放在包里哪里归文件库的容器。
 // 参考窗（2026-12-03 Claude Fable 5.2；库 @internal/reference-window，宿主 = src/app/reference-window-host.ts）：整页只有一份，不跟着文档换；牌组跟着文档走。
 //   宿主不认识文档的生命周期、交互内核、输入闸，这个文件把它接到三处：
 //   · 文档的生命周期：牌组在包里的那个目录登记成一个注册的目录（referenceDirectory；容器的清单里一行：占哪里、是谁、号）——换文档时把读到的字节交给宿主，存的时候向宿主要，宿主说变了 = 改过没存。
@@ -73,6 +75,7 @@ import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
 import { showNotice } from "./ui/notice.ts";
+import { centerSquare, packageThumbnail, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
@@ -170,7 +173,7 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
 
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
-let opened: { readonly wb: Workbench; close(): void } | null = null;
+let opened: { readonly wb: Workbench; shot(): PackageThumbnail | null; close(): void } | null = null;
 /** 配置里住本机的那一家：本机键值里的一格。 */
 const DEVICE_CONFIG_KEY = "workbench.config";
 const deviceConfig: ConfigDevicePort = deviceConfigPort(
@@ -183,6 +186,8 @@ function workbenchStored(): WorkbenchStored {
   if (!opened) throw new Error("boot: no document is open, there is no workbench to save");
   return exportWorkbench(opened.wb);
 }
+/** 装着的那一份现在的缩略图（存、导出的时候文档的生命周期来要）。没装着 = 没有。 */
+const thumbnailNow = (): PackageThumbnail | null => opened?.shot() ?? null;
 
 const editorScenes = (doc: Document): string[] => [...doc.reader.guids()].filter((g) => readEditorScene(doc.reader, g) !== null);
 /** 这一份能不能装到页面上：一份文档里现在只许正好一个编辑器场景（多场景到时候再定进哪一个）。不能 = 一句为什么。 */
@@ -281,6 +286,13 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   opened = {
     wb,
+    // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机离屏拍一张（白模，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
+    shot() {
+      if (vp.w < 2 || vp.h < 2) return null;
+      const camera = centerSquare(liveCam(), vp);
+      try { return packageThumbnail((side) => renderer.captureRgba({ camera, viewport: { w: side, h: side } })); }
+      finally { dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
+    },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
     close() { loop.stop(); input.dispose(); interaction.close(); held.dispose(); renderer.setSource(null); source.dispose(); },
   };
@@ -295,7 +307,7 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-const lifecycle = mountDocumentPage({ build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory] });
+const lifecycle = mountDocumentPage({ build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 lifecycle.start();   // 开机 = 一份新文档

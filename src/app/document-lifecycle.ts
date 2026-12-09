@@ -31,8 +31,10 @@
 //     包里由注册的人管的目录，容器转租给它（d.directories：目录的路径、是谁、号 + 四个口）。这个文件不认识注册的是谁、不看字节：
 //     换了一份文档 = 把那个目录下读到的文件交给它（load；新建的 = 空的）；存、导出、崩溃影子拍的时候向它要现在的文件（files）；
 //     它每变一次换一个数（rev），这里记着上次存的那一刻的数——不一样 = 改过没存（和文档写过一样：关页问、崩溃影子拍、锁着时不算）。不进撤销。
+//   · 包里的缩略图（上岸表第 140 件，2026-12-09）：存、导出一份副本的那一下向页面要一张（d.thumbnail），和文档同一下钉进包；崩溃影子拍的那一份不带。
+//     这个文件不认识图：拍不出来（没给、交回 null）= 这一份包里没有缩略图；拍的时候抛了 = 进报错的入口，照样存（缩略图是派生的，不挡存）。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
-import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type ZipCodec } from "./document-file.ts";
+import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { formatVersion } from "../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./local-file.ts";
@@ -140,6 +142,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly crash?: ShadowPorts;
   /** 注册的目录。不给 = 没有。 */
   readonly directories?: readonly RegisteredDirectory[];
+  /** 装着的那一份现在的缩略图（存、导出的那一下叫，同步）。不给、交回 null = 包里不放缩略图。 */
+  thumbnail?(): Thumbnail | null;
 }
 
 export interface DocumentLifecycle {
@@ -289,6 +293,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const whole = (r: RegisteredDirectory, files: RegisteredFiles): RegisteredFiles => new Map([...files].map(([p, b]) => [r.dir + p, b]));
   /** 顺手带上的：工作台的值、注册的目录现在的文件。 */
   const carried = (): TenantValues => ({ [d.workbenchTenant.client.who]: d.workbench(), ...Object.fromEntries(dirs.map((r) => [r.who, r.files().then((f) => within(r, f))])) });
+  /** 这一下的缩略图。拍的时候抛了 = 报出去、这一份不放（文件头）。 */
+  const shot = (): Thumbnail | null => {
+    try { return d.thumbnail?.() ?? null; } catch (e) { report("拍缩略图", e); return null; }
+  };
   /** 换了一份文档：每个注册的目录拿到自己那一份（没有、没读 = 空的），从这一刻起算变没变。 */
   const loadDirs = (read: ReadonlyMap<string, unknown> | null): void => {
     for (const r of dirs) { const f = read?.get(r.who) as RegisteredFiles | undefined; r.load(f ? whole(r, f) : new Map()); }
@@ -299,7 +307,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
   const home = createHome({ home: { kind: "none" }, name: d.defaultName() }, {
     file: d.file, suffix: d.suffix, ask: d.ask,
     pin() {
-      const f = need(), revs = dirs.map((r) => r.rev()), snap = f.freeze({ tenants: carried() });
+      const f = need(), revs = dirs.map((r) => r.rev()), snap = f.freeze({ tenants: carried(), thumbnail: shot() });
       return {
         bytes: () => packageBytes(snap, d.codec),
         confirm: () => {
@@ -531,7 +539,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       await exclusive("导出一份副本", async () => {
         const f = need();
         if (f.document.gestureOpen) { say("手上的这一步做完再导出"); return; }
-        const bytes = await packageBytes(f.copy({ tenants: carried() }), d.codec);
+        const bytes = await packageBytes(f.copy({ tenants: carried(), thumbnail: shot() }), d.codec);
         const said = await d.deliver(bytes, `${bare(home.fileName())}-${d.stamp()}${d.suffix}`);
         if (said !== null) say(said);
       });

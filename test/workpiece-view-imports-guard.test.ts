@@ -41,6 +41,8 @@ const LINE = ["src/document-model/undo", "src/document-model/expansion", "src/ut
   // 上岸表第 132 件「无地：新建、打开、保存」（2026-12-02 Claude Fable 5.2）：新的线里新写的六个文件（部署方式的叶子文件、压缩、浏览器的文件接口、家、文档的生命周期、它接到网页上的那一个），不是翻译层；
   //   加一个转正的外壳文件 src/app/share-or-download.ts（交文件给人：分享或者下载；什么都不 import）
   "src/deployment.ts", "src/deployment-policy.ts", "src/app/site-hint.ts", "src/app/reference-window-host.ts", "src/app/zip-codec.ts", "src/app/local-file.ts", "src/app/home.ts", "src/app/document-lifecycle.ts", "src/app/document-page.ts", "src/app/share-or-download.ts", "src/app/edit-lock.ts",
+  // 上岸表第 140 件「包里的缩略图」（2026-12-09 Claude Opus 5.5）：新的线里新写的，拍出来的像素 → 正方形的 JPEG，不是翻译层
+  "src/app/package-thumbnail.ts",
   // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层
   "src/backward-compatibility"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -64,6 +66,9 @@ const OUT: Record<string, readonly string[]> = {
   "#10 第三方的耳切 · 几何算法小库的切三角（src/utilities/geometry/triangulate.ts；上岸表第 62 件从 src/freeform/kernel 搬来）→ vendored earcut · 去向：正经的接缝（第三方库），留着": [
     "src/utilities/geometry/triangulate.ts → src/vendor/earcut/earcut.js",   // 2026-11-28 上岸表第 54 件：以前经老的切三角间接用它，现在直接用；已告诉 user
   ],
+  "#13 第三方的 JPEG 编码器 · 包里的缩略图（src/app/package-thumbnail.ts；上岸表第 140 件）→ vendored jpeg-js · 去向：正经的接缝（第三方库，照 #10 的先例），留着": [
+    "src/app/package-thumbnail.ts → src/vendor/jpeg-js/encoder.js",   // 2026-12-09 Claude Opus 5.5：老程序的 src/format/jpeg.ts 不进编译，新的线直接用 vendored 的编码器
+  ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
@@ -83,7 +88,7 @@ const OUT: Record<string, readonly string[]> = {
   ],
   // #6（老的自由建模内核：kernel-bridge.ts 和命令表引老内核的三条）2026-11-28 整组拿掉：合并点、溶解换到新的底层动作之后，新的线里没有文件再 import src/mesh/（上岸表第 14 件前一半）。
 };
-const PIN_OUT = 19;   // 2026-12-07 树形列表搬进界面零件库：src/user-space/ui-adapter/hierarchy.ts import @internal/workbench-elements = #11，18 → 19。 2026-12-06 层级窗口：浮窗的布局知识 src/app/ui/float-host.ts 接进新的线，它 import 界面零件库 @internal/workbench-elements = #11，17 → 18。 2026-12-03 接参考窗（user「开始做」）：新程序的参考窗宿主 src/app/reference-window-host.ts import 家族的内部库 @internal/reference-window 两条 = #11，15 → 17。 上岸表第 130 件「外壳文件转正」：转正的外壳文件 import 家族的内部库三条 = #11，12 → 15。 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
+const PIN_OUT = 20;   // 2026-12-09 上岸表第 140 件「包里的缩略图」：src/app/package-thumbnail.ts import vendored 的 JPEG 编码器 = #13（照 #10 耳切的先例，第三方库），19 → 20。 2026-12-07 树形列表搬进界面零件库：src/user-space/ui-adapter/hierarchy.ts import @internal/workbench-elements = #11，18 → 19。 2026-12-06 层级窗口：浮窗的布局知识 src/app/ui/float-host.ts 接进新的线，它 import 界面零件库 @internal/workbench-elements = #11，17 → 18。 2026-12-03 接参考窗（user「开始做」）：新程序的参考窗宿主 src/app/reference-window-host.ts import 家族的内部库 @internal/reference-window 两条 = #11，15 → 17。 上岸表第 130 件「外壳文件转正」：转正的外壳文件 import 家族的内部库三条 = #11，12 → 15。 上岸表第 102 件：画风那一层多一个文件 src/look/points.ts 引引擎的门牌（点的画法），11 → 12。 上岸表第 96 件：显示的几何不再 import 引擎的接口，12 → 11。 2026-11-28（上岸表第 54 件）：#4 老的切三角那一条没了、#10 第三方的耳切多一条，12 不变；新的线到老内核的 import 现在是 0。 2026-11-28（上岸表第 14 件前一半）：借老内核的转接删了，15 → 12。 大刀第五十四刀第 4 条：boot 不再引引擎的 Mark 类型（选中的标记搬进 src/workpiece-view），16 → 15。 大刀第四十二刀：画风那一层进新的线，它引引擎的叠加层类型两条（#3，14 → 16，统筹 11-26 同意）。 小刀「向量小函数接上数学小库」：借老内核向量小函数的 21 条改引 src/utilities/exact-math/vec3.ts（35 → 14）。 大刀第四十刀之二：拉出往外两条（#6，33 → 35；src/controller/protractor-geom.ts、src/user-space/tools/create.ts 各引 src/kernel/geom.ts，统筹 11-26 批）。 大刀第四十刀：mesh.setEdgeMarks 换成新内核的写值，src/freeform/commands.ts → src/mesh/edge-smooth.ts 这一条没了（34 → 33）。 大刀第三十九刀之二：产品的总接线 src/app/boot.ts 往外三条（#3，31 → 34；都去引擎）。 大刀第三十九刀：src/controller、src/user-space/tools 往外四条（#6，27 → 31；全是 src/kernel/geom.ts）。 大刀第三十六刀：src/systems/snap 往外十一条（#6，16 → 27；全是 src/kernel/geom.ts）。 大刀第三十四刀：src/view 往外四条（#6，12 → 16）。 大刀第三十三刀：转接删了，#3 少三条（15 → 12）。大刀第三十二刀：转接三条（#3，12 → 15；过渡用，接口重写时删）。第三十一刀戊：mirror.ts 搬去 test/，#3 少一条（13 → 12）。第三十一刀丁之前：#1、#2 两组（lib/workpiece、lib/undo-tables 接画画内核的 7 条）跟着库删了。之前：20；   // 大刀第二十九刀：#6 两条（统筹的定义第 1 节点名照画的先例登记）；第三十刀 #6 再两条（命令跑老内核的操作）
 
 /** 往里的：线外 import 新的线的文件。大刀第零刀（edited 2026-11-21 by Claude Opus 5.5）：原来两组——#5 转换工具（7 个文件）、
  *  没登记的 lib/file-format（9 个文件）——跟着那两个目录删了，现在一个都没有。 */
