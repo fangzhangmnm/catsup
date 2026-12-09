@@ -57,9 +57,39 @@ export const HIERARCHY_MERGED: WorkbenchKey<boolean> = Object.freeze({
   name: "hierarchy_merged", home: "file", initial: true,
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
+/** 一扇浮窗现在的样子（清单窗、物件设置窗口、参考窗）。left / top / width / height = CSS 像素、视口坐标；没有 = 没摆过（开的时候照默认的位置）。
+ *  own = 这扇窗自己的几样，名字和意思归这扇窗：清单窗 = 开着哪一页（page）；参考窗 = 收没收成小图标（minimized）、打码的档位（lowRes）和样子（lowResMode）。 */
+export interface FloatWindowState {
+  readonly open: boolean;
+  readonly left?: number;
+  readonly top?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly own?: Readonly<Record<string, string | number | boolean>>;
+}
+const isFloatWindowState = (v: unknown): v is FloatWindowState => {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !["open", "left", "top", "width", "height", "own"].includes(k))) return false;
+  if (typeof o.open !== "boolean") return false;
+  if ((["left", "top", "width", "height"] as const).some((k) => k in o && !finite(o[k]))) return false;
+  if ("own" in o) {
+    const own = o.own;
+    if (own === null || typeof own !== "object" || Array.isArray(own)) return false;
+    if (Object.values(own).some((x) => typeof x !== "string" && typeof x !== "boolean" && !finite(x))) return false;
+  }
+  return true;
+};
+/** 浮窗开没开、摆在哪（2026-12-09，Claude Opus 5.5；user 12-09：「weebpaint是怎么样的，也许跟文件，然后我们的库本来就需要有自动放回视口的功能」，
+ *  统筹照 WeebPaint「一个作品就是一张桌面」定成跟文件走、住视图）。按窗各记一份：scope = 那扇窗开关的动作名（window.hierarchy、window.object、window.reference）。
+ *  只有交互内核写：存的是眼前的样子（小屏打开被钳回视口之后又存 = 存钳过的）。打开文件时照它灌回去，不算改过。 */
+export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
+  name: "float_window", home: "file", initial: Object.freeze({ open: false }),
+  check: isFloatWindowState,
+});
 /** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
-  view: [EDITOR_CAMERA, ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED] as const,   // 层级窗口的两个 2026-12-07 加的（视图这个模块的号 1.0.0 → 1.1.0，files.ts）
+  view: [EDITOR_CAMERA, ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, FLOAT_WINDOW] as const,   // 层级窗口的两个 2026-12-07 加的（视图这个模块的号 1.0.0 → 1.1.0，files.ts）；浮窗 2026-12-09 加的（1.2.0）
   appState: [TOOL, MODE] as const,
 });

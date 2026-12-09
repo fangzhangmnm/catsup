@@ -7,7 +7,7 @@
 //   标题栏上的开关（display 里清单的 options）；右键一行 = list(…, context)，右键弹出来的窗钉在那一行上 —— 钉子 = listRowAnchor（右键弹出那一块来问）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
 import { mountTreeList, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
-import { HIERARCHY_WINDOW, LIST_PAGES, type InteractionUiInterface, type ListOption } from "../interaction/ui-interface.ts";
+import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ListOption } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
@@ -19,12 +19,11 @@ type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
 let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly tools: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; option(id: string): void; pick(page: string): void }
-let pos: Pos | null = null;
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; option(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const tools = document.createElement("span"); tools.className = "float-tools";
-  const fw = createFloatWin({ id: "hierarchy", title: "层级", bodyClass: "tree-body", store: { get: () => pos, set: (_id, p) => { pos = p; } }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
+  const fw = createFloatWin({ id: "hierarchy", title: "层级", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
     titleMenu: { items: () => LIST_PAGES.map((p) => ({ id: p.id, label: p.title, checked: p.id === page?.cur?.list })), onPick: (id) => page?.cur?.pick(id) }, tools: [tools] });
   tools.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-option]"); if (b) page?.cur?.option(b.dataset.option!); });
   const pane = document.createElement("div");
@@ -66,6 +65,8 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
     },
     option: (id) => act({ kind: "option", option: id }),
     pick: (p) => act({ kind: "page", page: p }),
+    place: () => ui.display.places[HIERARCHY_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
+    moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "top"), p.top); },
   };
   function act(a: Parameters<InteractionUiInterface["list"]>[1]): void { ui.list(cur.list, a); }
   return {

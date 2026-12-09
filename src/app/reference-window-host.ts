@@ -11,8 +11,8 @@
 //   · 修改锁：三维的锁只管文件、不管内存（user 2026-12-02），所以不接库的 canEdit——锁着时窗里照常加卡、删卡，存不存由文档的生命周期定。
 //   · 窗开没开、摆在哪：这一页上的状态，换文档不动；现在不存（存在哪 user 没定）。打码也不存。
 //   · 粘贴看焦点：窗有焦点 = 贴进窗；没有 = 不管。键盘的去向不在这里定：总接线在输入闸的名册上登记「参考窗有焦点」，键盘输入路由照名册办。
-import "@internal/reference-window";
-import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice } from "@internal/reference-window";
+import { REF_LOW_RES_MODES } from "@internal/reference-window";
+import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice, RefLowResMode } from "@internal/reference-window";
 import { encodeDeck, decodeDeck, deckDir, mimeForName, DeckManifestTooNewError } from "@internal/reference-window/deck";
 import { togglePopupMenu } from "./ui/popup-menu.ts";
 
@@ -42,6 +42,8 @@ export interface ReferenceWindowHostDeps {
   focusCanvas(): void;
 }
 
+/** 参考窗眼前的样子：开没开、摆在哪（这一页上没摆过 = null）、收没收成小图标、打码的档位和样子。 */
+export interface ReferenceWindowLook { readonly open: boolean; readonly rect: RefPanelRect | null; readonly minimized: boolean; readonly lowRes: number; readonly lowResMode: RefLowResMode }
 export interface ReferenceWindowHost {
   /** 换了一份文档。 */
   load(files: ReferenceFiles): void;
@@ -53,6 +55,10 @@ export interface ReferenceWindowHost {
   toggle(): void;
   isOpen(): boolean;
   hasFocus(): boolean;
+  /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
+  look(): ReferenceWindowLook;
+  /** 照存着的样子开、摆（文档装上时；不算人动的）。摆完钳回视口（库的 reclamp）。rect = null = 位置不动；lowResMode 不是库认得的样子 = 不动。 */
+  restore(s: { readonly open: boolean; readonly rect: Partial<RefPanelRect> | null; readonly minimized: boolean; readonly lowRes: number; readonly lowResMode: unknown }): void;
   /** 显示着的牌组有几张（带着没显示的 = 0）。 */
   count(): number;
   /** 导入（菜单、拖放、粘贴的文件都走这一条）。 */
@@ -113,6 +119,8 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     if (what.type === "cards") { rev++; changed(); }
   });
   el.addEventListener("openchange", () => { if (el.open) { placed = true; syncFloor(); } else d.focusCanvas(); changed(); });
+  // 挪了、改了大小、收起 / 恢复、换了打码：窗的样子变了（存进视图；不动 rev，不算改过文档。2026-12-09）
+  for (const ev of ["rectchange", "minimizechange", "lowreschange"]) el.addEventListener(ev, () => changed());
 
   // ＋ 菜单、粘贴、拖放
   el.addEventListener("requestload", () => { fileInput.value = ""; fileInput.click(); });
@@ -209,6 +217,17 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     },
     rev: () => rev,
     onChange(fn) { changed = fn; },
+    look: () => ({ open: el.open, rect: placed ? { ...el.rect } : null, minimized: el.minimized, lowRes: el.lowRes, lowResMode: el.lowResMode }),
+    restore(s) {
+      if (s.rect) { el.rect = s.rect; placed = true; }
+      el.minimized = s.minimized;
+      el.lowRes = s.lowRes;
+      if ((REF_LOW_RES_MODES as readonly unknown[]).includes(s.lowResMode)) el.lowResMode = s.lowResMode as RefLowResMode;
+      const on = s.open && !carried;
+      if (on && !placed) el.rect = d.defaultRect();
+      el.open = on; if (on) placed = true;
+      syncFloor();
+    },
     toggle() {
       if (carried) { d.error(CARRIED_SAID); return; }
       if (el.open) el.open = false; else open();

@@ -47,7 +47,8 @@ import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
 import type { EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL } from "../workbench/keys.ts";
+import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL, type FloatWindowState } from "../workbench/keys.ts";
+import { openWindowPlaces } from "./window-places.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
@@ -66,7 +67,7 @@ import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, OBJECT_GROUP, OBJECT_WINDOW, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -85,6 +86,10 @@ export interface PageWindowsPort {
   /** 开一本账：take() = 上次取过以后 items 变过没有。 */
   cursor(): { take(): boolean; close(): void };
   act(id: string): void;
+  /** 这扇窗眼前的样子（存进工作台的视图；2026-12-09）。 */
+  state(id: string): FloatWindowState;
+  /** 照存着的样子开、摆（文档装上时；不算人动的，不叫变了）。 */
+  restore(id: string, s: FloatWindowState): void;
 }
 export interface DocumentPort {
   state(): {
@@ -137,7 +142,7 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -254,6 +259,21 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   let listPage: string = LIST_PAGES[0].id;
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。清单窗自己的一样 = 开着哪一页。 */
+  const shell = deps.windows;
+  const places = openWindowPlaces({
+    view: wb.view,
+    kernel: {
+      [HIERARCHY_WINDOW]: {
+        open: () => [...lists.values()].some((l) => l.open),
+        own: () => ({ page: listPage }),
+        restore: (on, own) => { const p = own?.page; if (typeof p === "string" && lists.has(p)) listPage = p; if (on) lists.get(listPage)!.setOpen(true); },
+      },
+      [OBJECT_WINDOW]: { open: () => objectWindow.open, own: () => undefined, restore: (on) => { if (on) objectWindow.setOpen(true); } },
+    },
+    ...(shell ? { shell: { ids: () => shell.items().map((i) => i.id), state: (id: string) => shell.state(id), restore: (id: string, st: FloatWindowState) => shell.restore(id, st) } } : {}),
+  });
+  places.restore();
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   function popupFromBase(anchor: InteractionPopup["anchor"] = null): void {
     const w = base.state.selectionWindow;
@@ -383,6 +403,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       windows: deps.windows?.items() ?? [],
       lists: Object.fromEntries([...lists].map(([k, l]) => [k, l.display()])),
       object: objectWindow.display(),
+      places: places.display(),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -403,6 +424,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
+    places.follow();   // 眼前的窗和视图里的不一样 = 写视图（开关窗、换页、参考窗挪了都会让上面某一样变）
     const next = compute();
     const sameLists = (a: InteractionDisplay["lists"], b: InteractionDisplay["lists"]): boolean => Object.keys(a).every((k) => a[k] === b[k]);   // 清单没变 = 交回的是同一个对象，不用逐行比
     for (const c of COLUMNS) if (c === "lists" ? !sameLists(next.lists, display.lists) : JSON.stringify(next[c]) !== JSON.stringify(display[c])) for (const k of cursors) k.changed?.add(c);
@@ -423,7 +445,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
-      if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }   // 物件设置窗口的一格：落成一条命令，不进配置（UX 表第 58 件）
+      if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
+      if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置   // 物件设置窗口的一格：落成一条命令，不进配置（UX 表第 58 件）
       if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
       if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档
       if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
