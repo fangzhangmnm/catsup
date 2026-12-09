@@ -5,7 +5,7 @@
 // 盯着谁、有哪几节、每一格读哪里写哪里都在交互那一侧（src/user-space/interaction/object-window.ts）。
 // 一格的控件 = 界面小部件 field-control.ts（开关、带单位的数、下拉、文字，和工具仪表盘同一份）；连着的开关排成一排（field-strip.ts 的 rowsOf，同一条规矩）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件；和层级窗口同一个做法）；钮跟着这一份适配器装、拆。
-import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, type InteractionUiInterface, type ObjectField, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
+import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ObjectField, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
@@ -13,13 +13,12 @@ import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：改一格、点一个钮、换一页交给谁；现在开着哪一页。 */
-interface Current { page: string; set(key: string, value: string | number | boolean): void; act(id: string): void }
+interface Current { page: string; set(key: string, value: string | number | boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
 /** 整页一扇：窗、里面装字段的那一块、现在接着的那一份（换一份文档 = 换掉）。 */
 let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
-let pos: Pos | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
-  const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => pos, set: (_id, p) => { pos = p; } }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
+  const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
     titleMenu: { items: () => OBJECT_PAGES.map((p) => ({ id: p.id, label: p.title, checked: p.id === win?.cur?.page })), onPick: (id) => win?.cur?.set(OBJECT_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane";
   fw.body.append(pane);
@@ -120,7 +119,9 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   let syncing = false;
   /** 有一格正在打字，上一次没重画：下一次同步再画。 */
   let pending = false;
-  const cur: Current = { page: OBJECT_PAGES[0].id, set: (key, value) => ui.set(OBJECT_GROUP, key, value), act: (id) => ui.act(id) };
+  const cur: Current = { page: OBJECT_PAGES[0].id, set: (key, value) => ui.set(OBJECT_GROUP, key, value), act: (id) => ui.act(id),
+    place: () => ui.display.places[OBJECT_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
+    moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "top"), p.top); } };
   return {
     sync() {
       const f = tc.take();
