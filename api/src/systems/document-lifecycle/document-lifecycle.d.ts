@@ -186,7 +186,8 @@ export interface DocumentLifecycle {
     /** 存 = 回家。要在人的手势里叫。null = 没轮到做（上一件没做完、一步开着、出错）。 */
     save(): Promise<SaveOutcome | null>;
     exportCopy(): Promise<void>;
-    rename(): Promise<void>;
+    /** 改名。给了 name = 照它改、不问人；没给 = 问人（取消 = 不改）。 */
+    rename(name?: string): Promise<void>;
     /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
     carriedList(): Promise<void>;
     /** 开图库页。 */

@@ -117,6 +117,9 @@ describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫
     eq(await api.call("doc.unlock"), "unlocked");
     eq(((await api.call("doc.save")) as { k: string }).k, "written");
     eq(await api.call("doc.new"), null); eq(b.life.state().home, "none");
+    // 带名字的改名：不问人（壳里的 ask.rename 交回 null = 取消；给了名字就不经过它）
+    eq(await api.call("doc.rename", { name: "cabin" }), null); eq(b.life.state().name, "cabin.catsup");
+    eq(await api.call("doc.rename"), null); eq(b.life.state().name, "cabin.catsup", "没给名字 = 问人，人取消了 = 不改");
   });
   it("登记处：没有的名字、参数对不上 = 抛，什么都没做；只有界面才有的两样不在里面；doc 模块对外的样子和登记的一样", async () => {
     const d = disk(), a = shell(d, script()), api = new OutsideDocumentRegistry([docModule(a.life)]);
@@ -723,7 +726,8 @@ describe("上岸表第 137 件：图库里的一份——存了再开、自动�
 
     const b = shell(disk(), script(), undefined, undefined, { library: lib.deps, now: c.now });
     b.life.start();
-    const o = (await b.life.openFromLibrary("20261202-abcd.catsup"))!;
+    // 经 API 的 doc.open 带 library（上岸表第 168 件）= 和直接叫 openFromLibrary 是同一个口
+    const o = (await new OutsideDocumentRegistry([docModule(b.life)]).call("doc.open", { library: "20261202-abcd.catsup" })) as NonNullable<Awaited<ReturnType<typeof b.life.openFromLibrary>>>;
     eq(o.k, "opened"); eq(b.life.state().home, "library"); eq(b.life.state().name, "20261202-abcd.catsup");
     eq(JSON.stringify(await lookOf(b.doc().reader)), JSON.stringify(want), "从图库打开的和存之前内存里的一样");
   });

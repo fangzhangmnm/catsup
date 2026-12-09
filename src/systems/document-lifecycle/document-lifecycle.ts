@@ -197,7 +197,8 @@ export interface DocumentLifecycle {
   /** 存 = 回家。要在人的手势里叫。null = 没轮到做（上一件没做完、一步开着、出错）。 */
   save(): Promise<SaveOutcome | null>;
   exportCopy(): Promise<void>;
-  rename(): Promise<void>;
+  /** 改名。给了 name = 照它改、不问人；没给 = 问人（取消 = 不改）。 */
+  rename(name?: string): Promise<void>;
   /** 带着的单子：列出这一份里程序没读、原样带着的每一样；人点一行 = 清掉（或者把清掉还没存的放回去），点完再列，直到人关掉。 */
   carriedList(): Promise<void>;
   /** 开图库页。 */
@@ -270,8 +271,8 @@ const bytesSaid = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 
 const itemSaid = (x: CarriedItem): string =>
   x.kind === "not-read-asset" ? `整样没读：${x.why ? CARRIED_WHY[x.why] : "版本不对"}`
   : x.kind === "not-read-property" ? `这个 property 没读：${x.why ? CARRIED_WHY[x.why] : "版本不对"}`
-  : x.kind === "column-type" ? `这一列的种类「${x.detail}」这个程序不认识，当成普通的数带着`
-  : x.kind === "column-keys" ? `这一列的声明里有这个程序不认识的键（${x.detail}）`
+  : x.kind === "column-type" ? `这一列的列种类「${x.detail}」这个程序不认识，当成普通的数读、原样写回`
+  : x.kind === "column-keys" ? `attributes 块里这一列的声明里有这个程序不认识或者读不了的键（${x.detail}）`
   : x.kind === "field" ? "不认识的字段" : CARRIED_WHY[x.why!];
 const itemPlace = (x: CarriedItem): string => placeSaid([...x.where, x.kind === "column-type" || x.kind === "column-keys" ? `列 ${x.name}` : x.name]);
 function carriedRow(x: CarriedItem): CarriedRow {
@@ -282,7 +283,7 @@ function carriedRow(x: CarriedItem): CarriedRow {
     : x.kind === "column-type" ? `${head} · 点一下 = 删掉这一列（一步，能撤销）` : `${head} · 点一下 = 清掉（一步，能撤销）` };
 }
 /** 带着的一样，给人看的一句：在哪：为什么。 */
-const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.name])}：${CARRIED_WHY[e.why]}，带着没读`;
+const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.name])}：${CARRIED_WHY[e.why]}，没读、原样写回`;
 /** 文件比程序新（minor）的一句。 */
 const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}：是更新的一版存的（${n.file ? formatVersion(n.file) : "?"}，这个程序是 ${n.program ? formatVersion(n.program) : "?"}），读了看得懂的`;
 /** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
@@ -306,8 +307,8 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
     const text = x.code === "truthColumnRestored" ? "文件里没有这一列，照别的列恢复了，存的时候写进文件"
       : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
       : x.code === "inheritNotRecognized" ? "继承规则这个程序不认识，文件里原样留着"
-      : x.code === "columnTypeNotKnown" ? `列的种类「${x.type}」这个程序不认识，当成普通的数带着`
-      : x.code === "columnKeysCarried" ? `声明里有这个程序不认识的键（${x.keys}），带着没读`
+      : x.code === "columnTypeNotKnown" ? `列种类「${x.type}」这个程序不认识，当成普通的数读、原样写回`
+      : x.code === "columnKeysCarried" ? `attributes 块里这一列的声明里有这个程序不认识或者读不了的键（${x.keys}），没读、原样写回`
       : x.code;
     const key = `${col}\u0000${text}`, g = groups.get(key);
     if (g) g.n++; else groups.set(key, { n: 1, text: `列 ${col}：${text}` });
@@ -503,7 +504,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants)];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；带着的存的时候原样写回，☰ 里「带着的东西…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，☰ 里「文件里这个程序不认识或者读不了的数据…」看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -676,13 +677,13 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       });
     },
     async carriedList() {
-      await exclusive("带着的东西", async () => {
+      await exclusive("看不认识或者读不了的数据", async () => {
         const f = need();
-        if (f.document.gestureOpen) { say("手上的这一步做完再看带着的东西"); return; }
+        if (f.document.gestureOpen) { say("手上的这一步做完再看不认识或者读不了的数据"); return; }
         try {
           for (;;) {
             const items = f.carried();
-            if (items.length === 0) { say("这一份里没有带着的东西"); return; }
+            if (items.length === 0) { say("这一份里没有这个程序不认识或者读不了的数据"); return; }
             const id = await d.ask.carried(home.fileName(), items.slice(0, CARRIED_ROWS).map(carriedRow), Math.max(0, items.length - CARRIED_ROWS));
             if (id === null) return;
             const x = items.find((i) => i.id === id);
@@ -690,10 +691,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
             const at = itemPlace(x);
             if (x.clean === "on-save") {
               if (x.cleared) { f.restoreCarried(id); say(`放回去了：${at}`); }
-              else { f.clearCarried(id); say(`清掉了 ${at}：${lock.state() === "locked" ? "锁着，不会存回文件" : "存的时候才从文件里拿掉"}；存之前在「带着的东西…」里放得回去`); }
+              else { f.clearCarried(id); say(`清掉了 ${at}：${lock.state() === "locked" ? "锁着，不会存回文件" : "存的时候才从文件里拿掉"}；存之前在「文件里这个程序不认识或者读不了的数据…」里放得回去`); }
             } else {
               // 元婴里的：照平常跑成一步。被拒（规矩不过、被门挡了）= 什么都没变，说一句
-              try { d.runStep(f.document, x.clean, x.kind === "column-type" ? "删掉不认识的种类的列" : "清掉带着的东西"); say(`${x.kind === "column-type" ? "删掉了" : "清掉了"} ${at}（撤销 = 原样回来）`); }
+              try { d.runStep(f.document, x.clean, x.kind === "column-type" ? "删掉列种类不认识的列" : "清掉不认识或者读不了的数据"); say(`${x.kind === "column-type" ? "删掉了" : "清掉了"} ${at}（撤销 = 原样回来）`); }
               catch (e) { say(`没清掉 ${at}：${messageOf(e)}`); }
             }
           }
@@ -709,11 +710,11 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         if (said !== null) say(said);
       });
     },
-    async rename() {
+    async rename(name) {
       await exclusive("改名", async () => {
         if (home.home.kind === "file") { say(`硬盘上的文件在这里改不了名字，去文件管理器里改：${home.fileName()}`); return; }
         const inLibrary = home.home.kind === "library";
-        const raw = await d.ask.rename(bare(home.fileName()));
+        const raw = name !== undefined ? name : await d.ask.rename(bare(home.fileName()));
         if (raw === null) return;
         const r = await home.rename(raw);
         say(r.k === "renamed" ? (inLibrary ? `改名了：${r.name}${d.suffix}${r.oldKept ? "；云端旧名字的那一份留着没动" : ""}` : `下次存的名字：${r.name}${d.suffix}`)

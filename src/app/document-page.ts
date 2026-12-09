@@ -60,8 +60,8 @@ const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
   droppable: (fileName, problems) => openConfirmSheet(`${fileName} 里有读不懂的东西`,
     `下面这些读不懂。丢掉它们就能打开；丢掉的东西在下次存的时候才从文件里拿掉，不存 = 文件不变。\n\n${listOf(problems)}`, { okLabel: "丢掉这些，打开", cancelLabel: "不打开", warning: true }),
   refused: async (fileName, why, problems) => { await openConfirmSheet(`打不开 ${fileName}`, `${why}\n\n${listOf(problems)}`, { okLabel: "知道了", noCancel: true }); },
-  carried: (fileName, rows, more) => openRowsSheet(`${fileName} 里带着的东西`,
-    `这个程序没读、原样带着的。留着 = 存的时候原样写回，认识它的程序还读得到；清掉 = 从文件里拿掉。${more ? `下面是前 ${rows.length} 样，还有 ${more} 样没列出来。` : ""}`,
+  carried: (fileName, rows, more) => openRowsSheet(`${fileName}：文件里这个程序不认识或者读不了的数据`,
+    `这个程序没读、存的时候原样写回的。留着 = 存的时候原样写回，认识它的程序还读得到；清掉 = 从文件里拿掉。${more ? `下面是前 ${rows.length} 样，还有 ${more} 样没列出来。` : ""}`,
     rows.map((r) => ({ label: r.label, value: r.id, note: r.note, blocked: r.blocked }))),
   rename: (now) => openInputSheet("改名", { message: "下次存的时候用这个名字。", defaultValue: now, okLabel: "改" }),
 };

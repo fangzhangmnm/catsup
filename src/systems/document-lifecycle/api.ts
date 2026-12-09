@@ -2,19 +2,26 @@
 // created 2026-12-09 by Claude Fable 5.2（上岸表第 168 件）。user 2026-12-09：前缀 doc.「可以」；doc.unlock 现在对脚本和 MCP 开放，权限系统设计时回头看。
 // 每一条原样叫文档的生命周期现成的那一个口、交回它交回的；要人点头的地方照旧经装它的那一方递进来的问人的口，这里不替人答。
 // 上一件没做完、一步开着 = 文档的生命周期交回 null（没轮到做）。
+// 带参数的两条（2026-12-09）：doc.open 的 library = 图库里的一份的身份；doc.rename 的 name = 新名字。硬盘上的文件照路径打开要等 Node.js 里的那一组文件的口（上岸表第 169 件）。
 // 不在这里的：崩溃影子的拍和恢复（附加层，钟归装它的那一方）；带着的单子那张面板、图库页（界面）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiOutsideInfo, ApiOutsideModule, ApiOutsideSurface } from "../api/outside-document.ts";
+import type { Args } from "../api/shape.ts";
 import type { DocumentLifecycle } from "./document-lifecycle.ts";
 
-const DOC_VERSION = version(1, 0, 0);
-type Run = (l: DocumentLifecycle) => Promise<unknown>;
+// 1.1.0（2026-12-09）：doc.open 多一个可以省的参数 library，doc.rename 多一个可以省的参数 name。
+const DOC_VERSION = version(1, 1, 0);
+type Run = (l: DocumentLifecycle, args: Args) => Promise<unknown>;
 const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.new", params: {}, doc: "Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.", run: async (l) => { await l.newDocument(); return null; } },
-  { name: "doc.open", params: {}, doc: "Ask for a file and open it. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.", run: (l) => l.open() },
+  { name: "doc.open", params: { library: { shape: { kind: "string" }, optional: true, doc: "The identifier of an item in the attached gallery. Not given: ask the person to pick a file." } },
+    doc: "Open a document: the gallery item named by library, or (not given) a file the person picks. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.",
+    run: (l, a) => (typeof a.library === "string" ? l.openFromLibrary(a.library) : l.open()) },
   { name: "doc.save", params: {}, doc: "Save = write the open document back to its home. Returns the save outcome (blank / written / downloaded / locked / declined / cancelled ...), or null when it did not get its turn.", run: (l) => l.save() },
   { name: "doc.exportCopy", params: {}, doc: "Hand a copy of the open document to the person (download or share). Does not clear the unsaved mark. Returns null.", run: async (l) => { await l.exportCopy(); return null; } },
-  { name: "doc.rename", params: {}, doc: "Ask for a new name for the open document. Returns null.", run: async (l) => { await l.rename(); return null; } },
+  { name: "doc.rename", params: { name: { shape: { kind: "string" }, optional: true, doc: "The new name, without the suffix. Not given: ask the person." } },
+    doc: "Rename the open document: to name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.",
+    run: async (l, a) => { await l.rename(typeof a.name === "string" ? a.name : undefined); return null; } },
   { name: "doc.intoGallery", params: {}, doc: "Save the open document into the attached gallery as a new item. Returns the save outcome, or null when it did not get its turn.", run: (l) => l.intoGallery() },
   { name: "doc.lock", params: {}, doc: "Lock the open file again: unsaved changes are saved first, and it locks only if that worked. Returns the lock state (none / locked / unlocked).", run: async (l) => { await l.lockUp(); return l.state().lock; } },
   { name: "doc.unlock", params: {}, doc: "Unlock the open file so that saving writes to it. Returns the lock state (none / locked / unlocked).", run: async (l) => { l.unlock(); return l.state().lock; } },
@@ -25,5 +32,5 @@ const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
 export const DOC_SURFACE: ApiOutsideSurface = Object.freeze({ prefix: "doc", version: DOC_VERSION, entries: Object.freeze(ENTRIES.map(({ name, doc, params }) => Object.freeze({ name, doc, params }))) });
 /** 接到一个文档的生命周期上的 doc 模块。 */
 export function docModule(lifecycle: DocumentLifecycle): ApiOutsideModule {
-  return Object.freeze({ prefix: "doc", version: DOC_VERSION, entries: Object.freeze(ENTRIES.map((e) => Object.freeze({ name: e.name, doc: e.doc, params: e.params, run: () => e.run(lifecycle) }))) });
+  return Object.freeze({ prefix: "doc", version: DOC_VERSION, entries: Object.freeze(ENTRIES.map((e) => Object.freeze({ name: e.name, doc: e.doc, params: e.params, run: (args: Args) => e.run(lifecycle, args) }))) });
 }

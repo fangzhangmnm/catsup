@@ -19,7 +19,7 @@ API 总的号：1.3.0
 - `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
-- `doc` 1.0.0（在文档外面）
+- `doc` 1.1.0（在文档外面）
 
 ## 文件模型 API（27 条）
 
@@ -1358,10 +1358,11 @@ Leave the open document (asks first if it has unsaved changes) and start a new o
 
 ### doc.open
 
-Ask for a file and open it. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.
+Open a document: the gallery item named by library, or (not given) a file the person picks. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.
 
 - 模块：doc
-- 参数：没有
+- 参数：
+  - `library`（可省）：string — The identifier of an item in the attached gallery. Not given: ask the person to pick a file.
 
 ### doc.save
 
@@ -1379,10 +1380,11 @@ Hand a copy of the open document to the person (download or share). Does not cle
 
 ### doc.rename
 
-Ask for a new name for the open document. Returns null.
+Rename the open document: to name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.
 
 - 模块：doc
-- 参数：没有
+- 参数：
+  - `name`（可省）：string — The new name, without the suffix. Not given: ask the person.
 
 ### doc.intoGallery
 

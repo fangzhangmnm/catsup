@@ -341,9 +341,10 @@ def beats(X, Y):
 
 def carried(X, Y):
     Wd = 738
-    R(X, Y, Wd, 78, GRAY, sw=1.4, rx=12, fill="#ffffff")
-    T(X + 18, Y + 26, "带着的单子", 15, 700)
-    para(X + 110, Y + 26, "☰ 里「带着的东西…」（有带着的才出现），现算：拒读的东西和 property、不认识的客户和字段、不认识的种类的列、列的声明里带着的键。点一行 = 清掉：元婴里的 = 一步，能撤销；别的 = 存的时候才从文件里拿掉，存之前放得回去；声明里的键清不了。坏了的不在这里。", Wd - 128, 12, lh=17)
+    R(X, Y, Wd, 92, GRAY, sw=1.4, rx=12, fill="#ffffff")
+    T(X + 18, Y + 26, "不认识或者", 14, 700)
+    T(X + 18, Y + 46, "读不了的数据", 14, 700)   # 全名在右边那一段的头一句（user 2026-12-09 定的叫法）
+    para(X + 110, Y + 26, "☰ 里「文件里这个程序不认识或者读不了的数据…」（有才出现），现算：拒读的东西和 property、不认识的客户和字段、attributes 块里面列种类不认识或者读不了的列、attributes 块里面不认识或者读不了的键。点一行 = 清掉：元婴里的 = 一步，能撤销；别的 = 存的时候才从文件里拿掉，存之前放得回去；声明里的键清不了。坏了的不在这里。", Wd - 128, 12, lh=17)
 
 
 def clients(X, Y):
@@ -398,7 +399,7 @@ def tables(X, Y):
         R(x, Y + 46, w3, 132, tone, sw=1.2, rx=10)
         T(x + 14, Y + 72, t, 15, 700)
         para(x + 14, Y + 96, d, w3 - 28, 13, lh=19)
-    y = para(X + 20, Y + 204, "没写继承规则的列：进门时（打开文件、命令加列）照这种几何类型的默认继承规则表（图元 × 列的种类）补上，写进这一列自己的声明，说一声；之后文件里自己写着。", Wd - 40, 13, INK, lh=19)
+    y = para(X + 20, Y + 204, "没写继承规则的列：进门时（打开文件、命令加列）照这种几何类型的 attributes 列默认的继承规则表（图元 × 列的种类）补上，写进这一列自己的声明，说一声；之后文件里自己写着。", Wd - 40, 13, INK, lh=19)
     para(X + 20, y, "真相列的种类不对 = 这个几何过不了规矩，在门口问人。拒的是一个几何，不是整份文件。", Wd - 40, 13, INK, lh=19)
 
 
@@ -551,7 +552,7 @@ def shapes(X, Y):
         '  "array": "2" }'])
     y += 6
     for t in ["domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array = 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。",
-              "type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。别的词 = 不认识的种类，照数组的 dtype 当成普通的数带着。",
+              "type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。",
               "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则三栏）跟着种类走；别的键程序不读、原样带着。",
               "读的时候只照声明认，不从数组的名字里拆任何东西。"]:
         T(x, y + 14, "·", 13, 700)
@@ -638,7 +639,7 @@ def main():
     group(28, H - SHAPES_H + 16, "5", GRAY, "文件里长什么样（文件库现在真写出来的）")
     shapes(28, H - SHAPES_H + 32)
     properties(28, H - PROPS_H - 20)
-    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过五次（第五次 = property 的值是字典、号住在值里、小表退掉，Claude Fable 5.2 / Claude Opus 5.5；第四次 = 带着的单子、第 5 组；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
+    T(28, H - 12, "生成 = 同名 .gen.py。Claude Fable 5.2，2026-12-03；2026-12-04 改过五次（第五次 = property 的值是字典、号住在值里、小表退掉，Claude Fable 5.2 / Claude Opus 5.5；第四次 = 带着的单子、第 5 组；2026-12-09 四个叫法照 user 定的改；第二次 = 收尾：核心承诺、表里面；第三次 = 内核的定义、必须有、内核的名单）。", 12, fill=SUB)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
            f'font-family="\'Noto Sans CJK SC\',\'PingFang SC\',\'Microsoft YaHei\',sans-serif">\n' + "\n".join(out) + "\n</svg>\n")
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "文件契约.svg")

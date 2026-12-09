@@ -368,7 +368,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.intoGallery", label: "存进图库" }] : []),
         { id: "doc.exportCopy", label: "导出一份副本" },
         { id: "doc.rename", label: "改名…" },
-        ...(s.carried ? [{ id: "doc.carried", label: "带着的东西…" }] : []),
+        ...(s.carried ? [{ id: "doc.carried", label: "文件里这个程序不认识或者读不了的数据…" }] : []),
         ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
       ],
     };

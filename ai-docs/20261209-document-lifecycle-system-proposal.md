@@ -84,7 +84,7 @@ export class OutsideDocumentRegistry {
 
 - `doc` 模块是九条，不是八条：多 `doc.intoGallery`（存进图库；接库那一件加的动作）。只有界面才有的是两样：`doc.carried`、`doc.gallery`（图库页），留在文档的生命周期的 `act` 上。
 - 交回的是文档的生命周期现成的口交回的，没有另编 `"done"` / `"cancelled"` / `"busy"`：`doc.new`、`doc.exportCopy`、`doc.rename` 交回 null（那三个口本来不交回东西）；没轮到做 = 文档的生命周期交回的 null。
-- `doc.open` 的 `source`、`doc.rename` 的 `name` 两个参数没加：九条现在都不带参数。
+- 带参数的两条（同一天稍后加的，`doc` 模块 1.1.0）：`doc.open` 的 `library` = 图库里的一份的身份（不给 = 问人选文件）；`doc.rename` 的 `name` = 新名字（不给 = 问人）。硬盘上的文件照路径打开没做：要等 Node.js 里的那一组文件的口（上岸表第 169 件）。
 - 类型多一个 `ApiOutsideSurface`（一个模块对外的样子，不带做法）：命令清单的生成脚本读它，不用先有一个文档的生命周期。
 - 崩溃影子的库的窄的样子里，一帧上写的几样叫 `CrashFrameMeta`（`ports.ts`）。
 
