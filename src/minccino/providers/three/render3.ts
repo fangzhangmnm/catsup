@@ -118,7 +118,7 @@ interface Rev { off: Int32Array; at: Int32Array }
 /** 标记换成的段（渲染器自己的，不出这个文件）：顶点 / 实例偏移 + 个数 + 材质槽。 */
 interface Seg { readonly start: number; readonly count: number; readonly material: FaceSlot | LineSlot }
 /** 一个槽（实例 / group 出现的一个位置）的 three 节点：一个 Group 带矩阵，下面纯色面 / 贴图面 / 原生线 / 粗线，几何全是共享引用。 */
-interface SlotNodes { thickOwn?: ThickOwn | null; root: any; plain: any; /** 这个槽的面现在用的源几何 / 材质 / 块 id（标记按它分段，刀 b）。 */ plainSrc: any; plainMat: any; pixel: any; thick: any; /** 线现在的底材质 / 块 id（线的标记按它换材质，刀 c）。 */ thickMat: any; pixelMat: any; /** 原生线的源几何（选中边按段分材质用）/ 粗线被标记那几条的拷贝 + 它的隐线版（X 光）。 */ pixelSrc: any; thickMark: any; thickMarkHidden: any; /** 这个槽的线这一帧画不画、粗线还是像素线（隐线标记按它开节点）。 */ linesVisible: boolean; thickLines: boolean; xpixel: any; xthick: any; gen: number; /** 上次应用的标记签名；标记的几何 = 共享源几何的属性 + 自己的索引分段（块 id → 几何）。 */ markKey: string; marked: Map<string, MarkedGeo>;
+interface SlotNodes { thickOwn?: ThickOwn | null; root: any; plain: any; /** 这个槽的面现在用的源几何 / 材质 / 块 id（标记按它分段，刀 b）。 */ plainSrc: any; plainMat: any; pixel: any; thick: any; /** 线现在的底材质 / 块 id（线的标记按它换材质，刀 c）。 */ thickMat: any; pixelMat: any; /** 原生线的隐线（X 光）底材质：没选中的边回到它（2026-12-10，X 光接拾取那一轮查出：没记的时候，选过再取消 = 隐线的材质还是按段分的那一串、几何换回了原样，什么都不画）。 */ xpixelMat: any; /** 原生线的源几何（选中边按段分材质用）/ 粗线被标记那几条的拷贝 + 它的隐线版（X 光）。 */ pixelSrc: any; thickMark: any; thickMarkHidden: any; /** 这个槽的线这一帧画不画、粗线还是像素线（隐线标记按它开节点）。 */ linesVisible: boolean; thickLines: boolean; xpixel: any; xthick: any; gen: number; /** 上次应用的标记签名；标记的几何 = 共享源几何的属性 + 自己的索引分段（块 id → 几何）。 */ markKey: string; marked: Map<string, MarkedGeo>;
   /** 点（上岸表第 102 件）：每种点的槽一个 Points，挂在这个摆放的 root 下（跟着摆放的矩阵）；有标记时才建。 */ pts: Map<PointSlot, PtNode> }
 /** 一个摆放上一种点的槽：Points + 若干行时自己的索引（属性共享这份几何的）+ 上次应用的签名。 */
 interface PtNode { obj: any; own: MarkedGeo | null; key: string }
@@ -1173,7 +1173,7 @@ export class Renderer3 implements RenderProvider {
       n.thick.material = glow ? glow.lineThick : this.edgeMat; n.pixel.material = glow ? glow.linePixel : this.pixelMat;
       n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
       // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
-      n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat;
+      n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat; n.xpixelMat = n.xpixel.material;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry;
       if (n.thickOwn) this.dropThickOwn(n);
@@ -1317,7 +1317,7 @@ export class Renderer3 implements RenderProvider {
     if (!sel.length || !count) {
       n.thickMark.visible = false; n.thickMarkHidden.visible = false;
       n.pixel.geometry = src; n.pixel.material = base; n.pixel.visible = n.linesVisible && count > 0;
-      n.xpixel.geometry = src; n.xpixel.visible = hidden && n.linesVisible;
+      n.xpixel.geometry = src; n.xpixel.material = n.xpixelMat; n.xpixel.visible = hidden && n.linesVisible;
       this.dropMarked(n.marked, "lines");
       return;
     }
@@ -1341,7 +1341,7 @@ export class Renderer3 implements RenderProvider {
     const idx = e.index.array as Uint32Array, mats: any[] = [], hmats: any[] = [];
     let w = 0;
     e.geo.clearGroups();
-    if (n.linesVisible) { for (let i = 0; i < count; i++) if (taken[i] === 0) idx[w++] = i; e.geo.addGroup(0, w, 0); mats.push(base); hmats.push(n.xpixel.material instanceof Array ? n.xpixel.material[0] : n.xpixel.material); }
+    if (n.linesVisible) { for (let i = 0; i < count; i++) if (taken[i] === 0) idx[w++] = i; e.geo.addGroup(0, w, 0); mats.push(base); hmats.push(n.xpixelMat); }
     if (!thickSel) slots.forEach((sl, k) => {
       const s0 = w;
       for (let i = 0; i < count; i++) if (taken[i] === k + 1) idx[w++] = i;
@@ -1572,7 +1572,7 @@ export class Renderer3 implements RenderProvider {
     const thickMarkHidden = new LineSegments2(thickMark.geometry, this.hiddenThickMat); thickMarkHidden.frustumCulled = false; thickMarkHidden.visible = false; thickMarkHidden.renderOrder = 3;
     root.add(plain); root.add(pixel); root.add(thick); root.add(xpixel); root.add(xthick); root.add(thickMark); root.add(thickMarkHidden);
     this.scene.add(root);
-    return { root, plain, plainSrc: this.emptyGeo, plainMat: this.faceMat, pixel, thick, thickMat: this.edgeMat, pixelMat: this.pixelMat, pixelSrc: this.emptyGeo, thickMark, thickMarkHidden, linesVisible: false, thickLines: false, xpixel, xthick, gen: 0, markKey: "\u0000", marked: new Map(), pts: new Map() };
+    return { root, plain, plainSrc: this.emptyGeo, plainMat: this.faceMat, pixel, thick, thickMat: this.edgeMat, pixelMat: this.pixelMat, xpixelMat: this.hiddenPixelMat, pixelSrc: this.emptyGeo, thickMark, thickMarkHidden, linesVisible: false, thickLines: false, xpixel, xthick, gen: 0, markKey: "\u0000", marked: new Map(), pts: new Map() };
   }
   // 选中 / 悬停的面与边的高亮（原 rebuildOverlay）6c 起由编辑器算（editor/highlight.ts）、经叠加层契约进来，画在 overlay-faces.ts / overlay-lines.ts（"edge" 样式）。
 
