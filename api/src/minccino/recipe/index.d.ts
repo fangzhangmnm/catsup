@@ -1,12 +1,16 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
 import type { MarkColors } from "./colors.ts";
-import type { LookScreenKind } from "../contract/look.ts";
 export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
-export interface DitherPost {
+/** 量化（后处理挂点，描边那一遍的末尾）：画面的亮度按「暗 → 亮」这一段归一，落到 levels 档上（2 = 两色），每档 = 暗和亮之间的一个颜色；
+ *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 只收位数。 */
+export interface QuantizePost {
+    readonly levels: number | null;
     readonly dark: number;
     readonly light: number;
+    readonly dither: boolean;
+    readonly bits: number | null;
 }
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 export interface PixelOutlinePost {
@@ -92,15 +96,28 @@ export interface AoParams {
     readonly groundRadius: number;
     readonly soft: number;
 }
-/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中、四周黑边；null = 铺满）；
- *  kind = 哪一种屏（contract/look.ts LookScreenKind）。 */
+/** 面板的号（放大那一遍的着色器照它分支）：0 没有、1 CRT 电视、2 CRT 显示器、3 背光液晶、4 反射单色、5 反射彩色。 */
+export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
+/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中；null = 铺满）；
+ *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
+ *  shell = 固定屏外面的塑料壳（null = 外面涂黑）。 */
 export interface ScreenRecipe {
     readonly pixelate: number;
     readonly fixed: {
         readonly width: number;
         readonly height: number;
     } | null;
-    readonly kind: LookScreenKind;
+    readonly panel: PanelMode;
+    readonly off: number;
+    readonly on: number;
+    readonly gap: number;
+    readonly ring: boolean;
+    readonly ghost: number;
+    readonly shell: {
+        readonly frame: number;
+        readonly body: number;
+        readonly depth: number;
+    } | null;
 }
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
 export interface Recipe {
@@ -142,7 +159,7 @@ export interface Recipe {
     readonly post: {
         readonly pixelOutline: PixelOutlinePost | null;
         readonly bloom: BloomPost | null;
-        readonly dither: DitherPost | null;
+        readonly quantize: QuantizePost | null;
     };
     readonly screen: ScreenRecipe;
 }

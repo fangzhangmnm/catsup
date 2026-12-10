@@ -73,9 +73,9 @@ export interface DocumentPort {
     /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
     act(id: string): void;
 }
-/** 页面这一级的动作（☰ 里文档那几项后面的几段：口令、开发者；2026-12-09 加的）：壳递，原样交回。 */
+/** 页面这一级的动作（☰ 里文档那几项之外的：导入导出、设置、口令、开发者、帮助；2026-12-09 加的）：壳递，原样交回。 */
 export interface PageMenuPort {
-    /** ☰ 里的项（id 交回 act；分段照 sectionBefore）。 */
+    /** ☰ 里的项（id 交回 act；在哪一页照 tab = 放置表 MENU_TABS 的 id，分段照 sectionBefore；灰着的写 disabled）。 */
     items(): readonly InteractionActionItem[];
     /** 开一本账：take() = 上次取过以后 items 变过没有。 */
     cursor(): {

@@ -8,6 +8,8 @@ export interface DeploymentPolicy {
     readonly cloud: boolean;
     /** 本地文件夹当图库。被套在 itch 的页面里弹不出选文件夹的框；浏览器给不给选文件夹另由 src/app/gallery-home.ts 的 canPickFolder 问。 */
     readonly folderGallery: boolean;
+    /** 离线壳（service worker）：false = 不注册。只有官网注册（规则书第 2 节那张表「离线壳（SW）」一行）。 */
+    readonly serviceWorker: boolean;
 }
 /** 表的一列。 */
 export declare function policy(d: Deployment): DeploymentPolicy;

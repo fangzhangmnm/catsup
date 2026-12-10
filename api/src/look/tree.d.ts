@@ -1,4 +1,4 @@
-import { type Look } from "../minccino/index.ts";
+import type { StoredLook } from "./stored.ts";
 export type LookEntry = {
     readonly kind: "group";
     readonly id: string;
@@ -12,11 +12,11 @@ export type LookEntry = {
     readonly name: string;
     readonly note: string;
     readonly source: string;
-    readonly look: Look;
+    readonly look: StoredLook;
 };
-/** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）= 渲染引擎自己的那一份。 */
-export declare const SKETCH_LOOK: Look;
-/** 入口树（第一版）。「全量」（default 的默认）、掌机、家用机等以后的叶子不在这里；全量现在落到「写实」。 */
+/** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
+export declare const SKETCH_LOOK: StoredLook;
+/** 入口树。四页：default；像素（不接哪台设备的像素风，user 12-10「像素，算是专门的一个类别」）；retro（一台设备一片叶子，带抖动的另一片）；sculpt。 */
 export declare const LOOK_TREE: readonly LookEntry[];
 /** 树上的全部叶子（深度优先，按树里的顺序）。 */
 export declare function lookLeaves(tree?: readonly LookEntry[]): Extract<LookEntry, {

@@ -126,6 +126,8 @@ export interface RenderProvider extends HeldSource {
     getLook(): Look;
     /** 收进来的这一份里引擎画不出来、照最近的画了的几样（每样一句话；空 = 都照着画了）。 */
     lookGaps(): readonly string[];
+    /** 画完一帧之后还要接着画多少秒画面才停下来（屏幕轴的残影淡完；没有 = 0）。引擎不自己循环：画面变过之后，叫的人照这个数接着叫 render。 */
+    settleSeconds(): number;
     /** 视口设置「选中色」（sRGB；null = 跟画风）。颜色轴标了 keep 的（1-bit / Tron）不覆盖。 */
     setAccent(a: MarkAccent | null): void;
     getAccent(): MarkAccent | null;

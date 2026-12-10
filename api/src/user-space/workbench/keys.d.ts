@@ -1,5 +1,5 @@
 import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
-import { type Look, type LookPreset } from "../../look/check.ts";
+import { type StoredLook, type LookPreset } from "../../look/check.ts";
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
 export interface EditorCamera {
     readonly target: readonly [number, number, number];
@@ -38,8 +38,10 @@ export interface FloatWindowState {
  *  只有交互内核写：存的是眼前的样子（小屏打开被钳回视口之后又存 = 存钳过的）。打开文件时照它灌回去，不算改过。 */
 export declare const FLOAT_WINDOW: WorkbenchKey<FloatWindowState>;
 /** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：七条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
- *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。渲染引擎照它画（总接线每帧递）。 */
-export declare const LOOK: WorkbenchKey<Look>;
+ *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。
+ *  2026-12-10 起存的是 StoredLook（src/look/stored.ts）：多一个设备的名字，设备填的七块不写 = 跟设备（user 12-10「我们存的就是这个设备的名字」）；
+ *  总接线每帧照设备表填满（resolvedLook）再交给渲染引擎，引擎只认轴。 */
+export declare const LOOK: WorkbenchKey<StoredLook>;
 /** 用户存的画风（名字 + 一份轴的值），整份文件一份、不按编辑器场景分（user 12-09「用户可以存preset，先跟着文件吧」）。按存的先后排；界面按名字排。 */
 export declare const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]>;
 /** X 光（画风工单第 3 刀，2026-12-10）：开着 = 被挡住的边也画出来（淡的）。和画风正交（user 12-09「x ray又是一个正交的」），所以不在画风的值里、自己一个子模块。

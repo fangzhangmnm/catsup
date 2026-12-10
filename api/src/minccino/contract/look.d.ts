@@ -96,10 +96,14 @@ export interface LookMarks {
     /** 选中的面怎么画（2026-12-10）：fill = 涂面（faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）。 */
     readonly faces: "fill" | "edges";
 }
-/** 颜色：palette = 色板（null = 不限；有色板时画面上的颜色都落到这几种里，按亮度从暗到亮排）；bitsPerChannel = 色深（每通道几位，null = 不限）；
- *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）。 */
+/** 颜色：画面像素上最后能出现哪些颜色。
+ *  palette = 色板（null = 不限；现在只画两色：暗、亮，画面按亮度落到这两色上）；
+ *  levels = 能显示几档亮度（null = 不限；2 = 黑白、4 = 四档灰……画面变成这几档灰，灰到屏上是什么颜色归屏幕轴的面板）；有色板时不看这一格；
+ *  bitsPerChannel = 色深（每通道几位，null = 不限）；
+ *  dither = 档与档之间怎么过渡：none = 不抖动，按最近的一档硬切；ordered-4x4 = 4×4 有序抖动；n64 = 还没有。 */
 export interface LookColorAxis {
     readonly palette: readonly LookColor[] | null;
+    readonly levels: number | null;
     readonly bitsPerChannel: number | null;
     readonly dither: "none" | "ordered-4x4" | "n64";
 }
@@ -129,7 +133,9 @@ export interface LookLine {
     readonly outline: LookPixelOutline | null;
     readonly glow: LookGlowLine | null;
 }
-/** 像素：fill = 铺满，一个画面像素 = sizePx 个 CSS 像素（1 = 原生）；fixed = 固定屏，画面 width × height 个像素，放大取整数倍。 */
+/** 像素：fill = 铺满，一个画面像素 = sizePx 个 CSS 像素（1 = 原生）；fixed = 固定屏，画面 width × height 个像素，放大取放得下的最大整数倍、居中。
+ *  sizePx 两种都有 = 一个画面像素看上去多大（CSS 像素；按视角算，见 ai-docs/talks/20261210-screens-and-presets.md 第七轮）：铺满时照它画；
+ *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel = {
     readonly mode: "fill";
     readonly sizePx: number;
@@ -137,23 +143,54 @@ export type LookPixel = {
     readonly mode: "fixed";
     readonly width: number;
     readonly height: number;
+    readonly sizePx: number;
 };
-/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）。 */
+/** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
+ *  none = 没有（最近邻放大）；crt-tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；crt-pc = CRT 显示器（细扫描线、栅格）；
+ *  backlit = 带背光的液晶（黑不是纯黑、四角暗一成）；reflective-color = 没有背光的彩色反射屏（暗、灰、对比低）；
+ *  reflective-mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板），on = 通电到底的颜色；画面的亮度 = 透光率。 */
+export type LookPanel = {
+    readonly kind: "none";
+} | {
+    readonly kind: "crt-tv";
+} | {
+    readonly kind: "crt-pc";
+} | {
+    readonly kind: "backlit";
+} | {
+    readonly kind: "reflective-color";
+} | {
+    readonly kind: "reflective-mono";
+    readonly off: LookColor;
+    readonly on: LookColor;
+};
+/** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；
+ *  ring = 回字格（外框 + 空一圈 + 实心，俄罗斯方块机；没点亮的格子也淡淡印着），不看 gap。 */
+export interface LookCell {
+    readonly shape: "square" | "ring";
+    readonly gap: number;
+}
+/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
 export interface LookGlow {
     readonly amount: number;
     readonly radius: number;
     readonly cap: number;
-}
-/** 屏幕的种类（实验室 lab/app.js SCREEN_FS 的几块屏，按物理画）：none = 没有（最近邻放大）；crt-tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
- *  crt-pc = CRT 显示器（细扫描线、栅格）；tft = 带背光的 TFT（PSP、NDS：黑不是纯黑、像素之间细黑框）；gb = GB 反射屏（没有背光、单色橄榄）；
- *  gba = GBA 反射屏（没有背光、彩色、暗）；casio = 卡西欧液晶（没有背光、黑白、发青）；brick = 俄罗斯方块机（每格是「回」字方块）。
- *  2026-12-10 起（Claude Opus 5.5；以前是 crt 一个开关，只有 CRT 电视）。 */
-export type LookScreenKind = "none" | "crt-tv" | "crt-pc" | "tft" | "gb" | "gba" | "casio" | "brick";
-/** 屏幕：glow = 辉光（null = 没有）；vignette = 暗角（0 = 没有）；kind = 哪一种屏（屏的格子、扫描线按画面像素画，像素原生时看不出来）。 */
-export interface LookScreen {
-    readonly glow: LookGlow | null;
     readonly vignette: number;
-    readonly kind: LookScreenKind;
+}
+/** 塑料壳（固定屏外面那一圈；铺满时没有地方画）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
+ *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
+export interface LookShell {
+    readonly frame: LookColor;
+    readonly body: LookColor;
+    readonly depth: number;
+}
+/** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。 */
+export interface LookScreen {
+    readonly panel: LookPanel;
+    readonly cell: LookCell;
+    readonly glow: LookGlow | null;
+    readonly ghostSeconds: number;
+    readonly shell: LookShell | null;
 }
 /** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
 export interface Look {
