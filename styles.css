@@ -900,3 +900,6 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
 .inspector-row .strip-step { width: 22px; height: var(--field-h); font-size: var(--fs-title); border-radius: 6px; }
 .inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }
+/* 折叠组里的小话题（视图设置「屏幕」里的颜色、像素化、面板、外壳）：缩进、不画分隔线、标题用小字 */
+.object-section.is-sub { padding-left: 16px; border-top: 0 !important; padding-top: 0 !important; }
+.object-section.is-sub > .object-section-title { padding-top: 2px; }

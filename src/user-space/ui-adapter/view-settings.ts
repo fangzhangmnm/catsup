@@ -56,7 +56,7 @@ function pickerControl(p: ViewSettingsPicker, cur: Current): HTMLElement {
 function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: Current): void {
   const kids: HTMLElement[] = [];
   for (const s of sections) {
-    const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
+    const sec = document.createElement("div"); sec.className = `object-section${s.sub ? " is-sub" : ""}`; sec.dataset.section = s.id;
     if (s.fold && s.title) {   // 能折的一节：标题是一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）
       const h = document.createElement("button"); h.type = "button"; h.className = `object-section-title view-fold${s.fold.open ? " is-open" : ""}`; h.setAttribute("aria-expanded", String(s.fold.open));
       const c = document.createElement("span"); c.className = "view-fold-caret"; c.setAttribute("aria-hidden", "true"); c.textContent = s.fold.open ? "▾" : "▸";

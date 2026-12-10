@@ -64,7 +64,7 @@ const FOLLOW = "follow";
 const DEVICE_CUSTOM = "custom";
 const RESET_DEVICE = "look.followDevice";
 /** 模板的名字（「无」那一台叫「不用模板」）。 */
-const templateName = (id: string): string => (id === "none" ? "不用模板" : deviceName(id));
+const templateName = (id: string): string => (id === "none" ? "不模拟" : deviceName(id));
 /** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
 const CUSTOM = "自定义";
 /** 存成我的时名字空着用的名字：「我的画风」+ 一个还没用过的数。 */
@@ -141,7 +141,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const cur = current as { name: string; tab: string } | null;
     return { id: "look", title: null, fields: [], items: [], note: null, picker: {
       label: "画风", value: cur?.name ?? CUSTOM, tab: cur?.tab ?? tabs[0]!.id, tabs, items,
-      hint: cur ? `画风：${cur.name}` : "现在的画风不是哪一份现成的（改过设备、设备填的哪一块、抖动，或者文件里存的值）",
+      hint: cur ? `画风：${cur.name}` : "现在的画风不是哪一份现成的（改过模拟屏幕、屏幕的哪一块、抖动，或者文件里存的值）",
     } };
   }
   /** 一格下拉：几档照表；现在的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
@@ -155,19 +155,19 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const over = overriddenBlocks(now), known = DEVICES.some((d) => d.id === now.device);
     const devValue = over.length ? DEVICE_CUSTOM : now.device;
     const devices = [
-      ...DEVICES.map((d) => ({ id: d.id, label: d.id === "none" ? "不用模板" : d.name, hint: d.note })),
-      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的模板（跟模板的几块照「不用模板」画）" }]),
+      ...DEVICES.map((d) => ({ id: d.id, label: templateName(d.id), hint: d.note })),
+      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的模拟屏幕（跟屏幕的几块照「不模拟」画）" }]),
       ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${templateName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
     ];
     return { id: "template", title: null, note: null,
-      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("复古屏幕模板", devices, devValue), value: devValue }],
-      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟模板" }] : [] };
+      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("模拟屏幕", devices, devValue), value: devValue }],
+      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" }] : [] };
   }
   /** 模板填的一块一格：第一档「跟模板（模板现在的值）」，选别的 = 这一块写自己的值。 */
   function blockField(now: StoredLook, block: string) {
     const f = BLOCK_FIELDS.find((x) => x.block === block)!, fill = deviceFill(now.device) ?? NO_DEVICE;
     const mine = (now as unknown as Record<string, unknown>)[f.block], cur = mine !== undefined ? blockChoiceOf(f, mine) : FOLLOW;
-    const follow = { id: FOLLOW, label: `跟模板（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照复古屏幕模板里这台机器的，模板改了跟着变" };
+    const follow = { id: FOLLOW, label: `跟屏幕（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照模拟屏幕表里这台机器的，表改了跟着变" };
     return { group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur };
   }
   function axisField(now: StoredLook, a: (typeof AXES)[number]) {
@@ -181,7 +181,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、复古屏幕模板、没照着画的；折着 = 主题色、渲染（光照 表面 环境 线）、颜色（几档 色板 抖动）、像素、屏幕效果（面板 像素形状 辉光 残影 塑料壳）、存成我的。
+   *  常露 = 画风、模拟屏幕、没照着画的；折着 = 渲染（光照 表面 环境 线）、屏幕（颜色：几档 色板 抖动｜像素化｜效果：面板 像素形状 辉光 残影｜塑料壳）、主题色、存成我的（同日第三轮，user 定的两半和名字）。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   function renderPage(): ViewSettingsSection[] {
     const now = look(), gaps = lookGaps(now);
@@ -189,12 +189,20 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
+    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").map((a) => axisField(now, a))));
+    // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
+    // 只有一格的小话题不写小标题（那一格的标签就是它）
+    const topics: readonly (readonly [string, string | null, ViewSettingsSection["fields"]])[] = [
+      ["screen-color", "颜色", [blockField(now, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
+      ["screen-pixel", null, [blockField(now, "pixel")]],
+      ["screen-panel", "效果", ["panel", "cell", "glow", "ghostSeconds"].map((b) => blockField(now, b))],
+      ["screen-shell", null, [blockField(now, "shell")]],
+    ];
+    const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));
+    out.push({ ...screen, fields: [] });
+    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: null, sub: true });
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
-    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").map((a) => axisField(now, a))));
-    out.push(folded("color", "颜色", [blockField(now, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]));
-    out.push(folded("pixel", "像素", [blockField(now, "pixel")]));
-    out.push(folded("screen", "屏幕效果", ["panel", "cell", "glow", "ghostSeconds", "shell"].map((b) => blockField(now, b))));
     const mineNow = presets().findIndex((p) => sameValue(p.look, now));
     const save = folded("save", "存成我的", [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
       { items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
@@ -226,7 +234,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
-      if (id === RESET_DEVICE) { const now = look(); wb.view.set(LOOK, followDevice(now), scene); say(`复古屏幕模板：都跟「${templateName(now.device)}」`); return true; }
+      if (id === RESET_DEVICE) { const now = look(); wb.view.set(LOOK, followDevice(now), scene); say(`模拟屏幕：都跟「${templateName(now.device)}」`); return true; }
       if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }
@@ -239,7 +247,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key === NAME_KEY) { presetName = String(value); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
-        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`复古屏幕模板：${templateName(d.id)}`); }
+        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`模拟屏幕：${templateName(d.id)}`); }
         return true;
       }
       if (key === DITHER_KEY) {
@@ -255,7 +263,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key.startsWith(BLOCK_KEY)) {   // 设备填的一块：跟设备 = 去掉自己的值；别的 = 写上这一档的值
         const f = BLOCK_FIELDS.find((x) => x.block === key.slice(BLOCK_KEY.length)), now = look();
         if (!f || !DEVICE_BLOCKS.includes(f.block)) return true;
-        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟模板`); return true; }
+        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟屏幕`); return true; }
         const c = f.choices.find((x) => x.id === value);
         if (c) { wb.view.set(LOOK, { ...now, [f.block]: c.value } as StoredLook, scene); say(`${f.label}：${c.label}`); }
         return true;

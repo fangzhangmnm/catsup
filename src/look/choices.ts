@@ -46,8 +46,8 @@ const glowing = DEVICES.find((d) => d.fill.glow);
 /** 设备填的七块各有哪几档（值都是文件里那一块的样子）。两色、壳、辉光的数不在这里另抄一份：取设备表里现成的。
  *  像素：「铺满（设备的像素大小）」「固定屏」不写 sizePx = 一个画面像素看上去多大照设备的（src/look/stored.ts 的 StoredPixel）。 */
 export const BLOCK_FIELDS: readonly BlockField[] = [
-  { block: "pixel", label: "像素", choices: [
-    { id: "fill-device", label: "铺满 · 照模板的像素大小", group: "铺满", hint: "铺满画布，一个画面像素 = 复古屏幕模板里这台机器的像素大小", value: { mode: "fill" } },
+  { block: "pixel", label: "像素化", choices: [
+    { id: "fill-device", label: "铺满 · 照屏幕的像素大小", group: "铺满", hint: "铺满画布，一个画面像素 = 模拟屏幕表里这台机器的像素大小", value: { mode: "fill" } },
     fillN(1), fillN(2), fillN(3), fillN(4), fillN(6), fillN(8),
     fixedWH("brick", 10, 20, "俄罗斯方块机"), fixedWH("lowrezjam", 64, 64, "LowRezJam"), fixedWH("casio", 128, 64, "卡西欧 fx-9860G / 9750GII"),
     fixedWH("gb", 160, 144, "GB"), fixedWH("gba", 240, 160, "GBA"), fixedWH("nds", 256, 192, "NDS"), fixedWH("snes", 256, 224, "SNES"), fixedWH("nes", 256, 240, "NES"),
@@ -119,5 +119,5 @@ export function blockChoiceOf(f: BlockField, value: unknown): string {
 /** 设备给这一块填的是什么，说成几个字（「跟设备」那一档后面的括号里）。 */
 export function describeBlock(f: BlockField, value: unknown): string {
   const id = blockChoiceOf(f, value);
-  return f.choices.find((c) => c.id === id)?.label ?? "模板自己的值";
+  return f.choices.find((c) => c.id === id)?.label ?? "屏幕自己的值";
 }

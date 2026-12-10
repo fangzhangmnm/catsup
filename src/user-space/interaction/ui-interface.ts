@@ -361,6 +361,8 @@ export interface ViewSettingsSection {
   readonly warn?: true;
   /** 能折起来的一节（2026-12-10）：open = 展开着；summary = 折着时标题后面的一句（这一节每格现在的值）。点标题 = act(VIEW_SETTINGS_FOLD + 这一节的 id)。不给 = 不能折。 */
   readonly fold?: { readonly open: boolean; readonly summary: string };
+  /** 折叠组里的一个小话题（只有一行小标题、不单独折；组折着时交互那一侧不交它）。 */
+  readonly sub?: true;
 }
 /** 视图设置里一节的折 / 开：act(VIEW_SETTINGS_FOLD + 那一节的 id)。 */
 export const VIEW_SETTINGS_FOLD = "view.fold:";
