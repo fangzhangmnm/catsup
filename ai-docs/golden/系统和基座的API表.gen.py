@@ -180,6 +180,7 @@ notes = [
   "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
   "2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。",
   "2026-12-09（绘制工单第 5 刀）：UV 系统的两条命令 uv.layout { guid, column, faces?, existing?, density? }、uv.snap { guid, column, faces? }（uv 模块 1.0.0；API 总的号 1.4.0）。",
+  "2026-12-10（绘制工单第 10 刀）：uv.layout 多一个可以省的参数 method（per_face / manual）；方法和密度记在定义的 property uv_layout 里，给了的写进条目，没给照条目，没有条目 = 不做（uv 模块 1.1.0）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

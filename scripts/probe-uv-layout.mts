@@ -55,7 +55,7 @@ function draw(file: string, title: string, fresh: ReadonlySet<number>): void {
   console.log(`${file}: ${title} · ${w} × ${h} · ${P.size} faces`);
 }
 
-const first = (api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never) as [{ placed: number[] }])[0];
+const first = (api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }])[0];
 draw("1-first.svg", "头一次铺（一米 16 格）", new Set(first.placed));
 api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0, 5], width: 0.2 } }] as never);
 api.runGesture([{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }] as never);

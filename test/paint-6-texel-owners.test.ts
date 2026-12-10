@@ -32,7 +32,7 @@ function paintedBox(): { d: Document; api: APIRegistry } {
   ] as never);
   const corners = d.reader.table(ROOT, "corner")!.end;
   d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
-  api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: DENSITY } }] as never);
+  api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: DENSITY } }] as never);
   return { d, api };
 }
 const ownersOf = (d: Document): TexelOwnersOf => { const o = texelOwnersOf(d).of(ROOT as Guid, COL); assert(o !== null, "有一份"); return o!; };

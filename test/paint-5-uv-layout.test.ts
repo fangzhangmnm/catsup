@@ -118,7 +118,7 @@ describe("uv.layout", () => {
   it("方块（1 米见方，一米 16 格）：六张面各占一块 16 × 16，角都在整数上，不叠；摊平不拉伸；从外面看不是镜着的", () => {
     const { d, api } = scene();
     eq(said(api), "");
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }];
     const F = facesOf(d);
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify([...F.keys()]), "交回的 = 写了位置的面");
     eq(F.size, 6);
@@ -140,7 +140,7 @@ describe("uv.layout", () => {
   });
   it("不是整格数的面：允许小数，块的包围盒往外取整；长方体的面各照自己的长宽", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 10 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
     const F = facesOf(d);
     for (const [f, face] of F) assert(placed(face) && isometric(face, 10), `面 ${f} 没拉伸`);
     eq(crowded([...F.values()].map(flatUv), GAP), "");
@@ -148,14 +148,14 @@ describe("uv.layout", () => {
     const sizes = [...F.values()].map((face) => { const u = face.uv.map((p) => p[0]), v = face.uv.map((p) => p[1]); return [Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v)].map((x) => +x.toFixed(6)).join("×"); }).sort();
     eq(JSON.stringify(sizes), JSON.stringify(["10×3.3", "10×3.3", "10×5", "10×5", "5×3.3", "5×3.3"]), "最长的边横着");
   });
-  it("没给密度、还没有一张面有位置 = 不做，说 noDensity；列一格没动", () => {
+  it("这一列在 uv_layout 里没有条目、没给方法 = 不做，说 uvLayoutNotAssigned；列一格没动（第 10 刀）", () => {
     const { d, api } = scene(), before = column(d);
     api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
-    eq(said(api), "noDensity"); eq(column(d), before);
+    eq(said(api), "uvLayoutNotAssigned"); eq(column(d), before);
   });
-  it("keep（增量）：倒角长出来的面没有位置；不给密度再铺 = 只写新面，老面一格不差，新面躲开老面、密度照老面", () => {
+  it("keep（增量）：倒角长出来的面没有位置；不给密度再铺 = 只写新面，老面一格不差，新面躲开老面、密度照条目里记着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
     api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.25 } }] as never);
     const mid = facesOf(d), old = new Map([...mid].filter(([, f]) => placed(f)).map(([k, f]) => [k, JSON.stringify(f.uv)]));
     const grown = [...mid].filter(([, f]) => !placed(f)).map(([k]) => k);
@@ -173,9 +173,9 @@ describe("uv.layout", () => {
   });
   it("点名的面（keep）：只有点名的重新摊、换地方，别的一格不差；点名的原来占着的地方不算占着", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
     const was = facesOf(d), keys = [...was.keys()], pick = [keys[1], keys[4]];
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, faces: Int32Array.from(pick), density: 8 } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, faces: Int32Array.from(pick), method: "per_face", density: 8 } }] as never) as [{ placed: number[] }];
     eq(JSON.stringify(out.placed), JSON.stringify(pick));
     const F = facesOf(d);
     for (const k of keys) if (pick.includes(k)) assert(isometric(F.get(k)!, 8), `点名的面 ${k} 照新给的密度`); else eq(JSON.stringify(F.get(k)!.uv), JSON.stringify(was.get(k)!.uv), `没点名的面 ${k} 一格不差`);
@@ -183,7 +183,7 @@ describe("uv.layout", () => {
   });
   it("move（重排）：有位置的面也挪，形状不变、只平移整数格；没有位置的面一起铺上", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
     // 把一张面挪到很远、带小数的地方，再倒角长出没有位置的面
     const k0 = [...facesOf(d).keys()][2], f0 = facesOf(d).get(k0)!;
     d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }] as never, { label: "far" });
@@ -204,9 +204,9 @@ describe("uv.layout", () => {
     const far = box(flatUv(F.get(k0)!));
     assert(far[2] < 200 && far[3] < 200, `挪到很远的那张面回来了 [${far}]`);
   });
-  it("move 照样重排有位置的面；在画布上挤成一条线的面算要铺的，密度取别的面的中位数", () => {
+  it("move 照样重排有位置的面；在画布上挤成一条线的面算要铺的，密度照条目里记着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
     // 两张面挪开、其中一张在画布上挤成一条线（有位置、没有面积）
     const keys = [...facesOf(d).keys()], a = facesOf(d).get(keys[0])!, b = facesOf(d).get(keys[3])!;
     d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 300, v + 7]), ...b.uv.flatMap(([u]) => [u, 900])]) } }] as never, { label: "moved" });
@@ -242,10 +242,10 @@ describe("uv.layout", () => {
     { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }] as never); }
     assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => x === 0), "对照：这一列现在全是 0");
     api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
-    eq(said(api), "noDensity", "没有一张面说得出密度");
+    eq(said(api), "uvLayoutNotAssigned", "这一列没有条目");
     // 只点名两张：别的四张还挤在 (0, 0)，不占地方（点名的可以落在 (0, 0) 那一块上）
     const keys = [...facesOf(d).keys()];
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }] as never);
     assert(box(flatUv(facesOf(d).get(keys[0])!))[0] === 0 || box(flatUv(facesOf(d).get(keys[1])!))[0] === 0, "点名的落在最左边：挤在 (0, 0) 的面没有占着那里");
     const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(keys.slice(2)), "剩下的四张是默认要铺的；密度照已经铺的两张");
@@ -256,7 +256,7 @@ describe("uv.layout", () => {
   it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；没写「凭空 = NaN」的列照旧照抄", () => {
     for (const op of [{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.insetFaces", args: { guid: ROOT, faces: [1], distance: 0.15 } }]) {
       const { d, api } = scene();
-      api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+      api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
       // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
       api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "twin", type: "genericFloat", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
       const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
@@ -308,7 +308,7 @@ describe("uv.layout", () => {
     const F0 = facesOf(d), [k0, f0] = [...F0][0], Pt = d.reader.table(ROOT, "point")!, cp = d.reader.table(ROOT, "corner")!.column("point");
     const pts = f0.corners.map((c) => cp[c]), a = pts[0], pos = Pt.column("position");
     d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "point", name: "position", rows: Int32Array.from(pts), values: Float64Array.from(pts.flatMap((_, i) => [pos[3 * a] + 0 * i, pos[3 * a + 1], pos[3 * a + 2] + 100000 * i])) } }] as never, { label: "squash" });
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }];
     eq(said(api), "facesWithoutArea");
     assert(!out.placed.includes(k0), "没有面积的那张不在交回的里面");
     const F = facesOf(d);
@@ -320,7 +320,7 @@ describe("uv.layout", () => {
 describe("uv.snap", () => {
   it("有位置的面的每个角取整到最近的格点；没有位置的面不动；已经在格点上的不写", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 10 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
     api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.1 } }] as never);
     const was = facesOf(d);
     const [out] = api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL } }] as never) as [{ snapped: number[] }];
@@ -338,7 +338,7 @@ describe("uv.snap", () => {
   });
   it("点名的面：只动点名的", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 10 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
     const was = facesOf(d), frac = [...was].filter(([, f]) => !flatUv(f).every(Number.isInteger)).map(([k]) => k);
     assert(frac.length >= 2, "对照：有两张以上带小数的面");
     api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL, faces: Int32Array.from([frac[0]]) } }] as never);

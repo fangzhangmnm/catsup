@@ -99,8 +99,9 @@ y = band(y, "一、谁知道什么", "上面的叫下面的；下面的不知道
 USER = [dict(none=True, title="画画的工具和界面", where="src/user-space/tools/ · 第 15–17 刀",
              body=["屏幕上的轨迹和相机 → 射线（定义自己的坐标）；问「最后那一份上的落点」；把落点交给绘制系统的「一笔的手感」，拿回笔尖的单子；叫 paint.stroke。",
                    "笔的大小按屏幕。显卡版的一笔写在这里，由总接线递给绘制系统。不拿元婴的写入口。"])]
-SYS = [dict(title="UV 系统 uv.*", where="src/systems/uv/ · 第 5 刀做了",
+SYS = [dict(title="UV 系统 uv.*", where="src/systems/uv/ · 第 5、10 刀做了",
             body=["管 UV 坐标。uv.layout：读角上一列现在的 UV 坐标，给点名的面找位置，写回这一列（增量 / 重排）。uv.snap：取整到格点。",
+                  "定义 uv_layout 这个 property（第 10 刀）：一列一个条目，记这一列怎么自动 pack（method = per_face / manual，density）。uv.layout 给了的方法和密度写进条目，没给照条目；没有条目的列、manual 的列不自动 pack。",
                   "不知道：像素、图、image_mapping、谁叫它。"]),
        dict(none=True, title="绘制系统 paint.*", where="src/systems/paint/",
             body=["管像素。定义 image_mapping、pixel_format 两个 property，交给显示两份读法（这两样第 4 刀做了）。还没有的：paint.addImage：开始画。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",

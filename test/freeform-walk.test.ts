@@ -569,7 +569,7 @@ describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
     const r = walkDocument({ make, seeds: [91, 92, 93, 94, 95, 96], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
     eq(r.steps, 900, "6 × 150");
     for (const k of ["uv.layout", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
-    for (const k of ["uv.layout:noDensity", "uv.layout:uvColumnNotRight", "uv.layout:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
+    for (const k of ["uv.layout:uvLayoutNotAssigned", "uv.layout:uvLayoutManual", "uv.layout:noDensity", "uv.layout:uvColumnNotRight", "uv.layout:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
     console.log(`    uv.* 走到的：${J(UV_SEEN)}`);
   });
 });

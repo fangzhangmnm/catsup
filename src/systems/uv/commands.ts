@@ -11,6 +11,9 @@
 //   · 铺一张面 = 把它摊平（./flatten.ts）、给它找一块空地（小库 src/utilities/uv-packing）、把这张面的每个角写上。一张面的角一起写，不只写一部分。
 //   · 这一列是哪一列由叫的人说（列的名字）。它不问这一列是不是谁的 UV，不认识像素、图、image_mapping、笔、谁叫它。
 //     像素跟不跟是叫的人的事：叫的人拿铺之前和之后的这一列自己比。
+//   · 这一列怎么自动 pack 记在定义的 property uv_layout 里（./property.ts；绘制工单第 10 刀，2026-12-10）：一列一个条目（method、density）。
+//     uv.layout 的方法和密度各自照「给了的 → 条目里记着的」取；给了的写进条目（和 pack 是同一步）。没有条目 = 没有指派，不做；方法是 manual = 不做；
+//     没有密度 = 不做（不照已有的面估：估是猜）。user 12-10：没有条目的列当成手动。
 // 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -22,10 +25,12 @@ import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { pack } from "../../utilities/uv-packing/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { flattenRing, polygonArea, ringArea } from "./flatten.ts";
+import { flattenRing } from "./flatten.ts";
+import { LAYOUT_ENTRY, LAYOUT_METHOD, UV_LAYOUT, UV_LAYOUT_ITEMS, isLayoutMethod, readUvLayoutEntry } from "./property.ts";
 
-/** 块和块之间隔几格（格）。隔一格：贴图取样时一块的边不沾到旁边那一块的颜色；补边（第二期）做了之后再看这个数。 */
-const BLOCK_GAP = 1;
+/** uv pack margin（名字 user 2026-12-10 定）：atlas 里两个 chart 之间留的空，单位 = 这一列的单位（px 的列 = texel）。
+ *  留 1：贴图取样时一个 chart 的边不沾到旁边那一个的颜色；补边（第二期）做了之后再看这个数。 */
+const UV_PACK_MARGIN = 1;
 /** 这一家会铺的几何类型。 */
 const GEOMETRY = "mesh";
 
@@ -111,39 +116,48 @@ const P = {
 
 const layout: ApiCommandSpec = {
   name: "uv.layout",
-  doc: "Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. Returns { placed: the faces written }.",
+  doc: "Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. How a column is laid out is remembered in the definition's property uv_layout, one entry per column (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A column with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.",
   params: {
     guid: P.guid, column: P.column,
     faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to lay out (row numbers). Default: every face that has no place in this column." },
     existing: { shape: { kind: "string" }, optional: true, doc: "keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells; faces that have no place and are not given stay as they are)." },
-    density: { shape: { kind: "number" }, optional: true, doc: "Cells per meter for the faces laid out. Default: the density of the faces that already have a place in this column (the median over those faces); if none has, the command does nothing and says noDensity." },
+    method: { shape: { kind: "string" }, optional: true, doc: "per_face: each face becomes one chart. manual: the UV system lays nothing out in this column; the positions are edited by hand. Given = used and remembered in the column's uv_layout entry. Default: the method in the entry." },
+    density: { shape: { kind: "number" }, optional: true, doc: "Units of this column per meter of surface for the faces laid out (texels per meter in a px column). Given = used and remembered in the column's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity." },
   },
   run(ctx, args, comment) {
     const C = "uv.layout", guid = args.guid as Guid, column = args.column as string, existing = (args.existing as string | undefined) ?? "keep";
     if (existing !== "keep" && existing !== "move") cancel(C, "existingNotRight", { existing }, "existing is keep or move");
     if (args.density !== undefined && !((args.density as number) > 0)) cancel(C, "densityNotRight", { density: args.density as number }, "density is a positive number of cells per meter");
+    const givenMethod = args.method as string | undefined;
+    if (givenMethod !== undefined && !isLayoutMethod(givenMethod)) cancel(C, "methodNotRight", { method: givenMethod }, `method is ${LAYOUT_METHOD.perFace} or ${LAYOUT_METHOD.manual}`);
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
+    // 这一列记着怎么 pack 没有；方法、密度各自照「给了的 → 条目里记着的」取
+    const read = readUvLayoutEntry((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_LAYOUT], column);
+    if (read === "unreadable") cancel(C, "uvLayoutUnreadable", { guid, column }, `the ${UV_LAYOUT} entry of column ${JSON.stringify(column)} can't be read`);
+    const method = givenMethod ?? read.entry?.method, density = (args.density as number | undefined) ?? read.entry?.density;
+    if (method === undefined) cancel(C, "uvLayoutNotAssigned", { guid, column }, `column ${JSON.stringify(column)} has no ${UV_LAYOUT} entry with a method, so it is not laid out automatically; give method`);
+    if (!isLayoutMethod(method)) cancel(C, "uvLayoutMethodNotKnown", { guid, column, method }, `the ${UV_LAYOUT} entry of column ${JSON.stringify(column)} has a method this program does not know (${JSON.stringify(method)})`);
+    if (method === LAYOUT_METHOD.manual && givenMethod === undefined) cancel(C, "uvLayoutManual", { guid, column }, `column ${JSON.stringify(column)} is laid out by hand (method ${LAYOUT_METHOD.manual})`);
+    if (method === LAYOUT_METHOD.perFace && density === undefined) cancel(C, "noDensity", { guid, column }, "no density is given and none is remembered for this column; give density");
+    // 给了的、和记着的不一样的，写进条目（查都查过了才写；和下面的 pack 是同一步）
+    const keys: string[] = [], vals: Json[] = [];
+    if (givenMethod !== undefined && givenMethod !== read.entry?.method) { keys.push(LAYOUT_ENTRY.method); vals.push(givenMethod); }
+    if (args.density !== undefined && args.density !== read.entry?.density) { keys.push(LAYOUT_ENTRY.density); vals.push(args.density as number); }
+    if (keys.length) {
+      const whole: { [k: string]: Json } = {};
+      keys.forEach((k, i) => { whole[k] = vals[i]; });
+      if (!read.written) call(ctx, "document.asset.setPropertyValues", { guid, at: [], ids: [UV_LAYOUT], values: [{ [UV_LAYOUT_ITEMS]: { [column]: whole } }] });
+      else if (!read.entry) call(ctx, "document.asset.setPropertyValues", { guid, at: [UV_LAYOUT, UV_LAYOUT_ITEMS], ids: [column], values: [whole] });
+      else call(ctx, "document.asset.setPropertyValues", { guid, at: [UV_LAYOUT, UV_LAYOUT_ITEMS, column], ids: keys, values: vals });
+    }
+    if (method === LAYOUT_METHOD.manual) return { placed: [] };
     // 每张活着的面现在的样子（没有位置 = null）
     const now = new Map<number, Float64Array | null>();
     for (let f = 0; f < s.faces; f++) if (s.ring(f).length) now.set(f, placedPolygon(s, f));
     // 要重新摊的：点名的；没点名 = 没有位置的全部（有角是 NaN 的、画布上没有面积的；user 12-09「甲乙都要」）
     const fresh = named ?? [...now].filter(([, p]) => p === null).map(([f]) => f);
     if (fresh.length === 0 && existing === "keep") return { placed: [] };
-    // 密度（有要摊的面才用得到）：给了照给的；没给 = 照已经有位置的面——每张面自己的密度（画布上的面积 ÷ 面上的面积，开方）的中位数。
-    //   用中位数：被操作带歪了的面（拉长的）不把这个数带歪。没有位置的面说不出密度，不算。
     const scratch: number[] = [];
-    let density = args.density as number | undefined;
-    if (density === undefined && fresh.length > 0) {
-      const each: number[] = [];
-      for (const [f, p] of now) {
-        if (!p) continue;
-        const onCanvas = polygonArea(p), onFace = ringArea(scratch, s.points(s.ring(f), scratch));
-        if (onFace > 0) each.push(Math.sqrt(onCanvas / onFace));
-      }
-      if (each.length === 0) cancel(C, "noDensity", { guid, column }, "no face has a place (with some area) in this column yet, so there is no density to follow; give density");
-      each.sort((a, b) => a - b);
-      density = each.length % 2 ? each[(each.length - 1) / 2] : (each[each.length / 2 - 1] + each[each.length / 2]) / 2;
-    }
     // 摊平；摊不了的（面积是零）不铺、说一句
     const faces: number[] = [], shapes: Float64Array[] = [];
     let flat = 0;
@@ -158,7 +172,7 @@ const layout: ApiCommandSpec = {
     for (const [f, p] of now) if (p && !freshSet.has(f)) { if (existing !== "keep") { faces.push(f); shapes.push(p); } else occupied.push(p); }
     if (flat) comment({ code: "facesWithoutArea", guid, count: flat, why: `${C}: ${flat} face(s) have no area and were not laid out` });
     if (faces.length === 0) return { placed: [] };
-    write(ctx, s, guid, column, faces, pack(occupied, shapes, { gap: BLOCK_GAP }));
+    write(ctx, s, guid, column, faces, pack(occupied, shapes, { gap: UV_PACK_MARGIN }));
     return { placed: faces };
   },
 };

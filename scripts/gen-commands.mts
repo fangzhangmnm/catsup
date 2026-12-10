@@ -15,7 +15,7 @@ import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import { UV_API } from "../src/systems/uv/index.ts";
+import { UV_API, UV_REGISTRATION } from "../src/systems/uv/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { formatVersion } from "../src/backward-compatibility/index.ts";
@@ -93,7 +93,7 @@ export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API,
 /** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
 export function productDocument(more: readonly Registration[] = []): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, ...more] });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION as Registration, ...more] });
 }
 /** 照产品的登记建一份空的文档和它的 APIRegistry。 */
 export function productApi(): APIRegistry { return new APIRegistry(productDocument(), PRODUCT_API_MODULES); }

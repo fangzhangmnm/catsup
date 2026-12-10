@@ -19,7 +19,7 @@ API 总的号：1.4.0
 - `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
-- `uv` 1.0.0（系统层）
+- `uv` 1.1.0（系统层）
 - `doc` 1.2.0（在文档外面）
 
 ## 文件模型 API（27 条）
@@ -1350,7 +1350,7 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
 
 ### uv.layout
 
-Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. Returns { placed: the faces written }.
+Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. How a column is laid out is remembered in the definition's property uv_layout, one entry per column (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A column with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.
 
 - 模块：uv
 - 参数：
@@ -1358,7 +1358,8 @@ Lays faces out: finds each face a place on the canvas and writes it into the cor
   - `column`（必有）：string — The corner column that holds the positions: two decimal numbers (u, v) per corner, in cells.
   - `faces`（可省）：numbers<i32> — The faces to lay out (row numbers). Default: every face that has no place in this column.
   - `existing`（可省）：string — keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells; faces that have no place and are not given stay as they are).
-  - `density`（可省）：number — Cells per meter for the faces laid out. Default: the density of the faces that already have a place in this column (the median over those faces); if none has, the command does nothing and says noDensity.
+  - `method`（可省）：string — per_face: each face becomes one chart. manual: the UV system lays nothing out in this column; the positions are edited by hand. Given = used and remembered in the column's uv_layout entry. Default: the method in the entry.
+  - `density`（可省）：number — Units of this column per meter of surface for the faces laid out (texels per meter in a px column). Given = used and remembered in the column's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity.
 
 ### uv.snap
 
