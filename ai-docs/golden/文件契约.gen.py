@@ -196,7 +196,7 @@ def zip_picture(X, Y):
     T(rx_ + 126, ky + 28, "客户：工作台", 16, 700)
     pill(rx_ + 16, ky + 56, "1.0.0", GREEN)
     T(rx_ + 84, ky + 55, "自己的拍子", 13, fill=SUB)
-    for i, (f, d) in enumerate([("config.json", "配置：每个配置组各有各的号"), ("view.json", "视图：相机、现在在哪一层"), ("app-state.json", "手上的工具、模式")]):
+    for i, (f, d) in enumerate([("config.json", "配置：每个配置组各有各的号"), ("view.json", "视图：每个子模块各有各的号"), ("app-state.json", "AppState：每个子模块各有各的号")]):
         yy = ky + 72 + i * 56
         R(rx_ + 16, yy, rw - 32, 46, GREEN, fill="#ffffff", sw=1, rx=8)
         T(rx_ + 28, yy + 20, f, 13, 700, mono=True)
@@ -502,7 +502,9 @@ def shapes(X, Y):
     y = code(x, y + 20, ['{ "version": "1.0.0", "content": { … } }'])
     y = para(x, y + 2, "模块自己的号在自己的文件里。config 的 content：", cw[0] - 32, 12, SUB)
     y = code(x, y + 2, ['{ "groups": { "<配置组>": {', '    "version": "1.0.0",', '    "values": { "<键>": <值>, … } } } }'])
-    para(x, y + 2, "配置组是配置里的成员，号写在这张表里；住文件的键全部明写。", cw[0] - 32, 12, SUB)
+    y = para(x, y + 2, "配置组是配置里的成员，号写在这张表里；住文件的键全部明写。", cw[0] - 32, 12, SUB)
+    y = para(x, y + 2, "view、app-state 的 content：子模块也是成员，各有自己的号。", cw[0] - 32, 12, SUB)
+    yend = code(x, y + 2, ['{ "submodules": { "<子模块>": { "version": "1.0.0",', '    "values": { "<键>": { "<scope>": <值> } } } } }'])
     # 乙：一样东西的主 JSON
     x = xs[1] + 16
     T(x, Y + 28, "一样东西的主 JSON", 16, 700)

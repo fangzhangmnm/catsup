@@ -17,6 +17,9 @@
 //   视图、AppState 照旧是下面这张键的表（KeyStore）。
 // 2026-12-03（上岸表第 133、165 件，Claude Fable 5.2）：三个顶层对象存进文件的样子（文件名、是谁、现在的号）在 ./files.ts；
 //   不认识的键由 ./files.ts 的客户带着，到不了下面的 importFile。
+// 2026-12-10（画风工单第 1 刀，Claude Fable 5.2）：视图、AppState 的键分进子模块（WorkbenchSubmodule），每个子模块自己的号；
+//   子模块只管存进文件时分成几格、各是哪一版（./files.ts）。下面这张键的表照旧不分子模块：读写一个键不用知道它在哪个子模块里。
+import type { Version } from "../../backward-compatibility/index.ts";
 import { openConfig, type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
@@ -27,6 +30,13 @@ export interface WorkbenchKey<T> {
   readonly home: Home;
   readonly initial: T;
   check(v: unknown): v is T;
+}
+/** 视图、AppState 里的一个子模块：一组一起升号的键。name = 存进文件的名字；version = 这个子模块现在的号（三个数的意思照文件协议：
+ *  加键 = minor；改一个键的意思又不换名字 = 换新名字，或者升 major——升了 major，老文件里的这个子模块拒读、带着，别的子模块照读）。 */
+export interface WorkbenchSubmodule {
+  readonly name: string;
+  readonly version: Version;
+  readonly keys: readonly WorkbenchKey<unknown>[];
 }
 /** 读存着的时候没读的一样：哪个键（带 scope 的写「键@scope」；整份 = ""）、为什么。 */
 export interface KeyDropped { readonly key: string; readonly why: string }
@@ -45,11 +55,16 @@ const tag = (name: string, scope: string): string => (scope === NO_SCOPE ? name 
 
 /** 工作台：三个顶层对象。配置 = 配置组 + 键 + 值；视图、AppState 各是一张键的表。 */
 export interface Workbench { readonly config: Config; readonly view: KeyStore; readonly appState: KeyStore }
-export function openWorkbench(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] },
+export function openWorkbench(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchSubmodule[]; readonly appState: readonly WorkbenchSubmodule[] },
   opts: { readonly device?: ConfigDevicePort; readonly onDeviceDropped?: (dropped: readonly ConfigDropped[]) => void } = {}): Workbench {
-  const names = [...keys.view, ...keys.appState].map((k) => k.name);
+  for (const submodules of [keys.view, keys.appState]) {
+    const subs = submodules.map((m) => m.name);
+    for (const n of subs) if (subs.indexOf(n) !== subs.lastIndexOf(n)) throw new Error(`workbench: submodule "${n}" registered twice`);
+  }
+  const view = keys.view.flatMap((m) => m.keys), appState = keys.appState.flatMap((m) => m.keys);
+  const names = [...view, ...appState].map((k) => k.name);
   for (const n of names) if (names.indexOf(n) !== names.lastIndexOf(n)) throw new Error(`workbench: key "${n}" registered twice`);
-  return Object.freeze({ config: openConfig(keys.config, opts), view: openKeyStore(keys.view), appState: openKeyStore(keys.appState) });
+  return Object.freeze({ config: openConfig(keys.config, opts), view: openKeyStore(view), appState: openKeyStore(appState) });
 }
 export function openKeyStore(keys: readonly WorkbenchKey<unknown>[]): KeyStore {
   const byName = new Map<string, WorkbenchKey<unknown>>();

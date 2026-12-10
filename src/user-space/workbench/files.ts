@@ -6,22 +6,26 @@
 //   2026-12-03「拍板。不认识的带着。……然后不认识的字段也都带着」。
 // 这个文件是「每个模块叫什么文件名、是谁、现在的号、文件里长什么样」的唯一主人。转租的链：
 //   容器 → 工作台（占 workbench/）→ 配置（config.json）→ 一个配置组
-//                                 → 视图（view.json）、AppState（app-state.json）
+//                                 → 视图（view.json）、AppState（app-state.json）→ 一个子模块
 // 存的样子（号归客户自己管，user 2026-12-04：每个客户的号写在自己的内容里；上岸表第 171 件）：
 //   workbench/workbench.json  { "workbench": 工作台自己的号 }
 //   workbench/<模块>.json     { "version": 这个模块自己的号, "content": 模块的内容 }
 //   配置的内容                { "groups": { 配置组: { "version": 号, "values": { 键: 值 } } } }   住文件的键全部明写。
 //                             配置组是配置里的成员（小到没有自己的头）：它的号写在配置的这张表里，配置只保管、不解释。
-//   视图、AppState 的内容     { 键: { scope: 值 } }                                                 登记的键全部明写（没有值 = {}）
+//   视图、AppState 的内容     { "submodules": { 子模块: { "version": 号, "values": { 键: { scope: 值 } } } } }   登记的键全部明写（没有值 = {}）。
+//                             子模块是视图、AppState 里的成员，和配置组同一种做法：号写在这张表里，视图、AppState 只保管、不解释
+//                             （画风工单第 1 刀，2026-12-10）。一个子模块的版本不对 = 只有这个子模块拒读、带着，别的子模块照读。
+//                             这之前（视图 1.2.0、AppState 1.0.0 为止）键直接摆在内容里；那几个键现在是视图、AppState 不认识的字段，带着、原样写回，
+//                             老文件的视图、AppState 照默认（没有转换；改名和退役的表里登记了每个键搬进了哪个子模块）。
 // 读的规矩（都由 src/backward-compatibility 的 open 办）：
 //   · 文件不在 = 这个模块照默认。
-//   · 版本不对的（号这个程序不认识、号读不出来）模块 / 配置组、不认识的模块、配置组、键 = 拒读，原样带着；这个模块 / 配置组照默认，别的照读；
+//   · 版本不对的（号这个程序不认识、号读不出来）模块 / 配置组 / 子模块、不认识的模块、配置组、子模块、键 = 拒读，原样带着；这个模块 / 配置组照默认，别的照读；
 //     存的时候带着的原样写回，它那一格这一版不写。
 //   · 坏了的（号对得上、内容不是这一版写得出来的样子）模块 / 配置组 = 不读、不带着，照默认，说一句；存的时候换成这一版的。
 //   · 值不合法 = 只这一格不读、照默认（交回一条，叫的人说一句）；不替人修。
 // 本机那一家（配置里住本机的键）用同一个配置的客户：deviceConfigPort。
 import { Client, Unreadable, formatVersion, open, parseVersion, save, version, type AnyClient, type Carried, type Damaged, type Lease, type Notice, type Parts, type ReadParts, type TenantNames, type Version, type Written } from "../../backward-compatibility/index.ts";
-import type { Json, Workbench, WorkbenchKey } from "./index.ts";
+import type { Json, Workbench, WorkbenchSubmodule } from "./index.ts";
 import type { ConfigDevicePort, ConfigGroupDecl, ConfigHome, ConfigValues } from "./config.ts";
 
 /** 没读的一样：at = 哪里（模块，后面可以跟配置组、键），why = 为什么。 */
@@ -42,21 +46,36 @@ function envelope(bytes: Uint8Array, who: string): Obj {
 }
 const sealEnvelope = (needs: Version | null, content: Json): Uint8Array => utf8.encode(JSON.stringify({ version: formatVersion(needs!), content }));
 
-/** 一个配置组：配置里的成员（号在配置的表里）；字段 = 住这个家的键。 */
-class ConfigGroupClient extends Client<Json, Readonly<Record<string, unknown>>> {
+/** 一个成员（一个配置组、视图和 AppState 的一个子模块）：小到没有自己的头，号在装着它的客户的那张表里；字段 = 它的键。 */
+class ValuesMember extends Client<Json, Readonly<Record<string, unknown>>> {
   readonly who: string;
   readonly version: Version;
   override readonly numberFrom = "landlord" as const;
   override readonly fields: readonly string[];
-  constructor(decl: ConfigGroupDecl, home: ConfigHome) {
-    super();
-    this.who = decl.name; this.version = decl.version;
-    this.fields = Object.entries(decl.keys).filter(([, d]) => d.home === home).map(([k]) => k);
-  }
+  constructor(who: string, v: Version, fields: readonly string[]) { super(); this.who = who; this.version = v; this.fields = fields; }
   part(raw: Json): Parts { if (!isObj(raw)) throw new Unreadable("values is not a dictionary"); return { fields: raw, leases: [] }; }
   join(parts: Parts): Json { return parts.fields as Obj; }
   read(parts: ReadParts): Readonly<Record<string, unknown>> { return parts.fields; }
   write(value: Readonly<Record<string, unknown>>): Written { return { fields: value, tenants: [], needs: this.version }; }
+}
+/** 一张成员的表 { 名字: { version, values } } 拆成一格一格。what = 这张表里的一行叫什么（报错时用）。名字照改名和退役的表换成现在的。 */
+function memberLeases(table: Obj, current: TenantNames, what: string): Lease[] {
+  const leases: Lease[] = [], now = current(Object.keys(table));
+  for (const [was, e] of Object.entries(table)) {
+    const name = now(was);
+    if (!isObj(e) || Object.keys(e).some((k) => k !== "version" && k !== "values") || !Object.prototype.hasOwnProperty.call(e, "values")) throw new Unreadable(`${what} ${name} is not { version, values }`);
+    // 成员的号在这张表里：有这一行就得读得成三个数；没有这一行 = 不知道是哪一版
+    const v = Object.prototype.hasOwnProperty.call(e, "version") ? parseVersion(e.version) : null;
+    if (Object.prototype.hasOwnProperty.call(e, "version") && v === null) throw new Unreadable(`${what} ${name}: version is not a version`);
+    leases.push({ place: name, who: name, version: v, raw: e.values });
+  }
+  return leases;
+}
+/** memberLeases 的反面。 */
+function memberTable(leases: readonly Lease[]): Obj {
+  const table: Record<string, Json> = {};
+  for (const l of leases) table[l.place] = l.version == null ? { values: l.raw as Json } : { version: formatVersion(l.version), values: l.raw as Json };
+  return table;
 }
 /** 配置（一个家的那一份）：一个模块的文件；里面的每个配置组是它的成员。 */
 class ConfigClient extends Client<Uint8Array, ConfigValues> {
@@ -65,29 +84,19 @@ class ConfigClient extends Client<Uint8Array, ConfigValues> {
   override readonly tenants: readonly AnyClient[];
   constructor(groups: readonly ConfigGroupDecl[], home: ConfigHome) {
     super();
-    this.tenants = groups.map((g) => new ConfigGroupClient(g, home)).filter((c) => c.fields.length > 0);
+    this.tenants = groups.map((g) => new ValuesMember(g.name, g.version, Object.entries(g.keys).filter(([, d]) => d.home === home).map(([k]) => k))).filter((c) => c.fields.length > 0);
   }
   override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
   part(raw: Uint8Array, current: TenantNames): Parts {
     const content = envelope(raw, this.who).content;
     if (!isObj(content) || !isObj(content.groups)) throw new Unreadable("config is not { groups }");
-    const leases: Lease[] = [], now = current(Object.keys(content.groups));   // 配置组的名字照改名和退役的表换成现在的
-    for (const [was, e] of Object.entries(content.groups)) {
-      const name = now(was);
-      if (!isObj(e) || Object.keys(e).some((k) => k !== "version" && k !== "values") || !Object.prototype.hasOwnProperty.call(e, "values")) throw new Unreadable(`config group ${name} is not { version, values }`);
-      // 配置组的号在配置的这张表里：有这一行就得读得成三个数；没有这一行 = 不知道是哪一版
-      const v = Object.prototype.hasOwnProperty.call(e, "version") ? parseVersion(e.version) : null;
-      if (Object.prototype.hasOwnProperty.call(e, "version") && v === null) throw new Unreadable(`config group ${name}: version is not a version`);
-      leases.push({ place: name, who: name, version: v, raw: e.values });
-    }
+    const leases = memberLeases(content.groups, current, "config group");
     const fields: Record<string, Json> = {};
     for (const [k, v] of Object.entries(content)) if (k !== "groups") fields[k] = v;
     return { fields, leases };
   }
   join(parts: Parts, needs: Version | null): Uint8Array {
-    const groups: Record<string, Json> = {};
-    for (const l of parts.leases) groups[l.place] = l.version == null ? { values: l.raw as Json } : { version: formatVersion(l.version), values: l.raw as Json };
-    return sealEnvelope(needs, { ...(parts.fields as Obj), groups });
+    return sealEnvelope(needs, { ...(parts.fields as Obj), groups: memberTable(parts.leases) });
   }
   read(parts: ReadParts): ConfigValues {
     const out: Record<string, Readonly<Record<string, unknown>>> = {};
@@ -98,21 +107,36 @@ class ConfigClient extends Client<Uint8Array, ConfigValues> {
     return { fields: {}, tenants: Object.entries(value).map(([name, values]) => ({ place: name, who: name, value: values })), needs: this.version };
   }
 }
-/** 一张键的表（视图、AppState）：一个模块的文件；字段 = 登记的、住文件的键；一个键的值 = { scope: 值 }。 */
+/** 一张键的表（视图、AppState）：一个模块的文件；里面的每个子模块是它的成员，子模块的字段 = 它登记的、住文件的键；一个键的值 = { scope: 值 }。
+ *  读出来、交去写的值 = 不分子模块的一张表 { 键: { scope: 值 } }（工作台的键的表不认识子模块）。 */
 class KeysClient extends Client<Uint8Array, Obj> {
   readonly who: string;
   readonly version: Version;
-  override readonly fields: readonly string[];
-  constructor(who: string, keys: readonly WorkbenchKey<unknown>[], v: Version) { super(); this.who = who; this.version = v; this.fields = keys.filter((k) => k.home === "file").map((k) => k.name); }
-  override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
-  part(raw: Uint8Array): Parts {
-    const content = envelope(raw, this.who).content;
-    if (!isObj(content)) throw new Unreadable(`${this.who} is not a dictionary of keys`);
-    return { fields: content, leases: [] };
+  override readonly tenants: readonly ValuesMember[];
+  constructor(who: string, submodules: readonly WorkbenchSubmodule[], v: Version) {
+    super(); this.who = who; this.version = v;
+    this.tenants = submodules.map((m) => new ValuesMember(m.name, m.version, m.keys.filter((k) => k.home === "file").map((k) => k.name))).filter((c) => c.fields.length > 0);
   }
-  join(parts: Parts, needs: Version | null): Uint8Array { return sealEnvelope(needs, parts.fields as Obj); }
-  read(parts: ReadParts): Obj { return parts.fields as Obj; }
-  write(value: Obj): Written { return { fields: Object.fromEntries(this.fields.map((k) => [k, value[k] ?? {}])), tenants: [], needs: this.version }; }
+  override numberOf(raw: Uint8Array): Version | null { return parseVersion(envelope(raw, this.who).version); }
+  part(raw: Uint8Array, current: TenantNames): Parts {
+    const content = envelope(raw, this.who).content;
+    if (!isObj(content)) throw new Unreadable(`${this.who} is not a dictionary`);
+    // 没有 submodules 这一格 = 一个子模块都没写（更老的 minor 存的）：每个子模块照默认
+    const table = Object.prototype.hasOwnProperty.call(content, "submodules") ? content.submodules : {};
+    if (!isObj(table)) throw new Unreadable(`${this.who}: submodules is not a dictionary`);
+    const fields: Record<string, Json> = {};
+    for (const [k, v] of Object.entries(content)) if (k !== "submodules") fields[k] = v;
+    return { fields, leases: memberLeases(table, current, `${this.who} submodule`) };
+  }
+  join(parts: Parts, needs: Version | null): Uint8Array { return sealEnvelope(needs, { ...(parts.fields as Obj), submodules: memberTable(parts.leases) }); }
+  read(parts: ReadParts): Obj {
+    const out: Record<string, Json> = {};
+    for (const t of parts.tenants.values()) Object.assign(out, t.value as Obj);
+    return out;
+  }
+  write(value: Obj): Written {
+    return { fields: {}, tenants: this.tenants.map((m) => ({ place: m.who, who: m.who, value: Object.fromEntries(m.fields.map((k) => [k, value[k] ?? {}])) })), needs: this.version };
+  }
 }
 
 const HEADER = "workbench.json";
@@ -158,13 +182,19 @@ class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchS
 
 const VIEW = "view", APP_STATE = "app-state", CONFIG = "config";
 /** 视图这个模块的号。1.1.0（2026-12-07，Claude Opus 5.5）：加了层级窗口展开着哪些、合不合成一行两个键（minor：老程序读得懂别的键、这两个带着）。
- *  1.2.0（2026-12-09，Claude Opus 5.5）：加了浮窗开没开、摆在哪（float_window）。 */
-const VIEW_VERSION = version(1, 2, 0);
+ *  1.2.0（2026-12-09，Claude Opus 5.5）：加了浮窗开没开、摆在哪（float_window）。
+ *  1.3.0（2026-12-10，Claude Fable 5.2；画风工单第 1 刀）：键分进子模块，每个子模块自己的号（./keys.ts）。从这一版起，加键、改一个键的意思升的是那个子模块的号；
+ *  视图自己的号只在 view.json 自己的样子（子模块的表之外）变了的时候升。不升 major 的依据（user 2026-12-03 定的三个数：minor =「会丢东西，看不见之类的」，
+ *  major =「会导致重大安全事故」；user 2026-12-07 说视图的数据「版本错误丢了就丢了，不敏感」）：老文件的视图照默认开一次，属于 minor；
+ *  升 major 的话老的 view.json 拒读带着、占着这一格，这份文件之后新的视图写不进去。 */
+const VIEW_VERSION = version(1, 3, 0);
+/** AppState 这个模块的号。1.1.0（2026-12-10，同上）：键分进子模块。 */
+const APP_STATE_VERSION = version(1, 1, 0);
 /** 工作台在容器里占的目录。 */
 export const WORKBENCH_PLACE = "workbench/";
-/** 工作台的客户（交给容器转租）。keys = 工作台登记的那三组键。 */
-export function workbenchClient(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchKey<unknown>[]; readonly appState: readonly WorkbenchKey<unknown>[] }): AnyClient {
-  return new WorkbenchClient([new ConfigClient(keys.config, "file"), new KeysClient(VIEW, keys.view, VIEW_VERSION), new KeysClient(APP_STATE, keys.appState, version(1, 0, 0))]);
+/** 工作台的客户（交给容器转租）。keys = 工作台登记的配置组和视图、AppState 的子模块。 */
+export function workbenchClient(keys: { readonly config: readonly ConfigGroupDecl[]; readonly view: readonly WorkbenchSubmodule[]; readonly appState: readonly WorkbenchSubmodule[] }): AnyClient {
+  return new WorkbenchClient([new ConfigClient(keys.config, "file"), new KeysClient(VIEW, keys.view, VIEW_VERSION), new KeysClient(APP_STATE, keys.appState, APP_STATE_VERSION)]);
 }
 
 /** 存的时候叫：三个模块现在的值。不动工作台。 */

@@ -32,6 +32,19 @@ export const NAME_CHANGES: NameChanges = Object.freeze({
   // 2026-12-09（绘制工单第 4 刀；user：asset 类型 textures 改叫 images，照 Blender）：类型的名字 = 内核里的文件夹名；这种类型的主 JSON 的文件名跟着改。
   "catsup-kernel": Object.freeze([Object.freeze({ kind: "tenant", from: "textures", to: "images" } as const)]),
   images: Object.freeze([Object.freeze({ kind: "tenant", from: "texture.json", to: "image.json" } as const)]),
+  // 2026-12-10（画风工单第 1 刀）：视图、AppState 的键分进了子模块（成员）。目的地的成员不在的时候这种行不做（文件头「什么时候不换」），
+  //   所以分子模块之前存的文件里，这几个键照不认识的字段带着，视图、AppState 照默认。
+  view: Object.freeze([
+    Object.freeze({ kind: "field", from: ["editor_camera"], to: ["camera", "editor_camera"] } as const),
+    Object.freeze({ kind: "field", from: ["active_path"], to: ["active_path", "active_path"] } as const),
+    Object.freeze({ kind: "field", from: ["hierarchy_expanded"], to: ["hierarchy", "hierarchy_expanded"] } as const),
+    Object.freeze({ kind: "field", from: ["hierarchy_merged"], to: ["hierarchy", "hierarchy_merged"] } as const),
+    Object.freeze({ kind: "field", from: ["float_window"], to: ["float_windows", "float_window"] } as const),
+  ]),
+  "app-state": Object.freeze([
+    Object.freeze({ kind: "field", from: ["tool"], to: ["tool", "tool"] } as const),
+    Object.freeze({ kind: "field", from: ["mode"], to: ["mode", "mode"] } as const),
+  ]),
 });
 
 /** 换租客的名字：给一批兄弟租客在文件里的名字（一个主人的一份内容里的全部），交回「文件里的名字 → 现在的名字」。 */

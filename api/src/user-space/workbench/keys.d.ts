@@ -1,4 +1,4 @@
-import type { WorkbenchKey } from "./index.ts";
+import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
 export interface EditorCamera {
     readonly target: readonly [number, number, number];
@@ -36,9 +36,9 @@ export interface FloatWindowState {
  *  统筹照 WeebPaint「一个作品就是一张桌面」定成跟文件走、住视图）。按窗各记一份：scope = 那扇窗开关的动作名（window.hierarchy、window.object、window.reference）。
  *  只有交互内核写：存的是眼前的样子（小屏打开被钳回视口之后又存 = 存钳过的）。打开文件时照它灌回去，不算改过。 */
 export declare const FLOAT_WINDOW: WorkbenchKey<FloatWindowState>;
-/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export declare const WORKBENCH_KEYS: Readonly<{
     config: readonly import("./config.ts").ConfigGroupDecl[];
-    view: readonly [WorkbenchKey<EditorCamera>, WorkbenchKey<readonly string[]>, WorkbenchKey<readonly string[]>, WorkbenchKey<boolean>, WorkbenchKey<FloatWindowState>];
-    appState: readonly [WorkbenchKey<string>, WorkbenchKey<"freeform">];
+    view: readonly WorkbenchSubmodule[];
+    appState: readonly WorkbenchSubmodule[];
 }>;

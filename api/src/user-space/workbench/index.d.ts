@@ -1,3 +1,4 @@
+import type { Version } from "../../backward-compatibility/index.ts";
 import { type Config, type ConfigDevicePort, type ConfigDropped, type ConfigGroupDecl } from "./config.ts";
 /** 键的值：普通的 JSON（存文件时原样写出去）。 */
 export type Json = null | boolean | number | string | readonly Json[] | {
@@ -9,6 +10,13 @@ export interface WorkbenchKey<T> {
     readonly home: Home;
     readonly initial: T;
     check(v: unknown): v is T;
+}
+/** 视图、AppState 里的一个子模块：一组一起升号的键。name = 存进文件的名字；version = 这个子模块现在的号（三个数的意思照文件协议：
+ *  加键 = minor；改一个键的意思又不换名字 = 换新名字，或者升 major——升了 major，老文件里的这个子模块拒读、带着，别的子模块照读）。 */
+export interface WorkbenchSubmodule {
+    readonly name: string;
+    readonly version: Version;
+    readonly keys: readonly WorkbenchKey<unknown>[];
 }
 /** 读存着的时候没读的一样：哪个键（带 scope 的写「键@scope」；整份 = ""）、为什么。 */
 export interface KeyDropped {
@@ -35,8 +43,8 @@ export interface Workbench {
 }
 export declare function openWorkbench(keys: {
     readonly config: readonly ConfigGroupDecl[];
-    readonly view: readonly WorkbenchKey<unknown>[];
-    readonly appState: readonly WorkbenchKey<unknown>[];
+    readonly view: readonly WorkbenchSubmodule[];
+    readonly appState: readonly WorkbenchSubmodule[];
 }, opts?: {
     readonly device?: ConfigDevicePort;
     readonly onDeviceDropped?: (dropped: readonly ConfigDropped[]) => void;

@@ -1,5 +1,5 @@
 import { type AnyClient, type Damaged, type Notice } from "../../backward-compatibility/index.ts";
-import type { Json, Workbench, WorkbenchKey } from "./index.ts";
+import type { Json, Workbench, WorkbenchSubmodule } from "./index.ts";
 import type { ConfigDevicePort, ConfigGroupDecl } from "./config.ts";
 /** 没读的一样：at = 哪里（模块，后面可以跟配置组、键），why = 为什么。 */
 export interface WorkbenchUnread {
@@ -10,11 +10,11 @@ export interface WorkbenchUnread {
 export type WorkbenchStored = Readonly<Record<string, unknown>>;
 /** 工作台在容器里占的目录。 */
 export declare const WORKBENCH_PLACE = "workbench/";
-/** 工作台的客户（交给容器转租）。keys = 工作台登记的那三组键。 */
+/** 工作台的客户（交给容器转租）。keys = 工作台登记的配置组和视图、AppState 的子模块。 */
 export declare function workbenchClient(keys: {
     readonly config: readonly ConfigGroupDecl[];
-    readonly view: readonly WorkbenchKey<unknown>[];
-    readonly appState: readonly WorkbenchKey<unknown>[];
+    readonly view: readonly WorkbenchSubmodule[];
+    readonly appState: readonly WorkbenchSubmodule[];
 }): AnyClient;
 /** 存的时候叫：三个模块现在的值。不动工作台。 */
 export declare function exportWorkbench(wb: Workbench): WorkbenchStored;

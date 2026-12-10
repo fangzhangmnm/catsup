@@ -106,7 +106,9 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     const now = save(client, exportWorkbench(openWorkbench(WORKBENCH_KEYS))).raw as Files;
     const config = json(now, "config.json"), groups = (config.content as Obj).groups as Record<string, { version: string; values: Obj }>;
     const [a, b] = Object.keys(groups).filter((g) => Object.keys(groups[g].values).length > 0);
-    const key = Object.keys(groups[a].values)[0], state = json(now, "app-state.json"), stateKey = Object.keys(state.content as Obj)[0];
+    const key = Object.keys(groups[a].values)[0], state = json(now, "app-state.json");
+    // AppState 的键住在子模块里（画风工单第 1 刀）：拿第一个子模块的第一个键
+    const subs = (state.content as Obj).submodules as Record<string, { version: string; values: Obj }>, sub = Object.keys(subs)[0], stateKey = Object.keys(subs[sub].values)[0];
 
     // 老名字：view.json → viewport_old.json；配置组 b → b_old，里面多一个 moved_old（= 现在 a 组的 key）；AppState 的第一个键 → state_old
     const oldGroups: Obj = {};
@@ -117,12 +119,12 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     }
     const old: Files = new Map(now);
     old.set("config.json", enc(JSON.stringify({ ...config, content: { ...(config.content as Obj), groups: oldGroups } })));
-    old.set("app-state.json", enc(JSON.stringify({ ...state, content: rekey(state.content as Obj, stateKey, "state_old") })));
+    old.set("app-state.json", enc(JSON.stringify({ ...state, content: { ...(state.content as Obj), submodules: { ...subs, [sub]: { ...subs[sub], values: rekey(subs[sub].values, stateKey, "state_old") } } } })));
     old.set("viewport_old.json", old.get("view.json")!); old.delete("view.json");
     const names: NameChanges = {
       "catsup-workbench": [{ kind: "tenant", from: "viewport_old", to: "view" }],
       config: [{ kind: "tenant", from: `${b}_old`, to: b }, { kind: "field", from: [b, "moved_old"], to: [a, key] }],
-      "app-state": [{ kind: "field", from: ["state_old"], to: [stateKey] }],
+      "app-state": [{ kind: "field", from: [sub, "state_old"], to: [sub, stateKey] }],
     };
 
     const r = open(client, { raw: old }, { names });

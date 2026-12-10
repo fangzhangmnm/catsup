@@ -180,10 +180,10 @@
 <text x="702" y="952" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置：每个配置组各有各的号</text>
 <rect x="690" y="970" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
 <text x="702" y="990" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">view.json</text>
-<text x="702" y="1008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">视图：相机、现在在哪一层</text>
+<text x="702" y="1008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">视图：每个子模块各有各的号</text>
 <rect x="690" y="1026" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
 <text x="702" y="1046" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">app-state.json</text>
-<text x="702" y="1064" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">手上的工具、模式</text>
+<text x="702" y="1064" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">AppState：每个子模块各有各的号</text>
 <rect x="674" y="1108" width="318" height="112" rx="10" fill="#f6f1fe" stroke="#8250df" stroke-width="1.8"/>
 <text x="690" y="1136" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">.catsup/references/</text>
 <text x="690" y="1160" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">客户：参考窗</text>
@@ -422,6 +422,9 @@
 <text x="44" y="3120" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "version": "1.0.0",</text>
 <text x="44" y="3137" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "values": { "&lt;键&gt;": &lt;值&gt;, … } } } }</text>
 <text x="44" y="3156" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">配置组是配置里的成员，号写在这张表里；住文件的键全部明写。</text>
+<text x="44" y="3176" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">view、app-state 的 content：子模块也是成员，各有自己的号。</text>
+<text x="44" y="3196" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "submodules": { "&lt;子模块&gt;": { "version": "1.0.0",</text>
+<text x="44" y="3213" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    "values": { "&lt;键&gt;": { "&lt;scope&gt;": &lt;值&gt; } } } } }</text>
 <text x="572" y="2708" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">一样东西的主 JSON</text>
 <text x="572" y="2736" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/definitions/&lt;GUID&gt;/properties.json</text>
 <text x="572" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{</text>

@@ -2,7 +2,9 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。都是 home = file、按编辑器场景分开记（scope = 编辑器场景的 GUID；user 1.717）。
 // 第四个 tool_options（工具的选项）和 snap_lock（吸附锁钮）2026-12-02 拆进配置的配置组（UX 表第 35 件，./config-groups.ts）。
 // 加键要先报统筹（施工单「停下来问」那一条）。
-import type { WorkbenchKey } from "./index.ts";
+// 2026-12-10（画风工单第 1 刀）：视图、AppState 的键分进子模块，每个子模块自己的号（文件末尾）。
+import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
+import { version } from "../../backward-compatibility/index.ts";
 import { CONFIG_GROUPS } from "./config-groups.ts";
 import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
 
@@ -87,9 +89,22 @@ export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
   name: "float_window", home: "file", initial: Object.freeze({ open: false }),
   check: isFloatWindowState,
 });
-/** 工作台的三个顶层对象各登记哪些键（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
+ *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
+const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
+  { name: "camera", version: version(1, 0, 0), keys: [EDITOR_CAMERA] },
+  { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
+  { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
+  { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
+]);
+/** AppState 的子模块。 */
+const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
+  { name: "tool", version: version(1, 0, 0), keys: [TOOL] },
+  { name: "mode", version: version(1, 0, 0), keys: [MODE] },
+]);
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
-  view: [EDITOR_CAMERA, ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, FLOAT_WINDOW] as const,   // 层级窗口的两个 2026-12-07 加的（视图这个模块的号 1.0.0 → 1.1.0，files.ts）；浮窗 2026-12-09 加的（1.2.0）
-  appState: [TOOL, MODE] as const,
+  view: VIEW_SUBMODULES,
+  appState: APP_STATE_SUBMODULES,
 });
