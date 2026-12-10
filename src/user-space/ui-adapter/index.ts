@@ -104,6 +104,8 @@ function hintPart(ui: InteractionUiInterface, el: HTMLElement, keysEl: HTMLEleme
   };
 }
 /** 左上的 ☰ 和保存钮（display.document）。保存钮的样子照页面样式里现成的三种：none = 没什么可存、dirty = 改过没存、synced = 存着的就是现在的样子。 */
+/** ☰ 里一页最前面那一行不可点的字的 id 前缀（不交回 act）。 */
+const NOTE_ROW = "\u0000note:";
 const SAVE_LOOK = { blank: "none", dirty: "dirty", saved: "synced" } as const;
 function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButtonElement; readonly save: HTMLButtonElement; readonly lock: HTMLElement }): AdapterPart {
   const off = new AbortController(), tc = ui.cursor();
@@ -117,8 +119,14 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
   btn.save.addEventListener("click", () => ui.act(ui.display.document.save.id), { signal: off.signal });
   btn.menu.addEventListener("click", () => togglePopupMenu<string>({
     anchor: btn.menu,
-    items: () => ui.display.document.menu.map((x) => ({ id: x.id, label: x.label, ...(x.icon ? { icon: x.icon } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(x.disabled ? { disabled: true } : {}), ...(x.sectionBefore ? { sectionBefore: x.sectionBefore } : {}) })),
-    onPick: (id) => ui.act(id),
+    tabs: ui.display.document.menuTabs.map((t) => ({ id: t.id, label: t.label, ...(t.icon ? { icon: t.icon } : {}) })), tabKey: "main",
+    // 一页的第一项前面的小标题，弹出菜单在分页时不画（页签就是标题）：换成一行不可点的字放在这一页最前面（文件页 = 文档的名字）。灰着的项：原因写在行尾的小字里。
+    items: () => { const headed = new Set<string>(); return ui.display.document.menu.flatMap((x) => {
+      const tab = x.tab ?? "", first = !headed.has(tab); headed.add(tab);
+      const row = { id: x.id, label: x.label, tab, ...(x.icon ? { icon: x.icon } : {}), ...(x.disabled ? { disabled: true, hint: x.disabled } : x.hint ? { hint: x.hint } : {}), ...(x.sectionBefore && !first ? { sectionBefore: x.sectionBefore } : {}) };
+      return x.sectionBefore && first ? [{ id: `${NOTE_ROW}${tab}`, label: x.sectionBefore, tab, note: true }, row] : [row];
+    }); },
+    onPick: (id) => { if (!id.startsWith(NOTE_ROW)) ui.act(id); },
   }), { signal: off.signal });
   return {
     sync() {

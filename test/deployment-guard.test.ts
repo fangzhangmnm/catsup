@@ -59,7 +59,7 @@ describe("部署方式只认一次", () => {
 
 describe("开关表", () => {
   // 家族规则书第 2 节里现在的程序用得上的两行
-  const TABLE = { site: { siteHint: false, untestedWhenStorageFails: false, cloud: true, folderGallery: true }, itch: { siteHint: true, untestedWhenStorageFails: false, cloud: false, folderGallery: false }, local: { siteHint: true, untestedWhenStorageFails: true, cloud: false, folderGallery: true } } as const;
+  const TABLE = { site: { siteHint: false, untestedWhenStorageFails: false, cloud: true, folderGallery: true, serviceWorker: true }, itch: { siteHint: true, untestedWhenStorageFails: false, cloud: false, folderGallery: false, serviceWorker: false }, local: { siteHint: true, untestedWhenStorageFails: true, cloud: false, folderGallery: true, serviceWorker: false } } as const;
   it("逐格；表是冻住的", () => {
     for (const d of ["site", "itch", "local"] as const) {
       eq(JSON.stringify(policy(d)), JSON.stringify(TABLE[d]), d);
@@ -94,12 +94,24 @@ describe("浏览器里存的东西全带自家前缀", () => {
   };
   const NEVER: [RegExp, string][] = [[/\bsessionStorage\b/, "sessionStorage"], [/\bcaches\s*\.\s*(open|delete|keys|match|has)\b/, "Cache Storage"], [/\bnew\s+BroadcastChannel\b/, "BroadcastChannel"],
     [/\bserviceWorker\s*\.\s*register\b/, "service worker"], [/\bdocument\.cookie\b/, "cookie"], [/\bgetDirectory\s*\(/, "OPFS"]];
+  const SHELL = "src/app/pwa-shell.ts";
+  it("离线壳只在开关表说注册的部署方式下注册；清缓存只删自家前缀的", () => {
+    const c = code(SHELL);
+    assert(/if \(currentPolicy\(\)\.serviceWorker && "serviceWorker" in navigator/.test(c) && (c.match(/serviceWorker\s*\.\s*register\b/g) ?? []).length === 1, "注册 service worker 的那一处没有先问开关表");
+    assert(/if \(k\.startsWith\(SHELL_CACHE_PREFIX\)\) await caches\.delete\(k\)/.test(c) && (c.match(/caches\s*\.\s*delete\b/g) ?? []).length === 1 && /const SHELL_CACHE_PREFIX = "catsup-"/.test(c), "清缓存没有先照自家前缀筛");
+    assert(!/getRegistrations\s*\(/.test(c), "不许注销别的 app 的 service worker");
+  });
   it("只有名单上的文件碰浏览器存储；别的存储一种都不用", () => {
     const bad: string[] = [];
     for (const p of SRC) {
       const c = code(p);
       for (const [word, files] of Object.entries(ALLOWED)) if (new RegExp(`\\b${word.replace(".", "\\s*\\.\\s*")}\\b`).test(c) && !files.includes(p)) bad.push(`${p}：${word}`);
-      for (const [re, what] of NEVER) if (re.test(c) && !(what === "Cache Storage" && p === "src/app/reset-to-factory.ts" && !/caches\s*\.\s*(open|match|has)\b/.test(c))) bad.push(`${p}：${what}`);   // 还原出厂只列、只删 catsup- 前缀的缓存（第 2½ 条）
+      for (const [re, what] of NEVER) {
+        if (!re.test(c)) continue;
+        if (what === "Cache Storage" && (p === "src/app/reset-to-factory.ts" || p === SHELL) && !/caches\s*\.\s*(open|match|has)\b/.test(c)) continue;   // 还原出厂、强制更新只列、只删 catsup- 前缀的缓存（第 2½ 条）
+        if (what === "service worker" && p === SHELL) continue;   // 离线壳：只有 PWA 容器的接线注册，注册不注册问开关表的 serviceWorker（user 2026-12-10 批）
+        bad.push(`${p}：${what}`);
+      }
     }
     eq(bad.join("\n"), "");
   });

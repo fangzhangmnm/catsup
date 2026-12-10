@@ -4,7 +4,7 @@
 // 每个开关都有真的消费者（守卫：每个键在这个文件以外至少被读到一次）。规则书那张表里现在的程序还用不上的几列不进来，进来就是没人读的开关：
 //   · 网盘、文件夹图库 —— 2026-12-09 接库（上岸表第 137 件）时进来了：cloud、folderGallery，消费者 = src/app/library.ts；
 //   · 记住口令、共用存储的披露 —— 等加密（上岸表第 139 件）；
-//   · 离线壳 —— 现在的程序哪种部署方式都不注册 service worker；哪天注册了，加这个键。
+//   · 离线壳 —— 2026-12-10 进来了：serviceWorker（键名和写歌仓同一个），消费者 = src/app/pwa-shell.ts（user 12-10：离线壳照画画软件、写歌软件的做法接）。
 // 表里不是开关的行（作品的家、崩溃影子、存不住时降到内存）归各自的模块自己照浏览器给不给来挑：
 //   存 = 写回原文件还是下载 = src/app/local-file.ts（问叶子文件「被套在别人页面里没有」）；本机键值存不住时留在内存 = src/app/device-kv.ts。
 import { deployment, type Deployment } from "./deployment.ts";
@@ -18,12 +18,14 @@ export interface DeploymentPolicy {
   readonly cloud: boolean;
   /** 本地文件夹当图库。被套在 itch 的页面里弹不出选文件夹的框；浏览器给不给选文件夹另由 src/app/gallery-home.ts 的 canPickFolder 问。 */
   readonly folderGallery: boolean;
+  /** 离线壳（service worker）：false = 不注册。只有官网注册（规则书第 2 节那张表「离线壳（SW）」一行）。 */
+  readonly serviceWorker: boolean;
 }
 
 const TABLE: Readonly<Record<Deployment, DeploymentPolicy>> = Object.freeze({
-  site:  Object.freeze({ siteHint: false, untestedWhenStorageFails: false, cloud: true,  folderGallery: true }),
-  itch:  Object.freeze({ siteHint: true,  untestedWhenStorageFails: false, cloud: false, folderGallery: false }),
-  local: Object.freeze({ siteHint: true,  untestedWhenStorageFails: true,  cloud: false, folderGallery: true }),
+  site:  Object.freeze({ siteHint: false, untestedWhenStorageFails: false, cloud: true,  folderGallery: true,  serviceWorker: true }),
+  itch:  Object.freeze({ siteHint: true,  untestedWhenStorageFails: false, cloud: false, folderGallery: false, serviceWorker: false }),
+  local: Object.freeze({ siteHint: true,  untestedWhenStorageFails: true,  cloud: false, folderGallery: true,  serviceWorker: false }),
 });
 
 /** 表的一列。 */
