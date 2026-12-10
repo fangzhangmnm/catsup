@@ -250,10 +250,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 最近一次点选（点一下归默认选择行为）点中的是这一层自己的算出来的那一行（2026-12-09，修改器收尾，试行）：它的位移换算和点完之后的选区。
    *  有、选区还是那时候的 = 把手出在那一半上，从把手起的手势也带这个换算（写了 movedRows 的工具）；选区变了（框选、撤销、换层……）= 不作数，回到存着的那一半。视图态：不进文件、不进撤销、不写选区。 */
   let picked: { motion: Float64Array; sig: string | null } | null = null;
-  /** 现在算把手（handlesNow、按下时找按在哪个把手上）：activeMatrix 照 picked 的换算。 */
-  let askingHandles = false;
-  const pickedMotion = (tool: string): Float64Array | null => {
-    if (!picked || !tools.get(tool)?.mode?.movedRows) return null;
+  /** 现在算把手（画把手、悬停、按下时找按在哪个把手上、改轴）：activeMatrix 照 picked 的换算；值 = 问的是这把工具的哪个变体（各自明写 movedRows）。 */
+  let askingHandles: "mode" | "shortcut" | null = null;
+  /** 这一刻照 picked 的换算算把手：画出来的、悬停亮的、按得中的、改轴对着的是同一副（2026-12-09：只有画和按下两处照了，悬停、改轴、助残 gizmo 照的是存着的那一半）。 */
+  const withPicked = <T,>(via: "mode" | "shortcut", f: () => T): T => { askingHandles = via; try { return f(); } finally { askingHandles = null; } };
+  /** 最近一次点选点中的那一半的换算，这把工具的这个变体收不收：模式工具看 mode.movedRows，快捷工具（G / R / S / E……键盘起手、助残 gizmo）看 shortcut.movedRows。
+   *  2026-12-09 以前只看 mode：G / R / S 没有模式工具的变体，键盘起手永远照存着的那一半，把手却出在点中的那一半——点在镜出来的那一半上再按 G，拖的方向就反了。 */
+  const pickedMotion = (tool: string, via: "mode" | "shortcut"): Float64Array | null => {
+    const t = tools.get(tool), sv = t?.shortcut;
+    if (!picked || !(via === "mode" ? t?.mode?.movedRows : sv?.kind === "selection-based" && sv.movedRows)) return null;
     const sig = selectionSig();
     if (picked.sig === null) picked.sig = sig; else if (picked.sig !== sig) { picked = null; return null; }
     return picked.motion;
@@ -337,7 +342,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       reader: doc.reader, dependency: doc.dependency, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
       activeMatrix: () => {
         if (!sc) return null;
-        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion ?? (askingHandles ? pickedMotion(tool) : null);
+        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion ?? (askingHandles ? pickedMotion(tool, askingHandles) : null);
         if (!mo) return W;
         // 起手在算出来的那一行上：这一下手势里换成乘过位移换算的（规矩只在 src/systems/to-stored）。根这一层表里没有行（工具照单位阵办）= 照单位阵乘
         return W ? gestureLayerMatrix(W, mo) : ap.length === 0 ? gestureLayerMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], mo) : null;
@@ -391,9 +396,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (st.shortcutTool && !assist) return null;
     const id = assist ? st.shortcutTool! : using(), th = assist ? assistHandlesOf(id) : tools.get(id)?.mode?.handles, ho = frameOpts(id);
     if (!th) return null;
-    askingHandles = !assist;
-    let giz: ReturnType<ToolHandles["gizmo"]>;
-    try { giz = th.gizmo(ctxOf(), ho.orient, ho.pivot); } finally { askingHandles = false; }
+    const giz = withPicked(assist ? "shortcut" : "mode", () => th.gizmo(ctxOf(), ho.orient, ho.pivot));
     if (!giz) return null;
     return { family: th.family, origin: giz.origin, axes: giz.axes, hot, ...(giz.ops ? { ops: giz.ops } : {}), ...(th.purpose ? { purpose: th.purpose } : {}), ...(giz.radius !== undefined ? { radius: giz.radius } : {}), ...(giz.dirs ? { dirs: giz.dirs } : {}), ...(giz.wedgeAlong ? { wedgeAlong: giz.wedgeAlong } : {}) };
   };
@@ -412,7 +415,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const hoverHandles = (at: PointerSample): void => {
     const th = modeOf(st.tool).handles;
     if (!th) return;
-    const ho = frameOpts(st.tool), giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
+    const ho = frameOpts(st.tool), giz = withPicked("mode", () => th.gizmo(ctxOf(), ho.orient, ho.pivot));
     const gr = giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null, h = gr?.id ?? null;
     if (h !== hot) { hot = h; hDirty = true; }
     if (gr && th.purpose === "copy") marks = { ...marks, hint: `复制出一份：${gr.say}` };   // 光标在复制的把手上：提示行说拖下去是复制（披露，user 12-02）
@@ -529,13 +532,16 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const assistPress = (at: PointerSample): void => {
     const id = st.shortcutTool!, variant = tools.get(id)!.shortcut!, th = assistHandlesOf(id);
     if (variant.kind !== "selection-based") throw new Error(`ToolBase: ${id} is not a selection-based shortcut tool`);
-    const ho = frameOpts(id), giz = th ? th.gizmo(ctxOf(null), ho.orient, ho.pivot) : null, grip = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null;
+    const ho = frameOpts(id), giz = th ? withPicked("shortcut", () => th.gizmo(ctxOf(null), ho.orient, ho.pivot)) : null, grip = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y) : null;
     if (th ? !grip : at.motion === "tap") { exitShortcut("退出了快捷工具"); return; }   // 点 / 拖在把手以外（没把手的：点）= 退出，不往下当选
     if (grip && at.motion === "tap") { if (th && FIXED_ORIENT.has(th.family)) { set({ hint: "按住把手拖" }); return; } const n = nextOrient(ho.orient); setOrient(id, n.orient); hDirty = true; set({ hint: n.say }); return; }   // 点把手 = 换朝向（这把工具自己的那一格）、接着等
-    const gesture = variant.start(ctxOf(grip, id), at, assist!.how);
-    flushMarks();
-    if (!gesture) { exitShortcut(st.hint); return; }   // 起不了 = 退出，提示行留着工具说的为什么
-    openGesture(gesture, id, at, false, grip, th && giz ? { fam: th.family, acts: false, tapped: false, axes: giz.axes } : null);   // 拖着时轴是按下那一刻的
+    startMotion = pickedMotion(id, "shortcut");   // 助残 gizmo 出在哪一半，手势就在哪一半（同模式工具从把手起）
+    try {
+      const gesture = variant.start(ctxOf(grip, id), at, assist!.how);
+      flushMarks();
+      if (!gesture) { exitShortcut(st.hint); return; }   // 起不了 = 退出，提示行留着工具说的为什么
+      openGesture(gesture, id, at, false, grip, th && giz ? { fam: th.family, acts: false, tapped: false, axes: giz.axes } : null);   // 拖着时轴是按下那一刻的
+    } finally { startMotion = null; }
   };
   const begin = (at: PointerSample): void => {
     if (assist) { assistPress(at); return; }
@@ -543,9 +549,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const id = st.shortcutTool ?? st.tool, tool = modeOf(id), th = st.shortcutTool ? undefined : tool.handles;   // ④：下一下按下走同一个工具类型的模式工具的变体的起手（进着快捷工具不出手柄）
     let grip: Grip | null = null, tap: TapRec | null = null;
     if (th) {   // 有手柄的工具：按在哪个把手上、按在选区上没有、是不是紧跟着上一下的第二下（连击窗口 = 手感表那一种指针的）
-      askingHandles = true;
-      let giz: ReturnType<ToolHandles["gizmo"]>;
-      try { giz = th.gizmo(ctxOf(null), frameOpts(id).orient, frameOpts(id).pivot); } finally { askingHandles = false; }
+      const giz = withPicked("mode", () => th.gizmo(ctxOf(null), frameOpts(id).orient, frameOpts(id).pivot));
       if (giz) grip = gripAt(giz, th.family, at.pf, at.vp, at.x, at.y);
       if (grip && at.motion === "tap" && at.clicks >= 2 && !tapsOnGrip) grip = null;   // 连击里中途冒出来的把手不接这一下：双击、三击照「选」（user 11-30）；从把手上起的连点照旧换朝向
       tapsOnGrip = at.motion === "tap" && grip !== null;
@@ -561,7 +565,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     let gesture: ToolGesture | null = null, bySelection = false;
     if (who === "tool" || who === "tool-then-selection") {
       if (moved && !tool.movedRows) marks.hint = "这一处是修改器算出来的那一半，这把工具还不能在它上面起手：在存着的那一半上做";
-      else { startMotion = moved ?? (grip ? pickedMotion(id) : null); try { gesture = tool.begin(ctxOf(grip), at); } catch (e) { startMotion = null; throw e; } }   // 从把手起：把手出在哪一半，手势就在哪一半（picked）
+      else { startMotion = moved ?? (grip ? pickedMotion(id, "mode") : null); try { gesture = tool.begin(ctxOf(grip), at); } catch (e) { startMotion = null; throw e; } }   // 从把手起：把手出在哪一半，手势就在哪一半（picked）
     }
     if (!gesture && (who === "selection" || who === "tool-then-selection")) {   // 归默认选择行为（工具不认时说的那句提示：默认选择行为起了手势就不留）
       const said = marks;
@@ -583,7 +587,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     if (g || st.shortcutTool) return null;
     const th = tools.get(st.tool)?.mode?.handles;
     if (!th?.alignTo || !("orient" in optionsOf(st.tool))) return null;
-    const ho = frameOpts(st.tool), giz = th.gizmo(ctxOf(), ho.orient, ho.pivot);
+    const ho = frameOpts(st.tool), giz = withPicked("mode", () => th.gizmo(ctxOf(), ho.orient, ho.pivot));   // 改轴对着的 = 画出来的那一副
     return giz ? { th, giz } : null;
   };
   /** 等着改轴时按下了（一下就完，UX 表第 76 件）：点 = 照点中的东西对齐（点 = 挪中心，边 = 一根轴顺着边，面 = Z 沿法向），点空 = 不改；
@@ -705,7 +709,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   /** 悬停：问这一刻用的工具类型（④ 等着 = 快捷工具）的模式工具的变体的 hover，再看光标下是什么。 */
   const hoverAt = (at: PointerSample): void => {
     if (assist) {   // gizmo 范式进的 ③（笔悬停）：只亮光标下的把手
-      const th = assistHandlesOf(st.shortcutTool!), ho = frameOpts(st.shortcutTool!), giz = th ? th.gizmo(ctxOf(), ho.orient, ho.pivot) : null;
+      const th = assistHandlesOf(st.shortcutTool!), ho = frameOpts(st.shortcutTool!), giz = th ? withPicked("shortcut", () => th.gizmo(ctxOf(), ho.orient, ho.pivot)) : null;
       const h = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
       if (h !== hot) { hot = h; hDirty = true; }
       under = "none"; flushMarks(); return;
@@ -768,11 +772,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         set({ keys: keysNow() });
         return;
       }
-      const gesture = variant.start(ctxOf(undefined, id), at, how);
-      flushMarks();
-      if (!gesture) return;
-      if (id !== st.tool) set({ shortcutTool: id });
-      openGesture(gesture, id, at, true);
+      startMotion = pickedMotion(id, "shortcut");   // 键盘起手（G / R / S / E……）：最近一次点选点中的是镜出来的那一半 = 手势在那一半上算，和把手一样（2026-12-09 以前照存着的那一半，拖的方向反了）
+      try {
+        const gesture = variant.start(ctxOf(undefined, id), at, how);
+        flushMarks();
+        if (!gesture) return;
+        if (id !== st.tool) set({ shortcutTool: id });
+        openGesture(gesture, id, at, true);
+      } finally { startMotion = null; }
     },
     exitShortcutTool() { if (!open) throw new Error("ToolBase: closed"); exitShortcut(); },
     axisEdit(on) {

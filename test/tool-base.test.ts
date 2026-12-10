@@ -890,6 +890,23 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const h2 = base.marks.handles!;
     assert(Math.hypot(h2.origin.x - p.x, h2.origin.y - p.y, h2.origin.z - p.z) < 1e-9, "点存着的那一半 = 把手在存着的那一半");
   });
+  it("G 跟着点选时点中的那一半（2026-12-09 返工）：点另一半上的点再按 G 挪，镜出来的点跟着光标走；笔进的助残 gizmo 也出在那一半", () => {
+    const { d, cam, base, pointer, P } = setup(), o = occurrences(d);
+    const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], m0 = o.moved.get(row)!, s = cam.project(m0, VP)!;
+    base.setTool("transform");
+    pointer(P("move", s.x, s.y)); pointer(P("down", s.x, s.y)); pointer(P("up", s.x, s.y));
+    base.enterShortcutTool("move", { ...P("move", s.x, s.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    assert(base.state.gesture !== null, `G 起了手（提示行：${base.state.hint}）`);
+    for (let k = 1; k <= 5; k++) pointer(P("move", s.x + 8 * k, s.y - 5 * k));
+    pointer(P("down", s.x + 40, s.y - 25)); pointer(P("up", s.x + 40, s.y - 25));
+    const m1 = occurrences(d).moved.get(row)!, s1 = cam.project(m1, VP)!;
+    assert(Math.abs(s1.x - (s.x + 40)) < 1 && Math.abs(s1.y - (s.y - 25)) < 1, `镜出来的点落在光标下面（差 ${(s1.x - s.x - 40).toFixed(2)}, ${(s1.y - s.y + 25).toFixed(2)} 像素）`);
+    d.undo();
+    // 笔进的 G = 助残 gizmo：出在点中的那一半
+    base.enterShortcutTool("move", { ...P("move", s.x, s.y).s, clicks: 1, motion: null }, undefined, "pen");
+    const h = base.marks.handles;
+    assert(h !== null && Math.hypot(h.origin.x - m0.x, h.origin.y - m0.y, h.origin.z - m0.z) < 1e-9, `助残 gizmo 在镜出来的那一半（${JSON.stringify(h?.origin)}）`);
+  });
   it("刀在另一半上起手（2026-12-09）：刀点各自换回存着的坐标，一刀从一半划到另一半 = 两段在镜像面上接上，切的是存着的那一份", () => {
     // 一张横跨镜像面的方片，加对称之后切开、留 x ≥ 0 那一半：存着的 = x 从 0 到 1 的那一片，镜出来的 = −1 到 0
     let n = 0;

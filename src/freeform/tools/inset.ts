@@ -56,6 +56,7 @@ export const INSET_TOOL: ToolClass = {
   },
   shortcut: {
     kind: "selection-based",
+    movedRows: true,   // 同模式工具的变体：键盘起手跟着点中的那一半（2026-12-09）
     start(ctx, at) { return start(ctx, at, true); },
   },
 };

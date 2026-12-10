@@ -238,6 +238,10 @@ export type ShortcutToolVariant =
     /** 助残 gizmo 挂哪一家把手（gizmo 范式进的：笔、手指，UX 表第 41 件）。不写 = 用同一个工具类型的模式工具的变体挂的那一家；都没有 = 不出把手，
      *  下一下按下拖 = 在按下那一点起手（同 start），松手落定。工具不写两遍：拖把手时 start 照常从 ctx.grip 读锁。 */
     readonly handles?: ToolHandles;
+    /** 最近一次点选点中的是镜出来的那一半（底座的 picked）、选区还是那时的：这把快捷工具收不收在那一半上起手（2026-12-09）。
+     *  写了 = 收：键盘起手、助残 gizmo 起手的这一下手势里 ctx.activeMatrix() 交乘过位移换算的那一个，助残 gizmo 也出在那一半上——和模式工具从把手起手同一个样子。
+     *  不写 = 照存着的那一半。写之前核的两样同模式工具的 movedRows。 */
+    readonly movedRows?: true;
   }
   | { readonly kind: "direct-command" };
 /** 工具类型（见上面那一大段）。至少有一个变体；"direct-command" 的快捷工具的变体必须配着模式工具的变体（底座开的时候查）。 */

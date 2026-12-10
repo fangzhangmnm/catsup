@@ -278,6 +278,7 @@ export const BEVEL_TOOL: ToolClass = {
   },
   shortcut: {
     kind: "selection-based",
+    movedRows: true,   // 同模式工具的变体：键盘起手跟着点中的那一半（2026-12-09）
     start(ctx, at, how) { return how === "points" ? startBevel(ctx, at, "points", false) : startBevel(ctx, at, "edges", true); },
   },
 };
