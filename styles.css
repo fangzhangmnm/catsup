@@ -572,20 +572,17 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .float-tabs-more { flex: none; align-self: center; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
 .float-tabs-more:hover { background: var(--menu-hover); }
 .float-tabs-more[hidden] { display: none; }
-/* 大纲窗一页上面的一句说明、一排命令钮；没有行的页（占位）画一个灰框。 */
-.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink, inherit); text-align: left; padding: 6px 4px; border-radius: 6px; cursor: pointer; min-width: 0; }
-.view-fold:hover { background: var(--menu-hover); }
-.view-fold-caret { flex: none; width: 10px; font-size: 11px; color: var(--muted); }
-.view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 12px; color: var(--muted); }
-.object-section.is-folded { padding-bottom: 0; }
-.outliner-head { padding: 6px 8px 4px; display: flex; flex-direction: column; gap: 6px; }
+/* 大纲窗一页的页头（一行，零件库的设置行）：搜索框、「?」、命令钮、「显示 ▾」；说明只在点了「?」时展开。没有行的页画一个灰框。 */
+.outliner-head { padding: 0 8px; }
 .outliner-head[hidden] { display: none; }
-.outliner-note { font-size: 12px; color: var(--muted); line-height: 1.45; white-space: pre-line; }
-.outliner-commands { display: flex; flex-wrap: wrap; gap: 6px; }
-.outliner-commands .float-tools { order: 9; margin-left: auto; }
-.outliner-commands .float-tools:empty { display: none; }
-.outliner-command { border: 1px solid var(--line, #ddd); background: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
-.outliner-command:hover:not(:disabled) { background: var(--menu-hover); }
+.outliner-head .wbe-row { padding: 4px 0; }
+.outliner-head .wbe-row-head { min-height: 30px; gap: 6px; flex-wrap: nowrap; }
+.outliner-head .wbe-row-label { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.outliner-search { flex: 1 1 auto; min-width: 0; width: 100%; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.outliner-search:disabled { opacity: .55; }
+.outliner-head .wbe-row-ctl { flex-wrap: nowrap; }
+.outliner-command, .outliner-show { flex: none; border: 1px solid var(--line, #ddd); background: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.outliner-command:hover:not(:disabled), .outliner-show:hover { background: var(--menu-hover); }
 .outliner-command:disabled { color: var(--muted); opacity: .6; cursor: default; }
 .outliner-empty { margin: 4px 8px 8px; min-height: 96px; border: 1px dashed var(--line, #ccc); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 12px; color: var(--muted); background: var(--bg-soft, rgba(0,0,0,.03)); }
 .outliner-empty[hidden] { display: none; }

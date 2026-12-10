@@ -239,12 +239,15 @@ export interface ListDisplay {
   readonly title: string;
   readonly rows: readonly ListRow[];
   readonly minDragDepth: number;
-  /** 标题栏上的开关。 */
+  /** 这一页怎么显示的开关（层级：合不合成一行）：界面收在页头右边的「显示 ▾」里（照 Blender 大纲视图的 Filter 弹层）。 */
   readonly options: readonly ListOption[];
   /** 这扇窗现在有哪几页（标题栏上的页签，照先后；这一张是现在那一页）。有的页有条件才出（读不了的数据：这一份里有才出）。 */
   readonly pages: readonly { readonly id: string; readonly title: string }[];
-  /** 列表上面的一句说明；没有 = null。 */
-  readonly note: string | null;
+  /** 这一页是做什么的（固定的说明）：界面画成页头上的「?」，点了才展开（2026-12-10 user：「不要放解释占空间。非要的话用小问号的规矩」）；没有 = null。
+   *  会随情况变的状态不放这里。 */
+  readonly help: string | null;
+  /** 页头上的搜索框（照 Blender 大纲视图的页头）：placeholder = 框里的淡字；disabled = 还不能用的原因。没有搜索 = null。 */
+  readonly search: { readonly placeholder: string; readonly disabled?: string } | null;
   /** 列表上面的一排命令钮（点了 = list(…, { kind: "command", command: id })；没做的写 disabled）。 */
   readonly commands: readonly InteractionActionItem[];
   /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
@@ -274,8 +277,7 @@ export const EXPORT_MENU = "doc.exportMenu";
  *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
  *  加一页（素材架、图层）= 这里加一行、交互内核的 lists 那张表里加一份。哪几页现在露着看各张的 display().pages。 */
 export const RESOURCES_LIST = "resources";
-export const CARRIED_LIST = "carried";
-export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }, { id: RESOURCES_LIST, title: "资源" }, { id: CARRIED_LIST, title: "读不了的数据" }];
+export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }, { id: RESOURCES_LIST, title: "资源" }];
 /** 物件设置窗口（UX 表第 58 件，2026-12-07；讨论 ai-docs/talks/20261207-object-settings-window-survey.md）：一样东西的字段。
  *  往外 = display.object（窗没开 = null）；往回：改一格 = set(OBJECT_GROUP, 那一格的 key, 值)，落成一条命令、是一步；标题的下拉里换一页 = set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页的 id)；
  *  点一个钮 = act(那一项的 id)；开关这扇窗 = act(OBJECT_WINDOW)。窗口盯着谁、每一格读哪里写哪里都在交互那一侧（object-window.ts），界面只画、原样交回。
