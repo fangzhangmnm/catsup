@@ -14,7 +14,7 @@
 | 多出来的 | 住哪 | 谁定义 | 元婴要不要改 |
 |---|---|---|---|
 | 一列 UV（角上，两个小数，单位像素；NaN = 没有位置） | 定义的 corner 表 | 普通的一列 attribute，没有人定义 | 见下 |
-| 语义表（名字没定，页里先写 `textures`） | 定义的 property | 绘制系统 | 不改（多一种有定义的 property） |
+| 语义表 `image_mapping` | 定义的 property | 绘制系统 | 不改（多一种有定义的 property） |
 | 贴图上的 `image` | 贴图这样东西的 property | 绘制系统 | 不改（多一种有定义的 property） |
 
 元婴要开的口三处：继承规则多一栏 `between`；`grown` 多一个词 `nan`；容器对写了这个词的列放开 NaN（第三处 user 12-09 批了）。
@@ -50,24 +50,24 @@
 - **没核的一处**：修改器「应用」时表要过一遍 JSON，JSON 写不了 NaN；第 3 刀施工时看那里怎么过。
 - 走过又退回来的：面上另一列开关 `.placed.UVMap`（这一页的第一版）。
 
-## 三、语义表：定义上的 property `textures`
+## 三、语义表：定义上的 property `image_mapping`
 
 ```json
-"textures": { "_version": "1.0.0",
+"image_mapping": { "_version": "1.0.0",
   "items": {
     "color": { "texture": { "ref": "<贴图的 GUID>" }, "uv": "UVMap" }
   } }
 ```
 
 - **是什么**：mesh 的定义上的一个 property。`items` 里一个键 = 一个语义的名字，值 = 这个语义的像素在哪张贴图里、照哪一列 UV 铺。
-- **名字没定**：`textures`（user 11-19 提过定义上「还有一个可选的 property 是 materials……还有 textures」）还是 `image_mapping`（user 12-09 问：「你觉得是叫texture好还是叫Image mapping好」；Claude Fable 5.2 答的是 `image_mapping`：内容是一张对照，`textures` 又和 asset 类型同名）。user 没定，这一页先写 `textures`。
+- **名字 `image_mapping`**（user 12-09 定：「image_mapping 好」）：内容是一张对照（哪个语义 → 哪张图、照哪一列 UV）；`textures` 已经是 asset 类型的名字，不再拿来叫这个 property。
 - **这张表只管「图跟着几何走」的那一种**（user 12-09：「单品比如角色，hero piece是图片跟着几何走，然后砖墙这些是图片跟着材质走，可以换材质」）：跟着材质走的图由材质自己引用，不进这张表，怎么铺归材质（11-23）；第一期不做。
 - **谁定义**：绘制系统（`src/systems/paint/`，名字常量旁边写定义，号 1.0.0，随绘制系统的登记单交给文档的口）。显示经总接线递进来的读法读，不 import 绘制系统。
 - **语义的名字**：任何不空的字符串。第一期只有 `color`（颜色；没有材质的面，显示直接读它）。以后的 `roughness`、`normal` 这些名字到材质那一段再定，尽量用 Blender 的 Principled BSDF 上的叫法。
 - **`uv` 写的是列的名字**（corner 表）。写着的那一列就是 UV；列的声明里不另写「是 UV」（user 12-09：哪一列是 UV 由人在 property 里指定，不照样子猜）。两个语义可以写同一列（共用一套 UV），也可以各写各的。
-- **这一行同时说了坐标的意思**：`uv` 那一列的数是 `texture` 那张图的像素坐标，原点左上、整数在像素的角上。这句话是 `textures` 1.0.0 的定义的一部分。
+- **这一行同时说了坐标的意思**：`uv` 那一列的数是 `texture` 那张图的像素坐标，原点左上、整数在像素的角上。这句话是 `image_mapping` 1.0.0 的定义的一部分。
 - **`texture` 是引用**：依赖图照现成的规矩认（恰好一个键 `ref` 的字典，任何深度）。定义没了，贴图成孤儿；同一个定义摆几份，共用一份画。
-- **只住定义**：部件的覆盖里写 `textures` 不起作用，写覆盖的命令拒（和 `modifiers` 同一个做法）。
+- **只住定义**：部件的覆盖里写 `image_mapping` 不起作用，写覆盖的命令拒（和 `modifiers` 同一个做法）。
 - **读到不对劲的**（不自愈）：
   - `texture` 指着的东西不在、不是贴图 = 这一行断了：显示不画这个语义，物件设置窗口里显示成断的，人自己重新连。
   - `uv` 写的列不在、种类不对 = 同上，断了。
@@ -122,7 +122,7 @@ between: "mix" | "most"
 | 三维内核 | 21.0.0 | 不动 | 目录结构、asset 怎么存没变 |
 | asset 类型 definitions、textures | 1.0.0 | 不动 | 只是多了 property |
 | 几何类型 mesh | 1.0.0 | 不动 | 真相列没变；继承规则多一栏在开发版不动号 |
-| property `textures`（新） | — | 1.0.0 起 | 绘制系统定义 |
+| property `image_mapping`（新） | — | 1.0.0 起 | 绘制系统定义 |
 | property `image`（新） | — | 1.0.0 起 | 绘制系统定义 |
 
 - 依据 = 文件契约图「号什么时候动」：开发版只有 major 会动；发正式版时拿前后两次的登记比，该告诉人的算 minor。新程序读的这套格式还没上过正式版，所以到第一次发正式版时，这些都算在各自的 1.0.0 里。
@@ -133,7 +133,7 @@ between: "mix" | "most"
 1. **元婴开口：继承规则多一栏 `between`**（`ColumnInheritance` 从三栏变四栏；容器查样子；mesh 的默认表多一栏；文件库认三栏或者四栏）。两个词 `mix`、`most`，默认表见第五节。没批。
 2. **元婴开口：`grown` 多一个词 `nan`**（第二节）。没单独批。
 3. **容器只对写了 `grown: "nan"` 的列放开 NaN**。user 12-09：「可以」。
-4. **语义表的名字**：`textures` 还是 `image_mapping`。没定。
+4. **语义表的名字** = `image_mapping`。user 12-09 定了。
 
 做完说一声就行、不用先批的（文件契约图「谁来批」）：多两种有定义的 property（语义表、`image`）；几个工作名（`image`、`between`、`mix`、`most`、`data`）。
 
