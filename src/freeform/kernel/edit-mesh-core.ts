@@ -14,6 +14,7 @@
 //   · 夹在几个之间（绘制工单第 3 刀，2026-12-09 Claude Fable 5.2）：三处——分边切出来的点和它在挨着的面上的角（两头照 t 分）；换圈、照着建面时既不在老圈上、也不是老圈上的点的拷贝的新角
 //       （到老面上按这个点的位置取：权重 = 几何小库的 ringWeights；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
 //       每一列照自己的声明取：interpolation 是 linear = 按权重混，nearest = 取占得最多的那一个（一样多 = 先写的）。这里照旧不认识任何列名。
+//   · 从老面的一条边上长出来的面（照着一张面建、每个角都照抄老角、抄来的老角不超过两个：挤出的侧面、内插的那一圈；2026-12-09）：声明了 grown 是 nan 的列在它的角上填 NaN，别的列照抄。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
@@ -84,14 +85,15 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
   /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、写了「填 NaN」的填 NaN，别的填那一列的默认值；
    *  夹在几个之间 = 这一列写了 linear 的按权重混，nearest 的抄占得最多的那一行。 */
-  const cellsFor = (d: BaseDomain, from: readonly Source[], near: readonly number[]): Cells | undefined => {
+  /** fromEdge（可以不给）= 这几个新行是照着一张面、从它的一条边上长出来的面的角（下面 build 里判）：声明了「凭空 = 填 NaN」的列在这几行上照凭空办，别的列照抄。 */
+  const cellsFor = (d: BaseDomain, from: readonly Source[], near: readonly number[], fromEdge?: ReadonlySet<number>): Cells | undefined => {
     const cols = b.columnsOf(d);
     if (!cols.length || !from.length) return undefined;
     const out: Record<string, Cell[]> = {};
     for (const col of cols) {
       const rule = col.inherit, linear = rule.interpolation === "linear";
       // 每一新行在这一列上：一行的行号（照抄）/ −1（凭空）/ Blend（要混）
-      const src = from.map((s, i): Source => (typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
+      const src = from.map((s, i): Source => (rule.grown === "nan" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
       const want = new Set<number>();
       for (const s of src) { if (typeof s === "number") { if (s >= 0) want.add(s); } else s.rows.forEach((r, i) => { if (s.weights[i] !== 0) want.add(r); }); }
       const rows = [...want], got = new Map<number, Cell>();
@@ -208,13 +210,18 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
     const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
     const faceCells = cellsFor("face", fFrom, fNear);
-    const cSrc: Source[] = [];
+    const cSrc: Source[] = [], fromEdge = new Set<number>();
     rings.forEach((ring, i) => {
       if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
       const f0 = fFrom[i], oldRing = oldRings?.get(f0) ?? startRing.get(f0) ?? ringWas(f0);
-      cSrc.push(...byPlace(f0, oldRing, ring, cornerSources(oldRing, ring).src));
+      const copied = cornerSources(oldRing, ring).src;
+      // 从老面的一条边上长出来的面（挤出的侧面、内插的那一圈；绘制工单第 5 刀之后，2026-12-09 Claude Fable 5.2；user 12-09「甲乙都要」）：
+      //   每个角都是照抄老面的角、抄来的老角不超过两个 = 这张面在老面上没有地方（它的角全落在老面的一条边上）。
+      //   说「这个角在哪」的列（声明了凭空 = 填 NaN 的）在这张面上照凭空办：填 NaN，不抄出一张没有面积的面；别的列照抄。
+      if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k);
+      cSrc.push(...byPlace(f0, oldRing, ring, copied));
     });
-    const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
+    const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1), fromEdge);
     const want = missingOnRings(rings);
     const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
     const edges = want.length ? b.addEdges(want, edgeCells) : [];   // 第 65 刀：缺的边先补上，再连边一起建面

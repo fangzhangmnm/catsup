@@ -204,7 +204,7 @@ describe("uv.layout", () => {
     const far = box(flatUv(F.get(k0)!));
     assert(far[2] < 200 && far[3] < 200, `挪到很远的那张面回来了 [${far}]`);
   });
-  it("move 在没有要摊的面时照样重排（不用密度）；密度取每张面的中位数：挤成一条线的面不把它带歪", () => {
+  it("move 照样重排有位置的面；在画布上挤成一条线的面算要铺的，密度取别的面的中位数", () => {
     const { d, api } = scene();
     api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
     // 两张面挪开、其中一张在画布上挤成一条线（有位置、没有面积）
@@ -212,17 +212,69 @@ describe("uv.layout", () => {
     d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 300, v + 7]), ...b.uv.flatMap(([u]) => [u, 900])]) } }] as never, { label: "moved" });
     const was = facesOf(d);
     const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never) as [{ placed: number[] }];
-    eq(said(api), "", "没有要摊的面、没给密度：照样做");
+    eq(said(api), "", "没给密度：照样做");
     eq(out.placed.length, 6);
     const F = facesOf(d);
-    for (const [k, face] of F) { const w = was.get(k)!, dx = face.uv[0][0] - w.uv[0][0], dy = face.uv[0][1] - w.uv[0][1]; assert(face.uv.every(([u, v], i) => u - w.uv[i][0] === dx && v - w.uv[i][1] === dy), `面 ${k} 形状没变`); }
+    for (const [k, face] of F) {
+      if (k === keys[3]) { assert(isometric(face, 16), "挤成一条线的那张重新摊了，密度照别的面（16）"); continue; }
+      const w = was.get(k)!, dx = face.uv[0][0] - w.uv[0][0], dy = face.uv[0][1] - w.uv[0][1]; assert(face.uv.every(([u, v], i) => u - w.uv[i][0] === dx && v - w.uv[i][1] === dy), `面 ${k} 形状没变`);
+    }
     eq(crowded([...F.values()].map(flatUv), GAP), "");
     let w = 0, h = 0;
     for (const f of F.values()) { const bb = box(flatUv(f)); w = Math.max(w, bb[2]); h = Math.max(h, bb[3]); }
     assert(w < 100 && h < 100, `挪开的回来了：${w} × ${h}`);
-    // 点名挤成一条线的那张重新摊，不给密度：照别的面的密度（16），不是合起来的面积比
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, faces: Int32Array.from([keys[3]]) } }] as never);
-    assert(isometric(facesOf(d).get(keys[3])!, 16), "照 16 摊平");
+    // 没有要摊的面时 move 照样做、不用密度
+    const again = facesOf(d);
+    const [out2] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never) as [{ placed: number[] }];
+    eq(said(api), ""); eq(out2.placed.length, 6);
+    for (const [k, face] of facesOf(d)) assert(isometric(face, 16) && face.uv.length === again.get(k)!.uv.length, `面 ${k}`);
+  });
+  it("甲：有位置、画布上没有面积的面算默认要铺的——刚加的列（全是 0）给了密度就整份铺上；它们不占地方", () => {
+    const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
+    api.runGesture([
+      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
+    ] as never);
+    assert(JSON.parse(column(d)).every((x: unknown) => x === 0), "对照：刚加的列全是 0");
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
+    eq(said(api), "noDensity", "没有一张面说得出密度");
+    // 只点名两张：别的四张还挤在 (0, 0)，不占地方（点名的可以落在 (0, 0) 那一块上）
+    const keys = [...facesOf(d).keys()];
+    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }] as never);
+    assert(box(flatUv(facesOf(d).get(keys[0])!))[0] === 0 || box(flatUv(facesOf(d).get(keys[1])!))[0] === 0, "点名的落在最左边：挤在 (0, 0) 的面没有占着那里");
+    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+    eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(keys.slice(2)), "剩下的四张是默认要铺的；密度照已经铺的两张");
+    const F = facesOf(d);
+    for (const [k, face] of F) assert(isometric(face, 16), `面 ${k}`);
+    eq(crowded([...F.values()].map(flatUv), GAP), "");
+  });
+  it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；没写「凭空 = NaN」的列照旧照抄", () => {
+    for (const op of [{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.insetFaces", args: { guid: ROOT, faces: [1], distance: 0.15 } }]) {
+      const { d, api } = scene();
+      api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, density: 16 } }] as never);
+      // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
+      api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "twin", type: "genericFloat", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
+      const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
+      api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: "twin", rows: Int32Array.from({ length: n0 }, (_, i) => i), values: Float64Array.from({ length: 2 * n0 }, (_, i) => uv0[i]) } }] as never);
+      const before = facesOf(d).size;
+      api.runGesture([op] as never);
+      eq(said(api), "", op.name);
+      // 长出来的四张（侧面 / 那一圈）：没有位置。别的（老面、挤出的顶、内插里面那张）都有位置。行号会被重新用，所以照有没有位置分，再数个数。
+      const F = facesOf(d), grown = [...F].filter(([, face]) => !placed(face));
+      eq(F.size, before + 4, `${op.name}: 多了四张面`);
+      eq(grown.length, 4, `${op.name}: 正好四张没有位置`);
+      const twin = d.reader.table(ROOT, "corner")!.column("twin");
+      for (const [k, face] of grown) {
+        assert(face.uv.every(([u, v]) => u !== u && v !== v), `${op.name}: 长出来的面 ${k} 的每个角都是 NaN`);
+        assert(face.corners.every((c) => Number.isFinite(twin[2 * c]) && Number.isFinite(twin[2 * c + 1])), `${op.name}: 另一列在面 ${k} 上照旧照抄（有数）`);
+        assert(new Set(face.corners.map((c) => `${twin[2 * c]},${twin[2 * c + 1]}`)).size <= 2, `${op.name}: 另一列在面 ${k} 上抄的是一条边两头的值`);
+      }
+      // 接着不给密度铺：长出来的四张铺上，密度照老面
+      const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+      eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(grown.map(([k]) => k)), `${op.name}: 只铺长出来的`);
+      for (const [k] of grown) assert(isometric(facesOf(d).get(k)!, 16), `${op.name}: 面 ${k} 照 16 摊平`);
+    }
   });
   it("拒（一格不写，说一句）：东西不在、不是 mesh、列不在、列不是两个小数、面不在、面给了两次、existing 写错、密度不是正数", () => {
     const { d, api } = scene(), before = column(d), E = gid(9);

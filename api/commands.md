@@ -1355,7 +1355,7 @@ Lays faces out: finds each face a place on the canvas and writes it into the cor
 - 参数：
   - `guid`（必有）：guid — The definition (a mesh).
   - `column`（必有）：string — The corner column that holds the positions: two decimal numbers (u, v) per corner, in cells.
-  - `faces`（可省）：numbers<i32> — The faces to lay out (row numbers). Default: every face that has no place in this column.
+  - `faces`（可省）：numbers<i32> — The faces to lay out (row numbers). Default: every face that has no place in this column, and every face whose place has no area on the canvas (its corners sit on one point or one line).
   - `existing`（可省）：string — keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells).
   - `density`（可省）：number — Cells per meter for the faces laid out. Default: the density of the faces that already have a place in this column (the median over those faces); if none has, the command does nothing and says noDensity.
 
