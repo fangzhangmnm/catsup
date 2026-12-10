@@ -553,7 +553,7 @@ def shapes(X, Y):
     y += 6
     for t in ["domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array = 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。",
               "type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。",
-              "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则三栏）跟着种类走；别的键程序不读、原样带着。",
+              "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则四栏）跟着种类走；别的键程序不读、原样带着。",
               "读的时候只照声明认，不从数组的名字里拆任何东西。"]:
         T(x, y + 14, "·", 13, 700)
         y = para(x + 14, y + 14, t, cw[2] - 46, 12, SUB, lh=17) - 14 + 4

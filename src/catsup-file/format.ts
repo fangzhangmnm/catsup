@@ -8,7 +8,7 @@
 //   契约 17，上岸表第 117 件，edited 2026-11-30 by Claude Fable 5.2；user 11-30：列名要放得进 Blender 的全量命名，「读的时候只照声明认，不从数组的名字里拆任何东西 同意」）：
 //   文件头里保留的键 attributes = JSON 清单，一列一条声明（照图元种类、列名排好）：
 //     { "domain": 图元种类, "name": 列名, "type": 列的种类, 这一种带的那一栏（index 带 "of"、floatWithUnit / intWithUnit 带 "unit"、enum 带 "names"）,
-//       可以有 "inherit": { "merge", "grown", "differ" }（上岸表第 114 件；文件库只查是一本三栏都是字符串的字典，三栏各许哪几个词由元婴放进去的时候查）,
+//       可以有 "inherit": { "merge", "grown", "differ", "interpolation" }（上岸表第 114 件；第四栏 = 绘制工单第 3 刀；文件库只查是一本三栏或者四栏都是字符串的字典，各栏许哪几个词由元婴放进去的时候查）,
 //       "array": 这一列的数在哪个数组 }
 //   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……。
 //   每个数组都得被正好一条声明点到，没被点到 = 读不懂；同一种图元里列名不许重。一种图元在不在只看有没有它的声明（元婴的规矩：一张表至少有一列）。
@@ -20,7 +20,7 @@
 //   · 声明里这个程序不认识的键：原样放进这一列的 carried，写的时候原样写回。认识的种类用不上的键（bool 上的 unit）也算不认识的键。
 //   · type 不是认识的七个词 = 不认识的种类（type "unknown"）：照那个数组自己写的类型定存法（F64 / I32 / U8 / BOOL → store），数不查意思；
 //     那个词和这一条声明里别的键都进 carried。写的时候 type 写回原来那个词，数组的类型照 store。
-//   · inherit 不是「三栏都是字符串的字典」：原样进 carried.inherit（三栏各许哪几个词由 app 壳照元婴的说法再筛一遍）。写的时候 carried 里有 inherit 就写它，不写程序自己的那一份。
+//   · inherit 不是「三栏或者四栏都是字符串的字典」：原样进 carried.inherit（三栏各许哪几个词由 app 壳照元婴的说法再筛一遍）。写的时候 carried 里有 inherit 就写它，不写程序自己的那一份。
 //   认识的种类照旧查类型（数组的类型对不对、bool 是 0 / 1、enum 在名字表里、行号列不小于 −1）。
 import type { AssetSource, ColumnDeclaration, ColumnStore, ColumnType, Json, ReadColumn } from "./shapes.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
@@ -122,8 +122,9 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | s
     for (const [f, val] of Object.entries(x)) {
       if (SKELETON_KEYS.has(f) || f === "type" || f === want) continue;
       // inherit：文件库只认「一本三栏都是字符串的字典」；别的样子原样带着
-      if (f === "inherit" && isObj(val) && Object.keys(val).length === 3 && ["merge", "grown", "differ"].every((k) => typeof val[k] === "string")) {
-        inherit = { merge: val.merge as string, grown: val.grown as string, differ: val.differ as string };
+      //   四栏（绘制工单第 3 刀，2026-12-09）：三栏加 interpolation；只有三栏的（这一栏出来之前写的）照样认，缺的那一栏由 app 壳照元婴的默认表补。
+      if (f === "inherit" && isObj(val) && ["merge", "grown", "differ"].every((k) => typeof val[k] === "string") && (Object.keys(val).length === 3 || (Object.keys(val).length === 4 && typeof val.interpolation === "string"))) {
+        inherit = { merge: val.merge as string, grown: val.grown as string, differ: val.differ as string, ...(typeof val.interpolation === "string" ? { interpolation: val.interpolation } : {}) };
         continue;
       }
       carried[f] = val;
@@ -190,7 +191,9 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     e.rows = n;
     const d = t.data as ArrayLike<number>;
     // 认识的种类查数；不认识的种类不查数的意思（BOOL 的数组本身只许 0 / 1）
-    if (t.dtype === "F64" && type !== "unknown") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
+    //   声明里写了 grown: "nan" 的列，NaN = 「没有」，放行（绘制工单第 3 刀；容器同一条）；无穷大照旧拒。
+    const nan = dec.inherit?.grown === "nan";
+    if (t.dtype === "F64" && type !== "unknown") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i]) && !(nan && d[i] !== d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
     if (t.dtype === "BOOL") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
     if (type === "enum") { const m = dec.names!.length; for (let i = 0; i < d.length; i++) if (d[i] >= m) return `column ${full}: [${i}] ${d[i]} is not one of its ${m} enum values`; }
     if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < -1) return `column ${full}: [${i}] ${d[i]} is not a row number (or -1 for none)`;
@@ -244,7 +247,7 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
     if ((spec.type === "unknown") !== own("type")) throw new CannotWriteError(`${guid}: column ${full}: carried.type goes with an unknown-type column, and only with it`);
     const rest: Record<string, Json> = {};
     for (const [key, val] of Object.entries(carried)) if (key !== "type") rest[key] = val;
-    declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? carried.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ } } : {}), ...rest, array });
+    declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? carried.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inherit !== undefined ? { inherit: { merge: spec.inherit.merge, grown: spec.inherit.grown, differ: spec.inherit.differ, ...(spec.inherit.interpolation !== undefined ? { interpolation: spec.inherit.interpolation } : {}) } } : {}), ...rest, array });
     const data = layoutOf(spec).make(n * w);
     for (let row = 0; row < n; row++) {
       for (let j = 0; j < w; j++) {

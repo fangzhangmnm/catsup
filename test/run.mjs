@@ -27,6 +27,7 @@ import "./freeform-bisect.test.ts";   // 沿坐标面切开（2026-12-08）
 import "./mirror-cut-weld.test.ts";   // 对称的切开和夹住（2026-12-08）
 import "./modifier-apply.test.ts";   // 应用修改器（修改器工单第 5 刀，2026-12-08）
 import "./modifier-subdivision.test.ts";   // 细分的修改器、换先后（修改器工单第 6 刀，2026-12-08）
+import "./paint-3-interpolation.test.ts";   // 列属性继承规则的「夹在几个之间」和 grown 的 nan（绘制工单第 3 刀，2026-12-09）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）

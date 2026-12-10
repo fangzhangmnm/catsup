@@ -6,6 +6,7 @@
 // 这里不认识任何一种几何类型，不认识列的意思，不知道这份表是存着的还是算出来的。
 // 只 import 元婴读的面的类型（attributeTablesOf 把读的面拼成这个形状）。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { ColumnInheritance } from "../../document-model/undo/index.ts";
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface AttributeNumbers { readonly length: number; readonly [i: number]: number }
@@ -16,8 +17,9 @@ export interface AttributeTables {
   rows(domain: string): number;
   alive(domain: string, row: number): boolean;
   /** unit = 带量纲的列写的单位那句话，别的列 = 没有。of = 这一列的数是行号：指着哪一种图元的行（不指着任何一行 = −1）；别的列 = 没有
-   *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。 */
-  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string; readonly of?: string }[];
+   *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。
+   *  inherit = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
+  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string; readonly of?: string; readonly inherit?: ColumnInheritance }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): AttributeNumbers;
 }
@@ -31,7 +33,7 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
     domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}) })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inherit !== undefined ? { inherit: c.inherit } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`attributeTablesOf: ${g} has no ${k} table`); return t.column(n); },
   };
 }
@@ -42,15 +44,16 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
 //   · 「存着的那一份要怎么改才成为给的那一份」：照行号一行一行对，算出加几行、加哪几列、哪几格要写、删哪几行。
 //     给的那一份的行号列已经指着它自己的行，照原来的行号写回去就还对；所以只认「存着的行在前、加的在末尾」这一种（表加行从末尾往后发）。
 
-/** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。 */
-export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly width: number; readonly values: readonly number[] } } } };
+/** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。
+ *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：声明了 grown: "nan" 的列里 NaN = 「没有」）。 */
+export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly width: number; readonly values: readonly (number | null)[] } } } };
 
 export function tablesToJson(t: AttributeTables): AttributeTablesJson {
   const out: Record<string, AttributeTablesJson[string]> = {};
   for (const d of t.domains()) {
-    const rows = t.rows(d), dead: number[] = [], columns: Record<string, { width: number; values: number[] }> = {};
+    const rows = t.rows(d), dead: number[] = [], columns: Record<string, { width: number; values: (number | null)[] }> = {};
     for (let r = 0; r < rows; r++) if (!t.alive(d, r)) dead.push(r);
-    for (const c of t.columns(d)) { const v = t.column(d, c.name), n = rows * c.width, a = new Array<number>(n); for (let i = 0; i < n; i++) a[i] = v[i]; columns[c.name] = { width: c.width, values: a }; }
+    for (const c of t.columns(d)) { const v = t.column(d, c.name), n = rows * c.width, a = new Array<number | null>(n); for (let i = 0; i < n; i++) { const x = v[i]; a[i] = x !== x ? null : x; } columns[c.name] = { width: c.width, values: a }; }
     out[d] = { rows, dead, columns };
   }
   return out;
@@ -65,16 +68,25 @@ export function tablesFromJson(j: unknown): AttributeTables | string {
     if (!Array.isArray(t.dead) || !t.dead.every((r) => Number.isInteger(r) && r >= 0 && r < (t.rows as number))) return `${d}: dead is a list of row numbers`;
     if (!t.columns || typeof t.columns !== "object" || Array.isArray(t.columns)) return `${d}: columns is a dictionary`;
     for (const [n, c] of Object.entries(t.columns as Record<string, { width?: unknown; values?: unknown }>)) {
-      if (!c || !Number.isInteger(c.width) || (c.width as number) < 1 || !Array.isArray(c.values) || c.values.length !== (t.rows as number) * (c.width as number) || !c.values.every((x) => typeof x === "number")) return `${d}.${n}: { width, values } with rows × width numbers`;
+      if (!c || !Number.isInteger(c.width) || (c.width as number) < 1 || !Array.isArray(c.values) || c.values.length !== (t.rows as number) * (c.width as number) || !c.values.every((x) => typeof x === "number" || x === null)) return `${d}.${n}: { width, values } with rows × width numbers (null = NaN)`;
     }
   }
   const T = J as unknown as AttributeTablesJson, dead = new Map(Object.entries(T).map(([d, t]) => [d, new Set(t.dead)]));
+  const read = new Map<string, readonly number[]>();   // 有 null 的列换成 NaN 的那一份（用到才换）
   return {
     domains: () => Object.keys(T),
     rows: (d) => T[d]?.rows ?? 0,
     alive: (d, r) => !!T[d] && r >= 0 && r < T[d].rows && !dead.get(d)!.has(r),
     columns: (d) => Object.entries(T[d]?.columns ?? {}).map(([name, c]) => ({ name, width: c.width })),
-    column: (d, n) => { const c = T[d]?.columns[n]; if (!c) throw new Error(`tablesFromJson: no column ${d}.${n}`); return c.values; },
+    column: (d, n) => {
+      const c = T[d]?.columns[n];
+      if (!c) throw new Error(`tablesFromJson: no column ${d}.${n}`);
+      if (!c.values.includes(null)) return c.values as readonly number[];
+      const key = `${d}\u0000${n}`;
+      let v = read.get(key);
+      if (!v) read.set(key, (v = c.values.map((x) => (x === null ? NaN : x))));
+      return v;
+    },
   };
 }
 

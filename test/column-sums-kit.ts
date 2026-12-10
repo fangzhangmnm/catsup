@@ -156,7 +156,7 @@ function lowCommands(freshNow: () => void) {
         for (const r of v.rows) for (let k = 0; k < v.width; k++) v.data[r * v.width + k] = Number(a.value) + k;   // 再写
       } },
     { name: "testCols.addColumn", tier: "low", doc: "Test only: adds a column.", params: { guid: G_, kind: J_, column: J_ },
-      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, new Array<number>(t.end).fill(5)); } },
+      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
     { name: "testCols.removeColumn", tier: "low", doc: "Test only: removes a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { tab(w, a as A).removeColumn(p, a.column as string); } },
     { name: "testCols.putBytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { guid: G_, length: J_ },

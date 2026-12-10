@@ -56,7 +56,7 @@ export interface GeometryTypeEntry {
      *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
     check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
-/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在五个：truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ）、
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在六个：interpolationDefaulted（继承规则只缺 interpolation 那一栏，照默认补上了：interpolation）、truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ / interpolation）、
  *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
 export type DoorNote = {
     readonly code: string;
@@ -91,10 +91,14 @@ export declare class GeometryTypes {
     of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
     /** 这种几何类型的定义上，这一列进门时该补的继承规则；不补 = null：这一列已经写了、是真相列、这种类型没登记或者没有默认表、这张表不归它管。 */
     defaultInheritance(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
+    /** 继承规则写了、只缺 interpolation 那一栏（这一栏出来之前写的声明；绘制工单第 3 刀，2026-12-09）：照默认表补上这一栏，交回补齐的四栏。
+     *  不补 = null：没写继承规则、这一栏已经在、是真相列、这种类型没登记或者没有默认表、这张表不归它管。别的三栏原样（对不对由叫的人问 inheritanceProblem：补完还不对 = 整本当成不认识的，原样带着，不往里补）。 */
+    withInterpolation(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
     /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。文件里写着的数不动。
      *  · 这种几何类型的一列真相列不在、登记里写了怎么恢复（TruthColumn.restore）、它那张表在：照别的真相列恢复、放进表里，说一声。恢复不了 = 不放（进门之后照旧算缺了这一列）。
      *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inherit（存的时候原样写回），这一列当成没写。
      *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
+     *  · 继承规则只缺 interpolation 那一栏、这种几何类型有默认表：照表补上这一栏，写进声明，说一声（interpolationDefaulted）。
      *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
      *  什么都没动、没什么可说 = null。 */
     tablesAtDoor(guid: Guid, typeName: string | null, domains: ReadonlyMap<string, {

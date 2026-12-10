@@ -2,10 +2,11 @@
 // created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。
 // 一行的来历三种（ModifierDomainResult 的 origin、blend）：
 //   · 照着一行（origin ≥ 0）：没点名的列整行照抄（UV 照抄 = mirror 的两半共用同一块像素）。活不活跟着那一行。
-//   · 夹在几行之间（origin −1，有 blend；第 6 刀，2026-12-08）：存小数的列按权重混（细分：UV 的区域照样一分四）；别的列（整数、开关、行号）不能混，取占得最多的那一行的（一样多 = 先写的）。
-//   · 凭空（origin −1，没有 blend）：填默认值——行号列 −1，别的 0（和容器加行没给值时填的一样）。
-//   这里只看得到一列存成什么数、是不是行号列，看不到列的声明里的继承规则（merge / grown / differ 那三栏是「几行并成一行」「挨着长出来」的词，没有「夹在几个之间」）；
-//   自由建模的中层照继承规则带列的那一套也没有按权重混的做法，所以这一档写在这里，没有和它共用（工单第 6 刀第 2 件）。
+//   · 夹在几行之间（origin −1，有 blend；第 6 刀，2026-12-08）：照这一列自己声明的继承规则的 interpolation——linear = 按权重混（细分：UV 的区域照样一分四）；
+//     nearest = 取占得最多的那一行的（一样多 = 先写的）。
+//   · 凭空（origin −1，没有 blend）：声明里 grown 写了 nan = 填 NaN；别的填默认值——行号列 −1，别的 0（和容器加行没给值时填的一样）。
+//   读声明 = 绘制工单第 3 刀（2026-12-09，Claude Fable 5.2）：和自由建模的中层读的是同一份声明、同一对词（以前这里照一列存成什么数判）。
+//   没有声明的列（真相列；上一个修改器自己吐的列）照默认继承规则表的那一栏：存小数的 = linear，别的 = nearest——这里看不到列的种类，只看得到存成什么数。
 // 一列到有人读的时候才算，算过留着（这份表活着的这一段里）。
 import type { StepResult } from "../../derived-data/derived-attributes/step.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -57,13 +58,15 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
         const spec = input.columns(d).find((c) => c.name === name);
         if (!spec) throw new Error(`modifiers: ${d} has no column ${name}`);
         const src = input.column(d, name), w = spec.width, out = new (ctorOf(src))(r.rows * w);
-        const mixes = !ArrayBuffer.isView(src) || src instanceof Float64Array || src instanceof Float32Array, b = r.blend, empty = spec.of !== undefined ? -1 : 0;
+        const rule = spec.inherit, b = r.blend;
+        const mixes = rule ? rule.interpolation === "linear" : !ArrayBuffer.isView(src) || src instanceof Float64Array || src instanceof Float32Array;
+        const empty = rule?.grown === "nan" ? NaN : spec.of !== undefined ? -1 : 0;
         for (let i = 0; i < r.rows; i++) {
           const o = r.origin[i];
           if (o >= 0) { for (let k = 0; k < w; k++) out[i * w + k] = src[o * w + k]; continue; }
           const from = b ? b.start[i] : 0, to = b ? b.start[i + 1] : 0;
           if (from === to) { if (empty !== 0) for (let k = 0; k < w; k++) out[i * w + k] = empty; continue; }
-          if (mixes) { for (let j = from; j < to; j++) { const s = b!.row[j] * w, wt = b!.weight[j]; for (let k = 0; k < w; k++) out[i * w + k] += wt * src[s + k]; } continue; }
+          if (mixes) { for (let j = from; j < to; j++) { const s = b!.row[j] * w, wt = b!.weight[j]; if (wt === 0) continue; for (let k = 0; k < w; k++) out[i * w + k] += wt * src[s + k]; } continue; }   // 占 0 的不算（它是 NaN 也不带进来）
           let most = from;
           for (let j = from + 1; j < to; j++) if (b!.weight[j] > b!.weight[most]) most = j;
           for (let k = 0, s = b!.row[most] * w; k < w; k++) out[i * w + k] = src[s + k];

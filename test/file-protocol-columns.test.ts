@@ -72,15 +72,15 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   });
   it("命令加列没写继承规则 = 照表补进声明；不认识的种类、带着的键照收", () => {
     const { d } = started(), c = columns(d, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}');
-    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say"}}');
-    eq(J(c["point.weight"][0]), '{"name":"weight","type":"genericFloat","inherit":{"merge":"first","grown":"empty","differ":"say"},"carried":{"ui":{"widget":"slider"}}}');
-    eq(J(c["point.q"][0]), '{"name":"q","type":"unknown","store":"f64","width":4,"inherit":{"merge":"first","grown":"empty","differ":"say"},"carried":{"type":"quaternion"}}');
-    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet"}}', "自己写了的照写的");
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}}');
+    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"}}');
+    eq(J(c["point.weight"][0]), '{"name":"weight","type":"genericFloat","inherit":{"merge":"first","grown":"empty","differ":"say","interpolation":"linear"},"carried":{"ui":{"widget":"slider"}}}');
+    eq(J(c["point.q"][0]), '{"name":"q","type":"unknown","store":"f64","width":4,"inherit":{"merge":"first","grown":"empty","differ":"say","interpolation":"nearest"},"carried":{"type":"quaternion"}}');
+    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}}', "自己写了的照写的（只缺 interpolation 那一栏 = 照表补这一栏）");
     eq(d.checkRules().length, 0, "规矩都过");
     // 补了什么，命令说一声
     d.runGesture([{ name: "document.asset.addAttribute", args: { guid: A, domain: "corner", spec: { name: "uv_island", type: "genericInt" } } }]);
-    eq(J(d.lastComments()), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"empty","differ":"say"}]');
+    eq(J(d.lastComments()), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"empty","differ":"say","interpolation":"nearest"}]');
   });
   it("存了再开：每一列的声明和数一样；进门没有要说的事", async () => {
     const { d } = started(), before = columns(d, A);
@@ -92,6 +92,19 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     const d2 = door.open().document;
     eq(J(columns(d2, A)), J(before));
     eq(d2.checkpoint.dirty, false, "刚打开不算改过");
+  });
+  it("包里一列的继承规则只有三栏（interpolation 这一栏出来之前写的）：照开，照默认表补这一栏、说一句；再存，四栏都写进文件", async () => {
+    const { d } = started();
+    const files = editDeclarations(await savedFiles(d), (list) => {
+      const inh = dec(list, "edge", "crease").inherit as Record<string, unknown>;
+      delete inh.interpolation;
+    });
+    const door = await inspectPackage(memoryFiles(files), { build: documentBuild(OPTS()) });
+    eq(J([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
+    eq(J(door.columnNotes.filter((n) => n.code === "interpolationDefaulted").map((n) => [`${n.domain}.${n.column}`, n.interpolation])), '[["edge.crease","linear"]]');
+    const d2 = door.open().document;
+    eq(J(columns(d2, A)["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}}', "别的三栏照文件里写的");
+    eq(J(dec(declarationsOf(await savedFiles(d2)), "edge", "crease").inherit), '{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}', "补上的这一栏存进了文件");
   });
   it("包里一列没写继承规则、一列的继承规则是不认识的词、一列多一个不认识的键：照开；没写的照表补上、不认识的原样带着，各说一句；再存，补上的写进文件、带着的原样在", async () => {
     const { d } = started();
@@ -108,12 +121,12 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
       J(["inheritDefaulted", "face.is_trigger", "any"]), J(["inheritDefaulted", "face.spawn_rate", "first"]), J(["inheritNotRecognized", "face.is_trigger", ""]),
     ].sort()));
     const d2 = door.open().document, c = columns(d2, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say"}}', "照表补上了");
-    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say"},"carried":{"inherit":{"merge":"majority","grown":"empty","differ":"say"}}}', "不认识的那一份带着，程序照默认办");
-    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet"},"carried":{"plugin_version":"2.1"}}');
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"floatWithUnit","unit":"spawns/min","inherit":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}}', "照表补上了");
+    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inherit":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"},"carried":{"inherit":{"merge":"majority","grown":"empty","differ":"say"}}}', "不认识的那一份带着，程序照默认办");
+    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"genericFloat","inherit":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"},"carried":{"plugin_version":"2.1"}}');
     eq(d2.checkRules().length, 0);
     const again = declarationsOf(await savedFiles(d2));
-    eq(J(dec(again, "face", "spawn_rate").inherit), '{"merge":"first","grown":"neighbour","differ":"say"}', "补上的这一次存进了文件");
+    eq(J(dec(again, "face", "spawn_rate").inherit), '{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}', "补上的这一次存进了文件");
     eq(J(dec(again, "face", "is_trigger").inherit), '{"merge":"majority","grown":"empty","differ":"say"}', "不认识的继承规则原样写回");
     eq(dec(again, "edge", "crease").plugin_version, "2.1", "不认识的键原样写回");
     eq(dec(again, "point", "q").type, "quaternion", "不认识的种类的词原样写回");

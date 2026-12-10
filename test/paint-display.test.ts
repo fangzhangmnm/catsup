@@ -3,7 +3,7 @@
 //   一份文档：根 = 一个 mesh 的方块；角上加一列 UVMap（每个角的值 = 它的点的位置照一条固定的式子算的）；一张图（画的包装，从 ora 的字节建，收着）；根上写 image_mapping。
 //   对照都是算出来的：UV 属性的每一格 = 同一个三角形顶点的位置照同一条式子算的；像素 = 造那张画时写进去的字节。
 //   常驻的是「存了再开」那一条（包里的文件夹叫 images、主 JSON 叫 image.json，再开回来显示入口交的一样）；别的是开发时用的。
-//   没测的：有角是 NaN 的面（容器现在不收 NaN，等绘制工单第 3 刀合了补）；渲染引擎画出来的样子（无头浏览器的截图探针 scripts/probe-paint-display.mjs）。
+//   有角是 NaN 的面：「存了再开」那一条里倒角一条边（绘制工单第 3 刀合了之后补的）。没测的：渲染引擎画出来的样子（无头浏览器的截图探针 scripts/probe-paint-display.mjs）。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -55,7 +55,7 @@ function scene(ora: Uint8Array, mapping: unknown): Document {
   ] as never, { label: "scene" });
   // 角上的 UV 列（值由 writeUvs 另写）
   d.runGesture([
-    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet" } } } },
+    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
     ...(mapping === undefined ? [] : [setProperty(ROOT, "image_mapping", mapping)]),
   ] as never, { label: "uv" });
   return d;
@@ -138,19 +138,24 @@ describe("绘制工单第 4 刀：存了再开", () => {
       { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" }, pixel_format: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
       { name: "testkit.painting", args: { guid: IMAGE } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet" } } } },
+      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
       setProperty(ROOT, "image_mapping", MAPPING),
     ] as never, { label: "scene" });
+    let wrote = false;
     const look = async (doc: Document): Promise<string> => {
       const images = openPaintImagePixels(doc, (m) => { throw new Error(m); }), src = new AssetSceneSource(doc, ROOT, images);
-      if (doc === d) writeUvs(doc, src);
+      if (doc === d && !wrote) { writeUvs(doc, src); wrote = true; }
       src.texture(IMAGE); await settle();
       const g = src.geometry(ROOT)!, px = src.texture(IMAGE)!;
       const out = JSON.stringify({ rows: g.imageMapping, uv: Array.from(g.tris.attributes["uv:UVMap"].array), px: [px.width, px.height, Array.from(px.rgba)] });
       src.dispose(); images.close();
       return out;
     };
+    await look(d);   // 这一下把 UV 写上
+    // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列写了 grown: "nan"，它的角没有位置
+    d.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.2 } }] as never, { label: "bevel" });
     const before = await look(d);
+    assert(before.includes("null"), "倒角带的顶点的 UV 是 NaN（拍成 JSON 是 null），原样交给渲染引擎");
     const files = await file.copy().files();
     const paths = [...files.keys()];
     assert(paths.includes(`workpiece/images/${IMAGE}/image.json`) && paths.includes(`workpiece/images/${IMAGE}/image.ora`), `图在 workpiece/images/ 里：${paths.filter((p) => p.includes(IMAGE)).join(" ")}`);

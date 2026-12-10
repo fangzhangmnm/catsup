@@ -11,12 +11,20 @@
 //       这里不查行活不活（外面递进来的命令层查过；读不查）、不查个数（底座留一处）、不查有限数（容器）、不查改完之后的拓扑（每条命令之后的规矩）。
 //       这里只留「一次叫里同一样东西处理两遍」（同一条边切两刀、同一张面分两次、同一个点并两次……：重复来自操作自己算出来的清单，边境和规矩都看不到），
 //       和各个操作自己的「做不成」（不在这张面上、两点挨着中间没东西、外沿不成一圈……）。
+//   · 夹在几个之间（绘制工单第 3 刀，2026-12-09 Claude Fable 5.2）：三处——分边切出来的点和它在挨着的面上的角（两头照 t 分）；换圈、照着建面时既不在老圈上、也不是老圈上的点的拷贝的新角
+//       （到老面上按这个点的位置取：权重 = between.ts；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
+//       每一列照自己的声明取：interpolation 是 linear = 按权重混，nearest = 取占得最多的那一个（一样多 = 先写的）。这里照旧不认识任何列名。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
+import { ringWeights } from "./between.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
 interface Was { readonly c: number; readonly p: number }
+/** 夹在几个之间：从哪几行来、各占多少（不用归一；占 0 的不算）。 */
+interface Blend { readonly rows: readonly number[]; readonly weights: readonly number[] }
+/** 一新行别的列从哪来：一行的行号 = 照抄；−1 = 凭空；Blend = 夹在几个之间。 */
+type Source = number | Blend;
 const pk = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
 const asc = (a: number[]): number[] => { a.sort((x, y) => x - y); let w = 0; for (let i = 0; i < a.length; i++) if (i === 0 || a[i] !== a[i - 1]) a[w++] = a[i]; a.length = w; return a; };
 
@@ -63,20 +71,69 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
 
   // ---- 值：照列属性继承规则算（底座不解释）
-  /** 新行的别的列：每一新行一个「从哪一行抄」（−1 = 凭空）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个，别的填那一列的默认值。 */
-  const cellsFor = (d: BaseDomain, from: readonly number[], near: readonly number[]): Cells | undefined => {
+  /** 夹在几个之间，占得最多的那一行（一样多 = 先写的）；都不占 = −1。 */
+  const most = (x: Blend): number => { let k = -1; for (let i = 0; i < x.rows.length; i++) if (x.weights[i] > 0 && (k < 0 || x.weights[i] > x.weights[k])) k = i; return k < 0 ? -1 : x.rows[k]; };
+  /** 按权重混（占 0 的不读、不算：它是 NaN 也不带进来）。都不占 = null。 */
+  const mixed = (x: Blend, cell: (row: number) => Cell, width: number): Cell | null => {
+    let total = 0;
+    for (const wt of x.weights) if (wt !== 0) total += wt;
+    if (!(total !== 0)) return null;
+    const out = new Array<number>(width).fill(0);
+    x.rows.forEach((r, i) => { const wt = x.weights[i]; if (wt === 0) return; const v = cell(r); for (let k = 0; k < width; k++) out[k] += (wt / total) * v[k]; });
+    return out;
+  };
+  /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、写了「填 NaN」的填 NaN，别的填那一列的默认值；
+   *  夹在几个之间 = 这一列写了 linear 的按权重混，nearest 的抄占得最多的那一行。 */
+  const cellsFor = (d: BaseDomain, from: readonly Source[], near: readonly number[]): Cells | undefined => {
     const cols = b.columnsOf(d);
     if (!cols.length || !from.length) return undefined;
     const out: Record<string, Cell[]> = {};
     for (const col of cols) {
-      const rule = col.inherit, src = from.map((s, i) => (s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
-      const want = [...new Set(src.filter((s) => s >= 0))], got = new Map<number, Cell>();
-      if (want.length) b.readCells(d, col.name, want).forEach((v, i) => got.set(want[i], v));
+      const rule = col.inherit, linear = rule.interpolation === "linear";
+      // 每一新行在这一列上：一行的行号（照抄）/ −1（凭空）/ Blend（要混）
+      const src = from.map((s, i): Source => (typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
+      const want = new Set<number>();
+      for (const s of src) { if (typeof s === "number") { if (s >= 0) want.add(s); } else s.rows.forEach((r, i) => { if (s.weights[i] !== 0) want.add(r); }); }
+      const rows = [...want], got = new Map<number, Cell>();
+      if (rows.length) b.readCells(d, col.name, rows).forEach((v, i) => got.set(rows[i], v));
       const dflt: Cell = new Array<number>(col.width).fill(col.default);
-      const cells = src.map((s) => (s >= 0 ? got.get(s) ?? dflt : dflt));
+      const empty: Cell = rule.grown === "nan" ? new Array<number>(col.width).fill(NaN) : dflt;
+      const cells = src.map((s) => (typeof s !== "number" ? mixed(s, (r) => got.get(r) ?? dflt, col.width) ?? empty : s >= 0 ? got.get(s) ?? dflt : empty));
       if (cells.some((v) => v !== dflt)) out[col.name] = cells;
     }
     return out;
+  };
+  // ---- 到老面上按位置取（设计第二节第 3 条第 3 种、第 6 条）
+  let cornerColumns: boolean | null = null;   // 角上有没有六列之外的列：没有 = 下面这一段整个不做（记位置、算权重都省掉）
+  const hasCornerColumns = (): boolean => (cornerColumns ??= b.columnsOf("corner").length > 0);
+  const startAt = new Map<number, readonly [number, number, number]>();   // 这条命令里挪过的点 → 它开始时的位置（没挪过的不记：现在的位置就是）
+  const noteMoved = (rows: readonly number[]): void => {
+    if (!hasCornerColumns()) return;
+    const fresh = rows.filter((p) => !startAt.has(p));
+    if (!fresh.length) return;
+    const at = new Float64Array(3 * fresh.length);
+    b.pointsAt(fresh, at);
+    fresh.forEach((p, i) => startAt.set(p, [at[3 * i], at[3 * i + 1], at[3 * i + 2]]));
+  };
+  /** 一圈新点里来处是 −1 的那几个（第 1、2 条都不是）：到老圈上按这个点现在的位置取，换成 Blend。老圈的点用开始时的位置。
+   *  老圈没有面积（取不出来）= 取离得最近的那个老角，说一句 cornerValuesByNearest。角上没有别的列 = 原样交回。 */
+  const byPlace = (face: number, oldRing: readonly Was[], ring: readonly number[], src: readonly number[]): Source[] => {
+    if (!src.some((s) => s < 0) || !hasCornerColumns() || oldRing.length < 3) return [...src];
+    const m = oldRing.length, P = new Float64Array(3 * m), rows = oldRing.map((w) => w.c);
+    oldRing.forEach((w, i) => { const at = startAt.get(w.p) ?? b.pointAt(w.p); P[3 * i] = at[0]; P[3 * i + 1] = at[1]; P[3 * i + 2] = at[2]; });
+    let said = false;
+    return src.map((s, i): Source => {
+      if (s >= 0) return s;
+      const at = b.pointAt(ring[i]);
+      let weights = ringWeights(P, m, at);
+      if (!weights) {
+        let k = 0, best = Infinity;
+        for (let j = 0; j < m; j++) { const dx = P[3 * j] - at[0], dy = P[3 * j + 1] - at[1], dz = P[3 * j + 2] - at[2], d = dx * dx + dy * dy + dz * dz; if (d < best) { best = d; k = j; } }
+        weights = rows.map((_, j) => (j === k ? 1 : 0));
+        if (!said) { said = true; comments.push(Object.freeze({ code: "cornerValuesByNearest", face })); }
+      }
+      return { rows, weights };
+    });
   };
   /** 边的来历（设计第二节第 4 条）：两头各换回「它是谁的拷贝」；换完不一样、那一对点上有边 = 照着那条边；否则凭空。 */
   const edgeSource = (x: number, y: number): number => {
@@ -101,7 +158,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     return want;
   };
   /** 一圈新点上每个点的角从哪个老角抄（设计第二节第 3 条前两种）：先办第 1 条（点本来就在那一圈上），再办第 2 条（是圈上某个点的拷贝，那个点不在新圈里）。
-   *  交回每个位置的老角（−1 = 都不是：第 3 条「按位置取值」——新的线现在没有连续的列，新角是默认值；等第一列来时照设计第七节第 3 条对标 Blender 的多边形内插再写）。
+   *  交回每个位置的老角（−1 = 都不是：第 3 条「按位置取值」，叫的人接着交给 byPlace）。
    *  moved[i] = 第 2 条里头一个接走老角的（换圈时那个角的行留着改指，照着建时也只是抄）。 */
   const cornerSources = (oldRing: readonly Was[], ring: readonly number[]): { readonly src: number[]; readonly first2: boolean[] } => {
     const at = new Map<number, number>();
@@ -133,7 +190,9 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       else if (c >= 0 && first2[i]) slots.push({ move: c, to: p });
       else { slots.push({ add: p }); fresh.push(c); }
     });
-    const cells = cellsFor("corner", fresh, fresh.map(() => -1));
+    const freshAt: number[] = [];
+    slots.forEach((t, i) => { if ("add" in t) freshAt.push(ring[i]); });
+    const cells = cellsFor("corner", byPlace(f, was, freshAt, fresh), fresh.map(() => -1));
     const want = missingOnRings([ring]);
     const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));   // 值先算完再写
     noteStart(f, was);
@@ -149,11 +208,11 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
     const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
     const faceCells = cellsFor("face", fFrom, fNear);
-    const cSrc: number[] = [];
+    const cSrc: Source[] = [];
     rings.forEach((ring, i) => {
       if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
       const f0 = fFrom[i], oldRing = oldRings?.get(f0) ?? startRing.get(f0) ?? ringWas(f0);
-      cSrc.push(...cornerSources(oldRing, ring).src);
+      cSrc.push(...byPlace(f0, oldRing, ring, cornerSources(oldRing, ring).src));
     });
     const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1));
     const want = missingOnRings(rings);
@@ -165,7 +224,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
   };
 
   // ---- 现成动作用的（第六十一刀乙；中层自己的，不给上层）
-  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x.length === y.length && x.every((v, i) => v === y[i]));
+  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x.length === y.length && x.every((v, i) => v === y[i] || (v !== v && y[i] !== y[i])));   // NaN 和 NaN 算一样
   const truthy = (x: Cell): boolean => x.some((v) => v !== 0);
   interface Write { readonly d: BaseDomain; readonly row: number; readonly col: string; readonly cell: Cell }
   /** 几行的值并进一行：rows 照调用的人给的先后（「取第一个」取的就是 rows[0]；并面 = 留下的在前，并边 = 现有的那条在前、别的照行号，焊点 = 行号升序）；
@@ -185,12 +244,12 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     }
     return { writes, notes };
   };
-  /** 一行照抄另一行（「之间」的离散列取占得多的那一个时用）。 */
-  const copyValues = (d: BaseDomain, into: number, from: number): Write[] => {
-    if (into === from) return [];
-    const out: Write[] = [];
+  /** 几行夹成一行（焊点带权重时的点、挤成一个的角）：每一列照自己的声明——linear = 按权重混，nearest = 抄占得最多的那一行。交回要写进 into 的格（只列和现在不一样的）；这里一格不写。 */
+  const blendValues = (d: BaseDomain, into: number, x: Blend): Write[] => {
+    const out: Write[] = [], top = most(x);
+    if (top < 0) return out;
     for (const col of b.columnsOf(d)) {
-      const v = b.readCells(d, col.name, [from])[0];
+      const v = col.inherit.interpolation === "linear" ? mixed(x, (r) => b.readCells(d, col.name, [r])[0], col.width)! : b.readCells(d, col.name, [top])[0];
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) out.push({ d, row: into, col: col.name, cell: v });
     }
     return out;
@@ -330,7 +389,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       rows.forEach((r, i) => copyOf.set(r, points[i]));   // 拷贝的拷贝：只往回换一层（设计第七节那张表）——记的是直接拷的那一个
       return rows;
     },
-    movePoints: (rows, meters) => b.movePoints(rows, meters),
+    movePoints: (rows, meters) => { noteMoved(rows); b.movePoints(rows, meters); },
     buildFaces: (rings, how) => build(rings, how),
     addEdges(pairs) {   // 自己连自己归 mesh 规矩（第 113 件）
       const want: [number, number][] = [], wantKeys = new Map<string, number>(), at: (number | [number])[] = [];
@@ -470,15 +529,14 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         seen.add(edge);
       }
       if (!cuts.length) return [];
-      // 值先算：新点「夹在两头之间」——离散的列取占得多的那一头（t ≤ 0.5 = 第一个点）；连续的列一列都还没有（属性规程第二节「之间」按比例混，等第一列来时写）。
-      // 后一半照着原边；挨着的面上新角也照占得多的那一头的角。
+      // 值先算：新点「夹在两头之间」——第一个点占 1 − t、第二个点占 t；每一列照自己的声明（linear = 按这个比例混；nearest = 取占得多的那一头，t ≤ 0.5 = 第一个点）。
+      // 后一半照着原边；挨着的面上新角夹在这张面在这条边两头的两个角之间，同一个比例。
       const plan = cuts.map(({ edge, t }) => {
         const [a, z] = b.edgePoints(edge), pa = b.pointAt(a), pz = b.pointAt(z);
-        const near = t <= 0.5 ? a : z;
-        const ins = cornersOnPair(a, z).map((c) => ({ c, src: b.cornerPoint(c) === near ? c : b.cornerNext(c) }));
-        return { edge, a, z, at: [0, 1, 2].map((k) => pa[k] + t * (pz[k] - pa[k])), near, ins };
+        const ins = cornersOnPair(a, z).map((c) => { const n = b.cornerNext(c), [ca, cz] = b.cornerPoint(c) === a ? [c, n] : [n, c]; return { c, src: { rows: [ca, cz], weights: [1 - t, t] } }; });
+        return { edge, a, z, at: [0, 1, 2].map((k) => pa[k] + t * (pz[k] - pa[k])), between: { rows: [a, z], weights: [1 - t, t] }, ins };
       });
-      const pointCells = cellsFor("point", plan.map((x) => x.near), []);
+      const pointCells = cellsFor("point", plan.map((x) => x.between), []);
       const edgeSrc = plan.map((x) => x.edge);
       const allIns = plan.flatMap((x) => x.ins), cornerCells = cellsFor("corner", allIns.map((x) => x.src), allIns.map(() => -1));
       cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
@@ -611,20 +669,19 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       const order = (p: number): number => where.get(p)?.i ?? 0;
       /** 挤在一起的几个里取谁：权重大的；一样大取组里靠前的（焊到第一个点 = 第一个点）。挤在一起的总是同一组的点。 */
       const better = (p: number, q: number): boolean => { const wp = weight(p), wq = weight(q); return wp !== wq ? wp > wq : order(p) < order(q); };
-      // ---- 点：落在哪；值照谁（并成 = 第一个点自己的；之间 = 离散的取权重最大的，连续的列还没有）
+      // ---- 点：落在哪；值照谁（并成 = 第一个点自己的；之间 = 每一列照自己的声明，按组里的权重混 / 取权重最大的）
       const targets: number[] = [], pointWrites: Write[] = [];
       for (const g of groups) {
         const at = new Float64Array(3 * g.points.length);
         b.pointsAt(g.points, at);
         if (g.to === "first") targets.push(at[0], at[1], at[2]);
         else { const w = g.to.weights, s = w.reduce((x, y) => x + y, 0); for (let k = 0; k < 3; k++) { let v = 0; w.forEach((wi, i) => { v += wi * at[3 * i + k]; }); targets.push(v / s); } }
-        let best = g.points[0];
-        for (const p of g.points) if (better(p, best)) best = p;
-        pointWrites.push(...copyValues("point", g.points[0], best));
+        if (g.to !== "first") pointWrites.push(...blendValues("point", g.points[0], { rows: g.points, weights: g.to.weights }));
       }
       // ---- 面：每张碰到的面算新的一圈（角：挨着的挤成一个；同一个点出现两次在那里剪开）
-      // 角上连续的列「一伙角一起走」（属性规程第七¾节第 3 条）：一列连续的都还没有，现在只有离散的取法（挤成一个的取权重最大那个点的角）。等第一列来时照那一条写。
-      type Item = { readonly p: number; readonly c: number; readonly pos: number; own: boolean };
+      // 角「一伙角一起走」（属性规程第七¾节第 3 条）：挤成一个的那几个角，点是「之间」（带权重）= 照那几个点的权重夹成一个（mix）；点是「并成」= 取排在最前的那个点的角。
+      type Item = { readonly p: number; readonly c: number; readonly pos: number; own: boolean; readonly mix: Blend | null };
+      const betweenGroup = (p: number): boolean => { const at = where.get(p); return !!at && groups[at.g].to !== "first"; };
       const touched = asc([...where.keys()].flatMap((p) => facesOfPoint(p)));
       const facePlans = touched.map((f): { f: number; cs: number[]; was: number[]; loops: Item[][]; selfTouch?: true } => {
         const cs = ringCorners(f), was = cs.map((c) => b.cornerPoint(c)), pts = was.map(R), n = cs.length;
@@ -636,7 +693,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
           const i = (s0 + k) % n, last = runs[runs.length - 1];
           if (last && last.p === pts[i]) last.cs.push(cs[i]); else runs.push({ p: pts[i], cs: [cs[i]], pos: i });
         }
-        const items: Item[] = runs.map((r) => { let c = r.cs[0]; for (const d of r.cs) if (better(b.cornerPoint(d), b.cornerPoint(c))) c = d; return { p: r.p, c, pos: Math.min(...r.cs.map((d) => cs.indexOf(d))), own: r.cs.some((d) => b.cornerPoint(d) === r.p) }; });
+        const items: Item[] = runs.map((r) => { let c = r.cs[0]; for (const d of r.cs) if (better(b.cornerPoint(d), b.cornerPoint(c))) c = d; return { p: r.p, c, pos: Math.min(...r.cs.map((d) => cs.indexOf(d))), own: r.cs.some((d) => b.cornerPoint(d) === r.p), mix: r.cs.length > 1 && betweenGroup(b.cornerPoint(c)) ? { rows: r.cs, weights: r.cs.map((d) => weight(b.cornerPoint(d))) } : null }; });
         // 环上同一个点出现两次：Blender 只在其中一处本来就是那个点时剪开（remdoubles_splitface：l_tar 是这张面上焊到的那个点的角）；
         // 两处都是焊过来的、那个点本来不在这张面上 = 做不出这张面（remdoubles_createface 的 VERT_IN_FACE），整张删掉。
         const loops: Item[][] = [], cur: Item[] = [], at = new Map<number, number>();
@@ -658,8 +715,11 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         x.loops.forEach((l, i) => { const L = x.loops[best]; if (l.length > L.length || (l.length === L.length && Math.min(...l.map((y) => y.pos)) < Math.min(...L.map((y) => y.pos)))) best = i; });
         return best;
       });
-      const newRings: number[][] = [], newFrom: number[] = [], newCornerSrc: number[] = [];
-      facePlans.forEach((x, i) => x.loops.forEach((l, j) => { if (j === kept[i]) return; newRings.push(l.map((y) => y.p)); newFrom.push(x.f); newCornerSrc.push(...l.map((y) => y.c)); }));
+      const newRings: number[][] = [], newFrom: number[] = [], newCornerSrc: Source[] = [], cornerWrites: Write[] = [];
+      facePlans.forEach((x, i) => x.loops.forEach((l, j) => {
+        if (j === kept[i]) { for (const y of l) if (y.mix) cornerWrites.push(...blendValues("corner", y.c, y.mix)); return; }   // 留下的那一圈：角的行留着，夹出来的值写回那一行
+        newRings.push(l.map((y) => y.p)); newFrom.push(x.f); newCornerSrc.push(...l.map((y): Source => (y.mix && most(y.mix) >= 0 ? y.mix : y.c)));
+      }));
       const faceCells = cellsFor("face", newFrom, newFrom.map(() => -1)), newCornerCells = cellsFor("corner", newCornerSrc, newCornerSrc.map(() => -1));
       // ---- 边：两头焊到一起的删；几条焊成同一对点的留行小的、照规则并；一头换了点的换那一头
       const touchedE = asc([...where.keys()].flatMap((p) => b.edgesOfPoint(p)));
@@ -701,6 +761,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       if (collapse.size) b.deleteEdges(asc([...collapse]));   // ⑤ 塌掉的边：换完圈没有角走它了
       for (const v of edgeVals) apply(v.writes, v.notes);
       apply(pointWrites);
+      apply(cornerWrites);
       // ---- 和别的面同一圈点（同向或反向）：留行最小的，别的删掉
       const mine = new Set([...touched.filter((_, i) => kept[i] >= 0), ...born]), seenKey = new Map<string, number[]>();
       for (const f of asc([...mine].flatMap((f) => facesOfPoint(ringPoints(f)[0])))) {

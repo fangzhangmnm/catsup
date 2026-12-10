@@ -35,17 +35,20 @@ export interface ColumnSpec {
         readonly [key: string]: Json;
     };
 }
-/** 列的继承规则的三栏（上岸表第 114 件）。
+/** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
- *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）。
- *  differ：并的时候几行的值不一样要不要说一声——say / quiet。 */
+ *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
+ *    写了这个词的列容器放开 NaN，无穷大照旧拒）。
+ *  differ：并的时候几行的值不一样要不要说一声——say / quiet。
+ *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
 export interface ColumnInheritance {
     readonly merge: "all" | "any" | "first" | "same";
-    readonly grown: "empty" | "neighbour";
+    readonly grown: "empty" | "neighbour" | "nan";
     readonly differ: "say" | "quiet";
+    readonly interpolation: "linear" | "nearest";
 }
-/** 继承规则的样子对不对：对 = null，不对 = 原因。文件库读文件头时也问它。 */
-export declare function inheritanceProblem(x: unknown): string | null;
+/** 继承规则的样子对不对：对 = null，不对 = 原因。type = 这一列的种类（给了才查「只许写在存小数的两种列上」的两个词）。几何类型整理进门的表时也问它。 */
+export declare function inheritanceProblem(x: unknown, type?: ColumnType): string | null;
 /** 写之前交给核心的 where：这一下写在哪张表的哪一列。不是对着一列的写 = column 是 null。 */
 export interface ArraysWriteSite {
     readonly table: string;
