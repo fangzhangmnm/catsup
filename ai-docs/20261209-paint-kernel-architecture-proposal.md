@@ -2,7 +2,7 @@
 
 > created 2026-12-09 by Claude Fable 5.2 · as-of 三维本地 main `b7754d60`（v0.23.1）
 > 绘制工单 = `ai-docs/20261209-paint-workorder.md`；数据契约 = `ai-docs/20261209-paint-data-contract.md`（第 1 刀，user 看过）。不改程序。
-> **状态：提案，user 没看过。第七节的三处要 user 点头；点头之前第 3–8 刀不照这一页施工。**
+> **状态：提案。user 12-09 看了要点，回了三句（第七节）：白名单「可以」；多张图要从一开始就照名字排（第四节照这句重写了）；blob 高不高效（答在大局图 `ai-docs/golden/绘制子系统.svg` 第三节）。元婴多两条 blob 的命令、渲染引擎的接口多贴图这两处还没点头；点头之前第 4–8 刀里碰这两处的不照这一页施工。**
 > 带引号的是 user 的原话；别的都是 Claude Fable 5.2 照大局图、数据契约和现成的样本推的，每样写了依据。标【事实】的读代码核过。
 
 ## 〇、一页看完
@@ -17,7 +17,7 @@
 | 派生数据 `src/derived-data/final-surface-hit/` | 最后那一份上的落点 | 一条 derived query（不存东西） |
 | 小库 `src/utilities/uv-packing/` | 铺法 | 一个纯函数 |
 | 小库 `src/utilities/tip-coverage/` | 笔尖的标准答案 | 一个纯函数 |
-| 显示、渲染引擎的接口 | 三角形多一个属性 `uv`，一份几何多一张图 | 第四节 |
+| 显示、渲染引擎的接口 | 一份几何照 `image_mapping` 的名字带全部的行：每一行的图、那一列的数 | 第四节 |
 | 元婴 | 文件模型 API 多两条 blob 的命令（第六节） | 要 user 点头 |
 
 一笔怎么走（每一步后面是这一步的主人）：
@@ -198,7 +198,7 @@ export function finalSurfaceHit(doc: Src, asset: Guid, ray: { readonly origin: V
 
 ## 四、显示从 `image_mapping` 读图的口
 
-三处各多一点，知识的主人不变：
+user 12-09：「需要一开始数据契约就支持多贴图，不要用123位置来区分，而是image mapping里面排」。所以每一层都照名字带全部的行，没有一处写死「一份几何一张图」（这一页的第一版写的是一张图、一个 `uv`，改了）。三处各多一点，知识的主人不变：
 
 ```ts
 // ① 交给显示的三角形和线 src/derived-data/display-geometry/
@@ -207,14 +207,16 @@ export interface DisplayGeometryKind { /* 现有的不动 */
   readonly surfaces?: { readonly keys: ReadonlySet<string>; read(properties: Readonly<Record<string, unknown>>): readonly { name: string; uv: string; image: Guid | null }[] };
 }
 export interface DisplayGeometry { /* 现有的不动 */
-  /** 一个语义一格：这张图（没有 = null）、每个三角形顶点在那一列上的两个数（NaN = 这个角没有位置）。 */
-  readonly surfaces: readonly { readonly name: string; readonly image: Guid | null; readonly uv: DisplayAttribute }[];
+  /** image_mapping 里的每一行（照名字；先后不作数）：这一行的图（没有 = null）、照哪一列。 */
+  readonly surfaces: readonly { readonly name: string; readonly image: Guid | null; readonly uv: string }[];
+  /** 上面写到的每一列：每个三角形顶点在那一列上的两个数（NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */
+  readonly uvs: Readonly<Record<string, DisplayAttribute>>;
 }
 
 // ② 渲染引擎的接口 src/minccino/contract/scene-source.ts
-export interface PoolGeometry { /* 现有的不动；tris.attributes 可以多一个 uv（2） */
-  /** 这份几何的颜色读哪张图（不给 = 白模）。 */
-  readonly image?: ImageId;
+export interface PoolGeometry { /* 现有的不动；tris.attributes 里每一列 UV 一个属性，名字 = "uv:" + 列名（2） */
+  /** 这份几何带着的每一行：语义的名字、图（可以没有）、照 tris.attributes 里的哪一个。接口里没有「第几张图」。不给 = 白模。 */
+  readonly surfaces?: readonly { readonly name: string; readonly image?: ImageId; readonly uv: string }[];
 }
 export interface SceneSource { /* 现有的不动 */
   image(id: ImageId): { readonly width: number; readonly height: number; readonly rgba: Uint8Array } | null;
@@ -224,7 +226,8 @@ export interface SceneDelta { /* 现有的不动 */
 }
 
 // ③ 显示入口 src/workpiece-view/scene-source.ts：
-//    第一期只把 name === "color" 的那一格交给渲染引擎（「没有材质的面 = 显示直接读颜色这个语义」）；
+//    每一行都原样交给渲染引擎；哪一行画成什么是渲染引擎和以后的材质的事——
+//    第一期没有材质：渲染引擎把名字是 "color" 的那一行画成面的颜色，别的行带着不画（「没有材质的面 = 显示直接读颜色这个语义」）；
 //    图的像素 = 总接线递进来的 paintImagePixels；哪张图要重拿 = 元婴的账上这样东西的 blob 被写过。
 ```
 
@@ -264,6 +267,8 @@ export type StrokeEngine = typeof tipCoverage;
 - 文件模型 API 里 blob 的命令只有 `document.asset.setBlob` / `setBlobRange` / `setBlobLength` / `deleteBlob`，写的都是「一段字节」那一种 blob。
 - 画是另一种 blob（画的包装 `Painting`，里面能改）：改它要元婴的通行证（`Painting.begin(pass, …)`），通行证只有元婴里的命令的程序拿得到；建一张空白的画也没有命令（`setBlob` 建出来的是一段字节，不是画）。
 - 所以现在没有一条从系统层的命令走到「改一张画的像素」的路。
+
+- **一张图的像素现在怎么更新**（user 12-09 问「blob高效吗，现在是怎么更新的」；【事实】，表在大局图 `ai-docs/golden/绘制子系统.svg` 第三节）：画一笔，内核只改薄层盖到的小块（256 格见方）；撤销记的是这一步换下来的小块；存盘时没动过内容的画原样写回，动过的那一张整张编成 ORA（异步）；画的包装往外只报「画面」「选区」两块，不说是画面上的哪一块。
 
 ### 6.2 提的做法：文件模型 API 多两条命令，元婴照旧不看 blob 里面
 
@@ -305,11 +310,11 @@ document.asset.editBlob   { guid, edit }           // 把 edit 原样交给这�
 - 档口、显卡接口、合成这三样在新的线上通不通（Node 里、浏览器里和渲染引擎共用画面），是第 7 刀探路的范围；这张表里这三行第 7 刀回来再定。
 - 不要的：内核自己的撤销栈、界面、圈选区和蚂蚁线、内核的二维笔 `BrushEngine`。
 
-## 七、要 user 点头的三处
+## 七、要 user 点头的三处（2026-12-09：第 3 处批了；第 1、2 处没回）
 
 1. **元婴开口：文件模型 API 多两条 blob 的命令 `document.asset.createBlob`、`document.asset.editBlob`，建文档时多递一张「格式名 → 这种 blob 怎么建」的表，里面能改的 blob 多一个 `edit` 的口**（第 6.2 节）。不开的话，绘制系统没有一条合规矩的路写像素；别的两种做法写在第 6.2 节。
-2. **渲染引擎的接口多三样：三角形的属性 `uv`、一份几何的 `image`、`SceneSource.image()` 和 `SceneDelta.images`**（第四节）。渲染引擎现在的接口里没有贴图。
-3. **系统层以下的白名单多一样浏览器的东西：画画内核的显卡接口**（浏览器里建在渲染引擎的画面上；由 app 壳照口递进来，系统层的文件里不碰浏览器的全局）。显卡版的一笔的引擎同样是用户态写、总接线递。
+2. **渲染引擎的接口多贴图：三角形上每一列 UV 一个属性、一份几何照名字带的 `surfaces`、`SceneSource.image()` 和 `SceneDelta.images`**（第四节；照 user 12-09 多张图那句重写过）。渲染引擎现在的接口里没有贴图。
+3. **系统层以下的白名单多一样浏览器的东西：画画内核的显卡接口**（浏览器里建在渲染引擎的画面上；由 app 壳照口递进来，系统层的文件里不碰浏览器的全局）。显卡版的一笔的引擎同样是用户态写、总接线递。**user 12-09：「白名单可以」。**
 
 做完说一声、不用先批的：两家新的 API 模块（`uv` 1.0.0、`paint` 1.0.0；API 总的号 1.3.0 → 1.4.0）；两个新的小库；「最后那一份上的落点」从派生数据提成 derived query（大局图那一格跟着改）；命令的名字（`paint.addImage`、`uv.layout` 这几个是工作名，攒一批一起修）。
 
