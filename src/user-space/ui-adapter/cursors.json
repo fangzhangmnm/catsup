@@ -15,10 +15,10 @@
  "extrude": {"icon": "extrude", "hot": [12, 2.2]},
  "shrink-fatten": {"icon": "shrink-fatten", "hot": [12, 2.6]},
  "inset": {"icon": "inset", "hot": [21.2, 4.8]},
- "bevel": {"icon": "bevel", "hot": [10.2, 9]},
+ "bevel": {"icon": "cursor-bevel", "hot": [6.5, 6.5]},
  "loop-cut": {"icon": "loop-cut", "hot": [9.5, 14.5]},
  "pen-knife": {"icon": "pen-knife", "hot": [1.7, 20.8]},
- "poly-build": {"icon": "poly-build", "hot": [4.5, 18]},
+ "poly-build": {"icon": "cursor-poly-build", "hot": [6.5, 6.5]},
  "eraser": {"icon": "eraser", "hot": [5.6, 18.4]},
  "new": {"icon": "new", "hot": [12, 12]}
 }
