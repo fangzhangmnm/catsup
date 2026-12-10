@@ -246,8 +246,11 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
 
 const MAKE_UNIQUE_CMD: ApiCommandSpec = {
   name: "part.makeUnique",
-  doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy.",
-  params: { owner: OWNER, parts: PARTS_P, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." } },
+  doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy. What that asset owns (points at with { own }, level after level; document.dependency.ownClosure lists it) is copied along, each to the new guid given in owned, and the copy owns the copies; if owned leaves one out nothing is done (ownedNotCopied names what is missing).",
+  params: {
+    owner: OWNER, parts: PARTS_P, guid: { shape: { kind: "guid" }, doc: "The new guid for the copy." },
+    owned: { shape: { kind: "map", keys: "string", of: { kind: "guid" }, allowEmpty: true }, optional: true, doc: "Old guid to new guid for each thing the asset owns (default: none)." },
+  },
   run(ctx, a) {
     const C = "part.makeUnique", owner = a.owner as Guid, ids = a.parts as string[], guid = a.guid as Guid;
     const assets = new Set(itemsOf(C, listOf(C, ctx, owner), owner, ids).map((it) => it.asset.ref));
@@ -255,7 +258,11 @@ const MAKE_UNIQUE_CMD: ApiCommandSpec = {
     const asset = [...assets][0];
     if (!ctx.reader.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
     if (ctx.reader.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
-    call(ctx, "document.asset.copy", { from: asset, to: guid });
+    // 绘制工单第 9 刀（2026-12-10）：抄一组（归属的引用指着的东西跟着抄、改指）；原来叫的是底层的 document.asset.copy
+    const owned = (a.owned as Readonly<Record<string, Guid>> | undefined) ?? {};
+    const pairs: [Guid, Guid][] = [[asset, guid]];
+    for (const o of Object.keys(owned).sort()) { if (o === asset) cancel(C, "badArgs", {}, `owned names ${asset}, the asset itself`); pairs.push([o as Guid, owned[o]]); }
+    call(ctx, "document.asset.shallowCopy", { pairs });
     call(ctx, "document.part.setAsset", { owner, parts: ids, asset: guid });
   },
 };

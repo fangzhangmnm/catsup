@@ -48,4 +48,5 @@ export function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Gu
 
 export { registerDependencyCommands } from "./commands.ts";
 export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "../../derived-data/dependency-graph/index.ts";   // 上岸表第 93 件：依赖图是派生数据，住在 src/derived-data/dependency-graph
-export { isRef, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";
+export { isRef, isOwn, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";
+export { ONE_OWNER, ownRules } from "./own-rule.ts";

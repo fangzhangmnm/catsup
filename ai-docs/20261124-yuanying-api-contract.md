@@ -253,6 +253,8 @@
 
 > 2026-12-05（部件引擎工单第 3 刀，Claude Opus 5.5）：`part.makeUnique` 搬出元婴，现在是部件引擎（`src/systems/parts/`）的系统层命令，叫 `document.asset.copy` 和 `document.part.setAsset` 两条；上表留着这一行讲它为什么是糖。
 
+> 2026-12-10（绘制工单第 9 刀，Claude Fable 5.2；user 12-10 看过设计：「可以先试行」）：引用多一种写法 `{ "own": GUID }`（归属的引用），多一条规矩 `one-owner`（一样东西至多被一个归属的引用指着）。`document.asset.shallowCopy` 搬到管引用那一层（`src/document-model/dependency/commands.ts`），多一条要求：这一组得带上每样东西归属的、在的东西，不全 = 不做（`ownedNotCopied`）；带着归属的引用的东西，它不再是糖（先抄、后改指的中间那一刻同一样东西有两个主人），是一条命令里做完的。底层的 `document.asset.copy` 没改：用它抄带着归属的引用的东西被规矩拒。`part.makeUnique` 改叫 `document.asset.shallowCopy`，多一个可以不给的参数 `owned`（旧 → 新）。
+
 每一个中间的样子都是一份合法的文档（过得了规矩），所以照规矩第 3、4 条，这十条都是糖。「这个部件不在了」「改了一半」不是文档不对，是这条命令还没做完；它们要么全做、要么全不做，靠的是整条在一步里跑。前提：`document.asset.copy` 进原子（后两条要用它）。
 
 ## 第二块：读真相的
@@ -307,7 +309,7 @@
 | 表 | 读法 | 承重 | |
 |---|---|---|---|
 | 谁摆着谁 | `places(owner)`、`placedBy(asset)`、`placeCount(owner, asset)`、`reaches(from, to)` | 是 | 现成 |
-| 谁指着谁 | `uses(guid)`、`usedBy(guid)`、`userCount(guid)`、`closure(guid)` | 否 | 现成 |
+| 谁指着谁 | `uses(guid)`、`usedBy(guid)`、`userCount(guid)`、`closure(guid)`；归属的引用另有 `ownedBy(guid)`（谁用归属的引用指着它）、`ownClosure(guid)`（它沿归属的引用走到的全部、只列在的）——2026-12-10 绘制工单第 9 刀加，user 12-10 试行 | 否 | 现成 |
 | 改过的名单 | `dirty` | 是 | 现成 |
 | 身份 → 那一项 | 没有自己的读法：它藏在「照路读」里，路上按身份找的那一步 | 是 | 现成 |
 | 名单 | `listTables()`：每张表叫什么、承不承重、坏没坏 | | 承重那一栏是新的 |

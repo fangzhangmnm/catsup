@@ -25,7 +25,7 @@ import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry } from "../command-registry/index.ts";
 import type { Json, WritePass } from "../undo/index.ts";
 import { ITEMS, PARTS, PARTS_AT, isObj, partListIn, readableItem, type PartItem } from "./parts-read.ts";
-import { isRef, remapUsers } from "../dependency/refs.ts";
+import { isRef } from "../dependency/refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -188,19 +188,5 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
     if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });
   } });
-
-  /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份（只抄一层）；这一组里互相指着的改指新的，指着外面的不动；里面部件的 guid 照抄。 */
-  reg.define({ name: "document.asset.shallowCopy", run(w, p, a) {
-    const C = "document.asset.shallowCopy";
-    const map = new Map<Guid, Guid>(), news = new Set<Guid>();
-    (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
-      if (!w.has(o)) cancel(C, "assetNotFound", { guid: o }, `pairs[${i}] old ${o} is not there`);
-      if (w.has(n)) cancel(C, "guidAlreadyUsed", { guid: n }, `pairs[${i}] new ${n} is already there`);
-      if (map.has(o)) badArg(C, `pairs names ${o} twice`);
-      if (news.has(n)) badArg(C, `pairs uses new ${n} twice`);
-      map.set(o, n); news.add(n);
-    });
-    for (const [o, n] of map) w.copy(p, o, n);
-    remapUsers(w, p, map, [...news]);
-  } });
+  // document.asset.shallowCopy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
 }

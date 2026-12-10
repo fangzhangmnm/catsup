@@ -2,6 +2,10 @@
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：从 src/document-model/asset-workpiece/refs.ts 搬来（认、数、改指）。
 // 第十六刀起没有「引用的差」：算出来的表各自记账、问到才把写过的那几样东西照现在的样子重数（edited 2026-11-23）。
 // 引用 = 恰好只有一个键 ref、值是字符串的字典（{ "ref": "<GUID>" }），任何深度；头三个保留的键（工件的 RESERVED_KEYS）不算。
+// 归属的引用（绘制工单第 9 刀，2026-12-10，Claude Fable 5.2；user 12-10：「好，可以」「叫own吧」）= 恰好只有一个键 own、值是字符串的字典（{ "own": "<GUID>" }）。
+//   和引用一样指着一样东西（保活，进依赖图、孤儿、家当，改指时照改、写法不变）；多的两件事不在这个文件：
+//   规矩「一样东西至多被一个归属的引用指着」= ./own-rule.ts；抄一组时归属的引用指着的东西要跟着抄 = ./commands.ts 的 document.asset.shallowCopy。
+//   下面的函数名里的 ref 指两种写法；只要普通的那一种 = isRef，只要归属的那一种 = isOwn。
 //   （2026-12-04 夜：property 的值是字典，所以整个是一个引用的 property 写成 { "value": { "ref": "<GUID>" } }——引用的定义没变，它在 value 这个字段里。）
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断拿掉——账上有这样东西就重数那一行。
 // 代价（指导意见）：eachRefIn 随那份 JSON；remapUsers 随 within 里每样东西最上面那一层。
@@ -12,25 +16,31 @@ type V = unknown;
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (v: V): v is object => v !== null && typeof v === "object";
 
+/** 引用的两种写法的键。全仓只有这一处说。 */
+const REF = "ref", OWN = "own";
 /** 一个引用 = 恰好一个键 ref、值是字符串的字典。全仓只有这一处说。 */
 export function isRef(v: unknown): v is { readonly ref: Guid } {
-  return isObj(v) && !Array.isArray(v) && refOf(v) !== null;
+  return isObj(v) && !Array.isArray(v) && keyOf(v) === REF;
 }
-/** 不是数组的字典是不是引用：是 = 交回指着谁，不是 = null。不取全部的键（不造数组）。 */
-function refOf(v: object): string | null {
-  let n = 0, r: V;
-  for (const k in v) { if (!own(v, k)) continue; if (++n > 1 || k !== "ref") return null; r = (v as { ref: V }).ref; }
-  return n === 1 && typeof r === "string" ? r : null;
+/** 一个归属的引用 = 恰好一个键 own、值是字符串的字典。全仓只有这一处说。 */
+export function isOwn(v: unknown): v is { readonly own: Guid } {
+  return isObj(v) && !Array.isArray(v) && keyOf(v) === OWN;
+}
+/** 不是数组的字典是不是引用（两种写法）：是 = 交回它用的那个键，不是 = null。不取全部的键（不造数组）。 */
+function keyOf(v: object): typeof REF | typeof OWN | null {
+  let n = 0, key = "", r: V;
+  for (const k in v) { if (!own(v, k)) continue; if (++n > 1 || (k !== REF && k !== OWN)) return null; key = k; r = (v as Record<string, V>)[k]; }
+  return n === 1 && typeof r === "string" ? (key as typeof REF | typeof OWN) : null;
 }
 
-/** 一份 JSON 里的每一个引用（任何深度；头三个保留的键不算）。 */
-export function eachRefIn(doc: AssetDoc | undefined, f: (target: Guid) => void): void {
+/** 一份 JSON 里的每一个引用（两种写法都交；任何深度；头三个保留的键不算）。owned = 这一个是归属的引用。 */
+export function eachRefIn(doc: AssetDoc | undefined, f: (target: Guid, owned: boolean) => void): void {
   if (typeof f !== "function") throw new Error("eachRefIn: f is a function");
   const walk = (v: V): void => {
     if (!isObj(v)) return;
     if (Array.isArray(v)) { for (const x of v) walk(x); return; }
-    const r = refOf(v);
-    if (r !== null) { f(r); return; }
+    const key = keyOf(v);
+    if (key !== null) { f((v as Record<string, string>)[key], key === OWN); return; }
     for (const k in v) if (own(v, k)) walk((v as Record<string, V>)[k]);
   };
   if (!isObj(doc)) return;
@@ -38,7 +48,7 @@ export function eachRefIn(doc: AssetDoc | undefined, f: (target: Guid) => void):
   for (const k in doc) if (own(doc, k) && !RESERVED_KEYS.has(k)) walk((doc as Record<string, V>)[k]);
 }
 
-/** 把一个值里指着 map 里旧的那些引用换成新的；没有要换的 = 交回原来那个值本身（换了的交回新的一份，不冻）。 */
+/** 把一个值里指着 map 里旧的那些引用换成新的（两种写法都换，写法不变）；没有要换的 = 交回原来那个值本身（换了的交回新的一份，不冻）。 */
 export function rewriteRefs(v: Json, map: ReadonlyMap<Guid, Guid>): Json {
   return rw(v, map) as Json;
 }
@@ -49,8 +59,8 @@ function rw(v: V, map: ReadonlyMap<string, string>): V {
     for (let i = 0; i < v.length; i++) { const e = rw(v[i], map); if (e !== v[i]) { out ??= v.slice(); out[i] = e; } }
     return out ?? v;
   }
-  const r = refOf(v);
-  if (r !== null) { const n = map.get(r); return n !== undefined && n !== r ? { ref: n } : v; }
+  const key = keyOf(v);
+  if (key !== null) { const r = (v as Record<string, string>)[key], n = map.get(r); return n !== undefined && n !== r ? { [key]: n } : v; }
   let out: Record<string, V> | null = null;
   for (const k of Object.keys(v)) {
     const x = (v as Record<string, V>)[k], e = rw(x, map);

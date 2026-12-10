@@ -16,6 +16,10 @@ export interface DepReads {
     closure(guid: Guid): readonly Guid[];
     /** 几样别的东西直接指着它（自己指自己不算）。 */
     userCount(guid: Guid): number;
+    /** 谁用归属的引用直接指着它、各几次（照 guid 排）。 */
+    ownedBy(guid: Guid): readonly RefCount[];
+    /** 它沿归属的引用一层一层走到的全部：不含它自己，绕回来不死循环，只列在的（不在的到它为止、不列）。照 guid 排。 */
+    ownClosure(guid: Guid): readonly Guid[];
 }
 /** 依赖图读的源：工件就是一个（reader + 开一本账）。 */
 export interface DepSource {
@@ -29,7 +33,11 @@ export interface DepSource {
 }
 export declare function needDepSource(src: DepSource, who: string): void;
 type Account = ReadonlyMap<Guid, AssetTouched>;
-type Table = PairCounts<Guid, Guid>;
+/** all = 两种写法的引用都记；own = 只记归属的引用。 */
+interface Table {
+    readonly all: PairCounts<Guid, Guid>;
+    readonly own: PairCounts<Guid, Guid>;
+}
 /** 依赖图：一样派生数据（整份只有一份）。建的时候订阅文档模型的 JSON 那一栏，问到才数、才补。 */
 export declare class DependencyGraph extends UnkeyedDerivedData<Table, Account> implements DepReads {
     #private;
@@ -39,6 +47,8 @@ export declare class DependencyGraph extends UnkeyedDerivedData<Table, Account> 
     protected photo(t: Table): Json;
     uses(guid: Guid): readonly RefCount[];
     usedBy(guid: Guid): readonly RefCount[];
+    ownedBy(guid: Guid): readonly RefCount[];
+    ownClosure(guid: Guid): readonly Guid[];
     closure(guid: Guid): readonly Guid[];
     userCount(guid: Guid): number;
 }

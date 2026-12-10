@@ -22,6 +22,7 @@ import { replacePartsCalls, selectionAt, type LayerSelection } from "../../syste
 import type { TransformArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
+import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一的调用只有那一份（绘制工单第 9 刀）
 import { partsCloud } from "./parts-cloud.ts";
 import { autoWeldLastStepEdit } from "./auto-weld.ts";
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
@@ -295,10 +296,15 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
 
 /** 做成唯一：选着的部件摆的那个定义抄一份新的，这几个部件改摆新的那一份。 */
 function makeUniqueItem(ctx: ToolCtx, owner: Guid): SelectionWindowItem {
-  const guid = crypto.randomUUID(), lp = [...ctx.layerPath];
+  const lp = [...ctx.layerPath];
+  // 新的 GUID 在建这一项时铸好（定义自己的、它归属的每样东西各一个；绘制工单第 9 刀），calls 问几次交的都是同一批
+  let minted: ReturnType<typeof makeUniqueCall> | null = null;
   return { id: "makeUnique", label: "做成唯一", calls: () => {
     const parts = selectionAt(ctx.reader, ctx.sceneGuid, lp)?.parts ?? [];
-    return parts.length ? [{ name: "part.makeUnique", args: { owner, parts: [...parts], guid } }] : [];
+    const asset = parts.length ? sharedAsset(ctx, owner, parts) : null;
+    if (asset === null) return [];
+    minted ??= makeUniqueCall(ctx.dependency, owner, parts, asset, () => crypto.randomUUID() as Guid);
+    return [{ name: minted.name, args: { ...minted.args, parts: [...parts] } }];
   } };
 }
 

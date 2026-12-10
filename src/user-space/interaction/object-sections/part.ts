@@ -13,6 +13,7 @@ import type { Json } from "../../../document-model/undo/index.ts";
 import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf } from "../../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform } from "../../../document-model/expansion/placement.ts";
 import { partFlagCalls } from "../../../systems/select/index.ts";
+import { makeUniqueCall } from "../../../systems/parts/index.ts";
 import type { FieldDef, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { OBJECT_GROUP, OBJECT_PAGES, type InteractionActionItem, type ObjectField, type ObjectSection } from "../ui-interface.ts";
 import { assetLabel, assetName, renameAsset } from "../asset-name.ts";
@@ -127,7 +128,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
     act(s, id) {
       if (id !== OBJECT_MAKE_UNIQUE) return false;
       if (s.owner === null || s.part === null) { d.say("做成唯一：盯着的不是一份部件"); return true; }
-      d.step([{ name: "part.makeUnique", args: { owner: s.owner, parts: [s.part], guid: d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid) } }], "做成唯一", { done: `「${assetLabel(doc.reader, s.asset)}」的这一份做成了唯一的` });
+      d.step([makeUniqueCall(doc.dependency, s.owner, [s.part], s.asset, () => (d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid)))] as never, "做成唯一", { done: `「${assetLabel(doc.reader, s.asset)}」的这一份做成了唯一的` });
       return true;
     },
   };
