@@ -52,7 +52,7 @@ const ZOOM_MIN = 1 / 64, ZOOM_MAX = 256;
 export function mountImageView(host: HTMLElement, hooks: ImageViewHooks): ImageView {
   const cv = document.createElement("canvas");
   cv.className = "image-view";
-  cv.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:crosshair";
+  cv.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:var(--cur-arrow, default)";
   host.appendChild(cv);
   const g = cv.getContext("2d")!;
   let img: CanvasImageSource | null = null, W = 1, H = 1;

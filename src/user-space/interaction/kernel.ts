@@ -151,8 +151,9 @@ export interface InteractionKernelDeps {
   readonly registered: ReadonlySet<string>;
   /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
   readonly modeTools: ReadonlySet<string>;
-  /** 模式工具的变体是直接指令式的工具类型（②a ②b ②c：按在哪做哪）：光标换成工具图标的那几把。 */
-  readonly directTools: ReadonlySet<string>;
+  /** 拿在手上（或者进着它的快捷工具）时光标换成这把工具的那一张的工具类型：模式工具不是带把手的那两种（①a ①b 用箭头），或者只有快捷工具的变体（G R S）。
+   *  （2026-12-10 Claude Opus 5.5：以前只看模式工具是不是直接指令式，G R S 进来时光标不换。） */
+  readonly cursorTools: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
@@ -183,7 +184,7 @@ const PAGE_ITEM = "page:";
 const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
-  const { doc, scene, base, wb, registered, modeTools, directTools } = deps;
+  const { doc, scene, base, wb, registered, modeTools, cursorTools } = deps;
   /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定范式（UX 表第 41 件）。 */
   let contextDevice: EntryDevice = "mouse";
   let open = true;
@@ -442,7 +443,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       ],
       popup: popup ? { ...popup.shown, pin: popup.anchor ? null : pinOf(popup.at, 0), anchor: popup.anchor } : null,
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
-      pointerIcon: directTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 直接指令式的工具拿在手上（或者进着这样的快捷工具）= 光标换成它的图标
+      pointerIcon: cursorTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 有自己光标的工具拿在手上（或者进着它的快捷工具）= 光标换成它的那一张（按图标名查图标库的热点表）
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       refused: refused && note === refused.text ? refused : null,
       chrome: chromeHidden ? "hidden" : "shown",

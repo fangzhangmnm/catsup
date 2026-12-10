@@ -1,3 +1,16 @@
+/* ---- 鼠标光标全部自己画（2026-12-10 Claude Opus 5.5；user 12-10「全量鼠标都我们自己画，就是不会出现系统的光标」）----
+   --cur-<名字> 由 src/user-space/ui-adapter/cursor-images.ts 开机装在根元素上（图标库的热点表 assets/cursors.json + 页面里的 sprite）。
+   每个 var() 带系统关键字当后备：只在装不出来时露出来。可点的东西也用箭头（不用系统的手指）。
+   往这里加东西：写 cursor: var(--cur-<名字>, 关键字)，名字只能是 cursor-images.ts 的 UI_CURSORS 里那几个；不许写裸关键字（守卫 test/cursor-images.test.ts）。 */
+html { cursor: var(--cur-arrow, default); }
+button, select, input, a, summary, label { cursor: var(--cur-arrow, default); }   /* 浏览器自己给这几样写了光标（钮、下拉、链接），不跟着 html 继承，单独盖 */
+input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="url"], textarea, [contenteditable="true"] { cursor: var(--cur-text, text); }
+/* 界面零件库（vendor/internal-css/workbench-elements.css）里写的系统光标，这里照它的选择器盖掉（这一份比它后加载）。图库页的 gallery.css 这一轮不盖。 */
+.menu-item, .menu-item:disabled, .lasso-tool-btn, .toast button, .select-field, .wbe-tab, .wbe-panel-btn, .wbe-row-mark, .wbe-tree-count { cursor: var(--cur-arrow, default); }
+.wbe-float-knob { cursor: var(--cur-grab, grab); }
+.wbe-float-knob:active, .wbe-tree.is-dragging .wbe-tree-row { cursor: var(--cur-grabbing, grabbing); }
+.wbe-float-grip { cursor: var(--cur-resize-nwse, nwse-resize); }
+
 /* styles.css —— CatsUp app 壳样式。created 2026-09-06 by Claude Fable 5.1
    z band 表（家族约定：z 数字只在这里）：menu 300 / notice 400 / help 500 / err 900 */
 :root {
@@ -44,7 +57,7 @@ svg.ico use { color: inherit; }
 
 #app { position: relative; height: 100%; }
 #stage { position: absolute; inset: 0; }
-#board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: default;   /* 普通箭头（user 10-27「能不能不要用十字鼠标style，大屏幕上很容易找不到」） */ display: block; }
+#board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: var(--cur-arrow, default);   /* 普通箭头（user 10-27「能不能不要用十字鼠标style，大屏幕上很容易找不到」） */ display: block; }
 
 /* HUD（user 2026-09-06「hud 在视口里面…以后转 VR 会无疼」；2026-09-07 二稿：更游戏化——顶上空、左右两根竖栏、
    栏=弱玻璃无边框，文字（状态/版本）无背景只描白边；画布满屏，空白全部透给场景） */
@@ -59,16 +72,16 @@ svg.ico use { color: inherit; }
 .rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日放回 2px（「左栏行距稍微大一点，舒适」） */
 /* 右柱已撤（2026-10-21 user：全部在一侧，像 WeebPaint）；视图 = 右上角导航 gizmo（Blender / Unity 式） */
 .hud-gizmo { position: absolute; z-index: 5; right: calc(8px + var(--safe-right)); top: calc(8px + var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 0; }   /* ☰ / gizmo / 手 + 放大镜 贴着（user 2026-10-25「贴着」） */
-.gizmo-svg { width: var(--gizmo-w, 96px); height: var(--gizmo-w, 96px); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; filter: drop-shadow(0 1px 2px var(--halo-soft)); }
-.gizmo-svg:active { cursor: grabbing; }
+.gizmo-svg { width: var(--gizmo-w, 96px); height: var(--gizmo-w, 96px); touch-action: none; cursor: var(--cur-grab, grab); user-select: none; -webkit-user-select: none; filter: drop-shadow(0 1px 2px var(--halo-soft)); }
+.gizmo-svg:active { cursor: var(--cur-grabbing, grabbing); }
 .gizmo-btns { display: flex; flex-direction: column; gap: 0; padding: 3px; border-radius: 10px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.gizmo-btn { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; }
+.gizmo-btn { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: var(--cur-arrow, pointer); }
 .gizmo-btn .ico { width: 20px; height: 20px; }
 .gizmo-btn:hover { background: var(--hover); }
 .gizmo-btn.on { background: var(--accent-soft); color: var(--accent); }
 .gizmo-btn { touch-action: none; }
 .gizmo-btn.dragging { background: var(--accent-soft); color: var(--accent); }
-.gizmo-btn:disabled, .gizmo-top .gizmo-btn:disabled { opacity: .35; cursor: default; }   /* 新程序还没接的钮：灰着摆出来（2026-11-30 user「没接的先灰调」） */
+.gizmo-btn:disabled, .gizmo-top .gizmo-btn:disabled { opacity: .35; cursor: var(--cur-arrow, default); }   /* 新程序还没接的钮：灰着摆出来（2026-11-30 user「没接的先灰调」） */
 .gizmo-btn:disabled:hover { background: transparent; }
 .gizmo-top .gizmo-btn:disabled:hover { background: var(--glass); }
 /* 视图侧挂件条（2026-10-24 Opus）：gizmo 拖柄下面另一组；第一个 = 吸附；角标 = 轴锁（颜色同三色轴） */
@@ -126,7 +139,7 @@ svg.ico use { color: inherit; }
 .lock-badge { font-size: 12px; color: var(--accent); padding: 2px 8px; border: 1px solid var(--accent); border-radius: 999px; background: var(--glass-strong); align-self: center; display: inline-flex; align-items: center; gap: 4px; }
 .lock-badge .ico { width: 14px; height: 14px; }
 /* 修改锁的门（上岸表第 134 件）：牌子里的「接着改」；蹭到锁 = 牌子闪一下，不弹东西 */
-.lock-badge .lock-door { font: inherit; color: var(--bg, #fff); background: var(--accent); border: 0; border-radius: 999px; padding: 2px 10px; margin: -1px -6px -1px 2px; cursor: pointer; }
+.lock-badge .lock-door { font: inherit; color: var(--bg, #fff); background: var(--accent); border: 0; border-radius: 999px; padding: 2px 10px; margin: -1px -6px -1px 2px; cursor: var(--cur-arrow, pointer); }
 .lock-badge.flash { animation: lock-flash 0.5s ease-out; }
 @keyframes lock-flash { 0%, 60% { background: var(--accent); color: var(--bg, #fff); transform: scale(1.08); } 100% { transform: scale(1); } }
 /* 演示锁（周账 F-124）护栏 ①：工具区灰掉；视图挂件 / ☰ / 工作台下拉照旧（看和玩不锁） */
@@ -140,7 +153,7 @@ body.doc-locked #selBar, body.doc-locked .left-dial { pointer-events: none; opac
 /* 上方正中那颗按钮（FM154：「和嵌入的那些汉堡符号一样低调……enter webxr 这种半灰的感觉，不抢眼」）：没底板、半灰字，悬停才实一点 */
 .walk-bar { position: absolute; z-index: 6; top: calc(12px + var(--safe-top)); left: 50%; transform: translateX(-50%); }
 .walk-bar[hidden] { display: none; }
-.walk-btn { border: 0; background: transparent; color: var(--muted); font: 500 14px/1 system-ui, sans-serif; padding: 10px 14px; border-radius: 9px; cursor: pointer; opacity: .8; filter: drop-shadow(0 1px 1px var(--halo-soft)); }
+.walk-btn { border: 0; background: transparent; color: var(--muted); font: 500 14px/1 system-ui, sans-serif; padding: 10px 14px; border-radius: 9px; cursor: var(--cur-arrow, pointer); opacity: .8; filter: drop-shadow(0 1px 1px var(--halo-soft)); }
 .walk-btn:hover { background: var(--hover); opacity: 1; color: var(--ink); }
 /* 主按钮醒目的那几行（施工单十五：「开始画…」「把这几张面加进来」）：实底主色；改模型的那几行锁着时灰掉（点了提示行说为什么）；没画过的物件上落笔 = 闪一下 */
 .walk-btn[data-loud] { background: var(--accent); color: #fff; opacity: 1; font-weight: 600; padding: 10px 18px; filter: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
@@ -152,19 +165,19 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .hud-topleft .tb-btn:hover { background: var(--hover); }
 .hud-topleft .tb-btn:active, .hud-topleft .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
 .hud-topleft .mode-select { height: 40px; box-sizing: border-box; }
-.mode-select:disabled { opacity: .45; cursor: default; }   /* 新程序只有一个工作台：下拉灰着（2026-11-30） */   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
+.mode-select:disabled { opacity: .45; cursor: var(--cur-arrow, default); }   /* 新程序只有一个工作台：下拉灰着（2026-11-30） */   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
 .hud-crumbs { gap: 4px; padding: 4px 10px; font-size: 13px; flex-wrap: wrap; }   /* 住进 .hud-topstack 第三排 */
-.crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: pointer; padding: 4px 4px; border-radius: 6px; }
+.crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: var(--cur-arrow, pointer); padding: 4px 4px; border-radius: 6px; }
 .crumb:hover { background: var(--hover); }
-.crumb.current { color: var(--ink); cursor: default; font-weight: 600; }
+.crumb.current { color: var(--ink); cursor: var(--cur-arrow, default); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
-.crumb-toggle { margin-left: 6px; border: 1px solid var(--line); background: transparent; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; padding: 3px 8px; border-radius: 999px; }
+.crumb-toggle { margin-left: 6px; border: 1px solid var(--line); background: transparent; font: inherit; font-size: 13px; color: var(--muted); cursor: var(--cur-arrow, pointer); padding: 3px 8px; border-radius: 999px; }
 .crumb-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 网格芯片（0.11 ⑤）：网格开着才露出，右下角、版本号上方；点开 = 格距 / 细分 / 关 */
 /* 选区浮条（#19）：顶居中；选中东西且没在手势中才出现；项 = HUD 编辑动作表 */
 /* 上下文条里工具段与选区段之间的竖分隔（A25，2026-10-24 Opus；顶部选区浮条 .hud-selbar 已并入上下文条） */
 .bar-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
-.selbar-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; }
+.selbar-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 12px; color: var(--ink); cursor: var(--cur-arrow, pointer); }
 .selbar-btn .ico { width: 18px; height: 18px; }
 .selbar-btn:hover { background: var(--hover); }
 .selbar-btn:active { background: var(--accent-soft); color: var(--accent); }
@@ -173,13 +186,13 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 /* 数值小窗（SU Measurements）：右下、版本角标之上；键盘往上展开 */
 .hud-vcb { right: calc(10px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom) + var(--drawer-h)); max-width: min(560px, calc(100vw - 96px)); flex-direction: column; align-items: stretch; gap: 4px; padding: 4px 8px; font-size: 13px; }
 .vcb-label { color: var(--muted); font-size: 11px; text-align: right; }
-.vcb-field { font: inherit; color: inherit; min-width: 120px; min-height: 32px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); padding: 4px 10px; text-align: right; font-variant-numeric: tabular-nums; cursor: pointer; }
+.vcb-field { font: inherit; color: inherit; min-width: 120px; min-height: 32px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); padding: 4px 10px; text-align: right; font-variant-numeric: tabular-nums; cursor: var(--cur-arrow, pointer); }
 .vcb-field.typing { border-color: var(--accent); color: var(--accent); }
 .vcb-pad { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .vcb-row { display: flex; gap: 4px; }
 .vcb-pad-units { display: flex; flex-direction: column; gap: 4px; }
 .vcb-pad-units:empty { display: none; }
-.vcb-key { flex: 1; min-width: 44px; min-height: 40px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
+.vcb-key { flex: 1; min-width: 44px; min-height: 40px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; font: inherit; font-size: 16px; cursor: var(--cur-arrow, pointer); }
 .vcb-key:active { background: var(--accent-soft); color: var(--accent); }
 .vcb-key.primary { background: var(--accent); color: #fff; }
 .vcb-key.wide { flex: 3; }
@@ -187,36 +200,36 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .strip-label { color: var(--muted); font-size: 12px; }
 .strip-select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); padding: 4px 8px; min-height: 32px; }
 /* 下拉标准件（src/app/ui/select-field.ts，2026-10-24 Opus；照 WeebPaint C6）：按钮钮面 = 当前项 + 右下角小三角（「有三角 = 有菜单」） */
-.cu-select-field { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-right: 16px; cursor: pointer; text-align: left; }
+.cu-select-field { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-right: 16px; cursor: var(--cur-arrow, pointer); text-align: left; }
 .cu-select-field-icon .ico { width: 16px; height: 16px; }
 .cu-select-field-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cu-select-field-caret { position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; border-left: 4px solid transparent; border-top: 4px solid transparent; border-right: 4px solid currentColor; border-bottom: 4px solid currentColor; opacity: .55; }
 .strip-number { display: inline-flex; align-items: center; gap: 2px; }
-.strip-step { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; cursor: pointer; font-size: 16px; }
+.strip-step { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; cursor: var(--cur-arrow, pointer); font-size: 16px; }
 .strip-step:active { background: var(--accent-soft); color: var(--accent); }
-.strip-value { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; border: 0; background: none; font: inherit; color: inherit; padding: 4px 2px; border-radius: 6px; cursor: text; }
+.strip-value { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; border: 0; background: none; font: inherit; color: inherit; padding: 4px 2px; border-radius: 6px; cursor: var(--cur-text, text); }
 .strip-value:hover { background: var(--hover); }
 .strip-input { width: 84px; height: 28px; box-sizing: border-box; border: 1px solid var(--accent); border-radius: 6px; padding: 0 6px; font: inherit; font-variant-numeric: tabular-nums; text-align: center; background: var(--panel, #fff); color: inherit; }
 .strip-input.bad { border-color: var(--danger); }
-.strip-toggle { min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; cursor: pointer; }
+.strip-toggle { min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; cursor: var(--cur-arrow, pointer); }
 .strip-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }   /* 开关 = 一颗钮，字 = 选项名，亮 = 开（v0.17.61） */
 .strip-icon-action { width: 36px; padding: 0; display: inline-grid; place-items: center; }   /* 只画图标的动作钮（删除 = 垃圾桶） */
 .strip-icon-action .ico { width: 20px; height: 20px; }
 .selbar-btn.icon-only { padding: 0 8px; }
-.strip-icon-toggle { width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: var(--muted); cursor: pointer; }   /* 图标开关（拾取 点 / 边 / 面，2026-10-28 Opus） */
+.strip-icon-toggle { width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: var(--muted); cursor: var(--cur-arrow, pointer); }   /* 图标开关（拾取 点 / 边 / 面，2026-10-28 Opus） */
 .strip-icon-toggle + .strip-icon-toggle { margin-left: 2px; }
 .strip-icon-toggle .ico { width: 22px; height: 22px; }
 .strip-icon-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.strip-action { min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; cursor: pointer; font: inherit; }   /* 工具的动作钮（user 10-24「轴是工具…归工具管」） */
-.strip-action:disabled { opacity: .45; cursor: default; }
-.tb-btn { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; cursor: pointer; color: var(--ink); }
+.strip-action { min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; cursor: var(--cur-arrow, pointer); font: inherit; }   /* 工具的动作钮（user 10-24「轴是工具…归工具管」） */
+.strip-action:disabled { opacity: .45; cursor: var(--cur-arrow, default); }
+.tb-btn { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; cursor: var(--cur-arrow, pointer); color: var(--ink); }
 .tb-btn:hover { background: var(--hover); }
 .tb-btn:active, .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
-.tb-btn:disabled { opacity: .3; cursor: default; background: transparent; }
+.tb-btn:disabled { opacity: .3; cursor: var(--cur-arrow, default); background: transparent; }
 .tb-danger { color: var(--danger); }
 
 .tool { width: 48px; height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  border: 0; border-radius: 9px; background: transparent; cursor: pointer; color: var(--tool-ink); padding: 0; }
+  border: 0; border-radius: 9px; background: transparent; cursor: var(--cur-arrow, pointer); color: var(--tool-ink); padding: 0; }
 .tool .ico { width: 22px; height: 22px; }
 .tool-label { font-size: 10px; line-height: 1; color: var(--muted); }
 .tool:hover { background: var(--hover); }
@@ -226,10 +239,10 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .once { box-shadow: inset 0 0 0 2px var(--accent); }
 /* 合租一个盒子（工具仪表盘上的吸附：总开关 + 弹出的选项；UX 表第 86 件）：钮右下角一个小三角，点它弹出这一盒的其余几格（同左栏的小三角）。 */
 .fstrip-box { position: relative; display: inline-flex; }
-.fstrip-box-caret { position: absolute; right: 0; bottom: 0; width: 13px; height: 13px; padding: 0; border: 0; background: none; cursor: pointer; }
+.fstrip-box-caret { position: absolute; right: 0; bottom: 0; width: 13px; height: 13px; padding: 0; border: 0; background: none; cursor: var(--cur-arrow, pointer); }
 .fstrip-box-caret::after { content: ""; position: absolute; right: 2px; bottom: 2px; border-style: solid; border-width: 0 0 6px 6px; border-color: transparent transparent currentColor transparent; opacity: .6; }
 /* 只读的一格（工具仪表盘在键鼠快捷范式里；UX 表第 85 件，2026-12-03）：值照常亮，没有钮的样子（去掉边框、底色、小三角），鼠标不变手形。不是灰着：灰着 = 没做的那一档。 */
-.read-only, .read-only * { cursor: default !important; }
+.read-only, .read-only * { cursor: var(--cur-arrow, default) !important; }
 .read-only.strip-icon-toggle, .read-only .strip-select, .read-only.strip-select, .read-only button, .read-only input { border-color: transparent !important; background: none !important; }
 .read-only .cu-select-field-caret, .read-only .strip-step, .read-only .strip-zero { display: none; }
 /* 新程序的工具栏（#toolbar 里的 .tb-btn）：手上的模式工具实心、进着的快捷工具空心（.once）；UX 表第 1 件，2026-11-30 */
@@ -240,7 +253,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .tb-btn.active .tool-flyout { border-top-color: #fff; }
 /* 新程序左栏的分组（src/controller/placement.ts RAIL_GROUPED；2026-11-30）：组和组之间一条细横线；常驻和「用过才长出来」之间不分隔（user 12-02「小点拿掉」）；没做的工具 = 灰色占位符 */
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
-.rail-tools .tb-btn.placeholder { opacity: .3; cursor: default; }
+.rail-tools .tb-btn.placeholder { opacity: .3; cursor: var(--cur-arrow, default); }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
 /* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
@@ -258,7 +271,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .tool { position: relative; }
 .tool-badge { position: absolute; right: 2px; top: 2px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 4px; font: 700 9px/13px system-ui, sans-serif; color: #fff; background: #d9822b; pointer-events: none; }   /* 在另一种做法上（controller/second-mode.ts；user 10-30「也许icon上面要有区分披露」） */
 .tool-flyout { position: absolute; right: 3px; bottom: 3px; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--ink); }   /* SU 小三角：点角 / 长按 / 右键 = 弹出整组 */
-.rail-more { width: 40px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }   /* 矮的「…」展开条：弹整组（黑色，不用小箭头） */
+.rail-more { width: 40px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: var(--cur-arrow, pointer); }   /* 矮的「…」展开条：弹整组（黑色，不用小箭头） */
 .rail-more .ico { width: 16px; height: 16px; }
 .rail-more:hover { background: var(--hover); }
 
@@ -299,15 +312,15 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .debug-log-sheet { width: min(720px, 100%); }
 .debug-log-pre { max-height: 50vh; overflow: auto; margin: 0 0 4px; padding: 8px; border-radius: 8px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: pre-wrap; word-break: break-word; text-align: left; background: rgba(127,127,127,.12); touch-action: pan-y;
-  -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; cursor: text; }
+  -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; cursor: var(--cur-text, text); }
 
 /* 弹出菜单 */
 .popup-menu { position: fixed; z-index: var(--z-menu); min-width: 220px; max-width: min(92vw, 360px); max-height: calc(100vh - 12px); overflow-y: auto; padding: 6px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.14); }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 10px; border: 0; border-radius: 7px;
-  background: transparent; text-align: left; cursor: pointer; }
+  background: transparent; text-align: left; cursor: var(--cur-arrow, pointer); }
 .menu-item:hover { background: var(--menu-hover); }
-.menu-item:disabled { opacity: .45; cursor: default; }
+.menu-item:disabled { opacity: .45; cursor: var(--cur-arrow, default); }
 .menu-item .ico, .ico-gap { width: 20px; height: 20px; flex: 0 0 20px; }
 .menu-label { flex: 1; white-space: nowrap; }
 .menu-hint { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46%; flex: 0 1 auto; }   /* 长提示单行截断：换行会把标签挤歪（user 10-24「汉堡菜单里面的对齐崩了」） */
@@ -318,7 +331,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .popup-menu.has-tabs { width: min(92vw, 300px); }
 .popup-menu.has-tabs .menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 定宽面板：长标签省略，不撑出去 */
 .menu-tabs { display: flex; gap: 2px; padding: 2px 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-.menu-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; background: transparent; border: none; border-radius: 6px; color: var(--muted); cursor: pointer; font: inherit; font-size: 11px; line-height: 1.2; }
+.menu-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; background: transparent; border: none; border-radius: 6px; color: var(--muted); cursor: var(--cur-arrow, pointer); font: inherit; font-size: 11px; line-height: 1.2; }
 .menu-tab span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-tab .ico { width: 18px; height: 18px; }
 .menu-tab.on { color: var(--accent); background: var(--accent-soft); }
@@ -335,9 +348,9 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .toast-error { background: #7a1f16; }
 .toast-text { flex: 1; }
 .toast-actions { display: flex; gap: 6px; }
-.toast-btn { padding: 5px 10px; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; background: transparent; color: #fff; cursor: pointer; white-space: nowrap; }
+.toast-btn { padding: 5px 10px; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; background: transparent; color: #fff; cursor: var(--cur-arrow, pointer); white-space: nowrap; }
 .toast-btn.primary { background: #fff; color: #222; border-color: #fff; }
-.toast-x { border: 0; background: transparent; color: rgba(255,255,255,.7); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.toast-x { border: 0; background: transparent; color: rgba(255,255,255,.7); font-size: 18px; line-height: 1; cursor: var(--cur-arrow, pointer); padding: 0 4px; }
 
 /* 帮助 sheet */
 .sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-help); background: rgba(0,0,0,.25); display: grid; place-items: center; padding: 16px; }
@@ -432,25 +445,25 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .sheet-input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; font-size: 15px; margin-bottom: 8px; }
 .sheet-error { margin: 0 0 8px; font-size: 13px; color: var(--danger); }
 .sheet-choices { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
-.sheet-choice { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sheet-choice { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: var(--cur-arrow, pointer); }
 .sheet-choice.primary { background: var(--accent); color: #fff; border-color: transparent; }
 .sheet-choice.danger { color: var(--danger); }
 .sheet-row { display: flex; flex-direction: column; gap: 2px; }
 .sheet-row-label { font-weight: 600; }
 .sheet-row-mark { font-weight: 400; font-size: 12px; opacity: 0.55; margin-left: 8px; }
 .sheet-row-note { font-size: 12px; opacity: 0.7; }
-.sheet-row:disabled { opacity: 0.45; cursor: default; }
+.sheet-row:disabled { opacity: 0.45; cursor: var(--cur-arrow, default); }
 /* 表单 sheet（openFormSheet；导出模型…）：一行 = 标签 + 分段单选钮（2026-10-28 Opus） */
 .sheet-form { gap: 10px; }
 .sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sheet-field-label { color: var(--muted); font-size: 13px; min-width: 3em; }
 .sheet-seg { display: flex; gap: 4px; flex-wrap: wrap; }
-.sheet-seg button { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.sheet-seg button { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; font-size: 13px; cursor: var(--cur-arrow, pointer); }
 .sheet-seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-.sheet-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+.sheet-seg button:disabled { opacity: 0.45; cursor: var(--cur-arrow, not-allowed); }
 .sheet-field-why { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.busy-overlay { position: fixed; inset: 0; z-index: var(--z-busy); background: rgba(0,0,0,.25); display: grid; place-items: center; cursor: default; }
+.busy-overlay { position: fixed; inset: 0; z-index: var(--z-busy); background: rgba(0,0,0,.25); display: grid; place-items: center; cursor: var(--cur-arrow, default); }
 .busy-overlay[hidden] { display: none; }
 /* 同步闸门（工单 C，2026-11-03）：本机那份摆着、罩住、不接输入。层级 = 通知（400）之上、面板（500）之下——库的冲突面要能盖在罩子上。
    开头 120 ms 不显形：核对很快（目标 < 300 ms）时看不出闪了一下；输入从第一帧就锁了，钮也已经在。 */
@@ -467,7 +480,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 
 /* 材质面板（贴图纪元 2026-10-21）：油漆桶蘸什么 */
 .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; padding: 12px 16px; max-height: 50vh; overflow: auto; }
-.swatch { position: relative; aspect-ratio: 1; border-radius: 8px; border: 2px solid rgba(0,0,0,.12); cursor: pointer; padding: 0; min-height: 56px; }
+.swatch { position: relative; aspect-ratio: 1; border-radius: 8px; border: 2px solid rgba(0,0,0,.12); cursor: var(--cur-arrow, pointer); padding: 0; min-height: 56px; }
 .swatch.active { border-color: #2b6cb0; box-shadow: 0 0 0 2px rgba(43,108,176,.35); }
 .swatch-label { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; line-height: 1.3; padding: 2px 0; background: rgba(255,255,255,.78); color: #222; border-radius: 0 0 6px 6px; }
 /* B43 尺度参考（2026-10-25 Opus）：跟指针提示框第二行，只有字的深浅（scale-tip.ts） */
@@ -537,7 +550,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .mfd-slot.empty { display: none; }
 /* 低调（user 10-28 晚「chip做的和马后炮一样视觉上低调可以吗」）：和右下「刚才：」同一档——灰小字、没有白底胶囊；键名 = 描边小框不是黑底；亮 = 只换强调色 */
 .mfd-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 3px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: 12px; line-height: 1.3; }
-.mfd-chip.pressable { cursor: pointer; border-color: var(--line); }
+.mfd-chip.pressable { cursor: var(--cur-arrow, pointer); border-color: var(--line); }
 .mfd-chip.pressable:active { background: var(--accent-soft); }
 .mfd-chip kbd { font: 600 10px/1 system-ui, sans-serif; padding: 2px 4px; border-radius: 4px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); }
 .mfd-chip.nokeys { padding: 4px 9px; }   /* 没键盘（笔 / 手指）：不印键名，只剩意思；手指要点得中 */
@@ -545,7 +558,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .mfd-chip.on kbd { color: var(--accent); border-color: var(--accent); }
 .mfd-chip.solid { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }   /* 主要的动作（「收笔」「收刀」，W-7）：实心 */
 .mfd-chip.solid:active { filter: brightness(0.92); }
-.mfd-toggle { border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; cursor: pointer; color: var(--muted); }
+.mfd-toggle { border: 0; background: transparent; border-radius: 6px; font: inherit; font-size: 12px; padding: 4px 6px; cursor: var(--cur-arrow, pointer); color: var(--muted); }
 .mfd-toggle[hidden] { display: none; }
 /* 指令板（ui/command-board.ts；UX 心智模型 §8 补 4）：浮在画面上、按住标题拖、长按标题归位；手机竖屏 = 底部不锁屏抽屉（和物品栏同一个位置） */
 /* 常驻浮窗（界面零件库 float-window〔经 ui/float-host.ts；2026-11-11 前是 ui/floating-window.ts〕+ ui/menu-window.ts；2026-10-30 Opus：视图 / 物件，user 10-29「我建议是视图 物体 都做成可以常驻的浮窗吧，只有主菜单是菜单型的」）：
@@ -553,27 +566,27 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .float-win { position: fixed; top: 64px; right: 16px; width: min(92vw, 300px); max-height: 72vh; display: flex; flex-direction: column; background: var(--panel, #fff);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.16); overflow: hidden; }
 .float-win[hidden] { display: none; }
-.float-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: grab; touch-action: none; user-select: none; border-bottom: 1px solid var(--line, #ddd); }
+.float-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: var(--cur-grab, grab); touch-action: none; user-select: none; border-bottom: 1px solid var(--line, #ddd); }
 .float-title { flex: 1; font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.float-close { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
+.float-close { margin-left: auto; border: 0; background: none; font-size: 18px; line-height: 1; cursor: var(--cur-arrow, pointer); color: var(--muted); padding: 2px 6px; border-radius: 6px; }
 .float-close:hover { background: var(--menu-hover); }
 /* 标题栏里的页签（2026-12-10）：只有字、不加高；左边一颗把手（拖窗），页签只管点；放不下的进末尾的「»」。 */
 .float-head:has(.float-tabs) { padding: 6px 8px 0 4px; gap: 4px; align-items: center; background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* 把手 = 两列三排的小点（drag indicator）；没有悬停底色，只换光标（user 12-10） */
-.float-grip-handle { flex: none; width: 10px; height: 16px; margin: 0 4px 0 6px; color: var(--muted); cursor: grab;
+.float-grip-handle { flex: none; width: 10px; height: 16px; margin: 0 4px 0 6px; color: var(--muted); cursor: var(--cur-grab, grab);
   background-image: radial-gradient(circle, currentColor 1.3px, transparent 1.6px); background-size: 5px 5.33px; background-position: 0 0; }
-.float-head:active .float-grip-handle { cursor: grabbing; }
+.float-head:active .float-grip-handle { cursor: var(--cur-grabbing, grabbing); }
 /* 页签的样子 = 真的 tab（user 12-10「能不能做成tab的那种样式」）：选中的那一个上面两角圆、有边，底边压住标题栏的分隔线、和下面的内容连成一片；没选中的平着、只有字。 */
 .float-tabs { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: flex-end; gap: 0; overflow: hidden; margin-bottom: -1px; }
-.float-tab { flex: none; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px 6px; border-radius: 8px 8px 0 0; cursor: pointer; white-space: nowrap; position: relative; }
+.float-tab { flex: none; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px 6px; border-radius: 8px 8px 0 0; cursor: var(--cur-arrow, pointer); white-space: nowrap; position: relative; }
 .float-tab:hover:not(.is-on) { color: var(--ink, inherit); }
 .float-tab.is-on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
 .float-tab[hidden] { display: none; }
-.float-tabs-more { flex: none; align-self: center; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.float-tabs-more { flex: none; align-self: center; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 2px 6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
 .float-tabs-more:hover { background: var(--menu-hover); }
 .float-tabs-more[hidden] { display: none; }
 /* 大纲窗一页上面的一句说明、一排命令钮；没有行的页（占位）画一个灰框。 */
-.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink, inherit); text-align: left; padding: 6px 4px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink, inherit); text-align: left; padding: 6px 4px; border-radius: 6px; cursor: var(--cur-arrow, pointer); min-width: 0; }
 .view-fold:hover { background: var(--menu-hover); }
 .view-fold-caret { flex: none; width: 10px; font-size: 11px; color: var(--muted); }
 .view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 12px; color: var(--muted); }
@@ -584,21 +597,21 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .outliner-commands { display: flex; flex-wrap: wrap; gap: 6px; }
 .outliner-commands .float-tools { order: 9; margin-left: auto; }
 .outliner-commands .float-tools:empty { display: none; }
-.outliner-command { border: 1px solid var(--line, #ddd); background: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
+.outliner-command { border: 1px solid var(--line, #ddd); background: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: var(--cur-arrow, pointer); }
 .outliner-command:hover:not(:disabled) { background: var(--menu-hover); }
-.outliner-command:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.outliner-command:disabled { color: var(--muted); opacity: .6; cursor: var(--cur-arrow, default); }
 .outliner-empty { margin: 4px 8px 8px; min-height: 96px; border: 1px dashed var(--line, #ccc); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 12px; color: var(--muted); background: var(--bg-soft, rgba(0,0,0,.03)); }
 .outliner-empty[hidden] { display: none; }
 .float-win .float-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; }
 /* 能改大小的浮窗：右下角一个拖角（createFloatWin resize；画布小窗，施工单十六） */
-.float-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+.float-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: var(--cur-resize-nwse, nwse-resize); touch-action: none;
   background: linear-gradient(135deg, transparent 0 55%, var(--line, #bbb) 55% 62%, transparent 62% 72%, var(--line, #bbb) 72% 79%, transparent 79%); }
 /* 没有标题栏的浮窗（ui/bare-float-win.ts）：壳的四样零件（左上圆钮、收成 44 px 小图标、右下斜纹角、闲置淡出）的样子住界面零件库 0.2.0 的 .wbe-float-*
    （vendor/internal-css/workbench-elements.css；施工单十七）。这里只剩三维自己的：右上「…」×（wbe-float-part = 跟着淡、收起时藏）和圆钮的底色 */
 .float-win { --wbe-float-dot-bg: color-mix(in srgb, var(--panel, #fff) 82%, transparent); }   /* 圆钮底色跟着窗的底色（夜间也对：在窗上算，不在 :root 算） */
 .float-win.bare-win { padding: 0; }
 .bare-body { position: absolute; inset: 0; overflow: hidden; }
-.bare-btn { position: absolute; top: 0; z-index: 3; width: 36px; height: 36px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ink); opacity: .85; transition: opacity .35s; touch-action: none; }
+.bare-btn { position: absolute; top: 0; z-index: 3; width: 36px; height: 36px; padding: 0; border: 0; background: none; cursor: var(--cur-arrow, pointer); color: var(--ink); opacity: .85; transition: opacity .35s; touch-action: none; }
 .bare-close { right: 0; } .bare-more { right: 36px; }
 .bare-btn:hover { opacity: 1; }
 @media (pointer: coarse) { .bare-btn { width: 44px; height: 44px; } .bare-more { right: 44px; } .bare-btn .wbe-float-dot { left: 8px; top: 8px; } }
@@ -624,10 +637,10 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-section-title svg { width: 14px; height: 14px; flex: none; }
 .object-section-mark { display: inline-flex; opacity: .7; }
 /* 修改器的小图标（第一行后面）；拖着换先后的小标题（2026-12-09） */
-.object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: var(--cur-arrow, pointer); }
 .object-badge .ico, .object-badge svg { width: 16px; height: 16px; }
 .object-badge.is-off { opacity: .35; }
-.object-section-title.is-draggable { cursor: grab; touch-action: none; user-select: none; }
+.object-section-title.is-draggable { cursor: var(--cur-grab, grab); touch-action: none; user-select: none; }
 .object-section.is-dragging { opacity: .5; }
 .object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
 .object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
@@ -635,14 +648,14 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
 .object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }
 .object-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
-.object-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; cursor: pointer; }
+.object-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .object-item:hover { background: var(--hover); }
 .object-item .ico { width: 16px; height: 16px; }
 /* 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：画风是一格选择器（和下拉同一个样子）；没照着画的那一句是提醒的颜色 */
 .view-settings-pane { min-width: 240px; }
 .view-settings-pane .cu-select-field { max-width: 200px; }
 .view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.object-item.is-disabled { opacity: .45; cursor: default; }
+.object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
 .object-note.is-warn { color: #b45309; white-space: pre-line; }
 /* 文字的字段（field-control.ts 的 text）：一个常驻的框 */
 .strip-text { flex: 1 1 auto; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
@@ -651,7 +664,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */
 html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden wp-reference-window { display: none !important; }
-.float-title-menu { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: 6px; cursor: pointer; }
+.float-title-menu { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
 .float-title-menu:hover { background: var(--hover); }
 /* 标题是下拉的窗：下拉只占字那么宽、关闭钮靠右，中间空着的那段 = 拖把（user 10-30「dropdown占满整个width那窗口没法拖动了」：下拉本身不起拖，占满就没地方抓）。 */
 .float-title-caret { font-size: 11px; opacity: .7; }
@@ -670,20 +683,20 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .res-act { flex: none; min-height: 24px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 12px; padding: 0 8px; }
 .float-menu .menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 定宽浮窗：长标签省略（同 .popup-menu.has-tabs） */
 .board { position: fixed; z-index: 240; width: 300px; max-height: 70vh; display: flex; flex-direction: column; background: var(--panel, #fff); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.18); overflow: hidden; }
-.board-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: grab; touch-action: none; user-select: none; border-bottom: 1px solid var(--line, #ddd); }
+.board-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: var(--cur-grab, grab); touch-action: none; user-select: none; border-bottom: 1px solid var(--line, #ddd); }
 .board-title { flex: 1; font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-close { border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
+.board-close { border: 0; background: none; font-size: 18px; line-height: 1; cursor: var(--cur-arrow, pointer); color: var(--muted); padding: 0 4px; }
 .board-body { overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .board-params:empty { display: none; }
 .board-params .vcb-params { align-items: stretch; }
 .board-params .vcb-params-fields, .board-params .vcb-params-buttons { justify-content: flex-start; }
 .board-params .vcb-params-note { max-width: none; }
 .board-list { display: flex; flex-direction: column; gap: 4px; }
-.board-cmd { text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.board-cmd:disabled { opacity: .5; cursor: default; }
+.board-cmd { text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; font-size: 13px; cursor: var(--cur-arrow, pointer); }
+.board-cmd:disabled { opacity: .5; cursor: var(--cur-arrow, default); }
 .board-note { font-size: 12px; color: var(--muted); }
 .board.board-drawer { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }
-.board.board-drawer .board-head { cursor: default; }
+.board.board-drawer .board-head { cursor: var(--cur-arrow, default); }
 /* 软选择：半径竖滑条（WeebPaint 左栏同款，放在左柱右边、竖着居中；只在用得上时露）+ 画布上的半径圈 */
 .left-dial { position: fixed; z-index: 6; left: calc(76px + var(--safe-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; width: 40px; box-sizing: border-box;
   background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }   /* 左栏 dial = WeebPaint .left-sidebar 那张卡片（left-dial.ts；2026-10-29 Opus） */
@@ -701,7 +714,7 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .left-dial-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .left-dial-label { color: var(--muted); line-height: 0; user-select: none; }
 /* 自己画的竖滑条（ui/vslider.ts）：一根细轨 + 墨色填充 + 圆钮；--p = 0..1（下 → 上） */
-.vslider { position: relative; width: 28px; height: 120px; touch-action: none; cursor: ns-resize; outline: none; --thumb: 20px; }
+.vslider { position: relative; width: 28px; height: 120px; touch-action: none; cursor: var(--cur-resize-ns, ns-resize); outline: none; --thumb: 20px; }
 .vslider-track { position: absolute; left: 50%; top: calc(var(--thumb) / 2); bottom: calc(var(--thumb) / 2); width: 4px; transform: translateX(-50%); border-radius: 2px; background: var(--line); overflow: hidden; }
 .vslider-fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 100%); background: var(--ink); }
 .vslider-thumb { position: absolute; left: 50%; width: var(--thumb); height: var(--thumb); transform: translateX(-50%); bottom: calc(var(--p) * (100% - var(--thumb))); border-radius: 50%; background: var(--panel); border: 2px solid var(--ink); box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -713,8 +726,8 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 /* 扩 / 缩选区的拖动条（app/sel-grow-bar.ts）：低调小胶囊，出在点的那一下下面 */
 .selgrow { position: fixed; z-index: 30; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: color-mix(in srgb, var(--panel, #fff) 88%, transparent); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.08); font-size: 12px; color: var(--muted); user-select: none; }
 .selgrow[hidden] { display: none; }
-.selgrow-btn { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
-.selgrow-track { position: relative; width: 90px; height: 22px; border-radius: 999px; background: var(--line); touch-action: none; cursor: ew-resize; }
+.selgrow-btn { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1; cursor: var(--cur-arrow, pointer); }
+.selgrow-track { position: relative; width: 90px; height: 22px; border-radius: 999px; background: var(--line); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); }
 .selgrow-knob { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 999px; background: var(--accent, #2b6cb0); }
 .selgrow-label { min-width: 52px; text-align: center; }
 
@@ -742,7 +755,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .icon-grid-title { font-size: 11px; color: var(--muted, #777); margin: 4px 2px 3px; }
 .icon-grid-cells { display: grid; grid-template-columns: repeat(var(--cols, 4), 44px); gap: 2px; }   /* 工具调色盘的一格 44 × 40：和左栏的钮一样高、宽 4px 给小字（user 12-02「做的更紧凑一点，看一下手指怎么按舒服，但是不大的占地方，和工具栏对比一下」；原来 56 × 50） */
 .icon-grid-cells.is-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44px; }   /* 一横排（工具仪表盘只露图标的下拉；user 12-03「能不能一横排icon」） */
-.icon-grid-cell { position: relative; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.icon-grid-cell { position: relative; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .icon-grid-cell:hover { background: var(--accent-soft); }
 .icon-grid-cell.is-rec { background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 /* 一格里面的画法（icon-grid.ts 的 iconCellHtml）：右键的格子、左栏的钮、左栏「…」和小三角弹出的格子共用。图标一律 22px（.ico 的默认，和左栏对齐；user 12-02「右键的icon大小能不能争取一下和左栏对齐」）。 */
@@ -773,7 +786,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-note { color: var(--accent); font-size: 12px; white-space: nowrap; }   /* 马后炮：这一步做了什么（并掉了几个点） */
 .fstrip-dismiss.is-confirm { color: var(--accent); }
 .fstrip-tail { display: inline-flex; gap: 2px; flex: none; }
-.fstrip-more, .fstrip-dismiss { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.fstrip-more, .fstrip-dismiss { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: var(--cur-arrow, pointer); }
 .fstrip-more .ico, .fstrip-dismiss .ico { width: 18px; height: 18px; }
 .fstrip-more:hover, .fstrip-dismiss:hover { background: var(--hover); }
 .fstrip-more.on { background: var(--accent-soft); color: var(--accent); }
@@ -793,7 +806,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-last-step .strip-label { font-size: 11px; }
 .fstrip-last-step .strip-step { width: 24px; height: 28px; font-size: 13px; border-radius: 6px; }
 .fstrip-last-step .strip-zero { margin-left: 2px; font-size: 12px; }
-.strip-zero:disabled { opacity: 0.35; cursor: default; }
+.strip-zero:disabled { opacity: 0.35; cursor: var(--cur-arrow, default); }
 .fstrip-last-step .strip-value { min-width: 0; padding: 2px 2px; }
 .fstrip-last-step .strip-toggle { min-height: 28px; padding: 0 8px; border-radius: 6px; }
 .fstrip-last-step .strip-select { min-height: 28px; padding: 2px 18px 2px 6px; }
@@ -815,9 +828,9 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .nav-menu { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.14); max-height: calc(100vh - 24px); overflow-y: auto; }
 .nav-menu > .icon-grid { background: none; border: 0; box-shadow: none; border-radius: 0; max-height: none; overflow: visible; }
 .nav-path { display: flex; align-items: center; flex-wrap: wrap; gap: 1px; padding: 4px 6px 3px; border-bottom: 1px solid var(--line); font-size: 12px; }
-.nav-crumb { border: 0; background: none; color: var(--accent); padding: 3px 6px; border-radius: 6px; cursor: pointer; font: inherit; }
+.nav-crumb { border: 0; background: none; color: var(--accent); padding: 3px 6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); font: inherit; }
 .nav-crumb:hover { background: var(--accent-soft); }
-.nav-crumb.is-here { color: inherit; font-weight: 600; cursor: default; background: none; }
+.nav-crumb.is-here { color: inherit; font-weight: 600; cursor: var(--cur-arrow, default); background: none; }
 .nav-path-sep { color: var(--muted, #777); }
 .nav-rows { min-width: 200px; padding: 6px; }
 .nav-rows .menu-item { min-height: 34px; }
@@ -826,7 +839,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 浮窗标题栏上关闭钮左边的几颗钮（menu-window.ts 的 tools；层级窗口的「合成一行」开关，2026-12-07） */
 .float-tools { margin-left: auto; display: inline-flex; gap: 2px; }
 .float-tools + .float-close { margin-left: 0; }
-.float-tool { width: 28px; height: 28px; border: 0; padding: 5px; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.float-tool { width: 28px; height: 28px; border: 0; padding: 5px; border-radius: 6px; background: none; color: var(--muted); cursor: var(--cur-arrow, pointer); }
 .float-tool:hover { background: var(--menu-hover); }
 .float-tool.is-on { background: var(--accent-soft); color: var(--accent); }
 .float-tool .ico { width: 18px; height: 18px; }

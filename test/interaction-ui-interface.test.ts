@@ -18,7 +18,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[]; readFileSync(p: string | URL, e: string): string };
     const path = await import("node:path" as string) as { posix: { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string } };
     const ADAPTER = "src/user-space/ui-adapter";
-    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/user-space/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
+    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/user-space/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/") || f === "assets/cursors.json";   // 光标的热点表（图标库生成的数据，2026-12-10）
     /** 这两类文件的 import 都要查：适配器自己的、从适配器够得着的界面小部件（src/app/ui/、src/app/input-dom.ts）。 */
     const checked = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts";
     const queue = fs.readdirSync(new URL(`../${ADAPTER}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${ADAPTER}/${n}`), seen = new Set(queue);
