@@ -64,7 +64,6 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
       droppable: async (n, ps) => { log.push(`droppable? ${n} ${ps.length}`); return s.droppable; },
       refused: async (n, why) => { log.push(`refused ${n}: ${why}`); },
       rename: async () => null,
-      carried: async (_n, rows) => { carriedRows.last = rows; const want = picks.shift(); if (want === undefined) return null; const r = rows.find((x) => x.label.includes(want)); if (!r) throw new Error(`带着的单子上没有 ${want}：${rows.map((x) => x.label).join(" | ")}`); return r.id; },
     });
   const deps: LifecycleDeps<Document> = {
     codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands as never, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
@@ -92,7 +91,16 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
     ask: { ...askDefault(), ...(extra.ask ?? {}) },
   };
   const life = openDocumentLifecycle(deps);
-  return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows };
+  /** 大纲窗「读不了的数据」那一页（2026-12-10 从 ☰ 的面板搬过去）：看一眼行；picks 里每个词 = 点那一行行尾的钮一次，点完再看一眼。 */
+  const carriedList = async (): Promise<void> => {
+    for (;;) {
+      const rows = life.carriedRows(); carriedRows.last = rows;
+      const want = picks.shift(); if (want === undefined) return;
+      const r = rows.find((x) => x.label.includes(want)); if (!r) throw new Error(`读不了的数据里没有 ${want}：${rows.map((x) => x.label).join(" | ")}`);
+      await life.carriedToggle(r.id);
+    }
+  };
+  return { life, log, doc: () => shown!, wb: () => wb!, script: s, picks, carriedRows, carriedList };
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
@@ -632,24 +640,24 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     c.life.unlock();
 
     // 只看不点：四样都在，什么都没变
-    await c.life.carriedList();
+    await c.carriedList();
     eq(labels(c.carriedRows.last), `extras/readme.txt | workbench/panels.json | workpiece/definitions/${BOX}/hidden | workpiece/plugin_note`, "单子上的四样");
     eq(c.life.state().dirty, false, "看单子不算改过");
 
     // 清掉没人认领的路径，再放回去：不算改过了
-    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    c.picks.push("extras/readme.txt"); await c.carriedList();
     eq(c.life.state().dirty, true, "清掉了文件带着的 = 改过没存");
     assert(c.carriedRows.last.find((r) => r.label === "extras/readme.txt")!.note.includes("放回去"), "清掉的那一行还在单子上，写着能放回去");
-    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    c.picks.push("extras/readme.txt"); await c.carriedList();
     eq(c.life.state().dirty, false, "放回去了 = 没改过");
 
     // 清掉没人认领的路径和内核的头里不认识的键；清掉拒读的 property，撤销一次回来，再清一次
-    c.picks.push("extras/readme.txt", "plugin_note", "/hidden"); await c.life.carriedList();
+    c.picks.push("extras/readme.txt", "plugin_note", "/hidden"); await c.carriedList();
     eq(Object.keys(c.doc().reader.find(BOX, []) as object).includes("_not_read"), false, "拒读的 property 清掉了");
     assert(c.doc().undo(), "清掉是一步");
-    await c.life.carriedList();
+    await c.carriedList();
     assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
-    c.picks.push("/hidden"); await c.life.carriedList();
+    c.picks.push("/hidden"); await c.carriedList();
     c.doc().runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
 
     eq((await c.life.save())!.k, "written");
@@ -659,7 +667,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}', "没清的原样写回");
     const main = dec(back.get(mainOf(back))!) as unknown as Main;
     eq(JSON.stringify(main.hidden), '{"_version":"1.0.0","value":true}', "那个名字现在是这一版写的值（号是这一版的）");
-    await c.life.carriedList();
+    await c.carriedList();
     eq(labels(c.carriedRows.last), "workbench/panels.json", "存成之后单子上只剩没清的");
     eq(c.life.state().dirty, false);
 
@@ -677,7 +685,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     c.life.start();
     await c.life.openPicked(d.picked("odd.catsup"));
     // 锁着：清得了（内存里），存一个字节都不写
-    c.picks.push("extras/readme.txt"); await c.life.carriedList();
+    c.picks.push("extras/readme.txt"); await c.carriedList();
     const before = d.files.get("odd.catsup")!.bytes;
     eq((await c.life.save())!.k, "locked"); eq(d.files.get("odd.catsup")!.bytes, before, "锁着，没写");
     c.life.unlock();

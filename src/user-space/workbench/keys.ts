@@ -62,8 +62,8 @@ export const HIERARCHY_MERGED: WorkbenchKey<boolean> = Object.freeze({
   name: "hierarchy_merged", home: "file", initial: true,
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
-/** 一扇浮窗现在的样子（清单窗、物件设置窗口、参考窗）。left / top / width / height = CSS 像素、视口坐标；没有 = 没摆过（开的时候照默认的位置）。
- *  own = 这扇窗自己的几样，名字和意思归这扇窗：清单窗 = 开着哪一页（page）；参考窗 = 收没收成小图标（minimized）、打码的档位（lowRes）和样子（lowResMode）。 */
+/** 一扇浮窗现在的样子（大纲窗、物件设置窗口、参考窗）。left / top / width / height = CSS 像素、视口坐标；没有 = 没摆过（开的时候照默认的位置）。
+ *  own = 这扇窗自己的几样，名字和意思归这扇窗：大纲窗 = 开着哪一页（page）；参考窗 = 收没收成小图标（minimized）、打码的档位（lowRes）和样子（lowResMode）。 */
 export interface FloatWindowState {
   readonly open: boolean;
   readonly left?: number;

@@ -3,7 +3,7 @@
 // 每一条原样叫文档的生命周期现成的那一个口、交回它交回的；要人点头的地方照旧经装它的那一方递进来的问人的口，这里不替人答。
 // 上一件没做完、一步开着 = 文档的生命周期交回 null（没轮到做）。
 // 带参数的两条（2026-12-09）：doc.open 的 library = 图库里的一份的身份；doc.rename 的 name = 新名字。硬盘上的文件照路径打开要等 Node.js 里的那一组文件的口（上岸表第 169 件）。
-// 不在这里的：崩溃影子的拍和恢复（附加层，钟归装它的那一方）；带着的单子那张面板、图库页（界面）。
+// 不在这里的：崩溃影子的拍和恢复（附加层，钟归装它的那一方）；读不了的数据（大纲窗那一页，经 carriedRows / carriedToggle）、图库页（界面）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiOutsideInfo, ApiOutsideModule, ApiOutsideSurface } from "../api/outside-document.ts";
 import type { Args } from "../api/shape.ts";

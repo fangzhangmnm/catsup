@@ -36,6 +36,7 @@
 //   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
+import { EXPORT_MENU } from "../user-space/interaction/ui-interface.ts";
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
@@ -390,8 +391,8 @@ const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page
 const NOT_YET_IO = "新程序里还没有做", NOT_YET_INPUT = "还没有接到新程序";
 const pageMenu: PageMenuPort = {
   items: () => [
-    { id: "page.import", label: "导入 glb / OBJ…", icon: "import", tab: "file", sectionBefore: "别的软件的格式", disabled: NOT_YET_IO },
-    { id: "page.exportModel", label: "导出模型（glb / obj）…", icon: "export", tab: "file", disabled: NOT_YET_IO },
+    { id: "page.import", label: "导入…", icon: "import", tab: "file", tip: "glb / OBJ", disabled: NOT_YET_IO },
+    { id: "page.exportModel", label: "模型（glb / obj）", tab: "file", into: EXPORT_MENU, disabled: NOT_YET_IO },
     { id: "page.finger", label: "手指也能画", tab: "settings", disabled: NOT_YET_INPUT },
     { id: "page.liftGrace", label: "抬笔宽限", tab: "settings", disabled: NOT_YET_INPUT },
     ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
@@ -426,13 +427,15 @@ const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。
-//   交互内核的「文档的口」：doc.* 里登记过的经登记处叫（界面点的、键表认出的、以后的脚本和 MCP 是同一个门）；只有界面才有的两样（带着的单子、图库页）交给文档的生命周期。
+//   交互内核的「文档的口」：doc.* 里登记过的经登记处叫（界面点的、键表认出的、以后的脚本和 MCP 是同一个门）；只有界面才有的图库页交给文档的生命周期；读不了的数据那一页（大纲窗）经 carried / carriedToggle。
 //   做成没成从 state().note 出来；这里只接住没人接的错。
 const outsideApi = new OutsideDocumentRegistry([docModule(lifecycle)]);
 const documentPort = {
   state: () => lifecycle.state(),
   cursor: () => lifecycle.cursor(),
   act: (id: string): void => { if (outsideApi.has(id)) outsideApi.call(id).catch((e) => console.error(`[boot] ${id} failed`, e)); else lifecycle.act(id); },
+  carried: () => lifecycle.carriedRows(),
+  carriedToggle: (id: string): void => { lifecycle.carriedToggle(id).catch((e) => console.error("[boot] carriedToggle failed", e)); },
 };
 lifecycle.start();   // 开机 = 一份新文档
 void resetFinished;   // 还原出厂的收尾自己说一句

@@ -1677,6 +1677,8 @@ k≈N（整个物体的边都给进来）：找边环、挖面都是整份过一
 
 **存**多一步：钉的时候 app 壳带着的那一份先去掉清掉的（`withoutCarried`）再交给文件库；写成了（`confirm`）才真的从 `DocumentFile` 手里拿掉。
 
+**2026-12-10 改（Claude Opus 5.5）**：看和清不再是 ☰ 的面板。大纲窗「读不了的数据」那一页（`src/user-space/interaction/lists/carried.ts`）窗开着时每拍问文档的口 `carried()`（= 文档的生命周期 `carriedRows()`，同一张现算的单子，不截 30 行），点行尾的钮 = `carriedToggle(id)`（清掉 / 放回，一次一样，照旧在 `exclusive` 里）。动作 `doc.carried` 和问人的 `ask.carried` 没了。窗开着时每拍现算一次单子：随东西的个数 × 列的个数涨。
+
 ## 追记 2026-12-05（部件引擎工单第 2 刀，Claude Fable 5.2）：新程序里叫一条命令走的路
 
 用户态（工具的底座、交互的动作门、马后炮模块、文档的生命周期、开局放方块）叫命令只经 `APIRegistry`（`src/systems/api/registry.ts`；总接线 `src/app/boot.ts` 一份文档建一个，递给交互之前用 `commandsThroughApi` 把文档的手势和历史的口换成它的）。

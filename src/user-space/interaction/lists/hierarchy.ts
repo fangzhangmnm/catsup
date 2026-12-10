@@ -75,7 +75,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   const { doc, scene } = d;
   const dc = doc.subscribeChanges({ json: true });
   dc.take();
-  let isOpen = false, dirty = true, shown: ListDisplay | null = null, shownJson = "";
+  let isOpen = false, dirty = true, shown: Omit<ListDisplay, "pages"> | null = null, shownJson = "";
   /** 展开着的行（行的 id）：一份部件 = 它的孩子露着；合起来的几份 = 摊开着。住工作台的视图：每次排行、每个动作开头从视图读一份，改了写回去（一样就不写）。 */
   let expanded = new Set<string>(d.expanded());
   const loadExpanded = (): void => { expanded = new Set(d.expanded()); };
@@ -131,12 +131,12 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     saveExpanded();
   }
 
-  function build(): ListDisplay | null {
+  function build(): Omit<ListDisplay, "pages"> | null {
     loadExpanded();
     const merged = d.merged();
     const options = [{ id: MERGE_OPTION, icon: "copy", label: merged ? "同一个定义摆的几份合成一行（开着；点了 = 每一份各一行）" : "同一个定义摆的几份合成一行（关着；点了 = 合成一行 ×N）", on: merged }];
     const sc = sceneNow();
-    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options };
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, note: null, commands: [], empty: null };
     const t = doc.instances(sc.root), lp = d.layerPath();
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
@@ -182,7 +182,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       }
     };
     walk(t.root, [], 0, false);
-    return { title: TITLE, rows, minDragDepth: 1, options };
+    return { title: TITLE, rows, minDragDepth: 1, options, note: null, commands: [], empty: null };
   }
 
   // ---------- 行上的动作 ----------
@@ -310,7 +310,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     act(a) {
       dirty = true;
       if (a.kind === "option") { if (a.option === MERGE_OPTION) { const on = !d.merged(); d.setMerged(on); d.say(on ? "层级：同一个定义摆的几份合成一行" : "层级：每一份各一行"); } return; }
-      if (a.kind === "page") return;   // 换页归交互内核
+      if (a.kind === "page" || a.kind === "command") return;   // 换页归交互内核；层级这一页没有命令钮
       const sc = sceneNow(), r = parseRow(a.row);
       if (!sc || !r) return;
       const t = doc.instances(sc.root);

@@ -12,6 +12,8 @@ export interface PopupMenuItem<Id extends string = string> {
   label: string;
   icon?: string;
   hint?: string;          // 右侧灰字（快捷键等）
+  /** 悬停提示（这一项做什么、为什么灰着；2026-12-10：说明不再写在行尾，照 WeebPaint、写歌）。 */
+  tip?: string;
   checked?: boolean;      // 勾选态（右侧 ✓）
   disabled?: boolean;
   separatorBefore?: boolean;
@@ -182,7 +184,7 @@ function menuBody<Id extends string>(el: HTMLElement, opts: Pick<PopupMenuOpts<I
           if (choiceLayerOn(b)) return;
           const layer = openSubmenu({
             anchor: b, ariaLabel: it.label,
-            items: () => kids.map((k) => ({ id: k.id, label: k.label, ...(k.icon ? { icon: k.icon } : {}), ...(k.hint ? { hint: k.hint } : {}), ...(k.disabled ? { disabled: true } : {}) })),
+            items: () => kids.map((k) => ({ id: k.id, label: k.label, ...(k.icon ? { icon: k.icon } : {}), ...(k.hint ? { hint: k.hint } : {}), ...(k.tip ? { tip: k.tip } : {}), ...(k.disabled ? { disabled: true } : {}) })),
             onPick: (id) => { hooks.done(opts.onPick(id as Id)); return "close"; },
           });
           layer.el.addEventListener("pointerenter", cancelSubClose);
@@ -221,6 +223,7 @@ function menuBody<Id extends string>(el: HTMLElement, opts: Pick<PopupMenuOpts<I
       b.innerHTML = `${it.icon ? iconHtml(it.icon) : '<span class="ico-gap"></span>'}<span class="menu-label"></span>${it.hint ? '<span class="menu-hint"></span>' : ""}${it.checked ? iconHtml("check", { cls: "ico menu-check" }) : ""}`;
       (b.querySelector(".menu-label") as HTMLElement).textContent = it.label;
       if (it.hint) (b.querySelector(".menu-hint") as HTMLElement).textContent = it.hint;
+      if (it.tip) b.title = it.tip;
       b.addEventListener("click", () => { hooks.done(opts.onPick(it.id)); });
       hoverSibling(b);
       el.appendChild(b);

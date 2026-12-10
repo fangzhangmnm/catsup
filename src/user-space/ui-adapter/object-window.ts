@@ -1,6 +1,6 @@
-// src/user-space/ui-adapter/object-window.ts —— 物件设置窗口：左上那颗钮、一扇浮窗、标题的下拉、里面一节一节的字段（display.object ↔ 字段的控件）。
+// src/user-space/ui-adapter/object-window.ts —— 物件设置窗口：左上那颗钮、一扇浮窗、标题栏上的页签、里面一节一节的字段（display.object ↔ 字段的控件）。
 // created 2026-12-07 by Claude Fable 5.2（UX 表第 58 件）。讨论 ai-docs/talks/20261207-object-settings-window-survey.md。
-// 这里只做翻译：display.object 变了 → 照它重画窗里的几节；人改了一格 → ui.set(OBJECT_GROUP, 那一格的 key, 值)；标题的下拉里换一页 → ui.set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页)；
+// 这里只做翻译：display.object 变了 → 照它重画窗里的几节；人改了一格 → ui.set(OBJECT_GROUP, 那一格的 key, 值)；标题栏上的页签里换一页 → ui.set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页)；
 //   点了窗里的一个钮 → ui.act(那一项的 id)；点左上那颗钮、点窗上的 × → ui.act(OBJECT_WINDOW)。窗开没开以 display 为准（那一栏是不是 null），这里不另记。
 // 盯着谁、有哪几节、每一格读哪里写哪里都在交互那一侧（src/user-space/interaction/object-window.ts）。
 // 一格的控件 = 界面小部件 field-control.ts（开关、带单位的数、下拉、文字，和工具仪表盘同一份）；连着的开关排成一排（field-strip.ts 的 rowsOf，同一条规矩）。
@@ -19,7 +19,7 @@ let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | nul
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
-    titleMenu: { items: () => OBJECT_PAGES.map((p) => ({ id: p.id, label: p.title, checked: p.id === win?.cur?.page })), onPick: (id) => win?.cur?.set(OBJECT_PAGE_KEY, id) } });
+    tabs: { pick: (id) => win?.cur?.set(OBJECT_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane";
   fw.body.append(pane);
   win = { fw, pane, cur: null, onClosed: null };
@@ -136,7 +136,7 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
       const w = windowOnce();
       cur.page = o.page;
       w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.object) ui.act(OBJECT_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
-      w.fw.setTitle(OBJECT_PAGES.find((p) => p.id === o.page)?.title ?? OBJECT_PAGES[0].title);
+      w.fw.setTabs(OBJECT_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
       if (fieldEditing(w.pane)) pending = true;   // 正在打字：重画会把框换掉、打到一半的字就没了
       else { pending = false; draw(w.pane, o, cur); }
       if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }

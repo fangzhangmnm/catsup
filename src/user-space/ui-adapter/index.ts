@@ -11,7 +11,7 @@
 // 左上的 ☰ 和保存钮（上岸表第 132 件，2026-12-02）：display.document → 保存钮的样子和悬停的话、☰ 点开的菜单；点了 = act(项的 id)。
 // 页面上常驻、新程序还没接的钮（物件、工作台下拉）也在这里摆：灰着，悬停说「还没接」（user 2026-11-30：「全量的ui都恢复，没接的先灰调」）。
 import { layoutLines, maxWidthOf } from "../../app/ui/line-break.ts";
-import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
+import type { InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import type { AdapterPart } from "./part.ts";
@@ -120,10 +120,13 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
   btn.menu.addEventListener("click", () => togglePopupMenu<string>({
     anchor: btn.menu,
     tabs: ui.display.document.menuTabs.map((t) => ({ id: t.id, label: t.label, ...(t.icon ? { icon: t.icon } : {}) })), tabKey: "main",
-    // 一页的第一项前面的小标题，弹出菜单在分页时不画（页签就是标题）：换成一行不可点的字放在这一页最前面（文件页 = 文档的名字）。灰着的项：原因写在行尾的小字里。
-    items: () => { const headed = new Set<string>(); return ui.display.document.menu.flatMap((x) => {
+    // 一页的第一项前面的小标题，弹出菜单在分页时不画（页签就是标题）：换成一行不可点的字放在这一页最前面（文件页 = 文档的名字）。
+    // 行尾只放快捷键；这一项做什么、为什么灰着都在悬停提示里（2026-12-10，照 WeebPaint、写歌）。小标题是空字 = 前面一条线。
+    items: () => { const headed = new Set<string>(); const tipOf = (x: InteractionActionItem): string | undefined => x.disabled ? `${x.tip ? `${x.tip}：` : ""}${x.disabled}` : x.tip;
+      const one = (x: InteractionActionItem) => { const tip = tipOf(x); return { id: x.id, label: x.label, ...(x.icon ? { icon: x.icon } : {}), ...(x.disabled ? { disabled: true } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(tip ? { tip } : {}) }; };
+      return ui.display.document.menu.flatMap((x) => {
       const tab = x.tab ?? "", first = !headed.has(tab); headed.add(tab);
-      const row = { id: x.id, label: x.label, tab, ...(x.icon ? { icon: x.icon } : {}), ...(x.disabled ? { disabled: true, hint: x.disabled } : x.hint ? { hint: x.hint } : {}), ...(x.sectionBefore && !first ? { sectionBefore: x.sectionBefore } : {}) };
+      const row = { ...one(x), tab, ...(x.children ? { children: x.children.map(one) } : {}), ...(x.sectionBefore === "" ? { separatorBefore: true } : x.sectionBefore && !first ? { sectionBefore: x.sectionBefore } : {}) };
       return x.sectionBefore && first ? [{ id: `${NOTE_ROW}${tab}`, label: x.sectionBefore, tab, note: true }, row] : [row];
     }); },
     onPick: (id) => { if (!id.startsWith(NOTE_ROW)) ui.act(id); },

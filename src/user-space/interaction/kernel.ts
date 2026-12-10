@@ -63,12 +63,14 @@ import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
+import { openResourcesList } from "./lists/resources.ts";
+import { openCarriedList } from "./lists/carried.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { CARRIED_LIST, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -124,9 +126,12 @@ export interface DocumentPort {
   cursor(): { take(): boolean; close(): void };
   /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
   act(id: string): void;
+  /** 读不了的数据（大纲窗那一页，2026-12-10）：一样一行；清掉 / 放回一行。做成没成从 state().note 出来。 */
+  carried(): readonly { readonly id: string; readonly label: string; readonly note: string; readonly blocked: string | null; readonly cleared: boolean }[];
+  carriedToggle(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery",
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery",
   "doc.revert", "doc.encrypt", "doc.decrypt", "doc.saveVersion", "doc.unlockWithVersion"]);
 /** 页面这一级的动作（☰ 里文档那几项之外的：导入导出、设置、口令、开发者、帮助；2026-12-09 加的）：壳递，原样交回。 */
 export interface PageMenuPort {
@@ -273,13 +278,28 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     expanded: () => wb.view.get(HIERARCHY_EXPANDED, scene), setExpanded: (ids) => { wb.view.set(HIERARCHY_EXPANDED, [...ids], scene); },
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
-    step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })]]);
+    step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
+    [RESOURCES_LIST, openResourcesList()],
+    [CARRIED_LIST, openCarriedList({ rows: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
+  /** 大纲窗现在露着哪几页（标题栏上的页签）：读不了的数据 = 这一份里有、或者正开着它才露。 */
+  const listPages = (): readonly { readonly id: string; readonly title: string }[] => LIST_PAGES.filter((p) => p.id !== CARRIED_LIST || listPage === CARRIED_LIST || deps.document.state().carried);
+  /** 各页的 display 添上页签那一格；页签和那一页都没变 = 交回同一个对象（清单没变就不逐行比）。 */
+  const withPages = new Map<string, { readonly from: object; readonly key: string; readonly out: ListDisplay }>();
+  const listDisplay = (id: string, l: InteractionList): ListDisplay | null => {
+    const d = l.display();
+    if (!d) { withPages.delete(id); return null; }
+    const pages = listPages(), key = pages.map((p) => p.id).join("|"), was = withPages.get(id);
+    if (was && was.from === d && was.key === key) return was.out;
+    const out: ListDisplay = { ...d, pages };
+    withPages.set(id, { from: d, key, out });
+    return out;
+  };
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
-  /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。清单窗自己的一样 = 开着哪一页。 */
+  /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
   const shell = deps.windows;
   const places = openWindowPlaces({
     view: wb.view,
@@ -315,7 +335,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
     if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
-    if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关清单窗（开的是上次那一页）
+    if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     if (deps.pageMenu?.items().some((w) => w.id === action)) { deps.pageMenu.act(action); stale = true; return true; }   // 页面这一级的动作：原样交给页面的口
     if (action === OBJECT_WINDOW) { objectWindow.setOpen(!objectWindow.open); stale = true; return true; }   // 开 / 关物件设置窗口（盯着谁不变）
@@ -370,6 +390,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };
+  /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */
+  const pageInto = (id: string): InteractionActionItem[] => (deps.pageMenu?.items() ?? []).filter((x) => x.into === id).map(({ into: _into, tab: _tab, ...x }) => x);
   /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
   const documentDisplay = (): DocumentDisplay => {
     const s = deps.document.state(), key = (a: string) => { const k = keyTextOf(a); return k ? { hint: k } : {}; };
@@ -388,17 +410,16 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         ...(s.library !== "off" ? [{ id: "doc.gallery", label: "图库…", icon: "gallery", sectionBefore: s.name }] : []),
         { id: "doc.new", label: "新建", ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
         { id: "doc.open", label: "打开…", ...key("doc.open") },
-        { id: "doc.save", label: "保存", ...key("doc.save") },
+        // 保存不在 ☰ 里：左上角的保存钮、Ctrl+S（照 WeebPaint、写歌；2026-12-10 user「文件菜单太乱」）
         ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.intoGallery", label: "存进图库" }] : []),
-        { id: "doc.exportCopy", label: "导出一份副本" },
+        { id: EXPORT_MENU, label: "导出…", icon: "export", children: [{ id: "doc.exportCopy", label: "一份副本（.catsup）", tip: "整份文件另存一份下载下来；开着的这一份不换家" }, ...pageInto(EXPORT_MENU)] },
         { id: "doc.rename", label: "改名…" },
-        ...(s.carried ? [{ id: "doc.carried", label: "文件里这个程序不认识或者读不了的数据…" }] : []),
-        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock" }, ...(s.versions ? [{ id: "doc.unlockWithVersion", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock" }] : []),
-        ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", hint: "重读文件，内存里改的丢掉" }] : []),
-        ...(s.versions ? [{ id: "doc.saveVersion", label: "存一版", hint: "同一个夹里复制一份，锁着" }] : []),
-        ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", hint: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", hint: "整个图库一个口令；7-Zip 也能开" }] : []),
+        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock", sectionBefore: "" }, ...(s.versions ? [{ id: "doc.unlockWithVersion", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock", sectionBefore: "" }] : []),
+        ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", tip: "重读文件，内存里改的丢掉" }] : []),
+        ...(s.versions ? [{ id: "doc.saveVersion", label: "存一版", tip: "同一个夹里复制一份，锁着" }] : []),
+        ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", tip: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", tip: "整个图库一个口令；7-Zip 也能开" }] : []),
         ] as InteractionActionItem[]).map((x) => ({ ...x, tab: "file" })),
-        ...(deps.pageMenu?.items() ?? []),
+        ...(deps.pageMenu?.items() ?? []).filter((x) => !x.into),
       ],
     };
   };
@@ -430,7 +451,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       lastStepEdit: lastStepEdit(),
       document: documentDisplay(),
       windows: deps.windows?.items() ?? [],
-      lists: Object.fromEntries([...lists].map(([k, l]) => [k, l.display()])),
+      lists: Object.fromEntries([...lists].map(([k, l]) => [k, listDisplay(k, l)])),
       object: objectWindow.display(),
       viewSettings: viewSettings.display(),
       places: places.display(),
@@ -512,7 +533,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const l = lists.get(list);
       if (!l) throw new Error(`list: no list "${list}"`);
       pull();
-      if (action.kind === "page") {   // 标题的下拉里换了一页：关掉这一页、开那一页
+      if (action.kind === "page") {   // 点了标题栏上的一个页签：关掉这一页、开那一页
         const to = lists.get(action.page);
         if (to && to !== l) { l.setOpen(false); to.setOpen(true); listPage = action.page; stale = true; }
         return;

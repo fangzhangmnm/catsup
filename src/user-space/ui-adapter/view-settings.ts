@@ -1,7 +1,7 @@
-// src/user-space/ui-adapter/view-settings.ts —— 视图设置那扇窗：标题的下拉（渲染 / 单位）、里面一节一节的行、字段和钮（display.viewSettings.window ↔ 控件）。
+// src/user-space/ui-adapter/view-settings.ts —— 视图设置那扇窗：标题栏上的页签（渲染 / 单位）、里面一节一节的行、字段和钮（display.viewSettings.window ↔ 控件）。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）。同日改：画风的入口列表换成一格选择器（点开 = 带分页的菜单）。照物件设置窗口（./object-window.ts）的做法：只做翻译。
 //   display.viewSettings.window 变了 → 照它重画；点一行 / 一颗钮 → ui.act(那一项的 id)；改一格 → ui.set(那一格的 group, key, 值)；
-//   标题的下拉里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
+//   标题栏上的页签里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
 //   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
 // 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
 import { VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsPicker, type ViewSettingsSection } from "../interaction/ui-interface.ts";
@@ -19,7 +19,7 @@ function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "viewSettings", title: VIEW_SETTINGS_PAGES[0]!.title, bodyClass: "object-body", store: { get: () => win?.pos ?? null, set: (_id, p) => { if (win) win.pos = p; } },
     onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
-    titleMenu: { items: () => VIEW_SETTINGS_PAGES.map((p) => ({ id: p.id, label: p.title, checked: p.id === win?.cur?.page })), onPick: (id) => win?.cur?.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, id) } });
+    tabs: { pick: (id) => win?.cur?.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane view-settings-pane";
   fw.body.append(pane);
   win = { fw, pane, cur: null, onClosed: null, pos: null };
@@ -85,7 +85,7 @@ export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; reado
       const w = windowOnce();
       cur.page = o.page;
       w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.viewSettings.window) ui.act(VIEW_SETTINGS_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
-      w.fw.setTitle(VIEW_SETTINGS_PAGES.find((p) => p.id === o.page)?.title ?? VIEW_SETTINGS_PAGES[0]!.title);
+      w.fw.setTabs(VIEW_SETTINGS_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
       if (fieldEditing(w.pane)) pending = true;   // 正在打名字：重画会把框换掉
       else { pending = false; draw(w.pane, o.sections, cur); }
       if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
