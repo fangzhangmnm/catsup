@@ -82,7 +82,7 @@ import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from
 import { PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting } from "../paint-blob/painting.ts";
 import { showNotice } from "./ui/notice.ts";
-import { centerSquare, packageThumbnail, THUMB_SUPERSAMPLE, type PackageThumbnail } from "./package-thumbnail.ts";
+import { centerSquare, packageThumbnail, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
@@ -347,7 +347,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     shot() {
       if (vp.w < 2 || vp.h < 2) return null;
       const camera = centerSquare(liveCam(), vp);
-      try { return packageThumbnail((side) => renderer.captureRgba({ camera, viewport: { w: side, h: side }, grid: null }, THUMB_SUPERSAMPLE)); }   // 不带网格、标记、叠加层；拍两倍大、四格平均 = 缩略图的一个像素算一个 CSS 像素
+      const px = renderer.getLook().pixel;
+      try { return packageThumbnail((t) => renderer.captureRgba({ camera, viewport: { w: t.side, h: t.side }, grid: null }, t.dpr), px.mode === "fixed" ? px : null); }   // 不带网格、标记、叠加层；拍两倍大、四格平均 = 缩略图的一个像素算一个 CSS 像素
       finally { dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。

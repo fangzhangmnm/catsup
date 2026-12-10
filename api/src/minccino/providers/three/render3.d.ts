@@ -193,16 +193,20 @@ export declare class Renderer3 implements RenderProvider {
     /** 风格那条路里网格线的颜色（原始 sRGB）：画风写了就用；没写 = 背景 × 网格系数（和以前的 1 像素网格同一个算法：背景的 sRGB 数 × 系数的线性值）。 */
     private pixelGridColor;
     /**
-     * 离屏截图（缩略图；转正纪元 2026-09-20）：渲到 w×h 的 render target 再 readRenderTargetPixels。
-     * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）。
+     * 离屏截图（缩略图；转正纪元 2026-09-20）：照现在的画风拍 w×h（user 2026-12-10「catsup 为什么thumb的截图不带画风？」——
+     * 以前换白模，理由「画风是视图」是画风按设备记、不进文件的时候的；画风工单第 2 刀起画风跟着文件走）。
+     * dpr = 拍出来的几个像素算一个 CSS 像素（主画布是 resize 给的设备像素比）：线宽、像素化、塑料壳都照它算，和屏幕上看着一样密。
+     * 走屏幕那条路的画风（像素、固定屏）：照 w/dpr × h/dpr、dpr = 1 画，再每格原样放大 dpr 倍——像素块是整数个 CSS 像素，
+     * 叫的人再按 dpr 平均回去（package-thumbnail 的四格平均）块的边不糊（user 12-10「像素屏当然是要有一个整数像素的换算」）。
+     * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）；VR 里退回线稿是另一回事（plainNow）。
      */
-    captureRgba(input: FrameInput): Uint8Array;
+    captureRgba(input: FrameInput, dpr?: number): Uint8Array;
     /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
     setLineStyle(style: LineStyle): void;
     /** 这一帧的 pass 声明：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大（minccino/recipe recipePasses）。开关 = 在不在表里。
      *  XR 会话里先只走引擎自己的那一份（小图 / 放大还没接两只眼）。 */
     private passes;
-    /** 这一帧该用的旋钮：XR 会话里 / 截缩略图时 = 引擎自己的那一份。 */
+    /** 这一帧该用的旋钮：XR 会话里 = 引擎自己的那一份（屏幕那条路没接两只眼；记账在画风工单）。截缩略图照画风画。 */
     private plainNow;
     private currentRecipe;
     private frameLook;
@@ -217,7 +221,7 @@ export declare class Renderer3 implements RenderProvider {
     private lookJson;
     /** 不走屏幕那条路时的背景色（sRGB）。 */
     private bgHex;
-    /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
+    /** 正在截缩略图（这一帧不报血槽位）。 */
     private capturing;
     getLineStyle(): LineStyle;
     /** 实际画的线：像素化的风格（像素描边等）锁成原生 1 像素线——光栅器自己的 Bresenham = 像素准确；粗线是三角形拼的，放大后台阶不匀（user 10-29「调成1px就lineart perfect了……像素的时候锁1px加这么一条风格覆盖」）。Tron 例外：它自己的发光粗线。 */

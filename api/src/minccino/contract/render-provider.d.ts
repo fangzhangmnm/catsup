@@ -110,8 +110,8 @@ export interface RenderProvider extends HeldSource {
     dispose(): void;
     render(input: FrameInput): void;
     resize(vp: ViewportSize, dpr: number): void;
-    /** 离屏截图（缩略图）：RGBA、行序自上而下。 */
-    captureRgba(input: FrameInput): Uint8Array;
+    /** 离屏截图（缩略图）：照现在的画风拍 viewport 那么大，RGBA、行序自上而下。dpr = 拍出来的几个像素算一个 CSS 像素（缺省 1）：线宽、像素块照它算。 */
+    captureRgba(input: FrameInput, dpr?: number): Uint8Array;
     setLoop(cb: ((timeMs: number, frame?: unknown) => void) | null): void;
     setSource(src: SceneSource | null): void;
     setLineStyle(style: LineStyle): void;

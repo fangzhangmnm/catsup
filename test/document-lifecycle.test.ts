@@ -699,7 +699,7 @@ describe("上岸表第 140 件：包里的缩略图（从 app 壳这一层走）
 
   it("存、导出带一张缩略图：清单写着它、包里最后一个；另一处打开照常、没有带着的；不给缩略图的存 = 包里没有；拍的时候抛了 = 报一句、照样存", async () => {
     // 拍出来的像素是一片灰：走一遍真的缩小和编码
-    const pic = packageThumbnail((side) => new Uint8Array(side * side * 4).fill(200));
+    const pic = packageThumbnail((t) => new Uint8Array((t.side * t.dpr) ** 2 * 4).fill(200));
     eq([pic.bytes[0], pic.bytes[1]].join(), "255,216", "JPEG 的开头");
     const d = disk(), a = shell(d, script(), undefined, undefined, { thumbnail: () => pic });
     a.life.start(); edit(a.doc(), "house");
