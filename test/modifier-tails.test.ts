@@ -97,6 +97,38 @@ describe("修改器收尾：挤出各自的面", () => {
   });
 });
 
+describe("对称时内插（2026-12-09，user 截图：镜像面上多出一张夹层面）", () => {
+  // 半个方块（x ∈ [0, 1]），顶面四个点 (0, ±1, 2)、(1, ±1, 2)；顶面靠镜像面的那条边是开口边
+  function halfBoxTop() {
+    const f = fresh(), { api, doc, P } = f;
+    api.runGesture([box([0, 0, 0])]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    const rings = () => { const t = doc.reader.table(G, "face")!, cs = doc.reader.table(G, "corner")!, fc = t.column("corner"), cp = cs.column("point"), cn = cs.column("next"), out: { f: number; ring: number[] }[] = [];
+      for (let q = 0; q < t.end; q++) { if (!t.alive(q)) continue; const ring: number[] = []; for (let c = fc[q]; ring.length < 10; ) { ring.push(cp[c]); c = cn[c]; if (c === fc[q]) break; } out.push({ f: q, ring }); } return out; };
+    const at = () => new Map(P().map((p) => [p.row, p]));
+    const top = rings().find(({ ring }) => ring.every((r) => at().get(r)!.z === 2))!.f;
+    const inPlane = () => rings().filter(({ ring }) => ring.every((r) => at().get(r)!.x === 0)).length;
+    return { ...f, top, rings, at, inPlane };
+  }
+  it("区域内插：镜像面上的开口边不插（同挤出），镜像面上的点沿镜像面滑；没有躺在镜像面里的面", () => {
+    const t = halfBoxTop();
+    t.api.runGesture([{ name: "mesh.insetFaces", args: { guid: G, faces: [t.top], distance: 0.1 } }] as Call[]);
+    eq(t.inPlane(), 0, "没有躺在镜像面里的面");
+    eq(t.count("face"), 5 + 3, "长了三张（镜像面那条边不长）");
+    const inner = t.rings().find((r) => r.f === t.top)!.ring.map((r) => t.at().get(r)!), xs = inner.map((p) => p.x).sort((a, b) => a - b), ys = inner.map((p) => Math.abs(p.y));
+    eq(xs.map((x) => +x.toFixed(9)).join(","), "0,0,0.9,0.9", "靠镜像面的两个点留在镜像面上，另两个往里收 0.1");
+    assert(ys.every((y) => Math.abs(y - 0.9) < 1e-9), `y 都收到 ±0.9：${ys.join(",")}`);
+  });
+  it("各自内插：每张面各自往里收，靠镜像面的那条边也收（内圈的点离开镜像面）；没有躺在镜像面里的面", () => {
+    const t = halfBoxTop();
+    t.api.runGesture([{ name: "mesh.insetFaces", args: { guid: G, faces: [t.top], distance: 0.1, individual: true } }] as Call[]);
+    eq(t.inPlane(), 0, "没有躺在镜像面里的面");
+    eq(t.count("face"), 5 + 4, "长了四张");
+    const xs = t.rings().find((r) => r.f === t.top)!.ring.map((r) => +t.at().get(r)!.x.toFixed(9)).sort((a, b) => a - b);
+    eq(xs.join(","), "0.1,0.1,0.9,0.9", "内圈四边都收 0.1");
+  });
+});
+
 describe("修改器收尾：重切", () => {
   it("改轴 = 同一步里沿新的镜像面切开、清掉不留的那一半", () => {
     const { api, P, doc } = fresh();
