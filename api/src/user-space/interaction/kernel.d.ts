@@ -72,6 +72,15 @@ export interface DocumentPort {
     };
     /** 做一个文档的动作（DOCUMENT_ACTIONS 里的 id）。做成没成从 state().note 出来。 */
     act(id: string): void;
+    /** 读不了的数据（大纲窗那一页，2026-12-10）：一样一行；清掉 / 放回一行。做成没成从 state().note 出来。 */
+    carried(): readonly {
+        readonly id: string;
+        readonly label: string;
+        readonly note: string;
+        readonly blocked: string | null;
+        readonly cleared: boolean;
+    }[];
+    carriedToggle(id: string): void;
 }
 /** 页面这一级的动作（☰ 里文档那几项之外的：导入导出、设置、口令、开发者、帮助；2026-12-09 加的）：壳递，原样交回。 */
 export interface PageMenuPort {

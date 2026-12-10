@@ -3,6 +3,8 @@ export interface PopupMenuItem<Id extends string = string> {
     label: string;
     icon?: string;
     hint?: string;
+    /** 悬停提示（这一项做什么、为什么灰着；2026-12-10：说明不再写在行尾，照 WeebPaint、写歌）。 */
+    tip?: string;
     checked?: boolean;
     disabled?: boolean;
     separatorBefore?: boolean;

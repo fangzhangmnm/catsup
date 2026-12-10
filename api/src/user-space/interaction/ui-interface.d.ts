@@ -21,6 +21,10 @@ export interface InteractionActionItem {
     readonly label: string;
     readonly icon?: string;
     readonly hint?: string;
+    /** 悬停提示：这一项做什么（菜单里说明不写在行尾，行尾只放快捷键；2026-12-10）。 */
+    readonly tip?: string;
+    /** 放进哪一项的子菜单（那一项的 id；页面这一级递进来的项挂到文档那几项底下用，比如「导出模型」挂在「导出…」底下；2026-12-10）。 */
+    readonly into?: string;
     /** held = 手上的模式工具（实心）；shortcut = 进着的快捷工具（空心）；on = 开着。 */
     readonly state?: "held" | "shortcut" | "on";
     /** 灰着，写明为什么。灰着的项照样可以交回 act：交互内核在提示行说为什么。 */
@@ -226,7 +230,7 @@ export interface ListCell {
     readonly label: string; /** 开着的样子（锁着、锁定了选择）；不是开关的格子 = 不写。 */
     readonly on?: boolean;
 }
-/** 清单窗标题栏上的一个开关（层级：合不合成一行）：点了 = list(…, { kind: "option", option: id })。 */
+/** 大纲窗标题栏上的一个开关（层级：合不合成一行）：点了 = list(…, { kind: "option", option: id })。 */
 export interface ListOption {
     readonly id: string;
     readonly icon: string;
@@ -240,11 +244,22 @@ export interface ListDisplay {
     readonly minDragDepth: number;
     /** 标题栏上的开关。 */
     readonly options: readonly ListOption[];
+    /** 这扇窗现在有哪几页（标题栏上的页签，照先后；这一张是现在那一页）。有的页有条件才出（读不了的数据：这一份里有才出）。 */
+    readonly pages: readonly {
+        readonly id: string;
+        readonly title: string;
+    }[];
+    /** 列表上面的一句说明；没有 = null。 */
+    readonly note: string | null;
+    /** 列表上面的一排命令钮（点了 = list(…, { kind: "command", command: id })；没做的写 disabled）。 */
+    readonly commands: readonly InteractionActionItem[];
+    /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
+    readonly empty: string | null;
 }
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
  *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）；context = 右键这一行（手指长按没挪）。
- *  不对着一行的：option = 点了标题栏上的一个开关；page = 标题的下拉里选了一页。 */
+ *  不对着一行的：option = 点了标题栏上的一个开关；page = 点了标题栏上的一个页签；command = 点了列表上面的一颗命令钮。 */
 export type ListAction = {
     readonly kind: "tap";
     readonly row: string;
@@ -280,13 +295,20 @@ export type ListAction = {
 } | {
     readonly kind: "page";
     readonly page: string;
+} | {
+    readonly kind: "command";
+    readonly command: string;
 };
 /** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
 export declare const HIERARCHY_LIST = "hierarchy";
 export declare const HIERARCHY_WINDOW = "window.hierarchy";
-/** 清单窗的几页（标题的下拉；2026-12-07）：所有清单同住一扇窗、一次开着一页（user 10-30：「物品栏是一个浮窗……标题可以下拉切换」；
- *  12-07：「只有一个的下拉也是下拉」）。开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
- *  加一种清单（资源和孤儿、素材架）= 这里加一行。 */
+/** ☰ 文件页「导出…」那一项（子菜单：一份副本、模型）；页面这一级的导出项写 into: EXPORT_MENU 挂进去。 */
+export declare const EXPORT_MENU = "doc.exportMenu";
+/** 大纲窗（Outliner；2026-12-10 user 定的叫法，之前叫大纲窗）的几页 = 标题栏上的页签（2026-12-10 起；之前是标题的下拉）：所有页同住一扇窗、一次开着一页。
+ *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
+ *  加一页（素材架、图层）= 这里加一行、交互内核的 lists 那张表里加一份。哪几页现在露着看各张的 display().pages。 */
+export declare const RESOURCES_LIST = "resources";
+export declare const CARRIED_LIST = "carried";
 export declare const LIST_PAGES: readonly {
     readonly id: string;
     readonly title: string;
@@ -442,7 +464,7 @@ export interface InteractionDisplay {
     };
     /** 物件设置窗口（2026-12-07 加的）；窗没开着 = null。 */
     readonly object: ObjectWindowDisplay | null;
-    /** 界面画的浮窗（清单窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
+    /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
      *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
     readonly places: {
         readonly [window: string]: WindowPlaceDisplay;

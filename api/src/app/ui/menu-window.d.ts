@@ -1,4 +1,4 @@
-import { type PopupMenuItem, type PopupMenuOpts } from "./popup-menu.ts";
+import { type PopupMenuOpts } from "./popup-menu.ts";
 import { type PanelPos } from "./float-host.ts";
 /** 第一次开的默认位置：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。 */
 export type Align = "start" | "end" | "beside" | "after";
@@ -40,13 +40,24 @@ export interface FloatWin {
     isOpen(): boolean;
     /** 内容变了：重钳回屏。 */
     clamp(): void;
-    /** 换标题字（标题是下拉的窗：换页时调）。 */
+    /** 换标题字（没有页签的窗）。 */
     setTitle(text: string): void;
+    /** 换页签（有页签的窗）：几页、现在哪一页。样子一样就不动。 */
+    setTabs(tabs: readonly FloatTab[], current: string): void;
 }
-/** 标题 = 下拉（user 10-30「两个大按钮太占地方了。我想的是窗口名字就是下拉」）：点标题弹这张表（换页 / 换内容），标题本身不拖窗。 */
-export interface TitleMenu {
-    items(): PopupMenuItem<string>[];
-    onPick(id: string): void;
+/** 标题栏里的一个页签（只有字，不带图标）。 */
+export interface FloatTab {
+    readonly id: string;
+    readonly label: string;
+    readonly hint?: string;
+}
+/** 标题栏 = 页签（2026-12-10 user：「hierarchy，object，display 的下拉这个范式不大好，还是想要tab」；替掉 10-30 的「标题 = 下拉」）。
+ *  10-30 改成下拉是因为「两个大按钮太占地方了」：所以页签只有字、就住在标题栏里，标题栏不变高。
+ *  拖窗 = 最左边那颗把手（照参考窗：把手在左上）和页签后面的空白；页签只管点着换页，按住拖什么都不做
+ *  （user 12-10：「拖动标签页拖动这个很反直觉，浏览器里面拖动标签页都是摘出去的」）。
+ *  放不下 = 末尾一颗「»」，点开列出没露出来的几页；现在那一页永远露着。不横着滚（在拖窗的那一条上滚和拖是同一个手势）。 */
+export interface TitleTabs {
+    pick(id: string): void;
 }
 export declare function createFloatWin(spec: {
     id: string;
@@ -55,7 +66,7 @@ export declare function createFloatWin(spec: {
     onOpenChange?(open: boolean): void;
     bodyClass?: string;
     bodyRole?: string;
-    titleMenu?: TitleMenu;
+    tabs?: TitleTabs;
     /** 能拖右下角改大小（画布小窗，施工单十六）：最小多大。大小不记（每次打开回到 CSS 的默认大小）。 */
     resize?: {
         min: {
