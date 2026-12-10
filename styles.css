@@ -606,6 +606,8 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .outliner-command, .outliner-show { flex: none; border: 1px solid var(--line, #ddd); background: none; color: inherit; font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 8px; cursor: var(--cur-arrow, pointer); white-space: nowrap; }
 .outliner-command:hover:not(:disabled), .outliner-show:hover { background: var(--menu-hover); }
 .outliner-command:disabled { color: var(--muted); opacity: .6; cursor: var(--cur-arrow, default); }
+.outliner-show { display: inline-flex; align-items: center; justify-content: center; width: 30px; padding: 4px 0; color: var(--muted); }
+.outliner-show .ico { width: 18px; height: 18px; }
 .outliner-empty { margin: 4px 8px 8px; min-height: 96px; border: 1px dashed var(--line, #ccc); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 12px; color: var(--muted); background: var(--bg-soft, rgba(0,0,0,.03)); }
 .outliner-empty[hidden] { display: none; }
 .float-win .float-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; }
