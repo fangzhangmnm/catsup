@@ -52,12 +52,12 @@ paint.stroke { guid, semantic, tips, brush }           ← 人叫的一条命令
   faces?: number[],              // 要铺哪几张面（存着的面的行号）。不给 = 这一列上没有位置的面全部
   existing?: "keep" | "move",    // keep（默认）= 增量：没点名的面一格不动，点名的面躲开现在占着的地方
                                  // move = 重排：有位置的面也可以挪
-  density?: number,              // 一米铺多少格。不给 = 照这一列上已经有位置的面的密度；一张有位置的面都没有 = 这条不做，说 noDensity
+  density?: number,              // 一米铺多少格。不给 = 照这一列上已经有位置的面的密度（每张面自己的密度的中位数；第 5 刀定的）；一张有位置的面都没有 = 这条不做，说 noDensity
 }
 // 交回 { placed: number[] }（这一次写了位置的面）。像素它不管：叫它的人拿铺之前和之后的 UV 自己比。
 
 // uv.snap —— 取整到格点（user 12-09：「snap是一个explicit的操作」）。
-{ guid: Guid, column: string, faces?: number[] }   // 不给 faces = 这一列上有位置的面全部
+{ guid: Guid, column: string, faces?: number[] }   // 不给 faces = 这一列上有位置的面全部。交回 { snapped: number[] }（有角动了的面；第 5 刀定的）
 ```
 
 - 读的是存着的表，不读 derived attributes：UV 是存着的列，镜出来的、细分出来的那一份由修改器照列的声明带。
@@ -70,9 +70,11 @@ paint.stroke { guid, semantic, tips, brush }           ← 人叫的一条命令
 export function pack(occupied: readonly Float64Array[], toPlace: readonly Float64Array[], opts: { readonly gap: number }): readonly Float64Array[];
 //   occupied、交回的 = 平面上的多边形 [x0, y0, x1, y1, …]；toPlace = 每张面摊平之后的样子（已经照密度换成格）。
 //   第一期最笨的铺法：每张面一块，角落在整数上（工单第 5 刀）。
+//   第 5 刀做出来的：交回的第 i 个 = toPlace 的第 i 个平移整数格（形状不动；多边形的角原来在整数上，铺完还在）；gap = 块和块之间至少隔几格。
 ```
 
 - 一张面怎么摊平（三维的一圈点 → 平面上的多边形）住 UV 系统，不住小库：它要读面的一圈点。
+- **第 5 刀做了（2026-12-09）**：做出来的样子、要知道的三处（挤出的侧面和内插的那一圈有位置但画布上没有面积；API 的参数的样子不收 NaN；洞不回填）= 工单第九节。
 - 不知道：像素、图、`image_mapping`、笔、谁叫它。
 
 ## 二、绘制系统 `paint.*`
@@ -338,6 +340,7 @@ document.asset.editBlob   { guid, edit }           // 把 edit 原样交给这�
 | 「每一格归谁」的键带两段，基类收不收；取样点的定义的字样 | 第 6 刀 |
 | 细分开着时，笔碰到的最后那一份的面没有位置，要铺的是存着的哪几张面（照来历找；细分那一步交的来历够不够） | 第 6 刀 |
 | 吃多少取整到几位；显卡版读回够不够快；每挪一下重算整条的花费；档口和合成在新的线上通不通 | 第 7 刀 |
+| 「开始画」怎么把现有的角全部写成 NaN（API 的参数的样子只收有限的数）；挤出的侧面、内插的那一圈（有位置、画布上没有面积）算不算要铺的（工单第九节「要知道的」第 1、2 条） | 第 8 刀 |
 | 画的包装的 `spec`、`edit` 的字样；画的包装搬不搬目录；挪了位置的面搬像素（第一期只有增量铺，用不到） | 第 8 刀 |
 | 屏幕到射线、别的东西挡着、摆放带缩放时笔尖的半径怎么换 | 第 10 刀 |
 | 物件设置窗口里改 `image_mapping` 的命令、取色的读法 | 第 10 刀 |

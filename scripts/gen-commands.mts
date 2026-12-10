@@ -15,6 +15,7 @@ import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
+import { UV_API } from "../src/systems/uv/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { formatVersion } from "../src/backward-compatibility/index.ts";
@@ -88,7 +89,7 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
 /** 产品里在文档外面的那一类有哪些模块（和总接线 src/app/boot.ts 建登记处时递的一样）。 */
 export const PRODUCT_OUTSIDE: readonly ApiOutsideSurface[] = [DOC_SURFACE];
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API];
+export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API];
 /** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
 export function productDocument(more: readonly Registration[] = []): Document {
   let n = 0;

@@ -7,7 +7,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, MODIFIER_ACTION, MODIFIER_SEEN, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, MODIFIER_ACTION, MODIFIER_SEEN, UV_ACTION, UV_SEEN, type WalkAction } from "./document-walk-kit.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
 import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
@@ -558,5 +558,18 @@ describe("膨胀 / 收缩：mesh.shrinkFatten 进自由建模的乱走", () => {
     eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `膨胀 / 收缩和内存版不一样（一共 ${crossBad.length - badBefore} 处）`);
     assert((crossSeen[KEY] ?? 0) - seen0 >= 10, `膨胀 / 收缩真比过：${(crossSeen[KEY] ?? 0) - seen0}`);
     crossBad.length = badBefore;
+  });
+});
+
+// 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 进公共的随机乱走——和 mesh.* 混着走（刀、倒角、焊点会长出没有位置的面、把角上的 UV 夹在几个之间），
+//   每一下之后元婴的规矩、派生数据的名单照常对账。UV 系统只经 document.asset.setAttributeValues 写角上的一列。
+describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
+  it("6 组 × 150 下全绿；铺、取整都真做成过，没有密度、乱写的都被拒过", () => {
+    const make = (extra: readonly Registration[]): Document => userMaker(false, [], true)([...extra, MODIFIERS_REGISTRATION as Registration]);
+    const r = walkDocument({ make, seeds: [91, 92, 93, 94, 95, 96], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, 900, "6 × 150");
+    for (const k of ["uv.layout", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
+    for (const k of ["uv.layout:noDensity", "uv.layout:uvColumnNotRight", "uv.layout:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
+    console.log(`    uv.* 走到的：${J(UV_SEEN)}`);
   });
 });
