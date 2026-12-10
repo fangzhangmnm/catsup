@@ -53,7 +53,7 @@ export interface FloatTab {
 }
 /** 标题栏 = 页签（2026-12-10 user：「hierarchy，object，display 的下拉这个范式不大好，还是想要tab」；替掉 10-30 的「标题 = 下拉」）。
  *  10-30 改成下拉是因为「两个大按钮太占地方了」：所以页签只有字、就住在标题栏里，标题栏不变高。
- *  拖窗 = 最左边那颗把手（照参考窗：把手在左上）和页签后面的空白；页签只管点着换页，按住拖什么都不做
+ *  拖窗 = 最左边那一排小点的把手（照参考窗：把手在左上；画法 = 两列三排的点，只换光标、没有悬停底色）和页签后面的空白；页签只管点着换页，按住拖什么都不做
  *  （user 12-10：「拖动标签页拖动这个很反直觉，浏览器里面拖动标签页都是摘出去的」）。
  *  放不下 = 末尾一颗「»」，点开列出没露出来的几页；现在那一页永远露着。不横着滚（在拖窗的那一条上滚和拖是同一个手势）。 */
 export interface TitleTabs {
@@ -75,7 +75,7 @@ export declare function createFloatWin(spec: {
         };
     };
     winClass?: string;
-    /** 标题栏上关闭钮左边的几颗钮（层级窗口的「合成一行」开关，2026-12-07）：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。 */
+    /** 标题栏上关闭钮左边的几颗钮：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。只放管整扇窗的钮；只属于某一页的钮放进那一页里（2026-12-10 user：「那么应该在tab里面而不是借tab的空间，这样容易误导」）。 */
     tools?: readonly HTMLElement[];
 }): FloatWin;
 export declare function createMenuWindow<Id extends string>(spec: MenuWindowSpec<Id>): MenuWindowHandle;
