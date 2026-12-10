@@ -102,7 +102,27 @@ const UPSCALE_FS = /* glsl */`
   uniform sampler2D uCol, uDepth;
   uniform int uK, uMode;
   uniform vec2 uSrcSize, uDstSize, uOrigin;
+  uniform bool uShell; uniform bool uShellDark; uniform float uDpr;
   layout(location = 0) out vec4 oColor;
+  // 固定屏外面的塑料壳和屏的压暗（照小黑屋 styles.css 的「塑料壳」v3.1.15：纸外面是塑料；屏外一道 6 像素的深色下陷框，再一圈 1 像素的斜面，左上暗、右下亮；
+  // 屏里四边往里压暗 = inset 0 0 36px 30% + 上沿 inset 0 2px 8px 30%）。白天浅色塑料、夜间深色（跟着画风的背景深浅，和界面的日夜同一个判法）。宽度是 CSS 像素。
+  vec3 hex(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
+  vec3 shell(vec2 fc) {
+    vec3 plastic = uShellDark ? hex(44.0, 44.0, 41.0) : hex(218.0, 215.0, 206.0), frame = uShellDark ? hex(14.0, 14.0, 13.0) : hex(79.0, 82.0, 76.0);
+    vec2 o = max(-fc, fc - uDstSize); float d = max(o.x, o.y) / uDpr;   // 离屏多远（CSS 像素）
+    if (d < 6.0) return frame;
+    if (d < 7.0) {
+      bool upperLeft = fc.x < 0.0 ? (fc.y > uDstSize.y || -fc.x >= fc.y - uDstSize.y) : fc.y > uDstSize.y && fc.x < uDstSize.x;   // GL 坐标 y 朝上：上沿、左沿 = 暗的那一面
+      return upperLeft ? mix(plastic, uShellDark ? vec3(0.0) : hex(40.0, 38.0, 30.0), uShellDark ? 0.55 : 0.22) : mix(plastic, vec3(1.0), uShellDark ? 0.10 : 0.7);
+    }
+    return plastic;
+  }
+  vec3 recess(vec3 col, vec2 fc) {
+    vec2 e = min(fc, uDstSize - fc) / uDpr;   // 离屏的边多远（CSS 像素）
+    float a1 = 0.30 * (1.0 - smoothstep(0.0, 36.0, min(e.x, e.y)));
+    float a2 = 0.30 * (1.0 - smoothstep(0.0, 8.0, (uDstSize.y - fc.y) / uDpr - 2.0));
+    return mix(col, hex(20.0, 22.0, 18.0), 1.0 - (1.0 - a1) * (1.0 - a2));
+  }
   vec3 px(ivec2 q) { return texelFetch(uCol, clamp(q, ivec2(0), ivec2(uSrcSize) - 1), 0).rgb; }
   float Y(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
   float darkAt(vec2 p) {   // 小图上任一点（双线性）的「通电程度」= 1 − 亮度（反射屏的影子用）
@@ -111,11 +131,11 @@ const UPSCALE_FS = /* glsl */`
   }
   void main() {
     vec2 fc = gl_FragCoord.xy - uOrigin;
-    if (any(lessThan(fc, vec2(0.0))) || any(greaterThanEqual(fc, uDstSize))) { gl_FragDepth = 1.0; oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }   // 固定屏的黑边
+    if (any(lessThan(fc, vec2(0.0))) || any(greaterThanEqual(fc, uDstSize))) { gl_FragDepth = 1.0; oColor = vec4(uShell ? shell(fc) : vec3(0.0), 1.0); return; }   // 固定屏外面 = 塑料壳
     ivec2 i = ivec2(fc) / uK;
     gl_FragDepth = texelFetch(uDepth, i, 0).r;
     vec3 col = px(i);
-    if (uMode == 0) { oColor = vec4(col, 1.0); return; }
+    if (uMode == 0) { oColor = vec4(uShell ? recess(col, fc) : col, 1.0); return; }
     float scale = float(uK);
     vec2 uv = fc / uDstSize, sp = fc / scale, f = fract(sp);
     // 像素缝：宽度是像素的一个比例（卡西欧 6%、GB 10%、TFT / GBA 的遮光框 12%），按它实际盖住这个屏幕像素的比例画
@@ -169,7 +189,7 @@ const UPSCALE_FS = /* glsl */`
       col *= mix(0.9, 1.04, uv.y);
       col += vec3(0.03) * smoothstep(0.22, 0.0, abs(uv.x * 0.6 + uv.y - 1.05));
     }
-    oColor = vec4(col, 1.0);
+    oColor = vec4(uShell ? recess(col, fc) : col, 1.0);
   }`;
 
 /** 屏幕的种类 → 着色器里的号（实验室 SCREEN_FS 的 uMode）。 */
@@ -197,14 +217,14 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: 1 }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: 1 }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uShell: { value: false }, uShellDark: { value: false }, uDpr: { value: 1 } },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outlineMat);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
   }
-  /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。 */
-  ox = 0; oy = 0;
+  /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。fixed = 这一帧是固定屏（外面有塑料壳）。 */
+  ox = 0; oy = 0; fixed = false;
   /** 按画布（设备像素）和放大倍数（设备像素）准备小图；fixed = 固定屏（小图就这么大，居中摆，放大倍数是给的 k）。返回小图的渲染目标（场景画进它）。 */
   prepare(W: number, H: number, k: number, fixed: { readonly width: number; readonly height: number } | null = null): any {
     const w = fixed ? fixed.width : Math.max(1, Math.ceil(W / k)), h = fixed ? fixed.height : Math.max(1, Math.ceil(H / k));
@@ -216,7 +236,7 @@ export class PixelScreen {
       this.w = w; this.h = h;
     }
     this.k = k;
-    this.ox = fixed ? Math.floor((W - w * k) / 2) : 0; this.oy = fixed ? Math.floor((H - h * k) / 2) : 0;
+    this.fixed = !!fixed; this.ox = fixed ? Math.floor((W - w * k) / 2) : 0; this.oy = fixed ? Math.floor((H - h * k) / 2) : 0;
     return this.low;
   }
   /** 描边后的那张小图（辉光合成也写进它）。 */
@@ -240,12 +260,13 @@ export class PixelScreen {
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
   }
   /** 放大回 target（屏幕一刀）：src = 小图本身或 post；kind = 哪一种屏（contract/look.ts）；writeDepth = 把小图的深度写回 target（后面还要按原分辨率画东西时才要）。
-   *  固定屏：小图居中摆，外面涂黑、深度写最远。 */
-  upscale(renderer: any, target: any, src: "low" | "post", kind: LookScreenKind, writeDepth: boolean): void {
+   *  固定屏：小图居中摆，外面画塑料壳（shell.dark = 深色塑料；宽度按 shell.dpr 换成 CSS 像素）、深度写最远；屏里四边压暗。 */
+  upscale(renderer: any, target: any, src: "low" | "post", kind: LookScreenKind, writeDepth: boolean, shell: { readonly dark: boolean; readonly dpr: number } = { dark: false, dpr: 1 }): void {
     this.upscaleMat.depthWrite = writeDepth; this.upscaleMat.depthTest = writeDepth;
     const v = this.upscaleMat.uniforms;
     v.uCol.value = (src === "post" ? this.post : this.low).texture; v.uDepth.value = this.low.depthTexture; v.uK.value = this.k;
     v.uMode.value = SCREEN_MODE[kind]; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.k); v.uOrigin.value.set(this.ox, this.oy);
+    v.uShell.value = this.fixed; v.uShellDark.value = shell.dark; v.uDpr.value = shell.dpr;
     this.quad.material = this.upscaleMat;
     renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam);
   }

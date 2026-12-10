@@ -49,7 +49,7 @@ import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneS
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
-import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
+import { isStyled, isDarkPaper, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
 import type { Look } from "../../contract/look.ts";
 import { PixelScreen } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
@@ -869,18 +869,19 @@ export class Renderer3 implements RenderProvider {
         const bl = (this.bloom ??= new Bloom()); bl.prepare(ps.w, ps.h);
         // 辉光图清成黑的：背景不发光（以前 Tron 带着一块和背景同色、不画的地面，那一遍里它把整屏写成黑的；画风工单第 2 刀拿掉那块地面之后由这里清）
         this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
-        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
+        const unhush = p.material.shade === "rim" ? null : this.hushFaces();   // 伪 HDR：普通的面亮度到不了 1，辉光那遍只写深度（挡住后面的线，自己不晕开）
+        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
         if (late) this.renderLayer(cam3, LATE_LAYER, low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, "post", sc.kind, native);
+        ps.upscale(this.renderer, target, "post", sc.kind, native, { dark: isDarkPaper(b), dpr: this.dpr });
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, dither: p.post.dither });
         if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, "post", sc.kind, native);
+        ps.upscale(this.renderer, target, "post", sc.kind, native, { dark: isDarkPaper(b), dpr: this.dpr });
       }
       } finally { restoreLines(); }
       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡
@@ -889,6 +890,19 @@ export class Renderer3 implements RenderProvider {
       this.scene.background = bg; cam3.layers.mask = mask; this.renderer.autoClear = auto; this.renderer.setClearColor(cc, ca);
       if (cam3.view?.enabled) cam3.clearViewOffset();
     }
+  }
+  /**
+   * 辉光那遍里普通的面只写深度、不写颜色（2026-12-10，user「折纸，用辉光屏反而会过曝」「其实辉光的话，是不是要一点伪 HDR？」）：
+   * 发光的东西（发光的线、轮廓光的面、网格、标记的线）照旧写进辉光图；普通的面当作亮度不超过 1 的表面，过不了「超过 1 才晕开」的门槛 = 不进辉光，
+   * 但照样挡住后面的线。只有轮廓光（Tron）的面自己分得清哪里发光，那时不用这一步。交回一个放回去的函数。
+   */
+  private hushFaces(): () => void {
+    const touched = new Set<any>();
+    for (const g of this.gpus.values()) for (const n of g.nodes) {
+      const m = n.plain.material;
+      for (const x of Array.isArray(m) ? m : [m]) if (x && x.colorWrite !== false) { x.colorWrite = false; touched.add(x); }
+    }
+    return () => { for (const x of touched) x.colorWrite = true; };
   }
   /** 只画一层、不清屏、画进 target（风格那条路里排在后处理之后 / 原分辨率那两遍）。 */
   private renderLayer(cam3: any, layer: number, target: any): void {
