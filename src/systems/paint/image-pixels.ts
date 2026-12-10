@@ -8,7 +8,7 @@
 //   · 它的 pixel_format 是这一版读得出的那一种（颜色、sRGB、不预乘）；
 //   · 它的字节是一张画（画的包装 Painting，格式 ora）——导入的原图（png、jpg）这一版不读；
 //   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
-// 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 8 刀的事。
+// 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 11 刀的事。
 // 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了。可以多报，不许漏。
 // 这个文件不碰浏览器，不 import 用户态；认识的只有元婴读的面、画的包装、自己那两个 property。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";

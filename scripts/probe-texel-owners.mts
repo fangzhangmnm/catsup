@@ -6,7 +6,7 @@
 //     3-subdivision.svg  再加细分：光标打在光滑的那一份上。
 //   每张图左边 = 从相机看过去的模型（最后那一份的面的边；红叉 = 光标；红框 = 那一格在模型上的样子，共用这一格的每张面各一个），
 //   右边 = 画布（每一格照它归的那一块上色；没人的格留白；黑线 = 每块多边形；红框 = 光标下的那一格，红点 = 它的取样点）。
-//   光标 → 射线是这里自己摆的一台相机（屏幕到射线是画笔工具的事，第 10 刀）。
+//   光标 → 射线是这里自己摆的一台相机（屏幕到射线是画笔工具的事，第 16 刀）。
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import type { Document } from "../src/document-model/document/index.ts";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";

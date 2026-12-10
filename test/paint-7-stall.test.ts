@@ -1,5 +1,5 @@
 // test/paint-7-stall.test.ts —— 绘制工单第 7 刀探路（Node 里的那一半）：画画内核的档口、显卡接口、合成在新的线上通不通。
-// created 2026-12-09 by Claude Fable 5.2。开发时用的探路测试，不是常驻三样里的；第 8 刀把这条路做进绘制系统和画的包装之后，换成它自己的「存了再开」。
+// created 2026-12-09 by Claude Fable 5.2。开发时用的探路测试，不是常驻三样里的；第 11 刀把这条路做进绘制系统和画的包装之后，换成它自己的「存了再开」。
 // 走的路（每一步用的都是产品里现成的口，只有接线是这里写的）：
 //   标准答案（小库 tip-coverage）→ 每一格吃多少 → 一张和画布一样大的薄层（预乘、每通道 8 位）
 //   → 内核的显卡接口 wrapExternal（Node 里 = 内核自带的软件的那一个 SoftGl2Port）
@@ -47,7 +47,7 @@ function tipsAlong(x0: number, y0: number, x1: number, y1: number, n: number, ra
   return t;
 }
 
-// ---- 这一段 = 第 8 刀要做进画的包装的那条路（探路时写在测试里）----
+// ---- 这一段 = 第 11 刀要做进画的包装的那条路（探路时写在测试里）----
 /** 显卡接口：app 壳照口递进来的那一个。Node 里 = 内核自带的软件的那一个。一张画一块只合成、不上屏的画板。 */
 const PORT = new SoftGl2Port(), BOARDS = new WeakMap<PaintingWorkpiece, GLBoard>();
 const boardOf = (k: PaintingWorkpiece): GLBoard => { let b = BOARDS.get(k); if (!b) { b = new GLBoard(PORT, 64); BOARDS.set(k, b); } return b; };

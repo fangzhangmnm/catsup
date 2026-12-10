@@ -111,9 +111,9 @@ export class Painting implements WorkpieceBlob {
 
   /** 这张画现在合成好的样子（给显示用；绘制工单第 4 刀，2026-12-09 Claude Fable 5.2）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。
    *  没摊开 = null。一步开着时 = 含这一步写的。
-   *  **过渡的做法**：合成是画画内核的事（只合成、不上屏的 GLBoard；通不通由绘制工单第 7 刀探路，第 8 刀接上）。在那之前这里只认合成等于抄一层的那一种画——
+   *  **过渡的做法**：合成是画画内核的事（只合成、不上屏的 GLBoard；通不通由绘制工单第 7 刀探路，第 11 刀接上）。在那之前这里只认合成等于抄一层的那一种画——
    *  最上面一级只有一个图层、看得见、不透明度 1、普通混合、不是剪贴蒙版：交那一层的像素（没有算术，所以没有另长一份合成）。别的画 = null（显示照白模画）。
-   *  第 8 刀接上内核的合成之后，这个口的样子不变，里面整个换掉。 */
+   *  第 11 刀接上内核的合成之后，这个口的样子不变，里面整个换掉。 */
   picture(): { readonly width: number; readonly height: number; readonly rgba: Uint8Array } | null {
     if (this._state !== "unfolded") return null;
     const data = this._kernel!.exportData(), width = data.width, height = data.height;

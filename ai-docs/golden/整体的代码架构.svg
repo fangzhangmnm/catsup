@@ -147,7 +147,7 @@
 <rect x="908.0" y="1256.0" width="852.0" height="162.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="922.0" y="1276.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
 <text x="922.0" y="1309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）画画的工具和界面</text>
-<text x="922.0" y="1327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；设计没谈（绘制工单第 8、9 刀，user 2026-12-09）</text>
+<text x="922.0" y="1327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；设计没谈（绘制工单第 15、16、17 刀，user 2026-12-09）</text>
 <text x="922.0" y="1354.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">笔、橡皮、像素笔；大小、浓度、硬度；取色；选画的是哪个语义。只叫 API：发绘制系统的命令、问落点。显卡版的一笔住这里，照口递给绘</text>
 <text x="922.0" y="1373.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">制系统（标准答案是系统层的 CPU 版，两份逐位对拍）；画画内核和渲染引擎共用显卡画面。</text>
 <text x="922.0" y="1392.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">物件设置窗口里编辑语义表 = 人指定哪一列是 UV、哪张贴图照它铺（user 12-09：「可以在这个property面板里面编辑」）。</text>
@@ -977,7 +977,7 @@
 <text x="1492.7" y="7637.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">位一样。不认识</text>
 <text x="1492.7" y="7656.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">元婴、UV、图。</text>
 <text x="1492.7" y="7675.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">还没有人用（绘</text>
-<text x="1492.7" y="7694.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">制工单第 8 刀</text>
+<text x="1492.7" y="7694.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">制工单第 11 刀</text>
 <text x="1492.7" y="7713.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接）。</text>
 <rect x="1621.3" y="7403.0" width="126.7" height="370.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="1635.3" y="7423.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
