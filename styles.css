@@ -591,6 +591,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-section-title.view-fold:focus { outline: none; }
 .object-section-title.view-fold:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; border-radius: 4px; }
 .view-fold-caret { flex: none; width: 10px; font-size: 11px; color: var(--muted); }
+.view-fold-title { flex: none; white-space: nowrap; }   /* 标题不让摘要挤成竖排（user 12-10「渲染」被挤成两行） */
 @media (hover: hover) { .object-section-title.view-fold:hover .view-fold-caret { color: var(--ink); } }
 .view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: 12px; color: var(--muted); }
 .object-section.is-folded { padding-bottom: 0; }

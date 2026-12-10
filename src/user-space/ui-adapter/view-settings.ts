@@ -60,7 +60,7 @@ function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: 
     if (s.fold && s.title) {   // 能折的一节：标题是一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）
       const h = document.createElement("button"); h.type = "button"; h.className = `object-section-title view-fold${s.fold.open ? " is-open" : ""}`; h.setAttribute("aria-expanded", String(s.fold.open));
       const c = document.createElement("span"); c.className = "view-fold-caret"; c.setAttribute("aria-hidden", "true"); c.textContent = s.fold.open ? "▾" : "▸";
-      const t = document.createElement("span"); t.textContent = s.title;
+      const t = document.createElement("span"); t.className = "view-fold-title"; t.textContent = s.title;
       h.append(c, t);
       if (!s.fold.open && s.fold.summary) { const m = document.createElement("span"); m.className = "view-fold-summary"; m.textContent = s.fold.summary; h.append(m); h.title = s.fold.summary; }
       h.addEventListener("click", () => cur.act(`${VIEW_SETTINGS_FOLD}${s.id}`));
