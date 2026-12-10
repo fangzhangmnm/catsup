@@ -82,7 +82,7 @@ import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from
 import { PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting } from "../paint-blob/painting.ts";
 import { showNotice } from "./ui/notice.ts";
-import { centerSquare, packageThumbnail, type PackageThumbnail } from "./package-thumbnail.ts";
+import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
@@ -347,9 +347,10 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     shot() {
       if (vp.w < 2 || vp.h < 2) return null;
       const camera = centerSquare(liveCam(), vp);
-      const px = renderer.getLook().pixel;
-      try { return packageThumbnail((t) => renderer.captureRgba({ camera, viewport: { w: t.side, h: t.side }, grid: null }, t.dpr), px.mode === "fixed" ? px : null); }   // 不带网格、标记、叠加层；拍两倍大、四格平均 = 缩略图的一个像素算一个 CSS 像素
-      finally { dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
+      const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.kind);
+      // 不带网格、标记、叠加层；plan.cell = 拍的那一下像素那一格临时换成「铺满 cell」（画 n × n 格、屏效果按 cell 倍画），拍完换回来
+      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", sizePx: t.cell } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
+      finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
     close() { loop.stop(); input.dispose(); interaction.close(); held.dispose(); renderer.setSource(null); source.dispose(); images.close(); },
