@@ -587,7 +587,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .float-tabs-more[hidden] { display: none; }
 /* 视图设置里能折的一节的标题（2026-12-10）：▸ / ▾ + 标题 + 折着时的值；没有框、没有底色（user 12-10「这个没必要专门一个框吧，标签和箭头应该能懂」）。
    悬停只在有鼠标的设备上让箭头变深；焦点框只在用键盘时出。 */
-.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink, inherit); text-align: left; padding: 6px 0; cursor: pointer; min-width: 0; -webkit-tap-highlight-color: transparent; }
+.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink, inherit); text-align: left; padding: 6px 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
 .object-section-title.view-fold:focus { outline: none; }
 .object-section-title.view-fold:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; border-radius: 4px; }
 .view-fold-caret { flex: none; width: 10px; font-size: 11px; color: var(--muted); }
