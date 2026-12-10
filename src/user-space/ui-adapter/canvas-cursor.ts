@@ -18,7 +18,7 @@ export function canvasCursorPart(d: { readonly ui: InteractionUiInterface; reado
       if (icon === shown) return;
       shown = icon;
       const css = icon === null ? null : cursorFor(icon);
-      if (icon !== null && css === null && !told.has(icon)) { told.add(icon); console.warn(`canvas-cursor: tool icon "${icon}" has no cursor in assets/cursors.json; showing the arrow`); }
+      if (icon !== null && css === null && !told.has(icon)) { told.add(icon); console.warn(`canvas-cursor: tool icon "${icon}" has no cursor in cursors.json; showing the arrow`); }
       d.canvas.style.cursor = css ?? "";
     },
     close() { tc.close(); d.canvas.style.cursor = ""; },

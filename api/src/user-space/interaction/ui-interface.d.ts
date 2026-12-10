@@ -242,15 +242,21 @@ export interface ListDisplay {
     readonly title: string;
     readonly rows: readonly ListRow[];
     readonly minDragDepth: number;
-    /** 标题栏上的开关。 */
+    /** 这一页怎么显示的开关（层级：合不合成一行）：界面收在页头右边的「显示 ▾」里（照 Blender 大纲视图的 Filter 弹层）。 */
     readonly options: readonly ListOption[];
     /** 这扇窗现在有哪几页（标题栏上的页签，照先后；这一张是现在那一页）。有的页有条件才出（读不了的数据：这一份里有才出）。 */
     readonly pages: readonly {
         readonly id: string;
         readonly title: string;
     }[];
-    /** 列表上面的一句说明；没有 = null。 */
-    readonly note: string | null;
+    /** 这一页是做什么的（固定的说明）：界面画成页头上的「?」，点了才展开（2026-12-10 user：「不要放解释占空间。非要的话用小问号的规矩」）；没有 = null。
+     *  会随情况变的状态不放这里。 */
+    readonly help: string | null;
+    /** 页头上的搜索框（照 Blender 大纲视图的页头）：placeholder = 框里的淡字；disabled = 还不能用的原因。没有搜索 = null。 */
+    readonly search: {
+        readonly placeholder: string;
+        readonly disabled?: string;
+    } | null;
     /** 列表上面的一排命令钮（点了 = list(…, { kind: "command", command: id })；没做的写 disabled）。 */
     readonly commands: readonly InteractionActionItem[];
     /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
@@ -308,7 +314,6 @@ export declare const EXPORT_MENU = "doc.exportMenu";
  *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
  *  加一页（素材架、图层）= 这里加一行、交互内核的 lists 那张表里加一份。哪几页现在露着看各张的 display().pages。 */
 export declare const RESOURCES_LIST = "resources";
-export declare const CARRIED_LIST = "carried";
 export declare const LIST_PAGES: readonly {
     readonly id: string;
     readonly title: string;
@@ -444,7 +449,7 @@ export interface InteractionDisplay {
     readonly popup: InteractionPopup | null;
     /** 跟着选区的小页；没有 = null。 */
     readonly page: InteractionPage | null;
-    /** 画布上的光标换成这个图标（手上的 / 进着的那把工具是直接指令式：按在哪做哪；图标 = 那把工具的）；null = 普通的光标。 */
+    /** 画布上的光标换成这把工具的那一张（值 = 那把工具的图标名，界面按它查图标库的热点表）；手上的是选择、变换这类带把手的 = null = 箭头。 */
     readonly pointerIcon: string | null;
     readonly status: InteractionTooltipText;
     /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），

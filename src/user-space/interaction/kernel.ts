@@ -64,13 +64,12 @@ import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
-import { openCarriedList } from "./lists/carried.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { CARRIED_LIST, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -280,11 +279,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
     step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
-    [RESOURCES_LIST, openResourcesList()],
-    [CARRIED_LIST, openCarriedList({ rows: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
+    [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
-  /** 大纲窗现在露着哪几页（标题栏上的页签）：读不了的数据 = 这一份里有、或者正开着它才露。 */
-  const listPages = (): readonly { readonly id: string; readonly title: string }[] => LIST_PAGES.filter((p) => p.id !== CARRIED_LIST || listPage === CARRIED_LIST || deps.document.state().carried);
+  /** 大纲窗的几页（标题栏上的页签）。 */
+  const listPages = (): readonly { readonly id: string; readonly title: string }[] => LIST_PAGES;
   /** 各页的 display 添上页签那一格；页签和那一页都没变 = 交回同一个对象（清单没变就不逐行比）。 */
   const withPages = new Map<string, { readonly from: object; readonly key: string; readonly out: ListDisplay }>();
   const listDisplay = (id: string, l: InteractionList): ListDisplay | null => {

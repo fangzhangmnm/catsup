@@ -38,7 +38,7 @@ export interface DocumentState {
     readonly lock: LockState;
     /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
     readonly lockFlash: number;
-    /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = 大纲窗出「读不了的数据」那一页）。 */
+    /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = 大纲窗「资源」页里出「读不了的数据」那一组）。 */
     readonly carried: boolean;
     /** 有没有文件可以回（回到文件的样子）：硬盘上的文件、图库里的一份 = 有；还没有家 = 没有。 */
     readonly revertable: boolean;

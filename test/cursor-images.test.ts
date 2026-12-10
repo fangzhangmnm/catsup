@@ -1,5 +1,5 @@
 // 鼠标光标全部自己画的守卫。created 2026-12-10 by Claude Opus 5.5（user 12-10「全量鼠标都我们自己画，就是不会出现系统的光标」）。
-// ① 热点表 assets/cursors.json 里每个光标的图标都在页面的 sprite 里；界面那一套名字都在表里；左栏上有光标的工具的图标都在表里。
+// ① 热点表 src/user-space/ui-adapter/cursors.json 里每个光标的图标都在页面的 sprite 里；界面那一套名字都在表里；左栏上有光标的工具的图标都在表里。
 // ② styles.css 里不写裸的系统光标关键字（都是 var(--cur-<名字>, 关键字)，名字只能是 UI_CURSORS 那几个）。
 // ③ 界面零件库的 workbench-elements.css 里写了光标的选择器，styles.css 都盖了。
 // ④ 拼出来的 CSS 值：两张图、热点照表（加上白边那 1.5 格）。
@@ -11,10 +11,10 @@ const read = async (p: string): Promise<string> => { const fs = await import("no
 
 describe("cursor-images: 光标全部自己画", () => {
   it("热点表里的图标都在 sprite 里；界面那一套、工具的光标都在表里", async () => {
-    const table = JSON.parse(await read("assets/cursors.json")) as Record<string, { icon: string; hot: [number, number] }>;
+    const table = JSON.parse(await read("src/user-space/ui-adapter/cursors.json")) as Record<string, { icon: string; hot: [number, number] }>;
     const sprite = await read("assets/icons.svg");
     for (const [k, e] of Object.entries(table)) assert(new RegExp(`<symbol[^>]* id="${e.icon}"`).test(sprite), `光标 ${k} 用的图标 ${e.icon} 不在 assets/icons.svg（重跑 extract-icons.py）`);
-    for (const n of UI_CURSORS) assert(n in table, `界面的光标 ${n} 不在 assets/cursors.json`);
+    for (const n of UI_CURSORS) assert(n in table, `界面的光标 ${n} 不在 cursors.json`);
     // 现在有光标的工具（新程序左栏上、G R S）：图标都要在表里
     for (const id of ["tweak", "copy", "pp", "shrink", "offset", "bevel", "loopCut", "knife", "polyBuild", "erase", "create", "move", "rotate", "scale"]) {
       const icon = TOOL_FACES[id]?.icon;

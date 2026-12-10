@@ -103,8 +103,9 @@ export interface InteractionKernelDeps {
     readonly registered: ReadonlySet<string>;
     /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
     readonly modeTools: ReadonlySet<string>;
-    /** 模式工具的变体是直接指令式的工具类型（②a ②b ②c：按在哪做哪）：光标换成工具图标的那几把。 */
-    readonly directTools: ReadonlySet<string>;
+    /** 拿在手上（或者进着它的快捷工具）时光标换成这把工具的那一张的工具类型：模式工具不是带把手的那两种（①a ①b 用箭头），或者只有快捷工具的变体（G R S）。
+     *  （2026-12-10 Claude Opus 5.5：以前只看模式工具是不是直接指令式，G R S 进来时光标不换。） */
+    readonly cursorTools: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;

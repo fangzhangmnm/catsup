@@ -2,11 +2,11 @@
 // created 2026-12-10 by Claude Opus 5.5。user 12-10：「我建议是全量鼠标都我们自己画，就是不会出现系统的光标」；
 //   热点规则（user 12-10「可以」）：有尖的工具热点放在尖上；没有尖的画成对称的形状、热点放在正中。
 // 每样知识的主人：
-//   · 哪个光标用哪个图标、热点在哪 = 共享图标库的热点表（`20260708 SVG Icons/build.py` 的 CURSORS → 生成 cursors.json，拷到 assets/cursors.json）。这里不写热点。
+//   · 哪个光标用哪个图标、热点在哪 = 共享图标库的热点表（`20260708 SVG Icons/build.py` 的 CURSORS → 生成 cursors.json，拷到 src/user-space/ui-adapter/cursors.json（cp "../20260708 SVG Icons/cursors.json" src/user-space/ui-adapter/））。这里不写热点。
 //   · 图标的样子 = 页面里内联的 sprite（<symbol id>，extract-icons.py 取进 assets/icons.svg）。
 //   · 这里只管画：图标外面一圈白边（白的那一份用 feMorphology 撑大，不管图标里各条线自己写了多粗），里面深色；1x、2x 两张（image-set）。
 // 界面那一套（箭头、文字竖线、抓手、改大小）装成根元素上的 CSS 变量 --cur-<名字>，styles.css 用 var() 取；工具的光标由 canvas-cursor.ts 按名字要。
-import CURSORS from "../../../assets/cursors.json" with { type: "json" };
+import CURSORS from "./cursors.json" with { type: "json" };
 
 /** 热点表里的一行：用哪个图标、热点（图标 24 格坐标）。 */
 export interface CursorEntry { readonly icon: string; readonly hot: readonly [number, number] }
@@ -54,6 +54,6 @@ export function installUiCursors(root: HTMLElement = document.documentElement): 
   for (const n of UI_CURSORS) {
     const v = cursorFor(n);
     if (v) root.style.setProperty(`--cur-${n}`, v);
-    else console.warn(`cursor-images: no cursor "${n}" (not in assets/cursors.json or its icon is not in the sprite)`);
+    else console.warn(`cursor-images: no cursor "${n}" (not in cursors.json or its icon is not in the sprite)`);
   }
 }
