@@ -431,3 +431,16 @@ user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个
   - 规矩：`check(reader, changes, before)` 的第三个参数 `before(guid, domain, column)`——那一段里被动过、那一段开头时活着的格，行号和那时候的值（底下是表的容器的 `cellsBefore`）。
 - **跟着加的接法**（不是新命令）：`Gestures` 建的时候可以交 `afterCommand`（工件拿它查规矩）；`registerAssetCommands(reg, { afterAdd })`（标准的登记单接几何类型的 `addTruthColumns`：`document.asset.add` 建完定义，同一条命令里建那种几何类型的真相列）。
 - 拖动预演那一段原来写的「拖的过程中经过一个不合规矩的位置，落定被拒」不再会发生：不合规矩的那一帧的命令当条被拒，样子留在上一条。
+
+## 追记 2026-12-10（绘制工单第 11 刀，Claude Fable 5.2；user 12-09 批：「可以，然后有range的话是不是能更高效一点」）：里面能改的内容的两条命令
+
+| 命令 | 做什么 |
+|---|---|
+| `document.asset.createBlob(guid, format, spec)` | 照格式名找到登记的那一种内容、叫它新建、放到这样东西上（已经有内容 = 整个换）。没有登记这个格式名 = 拒 |
+| `document.asset.editBlob(guid, edit)` | 把 `edit` 原样交给这样东西的内容的「改里面」的口，交回它交回的。没有内容、内容没有这个口 = 拒 |
+
+- 元婴知道的照旧是三件：这样东西带着一个 blob、它进撤销、它报自己哪一块变了。`spec`、`edit` 是什么意思归那种内容的主人（它自己查、自己拒）；元婴不看。
+- 「格式名 → 这种内容怎么新建」的表：各家在登记单上交 `blobKinds`（`{ 格式名: { create(spec) } }`），文档收成一张，两家交了同一个格式名 = 抛。里面能改的 blob 多一个可以没有的口 `inside.edit(pass, edit)`。
+- 现在交了的只有画的包装（格式 `ora`）：`spec` = `{ width, height }`；`edit` = `{ op: "resize", … }` / `{ op: "land", … }`（词在 `src/paint-blob/painting.ts` 的文件头）。
+- `document.asset` 模块 1.1.0 → 1.2.0。
+

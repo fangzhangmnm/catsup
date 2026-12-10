@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 107 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 111 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -10,19 +10,20 @@
 
 号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
 
-API 总的号：1.4.0
+API 总的号：1.5.0
 
-- `document.asset` 1.1.0（文件模型 API）
+- `document.asset` 1.2.0（文件模型 API）
 - `document.part` 1.0.1（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.10.2（adapter）
 - `modifier` 1.2.0（系统层）
+- `paint` 1.0.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
 - `uv` 1.1.0（系统层）
 - `doc` 1.2.0（在文档外面）
 
-## 文件模型 API（27 条）
+## 文件模型 API（29 条）
 
 元婴对外的一层：正确性由元婴保证（写的面当场拒、每条命令之后查规矩）。用户态、MCP 可以直接叫。
 
@@ -79,6 +80,16 @@ Copies an asset (its properties, tables and blob) to a new guid. The copy points
 - 参数：
   - `from`（必有）：guid — The asset to copy.
   - `to`（必有）：guid — The new asset's guid (not in this file yet).
+
+### document.asset.createBlob
+
+Puts new content of a registered kind on an asset (or replaces its content entirely); the kind is found by format, and spec is handed to that kind unread.
+
+- 模块：document.asset
+- 参数：
+  - `guid`（必有）：guid — The asset to write.
+  - `format`（必有）：string — Which kind of content (a kind must be registered for this format).
+  - `spec`（必有）：json — What to make; its meaning belongs to that kind of content.
 
 ### document.asset.delete
 
@@ -145,6 +156,15 @@ Removes children from one container of an asset's properties (keys of a dictiona
   - `ids`（必有）：list of string | number（不许重） — The children of that container: keys of a dictionary, or ids (by `by`) of items in a list.
   - `by`（可省）：string — The id field when the container is a list of items with ids.
   - `sub`（可省）：list of string | record { by, is }（可以空） — Path inside each child to the place actually written (default: the child itself).
+
+### document.asset.editBlob
+
+Edits the inside of an asset's content; edit is handed to the content unread, and content that cannot be edited inside refuses.
+
+- 模块：document.asset
+- 参数：
+  - `guid`（必有）：guid — The asset whose content to edit.
+  - `edit`（必有）：json — The edit; its meaning belongs to that kind of content.
 
 ### document.asset.insertPropertyItems
 
@@ -1037,7 +1057,7 @@ Welds the named elements onto the rest of the mesh: each point of the named poin
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
   - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance).
 
-## 系统层（25 条）
+## 系统层（27 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1091,6 +1111,35 @@ Changes one modifier item: its params (the given ones replace the written ones, 
   - `guid`（必有）：guid — The modifier item, by its guid.
   - `params`（可省）：json — The params to change (a dictionary).
   - `enabled`（可省）：boolean — Whether the modifier is on.
+
+### paint.addImage
+
+Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.
+
+- 模块：paint
+- 参数：
+  - `guid`（必有）：guid — The definition (a mesh).
+  - `image`（必有）：guid — The GUID of the new image.
+  - `semantic`（可省）：string — The name of the semantic (a row of image_mapping). Default: color.
+  - `uv`（可省）：string — The corner column to paint along (pixel coordinates of the image; unit px). Default: the column of the first row of image_mapping; if there is no row, a new column UVMap (UVMap.001, … if taken).
+  - `method`（可省）：string — How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, per_face.
+  - `density`（可省）：number — Texels per meter of surface (uv.layout's density). Default: the density in the column's uv_layout entry.
+
+### paint.stroke
+
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no place in the UV column are laid out first (uv.layout, by the column's uv_layout entry) and the cells they land on are cleared; the canvas grows if the column's extent outgrows it. Does nothing and says a line if the row has no image, the column is not there, or the image is not unfolded yet. Returns { cells: how many cells got paint }.
+
+- 模块：paint
+- 参数：
+  - `guid`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (a row of image_mapping). Default: color.
+  - `tips`（必有）：numbers<f64> — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).
+  - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel? } — The brush.
+    - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
+    - `hardness`（必有）：number — 0 to 1: how much of the radius is the hard core.
+    - `accumulate`（必有）：string — Within the stroke: max (each cell keeps the most any tip gave it) or over (tips build up one over another).
+    - `erase`（可省）：boolean — Eraser.
+    - `pixel`（可省）：boolean — Pixel pen: a cell is either fully inside a tip or not at all.
 
 ### part.addChild
 

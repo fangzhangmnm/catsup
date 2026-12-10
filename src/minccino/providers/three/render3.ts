@@ -1046,9 +1046,23 @@ export class Renderer3 implements RenderProvider {
   }
   /** 向上游要一张贴图的像素，传给显卡（换掉手上的那一张）。上游这一刻没有 = 记成 null。放大、缩小都取最近的那一格（像素画看得清；以后归材质 / 画风）。 */
   private fetchTexture(id: TextureId): void {
-    this.textures.get(id)?.tex.dispose();
-    const px = this.source!.texture(id);
-    if (!px || px.width <= 0 || px.height <= 0 || px.rgba.length !== 4 * px.width * px.height) { this.textures.set(id, null); return; }
+    const had = this.textures.get(id), px = this.source!.texture(id);
+    if (!px || px.width <= 0 || px.height <= 0 || px.rgba.length !== 4 * px.width * px.height) { had?.tex.dispose(); this.textures.set(id, null); return; }
+    // 上游说只有一个矩形变了、手上那一张大小没变 = 只重传那一块（绘制工单第 11 刀）
+    const c = px.changed;
+    if (had && c && had.w === px.width && had.h === px.height && c.x >= 0 && c.y >= 0 && c.x + c.w <= px.width && c.y + c.h <= px.height) {
+      had.tex.image.data = px.rgba;   // 显卡画面丢了又恢复时 three 整张重传用的那一份
+      if (c.w > 0 && c.h > 0) {
+        const part = new Uint8Array(4 * c.w * c.h);
+        for (let y = 0; y < c.h; y++) part.set(px.rgba.subarray(4 * ((c.y + y) * px.width + c.x), 4 * ((c.y + y) * px.width + c.x + c.w)), 4 * y * c.w);
+        const sub = new THREE.DataTexture(part, c.w, c.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+        sub.magFilter = THREE.NearestFilter; sub.minFilter = THREE.NearestFilter; sub.generateMipmaps = false; sub.needsUpdate = true;
+        this.renderer.copyTextureToTexture(sub, had.tex, null, new THREE.Vector2(c.x, c.y));
+        sub.dispose();
+      }
+      return;
+    }
+    had?.tex.dispose();
     const tex = new THREE.DataTexture(px.rgba, px.width, px.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;   // 行从上到下、不翻、不预乘、不解码（取样拿到存着的 sRGB 的数）
     this.textures.set(id, { tex, w: px.width, h: px.height });

@@ -76,12 +76,13 @@ import { mountDocumentPage } from "./document-page.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
 import { mountLibrary } from "./library.ts";   // 图库（上岸表第 137 件）：同步库的口递给文档的生命周期，图库页、登录、闸门都在那一个文件里
 import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
-import { withGeometryReadings } from "./geometry-readings.ts";
+import { paintReadsOf, withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
-import { PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
-import { Painting } from "../paint-blob/painting.ts";
+import { PAINT_REGISTRATION, openPaintImagePixels, paintApi } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
+import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
+import { browserPaintingGraphics } from "./painting-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
@@ -191,15 +192,19 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
 function documentOptions(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, UV_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、pixel_format；绘制工单第 4 刀）
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, UV_REGISTRATION, PAINTING_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；smooth_default）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、pixel_format；绘制工单第 4 刀）
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
-const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, { wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg) => console.warn(msg) }) });
+/** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口由 app 壳建（整页一份、第一次要用才建），照口递给画的包装。 */
+const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: browserPaintingGraphics });
+const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
+/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob；paint.addImage 叫它）。 */
+const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
 const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
-function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }
+function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, [...API_MODULES, paintApi(paintReadsOf(doc))])); return a; }   // 绘制系统的模块一份文档一个：它的命令要读这份文档的两样派生数据（每一格归谁、最后那一份的表面），由这里递（绘制工单第 11 刀）
 
 /** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（根这一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
  *  根定义自己是一份 mesh，方块是它的几何（user 2026-12-07：「根可以是mesh，默认cube是根的几何」；照 SketchUp：最外面一层直接能画，

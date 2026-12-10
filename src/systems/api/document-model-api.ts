@@ -10,7 +10,8 @@ import type { ApiModule } from "./registry.ts";
 const V1 = version(1, 0, 0);
 // document.asset 1.1.0（2026-12-09，绘制工单第 3 刀）：document.asset.addAttribute 的 spec.inherit 多一栏可以省的 interpolation、grown 多一个词 nan；老的叫法照样叫得通。
 //   当天先照升号脚本的判法升成过 2.0.0，user：「改回minor」；脚本同一天改成认得「record 里只多了可以省的键 = minor」。
-const ASSET_VERSION = version(1, 1, 0);
+// document.asset 1.2.0（2026-12-10，绘制工单第 11 刀；user 12-09 批）：多两条命令 document.asset.createBlob、document.asset.editBlob。
+const ASSET_VERSION = version(1, 2, 0);
 
 const DOCUMENT_ASSET: ApiModule = {
   prefix: "document.asset", version: ASSET_VERSION, layer: "document-model",
@@ -119,6 +120,19 @@ const DOCUMENT_ASSET: ApiModule = {
         guid: { shape: { kind: "guid" }, doc: "The asset to write." },
         format: { shape: { kind: "string" }, doc: "What the bytes are." },
         bytes: { shape: { kind: "numbers", of: "u8", allowEmpty: true } },
+      } },
+    { name: "document.asset.createBlob",
+      doc: "Puts new content of a registered kind on an asset (or replaces its content entirely); the kind is found by format, and spec is handed to that kind unread.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset to write." },
+        format: { shape: { kind: "string" }, doc: "Which kind of content (a kind must be registered for this format)." },
+        spec: { shape: { kind: "json" }, doc: "What to make; its meaning belongs to that kind of content." },
+      } },
+    { name: "document.asset.editBlob",
+      doc: "Edits the inside of an asset's content; edit is handed to the content unread, and content that cannot be edited inside refuses.",
+      params: {
+        guid: { shape: { kind: "guid" }, doc: "The asset whose content to edit." },
+        edit: { shape: { kind: "json" }, doc: "The edit; its meaning belongs to that kind of content." },
       } },
     { name: "document.asset.setBlobLength",
       doc: "Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range.",

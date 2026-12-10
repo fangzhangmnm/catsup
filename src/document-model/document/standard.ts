@@ -13,7 +13,8 @@ const GEOMETRY_TYPES = standardGeometryTypes();
 const LIST: Registration[] = [
   // document.asset.add 建完定义，同一条命令里照几何类型的登记建真相列（上岸表第 112 件：规矩挂在每条指令之后，建定义那一条之后真相列就得在）
   // document.asset.addAttribute 没写继承规则的列：同一条命令里照几何类型的默认继承规则表补上（文件协议收尾，2026-12-04）
-  { name: "asset-commands", commands: (reg) => registerAssetCommands(reg, {
+  { name: "asset-commands", commands: (reg, definitions) => registerAssetCommands(reg, {
+    blobKinds: definitions.blobKinds,   // 各家交的「格式名 → 这种 blob 怎么新建」（绘制工单第 11 刀）
     afterAdd: (w, pass, guid) => GEOMETRY_TYPES.addTruthColumns(w, pass, guid),
     defaultInheritance: (w, guid, domain, spec) => { const t = GEOMETRY_TYPES.of(w, guid); return t === undefined || t === "unknown" ? null : GEOMETRY_TYPES.defaultInheritance(t.name, domain, spec); },
   }) },

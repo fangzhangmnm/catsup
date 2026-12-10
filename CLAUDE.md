@@ -43,6 +43,13 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
   - **残影**：引擎按需画、不自己循环；它交 `settleSeconds()`（残影淡完要多久），总接线在画面变过之后照这个数接着画。拍缩略图那一帧不混残影。
   - **缩略图只看轴**：格子 = 像素轴的 `sizePx`（一个画面像素看上去多大，铺满、固定屏都带着），`src/app/package-thumbnail.ts` 的 `thumbnailPlan`。
   - 做出来的样子、审的结论、没做的 = `ai-docs/20261209-look-workorder.md` 末尾「审和重做：轴、设备、预设」；讨论 = `ai-docs/talks/20261210-screens-and-presets.md`。
+- **绘制：脚本里能开始画、画一笔、撤销、存了再开；界面上还没有画笔**（绘制工单第 1–11 刀，2026-12-09 到 12-10，Claude Fable 5.2；状态和剩下的刀 = `ai-docs/20261209-paint-workorder.md`，大局图 = `ai-docs/golden/绘制子系统.svg`）：
+  - **每样知识的主人**：UV 坐标怎么 pack、`uv_layout` = UV 系统 `src/systems/uv/`（`uv.layout`、`uv.snap`）；像素、`image_mapping`、`pixel_format`、开始画和一笔的规矩 = 绘制系统 `src/systems/paint/`（`paint.addImage`、`paint.stroke`）；一张画（新建、改里面、合成好的图、变了哪一块）= 画的包装 `src/paint-blob/painting.ts`，新程序里只有它 import 画画内核 `src/paint/kernel/`（用哪几个名字 = `test/paint-kernel-surface.test.ts` 新的线的那张表，加名字先问 user）；一圈角有没有位置 = 小库 `src/utilities/place-on-canvas`；每一格吃多少 = 小库 `src/utilities/tip-coverage`；每一格归谁、最后那一份上的落点 = 派生数据。
+  - **写像素只有一条路**：系统层的命令照名字叫文件模型 API 的 `document.asset.createBlob`（照格式名新建）、`document.asset.editBlob`（改里面）；`spec`、`edit` 的词归那种内容自己，元婴不看。往画上加一种改法 = 在画的包装的 `_edit` 里加一个 `op`，文件头写明它的词；元婴和 API 不用改。
+  - **系统层的命令的上下文里没有派生数据**：绘制系统的命令要读的两样（每一格归谁、最后那一份的表面）由总接线每份文档建一份递进来（`src/app/geometry-readings.ts` 的 `paintReadsOf` → `paintApi(reads)`），所以 `paint` 这个模块一份文档一个，不在 `API_MODULES` 那张固定的表里。第二家系统的命令要读派生数据时先停下来报 user（欠账表）。
+  - **画画内核的显卡接口由 app 壳建、照口递给画的包装**（`src/app/painting-graphics.ts`；测试里 = `test/painting-kit.ts` 的软件的那一个）。系统层和画的包装不碰浏览器的全局。没递 = 落不了层、交不出合成好的图。
+  - 带图的行指着的列必须是角上宽 2 的小数、单位 `px`；不是 = 两条命令都不做、说一句（列没有角色，程序只查合不合法、不换算）。
+  - 没有在浏览器里跑过的、省事的写法 = 工单第十七节末尾和欠账表「绘制工单第 11 刀留下的六处」。
 - **注册的目录；参考窗**（2026-12-03；**2026-12-03 夜照文件协议改过 = 上岸表第 165 件：注册的目录 = 容器转租出去的一个客户，注册的人交目录、是谁（`RegisteredDirectory` 多了 `who`；12-04 起清单里不写号，目录里的格式和号归注册的人自己管）；没人认领的路径带着、原样写回（不再是不读、不写回）；写法的检查搬到 `src/catsup-file/types.ts` 的 `badPlaces`，`checkRegisteredDirectories`、`readPackage` 的 `opts.registered`、`WritePlan.registered` 都没了，别再找**；user：「加，但是不是一个专门的目录，而是可以注册，以后不同的插件也可以注册。可以注册子目录，比如注册了/A/B的话/A/C就ignore」「reference不归workbench」「（变了的那一路）也是注册的时候注入。管这个的模块不认识注册的模块。然后参考库也许也不用认识，组装壳做就可以了」）：
   - 包里现在三种地方：`workpiece/`（三维内核）、`workbench/`（工作台）、**注册的目录**（谁注册谁管，字节原样交给它）。没人认领的路径带着、原样写回、说一句。
   - 每样知识的主人：注册的目录的写法（以 `/` 结尾的相对路径、不在 `workpiece/` 和 `workbench/` 里、一张单子里不许一个套着另一个）= 文件库 `src/catsup-file/types.ts` 的 `checkRegisteredDirectories`；读 = `readPackage` 的 `opts.registered`，写 = `WritePlan.registered`（给了一个目录 = 包里这个目录整个换成给的）；什么时候读、什么时候要、算不算改过没存 = 文档的生命周期（`LifecycleDeps.directories`，每个 = `RegisteredDirectory`：`dir`、`load`、`files`、`rev`、`listen`）。文件库、文档的生命周期不认识注册的是谁，守卫 `test/reference-window-guard.test.ts`。
