@@ -359,6 +359,12 @@ export interface ObjectSection {
             readonly [beforeSection: string]: string;
         };
     };
+    /** 块（照 Unity 的 Inspector：一节 = 一个块，2026-12-10 user「按照一个json块编辑器的思路做」）标题行上的启用开关（修改器的「开着」）：画成勾选框，改了照常 set(那一格的 key, 值)。不写 = 没有。 */
+    readonly toggle?: ObjectField;
+    /** 块标题行最右边「⋯」里的动作（修改器的应用、拿掉；user 12-10「应用」「拿掉」收进「⋯」）：点了 = act(id)。不写 = 没有「⋯」。 */
+    readonly menu?: readonly InteractionActionItem[];
+    /** 这一节画成一颗撑满的「标题 ▾」下拉（照 Unity 的 Add Component）：items 是下拉里的几项。 */
+    readonly adder?: true;
 }
 /** 物件设置窗口这一刻的样子：开着哪一页；第一行写清盯着的是谁（user 10-28：「选窗要说明选择的是哪个object」）；一节一节的字段。 */
 export interface ObjectWindowDisplay {
