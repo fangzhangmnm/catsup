@@ -41,5 +41,6 @@ describe("cursor-images: 光标全部自己画", () => {
     assert(v.startsWith("image-set(") && v.includes(" 1x, ") && v.includes(" 2x) 7 4, default"), v);
     assert(cursorCss('<path d="M1 1"/>', [12, 12], "default", false).endsWith(" 14 14, default"));
     assert(cursorSvg("", 2).includes('width="54"'));
+    assert(cursorCss('<path d="M1 1"/>', [12, 12], "default", false, 0.85).endsWith(" 11 11, default"));   // 缩小的光标热点跟着缩
   });
 });

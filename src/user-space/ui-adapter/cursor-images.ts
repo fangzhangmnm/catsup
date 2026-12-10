@@ -17,12 +17,14 @@ export const UI_CURSORS = ["arrow", "text", "grab", "grabbing", "resize-ew", "re
 /** 光标图的边长（CSS px）：24 格的图标四周各留 1.5 格给白边。 */
 const PAD = 1.5, BOX = 24 + PAD * 2;
 const INK = "#1c1c1c", HALO = "#ffffff";
-/** 线多粗、白边撑出去多宽（图标 24 格里的单位）。2026-12-10 从 1.7 / 1.15 调细：user 在 4K 电视 150% 下看「胖一些，就是觉得有点玩具感」。图标里自己写了线宽的那几笔照它自己的。 */
-const LINE = 1.3, HALO_R = 0.75;
+/** 线多粗、白边撑出去多宽（图标 24 格里的单位）。图标里自己写了线宽的那几笔照它自己的。2026-12-10 调细过一次（1.3 / 0.75）又退回：user「其实胖胖的鼠标蛮舒服，只要放小一点就行了」。 */
+const LINE = 1.7, HALO_R = 1.15;
+/** 所有光标画多大（24 格 + 白边 = 27 CSS px 的几成）。2026-12-10 user（4K 电视 150%）：「其实胖胖的鼠标蛮舒服，只要放小一点就行了」。 */
+const SIZE = 0.85;
 
-/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 图标 <symbol> 里面的内容；scale = 1 或 2（画多大）。 */
-export function cursorSvg(inner: string, scale: number): string {
-  const px = BOX * scale;
+/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 图标 <symbol> 里面的内容；scale = 1 或 2（1x / 2x 那一张）；size = 这个光标画多大（SIZE）。 */
+export function cursorSvg(inner: string, scale: number, size = 1): string {
+  const px = Math.round(BOX * scale * size);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-PAD} ${-PAD} ${BOX} ${BOX}">`
     + `<defs><filter id="h" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="${HALO_R}"/></filter></defs>`
     + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
@@ -31,10 +33,10 @@ export function cursorSvg(inner: string, scale: number): string {
 const url = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 /** 一条 CSS cursor 的值（纯函数）：两张图（image-set，浏览器不认 image-set 就只给 1x）+ 热点 + 认不出图时的关键字。 */
-export function cursorCss(inner: string, hot: readonly [number, number], fallback: string, imageSet = true): string {
-  const hx = Math.round(hot[0] + PAD), hy = Math.round(hot[1] + PAD);
-  const one = url(cursorSvg(inner, 1));
-  return imageSet ? `image-set(${one} 1x, ${url(cursorSvg(inner, 2))} 2x) ${hx} ${hy}, ${fallback}` : `${one} ${hx} ${hy}, ${fallback}`;
+export function cursorCss(inner: string, hot: readonly [number, number], fallback: string, imageSet = true, size = 1): string {
+  const hx = Math.round((hot[0] + PAD) * size), hy = Math.round((hot[1] + PAD) * size);
+  const one = url(cursorSvg(inner, 1, size));
+  return imageSet ? `image-set(${one} 1x, ${url(cursorSvg(inner, 2, size))} 2x) ${hx} ${hy}, ${fallback}` : `${one} ${hx} ${hy}, ${fallback}`;
 }
 
 /** 热点表里有没有这个名字（工具的光标按图标名查）。 */
@@ -46,7 +48,7 @@ export function cursorFor(name: string): string | null {
   if (made.has(name)) return made.get(name)!;
   const e = TABLE[name], sym = e ? document.getElementById(e.icon) : null;
   const imageSet = typeof CSS !== "undefined" && CSS.supports("cursor", `image-set(url("data:,x") 1x) 1 1, default`);
-  const v = e && sym instanceof SVGSymbolElement ? cursorCss(sym.innerHTML, e.hot, "default", imageSet) : null;
+  const v = e && sym instanceof SVGSymbolElement ? cursorCss(sym.innerHTML, e.hot, "default", imageSet, SIZE) : null;
   made.set(name, v);
   return v;
 }

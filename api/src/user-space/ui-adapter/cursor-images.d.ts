@@ -5,10 +5,10 @@ export interface CursorEntry {
 }
 /** 界面那一套：装成 CSS 变量的几个名字（styles.css 里 var(--cur-<名字>)）。 */
 export declare const UI_CURSORS: readonly ["arrow", "text", "grab", "grabbing", "resize-ew", "resize-ns", "resize-nwse", "resize-nesw"];
-/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 图标 <symbol> 里面的内容；scale = 1 或 2（画多大）。 */
-export declare function cursorSvg(inner: string, scale: number): string;
+/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 图标 <symbol> 里面的内容；scale = 1 或 2（1x / 2x 那一张）；size = 这个光标画多大（SIZE）。 */
+export declare function cursorSvg(inner: string, scale: number, size?: number): string;
 /** 一条 CSS cursor 的值（纯函数）：两张图（image-set，浏览器不认 image-set 就只给 1x）+ 热点 + 认不出图时的关键字。 */
-export declare function cursorCss(inner: string, hot: readonly [number, number], fallback: string, imageSet?: boolean): string;
+export declare function cursorCss(inner: string, hot: readonly [number, number], fallback: string, imageSet?: boolean, size?: number): string;
 /** 热点表里有没有这个名字（工具的光标按图标名查）。 */
 export declare const hasCursor: (name: string) => boolean;
 export declare function cursorFor(name: string): string | null;
