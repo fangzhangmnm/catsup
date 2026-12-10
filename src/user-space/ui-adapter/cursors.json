@@ -7,7 +7,7 @@
  "resize-ns": {"icon": "cursor-resize-ns", "hot": [12, 12]},
  "resize-nwse": {"icon": "cursor-resize-nwse", "hot": [12, 12]},
  "resize-nesw": {"icon": "cursor-resize-nesw", "hot": [12, 12]},
- "tweak": {"icon": "cursor-tweak", "hot": [12, 12]},
+ "tweak": {"icon": "tweak", "hot": [6.5, 6.5]},
  "duplicate-3d": {"icon": "cursor-duplicate-3d", "hot": [12, 12]},
  "move": {"icon": "move", "hot": [12, 12]},
  "rotate": {"icon": "rotate", "hot": [12, 12]},
