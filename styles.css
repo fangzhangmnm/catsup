@@ -871,3 +871,29 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .wbe-tree-name, .wbe-tree-rename { font-size: var(--fs-body); }
 .wbe-row-label { font-size: var(--fs-body); }
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
+
+/* 属性面板 = 一个一个的块（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：标题行（折叠、图标、名字 | 勾选框、⋯），下面一个键一行（标签 | 控件撑满）。 */
+.inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }
+.inspector-head .ico { width: 14px; height: 14px; }
+.inspector-caret { flex: none; width: 16px; border: 0; padding: 0; background: none; color: var(--muted); font-size: var(--fs-small); cursor: var(--cur-arrow, pointer); }
+.inspector-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspector-tail { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.inspector-menu { width: 24px; height: 24px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: none; color: var(--muted); cursor: var(--cur-arrow, pointer); }
+.inspector-menu .ico { width: 16px; height: 16px; }
+@media (hover: hover) { .inspector-menu:hover { background: var(--menu-hover); } }
+.inspector-check { width: 16px; height: 16px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: #fff; cursor: var(--cur-arrow, pointer); position: relative; }
+.inspector-check::after { content: ""; position: absolute; inset: -8px; }   /* 手指的点击区比看到的大 */
+.inspector-check.is-on { background: var(--accent); border-color: var(--accent); }
+.inspector-check .ico { width: 12px; height: 12px; }
+.inspector-body { display: flex; flex-direction: column; gap: var(--gap-row); padding-left: 20px; }
+.inspector-row { display: grid !important; grid-template-columns: minmax(56px, 38%) 1fr; align-items: center; gap: 8px; min-height: var(--row-h); white-space: nowrap; }
+.inspector-row > .strip-label { overflow: hidden; text-overflow: ellipsis; }
+.inspector-row > :not(.strip-label) { justify-self: stretch; min-width: 0; }
+.inspector-row > .inspector-check { justify-self: start; }
+.inspector-row .strip-select { width: 100%; }
+.inspector-add { width: 100%; min-height: var(--row-h); border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
+.inspector-add:disabled { opacity: .5; }
+.inspector-block + .inspector-block { padding-top: var(--gap-row); }
+.inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
+.inspector-row .strip-step { width: 24px; height: 24px; font-size: var(--fs-title); border-radius: 6px; }
+.inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }
