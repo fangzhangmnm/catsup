@@ -141,7 +141,8 @@ import { conflictGate } from "../store-ui.ts";   // 2026-10-26：自动保存撞
 import { initCrashRecovery } from "./crash-recovery.ts";
 import { crashStore } from "./crash-store.ts";
 import { initDebugLog, note, record, toText as debugLogText, entries as debugLogEntries } from "./debug-log.ts";
-import { initDebugLogSheet, openDebugLogSheet, setLastStepProvider } from "./debug-log-sheet.ts";
+import { initDebugLogSheet, openDebugLogSheet, setLastStepProvider, setReproBox } from "./debug-log-sheet.ts";
+import * as reproBox from "./repro-box.ts";
 import { capture as reproCapture, count as reproCount, toJson as reproJson, exportJson as reproExport, lastStepEntry } from "./repro-box.ts";
 import { traceLine } from "./editor-trace-line.ts";
 import { exportAll, exportAllSay } from "./export-all.ts";
@@ -1788,6 +1789,7 @@ if (new URLSearchParams(location.search).has("reset")) notify({ text: `已清缓
 // ---------- 探针钩子（scripts/probe-boot.mjs 用；不是 API） ----------
 // ---------- 转正纪元（2026-09-20）：文档生命周期 + 图库 + 云端 ----------
 initSheets();
+setReproBox(reproBox as never);
 initDebugLogSheet();
 lastStepProvider = () => editor.lastStep();
 setLastStepProvider(lastStepProvider);

@@ -8,6 +8,8 @@
 
 // created 2026-09-03 by Claude Fable 5.1（WebXiaoHeiWu 原件）；抄进 CatsUp 2026-09-06 by Claude Fable 5.1（去掉模型包缓存豁免）
 
+import { currentPolicy } from "../deployment-policy.ts";   // 离线壳的开关（2026-12-10；写歌仓 src/app/pwa-shell.ts 同一个做法）
+
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", ""]);
 
 /** 本 app 壳缓存的名字前缀（= service-worker.js 的 `catsup-<hash>` / `catsup-boot`）。清缓存只许动这个前缀。 */
@@ -72,7 +74,7 @@ export function initPwaShell(opts: PwaShellOptions): PwaShell {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") onFg(); });
   window.addEventListener("focus", onFg);
 
-  if ("serviceWorker" in navigator && !LOCAL_HOSTS.has(location.hostname)) {
+  if (currentPolicy().serviceWorker && "serviceWorker" in navigator && !LOCAL_HOSTS.has(location.hostname)) {
     navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
       if ((e.data as { type?: string } | null)?.type === "asset-updated") opts.onUpdateAvailable();
     });

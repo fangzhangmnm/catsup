@@ -50,7 +50,7 @@ import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL, type FloatWindowState } from "../workbench/keys.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
+import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
@@ -128,9 +128,9 @@ export interface DocumentPort {
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
 const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.carried", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery",
   "doc.revert", "doc.encrypt", "doc.decrypt", "doc.saveVersion", "doc.unlockWithVersion"]);
-/** 页面这一级的动作（☰ 里文档那几项后面的几段：口令、开发者；2026-12-09 加的）：壳递，原样交回。 */
+/** 页面这一级的动作（☰ 里文档那几项之外的：导入导出、设置、口令、开发者、帮助；2026-12-09 加的）：壳递，原样交回。 */
 export interface PageMenuPort {
-  /** ☰ 里的项（id 交回 act；分段照 sectionBefore）。 */
+  /** ☰ 里的项（id 交回 act；在哪一页照 tab = 放置表 MENU_TABS 的 id，分段照 sectionBefore；灰着的写 disabled）。 */
   items(): readonly InteractionActionItem[];
   /** 开一本账：take() = 上次取过以后 items 变过没有。 */
   cursor(): { take(): boolean; close(): void };
@@ -382,7 +382,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       lock: s.lock, lockFlash: s.lockFlash,
       door: s.lock === "locked" ? { id: "doc.unlock", label: "接着改", icon: "unlock", hint: "锁着：在这里改了不会存回文件。点一下 = 解开这个文件，管到关掉它、换开别的为止" } : null,
       save: { id: "doc.save", label: `${s.name} · ${says}`, icon: "floppy-disk", ...key("doc.save") },
+      menuTabs: MENU_TABS,
       menu: [
+        ...([
         ...(s.library !== "off" ? [{ id: "doc.gallery", label: "图库…", icon: "gallery", sectionBefore: s.name }] : []),
         { id: "doc.new", label: "新建", ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
         { id: "doc.open", label: "打开…", ...key("doc.open") },
@@ -395,6 +397,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", hint: "重读文件，内存里改的丢掉" }] : []),
         ...(s.versions ? [{ id: "doc.saveVersion", label: "存一版", hint: "同一个夹里复制一份，锁着" }] : []),
         ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", hint: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", hint: "整个图库一个口令；7-Zip 也能开" }] : []),
+        ] as InteractionActionItem[]).map((x) => ({ ...x, tab: "file" })),
         ...(deps.pageMenu?.items() ?? []),
       ],
     };

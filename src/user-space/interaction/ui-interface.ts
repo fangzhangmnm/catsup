@@ -55,6 +55,8 @@ export interface InteractionActionItem {
   readonly children?: readonly InteractionActionItem[];
   /** 菜单里这一行前面的小标题。 */
   readonly sectionBefore?: string;
+  /** 菜单分页时这一行在哪一页（页的 id；只有带页签的菜单看，现在只有 ☰：display.document.menuTabs）。2026-12-10 加的。 */
+  readonly tab?: string;
   /** 排在一排钮里时的两个提示：钉在哪一头、放不下时谁先折（大的先）。怎么折归界面那一侧。 */
   readonly pin?: "start" | "end";
   readonly foldPriority?: number;
@@ -192,6 +194,8 @@ export interface DocumentDisplay {
   readonly save: InteractionActionItem;
   /** ☰ 里文档的那几项：新建、打开、保存、导出一份副本、改名；修改锁锁着多一项「接着改」，解着多一项「锁上（先不改了）」。 */
   readonly menu: readonly InteractionActionItem[];
+  /** ☰ 的页签（user 2026-10-24「汉堡菜单应该tab制度，和weebpaint一样」；2026-12-10 接回新程序）：menu 里每一项的 tab 是其中一页的 id。 */
+  readonly menuTabs: readonly { readonly id: string; readonly label: string; readonly icon?: string }[];
   /** 修改锁（上岸表第 134 件）：none = 不归锁管（还没有家）；locked = 锁着，改了不会存回文件；unlocked = 这一次打开解着。 */
   readonly lock: "none" | "locked" | "unlocked";
   /** 门：锁着时常驻的那一颗「接着改」；没锁着 = null。 */

@@ -7,7 +7,16 @@ import { deliverFile, preferShare } from "./share-or-download.ts";
 import { entries, toText, clear } from "./debug-log.ts";
 import { reportError } from "./error-funnel.ts";
 import { inputGate } from "./input-dom.ts";
-import { count as reproCount, toJson as reproJson, exportJson, lastStepEntry } from "./repro-box.ts";
+
+/** 老程序的复现包（src/app/repro-box.ts，连着老内核）：老的总接线递进来；没递（新程序）= 那两颗钮不露。2026-12-10 从静态 import 改成递进来，面板自己不认识老内核。 */
+export interface ReproBox {
+  count(): number;
+  toJson(list?: readonly unknown[]): string;
+  exportJson(json: string, stem: string, say: (msg: string) => void): Promise<void> | void;
+  lastStepEntry(step: never): unknown;
+}
+let _repro: ReproBox | null = null;
+export function setReproBox(box: ReproBox): void { _repro = box; }
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -22,9 +31,9 @@ export function openDebugLogSheet(): void { _open?.(); }
 export function closeDebugLogSheet(): void { _close?.(); }
 export function isDebugLogOpen(): boolean { return !$("debugLog").hidden; }
 
-let _lastStep: (() => Parameters<typeof lastStepEntry>[0] | null) | null = null;
+let _lastStep: (() => unknown) | null = null;
 /** 宿主递「上一步」提供者（Editor.lastStep）；没递 = 没那个钮。 */
-export function setLastStepProvider(fn: () => Parameters<typeof lastStepEntry>[0] | null): void { _lastStep = fn; }
+export function setLastStepProvider(fn: () => unknown): void { _lastStep = fn; }
 
 export function initDebugLogSheet(): void {
   const sheet = $("debugLog"), pre = $("debugLogText"), hint = $("debugLogHint");
@@ -32,10 +41,10 @@ export function initDebugLogSheet(): void {
 
   function render(): void {
     const n = entries().length;
-    const r = reproCount();
+    const r = _repro?.count() ?? 0;
     reproBtn.hidden = r === 0;
     reproBtn.textContent = `复现包 (${r})`;
-    lastBtn.hidden = !_lastStep?.();
+    lastBtn.hidden = !_repro || !_lastStep?.();
     hint.textContent = `共 ${n} 条（旧在上、新在下）· 复制或分享给开发者${r ? ` · 本次有 ${r} 条内核拒绝的复现包（关窗即清）` : ""}`;
     pre.textContent = n ? toText() : "（空）";
     pre.scrollTop = pre.scrollHeight;   // 最新在底
@@ -78,9 +87,9 @@ export function initDebugLogSheet(): void {
 
   const logFile = (): File => new File([toText()], `catsup-debug-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`, { type: "text/plain" });
   // 复现包：出错那一步之前的活动池 + op / 预演描述（repro-box.ts）；分享 / 下载 .json（scripts/replay-repro.mjs 回放）
-  reproBtn.addEventListener("click", () => { void exportJson(reproJson(), "catsup-repro", say); });
+  reproBtn.addEventListener("click", () => { if (_repro) void _repro.exportJson(_repro.toJson(), "catsup-repro", say); });
   // 上一步（成功但错的那一步也能寄）：op + 它之前的活动池；replay-repro.mjs 同一条路回放
-  lastBtn.addEventListener("click", () => { const st = _lastStep?.(); if (!st) { say("还没有提交过的步骤"); return; } void exportJson(reproJson([lastStepEntry(st)]), "catsup-last-step", say); });
+  lastBtn.addEventListener("click", () => { const st = _lastStep?.(); if (!st || !_repro) { say("还没有提交过的步骤"); return; } void _repro.exportJson(_repro.toJson([_repro.lastStepEntry(st as never)]), "catsup-last-step", say); });
   // 触屏 = 分享（iPad 发给文件 / AirDrop / 邮件），电脑（含 Windows：那里的系统分享 user 不要）= 下载（share-or-download.ts，2026-10-29）
   if (!preferShare()) shareBtn.textContent = "下载 .txt";
   shareBtn.addEventListener("click", () => { void deliverFile(logFile(), "CatsUp 调试日志", say); });

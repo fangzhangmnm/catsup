@@ -48,6 +48,8 @@ const LINE = ["src/systems/document-lifecycle",   /* 文档的生命周期这一
   "src/app/library-store.ts", "src/app/library-store-ui.ts", "src/app/library.ts", "src/encryption.ts", "src/crypto/zip.ts", "src/crypto/sevenzip.ts", "src/app/cloud-return.ts",
   // 接线的一摊（2026-12-09 Claude Opus 5.5；持久化整理页第五节乙）：新的线里新写的两个文件（口令接到网页上、还原出厂），不是翻译层
   "src/app/passwords.ts", "src/app/reset-to-factory.ts",
+  // ☰ 照老程序补齐（2026-12-10 Claude Fable 5.2）：新写的使用手册面板；调试日志面板转正（复现包改成由老的总接线递进来，面板自己不再连着老内核）；md-lite（什么都不 import）
+  "src/app/help-sheet.ts", "src/app/debug-log-sheet.ts", "src/app/ui/md-lite.ts",
   // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层
   "src/backward-compatibility"];   // lib/mesh = 大刀第二十七刀甲（新的线里认网格的那一处；照第十二刀的先例进名单，不是翻译层）。src/document-model/derived = 大刀第十六刀第 3 节新开的线里的公共零件（算出来的表），不是翻译层
 /** 往里查的地方：仓里别的非测试代码（定义 1.1 第 3 条：src、tools、lib 其余的）。 */
@@ -139,7 +141,6 @@ const IN: Record<string, readonly string[]> = {
     "src/app/canvas-window.ts",
     "src/app/context-menu.ts",
     "src/app/crash-recovery.ts",
-    "src/app/debug-log-sheet.ts",
     "src/app/hierarchy-window.ts",
     "src/app/left-dial.ts",
     "src/app/machine-window.ts",
@@ -177,7 +178,7 @@ const IN: Record<string, readonly string[]> = {
     "src/format/write.ts",
   ],
 };
-const PIN_IN = 54;   // 2026-12-09 接库：src/encryption.ts 转正（自己不再算线外的），#12 少一个，55 → 54。 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
+const PIN_IN = 53;   // 2026-12-10 ☰ 补齐：调试日志面板 src/app/debug-log-sheet.ts 转正（自己不再算线外的），#8 少一个，54 → 53。 2026-12-09 接库：src/encryption.ts 转正（自己不再算线外的），#12 少一个，55 → 54。 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {

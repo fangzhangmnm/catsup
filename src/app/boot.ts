@@ -87,10 +87,21 @@ import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
 import type { PageMenuPort } from "../user-space/interaction/kernel.ts";
+import { initDebugLog, note } from "./debug-log.ts";
+import { reportError } from "./error-funnel.ts";
+import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
+import { initHelpSheet } from "./help-sheet.ts";
+import { initPwaShell } from "./pwa-shell.ts";
 
 // 开机第一件事：上一页刚还原出厂 = 自家的库再删一遍（排在任何人打开它们之前；src/app/reset-to-factory.ts）
 const resetFinished = finishResetAtBoot();
 wirePasswords();   // 问口令的面板、在这台设备上记住（上岸表第 139 件）
+
+// ---------- app 壳开机最先做的：黑匣子、全局报错（2026-12-10 接回新程序；老程序在 src/app/main.ts 开头做的同两样） ----------
+// 黑匣子（调试日志的数据源）在建同步库、登录之前就要能落盘。脚本错、异步错都进报错的入口（提示 + 黑匣子 + 控制台），不静默。
+initDebugLog();
+window.addEventListener("error", (ev) => reportError(ev.error ?? ev.message));
+window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
@@ -366,16 +377,44 @@ function closeDocument(): void {
 }
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
-/** 页面这一级的动作（☰ 里文档那几项后面）：「口令」一段、「开发者」一段（还原出厂设置；家族规则第 2½ 条）。 */
-const FACTORY_RESET = "page.factoryReset";
+/** 页面这一级的动作（☰ 里文档那几项之外的；2026-12-10 照老程序的 ☰ 补齐、分三页，user：「我想回归的就是这个」）。在哪一页 = 放置表 MENU_TABS 的 id。
+ *  文件页：导入、导出模型（灰着：新的数据结构上没有读写 glb / OBJ 的代码，归口岸那一摊）。
+ *  设置页：手指也能画、抬笔宽限（灰着：user 12-10「笔和手指和 VR 我以后有会专门花时间头疼，你现在先灰着」）；「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
+ *  帮助页：使用手册、调试日志、强制更新（行尾 = 版本号；清自家前缀的缓存再重启，家族规则：这颗钮留在普通菜单）。 */
+const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page.debugLog", FORCE_UPDATE = "page.forceUpdate";
+const NOT_YET_IO = "新程序里还没有做", NOT_YET_INPUT = "还没有接到新程序";
 const pageMenu: PageMenuPort = {
-  items: () => [...passwordMenuItems(), { id: FACTORY_RESET, label: "还原出厂设置…", sectionBefore: "开发者", hint: "这台设备上的数据清成刚装好的样子" }],
+  items: () => [
+    { id: "page.import", label: "导入 glb / OBJ…", icon: "import", tab: "file", sectionBefore: "别的软件的格式", disabled: NOT_YET_IO },
+    { id: "page.exportModel", label: "导出模型（glb / obj）…", icon: "export", tab: "file", disabled: NOT_YET_IO },
+    { id: "page.finger", label: "手指也能画", tab: "settings", disabled: NOT_YET_INPUT },
+    { id: "page.liftGrace", label: "抬笔宽限", tab: "settings", disabled: NOT_YET_INPUT },
+    ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
+    { id: FACTORY_RESET, label: "还原出厂设置…", icon: "trash-can", tab: "settings", sectionBefore: "开发者", hint: "这台设备上的数据清成刚装好的样子" },
+    { id: HELP, label: "使用手册", icon: "help", tab: "help" },
+    { id: DEBUG_LOG, label: "调试日志", icon: "wrench", tab: "help", hint: "复制给开发者" },
+    { id: FORCE_UPDATE, label: "强制更新", icon: "refresh", tab: "help", hint: APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, "") },
+  ],
   cursor() { let seen = passwordMenuVersion(); return { take: () => { const v = passwordMenuVersion(); if (v === seen) return false; seen = v; return true; }, close() {} }; },
   act(id) {
     if (passwordMenuAct(id)) return;
     if (id === FACTORY_RESET) void resetToFactory({ beforeWipe: () => lifecycle.libraryFlush() });
+    else if (id === HELP) openHelp();
+    else if (id === DEBUG_LOG) openDebugLogSheet();
+    else if (id === FORCE_UPDATE) { note("sw", "force reset requested (menu)"); void pwa.forceReset(); }
   },
 };
+// 使用手册、调试日志两张面板（页面里现成的 #helpSheet、#debugLog）。
+const openHelp = initHelpSheet();
+initDebugLogSheet();
+// PWA 容器的接线（src/app/pwa-shell.ts）：离线壳只在官网注册（开关表的 serviceWorker）；有新版本 = 一条不会自己收的通知带「刷新」；
+//   刷新、强制更新之前先把图库里的那一份落本机（libraryFlush；硬盘上的文件、还没有家的由关页的挽留框和崩溃影子管）。回前台图库那一头的事归 src/app/library.ts 自己听。
+const pwa = initPwaShell({
+  onUpdateAvailable: () => { note("sw", "update available → notice"); showNotice({ id: "update", text: "有新版本", level: "info", actions: [{ label: "刷新", primary: true, onClick: () => { note("sw", "reload requested"); void pwa.reload(); } }] }); },
+  onLog: (m) => note("sw", m),
+  onBeforeReload: async () => { note("sw", "reload requested → flush"); await lifecycle.libraryFlush(); },
+});
+if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
 const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
