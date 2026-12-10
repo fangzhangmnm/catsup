@@ -302,3 +302,5 @@
 - **`MeshTables` / `MeshNumbers` / `meshTablesOf` 是老名字的别名**：只读的图元表的形状搬进了小库 `src/utilities/attribute-tables`（`AttributeTables`、`AttributeNumbers`、`attributeTablesOf`），`lib/mesh` 里留着三个别名，自由建模（`src/freeform/`）和三个测试还用老名字。还的时候 = 把这些文件里的名字换成新的、删掉别名。到什么程度必须还：`lib/mesh` 搬进 `src/utilities/` 的那一次（上岸表第 70 件）一起做。
 - **测试里建文档要自己递读法表**：十个测试文件把 `createDocument` 包了一层（`withGeometryReadings`）。测试的建文档以后收成一个公共的口时，这一层跟着收进去。
 - **笔尖边缘的曲线有两份**（2026-12-09 绘制工单第 7 刀，Claude Fable 5.2）：小库 `src/utilities/tip-coverage/` 用整数把画画内核的 `stampFalloff`（和硬度夹在 0–0.999 的那个夹法）重写了一遍，为的是显卡版和 CPU 版逐位一样（user 12-10：留）。画画仓改曲线，三维不会跟着变，没有守卫会报。到什么时候必须动：画画仓做 multiplayer 那一轮，把整数的曲线搬进画画内核，小库改成收内核的那一条；改画画仓要 user 允许（user 12-10：「现在不急」）。
+- **全套里红着的两处，这个纪元结束之后调查**（2026-12-09，Claude Fable 5.2 记；user：「测试的两个红 这个可以记账，这个纪元结束之后调查一下」）：① `test/freeform-walk.test.ts` 公共随机走停在第 1 组第 83 下（吸附那一道的对账），14 组只走了 1 组，另两条跟着红；修改器工单第 6 刀之前（v0.21.7）就红。这段时间改过自由建模的中层的（绘制工单第 3 刀、「从一条边上长出来的面填 NaN」）没有被 14 组整个盖到。② `test/workpiece-view-imports-guard.test.ts` 点名 `scripts/probe-paint-display.mts` import 了自由建模的模块（绘制工单第 4 刀带进来的）。到什么时候必须动：绘制这一期毕业（第 11 刀）之后；谁来看：那时候的会话先查 ①。
+
