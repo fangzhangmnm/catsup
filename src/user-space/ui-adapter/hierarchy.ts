@@ -43,7 +43,7 @@ function windowOnce(): NonNullable<typeof page> {
     tap: (row, how) => to()?.tap(row, how), expand: (row, open) => to()?.expand(row, open), count: (row) => to()?.count(row),
     cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before) => to()?.drop(row, parent, before),
     context: (row) => to()?.context?.(row),
-  }, { text: TEXT, scroller: fw.body, rowHeight: 32 });
+  }, { text: TEXT, scroller: fw.body, rowHeight: 28 });   // = 样式表的 --row-h（字体和间距规范）
   page = { fw, tree, head, empty, cur: null, onClosed: null };
   return page;
 }
