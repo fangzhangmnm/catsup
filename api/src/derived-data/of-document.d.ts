@@ -3,7 +3,7 @@ import type { DerivedDataList } from "./base.ts";
 import { DerivedAttributes, type StepSource } from "./derived-attributes/index.ts";
 import { type TriMeshKind } from "./tri-mesh/index.ts";
 import { type SnapTargetFrom, type SnapTargets } from "./snap-target/index.ts";
-import { DisplayGeometries, type DisplayGeometryFrom } from "./display-geometry/index.ts";
+import { DisplayGeometries, type DisplayGeometryFrom, type DisplayImageMapping } from "./display-geometry/index.ts";
 import { GeometryBounds } from "./geometry-bounds/index.ts";
 /** 一种几何类型的读法 = 三份做法：怎么切三角形、怎么做吸附对象、怎么做交给显示的三角形和线。三份吃的都是 derived attributes 交的表。
  *  touched：表的账上写过的这些地方，这份做法自己读的有没有被写到（true = 得重算；可以多报，不许漏）。keys：显示的做法点名要读的 property。 */
@@ -16,7 +16,8 @@ export interface GeometryReading {
     readonly display: {
         readonly from: DisplayGeometryFrom;
         touched(a: AssetTouched): boolean;
-        readonly keys: ReadonlySet<string>;
+        readonly keys: ReadonlySet<string>; /** 定义上「哪个语义 → 哪张图、照哪一列 UV」怎么读（绘制工单第 4 刀）；不给 = 这种几何不带图。 */
+        readonly imageMapping?: DisplayImageMapping;
     };
 }
 type Src = {

@@ -79,7 +79,8 @@ describe("开关表", () => {
     assert(hintLines("local", false)[1]!.text.includes("没测过"), "备用版存不住时说没测过");
   });
   it("官网网址、报告问题的网址只在 src/config.ts 一处", () => {
-    const bad = SRC.filter((p) => p !== "src/config.ts" && (code(p).includes(new URL(SITE_URL).host) || code(p).includes("github.com/fangzhangmnm")));
+    // 画画内核的拷贝（src/paint/kernel/）不查：它在 ora 的 stack.xml 里写的 xmlns 是 XML 的命名空间的名字（一个标识，不是给人点的网址），而且这份拷贝只在画画仓改（绘制工单第 4 刀起新程序的包里带着内核，2026-12-09）。
+    const bad = SRC.filter((p) => p !== "src/config.ts" && !p.startsWith("src/paint/kernel/") && (code(p).includes(new URL(SITE_URL).host) || code(p).includes("github.com/fangzhangmnm")));
     eq(bad.join("\n"), "", "网址写在了 src/config.ts 以外");
   });
 });

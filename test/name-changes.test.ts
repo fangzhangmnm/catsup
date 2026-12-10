@@ -5,13 +5,13 @@
 //   存了再开：拿现在的程序写出来的包，把里面的名字改成编出来的老名字，递一张「老名字 → 现在的名字」的表打开，再存：
 //         存出来的和原来的包逐字节一样（对照是算出来的，不是手抄的）。经真的客户走（内核、asset 类型、工作台、配置、配置组）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { listCarried, open, save, namesUsedAgain, namesWithoutDestination, frozenProblems, type NameChanges } from "../src/backward-compatibility/index.ts";
+import { NAME_CHANGES, listCarried, open, save, namesUsedAgain, namesWithoutDestination, frozenProblems, type NameChanges } from "../src/backward-compatibility/index.ts";
 import { containerOf } from "../src/catsup-file/read.ts";
 import { isGuid } from "../src/document-model/asset-workpiece/index.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { exportWorkbench, workbenchClient } from "../src/user-space/workbench/files.ts";
-import { KIT_DEFINITIONS, dec, enc, housePack, mapDiff } from "./catsup-file-kit.ts";
+import { KIT_DEFINITIONS, dec, enc, housePack, mapDiff, materialPack, mergePacks } from "./catsup-file-kit.ts";
 import { problems, productNames, recordedNames } from "../scripts/names-out-the-door.mts";
 
 type Files = Map<string, Uint8Array>;
@@ -31,8 +31,9 @@ describe("出过门的名字：守卫", () => {
     const recorded = recordedNames(), now = productNames();
     const kernel = now.declared["catsup-kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
     const declared = { ...now.declared, "catsup-kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
-    eq(namesWithoutDestination(recorded, declared, {}).join("\n"), `catsup-kernel: tenant ${gone.tenant}\ncatsup-kernel: field ${gone.field}`, "没有去向的");
-    const rows: NameChanges = { "catsup-kernel": [{ kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
+    // 从产品现在的表起（里面已经有真的改名：asset 类型 textures → images，2026-12-09），再故意拿掉两样
+    eq(namesWithoutDestination(recorded, declared, NAME_CHANGES).join("\n"), `catsup-kernel: tenant ${gone.tenant}\ncatsup-kernel: field ${gone.field}`, "没有去向的");
+    const rows: NameChanges = { ...NAME_CHANGES, "catsup-kernel": [...(NAME_CHANGES["catsup-kernel"] ?? []), { kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
     eq(namesWithoutDestination(recorded, declared, rows).join("\n"), "", "表里有去向");
     eq(namesUsedAgain(declared, rows).join("\n"), "", "老名字没被再声明");
     assert(namesUsedAgain(now.declared, rows).length === 2, "老名字、退役的名字又被声明 = 两处都报");
@@ -72,6 +73,32 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     eq(listCarried(r.carried).length, 0, "没有带着的东西：老名字都认出来了");
     eq(r.notices.length, 0, "不出提示");
     eq(mapDiff(save(container, r.value, r.carried).raw as Files, now), null, "存出去 = 现在的名字的那个包，逐字节");
+  });
+
+  it("产品现在的表（2026-12-09：asset 类型 textures → images，它的主 JSON texture.json → image.json）：照老名字写的包开得回来，存出去是现在的名字", () => {
+    const container = containerOf({ isGuid, properties: KIT_DEFINITIONS.properties, geometryTypes: KIT_DEFINITIONS.geometryTypes });
+    const first = open(container, { raw: mergePacks(housePack(), materialPack()) });
+    if (first.kind !== "opened") throw new Error("样本包打得开");
+    const now = save(container, first.value, first.carried).raw as Files;
+    // 把现在的名字改回老名字（老名字只在这里和表里写着）
+    const old: Files = new Map();
+    let moved = 0;
+    for (const [path, bytes] of now) {
+      const m = /^workpiece\/images\/([^/]+)\/(.+)$/.exec(path);
+      if (!m) { old.set(path, bytes); continue; }
+      moved++;
+      old.set(`workpiece/textures/${m[1]}/${m[2] === "image.json" ? "texture.json" : m[2]}`, bytes);
+    }
+    assert(moved >= 2, `样本包里有图（${moved} 个文件）`);
+    const r = open(container, { raw: old });   // 不递表 = 产品现在的表
+    if (r.kind !== "opened") throw new Error(`打得开（${r.kind}）`);
+    eq(listCarried(r.carried).length, 0, "没有带着的东西：老名字都认出来了");
+    eq(r.notices.length + r.damaged.length, 0, "不出提示，没有坏了的");
+    eq(mapDiff(save(container, r.value, r.carried).raw as Files, now), null, "存出去 = 现在的名字的那个包，逐字节");
+    // 没有表：老名字的文件夹 = 不认识的 asset 类型，整样带着、原样写回
+    const plain = open(container, { raw: old }, { names: {} });
+    if (plain.kind !== "opened") throw new Error("没有表也打得开");
+    eq(mapDiff(save(container, plain.value, plain.carried).raw as Files, old), null, "没有表：老名字的那几个文件原样写回（没有被读成图）");
   });
 
   it("工作台：一个模块的文件、一个配置组、AppState 的一个键改过名字，配置里一个键从一个组搬到另一个组", () => {

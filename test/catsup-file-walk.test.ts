@@ -11,7 +11,7 @@ import { doCall } from "./gesture-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 const rng = seededRandom;   // 随机数只有一个来源（src/utilities/exact-math/random.ts）
-const TYPES = ["definitions", "textures", "layers"] as const;
+const TYPES = ["definitions", "images", "layers"] as const;
 
 async function walk(seed: number, steps: number): Promise<{ saves: number; done: number }> {
   const R = rng(seed), pick = <T,>(xs: readonly T[]): T => xs[Math.floor(R() * xs.length)];
@@ -32,7 +32,7 @@ async function walk(seed: number, steps: number): Promise<{ saves: number; done:
       const ds = ofType("definitions").filter((g) => r.domains(g).includes("k"));
       if (ds.length) { const g = pick(ds), t = r.table(g, "k")!, live: number[] = []; for (let j = 0; j < t.end; j++) if (t.alive(j)) live.push(j); ok = run("churnRows", { guid: g, kind: "k", add: 1, remove: live.length > 1 ? [pick(live)] : [] }); }
     }
-    else if (x < 0.66) { const ts = ofType("textures"); if (ts.length) ok = run("setBlob", { guid: pick(ts), tag: R() < 0.2 ? undefined : Math.floor(R() * 200) }); }
+    else if (x < 0.66) { const ts = ofType("images"); if (ts.length) ok = run("setBlob", { guid: pick(ts), tag: R() < 0.2 ? undefined : Math.floor(R() * 200) }); }
     else if (x < 0.7) { const ds = ofType("definitions").filter((g) => r.domains(g).includes("k")); if (ds.length) ok = run("touch", { guid: pick(ds), kind: "k", column: "s", rows: [0] }); }   // 清单里的列（原来是 setView）
     else if (x < 0.78) { aw.history.undo(); ok = true; }
     else if (x < 0.84) { aw.history.redo(); ok = true; }

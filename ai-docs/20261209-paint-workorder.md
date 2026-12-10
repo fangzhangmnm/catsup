@@ -86,7 +86,7 @@
 | 1 | 数据契约 | 第四节落成精确的样子：UV 列的声明和「没有位置」怎么存；语义表这个 property 的名字、样子、号；贴图的 JSON；继承规则多的那一栏的字样和默认表；文件里哪几个号动哪一位 | 一页，要点打在对话里，user 看过 | — | 做了 = `ai-docs/20261209-paint-data-contract.md`（2026-12-09；user 看过，四处都点了头：NaN = 没有位置、`grown: "nan"`、第四栏 `interpolation`、语义表叫 `image_mapping`） |
 | 2 | 内核架构 | 提案的接口头文件：`uv.*`、`paint.*` 的命令和参数；两样派生数据的口；显示从语义表读贴图的口；一笔的引擎的口（CPU 的标准答案、显卡版怎么递进来）；绘制系统用画画内核的哪几个口 | 接口的要点打在对话里，user 看过 | 1 | 做了 = `ai-docs/20261209-paint-kernel-architecture-proposal.md`（2026-12-09；user 看过，三处都批了：元婴多两条 blob 的命令、渲染引擎的接口多贴图、画画内核的显卡接口进白名单；多张图照名字排）。大局图 = `ai-docs/golden/绘制子系统.svg` |
 | 3 | 施工 · 元婴和自由建模 | 列属性继承规则补「夹在几个之间」：声明多一栏、默认表；自由建模的中层按位置取值；修改器的带列规则改成读声明 | 带一列连续的量的方块，刀、环切、倒角、细分之后那一列的值都对（测试） | 2 | 没做 |
-| 4 | 施工 · 数据基座和显示 | asset 类型 `textures` 改叫 `images`（user 12-09 定；进改名表；数据契约那一页第四节）；语义表这个 property、贴图进文档；显示把「颜色」这个语义的贴图照 UV 列交给渲染引擎 | 手写一份带 UV、贴图、语义表的文件，打开看得到图 | 2 | 没做 |
+| 4 | 施工 · 数据基座和显示 | asset 类型 `textures` 改叫 `images`（user 12-09 定；进改名表；数据契约那一页第四节）；语义表这个 property、贴图进文档；显示把「颜色」这个语义的贴图照 UV 列交给渲染引擎 | 手写一份带 UV、贴图、语义表的文件，打开看得到图 | 2 | 做了（2026-12-09，Claude Fable 5.2；做出来的样子、过渡的做法、没做的 = 第七节） |
 | 5 | 施工 · UV 系统 | 铺（增量、重排；最笨的铺法：每张面一块，角落在整数上；铺法在小库）；取整到格点 | 命令铺完，画面上每张面各占一块 | 3、4 | 没做 |
 | 6 | 施工 · 派生数据 | 每一格归谁（一格可以有几个主人：mirror）；最后那一份上的落点（细分开着时打在光滑的那一份上） | 截图探针里光标下的那一格标出来 | 4、5 | 没做 |
 | 7 | 探路 | 一笔的引擎：标准答案是 CPU 版、Node 里能跑；显卡版由用户态递进来，两份逐位对拍；画画内核和渲染引擎共用显卡画面 | 「通」，或者「不通，原因」 | 2（和 3–6 同时做） | 没做 |
@@ -116,3 +116,52 @@
 - 涂抹、模糊、形状笔、笔架、对几何敏感的喷枪、VR 里画。
 - 显存统一记账。
 - 硬表面上画。
+
+## 七、第 4 刀做出来的样子（2026-12-09，Claude Fable 5.2；user：「catsup 渲染引擎 第4刀， 开worktree做，做好了合，你会和第3刀并行」）
+
+在 worktree `paint-4-images-display` 做的，没升版本号、没重打包、没推开发版（数据和显示这一层的改动，照「筑基、数据结构、架构的改动不用每件推」）。
+
+**一份带画的文件从包到屏幕，每一步的主人：**
+
+| 步 | 主人 | 住哪 |
+|---|---|---|
+| 包里图的文件夹叫 `images/`、主 JSON 叫 `image.json`；照老名字（`textures/`、`texture.json`）写的包照改名表读进来、存出去是新名字 | 文件库的类型表、改名和退役的表 | `src/catsup-file/types.ts`、`src/backward-compatibility/name-changes.ts` |
+| 有哪些 asset 类型（`images`：不带表、能带内容） | 元婴 | `src/document-model/document/standard.ts` |
+| `image_mapping`、`pixel_format` 的名字、号（各 1.0.0）、值怎么读；`image_mapping` 只住定义 | 绘制系统 | `src/systems/paint/properties.ts`（登记单 `PAINT_REGISTRATION`） |
+| 包里格式是 `ora` 的内容建成一张画（画的包装） | 总接线递工厂，文档的生命周期原样转给 `DocumentFile` | `src/app/boot.ts` 的 `PAINTING_BLOBS`、`LifecycleDeps.blobs` |
+| 一个定义的 `image_mapping` 读成一行一行、行里写到的角上的列照三角形的顶点排好 | 交给显示的三角形和线（读法是总接线递的 `PAINT_IMAGE_MAPPING`；列在不在由 mesh 的做法看） | `src/derived-data/display-geometry/`（`DisplayGeometry.imageMapping`、`uvs`） |
+| 行和 UV 列交给渲染引擎；图的像素、哪几张要重拿只转手 | 显示入口 | `src/workpiece-view/scene-source.ts`（`DisplayImages` 这个口） |
+| 一张图现在合成好的像素；还收着的画被显示问到时叫它摊开，摊开好了记进账 | 绘制系统 | `src/systems/paint/image-pixels.ts`（`openPaintImagePixels`） |
+| 一张画合成好的样子 | 画的包装 | `src/paint-blob/painting.ts` 的 `picture()` |
+| 名字是 `color` 的那一行画成面的颜色 | 渲染引擎 | `src/minccino/contract/scene-source.ts`、`src/minccino/providers/three/render3.ts` |
+
+**渲染引擎的接口多的四样**（user 12-09 批的那一处；名字照游戏开发的叫法）：三角形上每一列 UV 一个属性 `"uv:" + 列名`；一份几何的 `imageMapping`（每一行：名字、贴图的 id、用哪个 UV 属性）；`SceneSource.texture(id)`；`SceneDelta.textures`。贴图的 id = 图的 GUID。
+
+**读到不对劲的怎么办**（都不替人修、不替人重连）：
+- 一行读不懂（不是字典、没有 `uv`、`image` 不是引用）= 这一行不交，别的行照交；`items` 不是字典 = 一行都不交。
+- `uv` 写的列不在、不是角上宽 2 的小数 = 这一行不交。
+- `image` 指着的东西不在、不是图、`pixel_format` 不是「颜色、sRGB、不预乘」、字节不是一张画 = 这张图没有像素，面照白模画。
+- 有角是 NaN 的三角形照白模画（渲染引擎上传时逐个三角形看）。
+
+**回答提案第八节留给这一刀的问题「收着的画解开好了，怎么通知显示重拿」**：解开不是文档里的写，不进元婴的账。给显示的第二份读法因此做成带一本账的对象（提案里写的是一个函数）：显示问一张还收着的画的像素 = 拿到 null、同一下由绘制系统叫它摊开；摊开好了绘制系统把这张图记进自己的账，显示入口每次取账时带出来（`SceneDelta.textures`），总接线另开一份这本账的订阅只为了叫重画。文档里写过这张图（JSON、字节、加了、没了）也记进同一本账。显示问到的图才摊开；【AI 定的，user 没看过】。
+
+**过渡的做法（两处；到哪一刀必须动写在后面）：**
+1. `Painting.picture()` 现在只认「最上面一级只有一个图层、看得见、不透明度 1、普通混合」的画：交那一层的像素（没有算术）。别的画 = null，面照白模画。真的合成是画画内核的事（只合成、不上屏的 `GLBoard`），通不通是第 7 刀探路的范围，**第 8 刀接上之后这个口的样子不变、里面整个换掉**。
+2. 每次重拿是整张图（提案第四节写的第一期的做法）；只重拿改到的那一块等第 7、8 刀。
+
+**这一刀披露的（做完说一声的那一档）：**
+- 多两个有定义的 property（`image_mapping`、`pixel_format`，各 1.0.0）。
+- `src/backward-compatibility/` 的地基动了一处：客户读自己的号的口 `numberOf` 多收一个参数（和 `part` 收到的同一个换名字的函数）。起因 = 这是改名表头一次真的用，图这种类型的号写在主 JSON 里、主 JSON 的文件名也改了，读号之前就得认得老文件名。别的客户不用管这个参数。
+- 文档的生命周期的口 `LifecycleDeps` 多一格可以不给的 `blobs`（格式名 → 怎么从字节建回 blob；`DocumentFile` 本来就收，原来没有人递）。
+- 新程序的包里从这一刀起带着画画内核（经画的包装）。守卫「官网网址只在 `src/config.ts` 一处」不再查 `src/paint/kernel/`：内核在 ORA 的 `stack.xml` 里写的 `xmlns` 是 XML 命名空间的名字，那份拷贝只在画画仓改。
+- 角那张表上任何一列被写过，交给显示的三角形和线都重算（它不知道哪几列是 UV；多报，不漏）。
+
+**没做的（各归哪一刀）：**
+- 有角是 NaN 的面拿真的文件测：容器现在不收 NaN，第 3 刀合了之后补（`test/paint-display.test.ts` 文件头记着）。
+- 渲染引擎只在默认的画风和像素描边（面材质是白模那一份的）里画贴图；平涂、Tron、铸铜三种画风里不画。以后归材质那一段。
+- `image_mapping` 整个值读不懂时「照文件协议在门口列给人看」没做：现在是一行都不交、原样带着。
+- 物件设置窗口里看、改 `image_mapping`（第 10 刀）；`paint.*` 的命令（第 8 刀）；导入的原图（png、jpg）的像素。
+- 贴图占的显存没有进渲染引擎的字节账（工单第六节「显存统一记账」本来就不在这一期）。
+- 版本号、包、`names-out-the-door.json` 的登记没动：下一次升号时 `bump.sh` 会把 `images` 这些新名字追加进登记。
+
+**怎么看：** `node scripts/probe-paint-display.mts <输出文件夹>`（无头：在 node 里手写一份带 UV、图、`image_mapping` 的包，拖进页面，拍两张）。测试 = `test/paint-display.test.ts`（常驻的是「存了再开」那一组）、`test/name-changes.test.ts` 里「产品现在的表」那一条。
