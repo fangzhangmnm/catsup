@@ -7,8 +7,9 @@
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：树形列表搬进界面零件库（user「搬」）；标题 = 下拉（交过来的几页，只有一页也是下拉，user「只有一个的下拉也是下拉」）；
 //   标题栏上的开关（display 里清单的 options）；右键一行 = list(…, context)，右键弹出来的窗钉在那一行上 —— 钉子 = listRowAnchor（右键弹出那一块来问）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
-import { mountTreeList, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
-import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionActionItem, type InteractionUiInterface, type ListOption } from "../interaction/ui-interface.ts";
+import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
+import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
+import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ListDisplay, type ListOption } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
@@ -18,18 +19,22 @@ const TEXT: TreeListText = { expand: "展开", collapse: "收起", rename: "改�
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
-let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly tools: HTMLElement; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
+let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
 interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
-  const tools = document.createElement("span"); tools.className = "float-tools";
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
     tabs: { pick: (id) => page?.cur?.pick(id) } });
-  tools.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-option]"); if (b) page?.cur?.option(b.dataset.option!); });
-  // 页里最上面一条：说明、命令钮、这一页的开关（开关只属于这一页，不放标题栏，user 12-10）
+  // 页头一行（照 Blender 大纲视图）：搜索框、「?」（这一页是做什么的，点了在下面展开；零件库的设置行，和写歌同一个）、命令钮、「显示 ▾」（这一页怎么显示的开关）
   const head = document.createElement("div"); head.className = "outliner-head"; head.hidden = true;
-  head.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("[data-command]"); if (b && !b.disabled) page?.cur?.command(b.dataset.command!); });
+  wireSettingRows(head);
+  head.addEventListener("click", (e) => {
+    const t = e.target as Element, b = t.closest<HTMLButtonElement>("[data-command]");
+    if (b && !b.disabled) { page?.cur?.command(b.dataset.command!); return; }
+    const show = t.closest<HTMLButtonElement>(".outliner-show");
+    if (show) togglePopupMenu<string>({ anchor: show, align: "end", items: () => (page?.cur?.options ?? []).map((o) => ({ id: o.id, label: o.label, checked: o.on })), onPick: (id) => page?.cur?.option(id) });
+  });
   const empty = document.createElement("div"); empty.className = "outliner-empty"; empty.hidden = true;
   const pane = document.createElement("div");
   fw.body.append(head, empty, pane);
@@ -39,34 +44,22 @@ function windowOnce(): NonNullable<typeof page> {
     cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before) => to()?.drop(row, parent, before),
     context: (row) => to()?.context?.(row),
   }, { text: TEXT, scroller: fw.body, rowHeight: 32 });
-  page = { fw, tree, tools, head, empty, cur: null, onClosed: null };
+  page = { fw, tree, head, empty, cur: null, onClosed: null };
   return page;
 }
 /** 大纲窗里 row 那一行的钉子（右键弹出来的窗钉在它上面）：窗整页只有一扇，所以不分哪一张清单；窗还没建 = null。 */
 export function listRowAnchor(row: string): HTMLElement | null { return page?.tree.anchor(row) ?? null; }
-/** 标题栏上的开关钮照 options 重画（样子一样就不动）。 */
-function drawTools(el: HTMLElement, options: readonly ListOption[]): void {
-  const key = JSON.stringify(options);
+const esc = (x: string): string => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** 页头（样子一样就不动）。 */
+function drawHead(el: HTMLElement, l: ListDisplay): void {
+  const key = JSON.stringify([l.help, l.search, l.commands, l.options.map((o) => o.id)]);
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.innerHTML = options.map((o) => `<button type="button" class="float-tool${o.on ? " is-on" : ""}" data-option="${o.id}" aria-pressed="${o.on}" title="${o.label.replace(/"/g, "&quot;")}" aria-label="${o.label.replace(/"/g, "&quot;")}">${iconHtml(o.icon)}</button>`).join("");
-}
-
-/** 列表上面的说明和命令钮（样子一样就不动）。 */
-function drawHead(el: HTMLElement, tools: HTMLElement, note: string | null, commands: readonly InteractionActionItem[], options: readonly ListOption[]): void {
-  drawTools(tools, options);
-  const key = JSON.stringify([note, commands]);
-  el.hidden = note === null && commands.length === 0 && options.length === 0;
-  if (el.dataset.key === key) return;
-  el.dataset.key = key; el.replaceChildren();
-  if (note !== null) { const n = document.createElement("div"); n.className = "outliner-note"; n.textContent = note; el.append(n); }
-  const row = document.createElement("div"); row.className = "outliner-commands";
-  row.append(tools);
-  for (const c of commands) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "outliner-command"; b.dataset.command = c.id; b.textContent = c.label;
-    b.disabled = !!c.disabled; b.title = c.disabled ? `${c.label}：${c.disabled}` : c.hint ?? c.label; row.append(b);
-  }
-  el.append(row);
+  el.hidden = l.help === null && l.search === null && l.commands.length === 0 && l.options.length === 0;
+  const search = l.search ? `<input class="outliner-search" type="search" placeholder="${esc(l.search.placeholder)}"${l.search.disabled ? ` disabled title="${esc(`搜索：${l.search.disabled}`)}"` : ""}>` : "";
+  const commands = l.commands.map((c) => `<button type="button" class="outliner-command" data-command="${esc(c.id)}"${c.disabled ? " disabled" : ""} title="${esc(c.disabled ? `${c.label}：${c.disabled}` : c.hint ?? c.label)}">${esc(c.label)}</button>`).join("");
+  const show = l.options.length ? `<button type="button" class="outliner-show" aria-haspopup="menu" title="怎么显示">显示 ▾</button>` : "";
+  el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show ? { controlHtml: commands + show } : {}) });
 }
 
 /** before = 钮插在谁前面（左上那一排）。 */
@@ -107,7 +100,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       cur.list = open; cur.options = list.options;
       w.cur = cur; w.onClosed = () => { if (!syncing && LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
-      drawHead(w.head, w.tools, list.note, list.commands, list.options);
+      drawHead(w.head, list);
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
       w.tree.set({ rows: list.rows, minDragDepth: list.minDragDepth });
       if (!w.fw.isOpen()) { syncing = true; w.fw.open(btn, "start"); syncing = false; }

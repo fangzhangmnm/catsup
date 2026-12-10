@@ -86,7 +86,7 @@ export interface DocumentState {
   readonly lock: LockState;
   /** 锁着时人按了存、被拒的次数（每拒一次加一；界面看到变大了让门闪一下）。 */
   readonly lockFlash: number;
-  /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = 大纲窗出「读不了的数据」那一页）。 */
+  /** 这一份文档里有没有带着的东西（装上的那一刻、每次看过带着的单子之后各数一次；有 = 大纲窗「资源」页里出「读不了的数据」那一组）。 */
   readonly carried: boolean;
   /** 有没有文件可以回（回到文件的样子）：硬盘上的文件、图库里的一份 = 有；还没有家 = 没有。 */
   readonly revertable: boolean;
@@ -632,7 +632,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name.replace(/\.zip$/i, "")), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants, { ...o, sealed: isSealed })];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲「资源」页的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -941,7 +941,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
           const at = itemPlace(x);
           if (x.clean === "on-save") {
             if (x.cleared) { f.restoreCarried(id); say(`放回去了：${at}`); }
-            else { f.clearCarried(id); say(`清掉了 ${at}：${lock.state() === "locked" ? "锁着，不会存回文件" : "存的时候才从文件里拿掉"}；存之前在大纲的「读不了的数据」里放得回去`); }
+            else { f.clearCarried(id); say(`清掉了 ${at}：${lock.state() === "locked" ? "锁着，不会存回文件" : "存的时候才从文件里拿掉"}；存之前在大纲「资源」页的「读不了的数据」里放得回去`); }
           } else {
             // 元婴里的：照平常跑成一步。被拒（规矩不过、被门挡了）= 什么都没变，说一句
             try { d.runStep(f.document, x.clean, x.kind === "column-type" ? "删掉列种类不认识的列" : "清掉不认识或者读不了的数据"); say(`${x.kind === "column-type" ? "删掉了" : "清掉了"} ${at}（撤销 = 原样回来）`); }

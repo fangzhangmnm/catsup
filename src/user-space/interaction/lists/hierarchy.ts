@@ -25,6 +25,8 @@ import type { ListAction, ListCell, ListDisplay, ListMark, ListRow } from "../ui
 import type { InteractionList } from "./list.ts";
 import { assetIcon, assetName, renameAsset } from "../asset-name.ts";
 
+/** 页头的搜索框（2026-12-10 照 Blender 大纲视图摆出来）：还没做——行只排展开着的几枝，要搜到折着的得走整棵树。 */
+const SEARCH = { placeholder: "搜索名字", disabled: "还没做" } as const;
 export interface HierarchyDeps {
   readonly doc: { readonly reader: AssetReader; instances(root: Guid): InstancedObjects; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
   readonly scene: Guid;
@@ -134,9 +136,9 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   function build(): Omit<ListDisplay, "pages"> | null {
     loadExpanded();
     const merged = d.merged();
-    const options = [{ id: MERGE_OPTION, icon: "copy", label: merged ? "同一个定义摆的几份合成一行（开着；点了 = 每一份各一行）" : "同一个定义摆的几份合成一行（关着；点了 = 合成一行 ×N）", on: merged }];
+    const options = [{ id: MERGE_OPTION, icon: "copy", label: "同一个定义的几份合成一行", on: merged }];
     const sc = sceneNow();
-    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, note: null, commands: [], empty: null };
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
     const t = doc.instances(sc.root), lp = d.layerPath();
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
@@ -182,7 +184,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       }
     };
     walk(t.root, [], 0, false);
-    return { title: TITLE, rows, minDragDepth: 1, options, note: null, commands: [], empty: null };
+    return { title: TITLE, rows, minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
   }
 
   // ---------- 行上的动作 ----------
