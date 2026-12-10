@@ -264,10 +264,13 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 }
 
 /** 光标下的那条边：点在边上 = 它；点在面上 = 这张面里屏幕上离光标最近的那条；点在点上 = 连着它的边里离光标最近的那条。 */
-function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number | null {
+function edgeUnder(ctx: ToolCtx, V: MeshView, at: PointerSample): { edge: number; M: M34 } | null {
   const sc = ctx.scene, h = ctx.pick(at);
   if (!h || !sc || h.locked || h.asset !== ctx.layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
-  if (h.domain === "edge") return h.row;
+  const om = ctx.occurrenceMatrix(h);   // 点中的那一次出现画在世界里用的矩阵：量屏幕上的距离、画预览都在光标所在的那一半（user 2026-12-10「只画在光标所在的那一半」）
+  if (!om) return null;
+  const M: M34 = Array.from(om);
+  if (h.domain === "edge") return { edge: h.row, M };
   const cand = h.domain === "face" ? V.ringCorners(h.row).map((c) => V.cornerEdge(c)) : V.edgesOfPoint(h.row);
   let best: number | null = null, bd = Infinity;
   for (const e of cand) {
@@ -278,7 +281,7 @@ function edgeUnder(ctx: ToolCtx, V: MeshView, M: M34, at: PointerSample): number
     const dist = hypot(qa.x + ex * t - at.x, qa.y + ey * t - at.y);
     if (dist < bd) { bd = dist; best = e; }
   }
-  return best;
+  return best === null ? null : { edge: best, M };
 }
 
 /** 这条边走出来的那一圈切 n 刀会切在哪（预选的引导线；Blender 切之前画的那几条黄线）：每条边上从 A 头量 k/(n+1) 处，同一张面里相邻两条之间一段。
@@ -323,8 +326,8 @@ export const LOOP_CUT_TOOL: ToolClass = {
     hover(ctx, at) {
       const G = layerGeom(ctx), V = G ? meshViewOf(ctx.reader, G.layer) : null;
       if (!G || !V) return;
-      const e = edgeUnder(ctx, V, G.M, at);
-      ctx.guides(e === null ? [] : ringGuides(V, G.M, e, cutsOf(ctx)));
+      const e = edgeUnder(ctx, V, at);
+      ctx.guides(e === null ? [] : ringGuides(V, e.M, e.edge, cutsOf(ctx)));
       const n = cutsOf(ctx);
       ctx.hint(e === null ? `环切 ${n} 刀：把光标放到一条边上（四边形带上的）；滚轮改几刀` : `环切 ${n} 刀：点一下 = 切在正中、接着挪 = 沿边滑；按住拖 = 切并滑；滚轮改几刀`);
     },
@@ -339,7 +342,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!G || !V0) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G;
   const he = ctx.grip !== null ? edgeHandle(ctx) : null, viaHandle = he !== null;   // 按在把手上：对象 = 把手挂着的那条边
-  const edge = he ? he.edge : edgeUnder(ctx, V0, M, at);   // 按下的这一下定对象：之后不换边
+  const edge = he ? he.edge : edgeUnder(ctx, V0, at)?.edge ?? null;   // 按下的这一下定对象：之后不换边
   if (edge === null) { ctx.hint("环切：这一下没点在边上"); return null; }   // 不认：②b 底座交给默认选择行为；快捷工具进着 = 接着等
   const [ea, eb] = V0.edgePoints(edge), A = applyM(M, toPt([...V0.pointAt(ea)])), B = applyM(M, toPt([...V0.pointAt(eb)]));
   /** 光标沿按下的那条边（屏幕上）在哪：0 = 这条边写的第一个点，1 = 第二个点，不夹；这条边在屏幕上缩成一点 / 投不出来 = null。 */
