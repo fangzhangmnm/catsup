@@ -22,7 +22,7 @@
   --readout: #2b2b2b;
   --menu-hover: #f3f0ea;
   --z-drawer: 150;   /* 底部抽屉（物品栏）：非模态，HUD 之上、参考窗 / 弹出菜单之下 */
-  --z-window: 200;   /* 参考窗：HUD（5）之上、弹出菜单（300）之下——它自己的 ＋ 菜单要盖在它上面 */
+  --z-window: 200;   /* 浮窗（连同参考窗）的底数：HUD（5）之上、弹出菜单（300）之下；每扇窗的 z-index = 底数 + 它在前后次序里排第几（src/app/ui/float-host.ts） */
   --z-menu: 300;
   --z-notice: 400;
   --z-help: 500;

@@ -85,6 +85,7 @@ import { PAINT_REGISTRATION, openPaintImagePixels, paintApi } from "../systems/p
 import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
 import { browserPaintingGraphics } from "./painting-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
+import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
@@ -132,10 +133,10 @@ const REFERENCE_WINDOW_ACTION = "window.reference";
 const referenceHost = createReferenceWindowHost({
   info: (text) => { showNotice({ text, level: "info" }); },
   error: (text) => { showNotice({ text, level: "error" }); },
-  topFloor: () => 8,
+  topFloor: windowTopFloor,
   defaultRect: () => {   // 第一次开：右边、右上角那一列下面（左边是工具栏）
     const g = places.viewColumn.getBoundingClientRect(), w = Math.min(300, window.innerWidth - 32), h = Math.min(340, Math.max(160, window.innerHeight - g.bottom - 80));
-    return { left: Math.max(8, window.innerWidth - w - 12), top: Math.max(96, Math.round(g.bottom + 8)), width: w, height: h };
+    return { ...firstSpot({ left: Math.max(8, window.innerWidth - w - 12), top: Math.max(96, Math.round(g.bottom + 8)) }, { w, h }, referenceHost.el), width: w, height: h };
   },
   askImport: async (q) => {
     const mb = (q.bytes / 1024 / 1024).toFixed(1);
@@ -148,6 +149,8 @@ const referenceHost = createReferenceWindowHost({
 /** 宿主说「变了」（牌组、开没开、几张）：记一个数给浮窗的口的账，再告诉注册的目录那一头。 */
 let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
 referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
+// 参考窗和别的浮窗排同一个前后（窗口系统的规矩在 ui/float-host.ts）：按在它上面 = 到最前；它打开的那一下也到最前。
+{ const z = joinWindowStack(referenceHost.el, "reference", () => referenceHost.isOpen()); referenceHost.el.addEventListener("openchange", () => { if (referenceHost.isOpen()) z.raise(); }); }
 /** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
 const referenceDirectory = {
   dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who,

@@ -4,10 +4,10 @@
 // 本文件只多三样：标题栏 + 关闭钮、第一次开的默认位置（挨着钮）、位置记在哪（调用方给 store）。
 // 刷新：调用方每次界面刷新都可以叫 refresh()——只在菜单内容真的变了时才重画；下拉层开着时不重画（不把正在用的下拉抽掉）；页签变了（某页出现 / 消失）就整个重挂。
 import { mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuOpts } from "./popup-menu.ts";
-import { registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
+import { firstSpot, registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
 import { choiceLayerOpen } from "./choice-layer.ts";
 
-/** 第一次开的默认位置：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。 */
+/** 第一次开想摆在哪：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。那里已经有开着的窗 = 挪开（float-host 的 firstSpot）。 */
 export type Align = "start" | "end" | "beside" | "after";
 export type MenuSpec<Id extends string> = Pick<PopupMenuOpts<Id>, "items" | "onPick" | "tabs" | "tabKey">;
 export interface MenuWindowSpec<Id extends string> {
@@ -112,7 +112,8 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
     const saved = spec.store.get(spec.id);
     if (saved) { win.restore(saved); return; }
     const a = anchor.getBoundingClientRect(), w = el.offsetWidth || 300;
-    win.restore(align === "beside" ? { left: a.left - w - 8, top: a.top } : align === "after" ? { left: a.right + 8, top: a.top } : { left: align === "end" ? a.right - w : a.left, top: a.bottom + 6 });
+    const want = align === "beside" ? { left: a.left - w - 8, top: a.top } : align === "after" ? { left: a.right + 8, top: a.top } : { left: align === "end" ? a.right - w : a.left, top: a.bottom + 6 };
+    win.restore(firstSpot(want, { w, h: el.offsetHeight || 240 }, el));   // 没摆过的窗不落在已经开着的窗上（float-host ③）
   };
   const fw: FloatWin = {
     el, body,
