@@ -339,6 +339,54 @@ export interface ObjectWindowDisplay {
     }[];
     readonly sections: readonly ObjectSection[];
 }
+/** 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：右上角「视图设置」钮打开，看法 = 工作台的视图（画风、X 光）加上选中色（配置里住本机的一格）。
+ *  往外 = display.viewSettings；往回：点一项 = act(那一项的 id)；改一格 = set(那一格的 group, key, 值)——画风那几格写保留的 VIEW_SETTINGS_GROUP（写进视图，不进配置），
+ *  选中色是真的用户配置字段（配置组 display）；标题的下拉里换一页 = set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页的 id)；开关这扇窗 = act(VIEW_SETTINGS_WINDOW)。
+ *  哪一项做什么、写到哪都在交互那一侧（view-settings.ts），界面只画、原样交回。 */
+export declare const VIEW_SETTINGS_GROUP = "viewSettings";
+export declare const VIEW_SETTINGS_PAGE_KEY = "page";
+export declare const VIEW_SETTINGS_WINDOW = "window.viewSettings";
+/** X 光的开关（右上角的钮、Alt+Z 都交这一个）。 */
+export declare const VIEW_XRAY = "view.xray";
+/** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
+export declare const VIEW_SETTINGS_PAGES: readonly {
+    readonly id: string;
+    readonly title: string;
+}[];
+/** 视图设置的一格：带声明的值（下拉、开关、数、文字）。 */
+export interface ViewSettingsField {
+    readonly group: string;
+    readonly key: string;
+    readonly def: FieldDef;
+    readonly value: OptionValue;
+}
+/** 视图设置的一行：一项（点了 = act），行尾可以带一个小钮（删掉我存的那一份）。depth = 缩进几层（画风的入口列表：大类 → 子分类 → 叶子）。
+ *  item.state = "on" = 现在的画风就是这一片叶子（一模一样）；item.disabled = 灰着、写明为什么。heading = 这一行只是小标题（大类、子分类），点不了。 */
+export interface ViewSettingsRow {
+    readonly item: InteractionActionItem;
+    readonly depth: number;
+    readonly heading?: true;
+    readonly aside?: InteractionActionItem;
+}
+/** 视图设置的一节：小标题（没有 = null）、几行、几格、几个钮、一句小字（没有 = null；照它的样子画成提醒的颜色时 warn = true）。 */
+export interface ViewSettingsSection {
+    readonly id: string;
+    readonly title: string | null;
+    readonly rows: readonly ViewSettingsRow[];
+    readonly fields: readonly ViewSettingsField[];
+    readonly items: readonly InteractionActionItem[];
+    readonly note: string | null;
+    readonly warn?: true;
+}
+/** 视图设置这一栏：右上角第一行的两颗钮（X 光：开着 = state on；视图设置：窗开着 = state on），窗（没开 = null）。 */
+export interface ViewSettingsDisplay {
+    readonly xray: InteractionActionItem;
+    readonly button: InteractionActionItem;
+    readonly window: {
+        readonly page: string;
+        readonly sections: readonly ViewSettingsSection[];
+    } | null;
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
@@ -381,6 +429,8 @@ export interface InteractionDisplay {
     readonly places: {
         readonly [window: string]: WindowPlaceDisplay;
     };
+    /** 右上角的 X 光钮、视图设置钮和视图设置那扇窗（画风工单第 3 刀，2026-12-10 加的）。 */
+    readonly viewSettings: ViewSettingsDisplay;
 }
 /** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
 export interface WindowPlaceDisplay {

@@ -12,9 +12,9 @@
 // 老的里没搬的：镜像的小方片（对称还没装回来）、步行时点轴球不切视图（步行没接）。
 // 对齐的钮（吸附锁钮、锁轴三行）下架了：UX 表第 19 件，user 11-30「对齐的那几个按钮全量sunset。x ray放在最上面，就是从右到左视图设置，xray，参考小窗」；
 //   对齐以后上工具仪表盘（设计稿 ai-docs/20261130-interaction-big-picture.md 第六节）。
-// 灰着的（摆出来、点不了、悬停说「还没接」）：最上面一行的视图设置、X 光。
+// 灰着的（摆出来、点不了、悬停说「还没接」）：最上面一行的视图设置、X 光。〔2026-12-10 画风工单第 3 刀接上了：两颗钮照 display.viewSettings 的 xray、button 画，点 = act(那一项的 id)；Claude Opus 5.5〕
 // 2026-12-03（Claude Fable 5.2）：第一行最左边 = display.windows 的每一项各一颗钮（参考小窗；开着 = 亮）；那一栏空着 = 照旧摆一颗灰的参考小窗。
-import type { DragControl, InteractionUiInterface } from "../interaction/ui-interface.ts";
+import type { DragControl, InteractionActionItem, InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { VIEW_GIZMO_DRAG_SLOP_PX } from "../../controller/feel.ts";
@@ -47,17 +47,19 @@ const greyBtn = (cls: string, icon: string | null, text: string | null, title: s
 export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonly root: HTMLElement }): AdapterPart {
   const { ui, root } = d, tc = ui.cursor();
   root.replaceChildren();
-  // 第一行：从右到左 = 视图设置、X 光、参考小窗（靠右排，所以 DOM 里倒着放）——灰着
+  // 第一行：从右到左 = 视图设置、X 光、参考小窗（靠右排，所以 DOM 里倒着放）
+  /** 一项画成一颗钮：开着 = 亮；点 = 交回 id。 */
+  const itemBtn = (cls: string, it: InteractionActionItem): HTMLButtonElement => {
+    const b = document.createElement("button"); b.type = "button"; b.className = `gizmo-btn ${cls}${it.state === "on" ? " on" : ""}`;
+    b.title = it.hint ? `${it.label}：${it.hint}` : it.label; b.setAttribute("aria-pressed", it.state === "on" ? "true" : "false");
+    b.innerHTML = iconHtml(it.icon ?? "icon-missing");
+    b.addEventListener("click", () => ui.act(it.id));
+    return b;
+  };
   const top = document.createElement("div"); top.className = "gizmo-top"; root.appendChild(top);
   const renderTop = (): void => {
-    const wins = ui.display.windows.map((w) => {
-      const b = document.createElement("button"); b.type = "button"; b.className = `gizmo-btn gizmo-ref${w.state === "on" ? " on" : ""}`;
-      b.title = w.hint ? `${w.label}：${w.hint}` : w.label; b.setAttribute("aria-pressed", w.state === "on" ? "true" : "false");
-      b.innerHTML = iconHtml(w.icon ?? "icon-missing");
-      b.addEventListener("click", () => ui.act(w.id));
-      return b;
-    });
-    top.replaceChildren(...(wins.length ? wins : [greyBtn("gizmo-ref", "picture-in-picture", null, "参考小窗")]), greyBtn("gizmo-xray", "xray", null, "X 光"), greyBtn("gizmo-menu", "sliders", null, "视图设置"));
+    const wins = ui.display.windows.map((w) => itemBtn("gizmo-ref", w)), vs = ui.display.viewSettings;
+    top.replaceChildren(...(wins.length ? wins : [greyBtn("gizmo-ref", "picture-in-picture", null, "参考小窗")]), itemBtn("gizmo-xray", vs.xray), itemBtn("gizmo-menu", vs.button));
   };
   renderTop();
 
@@ -138,7 +140,7 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
   return {
     sync() {
       const f = tc.take();
-      if (!f || f.has("windows")) renderTop();
+      if (!f || f.has("windows") || f.has("viewSettings")) renderTop();
       if (f && !f.has("viewNavigation")) return;
       renderCamera();
     },

@@ -2,7 +2,8 @@
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
 // 只查程序认识的那些格：每一格要在、形状要对（颜色 = "#rrggbb"，数是有限数，选项是认识的词）；不对 = 整份不读（工作台照它的规矩：这一格回到 initial、说一句）。
 // 程序不认识的格（以后的版本加的轴、加的参数）不查、不拦：它们跟着这一份值留在内存里，存的时候原样写回（user 12-04：不认识的 property、列必须通过）。
-import type { Look } from "../minccino/index.ts";
+// edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。
+import { lookGapsOf, type Look } from "../minccino/index.ts";
 export type { Look };   // 工作台的键经这里拿画风的类型（不另开一条往引擎门牌的 import）
 
 type O = Record<string, unknown>;
@@ -54,3 +55,6 @@ export function isLook(v: unknown): v is Look {
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */
 export interface LookPreset { readonly name: string; readonly look: Look }
 export const isLookPreset = (v: unknown): v is LookPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && isLook(v.look);
+
+/** 这一份画风里引擎画不出来、照最近的画了的几样（每样一句话；空 = 都照着画）。文件里的值不动。 */
+export const lookGaps = (look: Look): readonly string[] => lookGapsOf(look);

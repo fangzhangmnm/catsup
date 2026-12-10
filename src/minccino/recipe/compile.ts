@@ -124,3 +124,6 @@ export function compileLook(look: Look): CompiledLook {
   };
   return { recipe, gaps };
 }
+
+/** 这一份画风里引擎画不出来、会照最近的画的几样（每样一句话；空 = 都照着画）。和 setLook 之后的 lookGaps() 是同一份话；纯函数，画风那一层的面板照它说（画风工单第 3 刀，2026-12-10）。 */
+export function lookGapsOf(look: Look): readonly string[] { return compileLook(look).gaps; }

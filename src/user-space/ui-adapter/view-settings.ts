@@ -1,0 +1,91 @@
+// src/user-space/ui-adapter/view-settings.ts —— 视图设置那扇窗：标题的下拉（渲染 / 单位）、里面一节一节的行、字段和钮（display.viewSettings.window ↔ 控件）。
+// created 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）。照物件设置窗口（./object-window.ts）的做法：只做翻译。
+//   display.viewSettings.window 变了 → 照它重画；点一行 / 一颗钮 → ui.act(那一项的 id)；改一格 → ui.set(那一格的 group, key, 值)；
+//   标题的下拉里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
+//   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
+// 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
+import { VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsSection } from "../interaction/ui-interface.ts";
+import { iconHtml } from "../../app/ui/icon.ts";
+import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
+import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import type { AdapterPart } from "./part.ts";
+
+type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
+/** 现在接着的那一份适配器：点、改一格交给谁；现在开着哪一页。 */
+interface Current { page: string; act(id: string): void; set(group: string, key: string, value: string | number | boolean): void }
+let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null; pos: Pos | null } | null = null;
+function windowOnce(): NonNullable<typeof win> {
+  if (win) return win;
+  const fw = createFloatWin({ id: "viewSettings", title: VIEW_SETTINGS_PAGES[0]!.title, bodyClass: "object-body", store: { get: () => win?.pos ?? null, set: (_id, p) => { if (win) win.pos = p; } },
+    onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
+    titleMenu: { items: () => VIEW_SETTINGS_PAGES.map((p) => ({ id: p.id, label: p.title, checked: p.id === win?.cur?.page })), onPick: (id) => win?.cur?.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, id) } });
+  const pane = document.createElement("div"); pane.className = "object-pane view-settings-pane";
+  fw.body.append(pane);
+  win = { fw, pane, cur: null, onClosed: null, pos: null };
+  return win;
+}
+
+/** 一项画成一颗钮（图标 + 字）：开着 = 亮；灰着 = 点了照样交回（交互内核说为什么）。 */
+function itemButton(it: InteractionActionItem, cls: string, cur: Current): HTMLButtonElement {
+  const b = document.createElement("button"); b.type = "button"; b.className = `${cls}${it.state === "on" ? " is-on" : ""}${it.disabled ? " is-disabled" : ""}`; b.dataset.item = it.id;
+  b.title = it.disabled ? `${it.label}：${it.disabled}` : it.hint ?? it.label;
+  if (it.state === "on") b.setAttribute("aria-pressed", "true");
+  if (it.icon) b.innerHTML = iconHtml(it.icon);
+  const t = document.createElement("span"); t.textContent = it.label; b.append(t);
+  b.addEventListener("click", () => cur.act(it.id));
+  return b;
+}
+function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: Current): void {
+  const kids: HTMLElement[] = [];
+  for (const s of sections) {
+    const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
+    if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
+    if (s.rows.length) {
+      const list = document.createElement("div"); list.className = "view-settings-rows";
+      for (const r of s.rows) {
+        const line = document.createElement("div"); line.className = `view-settings-row${r.heading ? " is-heading" : ""}`; line.style.paddingLeft = `${r.depth * 14}px`;
+        if (r.heading) { const t = document.createElement("span"); t.textContent = r.item.label; line.append(t); }
+        else line.append(itemButton(r.item, "view-settings-pick", cur));
+        if (r.aside) { const a = itemButton(r.aside, "view-settings-aside", cur); a.setAttribute("aria-label", r.aside.label); a.querySelector("span")?.remove(); line.append(a); }
+        list.append(line);
+      }
+      sec.append(list);
+    }
+    for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true }); c.dataset.field = f.key; r.append(c); sec.append(r); }
+    if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }
+    if (s.items.length) { const r = document.createElement("div"); r.className = "object-items"; for (const it of s.items) r.append(itemButton(it, "object-item", cur)); sec.append(r); }
+    kids.push(sec);
+  }
+  pane.replaceChildren(...kids);
+}
+
+/** beside = 第一次打开时窗摆在谁的左边（右上角那一列）。 */
+export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; readonly beside: HTMLElement }): AdapterPart {
+  const { ui } = d, tc = ui.cursor();
+  let syncing = false, pending = false;
+  const cur: Current = { page: VIEW_SETTINGS_PAGES[0]!.id, act: (id) => ui.act(id), set: (g, k, v) => ui.set(g, k, v) };
+  return {
+    sync() {
+      const f = tc.take();
+      if (f && !f.has("viewSettings") && !pending) return;
+      const o = ui.display.viewSettings.window;
+      if (!o) {
+        pending = false;
+        if (win?.fw.isOpen() && win.cur === cur) { syncing = true; win.fw.close(); syncing = false; }
+        return;
+      }
+      const w = windowOnce();
+      cur.page = o.page;
+      w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.viewSettings.window) ui.act(VIEW_SETTINGS_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
+      w.fw.setTitle(VIEW_SETTINGS_PAGES.find((p) => p.id === o.page)?.title ?? VIEW_SETTINGS_PAGES[0]!.title);
+      if (fieldEditing(w.pane)) pending = true;   // 正在打名字：重画会把框换掉
+      else { pending = false; draw(w.pane, o.sections, cur); }
+      if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
+      w.fw.clamp();
+    },
+    close() {
+      tc.close();
+      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; if (win.fw.isOpen()) win.fw.close(); win.pane.replaceChildren(); }
+    },
+  };
+}

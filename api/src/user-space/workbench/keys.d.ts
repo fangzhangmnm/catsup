@@ -42,7 +42,10 @@ export declare const FLOAT_WINDOW: WorkbenchKey<FloatWindowState>;
 export declare const LOOK: WorkbenchKey<Look>;
 /** 用户存的画风（名字 + 一份轴的值），整份文件一份、不按编辑器场景分（user 12-09「用户可以存preset，先跟着文件吧」）。按存的先后排；界面按名字排。 */
 export declare const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]>;
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** X 光（画风工单第 3 刀，2026-12-10）：开着 = 被挡住的边也画出来（淡的）。和画风正交（user 12-09「x ray又是一个正交的」），所以不在画风的值里、自己一个子模块。
+ *  按编辑器场景各记一份（像编辑器相机）；跟着文件走。开关 = 右上角的 X 光钮、Alt+Z（动作 view.xray）。 */
+export declare const XRAY: WorkbenchKey<boolean>;
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export declare const WORKBENCH_KEYS: Readonly<{
     config: readonly import("./config.ts").ConfigGroupDecl[];
     view: readonly WorkbenchSubmodule[];

@@ -21,7 +21,7 @@ export interface SelectionMark {
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
     readonly rows?: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim";
+    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" | "edgeHidden";
 }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer {
@@ -50,6 +50,8 @@ export declare class SelectionMarks extends DerivedData<typeof ONE, SelectionMar
     #private;
     /** 选区（壳 set；不 set = 没有选区）。 */
     readonly selection: DerivedDataInputParameter<SelectionInput | null>;
+    /** X 光开没开（壳照视图里那一格 set；不 set = 关着）。 */
+    readonly xray: DerivedDataInputParameter<boolean>;
     constructor(src: Src, root: Guid);
     /** 现在要画的。拿到就用，不留着。 */
     current(): SelectionMarksValue;

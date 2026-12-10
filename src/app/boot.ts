@@ -55,6 +55,8 @@ import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux } from "../look/aux.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
+import { accentOf } from "../look/choices.ts";
+import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { Devices, attachInput } from "../user-space/input-abstraction/index.ts";
@@ -66,7 +68,7 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
@@ -202,6 +204,19 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
   return { activePath: [] };
 }
 
+/** 视图设置的「选中色」（src/look/choices.ts 里的一套，#rrggbb）→ 渲染引擎要的那一份（sRGB 的数）。一个 id 只翻一次：引擎按同一个对象认「没换」。 */
+const accents = new Map<string, Parameters<Renderer3["setAccent"]>[0]>();
+function accentFor(id: string): Parameters<Renderer3["setAccent"]>[0] {
+  let a = accents.get(id);
+  if (a === undefined) {
+    const c = accentOf(id), n = (h: string): number => parseInt(h.slice(1), 16);
+    a = c.marks ? { marks: { faceSelected: n(c.marks.faceSelected), faceActive: n(c.marks.faceActive), faceHover: n(c.marks.faceHover), edgeSelected: n(c.marks.edgeSelected), edgeActive: n(c.marks.edgeActive), pointSelected: n(c.marks.pointSelected), pointActive: n(c.marks.pointActive) },
+      ...(c.scrub ? { scrub: n(c.scrub) } : {}), ...(c.warn ? { warn: n(c.warn) } : {}) } : null;
+    accents.set(id, a);
+  }
+  return a;
+}
+
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
 let opened: { readonly wb: Workbench; shot(): PackageThumbnail | null; close(): void } | null = null;
@@ -264,6 +279,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
   const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
   selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
+  selMarks.xray.set(wb.view.get(XRAY, scene));   // X 光（画风工单第 3 刀）：开着 = 选中的标记给画着的每份摆放打被挡住的边的标记
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
@@ -283,22 +299,24 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     dirty = false;
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
     renderer.setLook(wb.view.get(LOOK, scene));   // 画风归视图（按编辑器场景各一份）；同一份值不重翻（画风工单第 2 刀）
+    renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
     renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
    *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
   const drawPart = (): UiPart => {
-    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
     return {
       sync() {
         const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${scene}`);
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
-        const m = selMarksSub.take(), p = ic.take(), t = mc.take();
-        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || t) dirty = true;
+        if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
+        const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length;
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || k || t) dirty = true;
       },
-      close() { dc.close(); ic.close(); wc.close(); mc.close(); selMarksSub.close(); },
+      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); selMarksSub.close(); },
     };
   };
   /** 图的像素变了（文档里写过的另有上面那一条；这里管的是不经文档的那一种：收着的画摊开好了）= 重画。 */

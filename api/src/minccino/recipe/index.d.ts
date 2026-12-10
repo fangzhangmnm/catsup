@@ -146,4 +146,4 @@ export declare function isStyled(p: Recipe): boolean;
  * 地面网格 / 辅助几何跟内容画（编辑器的东西不另画一遍）。
  */
 export declare function recipePasses(p: Recipe): PassDecl[];
-export { compileLook, ENGINE_PLAIN_LOOK, type CompiledLook } from "./compile.ts";
+export { compileLook, lookGapsOf, ENGINE_PLAIN_LOOK, type CompiledLook } from "./compile.ts";
