@@ -9,7 +9,8 @@
 //   「角上的一列在不在、是不是宽 2 的小数」「账上写过的哪些地方会让这一列的这一份不对」由每种几何的做法答（./from-mesh.ts）；这个文件不 import 做法。
 //
 // ───── 定义（写死；标准答案、显卡版、落点都用这一份。「画要什么数据」第八节第 1、2 条）
-// ① 一块多边形 = 一张面的一圈角在这一列上的值，照这一圈的先后。有角不是有限的数（NaN = 没有位置）的面、平面上面积是零的面、切不出三角形的面 = 没有多边形，不占任何格。
+// ① 一块多边形 = 一张面的一圈角在这一列上的值，照这一圈的先后。没有位置的面、切不出三角形的面 = 没有多边形，不占任何格。
+//    有没有位置只问小库 src/utilities/place-on-canvas（绘制工单第 8 刀，2026-12-10）：有角是 NaN、或者平面上围着的面积不到门槛 = 没有位置；这个文件里不另写判法。
 //    数完全一样的面并成一块（mirror 的两半：镜出来的面一圈的先后是反的、起点可能不同，所以先摆成同一种写法再比——从 (u, v) 最小的那个角起、照面积为正的方向）。
 //    多边形的先后 = 它的头一张面的行号从小到大。
 // ② 归属按多边形认，不按三角形认（一张面切成哪几个三角形会变）。格 (x, y) 盖着 [x, x+1] × [y, y+1]，中心 c = (x + 0.5, y + 0.5)。
@@ -32,6 +33,7 @@ import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset
 import type { Json } from "../../document-model/undo/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
@@ -118,18 +120,16 @@ function reach(P: Float64Array, x: number, y: number): boolean {
 /** 一张面的一圈在这一列上的值，摆成同一种写法（从 (u, v) 最小的角起、面积为正的方向）。没有多边形 = null。 */
 function polygonOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Float64Array | null {
   const s = tri.ringStart[f], m = tri.ringStart[f + 1] - s;
-  if (m < 3 || tri.triCount[f] === 0) return null;
+  if (tri.triCount[f] === 0 || !ringHasPlace(uv, tri.ringCorner, s, m)) return null;
   const raw = new Float64Array(2 * m);
   let first = 0;
   for (let i = 0; i < m; i++) {
     const c = tri.ringCorner[s + i], u = uv[2 * c], v = uv[2 * c + 1];
-    if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
     raw[2 * i] = u; raw[2 * i + 1] = v;
     if (u < raw[2 * first] || (u === raw[2 * first] && v < raw[2 * first + 1])) first = i;
   }
   let area = 0;
   for (let i = 0, j = m - 1; i < m; j = i++) area += raw[2 * j] * raw[2 * i + 1] - raw[2 * i] * raw[2 * j + 1];
-  if (area === 0 || !Number.isFinite(area)) return null;
   const out = new Float64Array(2 * m), step = area > 0 ? 1 : m - 1;
   for (let i = 0, k = first; i < m; i++, k = (k + step) % m) { out[2 * i] = raw[2 * k]; out[2 * i + 1] = raw[2 * k + 1]; }
   return out;

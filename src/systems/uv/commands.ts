@@ -6,8 +6,8 @@
 //
 // 这一家管「面在画布上的位置」：一张面的角在角上的一列里各有两个数（u, v），单位 = 格。
 //   · 读的是存着的表（不读 derived attributes）：UV 是存着的列，镜出来的、细分出来的那一份由修改器照列的声明带。
-//   · 一张面「没有位置」= 它有一个角的 u 或者 v 不是有限的数（数据契约第二节：NaN）。
-//   · 一张面有位置、在画布上却没有面积（角挤在一个点、一条线上）：uv.layout 没点名面时把它和没有位置的一起铺；它不算占着地方，也说不出密度。
+//   · 一张面有没有位置只问小库 src/utilities/place-on-canvas（绘制工单第 8 刀，2026-12-10）：有角是 NaN、或者在画布上围着的面积不到门槛（角挤在一个点、一条线上）= 没有位置。
+//     这个文件里不另写判法、不另立门槛。没有位置的面：uv.layout 没点名面时铺的就是它们；它不占着地方、说不出密度；move 不带它；uv.snap 不动它。
 //   · 铺一张面 = 把它摊平（./flatten.ts）、给它找一块空地（小库 src/utilities/uv-packing）、把这张面的每个角写上。一张面的角一起写，不只写一部分。
 //   · 这一列是哪一列由叫的人说（列的名字）。它不问这一列是不是谁的 UV，不认识像素、图、image_mapping、笔、谁叫它。
 //     像素跟不跟是叫的人的事：叫的人拿铺之前和之后的这一列自己比。
@@ -18,6 +18,7 @@ import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { unitEntry } from "../../utilities/units/index.ts";
+import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { pack } from "../../utilities/uv-packing/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
@@ -25,8 +26,6 @@ import { flattenRing, polygonArea, ringArea } from "./flatten.ts";
 
 /** 块和块之间隔几格（格）。隔一格：贴图取样时一块的边不沾到旁边那一块的颜色；补边（第二期）做了之后再看这个数。 */
 const BLOCK_GAP = 1;
-/** 画布上围着的面积不到这么多（格的平方）= 这张面在画布上没有面积：它的角挤在一个点、一条线上。十亿分之一：比任何画得上去的东西都小。 */
-const NO_AREA = 1e-9;
 /** 这一家会铺的几何类型。 */
 const GEOMETRY = "mesh";
 
@@ -79,16 +78,12 @@ function sheetOf(cmd: string, ctx: CommandContext, guid: Guid, column: string): 
     },
   };
 }
-/** 这张面现在在画布上的样子 [u0, v0, u1, v1, …]；没有位置（有角不是有限的数）、没有角 = null。 */
+/** 这张面现在在画布上的样子 [u0, v0, u1, v1, …]；没有位置（问小库）= null。 */
 function placedPolygon(s: Sheet, f: number): Float64Array | null {
   const ring = s.ring(f);
-  if (ring.length === 0) return null;
+  if (!ringHasPlace(s.uv, ring, 0, ring.length)) return null;
   const out = new Float64Array(2 * ring.length);
-  for (let i = 0; i < ring.length; i++) {
-    const u = s.uv[2 * ring[i]], v = s.uv[2 * ring[i] + 1];
-    if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
-    out[2 * i] = u; out[2 * i + 1] = v;
-  }
+  for (let i = 0; i < ring.length; i++) { out[2 * i] = s.uv[2 * ring[i]]; out[2 * i + 1] = s.uv[2 * ring[i] + 1]; }
   return out;
 }
 /** 点名的面：都得是活着的面的行号、不重。没给 = undefined。 */
@@ -116,11 +111,11 @@ const P = {
 
 const layout: ApiCommandSpec = {
   name: "uv.layout",
-  doc: "Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN. Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. Returns { placed: the faces written }.",
+  doc: "Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. Returns { placed: the faces written }.",
   params: {
     guid: P.guid, column: P.column,
-    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to lay out (row numbers). Default: every face that has no place in this column, and every face whose place has no area on the canvas (its corners sit on one point or one line)." },
-    existing: { shape: { kind: "string" }, optional: true, doc: "keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells)." },
+    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to lay out (row numbers). Default: every face that has no place in this column." },
+    existing: { shape: { kind: "string" }, optional: true, doc: "keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells; faces that have no place and are not given stay as they are)." },
     density: { shape: { kind: "number" }, optional: true, doc: "Cells per meter for the faces laid out. Default: the density of the faces that already have a place in this column (the median over those faces); if none has, the command does nothing and says noDensity." },
   },
   run(ctx, args, comment) {
@@ -131,11 +126,11 @@ const layout: ApiCommandSpec = {
     // 每张活着的面现在的样子（没有位置 = null）
     const now = new Map<number, Float64Array | null>();
     for (let f = 0; f < s.faces; f++) if (s.ring(f).length) now.set(f, placedPolygon(s, f));
-    // 要重新摊的：点名的；没点名 = 没有位置的全部，加上有位置、画布上没有面积的（角挤在一个点、一条线上：刚加的列全是 0、被操作挤扁的；user 12-09「甲乙都要」）
-    const fresh = named ?? [...now].filter(([, p]) => p === null || polygonArea(p) < NO_AREA).map(([f]) => f);
+    // 要重新摊的：点名的；没点名 = 没有位置的全部（有角是 NaN 的、画布上没有面积的；user 12-09「甲乙都要」）
+    const fresh = named ?? [...now].filter(([, p]) => p === null).map(([f]) => f);
     if (fresh.length === 0 && existing === "keep") return { placed: [] };
     // 密度（有要摊的面才用得到）：给了照给的；没给 = 照已经有位置的面——每张面自己的密度（画布上的面积 ÷ 面上的面积，开方）的中位数。
-    //   用中位数：被操作带歪了的面（内插之后挤成一条线的、拉长的）不把这个数带歪。画布上没有面积的面说不出密度，不算。
+    //   用中位数：被操作带歪了的面（拉长的）不把这个数带歪。没有位置的面说不出密度，不算。
     const scratch: number[] = [];
     let density = args.density as number | undefined;
     if (density === undefined && fresh.length > 0) {
@@ -143,7 +138,7 @@ const layout: ApiCommandSpec = {
       for (const [f, p] of now) {
         if (!p) continue;
         const onCanvas = polygonArea(p), onFace = ringArea(scratch, s.points(s.ring(f), scratch));
-        if (onCanvas >= NO_AREA && onFace > 0) each.push(Math.sqrt(onCanvas / onFace));
+        if (onFace > 0) each.push(Math.sqrt(onCanvas / onFace));
       }
       if (each.length === 0) cancel(C, "noDensity", { guid, column }, "no face has a place (with some area) in this column yet, so there is no density to follow; give density");
       each.sort((a, b) => a - b);
@@ -159,8 +154,8 @@ const layout: ApiCommandSpec = {
     }
     // 别的有位置的面：keep = 占着地方、不动；move = 一起重新找地方，形状不变
     const occupied: Float64Array[] = [];
-    //   画布上没有面积的不占地方
-    for (const [f, p] of now) if (p && !freshSet.has(f)) { if (existing !== "keep") { faces.push(f); shapes.push(p); } else if (polygonArea(p) >= NO_AREA) occupied.push(p); }
+    //   没有位置的不占地方、不跟着动
+    for (const [f, p] of now) if (p && !freshSet.has(f)) { if (existing !== "keep") { faces.push(f); shapes.push(p); } else occupied.push(p); }
     if (flat) comment({ code: "facesWithoutArea", guid, count: flat, why: `${C}: ${flat} face(s) have no area and were not laid out` });
     if (faces.length === 0) return { placed: [] };
     write(ctx, s, guid, column, faces, pack(occupied, shapes, { gap: BLOCK_GAP }));

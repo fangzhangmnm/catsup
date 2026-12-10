@@ -333,12 +333,12 @@ export interface ArrayTable {
     /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
     column(name: string): ReadonlyNumbers;
     /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
-     *  没给的列 = 填那一列的默认值（defaultOf：行号列 −1，别的 0）。
+     *  没给的列 = 填那一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf：行号列 −1，别的 0）。
      *  给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
     addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
     removeRows(pass: WritePass, rows: ArrayLike<number>): void;
     set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
-    /** 不带 data = 每一行填这一列的默认值（defaultOf）；带 = end × 宽个数。 */
+    /** 不带 data = 每一行填这一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf）；带 = end × 宽个数。 */
     addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
     removeColumn(pass: WritePass, name: string): void;
     /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。

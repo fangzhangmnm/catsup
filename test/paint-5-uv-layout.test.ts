@@ -229,14 +229,18 @@ describe("uv.layout", () => {
     eq(said(api), ""); eq(out2.placed.length, 6);
     for (const [k, face] of facesOf(d)) assert(isometric(face, 16) && face.uv.length === again.get(k)!.uv.length, `面 ${k}`);
   });
-  it("甲：有位置、画布上没有面积的面算默认要铺的——刚加的列（全是 0）给了密度就整份铺上；它们不占地方", () => {
+  it("甲：画布上没有面积的面（没写「凭空 = NaN」的列刚加出来全是 0、被写成挤在一点上的）读成没有位置——给了密度就整份铺上；它们不占地方（第 8 刀：判法在小库 place-on-canvas）", () => {
     const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
     api.runGesture([
       { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
     ] as never);
-    assert(JSON.parse(column(d)).every((x: unknown) => x === 0), "对照：刚加的列全是 0");
+    // 第 8 刀：声明了 grown: "nan" 的列一加出来每一格就是 NaN（元婴照声明的「凭空」填）
+    { const c = d.reader.table(ROOT, "corner")!.column(COL); assert(c.length > 0 && Array.from(c).every((x) => Number.isNaN(x)), "刚加的列全是 NaN"); }
+    // 第二层：把每个角写成 0（命令的参数收 0、不收 NaN）——挤在 (0, 0) 的面照样读成没有位置
+    { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }] as never); }
+    assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => x === 0), "对照：这一列现在全是 0");
     api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
     eq(said(api), "noDensity", "没有一张面说得出密度");
     // 只点名两张：别的四张还挤在 (0, 0)，不占地方（点名的可以落在 (0, 0) 那一块上）
