@@ -112,6 +112,10 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     lowRes: "打码", lowResOff: "关", lowResMode: "样子", lowResSmooth: "低清", lowResBlocky: "马赛克", lowResGaussian: "模糊",
   };
   const syncFloor = (): void => { el.topFloor = d.topFloor(); el.bottomFloor = 0; if (el.open) el.reclamp(); };
+  // 摆在哪的下限只有 topFloor 一条（总接线从窗口系统 ui/float-host.ts 递）：库缺省的左、上各 96（画画软件的布局）在三维里是一堵看不见的墙——
+  // 拖的时候不拦、存了再开被推回 (96, 96)（user 2026-12-10「位置避让出过一次空气墙的glitch」）。库 0.6.2 起能改。
+  el.placeFloor = { left: 0, top: 0 };
+  syncFloor();   // 第一次灌位置之前就要有三维的 topFloor（以前等到开窗、视口变了才设，第一次摆用的是库的缺省 60）
   window.addEventListener("resize", syncFloor);
 
   el.deck.onChange((what) => {
