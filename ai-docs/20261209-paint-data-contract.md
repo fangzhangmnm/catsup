@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 一列 UV（角上，两个小数，单位像素；NaN = 没有位置） | 定义的 corner 表 | 普通的一列 attribute，没有人定义 | 见下 |
 | 语义表 `image_mapping` | 定义的 property | 绘制系统 | 不改（多一种有定义的 property） |
-| 贴图上的 `image` | 贴图这样东西的 property | 绘制系统 | 不改（多一种有定义的 property） |
+| 图上的 `pixel_format` | 图这样东西（asset 类型 `images`，原来叫 `textures`）的 property | 绘制系统 | 不改（多一种有定义的 property） |
 
 元婴要开的口三处，user 12-09 都批了：继承规则多一栏 `interpolation`；`grown` 多一个词 `nan`；容器对写了这个词的列放开 NaN。
 
@@ -60,7 +60,7 @@
 ```
 
 - **是什么**：mesh 的定义上的一个 property。`items` 里一个键 = 一个语义的名字，值 = 这个语义的像素在哪张贴图里、照哪一列 UV 铺。
-- **名字 `image_mapping`**（user 12-09 定：「image_mapping 好」）：内容是一张对照（哪个语义 → 哪张图、照哪一列 UV）；`textures` 已经是 asset 类型的名字，不再拿来叫这个 property。
+- **名字 `image_mapping`**（user 12-09 定：「image_mapping 好」）：内容是一张对照（哪个语义 → 哪张图、照哪一列 UV）；定的时候 `textures` 还是 asset 类型的名字（同一天改叫 `images`，第四节）。
 - **这张表只管「图跟着几何走」的那一种**（user 12-09：「单品比如角色，hero piece是图片跟着几何走，然后砖墙这些是图片跟着材质走，可以换材质」）：跟着材质走的图由材质自己引用，不进这张表，怎么铺归材质（11-23）；第一期不做。
 - **谁定义**：绘制系统（`src/systems/paint/`，名字常量旁边写定义，号 1.0.0，随绘制系统的登记单交给文档的口）。显示经总接线递进来的读法读，不 import 绘制系统。
 - **语义的名字**：任何不空的字符串。第一期只有 `color`（颜色；没有材质的面，显示直接读它）。以后的 `roughness`、`normal` 这些名字到材质那一段再定，尽量用 Blender 的 Principled BSDF 上的叫法。
@@ -74,23 +74,25 @@
   - 一行里多出不认识的键 = 带着。`items` 里的行都读不懂、`items` 不是字典 = 这个 property 坏了，照文件协议在门口列给人看。
 - **画布多大、占着哪里、铺的密度都不存**（user：「画布能不存旧不存」）：多大在贴图的字节里；占着哪里从 UV 列算。
 
-## 四、贴图这样东西的 JSON
+## 四、图这样东西的 JSON（asset 类型 `textures` 改叫 `images`）
 
-`workpiece/textures/<GUID>/texture.json`，旁边是字节 `image.<后缀>`（后缀照字节是什么：画出来的 = `image.ora`）。
+- **asset 类型改名**（user 12-09：「贴图这种 asset 类型要不要从 textures 改叫 images 要，需要，blender也是这样的」）：类型的名字、包里的文件夹 `workpiece/textures/` → `workpiece/images/`；主 JSON `texture.json` → `image.json`；字节的文件名照旧是 `image.<后缀>`。`textures` 是出过门的名字，照文件契约进改名表（读的时候认老名字，写的时候写新名字）。程序里的改名在工单第 4 刀做。词典里这样东西的中文叫法跟着第 4 刀一起对。
+
+`workpiece/images/<GUID>/image.json`，旁边是字节 `image.<后缀>`（后缀照字节是什么：画出来的 = `image.ora`）。
 
 ```json
 { "_version": "1.0.0", "_etag": "…", "_timestamp": "…",
   "name":  { "value": "颜色" },
-  "image": { "_version": "1.0.0", "data": "color", "colorspace": "sRGB", "alpha_mode": "STRAIGHT" } }
+  "pixel_format": { "_version": "1.0.0", "data": "color", "colorspace": "sRGB", "alpha_mode": "STRAIGHT" } }
 ```
 
-- **`image`**（绘制系统定义，号 1.0.0）：说字节里的像素是哪种数。
+- **`pixel_format`**（绘制系统定义，号 1.0.0；这一页前几版叫 `image`，类型改叫 `images` 之后「图上的 image」读着重复，换成这个工作名）：说字节里的像素是哪种数。
   - `data`：`"color"` = 颜色（第一期只做这一种）。留给以后的两个词：`"value"` = 一个数、`"label"` = 标签（到做的时候再定样子；标签照家规要在这里带一张「编号 → 条目的 GUID」的对照表）。
   - `colorspace`、`alpha_mode`：Blender 的 Image 上的两个名字和取值。颜色 = `sRGB`、`STRAIGHT`（不预乘）。写在文件里，不让读的人去翻程序。
-  - 不认识的 `data` 的词 = 这张贴图的像素这个程序读不了：显示不画，贴图原样带着。
+  - 不认识的 `data` 的词 = 这张图的像素这个程序读不了：显示不画，图原样带着。
 - **`name`**：没有定义的 property，给人看的名字；「开始画」时填语义的名字，人不用起名。
-- **字节**：ORA（画画内核读写；图层、蒙版都在里面）。导入的原图（png、jpg）以后同一个位置放，`image` 的三栏一样。
-- 贴图这种 asset 类型的号不动（1.0.0）：主 JSON 多一个 property 不算它变了。
+- **字节**：ORA（画画内核读写；图层、蒙版都在里面）。导入的原图（png、jpg）以后同一个位置放，`pixel_format` 的三栏一样。
+- 这种 asset 类型的号不动（1.0.0）：改名走改名表，主 JSON 多一个 property 不算它变了。
 
 ## 五、继承规则多的那一栏 `interpolation`
 
@@ -122,21 +124,22 @@ interpolation: "linear" | "nearest"
 |---|---|---|---|
 | zip 容器 | 2.0.0 | 不动 | 清单没变 |
 | 三维内核 | 21.0.0 | 不动 | 目录结构、asset 怎么存没变 |
-| asset 类型 definitions、textures | 1.0.0 | 不动 | 只是多了 property |
+| asset 类型 definitions、images（原来叫 textures） | 1.0.0 | 不动 | 只是多了 property；改名走改名表 |
 | 几何类型 mesh | 1.0.0 | 不动 | 真相列没变；继承规则多一栏在开发版不动号 |
 | property `image_mapping`（新） | — | 1.0.0 起 | 绘制系统定义 |
-| property `image`（新） | — | 1.0.0 起 | 绘制系统定义 |
+| property `pixel_format`（新） | — | 1.0.0 起 | 绘制系统定义 |
 
 - 依据 = 文件契约图「号什么时候动」：开发版只有 major 会动；发正式版时拿前后两次的登记比，该告诉人的算 minor。新程序读的这套格式还没上过正式版，所以到第一次发正式版时，这些都算在各自的 1.0.0 里。
 - UV 列是普通的列，列没有号。
 
-## 七、要 user 点头的（四处都点过了）
+## 七、要 user 点头的（五处都点过了）
 
 1. **元婴开口：继承规则多一栏 `interpolation`**（`ColumnInheritance` 从三栏变四栏；容器查样子；mesh 的默认表多一栏；文件库认三栏或者四栏）。两个词 `linear`、`nearest`，默认表见第五节。user 12-09：「可以」。
 2. **元婴开口：`grown` 多一个词 `nan`**（第二节）。user 12-09：「可以」。
 3. **容器只对写了 `grown: "nan"` 的列放开 NaN**。user 12-09：「可以」。
 4. **语义表的名字** = `image_mapping`。user 12-09 定了。
+5. **asset 类型 `textures` 改叫 `images`**。user 12-09 定了（第四节）。
 
-做完说一声就行、不用先批的（文件契约图「谁来批」）：多两种有定义的 property（语义表、`image`）；几个工作名（`image`、`data`）。
+做完说一声就行、不用先批的（文件契约图「谁来批」）：多两种有定义的 property（`image_mapping`、`pixel_format`）；几个工作名（`pixel_format`、`data`）。
 
 记的账：以后看别的情况能不能用 NaN 承担别的列的功能 = 上岸表第 178 件。
