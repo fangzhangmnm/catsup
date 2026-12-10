@@ -8,9 +8,9 @@ import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "./registry.ts";
 
 const V1 = version(1, 0, 0);
-// document.asset 2.0.0（2026-12-09，绘制工单第 3 刀）：document.asset.addAttribute 的 spec.inherit 多一栏可以省的 interpolation、grown 多一个词 nan。
-//   老的叫法照样叫得通（没写的那一栏照默认表补）；升 major 是照 scripts/api-out-the-door.mts 的规矩（参数的样子变了 = major，它不分嵌在里面的字段是不是可以省的）。
-const ASSET_VERSION = version(2, 0, 0);
+// document.asset 1.1.0（2026-12-09，绘制工单第 3 刀）：document.asset.addAttribute 的 spec.inherit 多一栏可以省的 interpolation、grown 多一个词 nan；老的叫法照样叫得通。
+//   当天先照升号脚本的判法升成过 2.0.0，user：「改回minor」；脚本同一天改成认得「record 里只多了可以省的键 = minor」。
+const ASSET_VERSION = version(1, 1, 0);
 
 const DOCUMENT_ASSET: ApiModule = {
   prefix: "document.asset", version: ASSET_VERSION, layer: "document-model",

@@ -173,7 +173,7 @@
 - 容器只对声明里写了 `grown: "nan"` 的列放开 NaN（加列、写格、成批改写落定三处）；无穷大照旧拒。文件库读几何文件时同一条。
 - mesh 的 attributes 列默认的继承规则表多一栏：存小数的两种 = `linear`，别的 = `nearest`；八个内置列都是 `nearest`。
 - 只有三栏的声明（这一栏出来之前写的文件；命令 `document.asset.addAttribute` 的 spec 里没写这一栏）：别的三栏照写的，这一栏照默认表补进声明，说一声（代号 `interpolationDefaulted`）。补完还不合规矩的整本照旧当成不认识的，原样带着，不往里补。
-- API：`document.asset` 模块 1.0.0 → 2.0.0（`addAttribute` 的 spec 的样子变了；老的叫法照样叫得通，升 major 是照 `scripts/api-out-the-door.mts` 的规矩）。
+- API：`document.asset` 模块 1.0.0 → 1.1.0（`addAttribute` 的 spec 多了一栏可以省的；老的叫法照样叫得通）。当天先照升号脚本的判法升成过 2.0.0，user 12-09：「改回minor」；`scripts/api-out-the-door.mts` 同一天改成：参数是 record、只多了可以省的键 = minor。
 
 **自由建模的中层（`src/freeform/kernel/edit-mesh-core.ts`；操作一行没改）**
 - 「夹在几个之间」三处：

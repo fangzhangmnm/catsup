@@ -2,7 +2,7 @@
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀后一半）。user 2026-12-05：号的守卫「只在升 app 的版本号的那一刻对一次」同意；
 //   快照「就在这份清单上印出每个模块的号，对的时候对它」可以考虑、试行——所以这里没有另立快照文件：
 //   上一次升号时的样子 = 上一次改 src/version.ts 的那个提交里的 api/commands.md；现在的样子 = 现在生成的那一页。两页用同一个读法读出对外的样子再比。
-// 比什么（判断在 src/backward-compatibility/api-surface.ts）：一个模块里删了命令、参数的样子变了、多了必有的参数 = 要升 major；
+// 比什么（判断在 src/backward-compatibility/api-surface.ts）：一个模块里删了命令、参数的样子变了、多了必有的参数 = 要升 major（参数是 record、只多了可以省的键 = minor，2026-12-09）；
 //   加了命令、加了可以省的参数 = 要升 minor；少了一个模块 = API 总的号升 major，多了一个模块 = 升 minor；
 //   升 major 的那一次，不见了的命令要在改名和退役的表（API_NAME_CHANGES）里有去向。不够 = 列出来、退出码 1（bump.sh 停在这里，不升号）。
 // 上一次升号时的清单上还没有号（这套东西之前的版本）= 这一次算起点，什么都不比。
@@ -28,6 +28,23 @@ export function surfaceOf(page: string): Surface {
   for (const [n, c] of [...commands]) if (!c.module) commands.delete(n);   // 历史的动作没有「模块」那一行：不是命令
   return { api, modules, commands };
 }
+/** 一个参数的样子（第一行 + record 的键一行一个）前后两版：后一版是不是只比前一版多了几个可以省的键（连同它们底下的键）。
+ *  user 2026-12-09：「改回minor」——record 里多一栏可以省的字段和多一个可以省的参数是同一回事，老的叫法照样叫得通。
+ *  record 那一行的概要 `record { a, b? }` 里带问号的名字不算进比较（多出来的那一栏在下面自己有一行）。少了一个键、一个键的样子变了、多了必有的键 = 不是。 */
+function onlyOptionalFieldsAdded(before: string, after: string): boolean {
+  const norm = (l: string): string => l.replace(/record \{([^}]*)\}/g, (_, body: string) => `record { ${body.split(",").map((x) => x.trim()).filter((x) => x && !x.endsWith("?")).join(", ")} }`);
+  const old = before.split("\n"), now = after.split("\n");
+  let i = 0, skip = -1, added = 0;
+  for (const l of now) {
+    const indent = l.length - l.trimStart().length;
+    if (skip >= 0 && indent > skip) continue;   // 多出来的那个键底下的键
+    skip = -1;
+    if (i < old.length && norm(l) === norm(old[i])) { i++; continue; }
+    if (!/^ +- `[^`]+`（可省）/.test(l)) return false;
+    skip = indent; added++;
+  }
+  return i === old.length && added > 0;
+}
 const worse = (a: Bump, b: Bump): Bump => (a === "major" || b === "major" ? "major" : a === "minor" || b === "minor" ? "minor" : "none");
 
 /** 两页比：哪里的号升得不够。空的 = 都够。before 那一页上没有号 = 起点，交回空的。 */
@@ -47,7 +64,11 @@ export function apiProblems(before: string, after: string): string[] {
       for (const [k, p] of c.params) {
         const q = n.params.get(k);
         if (!q) { needs = "major"; why.push(`${name}: param ${k} is gone`); }
-        else if (q.sig !== p.sig || (p.optional && !q.optional)) { needs = "major"; why.push(`${name}: param ${k} changed`); }
+        else if (p.optional && !q.optional) { needs = "major"; why.push(`${name}: param ${k} changed`); }
+        else if (q.sig !== p.sig) {
+          if (onlyOptionalFieldsAdded(p.sig, q.sig)) { needs = worse(needs, "minor"); why.push(`${name}: param ${k} has new optional fields`); }
+          else { needs = "major"; why.push(`${name}: param ${k} changed`); }
+        }
         else if (!p.optional && q.optional) { needs = worse(needs, "minor"); why.push(`${name}: param ${k} became optional`); }
       }
       for (const [k, q] of n.params) if (!c.params.has(k)) { needs = worse(needs, q.optional ? "minor" : "major"); why.push(`${name}: new ${q.optional ? "optional" : "required"} param ${k}`); }
