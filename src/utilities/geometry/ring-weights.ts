@@ -1,12 +1,12 @@
-// src/freeform/kernel/between.ts —— 「夹在几个之间」的权重：一个点落在一圈点上，各占多少（绘制工单第 3 刀）。
-// created 2026-12-09 by Claude Fable 5.2。设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第二节第 3 条第 3 种（新角到老面上按位置取值）、
+// src/utilities/geometry/ring-weights.ts —— 一个点落在一圈点上，各占多少（绘制工单第 3 刀）。
+// created 2026-12-09 by Claude Fable 5.2，先放在 src/freeform/kernel/between.ts；同日搬进几何小库（user 12-09：「搬库可以」）。设计 ai-docs/20261127-freeform-base-provenance-and-inheritance.md 第二节第 3 条第 3 种（新角到老面上按位置取值）、
 //   第八节第 3 条（「等第一列连续的数来的时候对标 Blender 的多边形内插再定」）。
 // 对标 Blender：BM_loop_interp_from_face（bmesh_interp.cc）把面压到它自己的平面上，再叫 interp_weights_poly_v2（math_geom.cc）——mean value coordinates；
 //   点落在圈的一条边上（含落在圈上的一个点上）时，只有那条边的两头有权重，照在边上的位置分。
 // 和 Blender 不一样的一处：「落在边上」的容差 Blender 是写死的 1e-5（它的数是单精度、单位不定）；这里的数是米、双精度，容差跟这一圈的大小走（最长的跨度 × 1e-9）。
-// 只懂几何：进来的是坐标，不认识表、行号、列。中层（edit-mesh-core.ts）拿权重去混连续的列、给离散的列挑占得最多的那个角。
-import { ringNormal } from "../../utilities/geometry/index.ts";
-import { hypot } from "../../utilities/exact-math/index.ts";
+// 只懂几何：进来的是坐标，不认识表、行号、列。用它的人（现在是自由建模的中层）拿权重去混连续的列、给离散的列挑占得最多的那个角。
+import { ringNormal } from "./ring.ts";
+import { hypot } from "../exact-math/index.ts";
 
 /** P 里前 m 个点（三个数一个点）围成的一圈上，点 at 各占多少：m 个权重，和是 1。圈不到三个点、没有面积 = null（取不出来，叫的人另想办法并且说一声）。
  *  点不在这一圈的平面上 = 先压到平面上；落在圈外面 = 照样算（有的权重是负的）。 */

@@ -12,12 +12,12 @@
 //       这里只留「一次叫里同一样东西处理两遍」（同一条边切两刀、同一张面分两次、同一个点并两次……：重复来自操作自己算出来的清单，边境和规矩都看不到），
 //       和各个操作自己的「做不成」（不在这张面上、两点挨着中间没东西、外沿不成一圈……）。
 //   · 夹在几个之间（绘制工单第 3 刀，2026-12-09 Claude Fable 5.2）：三处——分边切出来的点和它在挨着的面上的角（两头照 t 分）；换圈、照着建面时既不在老圈上、也不是老圈上的点的拷贝的新角
-//       （到老面上按这个点的位置取：权重 = between.ts；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
+//       （到老面上按这个点的位置取：权重 = 几何小库的 ringWeights；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
 //       每一列照自己的声明取：interpolation 是 linear = 按权重混，nearest = 取占得最多的那一个（一样多 = 先写的）。这里照旧不认识任何列名。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
-import { ringWeights } from "./between.ts";
+import { ringWeights } from "../../utilities/geometry/index.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
 interface Was { readonly c: number; readonly p: number }

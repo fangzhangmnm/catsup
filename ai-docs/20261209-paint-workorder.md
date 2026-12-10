@@ -178,7 +178,7 @@
 **自由建模的中层（`src/freeform/kernel/edit-mesh-core.ts`；操作一行没改）**
 - 「夹在几个之间」三处：
   1. 分边（`splitEdges`）：切出来的点夹在边的两头之间（第一个点占 1 − t、第二个点占 t）；挨着的面上的新角夹在这张面在这条边两头的两个角之间，同一个比例。
-  2. 换圈、照着一张面建面时，既不在老圈上、也不是老圈上的点的拷贝的新角：到老面上按这个点的位置取（11-27 设计页第二节第 3 条第 3 种）。权重 = mean value coordinates，对标 Blender 的 `BM_loop_interp_from_face` / `interp_weights_poly_v2`，在 `src/freeform/kernel/between.ts`。老圈的点用这条命令开始时的位置（中层在 `movePoints` 里记下被挪的点原来在哪；角上没有别的列时这一段整个不做）。老面没有面积 = 取离得最近的那个老角，说一句 `cornerValuesByNearest`。
+  2. 换圈、照着一张面建面时，既不在老圈上、也不是老圈上的点的拷贝的新角：到老面上按这个点的位置取（11-27 设计页第二节第 3 条第 3 种）。权重 = mean value coordinates，对标 Blender 的 `BM_loop_interp_from_face` / `interp_weights_poly_v2`，在几何小库 `src/utilities/geometry/ring-weights.ts`（`ringWeights`；先放在自由建模的内核目录，user 12-09「搬库可以」之后搬的）。老圈的点用这条命令开始时的位置（中层在 `movePoints` 里记下被挪的点原来在哪；角上没有别的列时这一段整个不做）。老面没有面积 = 取离得最近的那个老角，说一句 `cornerValuesByNearest`。
   3. 焊点带权重（`weldPoints` 的 `to: { weights }`，产品里只有桥接的合并这么叫）：留下的点、挤成一个的那几个角照组里的权重夹。
 - 每一列照自己的声明取：`linear` = 按权重混；`nearest` = 抄占得最多的那一行。凭空：`grown` 写了 `nan` 的填 NaN。中层照旧不认识任何列名。
 - 占 0 的来源不读、不算（它是 NaN 也不带进来）；有份的来源里有 NaN，混出来就是 NaN（数据契约第二节的读法）。
@@ -198,6 +198,5 @@
 **没做、要知道的**
 - 面里凭空加的点（刀落在面里、插入、倒角的交点）在点这张表上的列照旧是「凭空」：操作经 `addPoints` 加点，接口上没有「这个点夹在哪几个点之间」这句话。角上的列不受影响（角是到老面上按位置取的）。要补 = 给 `EditMesh` 加一句话，是开口，没做。
 - 切出来之后又被挪的点（环切的滑动、软选择）：角上的值不跟着改（「行没变，值就不动」）。Blender 的 Correct UVs 那一类功能没做。
-- 权重的算法住自由建模的内核目录，没进几何小库：小库的口「要多开口先问 user」。硬表面、UV 系统以后要用同一个算法时搬过去。
 - 声明里 `grown` 是 `nan`、别的栏却是这个程序不认识的词的文件：整本继承规则当成不认识的带着，程序照默认表办（默认不放开 NaN），那一列里有 NaN 的话这一列读不进来。现在没有会写出这种文件的程序。
 - 公共随机走（`test/freeform-walk.test.ts`）在这一刀之前的 main 上就停在第 1 组第 83 下（吸附那一道的检查），所以这一刀没有被 14 组随机走整个盖到。合回 main 之后全套还红着的另一处 = `test/workpiece-view-imports-guard.test.ts` 点名第 4 刀的探针脚本 `scripts/probe-paint-display.mts` import 了自由建模的模块，这一刀没动它。施工时临时跳过吸附那一道跑过一遍：这一刀前后红的是同一处（「对拍的命令都真比过」的计数），别的都过；跳过的改动没有留在仓里。
