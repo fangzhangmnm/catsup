@@ -425,6 +425,8 @@ export interface ViewSettingsSection {
         readonly open: boolean;
         readonly summary: string;
     };
+    /** 折叠组里的一个小话题（只有一行小标题、不单独折；组折着时交互那一侧不交它）。 */
+    readonly sub?: true;
 }
 /** 视图设置里一节的折 / 开：act(VIEW_SETTINGS_FOLD + 那一节的 id)。 */
 export declare const VIEW_SETTINGS_FOLD = "view.fold:";
