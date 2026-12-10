@@ -5,11 +5,12 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 105 条命令：上架了 39 条，没上架 66 条，不上架 0 条。
+一共 107 条命令：上架了 39 条，没上架 68 条，不上架 0 条。
 
 ## 登记对不上的
 
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
+- `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
 ## 上架了（39 条）
 
@@ -55,7 +56,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（66 条）
+## 没上架：还没有不靠键盘的入口（68 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -125,6 +126,8 @@
 | `part.setPlacement` | Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
+| `uv.layout` | Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). |
+| `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole cell (u and v each rounded). |
 
 ## 不上架（0 条）
 

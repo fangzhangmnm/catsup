@@ -40,6 +40,7 @@ import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { UV_API } from "../systems/uv/index.ts";   // 绘制工单第 5 刀：UV 系统的命令（uv.layout、uv.snap）
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
 import { SELECTION_API } from "../systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 下指令的四条
@@ -181,7 +182,7 @@ function documentOptions(): DocumentOptions {
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, { wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg) => console.warn(msg) }) });
-const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API];
+const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
 function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }

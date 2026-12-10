@@ -99,7 +99,7 @@ y = band(y, "一、谁知道什么", "上面的叫下面的；下面的不知道
 USER = [dict(none=True, title="画画的工具和界面", where="src/user-space/tools/ · 第 9–11 刀",
              body=["屏幕上的轨迹和相机 → 射线（定义自己的坐标）；问「最后那一份上的落点」；把落点交给绘制系统的「一笔的手感」，拿回笔尖的单子；叫 paint.stroke。",
                    "笔的大小按屏幕。显卡版的一笔写在这里，由总接线递给绘制系统。不拿元婴的写入口。"])]
-SYS = [dict(none=True, title="UV 系统 uv.*", where="src/systems/uv/",
+SYS = [dict(title="UV 系统 uv.*", where="src/systems/uv/ · 第 5 刀做了",
             body=["管 UV 坐标。uv.layout：读角上一列现在的 UV 坐标，给点名的面找位置，写回这一列（增量 / 重排）。uv.snap：取整到格点。",
                   "不知道：像素、图、image_mapping、谁叫它。"]),
        dict(none=True, title="绘制系统 paint.*", where="src/systems/paint/",
@@ -119,8 +119,10 @@ DATA = [dict(title="元婴里的三样", where="数据契约 = ai-docs/20261209-
              body=["一条射线打在这个定义最后那一份的哪张面、哪一点。不存东西，每问一次过一遍三角形。", "不知道：UV、相机。"])]
 INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 写好了，新程序还没有人用",
               body=["一张画 = 元婴里的一个 blob。里面是画画内核的一份作品；内核封的每一步交给三维的撤销；存盘时编成 ORA。", "新程序里 import 画画内核的只有它。（提案里多一个：绘制系统里「一笔的手感」那个文件。）"]),
-         dict(none=True, title="小库：铺法 · 笔尖的标准答案", where="src/utilities/uv-packing/ · src/utilities/tip-coverage/",
-              body=["铺法：已经占着的多边形和要铺的多边形进，位置出。", "笔尖的标准答案：每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU 版，Node 里能跑；显卡版要和它逐位一样。"]),
+         dict(title="小库：铺法", where="src/utilities/uv-packing/ · 第 5 刀做了",
+              body=["已经占着的多边形和要铺的多边形进，位置出：每个多边形一块，只平移整数格，互相不叠。"]),
+         dict(none=True, title="小库：笔尖的标准答案", where="src/utilities/tip-coverage/ · 第 7 刀",
+              body=["每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU 版，Node 里能跑；显卡版要和它逐位一样。"]),
          dict(title="渲染引擎", where="src/minccino/",
               body=["接口里现在没有贴图。", "还没有：顶点的 UV 坐标（每一列一个属性）、一份几何照名字带的 imageMapping、「交出一张贴图的像素」texture()、账上「哪几张贴图要重拿」。"])]
 for name, boxes in [("用户态", USER), ("系统层", SYS), ("数据基座", DATA), ("基础设施层", INFRA)]:
