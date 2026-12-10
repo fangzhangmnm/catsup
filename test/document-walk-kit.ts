@@ -587,7 +587,7 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
 /** UV 系统的命令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */
 export const UV_SEEN: Record<string, number> = {};
 /** 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 经 APIRegistry 走的动作。挑一个文档里真有的 mesh 定义：角上还没有 UVMap 这一列 = 先加上（声明照数据契约：凭空 = NaN、夹在几个之间 = linear）；
- *  有了 = 叫 uv.layout（密度有时给有时不给、面有时点名、keep / move、少数乱写）或者 uv.snap。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+ *  有了 = 叫 uv.layout（方法有时给有时不给（第 10 刀：记在 uv_layout 里）、密度有时给有时不给、面有时点名、keep / move、少数乱写）或者 uv.snap。不在底座自带的那一组里，要走的人放进 opts.actions。 */
 export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Document, r: () => number) => {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const meshes = [...x.reader.guids()].filter((g) => (x.reader.find(g, ["geometry_type", "value"]) as Json | undefined) === "mesh");
@@ -600,7 +600,7 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   const k = Math.floor(r() * 10);
   const c: Call = corner && !has
     ? { name: "document.asset.addAttribute", args: { guid, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
-    : k < 7 ? { name: "uv.layout", args: { guid, column: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
+    : k < 7 ? { name: "uv.layout", args: { guid, column: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
     : { name: "uv.snap", args: { guid, column: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
