@@ -100,7 +100,7 @@ export interface AoParams {
 export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
 /** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中；null = 铺满）；
  *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
- *  shell = 固定屏外面的塑料壳（null = 外面涂黑）。 */
+ *  shell = 塑料壳（null = 没有；固定屏 = 屏外面那一圈，没有壳外面涂黑；铺满 = 画板边缘往里一圈细边，画面整格、居中）。有壳时屏里四边压暗。 */
 export interface ScreenRecipe {
     readonly pixelate: number;
     readonly fixed: {

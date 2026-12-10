@@ -17,14 +17,16 @@ export const UI_CURSORS = ["arrow", "text", "grab", "grabbing", "resize-ew", "re
 /** 光标图的边长（CSS px）：24 格的图标四周各留 1.5 格给白边。 */
 const PAD = 1.5, BOX = 24 + PAD * 2;
 const INK = "#1c1c1c", HALO = "#ffffff";
+/** 线多粗、白边撑出去多宽（图标 24 格里的单位）。2026-12-10 从 1.7 / 1.15 调细：user 在 4K 电视 150% 下看「胖一些，就是觉得有点玩具感」。图标里自己写了线宽的那几笔照它自己的。 */
+const LINE = 1.3, HALO_R = 0.75;
 
 /** 一张光标的 SVG（纯函数，node 里能跑）：inner = 图标 <symbol> 里面的内容；scale = 1 或 2（画多大）。 */
 export function cursorSvg(inner: string, scale: number): string {
   const px = BOX * scale;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-PAD} ${-PAD} ${BOX} ${BOX}">`
-    + `<defs><filter id="h" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="1.15"/></filter></defs>`
-    + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
-    + `<g fill="none" stroke="${INK}" color="${INK}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+    + `<defs><filter id="h" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="${HALO_R}"/></filter></defs>`
+    + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
+    + `<g fill="none" stroke="${INK}" color="${INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
 }
 const url = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
