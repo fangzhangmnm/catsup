@@ -351,14 +351,6 @@ export interface ObjectSection {
     readonly fields: readonly ObjectField[];
     readonly items: readonly InteractionActionItem[];
     readonly note: string | null;
-    /** 按住小标题那一条拖着换先后（2026-12-09，修改器清单）：同一个 group 的几节之间拖；松手在哪一节前面 = act(drops[那一节的 id])，在这一组最后 = act(drops[""])。
-     *  drops 里没有的落点（拖回原处）= 不交。不能拖的节不写。 */
-    readonly drag?: {
-        readonly group: string;
-        readonly drops: {
-            readonly [beforeSection: string]: string;
-        };
-    };
     /** 块（照 Unity 的 Inspector：一节 = 一个块，2026-12-10 user「按照一个json块编辑器的思路做」）标题行上的启用开关（修改器的「开着」）：画成勾选框，改了照常 set(那一格的 key, 值)。不写 = 没有。 */
     readonly toggle?: ObjectField;
     /** 块标题行最右边「⋯」里的动作（修改器的应用、拿掉；user 12-10「应用」「拿掉」收进「⋯」）：点了 = act(id)。不写 = 没有「⋯」。 */
