@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f2f0ea" />
     <meta name="color-scheme" content="light" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- 不写 apple-mobile-web-app-status-bar-style：iOS 26/27 上 black-translucent 让视口矮一截、状态栏底下加模糊带。见家族根 ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md -->
     <title>CatsUp</title>
     <!-- CSP（2026-10-29 周账 F-123 接密码时上，WeebPaint ADR-0015 同款；GitHub Pages 配不了响应头）：不放行内联脚本（开机兜底搬成 boot-guard.js）；
          wasm-unsafe-eval = 7z-wasm；connect-src https: = OneDrive Graph / 登录；frame-src = MSAL 静默续签 iframe；被拦的东西经 securitypolicyviolation 进黑匣子。 -->
@@ -573,6 +573,6 @@
     <input type="file" id="objFile" accept=".obj,model/obj" hidden />
     <input type="file" id="glbFile" accept=".catsup,.glb,.zip,model/gltf-binary,application/zip" hidden />
     <input type="file" id="glbImportFile" accept=".glb,model/gltf-binary" hidden />
-    <script type="module" src="./dist/catsup-bd820cc6dae9.mjs"></script>
+    <script type="module" src="./dist/catsup-c9d3b927066f.mjs"></script>
   </body>
 </html>
