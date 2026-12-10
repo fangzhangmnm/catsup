@@ -11,7 +11,7 @@ const read = async (p: string): Promise<string> => { const fs = await import("no
 
 describe("cursor-images: 光标全部自己画", () => {
   it("热点表里的图标都在 sprite 里；界面那一套、工具的光标都在表里", async () => {
-    const table = JSON.parse(await read("src/user-space/ui-adapter/cursors.json")) as Record<string, { icon: string; hot: [number, number] }>;
+    const table = JSON.parse(await read("src/user-space/ui-adapter/cursors.json")) as Record<string, { icon: string }>;
     const sprite = await read("assets/icons.svg");
     for (const [k, e] of Object.entries(table)) assert(new RegExp(`<symbol[^>]* id="${e.icon}"`).test(sprite), `光标 ${k} 用的图标 ${e.icon} 不在 assets/icons.svg（重跑 extract-icons.py）`);
     for (const n of UI_CURSORS) assert(n in table, `界面的光标 ${n} 不在 cursors.json`);
@@ -36,11 +36,12 @@ describe("cursor-images: 光标全部自己画", () => {
       for (const s of sel.split(",").map((x) => x.trim())) assert(css.includes(s), `workbench-elements.css 的 ${s} 写了光标，styles.css 里没有盖`);
     }
   });
-  it("拼出来的值：1x、2x 两张，热点 = 表里的数 + 白边 1.5 格（取整）", () => {
-    const v = cursorCss('<path d="M1 1"/>', [5, 2.5], "default");
+  it("拼出来的值：1x、2x 两张，热点 = 表里的数 + 白边 1.5 格（取整）；带定位记号的热点在记号上", () => {
+    const v = cursorCss('<path d="M1 1"/>', { icon: "x", hot: [5, 2.5] }, "default");
     assert(v.startsWith("image-set(") && v.includes(" 1x, ") && v.includes(" 2x) 7 4, default"), v);
-    assert(cursorCss('<path d="M1 1"/>', [12, 12], "default", false).endsWith(" 14 14, default"));
+    assert(cursorCss('<path d="M1 1"/>', { icon: "x", hot: [12, 12] }, "default", false).endsWith(" 14 14, default"));
+    assert(cursorCss('<path d="M1 1"/>', { icon: "x", hot: [12, 12] }, "default", false, 0.85).endsWith(" 11 11, default"));   // 缩小的光标热点跟着缩
+    assert(cursorCss('<path d="M1 1"/>', { icon: "x", mark: "plus" }, "default", false).endsWith(" 5 5, default"));   // 记号在左上 (3,3) + 白边
     assert(cursorSvg("", 2).includes('width="54"'));
-    assert(cursorCss('<path d="M1 1"/>', [12, 12], "default", false, 0.85).endsWith(" 11 11, default"));   // 缩小的光标热点跟着缩
   });
 });
