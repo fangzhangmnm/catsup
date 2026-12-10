@@ -14,6 +14,7 @@
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
@@ -206,15 +207,21 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     groups.push({ slot: sl, start, count: o / 3 - start });
   }
 
-  // ---- 点名要带的角上的列（UV）：是角上宽 2 的小数的，照三角形的顶点排好带上（NaN 原样带）；别的不带
+  // ---- 点名要带的角上的列（UV）：是角上宽 2 的小数的，照三角形的顶点排好带上；别的不带
+  //   一张面在这一列上没有位置（问小库 src/utilities/place-on-canvas；绘制工单第 8 刀，2026-12-10）= 这张面的每个顶点在这一列上都交 NaN。
+  //   渲染引擎什么都不 import、只认 NaN（有角是 NaN 的三角形照白模画），所以由这里替它判好：有角是 NaN 的面、画布上没有面积的面，整张照白模画。
   const uvs: Record<string, DisplayAttribute> = {};
   for (const name of uvColumns) {
     const c = col("corner", name);
     if (!c || c.width !== 2 || Object.hasOwn(uvs, name)) continue;
     const v = geo.column("corner", name);
     if (!(v instanceof Float64Array) && !(v instanceof Float32Array)) continue;
-    const out = new Float32Array(2 * (o / 3));
-    for (let i = 0, n = o / 3; i < n; i++) { const k = 2 * triCorner[i]; out[2 * i] = v[k]; out[2 * i + 1] = v[k + 1]; }
+    const out = new Float32Array(2 * (o / 3)), placed = new Uint8Array(nF);
+    for (let f = 0; f < nF; f++) if (drawn[f] && ringHasPlace(v, rc, startOf(f), endOf(f) - startOf(f))) placed[f] = 1;
+    for (let i = 0, n = o / 3; i < n; i++) {
+      if (!placed[triFace[(i / 3) | 0]]) { out[2 * i] = NaN; out[2 * i + 1] = NaN; continue; }
+      const k = 2 * triCorner[i]; out[2 * i] = v[k]; out[2 * i + 1] = v[k + 1];
+    }
     uvs[name] = { array: out, size: 2 };
   }
   // ---- 线：每条活的、没藏的边一段（按行号）

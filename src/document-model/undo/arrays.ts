@@ -29,6 +29,7 @@
 // 每一格永远有值（上岸表第 127 件，2026-12-02，Claude Fable 5.2；user 11-30：「has建议拿掉，太浪费空间了，照着blender来」）：
 //   没有「可以空着」的列，没有「写了没有」那一排（原来第二十六刀的 optional / has / setHas 都拿掉了）。
 //   加行、加列时没给值的格填这一列的默认值（defaultOf）：行号列 −1，别的 0（bool = false，enum = 第 0 个名字；Blender 新属性填 0 / false）。
+//   声明里写了 grown: "nan" 的列，这样的格填 NaN（fromNothingOf；绘制工单第 8 刀，2026-12-10）。
 // 行号的反查和落定时填洞（2026-11-28 Claude Fable 5.2；user 11-28「最底下那一层自己记『谁指着这一行』」「O(n) 的 compact」）：
 //   · 这一层认识的只有：表、列、行、「这一列的数是那张表的行号」。行号列指着哪张表 = 建 Arrays 时给的一句命名规则（indexTarget：所在的表名 + of → 表名；
 //     没给 = of 就是表名）。之后谁指着谁全在这里记，没有人要来报「哪些列跟着改」。
@@ -113,6 +114,10 @@ export interface ReadonlyNumbers { readonly length: number; readonly [i: number]
 export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLike<number> }
 /** 这一列没给值的格填什么（上岸表第 127 件）：行号列 −1（不指着任何一行），别的 0。 */
 export function defaultOf(spec: ColumnSpec): number { return spec.type === "index" ? -1 : 0; }
+/** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列）填什么：照这一列声明的「凭空」——写了 grown: "nan" = NaN（「没有」），别的 = defaultOf。
+ *  绘制工单第 8 刀（2026-12-10；user 12-10：「改元婴加凭空同意」）：一格刚加出来、没有人给值，就是凭空的；声明已经写了凭空是什么，容器照它填，不另填一个 0。
+ *  （grown: "neighbour" 的列容器照旧填 defaultOf：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
+function fromNothingOf(spec: ColumnSpec): number { return spec.inherit?.grown === "nan" ? NaN : defaultOf(spec); }
 /** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数。 */
 export interface CellsBefore { readonly rows: Int32Array; readonly values: ReadonlyNumbers; readonly width: number }
 export interface TableChanges {
@@ -1147,12 +1152,12 @@ export interface ArrayTable {
   /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
   column(name: string): ReadonlyNumbers;
   /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
-   *  没给的列 = 填那一列的默认值（defaultOf：行号列 −1，别的 0）。
+   *  没给的列 = 填那一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf：行号列 −1，别的 0）。
    *  给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
   addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
   removeRows(pass: WritePass, rows: ArrayLike<number>): void;
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
-  /** 不带 data = 每一行填这一列的默认值（defaultOf）；带 = end × 宽个数。 */
+  /** 不带 data = 每一行填这一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf）；带 = end × 宽个数。 */
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
   removeColumn(pass: WritePass, name: string): void;
   /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
@@ -1253,7 +1258,7 @@ class Tab implements ArrayTable {
     for (const col of this._cols.values()) {
       const v = Object.prototype.hasOwnProperty.call(given, col.spec.name) ? given[col.spec.name] : null;
       if (v) rows.forEach((r, i) => writeRaw(this._a, col, r, v, i * col.w, true));
-      else { const z = new Float64Array(col.w).fill(defaultOf(col.spec)); for (const r of rows) writeRaw(this._a, col, r, z, 0, true); }   // 没给的列：默认值
+      else { const z = new Float64Array(col.w).fill(fromNothingOf(col.spec)); for (const r of rows) writeRaw(this._a, col, r, z, 0, true); }   // 没给的列：凭空的值（声明了 grown: "nan" = NaN，别的 = 默认值）
     }
     for (const x of rows) this._setAlive(x, 1);
     return rows;
@@ -1325,7 +1330,7 @@ class Tab implements ArrayTable {
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
     this._before(pass, Object.freeze({ table: this.name, column: s.name }), `addColumn ${s.name}`);
     this._a._dropViews(this);
-    const col = this._makeCol(s, data ?? new Float64Array(this._end * w).fill(defaultOf(s)));
+    const col = this._makeCol(s, data ?? new Float64Array(this._end * w).fill(fromNothingOf(s)));
     this._a._logPush({ t: "addCol", tab: this, col });
     this._putCol(s.name, col, null);
   }

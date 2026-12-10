@@ -23,7 +23,7 @@ const DOCUMENT_ASSET: ApiModule = {
         properties: { shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, optional: true, doc: "Its properties (default: none)." },
       } },
     { name: "document.asset.addAttribute",
-      doc: "Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements.",
+      doc: "Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. Every element already in the table gets the value the column declares for an element that comes from nothing: NaN if spec.inherit.grown is nan, otherwise the default (0, false, the first name; -1 for type index).",
       params: {
         guid: { shape: { kind: "guid" }, doc: "The asset to write." },
         domain: { shape: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which of the asset's tables." },

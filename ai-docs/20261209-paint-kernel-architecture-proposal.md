@@ -51,7 +51,7 @@ paint.stroke { guid, semantic, tips, brush }           ← 人叫的一条命令
 {
   guid: Guid,                    // 哪个定义（mesh）
   column: string,                // 角上的哪一列（宽 2 的小数）
-  faces?: number[],              // 要铺哪几张面（存着的面的行号）。不给 = 这一列上没有位置的面全部，加上有位置、画布上没有面积的面（user 12-09「甲乙都要」的甲）
+  faces?: number[],              // 要铺哪几张面（存着的面的行号）。不给 = 这一列上没有位置的面全部（有角是 NaN 的、画布上没有面积的；判法只在小库 place-on-canvas，绘制工单第 8 刀）
   existing?: "keep" | "move",    // keep（默认）= 增量：没点名的面一格不动，点名的面躲开现在占着的地方
                                  // move = 重排：有位置的面也可以挪
   density?: number,              // 一米铺多少格。不给 = 照这一列上已经有位置的面的密度（每张面自己的密度的中位数；第 5 刀定的）；一张有位置的面都没有 = 这条不做，说 noDensity
@@ -63,7 +63,7 @@ paint.stroke { guid, semantic, tips, brush }           ← 人叫的一条命令
 ```
 
 - 读的是存着的表，不读 derived attributes：UV 是存着的列，镜出来的、细分出来的那一份由修改器照列的声明带。
-- 一张面「没有位置」= 它有一个角是 NaN（数据契约第二节）。
+- 一张面「没有位置」= 它有一个角是 NaN，或者它的一圈角在画布上围着的面积不到门槛（数据契约第二节「2026-12-10 补」；唯一的读法 = 小库 `src/utilities/place-on-canvas`，绘制工单第 8 刀）。
 - 这一列不在、不是角上宽 2 的小数 = 这条不做，说一句。它不问这一列是不是谁的 UV。
 - **铺法在小库** `src/utilities/uv-packing/`：
 
