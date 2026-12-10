@@ -2026,7 +2026,7 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 视图 | 工作台的视图里 `look@编辑器场景` 那一格（`src/user-space/workbench/keys.ts` 的 `LOOK`）；读文件时 `src/look/check.ts` 查 | 一份值 |
 | 总接线画一帧 | `src/app/boot.ts` 的 `draw` 先 `renderer.setLook(视图里那一格)`；那一格变了 = 重画 | 不算东西 |
 | 引擎收值 | `render3.ts setLook`：同一个对象 = 不做；值一样（JSON 比）= 不重翻；不一样 = `compileLook` 翻成旋钮（`Recipe`）、记下画不出来的几样、换一份就重穿衣服 | 换画风那一下：一份值的大小 + 重穿衣服（随摆放数） |
-| 这一帧 | XR、拍缩略图 = 引擎自己的那一份（`ENGINE_PLAIN_LOOK`）；别的照收进来的旋钮排 pass（`recipePasses`）、递交常驻表（`residentsOf`）。叠加层的量尺 `OverlayCtx` 带 `look`（轴的值）和 `lookKey`（缓存键），画风那一层（`src/look/aux.ts`、`points.ts`）照轴推颜色 | 同以前的「风格」亚种 |
+| 这一帧 | XR = 引擎自己的那一份（`ENGINE_PLAIN_LOOK`）；拍缩略图照画风（2026-12-10 起；走屏幕那条路的画风按 `captureRgba` 的 `dpr` 小一号画、每格原样放大）；别的照收进来的旋钮排 pass（`recipePasses`）、递交常驻表（`residentsOf`）。叠加层的量尺 `OverlayCtx` 带 `look`（轴的值）和 `lookKey`（缓存键），画风那一层（`src/look/aux.ts`、`points.ts`）照轴推颜色 | 同以前的「风格」亚种 |
 
 以前的「⑦ 亚种「风格」」（引擎里按画风名字查 `minccino/preset/` 那张表、屏幕另选）以这一节为准：表搬到用户态的入口树（`src/look/tree.ts`），屏幕并进像素、屏幕两条轴。
 

@@ -699,7 +699,7 @@ export class Renderer3 implements RenderProvider {
     cam3.updateMatrixWorld();
     const eye = cam.eye(); this.lastTarget = cam.target;
     this.lastView = { id: "main", camera: { view: cam3.matrixWorldInverse.elements, projection: cam3.projectionMatrix.elements, eye, kind: cam.projection === "persp" ? "persp" : "ortho" }, target: presenting ? { kind: "xr-eye", width: this.flatRes.w, height: this.flatRes.h } : { kind: "canvas", width: this.flatRes.w, height: this.flatRes.h }, budget: DEFAULT_VIEW_BUDGET, quality: "full" };
-    this.frameRecipe = this.currentRecipe();   // XR / 缩略图走引擎自己的那一份
+    this.frameRecipe = this.currentRecipe();   // XR 走引擎自己的那一份
     this.wanted = residentsOf(this.frameRecipe);
     this.residency.submit(this.wanted, performance.now());   // 画风递交名单：要的亮、不要的藏、久没要的放显存（常驻表）
     { const b = this.frameRecipe.colors.paper; if (b !== this.bgHex) { this.bgHex = b; this.scene.background.setHex(b); } }   // 不走屏幕那条路时的背景 = 环境的背景色
@@ -919,27 +919,39 @@ export class Renderer3 implements RenderProvider {
   }
 
   /**
-   * 离屏截图（缩略图；转正纪元 2026-09-20）：渲到 w×h 的 render target 再 readRenderTargetPixels。
-   * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）。
+   * 离屏截图（缩略图；转正纪元 2026-09-20）：照现在的画风拍 w×h（user 2026-12-10「catsup 为什么thumb的截图不带画风？」——
+   * 以前换白模，理由「画风是视图」是画风按设备记、不进文件的时候的；画风工单第 2 刀起画风跟着文件走）。
+   * dpr = 拍出来的几个像素算一个 CSS 像素（主画布是 resize 给的设备像素比）：线宽、像素化、塑料壳都照它算，和屏幕上看着一样密。
+   * 走屏幕那条路的画风（像素、固定屏）：照 w/dpr × h/dpr、dpr = 1 画，再每格原样放大 dpr 倍——像素块是整数个 CSS 像素，
+   * 叫的人再按 dpr 平均回去（package-thumbnail 的四格平均）块的边不糊（user 12-10「像素屏当然是要有一个整数像素的换算」）。
+   * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）；VR 里退回线稿是另一回事（plainNow）。
    */
-  captureRgba(input: FrameInput): Uint8Array {
+  captureRgba(input: FrameInput, dpr = 1): Uint8Array {
     if (this.renderer.xr.isPresenting) throw new Error("captureRgba: not available during an XR session");
-    const vp = input.viewport;
-    const rt = new THREE.WebGLRenderTarget(vp.w, vp.h, { depthBuffer: true });
+    const vp = input.viewport, d = Math.max(1, Math.round(dpr));
+    const styled = planFrame(this.passes(), ["frame"]).order.includes("upscale");
+    const down = styled && d > 1 && vp.w % d === 0 && vp.h % d === 0;   // 屏幕那条路：小一号画、再原样放大
+    const rw = down ? vp.w / d : vp.w, rh = down ? vp.h / d : vp.h, rd = down ? 1 : d;
+    const flat0 = this.flatRes, dpr0 = this.dpr;
+    const rt = new THREE.WebGLRenderTarget(rw, rh, { depthBuffer: true });
     this.dressKey = "";   // 强制重穿衣服；选区 / 悬停不进缩略图 = 调用方递的是干净视图（叠加层里没有高亮，画家自己藏）
-    this.capturing = true;   // 缩略图 = 模型本身，画白模（风格是视图）
+    this.capturing = true;
+    this.flatRes = { w: rw, h: rh }; this.dpr = rd;   // 这一帧的画布 = 拍的这一张
     try {
       this.renderer.setRenderTarget(rt);
-      this.render(input);
-      const buf = new Uint8Array(vp.w * vp.h * 4);
-      this.renderer.readRenderTargetPixels(rt, 0, 0, vp.w, vp.h, buf);
-      const out = new Uint8Array(buf.length);
-      const row = vp.w * 4;
-      for (let y = 0; y < vp.h; y++) out.set(buf.subarray(y * row, (y + 1) * row), (vp.h - 1 - y) * row);
+      this.render({ ...input, viewport: { w: rw / rd, h: rh / rd } });
+      const buf = new Uint8Array(rw * rh * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, rw, rh, buf);
+      const out = new Uint8Array(vp.w * vp.h * 4), f = down ? d : 1;
+      for (let y = 0; y < vp.h; y++) for (let x = 0; x < vp.w; x++) {
+        const s = ((rh - 1 - Math.floor(y / f)) * rw + Math.floor(x / f)) * 4, t = (y * vp.w + x) * 4;
+        out[t] = buf[s]; out[t + 1] = buf[s + 1]; out[t + 2] = buf[s + 2]; out[t + 3] = buf[s + 3];
+      }
       return out;
     } finally {
       this.renderer.setRenderTarget(null);
       rt.dispose();
+      this.flatRes = flat0; this.dpr = dpr0;
       this.dressKey = ""; this.capturing = false;   // 下一帧按主视图重穿
     }
   }
@@ -950,8 +962,8 @@ export class Renderer3 implements RenderProvider {
   /** 这一帧的 pass 声明：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大（minccino/recipe recipePasses）。开关 = 在不在表里。
    *  XR 会话里先只走引擎自己的那一份（小图 / 放大还没接两只眼）。 */
   private passes(): PassDecl[] { return recipePasses(this.currentRecipe()); }
-  /** 这一帧该用的旋钮：XR 会话里 / 截缩略图时 = 引擎自己的那一份。 */
-  private plainNow(): boolean { return this.renderer.xr.isPresenting || this.capturing; }
+  /** 这一帧该用的旋钮：XR 会话里 = 引擎自己的那一份（屏幕那条路没接两只眼；记账在画风工单）。截缩略图照画风画。 */
+  private plainNow(): boolean { return this.renderer.xr.isPresenting; }
   private currentRecipe(): Recipe { return this.plainNow() ? this.plainRecipe : this.recipe; }
   private frameLook(): Look { return this.plainNow() ? ENGINE_PLAIN_LOOK : this.look; }
   private frameLookKey(): string { return this.plainNow() ? "plain" : `L${this.lookGen}`; }
@@ -971,7 +983,7 @@ export class Renderer3 implements RenderProvider {
   private lookJson = JSON.stringify(ENGINE_PLAIN_LOOK);
   /** 不走屏幕那条路时的背景色（sRGB）。 */
   private bgHex: number = PALETTE.background;
-  /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
+  /** 正在截缩略图（这一帧不报血槽位）。 */
   private capturing = false;
   getLineStyle(): LineStyle { return this.lineStyle; }
   /** 实际画的线：像素化的风格（像素描边等）锁成原生 1 像素线——光栅器自己的 Bresenham = 像素准确；粗线是三角形拼的，放大后台阶不匀（user 10-29「调成1px就lineart perfect了……像素的时候锁1px加这么一条风格覆盖」）。Tron 例外：它自己的发光粗线。 */

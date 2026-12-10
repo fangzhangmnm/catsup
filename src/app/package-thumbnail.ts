@@ -3,12 +3,16 @@
 // 样子照 11-16 user 定的「缩略图保持现状」：最长边 THUMB_LONG_EDGE（192）见方、JPEG、质量 THUMB_JPEG_QUALITY（80）；
 //   编码用 vendored 的 jpeg-js（不走 canvas.toBlob；user 2026-09-20「自己 vendor jpeg 编码器吧」）。
 // 永远是正方形，取屏幕正中间最大的那一块（user 2026-10-26：「thumb应该永远是1:1的而不是依照设备」）。
-// 拍是白模、不带网格、把手、标记（渲染引擎的 captureRgba 在截图时换白模；叫的人不递标记、叠加层，网格递 null）：缩略图 = 模型本身，画风是视图。
+// 拍照现在的画风、不带网格、把手、标记（叫的人不递标记、叠加层，网格递 null；user 2026-12-10 要缩略图带画风）。
+// 拍成两倍大（THUMB_SUPERSAMPLE）再四格平均：缩略图的一个像素算一个 CSS 像素，像素屏的块是整数个缩略图像素（渲染引擎 captureRgba 的 dpr）。
 // 包里最后一个文件、最长边不超过 256（持久化整理页第七节，照 WeebPaint）：放在哪归文件库的容器，这里的 192 在上限之内。
 // 这个文件不碰 DOM、不认识渲染引擎和相机的类：叫的人（总接线 src/app/boot.ts）递「照这个大小拍一张」的函数，和相机的两个数。
 import encode from "../vendor/jpeg-js/encoder.js";
 import { THUMB_JPEG_QUALITY, THUMB_LONG_EDGE } from "../config.ts";
 import { atan, tan } from "../utilities/exact-math/index.ts";
+
+/** 拍的边长 = 缩略图边长 × 这个数，再按它平均回去；叫渲染引擎的截图时当 dpr 递（拍出来的两个像素 = 缩略图一个像素 = 一个 CSS 像素）。 */
+export const THUMB_SUPERSAMPLE = 2;
 
 export interface PackageThumbnail { readonly type: "image/jpeg"; readonly bytes: Uint8Array }
 
@@ -31,7 +35,7 @@ export function centerSquare<C extends Vertical>(camera: C, screen: { readonly w
 
 /** shoot(边长) = 照这个边长的正方形视口拍一张：RGBA、行序自上而下。拍成两倍大再四格平均（抗锯齿）。 */
 export function packageThumbnail(shoot: (side: number) => Uint8Array): PackageThumbnail {
-  const n = THUMB_LONG_EDGE, r = n * 2;
+  const n = THUMB_LONG_EDGE, r = n * THUMB_SUPERSAMPLE;   // 下面的四格平均写死了 2
   const rgba = shoot(r);
   if (rgba.length < r * r * 4) throw new Error(`package-thumbnail: the shot has ${rgba.length} bytes, a ${r}×${r} RGBA image has ${r * r * 4}`);
   const out = new Uint8Array(n * n * 4);
