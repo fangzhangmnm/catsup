@@ -17,7 +17,7 @@
 | 语义表 `image_mapping` | 定义的 property | 绘制系统 | 不改（多一种有定义的 property） |
 | 贴图上的 `image` | 贴图这样东西的 property | 绘制系统 | 不改（多一种有定义的 property） |
 
-元婴要开的口三处：继承规则多一栏 `between`；`grown` 多一个词 `nan`；容器对写了这个词的列放开 NaN（第三处 user 12-09 批了）。
+元婴要开的口三处，user 12-09 都批了：继承规则多一栏 `interpolation`；`grown` 多一个词 `nan`；容器对写了这个词的列放开 NaN。
 
 文件里的号一个都不动；新的两个 property 的号从 1.0.0 起。
 
@@ -25,13 +25,13 @@
 
 ```json
 { "domain": "corner", "name": "UVMap", "type": "floatWithUnit", "unit": "px", "width": 2,
-  "inherit": { "merge": "first", "grown": "nan", "differ": "quiet", "between": "mix" } }
+  "inherit": { "merge": "first", "grown": "nan", "differ": "quiet", "interpolation": "linear" } }
 ```
 
 - **是什么**：角上的一列，一格两个数 (u, v)，这个角在画布上的位置。单位像素；整数落在像素的角上；原点在画布左上，u 往右、v 往下；允许小数（user 12-09：「单位像素，然后整数在角上方便像素画，然后允许小数，snap是一个explicit的操作」）。
 - **名字**：「开始画」建列时取 `UVMap`（Blender 新建 UV 的默认名）；撞名照 Blender 加 `.001`。列名只是名字，认身份靠语义表里写着（第三节），不靠名字。
 - **单位那句话 `px`**：只说这些数是什么。度量衡小库不登记它（没有换成国际单位的算法；12-04 起没登记过的单位那句话照常能加、能开）。
-- **继承规则**：并成一个 = 取第一个；凭空 = 填 NaN（第二节）；并的时候不一样不说（接缝两边本来就不一样）；夹在几个之间 = 按比例混（第五节）。
+- **继承规则**：并成一个 = 取第一个；凭空 = 填 NaN（第二节）；并的时候不一样不说（接缝两边本来就不一样）；夹在几个之间 = `linear`，按比例混（第五节）。
 - 元婴、自由建模、修改器都不认识这一列：照声明带。
 
 ## 二、「没有位置」= UV 那一格是 NaN
@@ -92,26 +92,28 @@
 - **字节**：ORA（画画内核读写；图层、蒙版都在里面）。导入的原图（png、jpg）以后同一个位置放，`image` 的三栏一样。
 - 贴图这种 asset 类型的号不动（1.0.0）：主 JSON 多一个 property 不算它变了。
 
-## 五、继承规则多的那一栏 `between`
+## 五、继承规则多的那一栏 `interpolation`
 
 ```
-inherit: { merge, grown, differ, between }
-between: "mix" | "most"
+inherit: { merge, grown, differ, interpolation }
+interpolation: "linear" | "nearest"
 ```
 
-- **`mix`** = 按各占多少混（来历交的权重；角 = 新角落在老面开始时的样子上的位置算出来的权重）。只许写在存小数的两种列上。
-- **`most`** = 取占得最多的那一个；一样多 = 取先写的。
+- 这一栏说的是四种来历里「夹在几个之间」那一种怎么取值。user 12-09 批了这一栏；名字：「名字很难懂，宁愿叫interpolation或者interpolation_policy 图形学里面叫什么」→ `interpolation`（GLSL 的 interpolation qualifier、Blender 属性系统的 interp 都是这个词；不加 `_policy`，和旁边三栏一样是一个词）。这一页的第一版叫 `between`、`mix`、`most`。
+- **`linear`** = 按各占多少混（来历交的权重；角 = 新角落在老面开始时的样子上的位置算出来的权重）。只许写在存小数的两种列上。
+- **`nearest`** = 取最近的那一个，也就是占得最多的那一个；一样多 = 取先写的。（两个词是贴图过滤的那一对；Blender 的图片插值也是 Linear / Closest。）
 - 两个词的意思就是修改器的 `carry.ts` 现在照存法判的那两档；第 3 刀之后自由建模的中层和修改器都读声明，一份规矩。
 - **默认表多的一栏**（图元四种都一样，只看列的种类）：
 
-| 列的种类 | between |
+| 列的种类 | interpolation |
 |---|---|
-| floatWithUnit、genericFloat | mix |
-| bool、enum、index、intWithUnit、genericInt、unknown | most |
+| floatWithUnit、genericFloat | linear |
+| bool、enum、index、intWithUnit、genericInt、unknown | nearest |
 
-- **内置列**：`select`、`sharp_edge`、`smooth`、`soft`、`hide_edge`、`uv_seam`、`hide_poly`、`material_slot` 都是 `most`。真相六列不带继承规则，照旧。
+- **内置列**：`select`、`sharp_edge`、`smooth`、`soft`、`hide_edge`、`uv_seam`、`hide_poly`、`material_slot` 都是 `nearest`。真相六列不带继承规则，照旧。
 - **老文件、老的声明里没有这一栏**：照现成的做法——进门时照默认表补进这一列自己的声明，并且说一声（打开时合成一句）。存的时候四栏都写。
 - **不认识第四栏的程序打开新文件**：文件库只把「恰好三栏」认成继承规则，四栏的整本原样带着、照它自己的默认表办、说一句，存的时候原样写回。不丢东西。
+- **`grown` 的默认不变**（user 12-09 问「也许这个才是默认？还是0是默认？」；Claude Fable 5.2 答的是 0，user 没回）：默认表里凭空照旧是填 0（面上的小数 = 跟旁边）；`nan` 由建列的人明写。依据：大多数量的「没有」就是 0，只有位置这一类量 0 是真的值；NaN 当默认等于几乎每一列小数都放开 NaN；Blender 新属性填 0。
 - 工单第四节第 5 条里写的「凭空时的默认值由声明写」落成 `grown` 的一个词 `nan`（第二节），声明里不另加一栏默认值。
 
 ## 六、文件里的号
@@ -128,13 +130,13 @@ between: "mix" | "most"
 - 依据 = 文件契约图「号什么时候动」：开发版只有 major 会动；发正式版时拿前后两次的登记比，该告诉人的算 minor。新程序读的这套格式还没上过正式版，所以到第一次发正式版时，这些都算在各自的 1.0.0 里。
 - UV 列是普通的列，列没有号。
 
-## 七、要 user 点头的
+## 七、要 user 点头的（四处都点过了）
 
-1. **元婴开口：继承规则多一栏 `between`**（`ColumnInheritance` 从三栏变四栏；容器查样子；mesh 的默认表多一栏；文件库认三栏或者四栏）。两个词 `mix`、`most`，默认表见第五节。没批。
-2. **元婴开口：`grown` 多一个词 `nan`**（第二节）。没单独批。
+1. **元婴开口：继承规则多一栏 `interpolation`**（`ColumnInheritance` 从三栏变四栏；容器查样子；mesh 的默认表多一栏；文件库认三栏或者四栏）。两个词 `linear`、`nearest`，默认表见第五节。user 12-09：「可以」。
+2. **元婴开口：`grown` 多一个词 `nan`**（第二节）。user 12-09：「可以」。
 3. **容器只对写了 `grown: "nan"` 的列放开 NaN**。user 12-09：「可以」。
 4. **语义表的名字** = `image_mapping`。user 12-09 定了。
 
-做完说一声就行、不用先批的（文件契约图「谁来批」）：多两种有定义的 property（语义表、`image`）；几个工作名（`image`、`between`、`mix`、`most`、`data`）。
+做完说一声就行、不用先批的（文件契约图「谁来批」）：多两种有定义的 property（语义表、`image`）；几个工作名（`image`、`data`）。
 
 记的账：以后看别的情况能不能用 NaN 承担别的列的功能 = 上岸表第 178 件。
