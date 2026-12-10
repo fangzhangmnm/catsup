@@ -211,7 +211,8 @@ export declare function openToolBase(deps: {
     readonly tools: readonly ToolClass[];
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
-    readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
+    readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */
+    readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
     readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */
     readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */
     readonly snapPlanes?: (asset: Guid) => readonly {

@@ -217,7 +217,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */ readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -359,7 +359,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
         if (!extraSnapTargets && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
-        const opts = { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
+        const opts = { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), xray: deps.xray?.() === true, ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
         if (extraSnapTargets) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraSnapTargets });   // 工具带来的吸附对象原样递给拾取，不记那一份（2026-12-02）
         const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, opts); pickMemo = { at, tool, hit }; return hit;
       }) as ToolCtx["pick"],   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
@@ -379,7 +379,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       preselect: (hit, does) => { marks.pre = hit && does ? { ...hit, does } : hit; },
       pickArea: (area, at) => {
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
-        const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
+        const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), xray: deps.xray?.() === true, only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
         const cat = (d: "point" | "edge" | "face") => [...new Set(hits.flatMap((h) => h[d]))].sort((a, b) => a - b);
         return { point: cat("point"), edge: cat("edge"), face: cat("face") };
       },
