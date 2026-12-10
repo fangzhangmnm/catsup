@@ -88,8 +88,13 @@ export type LookPixel =
 
 /** 辉光：强度、半径（画面高度的比例）、上限（软削顶）。 */
 export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number }
-/** 屏幕：glow = 辉光（null = 没有）；vignette = 暗角（0 = 没有）；crt = CRT 电视外观（扫描线、荫罩、色度横糊）。 */
-export interface LookScreen { readonly glow: LookGlow | null; readonly vignette: number; readonly crt: boolean }
+/** 屏幕的种类（实验室 lab/app.js SCREEN_FS 的几块屏，按物理画）：none = 没有（最近邻放大）；crt-tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
+ *  crt-pc = CRT 显示器（细扫描线、栅格）；tft = 带背光的 TFT（PSP、NDS：黑不是纯黑、像素之间细黑框）；gb = GB 反射屏（没有背光、单色橄榄）；
+ *  gba = GBA 反射屏（没有背光、彩色、暗）；casio = 卡西欧液晶（没有背光、黑白、发青）；brick = 俄罗斯方块机（每格是「回」字方块）。
+ *  2026-12-10 起（Claude Opus 5.5；以前是 crt 一个开关，只有 CRT 电视）。 */
+export type LookScreenKind = "none" | "crt-tv" | "crt-pc" | "tft" | "gb" | "gba" | "casio" | "brick";
+/** 屏幕：glow = 辉光（null = 没有）；vignette = 暗角（0 = 没有）；kind = 哪一种屏（屏的格子、扫描线按画面像素画，像素原生时看不出来）。 */
+export interface LookScreen { readonly glow: LookGlow | null; readonly vignette: number; readonly kind: LookScreenKind }
 
 /** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
 export interface Look {

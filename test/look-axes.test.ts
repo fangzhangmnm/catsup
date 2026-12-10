@@ -52,8 +52,8 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(tron.light.axisColors!.join(","), [0x3fe6ff, 0x3fe6ff, 0x3fe6ff].join(","));
     eq(tron.material.rim!.select, 0xff9a2e, "选中的面拉向选中的边的颜色（Clu 橙）");
     eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
-    eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1, radius: 0.7, cap: 1.8, vignette: 0.55 }));
-    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, rows: null, crt: true }));
+    eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }));
+    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, kind: "crt-tv" }));
     const bronze = compileLook(leaf("bronze")).recipe;
     eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand-cast,patina");
     eq(compileLook(leaf("papercut")).recipe.material.colorize, "part");
@@ -73,8 +73,9 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
       color: { ...SKETCH_LOOK.color, palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], dither: "n64", bitsPerChannel: 5 } };
     const before = JSON.stringify(odd), c = compileLook(odd);
     eq(JSON.stringify(odd), before, "翻的时候不改值");
-    for (const w of ["照文档", "固定屏", "色板", "N64", "色深"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
-    eq(c.recipe.screen.rows, 240, "固定屏先照高度画");
+    for (const w of ["照文档", "色板", "N64", "色深"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
+    eq(JSON.stringify(c.recipe.screen.fixed), JSON.stringify({ width: 320, height: 240 }), "固定屏照宽高画");
+    assert(!c.gaps.some((g) => g.includes("固定屏")), "固定屏接上了、不再说没照着画");
     assert(compileLook({ ...SKETCH_LOOK, screen: leaf("crt-tron").screen }).gaps.some((g) => g.includes("辉光")), "平光的面不知道自己哪里发光：说一句");
     const full = compileLook({ ...SKETCH_LOOK, lighting: { kind: "full" } });
     assert(full.recipe.material.shade === "camera" && full.gaps.some((g) => g.includes("全量")), "全量没有天 = 照平光画、说一句");

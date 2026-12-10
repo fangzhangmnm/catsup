@@ -116,7 +116,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
-  { name: "look", version: version(1, 0, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）
+  { name: "look", version: version(1, 1, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）；1.1.0（2026-12-10）：屏幕那一格的 crt 开关换成 kind（八种屏），固定屏接上了
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
 ]);
 /** AppState 的子模块。 */

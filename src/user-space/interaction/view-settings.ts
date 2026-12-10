@@ -3,11 +3,12 @@
 //
 // 窗里两页：
 //   · 渲染：
-//     ① 画风：入口文字列表（大类 → 子分类 → 叶子，入口树 src/look/tree.ts），末尾接「我存的」（视图的 look_presets）。点一片叶子 / 存的一份 = 把视图的 look（这个编辑器场景的那一份）整份换成它的值。
-//        现在的画风和哪一片叶子一模一样，那一行亮着；改过像素、屏幕之后哪一行都不亮（文件里只存轴的值，不记「来自哪片叶子」；user 12-09）。
+//     ① 画风：一个选择器（2026-12-10 改，user「画风应该是下拉而不是占用一大堆panel空间」「按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
+//        钮面 = 现在的画风名，和哪一份都不一样 = 「自定义」；点开 = 带分页的菜单，大类一页（入口树 src/look/tree.ts，子分类是小标题），「我存的」一页（视图的 look_presets）。
+//        点一片叶子 / 存的一份 = 把视图的 look（这个编辑器场景的那一份）整份换成它的值（文件里只存轴的值，不记「来自哪片叶子」；user 12-09）。
 //     ② 像素、屏幕两格（这两条轴在引擎里和别的独立）：几档在 src/look/choices.ts；文件里的值不是哪一档 = 下拉里多一档「文件里的值」灰着。
 //     ③ 没照着画的：照 lookGaps()（引擎的规矩，src/minccino/recipe/compile.ts）一样一句；都照着画了 = 这一节不出现。
-//     ④ 存成我的：名字一格 + 一颗钮；名字空着 = 「我的画风 N」。同名的 = 换成现在的值（说一句）。删掉 = 那一行行尾的钮。
+//     ④ 存成我的：名字一格 + 一颗钮；名字空着 = 「我的画风 N」。同名的 = 换成现在的值（说一句）。现在的就是我存的某一份 = 多一颗「删掉「它」」。
 //     ⑤ 选中色：配置里住本机那一家的一格（配置组 display 的 selection_color），总接线照它整组换掉画风写明的那一套；画风标了 keep 的（1-bit、Tron）不换，这里写一句。
 //   · 单位：单位制、栅格面、尺度参考摆出来、灰着（「还没接」）；吸附长度不放（工单第 3 刀）。
 // X 光：视图里的一格（子模块 xray），按编辑器场景各记一份；开 = 派生数据「选中的标记」给画着的每份摆放打被挡住的边的标记（总接线递），渲染引擎不认识 X 光。
@@ -23,12 +24,14 @@ import { OTHER_CHOICE, PIXEL_CHOICES, SCREEN_CHOICES, pixelChoiceOf, sameValue, 
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
-  type InteractionActionItem, type ViewSettingsDisplay, type ViewSettingsRow, type ViewSettingsSection,
+  type InteractionActionItem, type ViewSettingsDisplay, type ViewSettingsSection,
 } from "./ui-interface.ts";
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
 const NOT_YET = "还没接";
-const NAME_KEY = "presetName", PIXEL_KEY = "pixel", SCREEN_KEY = "screen";
+const NAME_KEY = "presetName", PIXEL_KEY = "pixel", SCREEN_KEY = "screen", MINE_TAB = "mine";
+/** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
+const CUSTOM = "自定义";
 /** 存成我的时名字空着用的名字：「我的画风」+ 一个还没用过的数。 */
 const DEFAULT_NAME = "我的画风";
 
@@ -72,42 +75,58 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   }
 
   // ---------- 渲染页 ----------
-  function lookSection(now: Look): ViewSettingsSection {
-    const rows: ViewSettingsRow[] = [];
-    const walkRows = (es: readonly LookEntry[], depth: number): void => {
+  /** 画风的选择器：大类一页（页里的子分类是小标题，子子分类接在后面写成「像素 · …」），「我存的」一页。 */
+  function lookPicker(now: Look): ViewSettingsSection {
+    const tabs: { id: string; label: string }[] = [], items: { item: InteractionActionItem; tab: string; heading?: string }[] = [];
+    let current: { name: string; tab: string } | null = null;
+    const walkTab = (tab: string, es: readonly LookEntry[], path: string): void => {
+      let first = true;
       for (const e of es) {
-        if (e.kind === "group") { rows.push({ item: { id: `look.group:${e.id}`, label: e.name }, depth, heading: true }); walkRows(e.children, depth + 1); continue; }
-        rows.push({ item: { id: `${LEAF}${e.id}`, label: e.name, hint: e.note, ...(sameValue(e.look, now) ? { state: "on" as const } : {}) }, depth });
+        if (e.kind === "group") { walkTab(tab, e.children, path ? `${path} · ${e.name}` : e.name); first = true; continue; }
+        const on = sameValue(e.look, now);
+        if (on && !current) current = { name: e.name, tab };
+        items.push({ item: { id: `${LEAF}${e.id}`, label: e.name, hint: e.note, ...(on ? { state: "on" as const } : {}) }, tab, ...(first && path ? { heading: path } : {}) });
+        first = false;
       }
     };
-    walkRows(LOOK_TREE, 0);
-    rows.push({ item: { id: "look.group:mine", label: "我存的" }, depth: 0, heading: true });
+    for (const e of LOOK_TREE) {
+      if (e.kind === "leaf") { tabs.length || tabs.push({ id: "top", label: "画风" }); walkTab("top", [e], ""); continue; }
+      tabs.push({ id: e.id, label: e.name }); walkTab(e.id, e.children, "");
+    }
+    tabs.push({ id: MINE_TAB, label: "我存的" });
     const mine = presets().map((p, i) => ({ p, i })).sort((a, b) => a.p.name.localeCompare(b.p.name, "zh"));
-    if (!mine.length) rows.push({ item: { id: "look.mine.none", label: "还没有", disabled: "下面「存成我的」存一份" }, depth: 1 });
-    for (const { p, i } of mine) rows.push({
-      item: { id: `${PRESET}${i}`, label: p.name, ...(sameValue(p.look, now) ? { state: "on" as const } : {}) }, depth: 1,
-      aside: { id: `${DELETE_PRESET}${i}`, label: `删掉「${p.name}」`, icon: "trash-can" },
-    });
-    return { id: "look", title: "画风", rows, fields: [], items: [], note: null };
+    if (!mine.length) items.push({ item: { id: "look.mine.none", label: "还没有", disabled: "面板上「存成我的」存一份" }, tab: MINE_TAB });
+    for (const { p, i } of mine) {
+      const on = sameValue(p.look, now);
+      if (on && !current) current = { name: p.name, tab: MINE_TAB };
+      items.push({ item: { id: `${PRESET}${i}`, label: p.name, ...(on ? { state: "on" as const } : {}) }, tab: MINE_TAB });
+    }
+    const cur = current as { name: string; tab: string } | null;
+    return { id: "look", title: null, fields: [], items: [], note: null, picker: {
+      label: "画风", value: cur?.name ?? CUSTOM, tab: cur?.tab ?? tabs[0]!.id, tabs, items,
+      hint: cur ? `画风：${cur.name}` : "现在的画风不是哪一份现成的（改过像素、屏幕，或者文件里存的值）",
+    } };
   }
   /** 像素、屏幕的下拉：几档照表；文件里的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
-  const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string }[], current: string): OptionDef => ({
+  const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string; group?: string }[], current: string): OptionDef => ({
     kind: "enum", label, def: values[0]!.id, scope: "doc",
-    values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}) })), ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一（这一期面板只放这几档）" }] : [])],
+    values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}), ...(v.group ? { group: v.group } : {}) })), ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一（这一期面板只放这几档）" }] : [])],
   });
   function renderPage(): ViewSettingsSection[] {
     const now = look(), px = pixelChoiceOf(now), sc = screenChoiceOf(now), gaps = lookGaps(now);
-    const out: ViewSettingsSection[] = [lookSection(now)];
-    out.push({ id: "pixelScreen", title: null, rows: [], items: [], note: null, fields: [
+    const out: ViewSettingsSection[] = [lookPicker(now)];
+    out.push({ id: "pixelScreen", title: null, items: [], note: null, fields: [
       { group: VIEW_SETTINGS_GROUP, key: PIXEL_KEY, def: choiceDef("像素", PIXEL_CHOICES, px), value: px },
       { group: VIEW_SETTINGS_GROUP, key: SCREEN_KEY, def: choiceDef("屏幕", SCREEN_CHOICES, sc), value: sc },
     ] });
-    if (gaps.length) out.push({ id: "gaps", title: "没照着画的", rows: [], fields: [], items: [], note: gaps.join("\n"), warn: true });
-    out.push({ id: "save", title: "存成我的", rows: [], note: null,
+    if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
+    const mineNow = presets().findIndex((p) => sameValue(p.look, now));
+    out.push({ id: "save", title: "存成我的", note: null,
       fields: [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
-      items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" }] });
+      items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
+        ...(mineNow >= 0 ? [{ id: `${DELETE_PRESET}${mineNow}`, label: `删掉「${presets()[mineNow]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] });
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
-    out.push({ id: "accent", title: null, rows: [], items: [],
+    out.push({ id: "accent", title: null, items: [],
       fields: [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null });
     return out;
@@ -118,7 +137,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     { id: "units.gridPlane", label: "栅格面", hint: "地面的网格画在哪个面上", disabled: NOT_YET },
     { id: "units.scaleRef", label: "尺度参考", hint: "拿熟悉的东西对照现在看到的大小", disabled: NOT_YET },
   ];
-  const unitsPage = (): ViewSettingsSection[] => [{ id: "units", title: "单位", rows: [], fields: [], items: UNIT_ITEMS, note: null }];
+  const unitsPage = (): ViewSettingsSection[] => [{ id: "units", title: "单位", fields: [], items: UNIT_ITEMS, note: null }];
 
   return {
     display() {
@@ -145,8 +164,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (group !== VIEW_SETTINGS_GROUP) return false;
       if (key === VIEW_SETTINGS_PAGE_KEY) { if (VIEW_SETTINGS_PAGES.some((p) => p.id === value)) page = String(value); return true; }
       if (key === NAME_KEY) { presetName = String(value); return true; }
-      if (key === PIXEL_KEY) { const c = PIXEL_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), pixel: c.pixel }, scene); say(`像素：${c.label}`); } return true; }
-      if (key === SCREEN_KEY) { const c = SCREEN_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), screen: c.screen }, scene); say(`屏幕：${c.label}`); } return true; }
+      if (key === PIXEL_KEY) { const c = PIXEL_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), pixel: c.value }, scene); say(`像素：${c.label}`); } return true; }
+      if (key === SCREEN_KEY) { const c = SCREEN_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), screen: c.value }, scene); say(`屏幕：${c.label}`); } return true; }
       return true;
     },
   };

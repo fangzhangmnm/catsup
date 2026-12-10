@@ -7,6 +7,7 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
 import type { MarkColors } from "./colors.ts";
+import type { LookScreenKind } from "../contract/look.ts";
 export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
@@ -55,8 +56,9 @@ export interface EnvLight { readonly recipe: EnvRecipeId; readonly amount: numbe
 export interface BloomPost { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
 /** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
 export interface AoParams { readonly amount: number; readonly radius: number; readonly groundRadius: number; readonly soft: number }
-/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；rows = 画面最多几行（null = 不限）；crt = CRT 电视外观。 */
-export interface ScreenRecipe { readonly pixelate: number; readonly rows: number | null; readonly crt: boolean }
+/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中、四周黑边；null = 铺满）；
+ *  kind = 哪一种屏（contract/look.ts LookScreenKind）。 */
+export interface ScreenRecipe { readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number } | null; readonly kind: LookScreenKind }
 
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
 export interface Recipe {
@@ -83,7 +85,7 @@ export interface Recipe {
 /** 这个配方要不要走「屏幕」那条路（小图 → 后处理 → 放大 → 叠加层）：原生分辨率、没有后处理 = 不走，一次画完。 */
 export function isStyled(p: Recipe): boolean {
   const s = p.screen;
-  return s.pixelate > 1 || s.rows !== null || s.crt || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.dither !== null;
+  return s.pixelate > 1 || s.fixed !== null || s.kind !== "none" || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.dither !== null;
 }
 
 /**

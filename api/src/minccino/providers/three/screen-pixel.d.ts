@@ -1,4 +1,5 @@
 import type { DitherPost, PixelOutlinePost } from "../../recipe/index.ts";
+import type { LookScreenKind } from "../../contract/look.ts";
 /** 小图（颜色 + 深度贴图）+ 描边后的小图 + 两遍全屏。尺寸变了才重建。 */
 export declare class PixelScreen {
     private low;
@@ -13,8 +14,14 @@ export declare class PixelScreen {
     h: number;
     k: number;
     constructor();
-    /** 按画布（设备像素）和放大倍数（设备像素）准备小图；返回小图的渲染目标（场景画进它）。 */
-    prepare(W: number, H: number, k: number): any;
+    /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。 */
+    ox: number;
+    oy: number;
+    /** 按画布（设备像素）和放大倍数（设备像素）准备小图；fixed = 固定屏（小图就这么大，居中摆，放大倍数是给的 k）。返回小图的渲染目标（场景画进它）。 */
+    prepare(W: number, H: number, k: number, fixed?: {
+        readonly width: number;
+        readonly height: number;
+    } | null): any;
     /** 描边后的那张小图（辉光合成也写进它）。 */
     get postTarget(): any;
     get lowTarget(): any;
@@ -36,8 +43,9 @@ export declare class PixelScreen {
         bgInTex?: boolean;
         dither?: DitherPost | null;
     }): void;
-    /** 放大回 target（屏幕一刀）：src = 小图本身或 post；外观 none / crt-tv；writeDepth = 把小图的深度写回 target（后面还要按原分辨率画东西时才要）。 */
-    upscale(renderer: any, target: any, src: "low" | "post", look: "none" | "crt-tv", writeDepth: boolean): void;
+    /** 放大回 target（屏幕一刀）：src = 小图本身或 post；kind = 哪一种屏（contract/look.ts）；writeDepth = 把小图的深度写回 target（后面还要按原分辨率画东西时才要）。
+     *  固定屏：小图居中摆，外面涂黑、深度写最远。 */
+    upscale(renderer: any, target: any, src: "low" | "post", kind: LookScreenKind, writeDepth: boolean): void;
     /** 显存估算（血槽位）：小图颜色 + 深度 + 描边后的小图（颜色 + 深度）。 */
     bytes(): number;
     /** 只放显存（两张小图）；材质留着，下次 prepare 重建（常驻表 residency.ts 调）。 */

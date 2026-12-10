@@ -10,7 +10,7 @@
 import type { Look, LookColor, LookEnvironment } from "../contract/look.ts";
 import { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipeId, type SurfaceRecipeId } from "../paintshop/index.ts";
 import { PALETTE } from "../palette.ts";
-import type { Recipe, SurfaceLayer } from "./index.ts";
+import type { Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
 
 export interface CompiledLook { readonly recipe: Recipe; readonly gaps: readonly string[] }
 
@@ -32,7 +32,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
   line: Object.freeze({ sketch: true, outline: null, glow: null }),
   pixel: Object.freeze({ mode: "fill", sizePx: 1 }),
-  screen: Object.freeze({ glow: null, vignette: 0, crt: false }),
+  screen: Object.freeze({ glow: null, vignette: 0, kind: "none" }),
 }) as Look;
 
 /** 「照文档」的环境还没有来处（根定义上还没有天空盒、光照）时照这个画。 */
@@ -99,9 +99,10 @@ export function compileLook(look: Look): CompiledLook {
 
   // ---- 像素、屏幕 ----
   const P = look.pixel;
-  let pixelate = 1, rows: number | null = null;
+  let pixelate = 1, fixed: ScreenRecipe["fixed"] = null;
   if (P.mode === "fill") pixelate = Math.max(1, P.sizePx);
-  else { rows = Math.max(1, Math.round(P.height)); gaps.push("像素：固定屏现在只照高度（最多几行）画，宽度还没接"); }
+  else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)) };
+  if (look.screen.kind !== "none" && P.mode === "fill" && P.sizePx < 2) gaps.push("屏幕：像素是原生的，屏幕的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
   const G = look.screen.glow;
   const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: look.screen.vignette } : null;
   if (!G && look.screen.vignette > 0) gaps.push("屏幕：暗角现在只跟着辉光画");
@@ -121,7 +122,7 @@ export function compileLook(look: Look): CompiledLook {
       ...(glow ? { axisColors: [glow.line, glow.line, glow.line] as const } : {}),
     },
     post: { pixelOutline, bloom, dither },
-    screen: { pixelate, rows, crt: look.screen.crt },
+    screen: { pixelate, fixed, kind: look.screen.kind },
   };
   return { recipe, gaps };
 }

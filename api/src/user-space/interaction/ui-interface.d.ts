@@ -360,19 +360,29 @@ export interface ViewSettingsField {
     readonly def: FieldDef;
     readonly value: OptionValue;
 }
-/** 视图设置的一行：一项（点了 = act），行尾可以带一个小钮（删掉我存的那一份）。depth = 缩进几层（画风的入口列表：大类 → 子分类 → 叶子）。
- *  item.state = "on" = 现在的画风就是这一片叶子（一模一样）；item.disabled = 灰着、写明为什么。heading = 这一行只是小标题（大类、子分类），点不了。 */
-export interface ViewSettingsRow {
-    readonly item: InteractionActionItem;
-    readonly depth: number;
-    readonly heading?: true;
-    readonly aside?: InteractionActionItem;
+/** 视图设置里的一个选择器（画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
+ *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一层带分页的菜单（大类一页、「我存的」一页），点一项 = act(那一项的 id)。
+ *  tab = 打开时停在哪一页（现在这一份所在的那页）；items 里 heading = 这一项前面的小标题（子分类）；item.state = "on" = 现在的就是它。 */
+export interface ViewSettingsPicker {
+    readonly label: string;
+    readonly value: string;
+    readonly hint?: string;
+    readonly tabs: readonly {
+        readonly id: string;
+        readonly label: string;
+    }[];
+    readonly tab: string;
+    readonly items: readonly {
+        readonly item: InteractionActionItem;
+        readonly tab: string;
+        readonly heading?: string;
+    }[];
 }
-/** 视图设置的一节：小标题（没有 = null）、几行、几格、几个钮、一句小字（没有 = null；照它的样子画成提醒的颜色时 warn = true）。 */
+/** 视图设置的一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格、几个钮、一句小字（没有 = null；照它的样子画成提醒的颜色时 warn = true）。 */
 export interface ViewSettingsSection {
     readonly id: string;
     readonly title: string | null;
-    readonly rows: readonly ViewSettingsRow[];
+    readonly picker?: ViewSettingsPicker;
     readonly fields: readonly ViewSettingsField[];
     readonly items: readonly InteractionActionItem[];
     readonly note: string | null;

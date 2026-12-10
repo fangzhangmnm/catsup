@@ -61,7 +61,7 @@ const TRON: Look = {
   color: NO_COLOR_LIMIT, marks: TRON_SELECTION,
   line: { sketch: false, outline: null, glow: { color: "#3fe6ff", core: 0.45, widthPx: 1, profile: 1.3, hidden: 0.12 } },
   pixel: { mode: "fill", sizePx: 3 },   // T85 user「tron的分辨率能不能别那么拉跨。先试下像素描边的分辨率」：240 行太糊 → 像素描边那档（×3）+ CRT 外观
-  screen: { glow: { amount: 1, radius: 0.7, cap: 1.8 }, vignette: 0.55, crt: true },
+  screen: { glow: { amount: 1.8, radius: 1.2, cap: 1.8 }, vignette: 0.55, kind: "crt-tv" },   // 辉光 1 / 0.7 → 1.8 / 1.2（2026-12-10 Opus；user「tron为什么辉光感觉不出来」：面看不见之后辉光里只剩 1 像素的线，实验室那份还有面的轮廓光和扫光带一起发光；2.4 / 1.6 的模糊开始出竖条，取这一档，待 user 调）
 };
 const SKY = { recipe: "sky-sea", amount: 1, exposure: 0.9, sunAzimuthDeg: 35, sunElevationDeg: 45 } as const;
 const REALISTIC: Look = {

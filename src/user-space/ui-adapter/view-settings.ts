@@ -1,10 +1,11 @@
 // src/user-space/ui-adapter/view-settings.ts —— 视图设置那扇窗：标题的下拉（渲染 / 单位）、里面一节一节的行、字段和钮（display.viewSettings.window ↔ 控件）。
-// created 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）。照物件设置窗口（./object-window.ts）的做法：只做翻译。
+// created 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）。同日改：画风的入口列表换成一格选择器（点开 = 带分页的菜单）。照物件设置窗口（./object-window.ts）的做法：只做翻译。
 //   display.viewSettings.window 变了 → 照它重画；点一行 / 一颗钮 → ui.act(那一项的 id)；改一格 → ui.set(那一格的 group, key, 值)；
 //   标题的下拉里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
 //   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
 // 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
-import { VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsSection } from "../interaction/ui-interface.ts";
+import { VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsPicker, type ViewSettingsSection } from "../interaction/ui-interface.ts";
+import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
@@ -35,22 +36,29 @@ function itemButton(it: InteractionActionItem, cls: string, cur: Current): HTMLB
   b.addEventListener("click", () => cur.act(it.id));
   return b;
 }
+/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分页的菜单（界面零件库 popup-menu 的 tabs），点一项 = 交回它的 id。 */
+function pickerControl(p: ViewSettingsPicker, cur: Current): HTMLElement {
+  const wrap = document.createElement("label"); wrap.className = "strip-field"; wrap.dataset.field = "look";
+  const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
+  const b = document.createElement("button"); b.type = "button"; b.className = "strip-select cu-select-field view-settings-picker"; b.setAttribute("aria-haspopup", "menu"); b.title = p.hint ?? p.value;
+  const t = document.createElement("span"); t.className = "cu-select-field-label"; t.textContent = p.value;
+  const caret = document.createElement("span"); caret.className = "cu-select-field-caret"; caret.setAttribute("aria-hidden", "true");
+  b.append(t, caret);
+  b.addEventListener("click", (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    togglePopupMenu<string>({ anchor: b, align: "start", tabs: p.tabs, tab: p.tab,
+      items: () => p.items.map(({ item, tab, heading }) => ({ id: item.id, label: item.label, tab, checked: item.state === "on", ...(item.hint ? { hint: item.hint } : {}), ...(item.disabled ? { disabled: true, hint: item.disabled } : {}), ...(heading ? { sectionBefore: heading } : {}) })),
+      onPick: (id) => cur.act(id) });
+  });
+  wrap.append(lab, b);
+  return wrap;
+}
 function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: Current): void {
   const kids: HTMLElement[] = [];
   for (const s of sections) {
     const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
     if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
-    if (s.rows.length) {
-      const list = document.createElement("div"); list.className = "view-settings-rows";
-      for (const r of s.rows) {
-        const line = document.createElement("div"); line.className = `view-settings-row${r.heading ? " is-heading" : ""}`; line.style.paddingLeft = `${r.depth * 14}px`;
-        if (r.heading) { const t = document.createElement("span"); t.textContent = r.item.label; line.append(t); }
-        else line.append(itemButton(r.item, "view-settings-pick", cur));
-        if (r.aside) { const a = itemButton(r.aside, "view-settings-aside", cur); a.setAttribute("aria-label", r.aside.label); a.querySelector("span")?.remove(); line.append(a); }
-        list.append(line);
-      }
-      sec.append(list);
-    }
+    if (s.picker) sec.append(pickerControl(s.picker, cur));
     for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true }); c.dataset.field = f.key; r.append(c); sec.append(r); }
     if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }
     if (s.items.length) { const r = document.createElement("div"); r.className = "object-items"; for (const it of s.items) r.append(itemButton(it, "object-item", cur)); sec.append(r); }

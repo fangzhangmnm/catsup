@@ -39,7 +39,7 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
   switch (def.kind) {
     case "enum": {
       const cur = String(value);
-      const sel = createSelectField({ className: "strip-select", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, ...(v.disabled ? { hint: v.disabled, disabled: true } : v.hint ? { hint: v.hint } : {}) })), value: () => cur, onChange: (v) => onChange(v) });
+      const sel = createSelectField({ className: "strip-select", ariaLabel: def.label, items: () => def.values.map((v) => ({ value: v.id, label: v.label, ...(v.group ? { group: v.group } : {}), ...(v.disabled ? { hint: v.disabled, disabled: true } : v.hint ? { hint: v.hint } : {}) })), value: () => cur, onChange: (v) => onChange(v) });
       wrap.appendChild(sel.el);
       break;
     }

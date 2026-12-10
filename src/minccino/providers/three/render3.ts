@@ -826,18 +826,21 @@ export class Renderer3 implements RenderProvider {
    * 「k × 小图」那么大一块，画布外多出来的那一点裁掉，叠加层和小图逐像素对齐；② 描边（后处理挂点）③ 最近邻放大回画布并写回深度 ④ 叠加层那一层
    * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
    */
-  /** 小图一格 = 几个设备像素（行数上限：整数倍铺满、不留黑边）。 */
-  private styledK(): number { const sc = this.frameRecipe.screen, H = this.flatRes.h; return sc.rows ? Math.max(1, Math.floor(H / sc.rows)) : Math.max(1, Math.round(sc.pixelate * this.dpr)); }
+  /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
+  private styledK(): number {
+    const sc = this.frameRecipe.screen, W = this.flatRes.w, H = this.flatRes.h;
+    return sc.fixed ? Math.max(1, Math.min(Math.floor(W / sc.fixed.width), Math.floor(H / sc.fixed.height))) : Math.max(1, Math.round(sc.pixelate * this.dpr));
+  }
   private renderStyled(cam3: any): void {
     const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
     const sc = this.frameRecipe.screen, k = this.styledK();
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const low = ps.prepare(W, H, k), target = this.renderer.getRenderTarget();
+    const low = ps.prepare(W, H, k, sc.fixed), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
     const late = this.overlayLines.has("late") || this.overlayMarks.has("late") || this.ptPasses.has("late"), native = this.overlayLines.has("native") || this.overlayMarks.has("native") || this.ptPasses.has("native");
-    const toLow = (): void => cam3.setViewOffset(W, H, 0, H - ps.h * k, ps.w * k, ps.h * k);
+    const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * k, ps.w * k, ps.h * k);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
     try {
       // ① 模型 + 辅助几何 + 网格 → 小图：先清成画风背景色的原始 sRGB 数（setRGB 按线性空间存 = 原样写进渲染目标）；
       //    网格 / 轴用 1 像素线版跟内容一起进小图（T101；切刀第 2 步起走这条路的画风全都这样，Tron 用自己的网格色，T57）
@@ -871,13 +874,13 @@ export class Renderer3 implements RenderProvider {
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, "post", sc.crt ? "crt-tv" : "none", native);
+        ps.upscale(this.renderer, target, "post", sc.kind, native);
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, dither: p.post.dither });
         if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, "post", sc.crt ? "crt-tv" : "none", native);
+        ps.upscale(this.renderer, target, "post", sc.kind, native);
       }
       } finally { restoreLines(); }
       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡

@@ -1,6 +1,7 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
 import type { MarkColors } from "./colors.ts";
+import type { LookScreenKind } from "../contract/look.ts";
 export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
 export interface DitherPost {
@@ -91,11 +92,15 @@ export interface AoParams {
     readonly groundRadius: number;
     readonly soft: number;
 }
-/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；rows = 画面最多几行（null = 不限）；crt = CRT 电视外观。 */
+/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中、四周黑边；null = 铺满）；
+ *  kind = 哪一种屏（contract/look.ts LookScreenKind）。 */
 export interface ScreenRecipe {
     readonly pixelate: number;
-    readonly rows: number | null;
-    readonly crt: boolean;
+    readonly fixed: {
+        readonly width: number;
+        readonly height: number;
+    } | null;
+    readonly kind: LookScreenKind;
 }
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
 export interface Recipe {

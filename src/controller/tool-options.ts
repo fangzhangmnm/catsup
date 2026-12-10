@@ -62,6 +62,7 @@ export interface EnumOption extends OptionShown {
   readonly label: string;
   /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
   readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string;
+    /** 下拉里的小标题：同一个 group 的几档挨着放、前面一行标题（2026-12-10，视图设置的像素、屏幕）。 */ readonly group?: string;
     /** 这一档还没做：界面上灰着、选不了，写的是为什么（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；值不合法（coerceOption 不收）。 */ readonly disabled?: string }[];
   readonly def: string;
   readonly scope: OptionScope;

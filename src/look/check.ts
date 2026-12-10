@@ -44,7 +44,9 @@ function pixel(v: unknown): boolean {
   if (v.mode === "fill") return num(v.sizePx) && (v.sizePx as number) >= 1;
   return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
 }
-const screen = (v: unknown): boolean => obj(v) && orNull(v.glow, (g) => obj(g) && nums(g, "amount", "radius", "cap")) && num(v.vignette) && bool(v.crt);
+const screen = (v: unknown): boolean => obj(v) && orNull(v.glow, (g) => obj(g) && nums(g, "amount", "radius", "cap")) && num(v.vignette) && SCREEN_KINDS.has(v.kind as string);
+/** 屏幕的几种（contract/look.ts LookScreenKind；2026-12-10 以前是 crt 一个开关，那样的一格读不了）。 */
+const SCREEN_KINDS: ReadonlySet<string> = new Set(["none", "crt-tv", "crt-pc", "tft", "gb", "gba", "casio", "brick"]);
 const marks = (v: unknown): boolean => obj(v) && colors(v, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
 
 /** 一份画风：七条轴都在、程序认识的格都对。 */

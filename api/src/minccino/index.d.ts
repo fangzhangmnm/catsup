@@ -12,7 +12,7 @@ export type { OverlayItem, OverlayLines, OverlayPoints, OverlayMarker, OverlayTr
 export { hexToLinear } from "./overlay/index.ts";
 export { PALETTE } from "./palette.ts";
 export { NOOP_PERF, type PerfSink } from "./perf.ts";
-export type { Look, LookColor, LookLighting, LookSurface, LookSurfaceLayer, LookEnvironment, LookSky, LookOcclusion, LookColorAxis, LookMarks, LookLine, LookPixelOutline, LookGlowLine, LookPixel, LookScreen, LookGlow } from "./contract/look.ts";
+export type { Look, LookColor, LookLighting, LookSurface, LookSurfaceLayer, LookEnvironment, LookSky, LookOcclusion, LookColorAxis, LookMarks, LookLine, LookPixelOutline, LookGlowLine, LookPixel, LookScreen, LookScreenKind, LookGlow } from "./contract/look.ts";
 export { ENGINE_PLAIN_LOOK, lookGapsOf, isDarkPaper, type MarkColors } from "./recipe/index.ts";
 export { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipe, type SurfaceRecipe, type EnvRecipeId, type SurfaceRecipeId } from "./paintshop/index.ts";
 export { checkBudget, type BudgetReport, type BudgetAxis } from "./budget.ts";
