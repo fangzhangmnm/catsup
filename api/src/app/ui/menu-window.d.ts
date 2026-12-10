@@ -1,6 +1,6 @@
 import { type PopupMenuOpts } from "./popup-menu.ts";
 import { type PanelPos } from "./float-host.ts";
-/** 第一次开的默认位置：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。 */
+/** 第一次开想摆在哪：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。那里已经有开着的窗 = 挪开（float-host 的 firstSpot）。 */
 export type Align = "start" | "end" | "beside" | "after";
 export type MenuSpec<Id extends string> = Pick<PopupMenuOpts<Id>, "items" | "onPick" | "tabs" | "tabKey">;
 export interface MenuWindowSpec<Id extends string> {
