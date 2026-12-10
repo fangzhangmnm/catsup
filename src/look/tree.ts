@@ -15,11 +15,11 @@ export type LookEntry =
 
 /** 选中的两路（user 10-29「纸 线稿是蓝 写实和铜和像素是红」「像素描边蓝色还是配色受不了」）：蓝 = 线稿 / 剪纸（将删红）；红 = 写实 / 铸铜 / 像素描边（将删让成橙）。 */
 const BLUE: LookMarks = ENGINE_PLAIN_LOOK.marks;
-const RED: LookMarks = { faceSelected: "#eda3a6", faceActive: "#e67a7f", faceHover: "#f3c2c4", edgeSelected: "#d8323a", edgeActive: "#ea8e93", pointSelected: "#d8323a", pointActive: "#ea8e93", warn: "#f08a00", keep: false };
+const RED: LookMarks = { faceSelected: "#eda3a6", faceActive: "#e67a7f", faceHover: "#f3c2c4", edgeSelected: "#d8323a", edgeActive: "#ea8e93", pointSelected: "#d8323a", pointActive: "#ea8e93", warn: "#f08a00", keep: false, faces: "fill" };
 /** 1-bit：选中 = 墨（边和别的边一样、面 = 网点：灰被抖成两色）；视图的「选中色」不换。 */
-const ONEBIT_SELECTION: LookMarks = { faceSelected: "#949494", faceActive: "#646464", faceHover: "#b8b8b8", edgeSelected: "#111111", edgeActive: "#7c7c7c", pointSelected: "#111111", pointActive: "#7c7c7c", warn: "#111111", keep: true };
-/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换。 */
-const TRON_SELECTION: LookMarks = { faceSelected: "#ffd2a1", faceActive: "#ffbd77", faceHover: "#ffe1c0", edgeSelected: "#ff9a2e", edgeActive: "#ffc78c", pointSelected: "#ff9a2e", pointActive: "#ffc78c", warn: "#ff4d6d", keep: true };
+const ONEBIT_SELECTION: LookMarks = { faceSelected: "#949494", faceActive: "#646464", faceHover: "#b8b8b8", edgeSelected: "#111111", edgeActive: "#7c7c7c", pointSelected: "#111111", pointActive: "#7c7c7c", warn: "#111111", keep: true, faces: "fill" };
+/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换；选中的面不涂、亮它的边（faces: edges，2026-12-10 user「边变色同意」）。 */
+const TRON_SELECTION: LookMarks = { faceSelected: "#ffd2a1", faceActive: "#ffbd77", faceHover: "#ffe1c0", edgeSelected: "#ff9a2e", edgeActive: "#ffc78c", pointSelected: "#ff9a2e", pointActive: "#ffc78c", warn: "#ff4d6d", keep: true, faces: "edges" };
 
 const P = ENGINE_PLAIN_LOOK;
 /** 没上色的面照引擎的灰、不是金属、粗糙 0.6（CatsUp 的材质还没有粗糙度 / 金属度这两项）。 */
@@ -53,8 +53,10 @@ const PAPERCUT: Look = {
   pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN,
 };
 const TRON: Look = {
-  lighting: { kind: "rim", shade: 0.55, rim: 0.25, rimPower: 3, rimColor: "#3fe6ff" },
-  surface: { ...MODEL_SURFACE, kind: "override", base: "#06141e", back: "#1c0b10" },
+  // 2026-12-10（user：「tron不应该显示面啊，但是不开x光也不会透视」「完全看不见试一下，模拟矢量显示器」）：面和背面都涂成背景色、不分明暗、没有轮廓光 = 面看不见，
+  //   只剩发光的线；面照旧写深度，挡住后面的线（X 光没开就不透）。以前是深蓝黑的面（#06141e / 背面 #1c0b10）+ 明暗 0.55 + 轮廓光 0.25。
+  lighting: { kind: "rim", shade: 0, rim: 0, rimPower: 3, rimColor: "#3fe6ff" },
+  surface: { ...MODEL_SURFACE, kind: "override", base: "#010307", back: "#010307" },
   environment: { kind: "override", background: "#010307", sky: null, ground: null, occlusion: null },
   color: NO_COLOR_LIMIT, marks: TRON_SELECTION,
   line: { sketch: false, outline: null, glow: { color: "#3fe6ff", core: 0.45, widthPx: 1, profile: 1.3, hidden: 0.12 } },
@@ -96,7 +98,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
         "CatsUp 自己的（Opus 2026-10-29）：线稿 + 平涂纸面 + 描边那遍最后两色量化（中间调用 4×4 Bayer 网点）"),
     ]),
     group("neon", "霓虹", [
-      leaf("crt-tron", "CRT Tron", TRON, "深色的面、青色发光的硬边（轮廓加粗、线芯发白）、被挡住的边淡淡透出来；按 1/3 分辨率画、放大进 CRT 电视（扫描线、荫罩、色度横糊、四角暗）；选中的面是 Clu 橙",
+      leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进 CRT 电视（扫描线、荫罩、色度横糊、四角暗）；选中的面不涂，它的边亮成 Clu 橙",
         "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
     ]),
   ]),

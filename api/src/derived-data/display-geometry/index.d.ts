@@ -36,6 +36,11 @@ export interface DisplayGeometry {
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly point: Int32Array;
     };
+    /** 每张面由哪几条边围成：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号）。不给 = 这种几何说不出来（画风工单第 3 刀之后，2026-12-10）。 */
+    readonly faceEdges?: {
+        readonly start: Int32Array;
+        readonly edge: Int32Array;
+    };
     /** image_mapping 里的每一行（照语义的名字排好；先后不作数）：这一行的图（不带图 = null）、照角上的哪一列。写的列不在的行不在里面。 */
     readonly imageMapping: readonly DisplayImageRow[];
     /** 上面写到的每一列（列名 → 每个三角形顶点的 UV 坐标，2，单精度；单位和原点是那一行自己说的；NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */

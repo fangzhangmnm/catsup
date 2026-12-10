@@ -724,7 +724,8 @@ export class Renderer3 implements RenderProvider {
     const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${frontKey}`;
     if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.id}`)) : null); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
-    const marks = input.marks ? input.marks() : [];
+    const raw = input.marks ? input.marks() : [];
+    const marks = this.frameRecipe.facesAsEdges ? this.facesAsEdges(raw) : raw;   // 画风说选中的面画成边（Tron）：先换成边的标记
     this.syncMarks(marks);   // 标记（选中 / 悬停的面换材质槽；刀 b）：行号经 face / edge 对照换成顶点段
 
     // ---- 地面网格 + 三色轴：跟上下文的帧（绘图轴 / 组的轴）与格距走（0.11 ⑤）----
@@ -1181,6 +1182,36 @@ export class Renderer3 implements RenderProvider {
   // ---- 标记（契约 v2 第 ② 批，刀 b；user 10-29「我想的是画原色但是踢掉选中的，然后画选中的」「index赞！」）----
   // 大刀第三十三刀：标记指的是「哪一份几何的第几个摆放上哪几张面 / 哪几条边」（行号）；行号经 face / edge 对照换成三角形 / 线段（反过来的表有人指到那一份时才建）。
   // 之后照旧：有标记的网格换成「共享源几何的属性 + 自己的索引」，普通的在前、每个材质槽的标记段接在后面 = 不重叠、不画两遍。指着不在的行、不在的摆放 = 当没有。
+  /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
+   *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
+  private facesAsEdges(marks: readonly Mark[]): readonly Mark[] {
+    const out: Mark[] = [];
+    const act = new Map<string, Set<number>>();
+    const edgesOf = (m: Mark): Set<number> | null => {
+      const fe = this.source?.geometry(m.pool)?.faceEdges;
+      if (!fe) return null;
+      const set = new Set<number>(), nF = fe.start.length - 1;
+      const add = (f: number): void => { if (f >= 0 && f < nF) for (let k = fe.start[f]; k < fe.start[f + 1]; k++) if (fe.edge[k] >= 0) set.add(fe.edge[k]); };
+      if (m.rows) for (const f of Array.from(m.rows)) add(f); else for (let f = 0; f < nF; f++) add(f);
+      return set;
+    };
+    for (const m of marks) if (m.domain === "face" && m.material === "faceActive") {
+      const es = edgesOf(m);
+      if (!es) { out.push(m); continue; }
+      act.set(`${m.pool}#${m.id}`, es);
+      out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(es), material: "edgeActive" });
+    }
+    for (const m of marks) {
+      if (m.domain === "face" && m.material === "faceActive") continue;
+      if (m.domain !== "face" || m.material !== "faceSelected") { out.push(m); continue; }
+      const es = edgesOf(m);
+      if (!es) { out.push(m); continue; }
+      const a = act.get(`${m.pool}#${m.id}`);
+      const rows = [...es].filter((e) => !a?.has(e));
+      if (rows.length) out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(rows), material: "edgeSelected" });
+    }
+    return out;
+  }
   private syncMarks(marks: readonly Mark[]): void {
     const byNode = new Map<string, Mark[]>();
     for (const m of marks) { if (m.domain === "point") continue; const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }   // 点的标记归 syncPoints

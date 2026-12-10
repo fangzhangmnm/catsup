@@ -244,6 +244,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     groups,
     lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
     points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
+    faceEdges: { start: Int32Array.from(st.start), edge: ringEdge },   // 每张面那一圈起头的边（corner.edge 照环的先后，上面那份草稿原样交出去；2026-12-10 画风工单第 3 刀之后）
     uvs,
   };
 }

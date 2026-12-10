@@ -45,7 +45,7 @@ function pixel(v: unknown): boolean {
   return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
 }
 const screen = (v: unknown): boolean => obj(v) && orNull(v.glow, (g) => obj(g) && nums(g, "amount", "radius", "cap")) && num(v.vignette) && bool(v.crt);
-const marks = (v: unknown): boolean => obj(v) && colors(v, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.keep);
+const marks = (v: unknown): boolean => obj(v) && colors(v, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
 
 /** 一份画风：七条轴都在、程序认识的格都对。 */
 export function isLook(v: unknown): v is Look {
