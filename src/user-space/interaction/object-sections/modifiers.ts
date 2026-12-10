@@ -65,11 +65,12 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
     }
     const drag = guid === null ? {} : { drag: { group: "modifiers", drops } };
     const remove = guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }];
-    if (!("item" in slot)) return { id: sectionId(guid, at), title: "读不懂的条目", fields: [], items: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回`, ...drag };
+    if (!("item" in slot)) return { id: sectionId(guid, at), title: "读不懂的条目", fields: [], items: [], menu: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回`, ...drag };
     const it = slot.item, face = MODIFIER_FACES[it.type], scope = MODIFIER_SCOPE_FACES[it.scope];
-    const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: remove, ...drag };
+    const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: [], menu: remove, ...drag };
     if (st.kind === "skipped") return { ...head, fields: [], note: `${WHY[st.why]}：带着、不算，存的时候原样写回` };
-    const fields: ObjectField[] = [field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: "开着", def: true, scope: "session" }, it.enabled)];
+    const toggle = field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: "开着", def: true, scope: "session" }, it.enabled);   // 块标题行上的勾选框
+    const fields: ObjectField[] = [];
     // 表里写了的参数也出（2026-12-09）：老的条目里没有这一格的（mirror 1.0.0 没有 keep），照这一种修改器写明的「没写 = 什么」显示（= 它的默认值），能改
     const defaults = (MODIFIER_REGISTRY.get(it.type)?.params.defaults ?? {}) as { readonly [k: string]: unknown };
     const names = [...new Set([...Object.keys(it.params), ...Object.keys(face?.fields ?? {})])];
@@ -81,7 +82,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
     // 前面有一个算着的、有新造的行的修改器（细分）：这一个算出来的部分回不到存着的行
     const earlier = st.kind === "run" ? slots.slice(0, at).find((x) => "item" in x && !keepsRows(x.item.type) && MODIFIER_REGISTRY.standing(x, geometry).kind === "run") : undefined;
     const note = earlier && "item" in earlier ? `排在「${labelOf(earlier.item.type)}」后面：这一个算出来的那一部分点不中、吸不到（要点得中 = 把它挪到「${labelOf(earlier.item.type)}」前面）` : null;
-    return { ...head, items: [...apply, ...remove], fields, note };
+    return { ...head, items: [], menu: [...apply, ...remove], toggle, fields, note };
   }
 
   return {
@@ -98,7 +99,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       }
       const can = geometry === null ? [] : MODIFIER_REGISTRY.types().filter((t) => MODIFIER_REGISTRY.get(t)!.geometryTypes.includes(geometry));
       out.push({
-        id: "modifier-add", title: slots.length ? "加修改器" : null, fields: [],
+        id: "modifier-add", title: "加修改器", adder: true, fields: [],
         items: can.map((t) => ({ id: ADD + t, label: `加${labelOf(t)}`, ...(MODIFIER_FACES[t] ? { icon: MODIFIER_FACES[t].icon } : {}), hint: keepsRows(t) ? "加在清单里：排在细分这一类的前面" : "加在清单的最后" })),
         note: can.length ? (slots.length ? null : "这个定义还没有修改器。修改器挂在定义上：同一个定义的每一份一起变") : "这种东西挂不了修改器",
       });
