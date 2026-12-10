@@ -1,4 +1,4 @@
-import type { Look } from "../minccino/index.ts";
+import { type Look } from "../minccino/index.ts";
 export type { Look };
 /** 一份画风：七条轴都在、程序认识的格都对。 */
 export declare function isLook(v: unknown): v is Look;
@@ -8,3 +8,5 @@ export interface LookPreset {
     readonly look: Look;
 }
 export declare const isLookPreset: (v: unknown) => v is LookPreset;
+/** 这一份画风里引擎画不出来、照最近的画了的几样（每样一句话；空 = 都照着画）。文件里的值不动。 */
+export declare const lookGaps: (look: Look) => readonly string[];

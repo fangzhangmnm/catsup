@@ -107,4 +107,4 @@ export function recipePasses(p: Recipe): PassDecl[] {
   }
   return ps;
 }
-export { compileLook, ENGINE_PLAIN_LOOK, type CompiledLook } from "./compile.ts";
+export { compileLook, lookGapsOf, ENGINE_PLAIN_LOOK, type CompiledLook } from "./compile.ts";

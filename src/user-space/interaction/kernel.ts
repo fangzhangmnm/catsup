@@ -65,6 +65,7 @@ import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
+import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
 import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
@@ -159,7 +160,7 @@ export interface InteractionKernelDeps {
   readonly pageMenu?: PageMenuPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -275,6 +276,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })]]);
   let listPage: string = LIST_PAGES[0].id;
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
+  /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
+  const viewSettings = openViewSettings({ wb, scene, say });
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。清单窗自己的一样 = 开着哪一页。 */
   const shell = deps.windows;
@@ -311,6 +314,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
+    if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关清单窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     if (deps.pageMenu?.items().some((w) => w.id === action)) { deps.pageMenu.act(action); stale = true; return true; }   // 页面这一级的动作：原样交给页面的口
@@ -425,6 +429,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       windows: deps.windows?.items() ?? [],
       lists: Object.fromEntries([...lists].map(([k, l]) => [k, l.display()])),
       object: objectWindow.display(),
+      viewSettings: viewSettings.display(),
       places: places.display(),
     };
   };
@@ -469,6 +474,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (!open) throw new Error("InteractionKernel: closed");
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
       if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
+      if (viewSettings.set(group, key, value)) { stale = true; return; }   // 视图设置的一格：画风那几格写视图（不进配置），选中色写配置（住本机）
       if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置   // 物件设置窗口的一格：落成一条命令，不进配置（UX 表第 58 件）
       if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
       if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档

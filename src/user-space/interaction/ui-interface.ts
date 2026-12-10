@@ -22,6 +22,7 @@
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
 //   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
 //   object（物件设置窗口，2026-12-07；字段的声明多了「文字」一种，user 12-07「加文字字段可以」）。
+//   viewSettings（右上角第一行的 X 光钮、视图设置钮和视图设置那扇窗，画风工单第 3 刀，2026-12-10）。
 import type { FieldDef, OptionDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
@@ -294,6 +295,48 @@ export interface ObjectWindowDisplay {
   readonly badges?: readonly { readonly id: string; readonly label: string; readonly icon: string; readonly on: boolean }[];
   readonly sections: readonly ObjectSection[];
 }
+/** 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：右上角「视图设置」钮打开，看法 = 工作台的视图（画风、X 光）加上选中色（配置里住本机的一格）。
+ *  往外 = display.viewSettings；往回：点一项 = act(那一项的 id)；改一格 = set(那一格的 group, key, 值)——画风那几格写保留的 VIEW_SETTINGS_GROUP（写进视图，不进配置），
+ *  选中色是真的用户配置字段（配置组 display）；标题的下拉里换一页 = set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页的 id)；开关这扇窗 = act(VIEW_SETTINGS_WINDOW)。
+ *  哪一项做什么、写到哪都在交互那一侧（view-settings.ts），界面只画、原样交回。 */
+export const VIEW_SETTINGS_GROUP = "viewSettings";
+export const VIEW_SETTINGS_PAGE_KEY = "page";
+export const VIEW_SETTINGS_WINDOW = "window.viewSettings";
+/** X 光的开关（右上角的钮、Alt+Z 都交这一个）。 */
+export const VIEW_XRAY = "view.xray";
+/** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
+export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "render", title: "渲染" }, { id: "units", title: "单位" }];
+/** 视图设置的一格：带声明的值（下拉、开关、数、文字）。 */
+export interface ViewSettingsField {
+  readonly group: string;
+  readonly key: string;
+  readonly def: FieldDef;
+  readonly value: OptionValue;
+}
+/** 视图设置的一行：一项（点了 = act），行尾可以带一个小钮（删掉我存的那一份）。depth = 缩进几层（画风的入口列表：大类 → 子分类 → 叶子）。
+ *  item.state = "on" = 现在的画风就是这一片叶子（一模一样）；item.disabled = 灰着、写明为什么。heading = 这一行只是小标题（大类、子分类），点不了。 */
+export interface ViewSettingsRow {
+  readonly item: InteractionActionItem;
+  readonly depth: number;
+  readonly heading?: true;
+  readonly aside?: InteractionActionItem;
+}
+/** 视图设置的一节：小标题（没有 = null）、几行、几格、几个钮、一句小字（没有 = null；照它的样子画成提醒的颜色时 warn = true）。 */
+export interface ViewSettingsSection {
+  readonly id: string;
+  readonly title: string | null;
+  readonly rows: readonly ViewSettingsRow[];
+  readonly fields: readonly ViewSettingsField[];
+  readonly items: readonly InteractionActionItem[];
+  readonly note: string | null;
+  readonly warn?: true;
+}
+/** 视图设置这一栏：右上角第一行的两颗钮（X 光：开着 = state on；视图设置：窗开着 = state on），窗（没开 = null）。 */
+export interface ViewSettingsDisplay {
+  readonly xray: InteractionActionItem;
+  readonly button: InteractionActionItem;
+  readonly window: { readonly page: string; readonly sections: readonly ViewSettingsSection[] } | null;
+}
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
@@ -329,6 +372,8 @@ export interface InteractionDisplay {
   /** 界面画的浮窗（清单窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
    *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
   readonly places: { readonly [window: string]: WindowPlaceDisplay };
+  /** 右上角的 X 光钮、视图设置钮和视图设置那扇窗（画风工单第 3 刀，2026-12-10 加的）。 */
+  readonly viewSettings: ViewSettingsDisplay;
 }
 /** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
 export interface WindowPlaceDisplay { readonly left: number; readonly top: number }

@@ -3,6 +3,7 @@
 // 第四个 tool_options（工具的选项）和 snap_lock（吸附锁钮）2026-12-02 拆进配置的配置组（UX 表第 35 件，./config-groups.ts）。
 // 加键要先报统筹（施工单「停下来问」那一条）。
 // 2026-12-10（画风工单第 1 刀）：视图、AppState 的键分进子模块，每个子模块自己的号（文件末尾）。
+// 2026-12-10（画风工单第 3 刀，Claude Opus 5.5）：视图多一个子模块 xray（键 xray）。
 import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import { CONFIG_GROUPS } from "./config-groups.ts";
@@ -102,6 +103,12 @@ export const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]> = Object.freeze({
   name: "look_presets", home: "file", initial: Object.freeze([]) as readonly LookPreset[],
   check: (v: unknown): v is readonly LookPreset[] => Array.isArray(v) && v.every(isLookPreset),
 });
+/** X 光（画风工单第 3 刀，2026-12-10）：开着 = 被挡住的边也画出来（淡的）。和画风正交（user 12-09「x ray又是一个正交的」），所以不在画风的值里、自己一个子模块。
+ *  按编辑器场景各记一份（像编辑器相机）；跟着文件走。开关 = 右上角的 X 光钮、Alt+Z（动作 view.xray）。 */
+export const XRAY: WorkbenchKey<boolean> = Object.freeze({
+  name: "xray", home: "file", initial: false,
+  check: (v: unknown): v is boolean => typeof v === "boolean",
+});
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
@@ -110,13 +117,14 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
   { name: "look", version: version(1, 0, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）
+  { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "tool", version: version(1, 0, 0), keys: [TOOL] },
   { name: "mode", version: version(1, 0, 0), keys: [MODE] },
 ]);
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
   view: VIEW_SUBMODULES,

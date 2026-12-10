@@ -606,6 +606,19 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; cursor: pointer; }
 .object-item:hover { background: var(--hover); }
 .object-item .ico { width: 16px; height: 16px; }
+/* 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：画风的入口列表一行一行，小标题淡、亮着的那一行 = 现在的画风；行尾的删除钮；没照着画的那一句是提醒的颜色 */
+.view-settings-pane { min-width: 240px; }
+.view-settings-rows { display: flex; flex-direction: column; gap: 2px; }
+.view-settings-row { display: flex; align-items: center; gap: 4px; min-height: 28px; }
+.view-settings-row.is-heading { color: var(--muted); font-size: 12px; min-height: 22px; }
+.view-settings-pick { flex: 1 1 auto; text-align: left; min-height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.view-settings-pick:hover { background: var(--hover); }
+.view-settings-pick.is-on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.view-settings-pick.is-disabled, .object-item.is-disabled { opacity: .45; cursor: default; }
+.view-settings-aside { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.view-settings-aside:hover { background: var(--hover); color: inherit; }
+.view-settings-aside .ico { width: 16px; height: 16px; }
+.object-note.is-warn { color: #b45309; white-space: pre-line; }
 /* 文字的字段（field-control.ts 的 text）：一个常驻的框 */
 .strip-text { flex: 1 1 auto; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
 .strip-text:focus { outline: none; border-color: var(--accent); }

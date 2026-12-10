@@ -15,6 +15,8 @@
 //   · 打开的组件（2026-12-07，Claude Opus 5.5；user：「打开的组件画一个灰色虚线框；组件外面的东西变淡。这个也做，尤其是第二条」，照 SketchUp）：
 //     不在最外面一层时，「现在在哪一层」那份摆放和它下面的不动，别的画着的摆放各打一条整个摆放的 faceDim、edgeDim（变淡）；
 //     layerBox = 那份摆放的外框（和选中的部件同一个算法），画风画成灰色的八个角。在最外面一层 = 不淡、没有框。修改锁新程序里还没接（上岸表第 134 件），接上之后锁着的不算正在编辑。
+//   · X 光（画风工单第 3 刀，2026-12-10，Claude Opus 5.5）：开着 = 画着的每一份摆放各打一条整个摆放的 edgeHidden（被挡住的那段淡淡地再画一遍；
+//     渲染引擎照这个标记画，不认识 X 光）。和有没有选区无关。照老程序的做法（src/editor/highlight.ts：X 光 = 每个槽的边再交一条 edgeHidden）。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -36,7 +38,7 @@ export interface SelectionInput {
   readonly active: { readonly domain: "point" | "edge" | "face"; readonly row: number } | null;
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" | "edgeHidden" }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer { readonly pool: string; readonly id: number }
 export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null; readonly layerBox: readonly number[] | null }
@@ -70,6 +72,8 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
 export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue> {
   /** 选区（壳 set；不 set = 没有选区）。 */
   readonly selection = new DerivedDataInputParameter<SelectionInput | null>(null, sameSelection);
+  /** X 光开没开（壳照视图里那一格 set；不 set = 关着）。 */
+  readonly xray = new DerivedDataInputParameter<boolean>(false, (a, b) => a === b);
   readonly #pl: Placements;
   readonly #bounds: GeometryBounds;
   constructor(src: Src, root: Guid) {
@@ -77,6 +81,7 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     this.#pl = placementsOf(src, root);
     this.#bounds = geometryBoundsOf(src);
     this.listen(this.selection, (_c, mark) => mark(ONE, "rebuild"));
+    this.listen(this.xray, (_c, mark) => mark(ONE, "rebuild"));
     this.listen(this.#pl, (_c, mark) => mark(ONE, "rebuild"));
     this.listen(this.#bounds, (_c, mark) => mark(ONE, "rebuild"));
   }
@@ -84,9 +89,20 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
   current(): SelectionMarksValue { return this.get(ONE); }
 
   protected compute(_key: typeof ONE, read: DerivedDataRead): SelectionMarksValue {
-    const sel = this.selection.value;
-    if (!sel) return EMPTY;
+    const sel = this.selection.value, xray = this.xray.value;
+    if (!sel && !xray) return EMPTY;
     const pl = this.#pl, t = pl.table;
+    /** X 光：画着的每一份摆放的边，被挡住的那段再画一遍。 */
+    const hiddenEdges = (): SelectionMark[] => {
+      const out: SelectionMark[] = [], stack: InstanceId[] = [t.root];
+      while (stack.length) {
+        const r = stack.pop()!;
+        if (pl.mask(r) & DRAWN) out.push({ pool: t.asset(r), id: r, domain: "edge", material: "edgeHidden" });
+        for (const k of t.children(r)) stack.push(k);
+      }
+      return out;
+    };
+    if (!sel) return { ...EMPTY, marks: hiddenEdges() };
     const drawn = (path: readonly string[]): InstanceId | undefined => { const id = t.instance(path); return id !== undefined && pl.mask(id) & DRAWN ? id : undefined; };
     const boxes: number[][] = [], marks: SelectionMark[] = [];
     const boxOf = (top: InstanceId): number[] | null => {
@@ -132,6 +148,7 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
         if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active` });
       }
     }
+    if (xray) marks.push(...hiddenEdges());
     return { boxes, marks, editingLayer, layerBox };
   }
   protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null }; }

@@ -2028,3 +2028,14 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 
 以前的「⑦ 亚种「风格」」（引擎里按画风名字查 `minccino/preset/` 那张表、屏幕另选）以这一节为准：表搬到用户态的入口树（`src/look/tree.ts`），屏幕并进像素、屏幕两条轴。
 
+
+## 追记 2026-12-10（画风工单第 3 刀，Claude Opus 5.5）：视图设置那扇窗、X 光、选中色
+
+三条路，都不另开共用流程，接在现成的路上：
+
+| 步 | 干什么 | 碰多少东西 |
+|---|---|---|
+| 换画风（点一片叶子 / 我存的一份 / 改像素、屏幕） | 适配器 `src/user-space/ui-adapter/view-settings.ts` 交回 `act` / `set` → 交互内核转给 `src/user-space/interaction/view-settings.ts` → 写视图的 `look@编辑器场景`（整份换、或者只换 `pixel` / `screen` 那一条轴，别的格原样带着）→ 之后照第 2 刀那一节：总接线看到 `look@…` 变了 = 要重画，`setLook` 翻旋钮 | 一份画风的值；重穿衣服随摆放数 |
+| 窗里「没照着画的」那一句 | 交互内核算 `display.viewSettings` 时叫 `src/look/check.ts` 的 `lookGaps`（引擎的纯函数 `lookGapsOf` = `compileLook` 的 `gaps`），和引擎 `setLook` 之后 `lookGaps()` 是同一份话 | 每算一次 display 翻一次值（只在窗开着时） |
+| X 光 | 右上角的钮 / Alt+Z = 动作 `view.xray` → 写视图的 `xray@编辑器场景` → 总接线看到变了 = set 进选中的标记的参数 `xray` → 选中的标记重算：开着 = 画着的每一份摆放各一条不带行号的 `edgeHidden` 标记（和有没有选区无关）→ 引擎照这个标记把被挡住的那段淡淡地再画一遍。拾取没跟着透过去 | 开关那一下：走一遍整个场景画着的行（同选中的标记重算的量级）；开着时每次重算都多走这一遍 |
+| 选中色 | 窗里那一格是真的用户配置字段：`set("display", "selection_color", id)` → 配置（住本机，改了就写本机那一家）→ 总接线的同步点看到配置变了 = 要重画，`draw` 照 id 查 `src/look/choices.ts` 的那一套、翻成数（一个 id 只翻一次）交 `setAccent`；画风标了 `keep` 的引擎不换 | 换那一下重穿衣服（随摆放数） |
