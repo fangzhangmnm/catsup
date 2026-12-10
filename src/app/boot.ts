@@ -56,6 +56,7 @@ import { translateAux } from "../look/aux.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { accentOf } from "../look/choices.ts";
+import { resolvedLook } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
@@ -305,11 +306,15 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；
   //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
   const overlay = (ctx: OverlayCtx): OverlayItem[] => translateAux([...layerBoxAux(selMarks.current().layerBox), ...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx);
+  let changedAt = 0;
   const draw = (): void => {
-    if (!dirty) return;
+    // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
+    const now = performance.now();
+    if (dirty) changedAt = now;
+    else if (!(now - changedAt < renderer.settleSeconds() * 1000)) return;
     dirty = false;
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
-    renderer.setLook(wb.view.get(LOOK, scene));   // 画风归视图（按编辑器场景各一份）；同一份值不重翻（画风工单第 2 刀）
+    renderer.setLook(resolvedLook(wb.view.get(LOOK, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
     renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
   };
@@ -358,9 +363,9 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     shot() {
       if (vp.w < 2 || vp.h < 2) return null;
       const camera = centerSquare(liveCam(), vp);
-      const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.kind);
+      const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.panel.kind !== "none");
       // 不带网格、标记、叠加层；plan.cell = 拍的那一下像素那一格临时换成「铺满 cell」（画 n × n 格、屏效果按 cell 倍画），拍完换回来
-      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", sizePx: t.cell } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
+      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", sizePx: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
       finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。

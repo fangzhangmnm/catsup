@@ -4,13 +4,13 @@
 // 引擎只收轴的值（contract/look.ts），这里是唯一把轴翻成旋钮的地方。引擎画不出来的组合：照最近的画，交回一句话说哪一样没照着画（gaps），
 // 文件里的值不动（自适应 / 降档不改文件，设计第二节）。每一条 gap 只说引擎这一侧的事实，说给人看的那一句由界面定（画风工单第 3 刀）。
 // 几样跟着别的轴走、不另开一格的（照现有七种画风原样搬，规则写在这里，不按画风的名字分路）：
-//   · 有色板 + 两色 + 4×4 有序抖动 → 网格线画成色板最暗那一色的点线（两色的屏没有中间调可用）；
+//   · 画面只有两色（色板两色，或者只能显示两档）→ 网格线画成最暗那一色的点线（两色的屏没有中间调可用）；
 //   · 发光的线 → 网格线 = 线色的一半亮、地面三色轴 = 线色（Tron 10-29 user「tron三色轴换成主色调」「tron的网络用我们自己的网络」）；
 //   · 轮廓光的面里，选中的面被拉向选中的边的颜色（Tron 的 Clu 橙）。
 import type { Look, LookColor, LookEnvironment } from "../contract/look.ts";
 import { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipeId, type SurfaceRecipeId } from "../paintshop/index.ts";
 import { PALETTE } from "../palette.ts";
-import type { Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
+import type { PanelMode, Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
 
 export interface CompiledLook { readonly recipe: Recipe; readonly gaps: readonly string[] }
 
@@ -28,11 +28,11 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   lighting: Object.freeze({ kind: "camera" }),
   surface: Object.freeze({ kind: "model", base: toHex(PALETTE.face), back: null, metal: 0, rough: 0.6, coat: 0, coatRough: 0.05, spec: 1, layers: Object.freeze([]) }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, occlusion: null }),
-  color: Object.freeze({ palette: null, bitsPerChannel: null, dither: "none" }),
+  color: Object.freeze({ palette: null, levels: null, bitsPerChannel: null, dither: "none" }),
   marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
   line: Object.freeze({ sketch: true, outline: null, glow: null }),
   pixel: Object.freeze({ mode: "fill", sizePx: 1 }),
-  screen: Object.freeze({ glow: null, vignette: 0, kind: "none" }),
+  screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), glow: null, ghostSeconds: 0, shell: null }),
 }) as Look;
 
 /** 「照文档」的环境还没有来处（根定义上还没有天空盒、光照）时照这个画。 */
@@ -89,26 +89,34 @@ export function compileLook(look: Look): CompiledLook {
 
   // ---- 颜色 ----
   const c = look.color;
-  let dither: Recipe["post"]["dither"] = null;
+  let quantize: Recipe["post"]["quantize"] = null;
+  const ordered = c.dither === "ordered-4x4";
+  if (c.dither === "n64") gaps.push("颜色：N64 那种抖动还没有，照不抖动画");
+  const bits = c.bitsPerChannel !== null ? Math.max(1, Math.min(8, Math.round(c.bitsPerChannel))) : null;
   if (c.palette) {
-    if (c.palette.length === 2 && c.dither === "ordered-4x4") dither = { dark: hex(c.palette[0]!), light: hex(c.palette[1]!) };
-    else gaps.push("颜色：色板现在只画两色加 4×4 有序抖动");
-  } else if (c.dither !== "none") gaps.push("颜色：抖动要有色板");
-  if (c.dither === "n64") gaps.push("颜色：N64 那种抖动还没有");
-  if (c.bitsPerChannel !== null) gaps.push("颜色：色深还没有");
+    if (c.palette.length === 2) quantize = { levels: 2, dark: hex(c.palette[0]!), light: hex(c.palette[1]!), dither: ordered, bits: null };
+    else gaps.push("颜色：色板现在只画两色");
+    if (c.levels !== null) gaps.push("颜色：有色板时不看「能显示几档」");
+  } else if (c.levels !== null) quantize = { levels: Math.max(2, Math.round(c.levels)), dark: 0x000000, light: 0xffffff, dither: ordered, bits: null };
+  else if (ordered && bits === null) gaps.push("颜色：抖动要有色板、档数或者色深");
+  if (!quantize && bits !== null && bits < 8) quantize = { levels: null, dark: 0x000000, light: 0xffffff, dither: ordered, bits };
+  /** 两色（色板两色，或者只有两档）：没有中间调可用——网格线画成最暗那一色的点线。 */
+  const twoTone = quantize !== null && quantize.levels === 2;
 
   // ---- 像素、屏幕 ----
-  const P = look.pixel;
+  const P = look.pixel, S = look.screen;
   let pixelate = 1, fixed: ScreenRecipe["fixed"] = null;
   if (P.mode === "fill") pixelate = Math.max(1, P.sizePx);
   else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)) };
-  if (look.screen.kind !== "none" && P.mode === "fill" && P.sizePx < 2) gaps.push("屏幕：像素是原生的，屏幕的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
-  const G = look.screen.glow;
-  const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: look.screen.vignette } : null;
-  if (!G && look.screen.vignette > 0) gaps.push("屏幕：暗角现在只跟着辉光画");
-  if (G && shade !== "rim" && shade !== "flat") gaps.push("屏幕的辉光：现在只有轮廓光、色阶的面分得清自己哪里发光，别的光照下面整个算进辉光");
+  const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt-tv": 1, "crt-pc": 2, backlit: 3, "reflective-mono": 4, "reflective-color": 5 };
+  const panel = PANEL[S.panel.kind], lcd = panel >= 3;
+  if (panel !== 0 && P.mode === "fill" && P.sizePx < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
+  if (!lcd && (S.cell.shape === "ring" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
+  if (S.shell && P.mode === "fill") gaps.push("屏幕的塑料壳：铺满时没有地方画，只有固定屏画");
+  const G = S.glow;
+  const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: G.vignette } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
-  if (bloom && dither) gaps.push("颜色：有辉光时不抖动");
+  if (bloom && quantize) { gaps.push("颜色：有辉光时不收档数、色深，也不抖动"); quantize = null; }
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background), warn: hex(sel.warn) },
@@ -118,11 +126,15 @@ export function compileLook(look: Look): CompiledLook {
     material: { shade, edges: line.sketch || glow ? "all" : "none", colorize, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.occlusion ? { ...env.occlusion } : null, env: sky,
-      ...(dither ? { gridColor: dither.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),
+      ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),
       ...(glow ? { axisColors: [glow.line, glow.line, glow.line] as const } : {}),
     },
-    post: { pixelOutline, bloom, dither },
-    screen: { pixelate, fixed, kind: look.screen.kind },
+    post: { pixelOutline, bloom, quantize },
+    screen: {
+      pixelate, fixed, panel, off: S.panel.kind === "reflective-mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective-mono" ? hex(S.panel.on) : 0x000000,
+      gap: lcd && S.cell.shape === "square" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring",
+      ghost: Math.max(0, S.ghostSeconds), shell: S.shell && fixed ? { frame: hex(S.shell.frame), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
+    },
   };
   return { recipe, gaps };
 }

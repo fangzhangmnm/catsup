@@ -1,0 +1,66 @@
+// look/devices.ts —— 设备表：每台设备填画风里的哪几块、填什么（程序里带的数据；文件里只存设备的名字）。
+// created 2026-12-10 by Claude Fable 5.2（讨论日记 ai-docs/talks/20261210-screens-and-presets.md；设备的单子 user 12-10 第三、四轮定的：
+//   「俄罗斯方块、卡西欧、GB、GBA、NDS、PSP、老电视游戏机、VGA 可以」「包括 Tron 也算是一个设备」「无也算啦」）。
+// 设备是一种预设，引擎不认识它：存的画风里跟设备的块，交给引擎之前照这张表填满（src/look/stored.ts 的 resolveLook）。改了这张表 = 跟设备的老文件跟着变（user 第三轮）。
+// 每一列的出处：
+//   · 真机分辨率 = 实验室 lab/core.js 的 LOWREZ（那张表照 user 的 Unity 工具 LowRezRendering）。
+//   · sizePx（一个画面像素看上去多大，CSS 像素）= 2687 × 点距 ÷ 观看距离、取整（第七轮；点距照公开规格，距离是 AI 假设的：掌机、计算器 30 cm，桌上显示器 60 cm，电视 2 m；
+//     user 第十二轮「算出来的像素大小，我觉得是蛮合理的」）。老电视算出来 1.1、写 3（1 的时候扫描线画不出来，第二轮）。
+//   · 面板、反射屏的两色、缝宽 = 实验室 lab/app.js 的 SCREEN_FS（卡西欧的两色照 user 那台 fx-9750GII 的照片：不通电 ≈ (134, 151, 145)、像素 ≈ (21, 33, 36)）。
+//   · 能显示几档：卡西欧、方块机 2（user 12-10「卡西欧液晶不应该支持灰度」），GB 4；色深照实验室「复古平台」各预设的 bits。
+//   · 残影 = 实验室 GHOST_TAU。壳的两色 = 实验室 BEZELS（屏四周的面板色、机身色）；depth（屏嵌多深）照实验室反射屏那道窗框影子的宽窄折的（卡西欧最深）。
+//   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
+import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
+
+/** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
+export interface DeviceFill {
+  readonly tones: { readonly levels: number | null; readonly bitsPerChannel: number | null };
+  readonly pixel: LookPixel;
+  readonly panel: LookPanel;
+  readonly cell: LookCell;
+  readonly glow: LookGlow | null;
+  readonly ghostSeconds: number;
+  readonly shell: LookShell | null;
+}
+export interface Device { readonly id: string; readonly name: string; readonly note: string; readonly fill: DeviceFill }
+
+const NO_GAP: LookCell = { shape: "square", gap: 0 };
+const fixed = (width: number, height: number, sizePx: number): LookPixel => ({ mode: "fixed", width, height, sizePx });
+
+/** 「无」：现在的屏，原生像素，什么都不加。 */
+export const NO_DEVICE: DeviceFill = { tones: { levels: null, bitsPerChannel: null }, pixel: { mode: "fill", sizePx: 1 }, panel: { kind: "none" }, cell: NO_GAP, glow: null, ghostSeconds: 0, shell: null };
+
+/** 设备表（先后 = 下拉里的先后）。 */
+export const DEVICES: readonly Device[] = [
+  { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
+  { id: "brick", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
+    tones: { levels: 2, bitsPerChannel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective-mono", off: "#99a38a", on: "#1f241f" }, cell: { shape: "ring", gap: 0 },
+    glow: null, ghostSeconds: 0.1, shell: { frame: "#262626", body: "#d9b23c", depth: 0.45 } } },
+  { id: "casio", name: "卡西欧", note: "fx-9750GII：128×64 黑白点阵液晶，没有背光、只有两档、反应很慢，屏嵌得深", fill: {
+    tones: { levels: 2, bitsPerChannel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective-mono", off: "#869791", on: "#152124" }, cell: { shape: "square", gap: 0.06 },
+    glow: null, ghostSeconds: 0.15, shell: { frame: "#dddbc4", body: "#31333a", depth: 1 } } },
+  { id: "gb", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
+    tones: { levels: 4, bitsPerChannel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective-mono", off: "#808a5e", on: "#212b1f" }, cell: { shape: "square", gap: 0.1 },
+    glow: null, ghostSeconds: 0.06, shell: { frame: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
+  { id: "gba", name: "GBA", note: "240×160 彩色反射屏，没有背光、偏暗偏灰，15 位色", fill: {
+    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective-color" }, cell: { shape: "square", gap: 0.12 },
+    glow: null, ghostSeconds: 0.04, shell: { frame: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
+  { id: "nds", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
+    tones: { levels: null, bitsPerChannel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+    glow: null, ghostSeconds: 0.02, shell: { frame: "#232327", body: "#cfd0d6", depth: 0 } } },
+  { id: "psp", name: "PSP", note: "480×272 带背光的液晶，16 位色", fill: {
+    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+    glow: null, ghostSeconds: 0.02, shell: { frame: "#08080a", body: "#17171b", depth: 0 } } },
+  { id: "tv", name: "老电视游戏机", note: "320×240 接 CRT 电视：复合视频的色度横糊、扫描线、荫罩、四角暗，16 位色", fill: {
+    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt-tv" }, cell: NO_GAP,
+    glow: null, ghostSeconds: 0.012, shell: { frame: "#0c0c0e", body: "#232326", depth: 0 } } },
+  { id: "vga", name: "VGA 显示器", note: "640×480 的 CRT 显示器：细扫描线、栅格、四角暗得少", fill: {
+    tones: { levels: null, bitsPerChannel: null }, pixel: fixed(640, 480, 2), panel: { kind: "crt-pc" }, cell: NO_GAP,
+    glow: null, ghostSeconds: 0.008, shell: { frame: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
+  // Tron 的那台：实验室「青 Tron · 复古」= 320×240 + CRT 电视 + 街机显示器的框；三维用铺满 ×3（user 10 月 T85「tron的分辨率能不能别那么拉跨」），铺满没有地方画壳。
+  // 辉光 1.8 / 1.2（2026-12-10 Opus 从 1 / 0.7 调的，待 user 调）。
+  { id: "tron", name: "Tron 街机", note: "街机里的 CRT：扫描线、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
+    tones: { levels: null, bitsPerChannel: null }, pixel: { mode: "fill", sizePx: 3 }, panel: { kind: "crt-tv" }, cell: NO_GAP,
+    glow: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghostSeconds: 0.012, shell: null } },
+];
+export const deviceName = (id: string): string => DEVICES.find((d) => d.id === id)?.name ?? id;

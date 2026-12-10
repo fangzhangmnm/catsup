@@ -1,10 +1,14 @@
+// edited 2026-12-10 by Claude Fable 5.2：查的是文件里存的那一种（StoredLook：带设备的名字，设备填的块可以不写）；lookGaps 搬到 ./stored.ts（它要先把跟设备的块填满）。
 // look/check.ts —— 文件里一份画风（七条轴的值）合不合法：工作台的视图读 `look`、`look_presets` 时用。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
 // 只查程序认识的那些格：每一格要在、形状要对（颜色 = "#rrggbb"，数是有限数，选项是认识的词）；不对 = 整份不读（工作台照它的规矩：这一格回到 initial、说一句）。
 // 程序不认识的格（以后的版本加的轴、加的参数）不查、不拦：它们跟着这一份值留在内存里，存的时候原样写回（user 12-04：不认识的 property、列必须通过）。
 // edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。
-import { lookGapsOf, type Look } from "../minccino/index.ts";
-export type { Look };   // 工作台的键经这里拿画风的类型（不另开一条往引擎门牌的 import）
+import type { StoredLook } from "./stored.ts";
+export type { StoredLook };   // 工作台的键经这里拿画风的类型
+// 画风这一摊（stored、devices、choices）要的引擎的类型和 lookGapsOf 都经这一条现成的 import 拿，不另开往引擎门牌的 import（翻译层的户口：test/workpiece-view-imports-guard.test.ts）。
+export { lookGapsOf } from "../minccino/index.ts";
+export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "../minccino/index.ts";
 
 type O = Record<string, unknown>;
 const obj = (v: unknown): v is O => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -34,29 +38,36 @@ function environment(v: unknown): boolean {
     && orNull(v.ground, color)
     && orNull(v.occlusion, (a) => obj(a) && nums(a, "amount", "radius", "groundRadius", "soft"));
 }
-const colorAxis = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color))
-  && orNull(v.bitsPerChannel, (b) => num(b) && (b as number) >= 1) && (v.dither === "none" || v.dither === "ordered-4x4" || v.dither === "n64");
+const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered-4x4", "n64"]);
+/** 颜色轴里画风自己的那一半：色板、抖动。 */
+const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither);
+const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bitsPerChannel, (b) => num(b) && (b as number) >= 1);
 const line = (v: unknown): boolean => obj(v) && bool(v.sketch)
   && orNull(v.outline, (o) => obj(o) && (o.side === "inside" || o.side === "outside") && color(o.color) && nums(o, "followBase", "shade") && bool(o.darkSide) && bool(o.inner) && (o.widthPx === 1 || o.widthPx === 2))
   && orNull(v.glow, (g) => obj(g) && color(g.color) && nums(g, "core", "widthPx", "profile", "hidden"));
+const size = (v: unknown): boolean => v === undefined || (num(v) && v >= 1);
 function pixel(v: unknown): boolean {
-  if (!obj(v)) return false;
-  if (v.mode === "fill") return num(v.sizePx) && (v.sizePx as number) >= 1;
+  if (!obj(v) || !size(v.sizePx)) return false;
+  if (v.mode === "fill") return true;
   return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
 }
-const screen = (v: unknown): boolean => obj(v) && orNull(v.glow, (g) => obj(g) && nums(g, "amount", "radius", "cap")) && num(v.vignette) && SCREEN_KINDS.has(v.kind as string);
-/** 屏幕的几种（contract/look.ts LookScreenKind；2026-12-10 以前是 crt 一个开关，那样的一格读不了）。 */
-const SCREEN_KINDS: ReadonlySet<string> = new Set(["none", "crt-tv", "crt-pc", "tft", "gb", "gba", "casio", "brick"]);
+const PANELS: ReadonlySet<unknown> = new Set(["none", "crt-tv", "crt-pc", "backlit", "reflective-color"]);
+const panel = (v: unknown): boolean => obj(v) && (PANELS.has(v.kind) || (v.kind === "reflective-mono" && colors(v, "off", "on")));
+const cell = (v: unknown): boolean => obj(v) && (v.shape === "square" || v.shape === "ring") && num(v.gap) && v.gap >= 0;
+const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
+const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "frame", "body") && num(x.depth));
+/** 设备填的块：不写 = 跟设备；写了就要对。 */
+const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
 const marks = (v: unknown): boolean => obj(v) && colors(v, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
 
-/** 一份画风：七条轴都在、程序认识的格都对。 */
-export function isLook(v: unknown): v is Look {
-  return obj(v) && lighting(v.lighting) && surface(v.surface) && environment(v.environment) && colorAxis(v.color) && line(v.line) && pixel(v.pixel) && screen(v.screen) && marks(v.marks);
+/** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：光照、表面、环境、线、选中的那一套、色板和抖动、设备的名字都在；设备填的七块写了的都对。
+ *  设备的名字只要是一个不空的词：这个程序不认识的设备照样合法（填的时候照「无」、说一句）。 */
+export function isStoredLook(v: unknown): v is StoredLook {
+  return obj(v) && lighting(v.lighting) && surface(v.surface) && environment(v.environment) && line(v.line) && marks(v.marks) && color2(v.color)
+    && typeof v.device === "string" && v.device.length > 0
+    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.glow, glow) && opt(v.ghostSeconds, (g) => num(g) && g >= 0) && opt(v.shell, shell);
 }
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */
-export interface LookPreset { readonly name: string; readonly look: Look }
-export const isLookPreset = (v: unknown): v is LookPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && isLook(v.look);
-
-/** 这一份画风里引擎画不出来、照最近的画了的几样（每样一句话；空 = 都照着画）。文件里的值不动。 */
-export const lookGaps = (look: Look): readonly string[] => lookGapsOf(look);
+export interface LookPreset { readonly name: string; readonly look: StoredLook }
+export const isLookPreset = (v: unknown): v is LookPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && isStoredLook(v.look);

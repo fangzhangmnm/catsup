@@ -7,11 +7,12 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
 import type { MarkColors } from "./colors.ts";
-import type { LookScreenKind } from "../contract/look.ts";
 export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
-export interface DitherPost { readonly dark: number; readonly light: number }
+/** 量化（后处理挂点，描边那一遍的末尾）：画面的亮度按「暗 → 亮」这一段归一，落到 levels 档上（2 = 两色），每档 = 暗和亮之间的一个颜色；
+ *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 只收位数。 */
+export interface QuantizePost { readonly levels: number | null; readonly dark: number; readonly light: number; readonly dither: boolean; readonly bits: number | null }
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 export interface PixelOutlinePost {
   /** 描在哪一侧：outside = 物体外面一圈（背景那侧，经典精灵描边）；inside = 物体边界那一圈（近的那侧）——和线稿落在同一个像素上、合成一条，不打架（T116 user「如果有勾线的话描边会和勾线打架」）。 */
@@ -56,9 +57,17 @@ export interface EnvLight { readonly recipe: EnvRecipeId; readonly amount: numbe
 export interface BloomPost { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
 /** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
 export interface AoParams { readonly amount: number; readonly radius: number; readonly groundRadius: number; readonly soft: number }
-/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中、四周黑边；null = 铺满）；
- *  kind = 哪一种屏（contract/look.ts LookScreenKind）。 */
-export interface ScreenRecipe { readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number } | null; readonly kind: LookScreenKind }
+/** 面板的号（放大那一遍的着色器照它分支）：0 没有、1 CRT 电视、2 CRT 显示器、3 背光液晶、4 反射单色、5 反射彩色。 */
+export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
+/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中；null = 铺满）；
+ *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
+ *  shell = 固定屏外面的塑料壳（null = 外面涂黑）。 */
+export interface ScreenRecipe {
+  readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number } | null;
+  readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
+  readonly ghost: number;
+  readonly shell: { readonly frame: number; readonly body: number; readonly depth: number } | null;
+}
 
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
 export interface Recipe {
@@ -78,14 +87,14 @@ export interface Recipe {
   readonly light: { readonly ground: { readonly color: number } | null; readonly ao: AoParams | null; readonly env: EnvLight | null;
     readonly gridColor?: number; readonly gridStipple?: boolean; readonly axisColors?: readonly [number, number, number] };
   /** 后处理挂点：像素描边、辉光、两色抖动。 */
-  readonly post: { readonly pixelOutline: PixelOutlinePost | null; readonly bloom: BloomPost | null; readonly dither: DitherPost | null };
+  readonly post: { readonly pixelOutline: PixelOutlinePost | null; readonly bloom: BloomPost | null; readonly quantize: QuantizePost | null };
   readonly screen: ScreenRecipe;
 }
 
 /** 这个配方要不要走「屏幕」那条路（小图 → 后处理 → 放大 → 叠加层）：原生分辨率、没有后处理 = 不走，一次画完。 */
 export function isStyled(p: Recipe): boolean {
   const s = p.screen;
-  return s.pixelate > 1 || s.fixed !== null || s.kind !== "none" || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.dither !== null;
+  return s.pixelate > 1 || s.fixed !== null || s.panel !== 0 || s.ghost > 0 || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.quantize !== null;
 }
 
 /**

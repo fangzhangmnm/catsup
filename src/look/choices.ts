@@ -5,10 +5,11 @@
 //   「跟画风」= 不换。蓝 = 线稿那一套、红 = 写实 / 铸铜 / 像素描边那一套（照 src/look/tree.ts 的两路，user 10-29）；橙、绿是老程序的选项（老 main.ts 的 ACCENTS），
 //   老程序只记一个选中色，新的引擎要整套，所以面和 Active 的几色是照「选中边色往白里掺」排的：面 50%、Active 的面 30%、悬停的面 70%、Active 的边和点 45%（Opus 选的，待 user 调）。
 //   将删（scrub）、检查（warn）让开的颜色照老程序原样：蓝里将删是红、检查是橙；红里将删是橙、检查是紫；橙里检查是紫。
-// · 像素：铺满（×1–×8）和固定屏（实验室那张真机分辨率表）两组（2026-12-10 补固定屏，Claude Opus 5.5）。切换时的换算是以后的（设计第三节）。
-// · 屏幕：无、CRT 三档（电视、电视 + 辉光 + 暗角 = Tron 那一份、显示器）、液晶五档（2026-12-10 补，照实验室）。暗角要配辉光才画（引擎的 lookGaps），所以没有「只有暗角」这一档。
-// 这里只有数据和纯函数，不 import 渲染引擎；选中色在总接线翻成引擎要的数。
+// edited 2026-12-10 by Claude Fable 5.2：像素、屏幕两张单子换成「设备填的七块各有哪几档」（BLOCK_FIELDS）：每块在面板上一格，第一档是「跟设备」。
+// 这里只有数据和纯函数，不 import 渲染引擎的实现（只拿轴的类型）；选中色在总接线翻成引擎要的数。
 import type { Look } from "./check.ts";
+import { DEVICES } from "./devices.ts";
+import type { DeviceBlock } from "./stored.ts";
 
 type Marks = Look["marks"];
 /** 一套选中色：marks = 整组换成这些（null = 跟画风）；scrub、warn = 将删、检查让开到的颜色（不给 = 用画风的警示色）。 */
@@ -31,30 +32,69 @@ export const ACCENTS: readonly AccentChoice[] = [
 export const DEFAULT_ACCENT = ACCENTS[0]!.id;
 export const accentOf = (id: string): AccentChoice => ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]!;
 
-/** 一档：id 进下拉、不进文件（文件里是轴的值）；group = 下拉里的小标题（同一组挨着放）。 */
-interface Choice<T> { readonly id: string; readonly label: string; readonly group: string; readonly hint?: string; readonly value: T }
-const fill = (n: number): Choice<Look["pixel"]> => ({ id: String(n), label: n === 1 ? "原生" : `像素 ×${n}`, group: "铺满", value: { mode: "fill", sizePx: n } });
-const fixed = (id: string, w: number, h: number, who: string): Choice<Look["pixel"]> => ({ id, label: `${w}×${h}`, group: "固定屏", hint: who, value: { mode: "fixed", width: w, height: h } });
-/** 像素的几档。铺满：一个画面像素 = 几个 CSS 像素。固定屏：画面就这么多像素，放大取整数倍、居中、四周黑边（表照实验室 lab/core.js 的 LOWREZ，那张表照 user 的 Unity 工具 LowRezRendering）。 */
-export const PIXEL_CHOICES: readonly Choice<Look["pixel"]>[] = [
-  fill(1), fill(2), fill(3), fill(4), fill(6), fill(8),
-  fixed("brick", 10, 20, "俄罗斯方块机"), fixed("lowrezjam", 64, 64, "LowRezJam"), fixed("casio", 128, 64, "卡西欧 fx-9860G / 9750GII"),
-  fixed("gb", 160, 144, "GB"), fixed("gba", 240, 160, "GBA"), fixed("nds", 256, 192, "NDS"), fixed("snes", 256, 224, "SNES"), fixed("nes", 256, 240, "NES"),
-  fixed("md", 320, 224, "MD"), fixed("ps1", 320, 240, "PS1 / N64"), fixed("psp", 480, 272, "PSP"), fixed("vga", 640, 480, "VGA / GameCube"),
+/** 一档：id 进下拉、不进文件（文件里是那一块的值）；group = 下拉里的小标题（同一组挨着放）。 */
+export interface BlockChoice { readonly id: string; readonly label: string; readonly group?: string; readonly hint?: string; readonly value: unknown }
+/** 设备填的一块在面板上的一格：名字、几档。下拉里第一档永远是「跟设备」（界面加，不在这张表里）。 */
+export interface BlockField { readonly block: DeviceBlock; readonly label: string; readonly choices: readonly BlockChoice[] }
+
+const fillN = (n: number): BlockChoice => ({ id: `fill-${n}`, label: n === 1 ? "原生" : `像素 ×${n}`, group: "铺满", value: { mode: "fill", sizePx: n } });
+const fixedWH = (id: string, w: number, h: number, who: string): BlockChoice => ({ id, label: `${w}×${h}`, group: "固定屏", hint: who, value: { mode: "fixed", width: w, height: h } });
+const withShell = DEVICES.filter((d) => d.fill.shell);
+const mono = DEVICES.filter((d) => d.fill.panel.kind === "reflective-mono");
+const glowing = DEVICES.find((d) => d.fill.glow);
+
+/** 设备填的七块各有哪几档（值都是文件里那一块的样子）。两色、壳、辉光的数不在这里另抄一份：取设备表里现成的。
+ *  像素：「铺满（设备的像素大小）」「固定屏」不写 sizePx = 一个画面像素看上去多大照设备的（src/look/stored.ts 的 StoredPixel）。 */
+export const BLOCK_FIELDS: readonly BlockField[] = [
+  { block: "pixel", label: "像素", choices: [
+    { id: "fill-device", label: "铺满 · 照设备的像素大小", group: "铺满", hint: "铺满画布，一个画面像素 = 设备表里这台设备的像素大小", value: { mode: "fill" } },
+    fillN(1), fillN(2), fillN(3), fillN(4), fillN(6), fillN(8),
+    fixedWH("brick", 10, 20, "俄罗斯方块机"), fixedWH("lowrezjam", 64, 64, "LowRezJam"), fixedWH("casio", 128, 64, "卡西欧 fx-9860G / 9750GII"),
+    fixedWH("gb", 160, 144, "GB"), fixedWH("gba", 240, 160, "GBA"), fixedWH("nds", 256, 192, "NDS"), fixedWH("snes", 256, 224, "SNES"), fixedWH("nes", 256, 240, "NES"),
+    fixedWH("md", 320, 224, "MD"), fixedWH("ps1", 320, 240, "PS1 / N64"), fixedWH("psp", 480, 272, "PSP"), fixedWH("vga", 640, 480, "VGA / GameCube"),
+  ] },
+  { block: "tones", label: "几档", choices: [
+    { id: "any", label: "不限", value: { levels: null, bitsPerChannel: null } },
+    { id: "2", label: "两档（黑白）", group: "灰阶", value: { levels: 2, bitsPerChannel: null } },
+    { id: "4", label: "四档", group: "灰阶", value: { levels: 4, bitsPerChannel: null } },
+    { id: "b5", label: "15 位色", group: "色深", hint: "每通道 5 位", value: { levels: null, bitsPerChannel: 5 } },
+    { id: "b6", label: "18 位色", group: "色深", hint: "每通道 6 位", value: { levels: null, bitsPerChannel: 6 } },
+  ] },
+  { block: "panel", label: "面板", choices: [
+    { id: "none", label: "无", hint: "最近邻放大，不加面板的效果", value: { kind: "none" } },
+    { id: "crt-tv", label: "CRT 电视", group: "CRT", hint: "复合视频的色度横糊、扫描线、荫罩、四角暗", value: { kind: "crt-tv" } },
+    { id: "crt-pc", label: "CRT 显示器", group: "CRT", hint: "细扫描线、栅格、四角暗得少", value: { kind: "crt-pc" } },
+    { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成", value: { kind: "backlit" } },
+    { id: "reflective-color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective-color" } },
+    ...mono.map((d) => ({ id: `mono-${d.id}`, label: `单色反射屏（${d.name}）`, group: "液晶", hint: "没有背光：画面的亮度 = 透光率，颜色是反光板和通电的液晶", value: d.fill.panel })),
+  ] },
+  { block: "cell", label: "像素形状", choices: [
+    { id: "none", label: "方格，没有缝", value: { shape: "square", gap: 0 } },
+    { id: "g6", label: "方格，缝 6%", value: { shape: "square", gap: 0.06 } },
+    { id: "g10", label: "方格，缝 10%", value: { shape: "square", gap: 0.1 } },
+    { id: "g12", label: "方格，缝 12%", value: { shape: "square", gap: 0.12 } },
+    { id: "ring", label: "回字格", hint: "外框 + 空一圈 + 实心（俄罗斯方块机）；配大的像素", value: { shape: "ring", gap: 0 } },
+  ] },
+  { block: "glow", label: "辉光", choices: [
+    { id: "none", label: "无", value: null },
+    ...(glowing ? [{ id: "glow", label: "辉光 + 暗角", hint: `亮的线发光、四角压暗（${glowing.name}那一份）`, value: glowing.fill.glow }] : []),
+  ] },
+  { block: "ghostSeconds", label: "残影", choices: [
+    { id: "0", label: "无", value: 0 },
+    { id: "crt", label: "CRT 的余辉", hint: "亮的地方慢慢暗下去，约 0.012 秒", value: 0.012 },
+    { id: "fast", label: "快的液晶", hint: "约 0.02 秒（背光液晶）", value: 0.02 },
+    { id: "slow", label: "慢的液晶", hint: "约 0.06 秒（GB）", value: 0.06 },
+    { id: "slowest", label: "很慢的液晶", hint: "约 0.15 秒（卡西欧）", value: 0.15 },
+  ] },
+  { block: "shell", label: "塑料壳", choices: [
+    { id: "none", label: "无", hint: "固定屏外面涂黑", value: null },
+    ...withShell.map((d) => ({ id: d.id, label: `${d.name}的壳`, value: d.fill.shell })),
+  ] },
 ];
-const scr = (id: string, label: string, group: string, hint: string, kind: Look["screen"]["kind"], glow = false): Choice<Look["screen"]> =>
-  ({ id, label, group, hint, value: glow ? { glow: { amount: 1.8, radius: 1.2, cap: 1.8 }, vignette: 0.55, kind } : { glow: null, vignette: 0, kind } });
-/** 屏幕的几档（实验室 lab/app.js SCREENS，按物理画；残影、机框、CRT 的弧面没搬）。辉光 + 暗角那一档是 CRT Tron 那一份（暗角要配辉光才画，引擎的 lookGaps）。 */
-export const SCREEN_CHOICES: readonly Choice<Look["screen"]>[] = [
-  scr("none", "无", "无", "不加屏幕特效（最近邻放大）", "none"),
-  scr("crt-tv", "CRT 电视", "CRT", "复合视频的色度横糊、扫描线、荫罩、四角暗", "crt-tv"),
-  scr("crt-glow", "CRT 电视 + 辉光", "CRT", "CRT 电视，亮的地方发光、四角暗（CRT Tron 那一份）", "crt-tv", true),
-  scr("crt-pc", "CRT 显示器", "CRT", "细扫描线、栅格、四角暗得少", "crt-pc"),
-  scr("tft", "带背光的 TFT", "液晶", "PSP、NDS：黑不是纯黑，像素之间细黑框", "tft"),
-  scr("gb", "GB 反射屏", "液晶", "没有背光、单色橄榄绿，像素在反光板上投影子", "gb"),
-  scr("gba", "GBA 反射屏", "液晶", "没有背光、彩色、偏暗，像素之间黑框", "gba"),
-  scr("casio", "卡西欧液晶", "液晶", "没有背光、黑白发青，屏嵌得深", "casio"),
-  scr("brick", "俄罗斯方块机", "液晶", "每格是「回」字方块，没点亮的格子也淡淡看得见", "brick"),
+/** 抖动的两档（颜色轴里画风自己的那一半，不归设备）。 */
+export const DITHER_CHOICES: readonly { readonly id: string; readonly label: string; readonly hint: string }[] = [
+  { id: "none", label: "不抖动", hint: "档与档之间按最近的一档硬切" },
+  { id: "ordered-4x4", label: "4×4 有序抖动", hint: "档与档之间用网点过渡（要有色板、档数或者色深）" },
 ];
 /** 下拉里「文件里的值不是上面哪一档」时的那一档（灰着、选不了）。 */
 export const OTHER_CHOICE = "other";
@@ -68,6 +108,16 @@ export function sameValue(a: unknown, b: unknown): boolean {
   const ka = Object.keys(a), kb = Object.keys(b as object);
   return ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
-/** 这一份画风的像素、屏幕落在哪一档（都不是 = OTHER_CHOICE）。 */
-export const pixelChoiceOf = (look: Look): string => PIXEL_CHOICES.find((c) => sameValue(c.value, look.pixel))?.id ?? OTHER_CHOICE;
-export const screenChoiceOf = (look: Look): string => SCREEN_CHOICES.find((c) => sameValue(c.value, look.screen))?.id ?? OTHER_CHOICE;
+/** 这一块的值落在哪一档（都不是 = OTHER_CHOICE）。像素那一块：设备给的值带着 sizePx，固定屏只比宽高。 */
+export function blockChoiceOf(f: BlockField, value: unknown): string {
+  if (f.block === "pixel") {
+    const v = value as { mode?: string; width?: number; height?: number; sizePx?: number };
+    if (v.mode === "fixed") return f.choices.find((c) => { const x = c.value as { mode: string; width?: number; height?: number }; return x.mode === "fixed" && x.width === v.width && x.height === v.height; })?.id ?? OTHER_CHOICE;
+  }
+  return f.choices.find((c) => sameValue(c.value, value))?.id ?? OTHER_CHOICE;
+}
+/** 设备给这一块填的是什么，说成几个字（「跟设备」那一档后面的括号里）。 */
+export function describeBlock(f: BlockField, value: unknown): string {
+  const id = blockChoiceOf(f, value);
+  return f.choices.find((c) => c.id === id)?.label ?? "设备自己的值";
+}

@@ -608,6 +608,8 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-item .ico { width: 16px; height: 16px; }
 /* 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：画风是一格选择器（和下拉同一个样子）；没照着画的那一句是提醒的颜色 */
 .view-settings-pane { min-width: 240px; }
+.view-settings-pane .cu-select-field { max-width: 200px; }
+.view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .object-item.is-disabled { opacity: .45; cursor: default; }
 .object-note.is-warn { color: #b45309; white-space: pre-line; }
 /* 文字的字段（field-control.ts 的 text）：一个常驻的框 */

@@ -14,6 +14,7 @@ import type { OverlayCtx } from "../../../src/minccino/index.ts";
 import { OrbitCamera } from "../../../src/view/camera.ts";
 import { pointLooks } from "../../../src/look/points.ts";
 import { lookLeaves } from "../../../src/look/tree.ts";
+import { resolveLook } from "../../../src/look/stored.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-0000000000e5", PART = "00000000-0000-4000-9000-000000000001";
 let n = 0;
@@ -64,5 +65,5 @@ function frame(): { px: number[]; w: number; selected: number; vert: number; mar
   const pts = pointsOfBox().map((p) => { const s = cam.project({ x: p.at[0], y: p.at[1], z: p.at[2] }, vp)!; return { row: p.row, x: s.x, y: s.y }; });
   return { px, w: vp.w, selected, vert, marks: JSON.parse(JSON.stringify(marks)), pts };
 }
-(globalThis as unknown as { __dp: unknown }).__dp = { frame, selectPoints, enter, pointsOfBox, preset: (id: string) => r.setLook(lookLeaves().find((l) => l.id === id)!.look),   // 画风工单第 2 刀：按入口树叶子的 id 递轴的值
+(globalThis as unknown as { __dp: unknown }).__dp = { frame, selectPoints, enter, pointsOfBox, preset: (id: string) => r.setLook(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look),   // 画风工单第 2 刀：按入口树叶子的 id 递轴的值
   close: () => sub.close?.() };

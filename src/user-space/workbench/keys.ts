@@ -8,7 +8,7 @@ import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import { CONFIG_GROUPS } from "./config-groups.ts";
 import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
-import { isLook, isLookPreset, type Look, type LookPreset } from "../../look/check.ts";
+import { isStoredLook, isLookPreset, type StoredLook, type LookPreset } from "../../look/check.ts";
 import { SKETCH_LOOK } from "../../look/tree.ts";
 
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
@@ -93,10 +93,12 @@ export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
   check: isFloatWindowState,
 });
 /** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：七条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
- *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。渲染引擎照它画（总接线每帧递）。 */
-export const LOOK: WorkbenchKey<Look> = Object.freeze({
+ *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。
+ *  2026-12-10 起存的是 StoredLook（src/look/stored.ts）：多一个设备的名字，设备填的七块不写 = 跟设备（user 12-10「我们存的就是这个设备的名字」）；
+ *  总接线每帧照设备表填满（resolvedLook）再交给渲染引擎，引擎只认轴。 */
+export const LOOK: WorkbenchKey<StoredLook> = Object.freeze({
   name: "look", home: "file", initial: SKETCH_LOOK,
-  check: isLook,
+  check: isStoredLook,
 });
 /** 用户存的画风（名字 + 一份轴的值），整份文件一份、不按编辑器场景分（user 12-09「用户可以存preset，先跟着文件吧」）。按存的先后排；界面按名字排。 */
 export const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]> = Object.freeze({
@@ -116,7 +118,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
-  { name: "look", version: version(1, 1, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）；1.1.0（2026-12-10）：屏幕那一格的 crt 开关换成 kind（八种屏），固定屏接上了
+  { name: "look", version: version(1, 2, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
 ]);
 /** AppState 的子模块。 */

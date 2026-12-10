@@ -6,7 +6,9 @@
 //     ① 画风：一个选择器（2026-12-10 改，user「画风应该是下拉而不是占用一大堆panel空间」「按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
 //        钮面 = 现在的画风名，和哪一份都不一样 = 「自定义」；点开 = 带分页的菜单，大类一页（入口树 src/look/tree.ts，子分类是小标题），「我存的」一页（视图的 look_presets）。
 //        点一片叶子 / 存的一份 = 把视图的 look（这个编辑器场景的那一份）整份换成它的值（文件里只存轴的值，不记「来自哪片叶子」；user 12-09）。
-//     ② 像素、屏幕两格（这两条轴在引擎里和别的独立）：几档在 src/look/choices.ts；文件里的值不是哪一档 = 下拉里多一档「文件里的值」灰着。
+//     ② 设备（2026-12-10 Fable；user「一个是整体的画风预设…还有一个是设备的预设，但它填一些东西之后，你还能 override…一编辑之后，它就变成自定义了」）：
+//        设备一格（设备表 src/look/devices.ts）；它填的七块（像素、几档、面板、像素形状、辉光、残影、塑料壳）各一格，第一档「跟设备」、选别的 = 这一块写自己的值；
+//        改过哪一块，设备那一格显示「自定义」，多一颗「都跟设备」。抖动一格（画风自己的）。几档在 src/look/choices.ts；值不是哪一档 = 多一档「文件里的值」灰着。
 //     ③ 没照着画的：照 lookGaps()（引擎的规矩，src/minccino/recipe/compile.ts）一样一句；都照着画了 = 这一节不出现。
 //     ④ 存成我的：名字一格 + 一颗钮；名字空着 = 「我的画风 N」。同名的 = 换成现在的值（说一句）。现在的就是我存的某一份 = 多一颗「删掉「它」」。
 //     ⑤ 选中色：配置里住本机那一家的一格（配置组 display 的 selection_color），总接线照它整组换掉画风写明的那一套；画风标了 keep 的（1-bit、Tron）不换，这里写一句。
@@ -19,8 +21,10 @@ import type { Workbench } from "../workbench/index.ts";
 import { LOOK, LOOK_PRESETS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, type LookEntry } from "../../look/tree.ts";
-import { lookGaps, type Look, type LookPreset } from "../../look/check.ts";
-import { OTHER_CHOICE, PIXEL_CHOICES, SCREEN_CHOICES, pixelChoiceOf, sameValue, screenChoiceOf } from "../../look/choices.ts";
+import type { LookPreset } from "../../look/check.ts";
+import { DEVICE_BLOCKS, deviceFill, followDevice, lookGaps, overriddenBlocks, resolveLook, type StoredLook } from "../../look/stored.ts";
+import { DEVICES, NO_DEVICE, deviceName } from "../../look/devices.ts";
+import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
@@ -29,7 +33,12 @@ import {
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
 const NOT_YET = "还没接";
-const NAME_KEY = "presetName", PIXEL_KEY = "pixel", SCREEN_KEY = "screen", MINE_TAB = "mine";
+const NAME_KEY = "presetName", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", MINE_TAB = "mine";
+/** 设备填的一块那一格下拉里的第一档：不写自己的值、跟设备。 */
+const FOLLOW = "follow";
+/** 设备那一格：改过设备填的块之后亮着的那一档（选不了）。 */
+const DEVICE_CUSTOM = "custom";
+const RESET_DEVICE = "look.followDevice";
 /** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
 const CUSTOM = "自定义";
 /** 存成我的时名字空着用的名字：「我的画风」+ 一个还没用过的数。 */
@@ -52,13 +61,13 @@ export interface ViewSettings {
 export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const { wb, scene, say } = d;
   let open = false, page = VIEW_SETTINGS_PAGES[0]!.id, presetName = "";
-  const look = (): Look => wb.view.get(LOOK, scene);
+  const look = (): StoredLook => wb.view.get(LOOK, scene);
   const presets = (): readonly LookPreset[] => wb.view.get(LOOK_PRESETS);
   const leaves = new Map<string, Extract<LookEntry, { kind: "leaf" }>>();
   const walk = (es: readonly LookEntry[]): void => { for (const e of es) if (e.kind === "leaf") leaves.set(e.id, e); else walk(e.children); };
   walk(LOOK_TREE);
 
-  const useLook = (l: Look, name: string): void => { wb.view.set(LOOK, l, scene); say(`画风：${name}`); };
+  const useLook = (l: StoredLook, name: string): void => { wb.view.set(LOOK, l, scene); say(`画风：${name}`); };
   const freeName = (): string => { const taken = new Set(presets().map((p) => p.name)); let n = 1; while (taken.has(`${DEFAULT_NAME} ${n}`)) n++; return `${DEFAULT_NAME} ${n}`; };
 
   function savePreset(): void {
@@ -76,7 +85,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
 
   // ---------- 渲染页 ----------
   /** 画风的选择器：大类一页（页里的子分类是小标题，子子分类接在后面写成「像素 · …」），「我存的」一页。 */
-  function lookPicker(now: Look): ViewSettingsSection {
+  function lookPicker(now: StoredLook): ViewSettingsSection {
     const tabs: { id: string; label: string }[] = [], items: { item: InteractionActionItem; tab: string; heading?: string }[] = [];
     let current: { name: string; tab: string } | null = null;
     const walkTab = (tab: string, es: readonly LookEntry[], path: string): void => {
@@ -104,21 +113,38 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const cur = current as { name: string; tab: string } | null;
     return { id: "look", title: null, fields: [], items: [], note: null, picker: {
       label: "画风", value: cur?.name ?? CUSTOM, tab: cur?.tab ?? tabs[0]!.id, tabs, items,
-      hint: cur ? `画风：${cur.name}` : "现在的画风不是哪一份现成的（改过像素、屏幕，或者文件里存的值）",
+      hint: cur ? `画风：${cur.name}` : "现在的画风不是哪一份现成的（改过设备、设备填的哪一块、抖动，或者文件里存的值）",
     } };
   }
-  /** 像素、屏幕的下拉：几档照表；文件里的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
-  const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string; group?: string }[], current: string): OptionDef => ({
+  /** 一格下拉：几档照表；现在的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
+  const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string; group?: string; disabled?: string }[], current: string): OptionDef => ({
     kind: "enum", label, def: values[0]!.id, scope: "doc",
-    values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}), ...(v.group ? { group: v.group } : {}) })), ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一（这一期面板只放这几档）" }] : [])],
+    values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}), ...(v.group ? { group: v.group } : {}), ...(v.disabled ? { disabled: v.disabled } : {}) })),
+      ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一" }] : [])],
   });
+  /** 设备那一节：设备一格（换一台 = 设备填的七块都重新跟它）；七块各一格，第一档「跟设备」，选别的 = 这一块写自己的值；抖动一格（画风自己的，不归设备）。 */
+  function deviceSection(now: StoredLook): ViewSettingsSection {
+    const over = overriddenBlocks(now), fill = deviceFill(now.device) ?? NO_DEVICE, known = DEVICES.some((d) => d.id === now.device);
+    const devValue = over.length ? DEVICE_CUSTOM : now.device;
+    const devices = [
+      ...DEVICES.map((d) => ({ id: d.id, label: d.name, hint: d.note })),
+      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的设备（跟设备的几块照「无」画）" }]),
+      ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${deviceName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
+    ];
+    const fields = [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("设备", devices, devValue), value: devValue }];
+    for (const f of BLOCK_FIELDS) {
+      const mine = (now as unknown as Record<string, unknown>)[f.block], own = mine !== undefined;
+      const cur = own ? blockChoiceOf(f, mine) : FOLLOW;
+      const follow = { id: FOLLOW, label: `跟设备（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照设备表里这台设备的，设备表改了跟着变" };
+      fields.push({ group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur });
+    }
+    fields.push({ group: VIEW_SETTINGS_GROUP, key: DITHER_KEY, def: choiceDef("抖动", DITHER_CHOICES, DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE), value: DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE });
+    return { id: "device", title: "设备", fields, note: null,
+      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${deviceName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟设备" }] : [] };
+  }
   function renderPage(): ViewSettingsSection[] {
-    const now = look(), px = pixelChoiceOf(now), sc = screenChoiceOf(now), gaps = lookGaps(now);
-    const out: ViewSettingsSection[] = [lookPicker(now)];
-    out.push({ id: "pixelScreen", title: null, items: [], note: null, fields: [
-      { group: VIEW_SETTINGS_GROUP, key: PIXEL_KEY, def: choiceDef("像素", PIXEL_CHOICES, px), value: px },
-      { group: VIEW_SETTINGS_GROUP, key: SCREEN_KEY, def: choiceDef("屏幕", SCREEN_CHOICES, sc), value: sc },
-    ] });
+    const now = look(), gaps = lookGaps(now);
+    const out: ViewSettingsSection[] = [lookPicker(now), deviceSection(now)];
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     const mineNow = presets().findIndex((p) => sameValue(p.look, now));
     out.push({ id: "save", title: "存成我的", note: null,
@@ -155,6 +181,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
+      if (id === RESET_DEVICE) { const now = look(); wb.view.set(LOOK, followDevice(now), scene); say(`设备：都跟「${deviceName(now.device)}」`); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }
       return false;
@@ -164,8 +191,24 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (group !== VIEW_SETTINGS_GROUP) return false;
       if (key === VIEW_SETTINGS_PAGE_KEY) { if (VIEW_SETTINGS_PAGES.some((p) => p.id === value)) page = String(value); return true; }
       if (key === NAME_KEY) { presetName = String(value); return true; }
-      if (key === PIXEL_KEY) { const c = PIXEL_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), pixel: c.value }, scene); say(`像素：${c.label}`); } return true; }
-      if (key === SCREEN_KEY) { const c = SCREEN_CHOICES.find((x) => x.id === value); if (c) { wb.view.set(LOOK, { ...look(), screen: c.value }, scene); say(`屏幕：${c.label}`); } return true; }
+      if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
+        const d = DEVICES.find((x) => x.id === value);
+        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`设备：${d.name}`); }
+        return true;
+      }
+      if (key === DITHER_KEY) {
+        const d = DITHER_CHOICES.find((x) => x.id === value), now = look();
+        if (d) { wb.view.set(LOOK, { ...now, color: { ...now.color, dither: d.id as StoredLook["color"]["dither"] } }, scene); say(`抖动：${d.label}`); }
+        return true;
+      }
+      if (key.startsWith(BLOCK_KEY)) {   // 设备填的一块：跟设备 = 去掉自己的值；别的 = 写上这一档的值
+        const f = BLOCK_FIELDS.find((x) => x.block === key.slice(BLOCK_KEY.length)), now = look();
+        if (!f || !DEVICE_BLOCKS.includes(f.block)) return true;
+        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟设备`); return true; }
+        const c = f.choices.find((x) => x.id === value);
+        if (c) { wb.view.set(LOOK, { ...now, [f.block]: c.value } as StoredLook, scene); say(`${f.label}：${c.label}`); }
+        return true;
+      }
       return true;
     },
   };

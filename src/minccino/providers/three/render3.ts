@@ -49,7 +49,7 @@ import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneS
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
-import { isStyled, isDarkPaper, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
+import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
 import type { Look } from "../../contract/look.ts";
 import { PixelScreen } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
@@ -875,13 +875,13 @@ export class Renderer3 implements RenderProvider {
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, "post", sc.kind, native, { dark: isDarkPaper(b), dpr: this.dpr });
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
-        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, dither: p.post.dither });
+        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
         if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, "post", sc.kind, native, { dark: isDarkPaper(b), dpr: this.dpr });
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
       }
       } finally { restoreLines(); }
       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡
@@ -891,6 +891,15 @@ export class Renderer3 implements RenderProvider {
       if (cam3.view?.enabled) cam3.clearViewOffset();
     }
   }
+  /** 残影：描边 / 辉光之后的小图和上一帧混（屏幕的旋钮 ghost = 衰减时间）；拍缩略图那一帧不混、也不动历史。交回放大那一遍读的贴图。 */
+  private ghostAt = 0;
+  private ghosted(ps: PixelScreen, sc: Recipe["screen"]): any {
+    if (this.capturing) return ps.postTarget.texture;
+    const now = performance.now(), dt = (now - this.ghostAt) / 1000; this.ghostAt = now;
+    return ps.ghost(this.renderer, sc.ghost, dt, sc.panel === 1 || sc.panel === 2);
+  }
+  /** 这一份画风画完一帧之后还要接着画多少秒画面才停下来（残影淡完；没有残影 = 0）。引擎按需画、不自己循环：叫的人照这个数在画面变过之后接着叫 render。 */
+  settleSeconds(): number { const sc = this.currentRecipe(); return isStyled(sc) && sc.screen.ghost > 0 ? 5 * sc.screen.ghost : 0; }
   /**
    * 辉光那遍里普通的面只写深度、不写颜色（2026-12-10，user「折纸，用辉光屏反而会过曝」「其实辉光的话，是不是要一点伪 HDR？」）：
    * 发光的东西（发光的线、轮廓光的面、网格、标记的线）照旧写进辉光图；普通的面当作亮度不超过 1 的表面，过不了「超过 1 才晕开」的门槛 = 不进辉光，
