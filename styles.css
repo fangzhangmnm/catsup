@@ -25,7 +25,9 @@ input:not([type]), input[type="text"], input[type="number"], input[type="search"
   --lh-text: 1.45;
   --gap-row: 4px;
   --gap-section: 8px;
-  --row-h: 28px;
+  --row-h: 28px;   /* 一行的高度 */
+  --field-h: 22px;   /* 控件框（下拉、输入框、开关钮、动作钮）自己的高度：比一行矮，在行里居中；手指的点击区由 ::after 往外扩（user 12-10「下拉框还是胖胖的」） */
+  --field-r: 5px;
   --bg: #f2f0ea;
   --panel: #ffffff;
   --ink: #2a2a2a;
@@ -210,12 +212,13 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .vcb-key.wide { flex: 3; }
 .strip-field { display: inline-flex; align-items: center; gap: 6px; }
 .strip-label { color: var(--muted); font-size: var(--fs-small); }
-.strip-select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); padding: 2px 8px; min-height: var(--row-h); }
+.strip-select { font: inherit; color: inherit; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); padding: 0 8px; min-height: var(--field-h); height: var(--field-h); }
+.strip-select::after, .strip-toggle::after, .object-item::after { content: ""; position: absolute; inset: -3px 0; }   /* 点击区比框高 */
 /* 下拉标准件（src/app/ui/select-field.ts，2026-10-24 Opus；照 WeebPaint C6）：按钮钮面 = 当前项 + 右下角小三角（「有三角 = 有菜单」） */
 .cu-select-field { display: inline-flex; align-items: center; gap: 6px; position: relative; padding-right: 16px; cursor: var(--cur-arrow, pointer); text-align: left; }
 .cu-select-field-icon .ico { width: 16px; height: 16px; }
 .cu-select-field-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cu-select-field-caret { position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; border-left: 4px solid transparent; border-top: 4px solid transparent; border-right: 4px solid currentColor; border-bottom: 4px solid currentColor; opacity: .55; }
+.cu-select-field-caret { position: absolute; right: 4px; bottom: 4px; width: 0; height: 0; border-left: 3px solid transparent; border-top: 3px solid transparent; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; opacity: .5; }
 .strip-number { display: inline-flex; align-items: center; gap: 2px; }
 .strip-step { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--hover); color: inherit; cursor: var(--cur-arrow, pointer); font-size: 16px; }
 .strip-step:active { background: var(--accent-soft); color: var(--accent); }
@@ -223,7 +226,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .strip-value:hover { background: var(--hover); }
 .strip-input { width: 84px; height: 28px; box-sizing: border-box; border: 1px solid var(--accent); border-radius: 6px; padding: 0 6px; font: inherit; font-variant-numeric: tabular-nums; text-align: center; background: var(--panel, #fff); color: inherit; }
 .strip-input.bad { border-color: var(--danger); }
-.strip-toggle { min-height: var(--row-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: inherit; cursor: var(--cur-arrow, pointer); }
+.strip-toggle { position: relative; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; cursor: var(--cur-arrow, pointer); }
 .strip-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }   /* 开关 = 一颗钮，字 = 选项名，亮 = 开（v0.17.61） */
 .strip-icon-action { width: 36px; padding: 0; display: inline-grid; place-items: center; }   /* 只画图标的动作钮（删除 = 垃圾桶） */
 .strip-icon-action .ico { width: 20px; height: 20px; }
@@ -669,7 +672,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
 .object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }
 .object-note { color: var(--muted); font-size: var(--fs-body); line-height: var(--lh-text); }
-.object-item { display: inline-flex; align-items: center; gap: 6px; min-height: var(--row-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
+.object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .object-item:hover { background: var(--hover); }
 .object-item .ico { width: 14px; height: 14px; }
 /* 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：画风是一格选择器（和下拉同一个样子）；没照着画的那一句是提醒的颜色 */
@@ -679,7 +682,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
 .object-note.is-warn { color: #b45309; white-space: pre-line; }
 /* 文字的字段（field-control.ts 的 text）：一个常驻的框 */
-.strip-text { flex: 1 1 auto; min-width: 0; height: var(--row-h); box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: inherit; font: inherit; }
+.strip-text { flex: 1 1 auto; min-width: 0; height: var(--field-h); box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; }
 .strip-text:focus { outline: none; border-color: var(--accent); }
 /* 现在在的这一层（user 12-07：和选中的行分不清）：选中 = 整行实底；这一层 = 不填实，淡底 + 一圈线 + 字用强调色加粗 */
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
@@ -834,7 +837,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .fstrip-last-step .fstrip-more, .fstrip-last-step .fstrip-dismiss { width: 28px; height: 28px; }   /* 紧凑一轮（2026-12-02）：马后炮的小控件下限 28（原来 24–26，手指点不准）；字号照旧小 */
 .fstrip-last-step .fstrip-sheet { gap: 4px; }
 /* 每一档都有图标的几选一：只露图标（名字在提示里；field-control.ts） */
-.strip-select.icons-only { min-height: var(--row-h); padding: 4px 16px 4px 6px; }
+.strip-select.icons-only { min-height: var(--field-h); height: var(--field-h); padding: 4px 16px 4px 6px; }
 .strip-select.icons-only .cu-select-field-label { display: none; }
 /* 窄屏（iPad 竖屏）：提示行收窄一点，给右下角让位（提示行往上多折一行，不压在工具仪表盘和马后炮下面） */
 @media (max-width: 900px) { .hud-bl { max-width: 46vw; } }
@@ -891,9 +894,9 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-row > :not(.strip-label) { justify-self: stretch; min-width: 0; }
 .inspector-row > .inspector-check { justify-self: start; }
 .inspector-row .strip-select { width: 100%; }
-.inspector-add { width: 100%; min-height: var(--row-h); border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
+.inspector-add { width: 100%; min-height: var(--field-h); border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .inspector-add:disabled { opacity: .5; }
 .inspector-block + .inspector-block { padding-top: var(--gap-row); }
 .inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
-.inspector-row .strip-step { width: 24px; height: 24px; font-size: var(--fs-title); border-radius: 6px; }
+.inspector-row .strip-step { width: 22px; height: var(--field-h); font-size: var(--fs-title); border-radius: 6px; }
 .inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }
