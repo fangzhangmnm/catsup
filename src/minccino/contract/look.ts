@@ -107,7 +107,7 @@ export type LookPanel =
 export interface LookCell { readonly shape: "square" | "ring"; readonly gap: number }
 /** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
 export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
-/** 塑料壳（固定屏外面那一圈；铺满时没有地方画）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
+/** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
  *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
 export interface LookShell { readonly frame: LookColor; readonly body: LookColor; readonly depth: number }
 /** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。 */

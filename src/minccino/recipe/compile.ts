@@ -112,7 +112,6 @@ export function compileLook(look: Look): CompiledLook {
   const panel = PANEL[S.panel.kind], lcd = panel >= 3;
   if (panel !== 0 && P.mode === "fill" && P.sizePx < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
   if (!lcd && (S.cell.shape === "ring" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
-  if (S.shell && P.mode === "fill") gaps.push("屏幕的塑料壳：铺满时没有地方画，只有固定屏画");
   const G = S.glow;
   const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: G.vignette } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
@@ -133,7 +132,7 @@ export function compileLook(look: Look): CompiledLook {
     screen: {
       pixelate, fixed, panel, off: S.panel.kind === "reflective-mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective-mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape === "square" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring",
-      ghost: Math.max(0, S.ghostSeconds), shell: S.shell && fixed ? { frame: hex(S.shell.frame), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
+      ghost: Math.max(0, S.ghostSeconds), shell: S.shell ? { frame: hex(S.shell.frame), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
     },
   };
   return { recipe, gaps };

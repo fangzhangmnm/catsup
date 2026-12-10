@@ -51,7 +51,7 @@ import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
 import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
 import type { Look } from "../../contract/look.ts";
-import { PixelScreen } from "./screen-pixel.ts";
+import { PixelScreen, FILL_SHELL_PX } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
 import { PaperMaterials } from "./paper-shader.ts";
 import { TronMaterials } from "./tron-shader.ts";
@@ -833,9 +833,10 @@ export class Renderer3 implements RenderProvider {
   }
   private renderStyled(cam3: any): void {
     const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
-    const sc = this.frameRecipe.screen, k = this.styledK();
+    const sc0 = this.frameRecipe.screen, k = this.styledK();
+    const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const low = ps.prepare(W, H, k, sc.fixed), target = this.renderer.getRenderTarget();
+    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? Math.round(FILL_SHELL_PX * this.dpr) : 0), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
