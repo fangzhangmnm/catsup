@@ -106,7 +106,7 @@ export interface OverlayCtx {
     /** 边线宽（设备像素）和设备像素比（断口小垂线的半长跟边线宽走）。 */
     readonly lineWeightPx: number;
     readonly dpr: number;
-    /** 这一帧的画风（八条轴的值；提交方的画风翻译照它算；XR / 缩略图 = 引擎自己的那一份）。 */
+    /** 这一帧的画风（七条轴的值；提交方的画风翻译照它算；XR / 缩略图 = 引擎自己的那一份）。 */
     readonly look: Look;
     /** 这一帧的画风的缓存键（换了一份不一样的画风就变）：颜色可能跟着画风变的辅助几何把它拼进自己的键。 */
     readonly lookKey: string;

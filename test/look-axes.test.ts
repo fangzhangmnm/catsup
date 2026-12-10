@@ -1,4 +1,4 @@
-// 画风工单第 2 刀：画风 = 八条轴的值；渲染引擎只收轴的值，轴 → 旋钮只在 minccino/recipe/compile.ts；入口树的叶子住用户态 src/look/。
+// 画风工单第 2 刀：画风 = 七条轴的值；渲染引擎只收轴的值，轴 → 旋钮只在 minccino/recipe/compile.ts；入口树的叶子住用户态 src/look/。
 // created 2026-10-29 by Claude Opus 5.5（那时叫 minccino-preset.test.ts，测引擎里那张画风表）· rewritten 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
 import { describe, it, eq, assert } from "./runner.mjs";
 import { compileLook, isStyled, recipePasses, ENGINE_PLAIN_LOOK } from "../src/minccino/recipe/index.ts";
@@ -15,7 +15,7 @@ const { join } = (await import("node:path" as string)) as { join(...p: string[])
 const leaf = (id: string): Look => { const l = lookLeaves().find((x) => x.id === id); if (!l) throw new Error(`no leaf ${id}`); return l.look; };
 const order = (look: Look): string => planFrame(recipePasses(compileLook(look).recipe), ["frame"]).order.join(",");
 
-describe("画风的八条轴（画风工单第 2 刀）", () => {
+describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("入口树：七片叶子，id 不重；每片都是合法的一份画风、写了说明和出处，引擎全画得出来（没有一条画不出来的）", () => {
     const L = lookLeaves();
     eq(L.map((l) => l.id).join(","), "realistic,sketch,pixel-outline,one-bit,crt-tron,papercut,bronze");
@@ -70,10 +70,10 @@ describe("画风的八条轴（画风工单第 2 刀）", () => {
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {
     const odd: Look = { ...SKETCH_LOOK, environment: { kind: "document" }, pixel: { mode: "fixed", width: 320, height: 240 },
-      color: { ...SKETCH_LOOK.color, palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], dither: "n64", bitsPerChannel: 5 }, seeThrough: { on: true, opacity: 0.4 } };
+      color: { ...SKETCH_LOOK.color, palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], dither: "n64", bitsPerChannel: 5 } };
     const before = JSON.stringify(odd), c = compileLook(odd);
     eq(JSON.stringify(odd), before, "翻的时候不改值");
-    for (const w of ["照文档", "固定屏", "色板", "N64", "色深", "X 光"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
+    for (const w of ["照文档", "固定屏", "色板", "N64", "色深"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
     eq(c.recipe.screen.rows, 240, "固定屏先照高度画");
     assert(compileLook({ ...SKETCH_LOOK, screen: leaf("crt-tron").screen }).gaps.some((g) => g.includes("辉光")), "平光的面不知道自己哪里发光：说一句");
     const full = compileLook({ ...SKETCH_LOOK, lighting: { kind: "full" } });
@@ -86,7 +86,8 @@ describe("画风的八条轴（画风工单第 2 刀）", () => {
     assert(!isLook({ ...t, lighting: { kind: "raytrace" } }), "不认识的光照 = 不合法");
     assert(!isLook({ ...t, surface: { ...t.surface, base: "#FFF" } }), "颜色只认 #rrggbb 小写");
     assert(!isLook({ ...t, pixel: { mode: "fill", sizePx: 0 } }), "像素至少 1");
-    const { seeThrough: _x, ...noXray } = t; assert(!isLook(noXray), "少一条轴 = 不合法");
+    const { screen: _x, ...noScreen } = t; assert(!isLook(noScreen), "少一条轴 = 不合法");
+    assert(!isLook({ ...t, marks: undefined }), "选中的那一套要在");
     assert(isLook({ ...t, future: { a: 1 }, screen: { ...t.screen, curvature: 0.2 } }), "以后加的轴、加的参数不拦");
     assert(isLookPreset({ name: "我的", look: t }) && !isLookPreset({ name: "", look: t }), "preset 要有名字");
   });

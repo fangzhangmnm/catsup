@@ -1,4 +1,6 @@
-// minccino/contract/look.ts —— 画风的八条轴：渲染引擎只收这一份值（setLook），不认识画风的名字、不认识入口树。
+// minccino/contract/look.ts —— 画风的七条轴加选中的那一套颜色：渲染引擎只收这一份值（setLook），不认识画风的名字、不认识入口树。
+// edited 2026-12-10 by Claude Fable 5.2（验收第 2 刀）：X 光不在这里（它和画风正交，是视图里单独的一格，第 3 刀；被挡住的边照交互交的标记画）；
+//   选中的那一套从「颜色」轴里搬出来、单独一格（颜色轴只管色板、色深、抖动）。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀；设计 = ai-docs/20261209-look-axes-design.md 第二节）
 //
 // 每条轴的每个值都明写：颜色 = sRGB 的 "#rrggbb"；角度 = 度（名字带 Deg）；画面上的长度 = 像素（名字带 Px，写明是哪种像素）；
@@ -61,12 +63,11 @@ export interface LookMarks {
   readonly keep: boolean;
 }
 /** 颜色：palette = 色板（null = 不限；有色板时画面上的颜色都落到这几种里，按亮度从暗到亮排）；bitsPerChannel = 色深（每通道几位，null = 不限）；
- *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）；marks = 选中的那一套（2026-12-02 user「选中颜色应该是画风配置的不是推断的」）。 */
+ *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）。 */
 export interface LookColorAxis {
   readonly palette: readonly LookColor[] | null;
   readonly bitsPerChannel: number | null;
   readonly dither: "none" | "ordered-4x4" | "n64";
-  readonly marks: LookMarks;
 }
 
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
@@ -88,10 +89,7 @@ export interface LookGlow { readonly amount: number; readonly radius: number; re
 /** 屏幕：glow = 辉光（null = 没有）；vignette = 暗角（0 = 没有）；crt = CRT 电视外观（扫描线、荫罩、色度横糊）。 */
 export interface LookScreen { readonly glow: LookGlow | null; readonly vignette: number; readonly crt: boolean }
 
-/** X 光（引擎里叫 seeThrough）：on = 开；opacity = 被挡住的东西透出多少（0–1）。 */
-export interface LookSeeThrough { readonly on: boolean; readonly opacity: number }
-
-/** 画风 = 八条轴的值。 */
+/** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
 export interface Look {
   readonly lighting: LookLighting;
   readonly surface: LookSurface;
@@ -100,5 +98,5 @@ export interface Look {
   readonly line: LookLine;
   readonly pixel: LookPixel;
   readonly screen: LookScreen;
-  readonly seeThrough: LookSeeThrough;
+  readonly marks: LookMarks;
 }

@@ -1,7 +1,7 @@
 // minccino/recipe/ —— 引擎自己的旋钮（配方）：一个全量引擎 + 在四个挂点上拧的一组旋钮（骨架稿 v2 不变量 4）；屏幕一刀单列（不变量 6）。
 // 四个挂点：材质翻译 / 光与环境 / 后处理 / 几何预处理（几何预处理这一挂点还没人用）。
 // created 2026-10-29 by Claude Opus 5.5（Tron 纪元第 1 步：像素描边；那时叫 minccino/preset/，里面是七种画风的表）
-// edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：引擎只收八条轴的值（contract/look.ts），画风的名字和表搬到用户态 src/look/。
+// edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：引擎只收七条轴的值（contract/look.ts），画风的名字和表搬到用户态 src/look/。
 //   这里只剩引擎内部的旋钮（Recipe）和怎么排一帧的 pass；轴 → 旋钮的翻译在 ./compile.ts。Recipe 不出引擎的门牌。
 //   退掉的：texFilter、mixSpace、geometry（没人读）、blink（标记闪：没有一条轴能开它）、地面的地格（Tron 的地格 10-29 起就是 0）。
 import type { PassDecl } from "../graph/frame-graph.ts";

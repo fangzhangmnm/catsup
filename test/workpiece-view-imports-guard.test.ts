@@ -66,7 +66,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/stroke-font.ts → src/minccino/index.ts",
     // 上岸表第 102 件（2026-11-29 Claude Opus 5.5）：网格的点长什么样归画风——画风那一层的点的画法表对着引擎的 PointLook / PointSlot 说话，和 aux.ts 同一种接缝
     "src/look/points.ts → src/minccino/index.ts",
-    // 画风工单第 2 刀（2026-12-10 Claude Opus 5.5）：渲染引擎只收八条轴的值、画风的表搬到画风那一层——入口树的叶子（src/look/tree.ts）和文件里的检查（src/look/check.ts）对着引擎的 Look 类型说话，
+    // 画风工单第 2 刀（2026-12-10 Claude Opus 5.5）：渲染引擎只收七条轴的值、画风的表搬到画风那一层——入口树的叶子（src/look/tree.ts）和文件里的检查（src/look/check.ts）对着引擎的 Look 类型说话，
     //   和 aux.ts、points.ts 同一个接缝（工作台的键经 check.ts 拿这个类型，不另开一条）
     "src/look/check.ts → src/minccino/index.ts",
     "src/look/tree.ts → src/minccino/index.ts",

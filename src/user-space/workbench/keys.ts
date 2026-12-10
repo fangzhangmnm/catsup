@@ -91,7 +91,7 @@ export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
   name: "float_window", home: "file", initial: Object.freeze({ open: false }),
   check: isFloatWindowState,
 });
-/** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：八条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
+/** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：七条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
  *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。渲染引擎照它画（总接线每帧递）。 */
 export const LOOK: WorkbenchKey<Look> = Object.freeze({
   name: "look", home: "file", initial: SKETCH_LOOK,

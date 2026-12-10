@@ -106,7 +106,7 @@ export interface RenderProvider extends HeldSource {
   lineStyleInUse(): LineStyle;
   setLineWeight(w: number): void;
   getLineWeight(): number;
-  /** 画风 = 八条轴的值（画风工单第 2 刀）：引擎不认识画风的名字，只照这一份值画。setLook 之前 = 引擎自己的那一份（跟相机的平光 + 线稿）。
+  /** 画风 = 七条轴的值（画风工单第 2 刀）：引擎不认识画风的名字，只照这一份值画。setLook 之前 = 引擎自己的那一份（跟相机的平光 + 线稿）。
    *  VR 里、拍缩略图时照引擎自己的那一份画，收进来的这一份留着。 */
   setLook(look: Look): void;
   getLook(): Look;

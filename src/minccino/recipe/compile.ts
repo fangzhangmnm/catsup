@@ -1,4 +1,4 @@
-// minccino/recipe/compile.ts —— 八条轴的值 → 引擎的旋钮（Recipe）。纯函数，node 里能跑。
+// minccino/recipe/compile.ts —— 七条轴的值 → 引擎的旋钮（Recipe）。纯函数，node 里能跑。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
 //
 // 引擎只收轴的值（contract/look.ts），这里是唯一把轴翻成旋钮的地方。引擎画不出来的组合：照最近的画，交回一句话说哪一样没照着画（gaps），
@@ -28,12 +28,11 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   lighting: Object.freeze({ kind: "camera" }),
   surface: Object.freeze({ kind: "model", base: toHex(PALETTE.face), back: null, metal: 0, rough: 0.6, coat: 0, coatRough: 0.05, spec: 1, layers: Object.freeze([]) }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, occlusion: null }),
-  color: Object.freeze({ palette: null, bitsPerChannel: null, dither: "none",
-    marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false }) }),
+  color: Object.freeze({ palette: null, bitsPerChannel: null, dither: "none" }),
+  marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false }),
   line: Object.freeze({ sketch: true, outline: null, glow: null }),
   pixel: Object.freeze({ mode: "fill", sizePx: 1 }),
   screen: Object.freeze({ glow: null, vignette: 0, crt: false }),
-  seeThrough: Object.freeze({ on: false, opacity: 0.35 }),   // 0.35 = 引擎现在画被挡住的边的不透明度（render3.ts HIDDEN_OPACITY）
 }) as Look;
 
 /** 「照文档」的环境还没有来处（根定义上还没有天空盒、光照）时照这个画。 */
@@ -41,7 +40,7 @@ const FALLBACK_ENVIRONMENT = { kind: "override", background: toHex(PALETTE.backg
 
 export function compileLook(look: Look): CompiledLook {
   const gaps: string[] = [];
-  const s = look.surface, sel = look.color.marks, line = look.line;
+  const s = look.surface, sel = look.marks, line = look.line;
 
   // ---- 环境 ----
   let env: Extract<LookEnvironment, { kind: "override" }>;
@@ -109,7 +108,6 @@ export function compileLook(look: Look): CompiledLook {
   if (G && shade !== "rim" && shade !== "flat") gaps.push("屏幕的辉光：现在只有轮廓光、色阶的面分得清自己哪里发光，别的光照下面整个算进辉光");
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
   if (bloom && dither) gaps.push("颜色：有辉光时不抖动");
-  if (look.seeThrough.on) gaps.push("X 光：引擎还不照这一格画（被挡住的边照交互交的标记画）");
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background), warn: hex(sel.warn) },

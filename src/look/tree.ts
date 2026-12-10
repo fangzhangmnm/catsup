@@ -1,4 +1,4 @@
-// look/tree.ts —— 画风的入口树：大类 → 子分类 → 子子分类 → 叶子；叶子 = 一组八条轴的值（程序里带的数据，不进文件）。
+// look/tree.ts —— 画风的入口树：大类 → 子分类 → 子子分类 → 叶子；叶子 = 一组七条轴的值（程序里带的数据，不进文件）。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀；设计 = ai-docs/20261209-look-axes-design.md 第四、五节）
 //
 // user 12-09：「数据上不存大类，只存几条轴；大类是界面上的起点」「轴全，我要砍的是入口」「retro sculpt都有自己的子分类和子子分类」「先文字列表吧」。
@@ -14,7 +14,7 @@ export type LookEntry =
   | { readonly kind: "leaf"; readonly id: string; readonly name: string; readonly note: string; readonly source: string; readonly look: Look };
 
 /** 选中的两路（user 10-29「纸 线稿是蓝 写实和铜和像素是红」「像素描边蓝色还是配色受不了」）：蓝 = 线稿 / 剪纸（将删红）；红 = 写实 / 铸铜 / 像素描边（将删让成橙）。 */
-const BLUE: LookMarks = ENGINE_PLAIN_LOOK.color.marks;
+const BLUE: LookMarks = ENGINE_PLAIN_LOOK.marks;
 const RED: LookMarks = { faceSelected: "#eda3a6", faceActive: "#e67a7f", faceHover: "#f3c2c4", edgeSelected: "#d8323a", edgeActive: "#ea8e93", pointSelected: "#d8323a", pointActive: "#ea8e93", warn: "#f08a00", keep: false };
 /** 1-bit：选中 = 墨（边和别的边一样、面 = 网点：灰被抖成两色）；视图的「选中色」不换。 */
 const ONEBIT_SELECTION: LookMarks = { faceSelected: "#949494", faceActive: "#646464", faceHover: "#b8b8b8", edgeSelected: "#111111", edgeActive: "#7c7c7c", pointSelected: "#111111", pointActive: "#7c7c7c", warn: "#111111", keep: true };
@@ -24,7 +24,7 @@ const TRON_SELECTION: LookMarks = { faceSelected: "#ffd2a1", faceActive: "#ffbd7
 const P = ENGINE_PLAIN_LOOK;
 /** 没上色的面照引擎的灰、不是金属、粗糙 0.6（CatsUp 的材质还没有粗糙度 / 金属度这两项）。 */
 const MODEL_SURFACE = P.surface;
-const NO_SCREEN = P.screen, NO_XRAY = P.seeThrough, NO_COLOR_LIMIT = { palette: null, bitsPerChannel: null, dither: "none" } as const;
+const NO_SCREEN = P.screen, NO_COLOR_LIMIT = { palette: null, bitsPerChannel: null, dither: "none" } as const;
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）= 渲染引擎自己的那一份。 */
 export const SKETCH_LOOK: Look = ENGINE_PLAIN_LOOK;
@@ -32,50 +32,50 @@ export const SKETCH_LOOK: Look = ENGINE_PLAIN_LOOK;
 const PIXEL_OUTLINE: Look = {
   lighting: { kind: "unlit" }, surface: MODEL_SURFACE,
   environment: { kind: "override", background: "#fde6bd", sky: null, ground: null, occlusion: null },
-  color: { ...NO_COLOR_LIMIT, marks: RED },
+  color: NO_COLOR_LIMIT, marks: RED,
   line: { sketch: true, outline: { side: "inside", color: "#1b1b1b", followBase: 1, shade: 0.25, darkSide: true, inner: true, widthPx: 1 }, glow: null },   // inside：线稿画着，描边和它合成一条
-  pixel: { mode: "fill", sizePx: 3 }, screen: NO_SCREEN, seeThrough: NO_XRAY,
+  pixel: { mode: "fill", sizePx: 3 }, screen: NO_SCREEN,
 };
 const ONEBIT: Look = {
   lighting: { kind: "bands", bands: 2, soft: 0, ramp: 1, contrast: 0, shadowTint: "#ffffff", azimuthDeg: 0, elevationDeg: 90 },   // 没有明暗 = 面是平涂的纸
   surface: { ...MODEL_SURFACE, kind: "override", base: "#f4f1e8" },
   environment: { kind: "override", background: "#f4f1e8", sky: null, ground: null, occlusion: null },
-  color: { palette: ["#111111", "#f4f1e8"], bitsPerChannel: null, dither: "ordered-4x4", marks: ONEBIT_SELECTION },
+  color: { palette: ["#111111", "#f4f1e8"], bitsPerChannel: null, dither: "ordered-4x4" }, marks: ONEBIT_SELECTION,
   line: { sketch: true, outline: { side: "inside", color: "#111111", followBase: 0, shade: 1, darkSide: false, inner: true, widthPx: 1 }, glow: null },
-  pixel: { mode: "fill", sizePx: 3 }, screen: NO_SCREEN, seeThrough: NO_XRAY,
+  pixel: { mode: "fill", sizePx: 3 }, screen: NO_SCREEN,
 };
 const PAPERCUT: Look = {
   lighting: { kind: "bands", bands: 2, soft: 0.12, ramp: 1, contrast: 0.4, shadowTint: "#a7859c", azimuthDeg: -30, elevationDeg: 60 },
   surface: { ...MODEL_SURFACE, kind: "part", base: "#f2efe8" },
   environment: { kind: "override", background: "#f7efe0", sky: null, ground: "#efe4cf", occlusion: { amount: 0.8, radius: 0.8, groundRadius: 2, soft: 0 } },
-  color: { ...NO_COLOR_LIMIT, marks: BLUE },
+  color: NO_COLOR_LIMIT, marks: BLUE,
   line: { sketch: false, outline: null, glow: null },
-  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN, seeThrough: NO_XRAY,
+  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN,
 };
 const TRON: Look = {
   lighting: { kind: "rim", shade: 0.55, rim: 0.25, rimPower: 3, rimColor: "#3fe6ff" },
   surface: { ...MODEL_SURFACE, kind: "override", base: "#06141e", back: "#1c0b10" },
   environment: { kind: "override", background: "#010307", sky: null, ground: null, occlusion: null },
-  color: { ...NO_COLOR_LIMIT, marks: TRON_SELECTION },
+  color: NO_COLOR_LIMIT, marks: TRON_SELECTION,
   line: { sketch: false, outline: null, glow: { color: "#3fe6ff", core: 0.45, widthPx: 1, profile: 1.3, hidden: 0.12 } },
   pixel: { mode: "fill", sizePx: 3 },   // T85 user「tron的分辨率能不能别那么拉跨。先试下像素描边的分辨率」：240 行太糊 → 像素描边那档（×3）+ CRT 外观
-  screen: { glow: { amount: 1, radius: 0.7, cap: 1.8 }, vignette: 0.55, crt: true }, seeThrough: NO_XRAY,
+  screen: { glow: { amount: 1, radius: 0.7, cap: 1.8 }, vignette: 0.55, crt: true },
 };
 const SKY = { recipe: "sky-sea", amount: 1, exposure: 0.9, sunAzimuthDeg: 35, sunElevationDeg: 45 } as const;
 const REALISTIC: Look = {
   lighting: { kind: "full" }, surface: MODEL_SURFACE,
   environment: { kind: "override", background: "#f2f0ea", sky: SKY, ground: "#9a9a96", occlusion: { amount: 1, radius: 0.5, groundRadius: 0.25, soft: 1 } },
-  color: { ...NO_COLOR_LIMIT, marks: RED },
+  color: NO_COLOR_LIMIT, marks: RED,
   line: { sketch: false, outline: null, glow: null },
-  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN, seeThrough: NO_XRAY,
+  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN,
 };
 const BRONZE: Look = {
   lighting: { kind: "full" },
   surface: { kind: "override", base: "#b3804e", back: null, metal: 1, rough: 0.38, coat: 0.25, coatRough: 0.22, spec: 1, layers: [{ recipe: "sand-cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }] },   // 写实 + 涂装车间：砂铸 → 铜绿
   environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, amount: 1.1, exposure: 0.95 }, ground: "#9a9a96", occlusion: { amount: 1, radius: 0.5, groundRadius: 0.25, soft: 1 } },
-  color: { ...NO_COLOR_LIMIT, marks: RED },
+  color: NO_COLOR_LIMIT, marks: RED,
   line: { sketch: false, outline: null, glow: null },
-  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN, seeThrough: NO_XRAY,
+  pixel: { mode: "fill", sizePx: 1 }, screen: NO_SCREEN,
 };
 
 const leaf = (id: string, name: string, look: Look, note: string, source: string): LookEntry => ({ kind: "leaf", id, name, note, source, look });

@@ -95,12 +95,11 @@ export interface LookMarks {
     readonly keep: boolean;
 }
 /** 颜色：palette = 色板（null = 不限；有色板时画面上的颜色都落到这几种里，按亮度从暗到亮排）；bitsPerChannel = 色深（每通道几位，null = 不限）；
- *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）；marks = 选中的那一套（2026-12-02 user「选中颜色应该是画风配置的不是推断的」）。 */
+ *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）。 */
 export interface LookColorAxis {
     readonly palette: readonly LookColor[] | null;
     readonly bitsPerChannel: number | null;
     readonly dither: "none" | "ordered-4x4" | "n64";
-    readonly marks: LookMarks;
 }
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
  *  color = 固定描边色；followBase = 跟着底色的程度（0 = 固定色，1 = 邻格颜色乘 shade）；shade = 跟着底色时 < 1 压暗、> 1 提亮；darkSide = 取两侧里暗的那一侧；
@@ -149,12 +148,7 @@ export interface LookScreen {
     readonly vignette: number;
     readonly crt: boolean;
 }
-/** X 光（引擎里叫 seeThrough）：on = 开；opacity = 被挡住的东西透出多少（0–1）。 */
-export interface LookSeeThrough {
-    readonly on: boolean;
-    readonly opacity: number;
-}
-/** 画风 = 八条轴的值。 */
+/** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
 export interface Look {
     readonly lighting: LookLighting;
     readonly surface: LookSurface;
@@ -163,5 +157,5 @@ export interface Look {
     readonly line: LookLine;
     readonly pixel: LookPixel;
     readonly screen: LookScreen;
-    readonly seeThrough: LookSeeThrough;
+    readonly marks: LookMarks;
 }

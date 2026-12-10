@@ -59,7 +59,7 @@ export declare class Renderer3 implements RenderProvider {
     private hiddenThickMat;
     private lineWeight;
     private readonly profileAdd;
-    /** 画风（画风工单第 2 刀）：收进来的八条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
+    /** 画风（画风工单第 2 刀）：收进来的七条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
     private look;
     private recipe;
     private gaps;
@@ -204,7 +204,7 @@ export declare class Renderer3 implements RenderProvider {
     private accent;
     setAccent(a: MarkAccent | null): void;
     getAccent(): MarkAccent | null;
-    /** 画风 = 八条轴的值（画风工单第 2 刀）。和现在的一份值一样 = 什么都不做；不一样 = 重翻旋钮、重穿衣服。 */
+    /** 画风 = 七条轴的值（画风工单第 2 刀）。和现在的一份值一样 = 什么都不做；不一样 = 重翻旋钮、重穿衣服。 */
     setLook(look: Look): void;
     getLook(): Look;
     lookGaps(): readonly string[];
