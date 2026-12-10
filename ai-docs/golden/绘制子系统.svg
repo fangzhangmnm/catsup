@@ -2,7 +2,7 @@
 <rect width="1560" height="2721" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 绘制子系统</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">在模型上画这一摊：谁知道什么、画画内核这个黑箱的口和里面、一张画在内存里有哪几份、画一笔动了什么、多张图怎么排。as-of 2026-12-09（v0.23.2）。</text>
-<text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">实线的框 = 程序里现在有；虚线的框 = 还没有（设计在绘制工单第 2 刀的提案页，施工没有开始）。这张是《整体的代码架构》里绘制那几格虚框的展开。</text>
+<text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">实线的框 = 程序里现在有；虚线的框 = 还没有（设计在绘制工单第 2 刀的提案页，施工没有开始；第 2 刀的接口 user 12-09 批了）。这张是《整体的代码架构》里绘制那几格虚框的展开。</text>
 <text x="24.0" y="121.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、谁知道什么</text>
 <text x="157.0" y="121.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">上面的叫下面的；下面的不知道上面的。一笔从上往下走。</text>
 <rect x="120.0" y="133.0" width="1416.0" height="103.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -17,8 +17,8 @@
 <text x="132.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">UV 系统 uv.*</text>
 <text x="568.0" y="269.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
 <text x="132.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/uv/</text>
-<text x="132.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管「面在画布上的位置」。uv.layout：读角上一列现在的数，给点名的面找</text>
-<text x="132.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">位置，写回这一列（增量 / 重排）。uv.snap：取整到格点。</text>
+<text x="132.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管 UV 坐标。uv.layout：读角上一列现在的 UV 坐标，给点名的面找位置，</text>
+<text x="132.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">写回这一列（增量 / 重排）。uv.snap：取整到格点。</text>
 <text x="132.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：像素、图、image_mapping、谁叫它。</text>
 <rect x="598.0" y="248.0" width="460.0" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="610.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">绘制系统 paint.*</text>
@@ -33,9 +33,9 @@
 <text x="1088.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显示</text>
 <text x="1088.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/workpiece-view/ · src/derived-data/display-geometry/</text>
 <text x="1088.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在只把几何交给渲染引擎。</text>
-<text x="1088.0" y="334.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：照 image_mapping 一行一行带上「这一行的名字、哪张图、每个三</text>
-<text x="1088.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">角形顶点在那一列上的数」；图的像素经总接线递进来的读法拿，不 import </text>
-<text x="1088.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">绘制系统。</text>
+<text x="1088.0" y="334.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：照 image_mapping 一行一行带上这一行的名字、贴图、每个三角形</text>
+<text x="1088.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">顶点的 UV 坐标；贴图的像素经总接线递进来的读法拿，不 import 绘制系统</text>
+<text x="1088.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
 <rect x="24" y="248" width="86" height="162" rx="6" fill="#37474f"/>
 <text x="67.0" y="274.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">系统层</text>
 <rect x="120.0" y="422.0" width="543.6" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
@@ -80,8 +80,8 @@
 <text x="1088.0" y="618.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">渲染引擎</text>
 <text x="1088.0" y="638.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/</text>
 <text x="1088.0" y="659.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">接口里现在没有贴图。</text>
-<text x="1088.0" y="682.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：三角形照名字带的 uv、一份几何照名字带的图、「交出一张图的像素</text>
-<text x="1088.0" y="700.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">」、账上「哪几张图要重拿」。</text>
+<text x="1088.0" y="682.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：顶点的 UV 坐标（每一列一个属性）、一份几何照名字带的 imageMa</text>
+<text x="1088.0" y="700.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">pping、「交出一张贴图的像素」texture()、账上「哪几张贴图要重拿」。</text>
 <rect x="24" y="596" width="86" height="139" rx="6" fill="#37474f"/>
 <text x="67.0" y="622.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">基础设施层</text>
 <text x="24.0" y="779.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、画画内核：一个黑箱，对三维开着这些口</text>
@@ -387,7 +387,7 @@
 <text x="362.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不写</text>
 <text x="592.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap.001</text>
 <text x="792.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不带图的一行 = 只是一套坐标，材质拿自己引用的图照它铺。</text>
-<text x="24.0" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、图、那一列的数都交给渲染引擎；渲染引擎的接口里没有「第几张图」。</text>
+<text x="24.0" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、贴图、UV 坐标都交给渲染引擎；渲染引擎的接口里没有「第几张图」。</text>
 <text x="24.0" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义可以有任意多行、任意多列 UV；几行可以写同一列，也可以各写各的。画到哪一行由人选。第一期界面上只有 color 一行的入口。</text>
 <text x="24.0" y="2695.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：UX（画笔是哪一种工具、左栏、仪表盘）= 绘制工单第 9 刀谈；材质（第一期不建）。生成脚本 = 同名的 .gen.py。2026-12-09 Claude Fable 5.2 画。</text>
 </svg>

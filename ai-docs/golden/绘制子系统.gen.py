@@ -91,7 +91,7 @@ text(PAD, y, "三维 · 绘制子系统", 24, "#111", "bold")
 y += 24
 text(PAD, y, "在模型上画这一摊：谁知道什么、画画内核这个黑箱的口和里面、一张画在内存里有哪几份、画一笔动了什么、多张图怎么排。as-of 2026-12-09（v0.23.2）。", 13, GRAY)
 y += 19
-text(PAD, y, "实线的框 = 程序里现在有；虚线的框 = 还没有（设计在绘制工单第 2 刀的提案页，施工没有开始）。这张是《整体的代码架构》里绘制那几格虚框的展开。", 13, GRAY)
+text(PAD, y, "实线的框 = 程序里现在有；虚线的框 = 还没有（设计在绘制工单第 2 刀的提案页，施工没有开始；第 2 刀的接口 user 12-09 批了）。这张是《整体的代码架构》里绘制那几格虚框的展开。", 13, GRAY)
 y += 28
 
 # ---------------------------------------------------------------- 一
@@ -100,14 +100,14 @@ USER = [dict(none=True, title="画画的工具和界面", where="src/user-space/
              body=["屏幕上的轨迹和相机 → 射线（定义自己的坐标）；问「最后那一份上的落点」；把落点交给绘制系统的「一笔的手感」，拿回笔尖的单子；叫 paint.stroke。",
                    "笔的大小按屏幕。显卡版的一笔写在这里，由总接线递给绘制系统。不拿元婴的写入口。"])]
 SYS = [dict(none=True, title="UV 系统 uv.*", where="src/systems/uv/",
-            body=["管「面在画布上的位置」。uv.layout：读角上一列现在的数，给点名的面找位置，写回这一列（增量 / 重排）。uv.snap：取整到格点。",
+            body=["管 UV 坐标。uv.layout：读角上一列现在的 UV 坐标，给点名的面找位置，写回这一列（增量 / 重排）。uv.snap：取整到格点。",
                   "不知道：像素、图、image_mapping、谁叫它。"]),
        dict(none=True, title="绘制系统 paint.*", where="src/systems/paint/",
             body=["管像素。定义 image_mapping、pixel_format 两个 property。paint.addImage：开始画。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",
                   "一笔里：读 image_mapping 的那一行 → 没有位置的面照名字叫 uv.layout → 算每一格吃多少 → 把薄层交给图的 blob。",
                   "不知道：位置怎么铺出来的、修改器、材质、相机。"]),
        dict(title="显示", where="src/workpiece-view/ · src/derived-data/display-geometry/",
-            body=["现在只把几何交给渲染引擎。", "还没有：照 image_mapping 一行一行带上「这一行的名字、哪张图、每个三角形顶点在那一列上的数」；图的像素经总接线递进来的读法拿，不 import 绘制系统。"])]
+            body=["现在只把几何交给渲染引擎。", "还没有：照 image_mapping 一行一行带上这一行的名字、贴图、每个三角形顶点的 UV 坐标；贴图的像素经总接线递进来的读法拿，不 import 绘制系统。"])]
 DATA = [dict(title="元婴里的三样", where="数据契约 = ai-docs/20261209-paint-data-contract.md（user 12-09 看过）",
              body=["UV = mesh 的定义角上的一列：两个小数，单位像素，整数在像素的角上；NaN = 这个角没有位置。普通的一列，元婴、自由建模、修改器照声明带。（列的声明多的两处第 3 刀做）",
                    "image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列就是 UV。（第 4 刀做）",
@@ -121,7 +121,7 @@ INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 写好�
          dict(none=True, title="小库：铺法 · 笔尖的标准答案", where="src/utilities/uv-packing/ · src/utilities/tip-coverage/",
               body=["铺法：已经占着的多边形和要铺的多边形进，位置出。", "笔尖的标准答案：每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU 版，Node 里能跑；显卡版要和它逐位一样。"]),
          dict(title="渲染引擎", where="src/minccino/",
-              body=["接口里现在没有贴图。", "还没有：三角形照名字带的 uv、一份几何照名字带的图、「交出一张图的像素」、账上「哪几张图要重拿」。"])]
+              body=["接口里现在没有贴图。", "还没有：顶点的 UV 坐标（每一列一个属性）、一份几何照名字带的 imageMapping、「交出一张贴图的像素」texture()、账上「哪几张贴图要重拿」。"])]
 for name, boxes in [("用户态", USER), ("系统层", SYS), ("数据基座", DATA), ("基础设施层", INFRA)]:
     y += layer(y, name, boxes) + 12
 y += 16
@@ -232,7 +232,7 @@ y = table(PAD, y, [("image_mapping 里的一行（键 = 语义的名字）", 330
     ["tile_uv（举例）", "不写", "UVMap.001", "不带图的一行 = 只是一套坐标，材质拿自己引用的图照它铺。"],
 ])
 y += 10
-for ln in ["每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、图、那一列的数都交给渲染引擎；渲染引擎的接口里没有「第几张图」。",
+for ln in ["每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、贴图、UV 坐标都交给渲染引擎；渲染引擎的接口里没有「第几张图」。",
            "一个定义可以有任意多行、任意多列 UV；几行可以写同一列，也可以各写各的。画到哪一行由人选。第一期界面上只有 color 一行的入口。"]:
     for l2 in wrap(ln, W - 2 * PAD, 12.5):
         y += 18; text(PAD, y, l2, 12.5, "#333")

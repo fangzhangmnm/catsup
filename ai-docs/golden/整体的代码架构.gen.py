@@ -535,7 +535,7 @@ NODES = {
     "gbox": (3, 2, D("几何的外框", "geometry-bounds", "一份几何一份，在它自己的坐标里框住它画出来的三角形和线。")),
     "sel": (4, 2, D("选中的标记", "selection-marks", "一个根一份：选中的部件各一个外框（在摆放表那棵树上往下走、拼几何的外框），「现在在哪一层」选着的面、边，和那一层的全部的点、选着的点（别的摆放不画点）。选区由壳放进来。")),
     "texel": (1, 4, dict(status="none", tag="还没有", title="（虚框）每一格归谁", where="没做（绘制工单）", body=["一个定义的一列 UV 一份：画布上每一格属于最后那一份里哪张面的那块多边形、这一格在面上的空间位置。一格可以有几个主人（mirror 的两半共用同一块像素）。绘制系统读。"])),
-    "hit": (2, 4, dict(status="none", tag="还没有", title="（虚框）最后那一份上的落点", where="没做（绘制工单）；名字没定", body=["光标打到最后那一份的哪个三角形、画布上哪一格；开了细分时打在光滑的那一份上。"])),
+    "hit": (2, 4, dict(status="none", tag="还没有", title="（虚框）最后那一份上的落点", where="没做（绘制工单）· derived query，不存东西", body=["一条射线打在一个定义最后那一份的哪张面、哪一点；开了细分时打在光滑的那一份上。每问一次过一遍三角形。不认识 UV：要 UV 坐标，问的人自己照落点去那一列上混。"])),
     "screen": (4, 0, D("屏幕索引", "screen-index", "点、线段、三角形按屏幕上的格子登记；光标来问时只看附近的格。")),
 }
 EDGES = [("attr", "tri"), ("tri", "snapt"), ("tri", "disp"), ("part", "inst"), ("place", "world"), ("snapt", "world"), ("world", "screen"), ("snapt", "screen"), ("disp", "gbox"), ("gbox", "sel"), ("place", "sel"), ("inst", "intree"), ("attr", "texel"), ("tri", "hit")]
