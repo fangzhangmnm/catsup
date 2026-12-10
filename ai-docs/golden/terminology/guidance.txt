@@ -1,0 +1,15 @@
+# 命名规范的指导意见。一行一条；「定」开头 = user 定过的（带出处），「议」开头 = Claude Fable 5.2 从 2026-12-10 这次普查归纳的建议，user 没定。
+# terminology.gen.py 把这一页画在 terminology.svg 的开头。created 2026-12-10 by Claude Fable 5.2。
+定	一样东西在行业里有现成的名字，说话、写文档、起代码里的名字时就用那个名字。几个圈子叫法不一样，照这个先后取：图形学 > gamedev > Blender > 其他软件。（家族根规则，user 12-10）
+定	user 定的术语和昵称在前；没有的，先找专业的名字；找不到才直接描述，描述用长的、精确的词，不用「东西」「带着的」「拿着的」这类含糊的词。（家族根规则，user 12-10）
+定	拿不准专业上叫什么 = 说拿不准，不编一个听上去专业的词。已经在用的词要不要改名由 user 定，不顺手改。（家族根规则，user 12-10）
+定	重点整治的说法：「行」「块」「带着的」「……的东西」。（user 12-10）对应的名字在下面「中文说法」一组。
+定	渲染引擎那一侧用 gamedev 的标准叫法（texture、UV）；元婴里那种 asset 叫 images，照 Blender。（user 12-09）
+定	名字可以改；改名走改名表：读的时候认老名字，写的时候只写新名字。删掉、改名、参数的样子变了 = 那个 API 模块升 major，升 major 先得 user 批准。（user 12-03、12-10）
+议	一个概念只有一个名字。这次看到的反例：「不认识而原样保留的数据」有 unlisted、carried、notRead 三个名字；同一样数据叫 transform、placement、摆放。
+议	一个词只有一个意思。这次看到的反例：origin（别的文件的地址、几何原点），layer（layers 这种 asset、正在编辑的嵌套层），glow（发光的线、画面的辉光），中文的「格」「块」。
+议	不缩写。这次看到的反例：pp、xform、orient、rough、spec、coat。
+议	状态和增量分开叫：在哪 = position，挪多少 = translation。参数名写它是什么，不写它的单位（反例：meters）。
+议	照搬别的软件的参数名之前，先把里面的词换成这边定了的词（反例：domain 定的是 point，照抄 Blender 留下了 verts）。
+议	大小写现在有两种都出过门：内核里的名字（asset 类型、property、attribute）是 snake_case，工作台的配置组、字段和命令是 camelCase。新名字照所在那一侧现有的写法；要不要统一 user 没定。
+议	加一个出过门的名字（asset 类型、property、property 里的键、attribute、命令、参数、配置组）的时候，在 terminology.tsv 里加一行，写上三个圈子各叫什么。

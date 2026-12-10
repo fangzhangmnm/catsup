@@ -1,0 +1,122 @@
+id	section	name	what	graphics	gamedev	blender	verdict	proposal	why	user
+A01	asset 类型	definitions	能挂 property 和 geometry、能被实例化的 asset	prototype（USD）	prefab（Unity）	object data；SketchUp = component definition	保留	—	SketchUp 的 ComponentDefinition 就是这个词	
+A02	asset 类型	materials	材质	material	material	Material	保留	—	三个圈子同名	
+A03	asset 类型	images	带像素内容的 asset	image	Texture2D	Image	user定过	—	user 12-09 照 Blender 从 textures 改的	
+A04	asset 类型	audio	带声音内容的 asset	—	AudioClip	Sound	保留	—	别的类型是复数，audio 不可数，不算不一致	
+A05	asset 类型	texts	带文字内容的 asset	—	TextAsset	Text	保留	—	和 Blender 同名	
+A06	asset 类型	layers	部件按它归组、成组显示和隐藏的 asset	layer	Layer（Unity）	Collection；SketchUp = Tag（旧名 Layer）	保留	—	和下面 E20 的命令参数 layer 是两个意思，要改的是那一个	
+A07	asset 类型	imports	别的文件里某个 asset 在这份文件里的只读代理（replica）住的类型	reference（USD）	—	linked data-block	拿不准	—	imports 讲的是动作，住在里面的是 replica；Blender 没有单独的类型名	
+A08	asset 类型	origins	一份别的文件的地址	asset path / layer（USD）	package	Library	建议改	libraries	origin 在 part.setOrigin、part.resetOrigin 里是几何原点，同一个词两个意思；Blender 把被链接的那份文件叫 Library	
+A09	asset 类型	editor_scenes	指着根定义、带选区的编辑器场景	stage（USD）	Scene	Scene	保留	—	三个圈子都叫 scene	
+B01	property	geometry_type	定义的几何是哪一种：mesh、brep、empty	—	—	Object.type（MESH、EMPTY）	user定过	—	user 11-29 定的；brep = boundary representation 是标准缩写，empty 和 Blender、Unity 同名	
+B02	property	hidden	隐藏	visibility（USD）	active / enabled	hide_viewport	保留	—	—	
+B03	property	locked	锁住，不能编辑	—	locked（SketchUp）	—	保留	—	SketchUp 的 locked 同名	
+B04	property	select_locked	不能被选中	—	picking disabled（Unity）	hide_select（Disable Selection）	保留	—	比 Blender 的 hide_select 好懂	
+B05	property	layer	部件归哪个 layers asset	—	layer	collection；SketchUp = tag	保留	—	同 A06	
+B06	property	transform	部件相对它所在定义的变换；键 position、rotation{axis, angle}、scale	TRS：translation、rotation、scale（glTF）	position、rotation、scale（Unity）	location、rotation、scale	保留	—	键名和 Unity 一样；同一样数据在命令里叫 placement，见 E13	
+B07	property	parts	定义里实例化别的定义的清单；项的键 guid、asset、override	instance（USD、OpenGL instancing）	prefab instance / child	instance；SketchUp = ComponentInstance；CAD = occurrence	user定过	—	part、owner 是词典里 user 定的词。CAD 里 part 指单个零件、它在装配里的每一次出现叫 occurrence；列在这里供 user 知道外面的叫法	
+B08	property	override	部件把它实例化的那个定义的某个 property 整个换掉	override（USD 的 over）	prefab override	library override	保留	—	三个圈子同名	
+B09	property	root	编辑器场景指着的根定义	root prim	scene root	—	保留	—	—	
+B10	property	view_layer	编辑器场景上的选区；键 selected、active	—	—	View Layer（选中和 active 在 Blender 里也是按 view layer 存的）	保留	—	和 Blender 的意思对得上	
+B11	property	modifiers	修改器的清单；项的键 guid、type、scope、enabled、_version、params	—	—	Modifier	保留	—	type 的值 mirror 同名；subdivision 在 Blender 里是 Subdivision Surface（SUBSURF），图形学叫 subdivision surface，现在的名字够用	
+B12	property	smooth_default	定义上的一个值，显示几何时读它（没有核对它的精确含义）	smooth shading	smoothing angle	Shade Smooth / Auto Smooth	拿不准	—	没读实现，不下判断	
+B13	property	image_mapping	语义的名字 → 哪张 image、照哪个 UV 的 attribute；项的键 uv、image	texture binding；texCoord（glTF）	texture slot	Image Texture 节点 + UV Map	拿不准	texture_slots（候选）	mapping 在图形学里多指 UV mapping 本身（面怎么铺到图上），这个 property 存的是「哪个语义用哪张图」，gamedev 叫 texture slot	
+B14	property	pixel_format	图的像素是哪种数；键 data、colorspace、alpha_mode	color space + alpha representation	import settings（sRGB、alpha is transparency）	Image.colorspace_settings、Image.alpha_mode	拿不准	color_encoding（候选）	图形学和 gamedev 里 pixel format 指通道排布和位深（RGBA8、R16F）；这里存的是色彩空间和 alpha 的方式。以后要是把位深也放进来，现在的名字就对了	
+B15	property	alpha_mode: STRAIGHT	alpha 没有预乘	straight / unassociated alpha	straight alpha	STRAIGHT	保留	—	Blender 的取值原样	
+C01	asset 的 JSON 字段	_etag	一步落定时铸的随机数；值一样则内容一样	—	—	—	保留	—	HTTP 的 ETag 就是这种不透明的版本标记；口头上的「戳」见 H18	
+C02	asset 的 JSON 字段	_timestamp	这份内容做出来的时间	timestamp	timestamp	—	保留	—	—	
+C03	asset 的 JSON 字段	unlisted	这个 JSON 里不在登记里的键，原样保留	unknown fields（protobuf）	—	—	拿不准	unknown（候选）	序列化格式里这类数据的通用叫法是 unknown fields；unlisted 也说得通	
+C04	asset 的 JSON 字段	content	登记过的 property 住的地方	—	—	—	保留	—	—	
+C05	内核的头	conventions、written_by	kernel.json 里写的约定和写文件的程序	metadata（glTF 的 asset.generator）	—	—	保留	—	glTF 把 written_by 这种字段叫 generator，列出来供参考	
+D01	mesh 的 domain	point	点	vertex	vertex	Point domain	保留	—	Blender 新的 attribute 体系用 point；图形学和 gamedev 说 vertex。别处还留着 verts，见 E01	
+D02	mesh 的 domain	corner	一张面上的一个角	half-edge / face-vertex / wedge	—	Face Corner domain（BMesh 里叫 loop）	保留	—	Blender 同名	
+D03	mesh 的 domain	face、edge	面、边	face、edge	polygon、edge	Face、Edge domain	保留	—	—	
+D04	mesh 的拓扑 attribute	corner.point、corner.next、corner.edge、face.corner、edge.point、point.position	半边结构的六个 attribute	half-edge 的 origin、next、edge	—	corner_vert、corner_edge、position	保留	—	next 是 half-edge 文献的原词；position 和 Blender 同名	
+D05	mesh 的内置 attribute	select	选中	—	—	.select_vert、.select_edge、.select_poly	保留	—	—	
+D06	mesh 的内置 attribute	sharp_edge	硬边	crease / hard edge	hard edge	sharp_edge	保留	—	Blender 同名	
+D07	mesh 的内置 attribute	smooth、soft	SketchUp 边的两个标记：smooth = 两侧平滑着色，soft = 不画这条边的线	—	—	SketchUp = Smooth、Soft	保留	—	SketchUp 的原词。sharp_edge 和 smooth 互斥（开一个清另一个），是同一件事的两头，要不要并成一个 attribute 是设计问题，不是名字问题	
+D08	mesh 的内置 attribute	hide_edge、hide_poly	隐藏的边、隐藏的面	—	—	.hide_edge、.hide_poly	保留	—	Blender 同名；domain 叫 face 而这一个叫 poly，是 Blender 自己留下的不一致	
+D09	mesh 的内置 attribute	uv_seam	UV 接缝	seam / cut	UV seam	uv_seam	保留	—	Blender 同名	
+D10	mesh 的内置 attribute	material_slot	面用第几个材质槽	material id	submesh index	material_index（概念叫 material slot）	保留	—	槽是概念的名字，index 是 Blender 的 attribute 名；家规要求编号是对照表的代号，slot 更贴	
+D11	mesh 的表	active（active.point、active.edge、active.face）	Active Selection	—	—	active element	保留	—	Blender 同名	
+D12	attribute 的类型	bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt	attribute 的元素类型	bool、int、float	—	BOOLEAN、INT、FLOAT	user定过	—	user 11-29 定的；带不带单位是三维自己的设计，外面没有对应的词	
+D13	attribute 定义的键	width	一个元素有几个分量（position 是 3）	number of components	—	—（Houdini = tuple size）	建议改	components	width 在图形学里指图的宽度；分量个数的标准说法是 component count	
+D14	attribute 定义的键	of	index 类型的 attribute 指向哪个 domain	—	—	—	保留	—	—	
+D15	attribute 定义的键	names	enum 类型的取值名单	enumerators	—	enum items	保留	—	—	
+D16	attribute 定义的键	inherit{merge, grown, differ, interpolation}	拓扑变了之后新元素的值怎么来：合并、凭空长出来、两边不一样、夹在几个之间	attribute interpolation / propagation	—	CustomData 的 merge、interp；Houdini = attribute promotion	拿不准	—	interpolation 和它的值 nearest、linear 是标准词；merge 也是。grown、differ 和值 say、quiet、neighbour 没有找到现成的词，不编	
+D17	attribute 定义的键	carried	这个程序不认识而原样保留的键	unknown fields	—	—	拿不准	unknown（候选）	同 C03、H06：一个概念现在有 unlisted、carried、notRead 三个名字，至少应该并成一个	
+E01	命令参数（多处）	verts、useVerts、pickVerts	点（mesh.knife 的 verts、mesh.dissolve 的 useVerts、mesh.selectNonManifold 的 verts、配置组 pick 的 pickVerts）	vertices	vertices	vertices	建议改	points、usePoints、pickPoints	domain 定的是 point，别的命令参数都写 points，这几处是照抄 Blender 参数名留下的	
+E02	命令参数	rows（setAttributeValues、deleteElements）	要写、要删的元素的编号	element indices	—	indices	建议改	indices	命令名用的是 Blender 的一套（Attribute、Elements、domain），参数却用了表的说法；见 H01	
+E03	命令	document.asset.addAttribute、addElements、setAttributeValues	加 attribute、加元素、写值	—	—	attributes.new、data.add	保留	—	和 Blender 的词一致	
+E04	命令	document.asset.remapUsers	把指着旧 asset 的 users 整批改指新的	—	—	Remap Users	user定过	—	user 11-24 照 Blender 定的	
+E05	命令	document.asset.deleteNotReadProperties	删掉这个程序不认识而原样保留的 property	—	—	—	拿不准	deleteUnknownProperties（候选）	同 D17	
+E06	命令	document.asset.setGeometryNote	给 asset 的表写一条 键 → 文字	metadata	—	custom property	拿不准	—	note 没有对应的行业词；最近的是 metadata / custom property	
+E07	命令	document.part.revertProperty	拿掉部件对某个 property 的 override	—	Revert（Unity 的 prefab override）	Reset override	保留	—	Unity 同名	
+E08	命令	mesh.cutLoop	环切	—	—	Loop Cut	建议改	mesh.loopCut	Blender 叫 Loop Cut，配置组已经叫 loopCut，命令和配置组两个写法	
+E09	命令	mesh.flipFaces	翻面的朝向	reverse winding	flip normals	Flip Normals	保留	—	行为是翻面的绕序，flipFaces 没有歧义；Blender 的叫法列出来供 user 选	
+E10	命令	mesh.fillFaces	照 Blender 的 F：从给的点、边造面或者边	—	—	Make Edge/Face（edge_face_add）、Fill	拿不准	mesh.makeEdgeFace（候选）	它有时造的是一条边，叫 fillFaces 不全	
+E11	命令	mesh.mergeEach	每一组连着的边各自并成一个点	edge collapse	—	Merge > Collapse	建议改	mesh.collapse	图形学和 Blender 都叫 collapse；命令说明里自己写着老名字是 Collapse	
+E12	命令	mesh.weldOnto	给的点并到距离以内、没给的点上	weld	weld	Auto Merge	保留	—	weld 是图形学和 gamedev 的词	
+E13	命令	part.setPlacement	写部件的 transform 这个 property	local transform	setLocalPositionAndRotation	—；CAD = placement（FreeCAD、IFC）	拿不准	—	同一样数据：property 叫 transform，命令叫 placement，中文叫摆放。placement 是 CAD 的正式词，transform 是图形学的；应该只留一个。part.transform 已经是「再乘一个变换」，所以不能直接改成 part.setTransform 而不想清楚	
+E14	命令参数	transform 的 position（mesh.transform、part.transform、selection.transform）	这一次变换里平移多少	translation（glTF、X3D）	translation	translate value	建议改	translation	position 是「在哪」，translation 是「挪多少」；B06 的 property 里是位置，留 position；这几条命令里是增量	
+E15	命令参数	scaleOrientation、pivot	缩放沿哪个朝向、绕哪个点	X3D Transform 的 scaleOrientation、center	pivot	pivot point	保留	—	scaleOrientation 是 X3D 的原词；pivot 是 gamedev 和 Blender 的词	
+E16	命令参数	mesh.movePoints 的 meters	每个点挪多少	translation / offset	—	—	建议改	offsets	参数名写的是单位，不是它是什么	
+E17	命令参数	mesh.transformPoints 的 xform	变换矩阵	transform matrix（USD 的 Xform）	matrix	matrix	拿不准	matrix	xform 是 USD、Houdini 的缩写；别的参数都不缩写	
+E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）	—	—	Select Linked（delimit Sharp）	保留	—	行为是 SketchUp 的，Blender 没有同样的一条	
+E19	命令	part.explode、part.makeUnique、part.applyScale、part.setOrigin	炸开、做成唯一、应用缩放、设原点	—	Unpack Prefab	Make Instances Real、Make Single User、Apply Scale、Set Origin；SketchUp = Explode、Make Unique	保留	—	前两个是 SketchUp 的原词，后两个是 Blender 的原词	
+E20	命令参数	selection.* 的 layer	现在正在编辑的是哪一层嵌套（一串部件的 guid）	—	—	—；SketchUp API = active_path	建议改	activePath	视图里存的键已经叫 active_path（SketchUp 的原词）；layer 又是 A06、B05 的那个 layer，同一个词两个意思	
+E21	命令	part.mergeInto	把几个部件并进一个部件	—	—	Join	保留	—	Blender 的 Join 是并成一个 mesh，行为不完全一样	
+E22	命令	uv.layout	给每张面在图集上找位置	parameterization + atlas packing	UV unwrap / lightmap pack	Unwrap、Pack Islands；Maya = Layout	保留	—	Maya 的 Layout 是这个意思	
+E23	命令参数	uv.layout 的 column、density	写进哪个 UV 的 attribute、每米多少 texel	texture coordinate set、texel density	UV channel、texel density	UV Map	建议改	uvMap、texelDensity	texel density user 12-10 已经认了；column 是表的说法，见 H02	
+E24	命令说明里的词	canvas、cell、place（uv.layout、uv.snap 的说明）	图集、texel、面在图集上的位置	atlas、texel、UV coordinates	atlas、texel	image、pixel	建议改	atlas、texel、UV	绘制工单第 10 刀的讨论里列过：画布 = atlas、格 = texel	
+E25	命令（其余）	mesh 的 bevelEdges、bisect、bridgeEdgeLoops、dissolve*、duplicate*、extrude*、insetFaces、knife、mergeByDistance、randomize、select*、separate、shrinkFatten、smooth*、toSphere、curve、relax、flatten、spaceEvenly、makeCircle、loft	—	—	—	Blender 的操作和 LoopTools 的同名操作	保留	—	名字和参数名都是照 Blender 抄的，逐条看过没有发现要改的	
+E26	命令（其余）	modifier.add、apply、move、remove、set；history.undo、redo；doc.*	—	—	—	modifier_add、modifier_apply……	保留	—	—	
+F01	配置组	pp	推拉；字段 extrudeEven、extrudeMode、mode	extrude	—	Extrude；SketchUp = Push/Pull	建议改	pushPull	出过门的名字里唯一的两个字母缩写	
+F02	配置组	offset	字段全是 inset 的选项（boundary、edgeRail、outset……）	inset / offset	—	Inset Faces；SketchUp = Offset	拿不准	—	工具照 SketchUp 叫 offset，它叫的命令照 Blender 叫 insetFaces；一样东西两个名字，留哪个由 user 定	
+F03	配置组	proportional	衰减编辑	—	soft selection（Maya、3ds Max）	Proportional Editing	保留	—	Blender 同名	
+F04	配置组的字段	orient（copy、move、rotate、scale、transform）	变换的朝向	—	—	Transform Orientation	拿不准	orientation	缩写；不改也读得懂	
+F05	配置组的字段	bevel.bevelClamp、proportional.proportionalSize 这一类	字段名前面重复了组名	—	—	—	拿不准	clamp、size……	组名已经在路径里；另外工作台的名字是 camelCase，内核的是 snake_case，两种写法都出过门	
+F06	配置组	softErase、weldErase、shrink、compass、axes、create、pick、snap、selectDrag	工具类型的配置	—	—	—	保留	—	工具类型是三维自己的，外面没有对应的词；shrink 对着的命令是 shrinkFatten（Blender 的原词）	
+F07	视图的子模块	active_path、camera、float_windows、hierarchy、look、xray	—	—	Hierarchy（Unity）	Outliner、X-Ray；SketchUp = active_path	保留	—	—	
+G01	画风：光照的 kind	unlit	不打光	unlit	Unlit	—	保留	—	—	
+G02	画风：光照的 kind	camera	一盏跟着相机的灯	headlight	headlight	—（Workbench 的 Studio 光）	建议改	headlight	跟着相机的灯有现成的词；camera 读起来像相机的设置	
+G03	画风：光照的 kind	bands	明暗分成几阶	toon / cel shading	toon / cel shading	Toon BSDF	建议改	toon	bands 是它的一个参数的名字（分几阶），这种光照本身叫 toon shading	
+G04	画风：光照的 kind	rim	轮廓光	rim lighting / Fresnel	rim light	—	保留	—	—	
+G05	画风：光照的 kind	full	PBR + 遮蔽	physically based	Lit	—	建议改	pbr	full 没说是什么；和 unlit 相对的 gamedev 词是 lit，图形学是 PBR	
+G06	画风：表面的键	base、metal、rough、coat、coatRough、spec	底色、金属度、粗糙度、清漆、清漆粗糙度、高光	baseColor、metallic、roughness、clearcoat、clearcoatRoughness、specular（glTF）	同左	Base Color、Metallic、Roughness、Coat……	建议改	baseColor、metallic、roughness、clearcoat、clearcoatRoughness、specular	glTF 和 Principled BSDF 的全名；现在的是截短的	
+G07	画风：环境的键	occlusion	从多个方向烘的遮蔽	ambient occlusion	AO	Ambient Occlusion	建议改	ambientOcclusion	occlusion 单说还可以指遮挡剔除	
+G08	画风：环境的键	sky{recipe, amount, exposure, sunAzimuthDeg, sunElevationDeg}	程序生成的天	environment map / procedural sky	skybox	Sky Texture、World	保留	—	amount 在 Blender 里叫 Strength，图形学叫 intensity；不算错	
+G09	画风：颜色轴的键	palette、levels、bitsPerChannel、dither（none、ordered-4x4）	色板、几档亮度、色深、抖动	palette、posterization levels、bit depth、ordered（Bayer）dithering	同左	—	保留	—	都是标准词	
+G10	画风：线的键	sketch	画模型的硬边	feature lines / line art	—	Line Art、Freestyle	拿不准	lineArt（候选）	sketch 更像草图；它画的是 feature lines	
+G11	画风：线的键	outline、glow（发光的线）	像素描边、发光的线	outline、emissive line	outline	—	保留	—	—	
+G12	画风：屏幕的键	glow	画面的辉光；键 amount、radius、cap、vignette	bloom	bloom	Bloom	建议改	bloom	画面后处理的辉光三个圈子都叫 bloom；glow 在 G11 的线里已经用了一次	
+G13	画风：屏幕的键	ghostSeconds	残影淡完要多久	ghosting / persistence	ghosting	—	保留	—	LCD 的 ghosting、CRT 的 phosphor persistence 都是它	
+G14	画风：屏幕的键	shell{frame, body}	固定屏外面的塑料壳	—	bezel、housing	—	建议改	frame → bezel	屏四周那道框的标准词是 bezel	
+G15	画风：屏幕的键	panel（crt-tv、crt-pc、backlit、reflective-color、reflective-mono）、cell{shape, gap}	面板、像素形状	CRT、reflective LCD、backlight、shadow mask	—	—	保留	—	显示技术的标准词	
+G16	画风：像素的键	sizePx	一个画面像素有几个 CSS 像素	pixel scale / pixelation factor	pixel scale	—	拿不准	pixelScale	—	
+H01	中文说法	行、一行	attribute 里的一个元素，或者它的编号	element；element index	—	element、index	建议改	元素（词典里的「图元」）；编号 = index	表、行、列是关系数据库的说法；命令名已经用 Blender 的 attribute、element、domain	
+H02	中文说法	列	一个 attribute	vertex attribute；primvar（USD）	vertex attribute	attribute	建议改	attribute	词典里 attribute 已经是正式的词，「列」是它的口头说法	
+H03	中文说法	表	一个 domain 上的全部 attribute	attribute set	—	domain	建议改	domain	同上	
+H04	中文说法	格	三个意思：一个元素在一个 attribute 上的值；图集上的一个 texel；界面上的一个 field	attribute value；texel	texel	—	建议改	照意思分别说 attribute value、texel、field	一个字三个意思	
+H05	中文说法	块、一块	五个意思：UV 上连着的一片面；画里 256×256 像素；字节里 4096 字节；撤销记账的单位；文件里的一段内容	chart；tile；page / chunk	UV shell、UV island；tile	UV island；tile	建议改	照意思分别说 chart（UV island）、tile、chunk、section	一个字五个意思；chart 在绘制工单第 10 刀的讨论里列过	
+H06	中文说法	带着的、带着的东西、带着的键、带着的单子	这个程序不认识、读的时候原样保留、存的时候原样写回的数据	unknown fields（protobuf）；round-trip preservation	—	—	建议改	不认识而原样保留的 + 具体是什么（property、键、文件）；英文 unknown	代码里现在有 unlisted、carried、notRead 三个名字（C03、D17、E05）	
+H07	中文说法	……的东西	指代不明的名词	—	—	—	建议改	直接写它是什么：asset、property、attribute、文件、instance	规则页、词典、大局图里一共 170 处	
+H08	中文说法	版本不对拒读的东西	version 这个程序不认识、整个不读而原样保留的内容	version-incompatible data	—	—	user定过	—	user 12-04 定名；照 H07 的说法，「东西」可以换成「内容」，改不改由 user 定	
+H09	中文说法	摆、摆放、摆出来	把一个定义实例化到另一个定义里；它的变换	instancing；local transform	instantiate	instance；CAD = placement	建议改	实例化；变换（或者 placement）	同 E13	
+H10	中文说法	多摆一份	再做一个指着同一个定义的部件	instance	—	Duplicate Linked	建议改	链接复制（Duplicate Linked）	—	
+H11	中文说法	角	一张面上的一个 corner	face corner；half-edge	—	face corner（loop）	保留	—	和 domain 的名字 corner 是同一个词	
+H12	中文说法	棱	sharp edge	crease	hard edge	sharp edge	建议改	硬边	gamedev 的 hard edge 的直译，Blender 中文版也用「锐边」	
+H13	中文说法	藏	隐藏	hide	—	Hide	拿不准	隐藏	—	
+H14	中文说法	真相、真相列	存进文件、别的数据从它算出来的数据；mesh 必须有的六个 attribute	source of truth；topology	—	built-in attributes	拿不准	真相列 = 拓扑 attribute	「真相」和「派生数据」是一对，词典里在用；真相列有更窄的专业名字	
+H15	中文说法	口	一个模块对外的接口，或者从外面递进来的依赖	interface；port（hexagonal architecture）	—	—	建议改	接口；递进来的那一种 = port	规则页、词典、大局图里一共 426 处	
+H16	中文说法	一栏、一档、一样	field、level / tier、item	—	—	—	建议改	照意思说字段、级、项	量词当名词用	
+H17	中文说法	主人	部件所在的那个定义（owner）	parent	parent	parent	user定过	—	user 11-24 定的，词典写明不叫 parent	
+H18	中文说法	戳、时刻	_etag、_timestamp	version tag；timestamp	—	—	拿不准	etag、时间戳	—	
+H19	中文说法	口岸、入关记录、来源	imports 这个文件夹和带进带出的动作；import.json；别的文件的地址	reference / import	—	Link、Library	拿不准	—	海关的一套是比喻；user 用没用过这几个词没有核对	
+H20	词典里的词	unlink	把一个 replica 变成这份文件自己的 asset	—	—	Make Local	建议改	make local	Blender 的 Unlink 是另一个动作（把数据从使用它的地方摘下来），同名不同义	
+H21	中文说法	落定、预演	手势结束写进历史；回到记号再跑一条命令看结果	commit；preview	—	confirm；modal 操作的实时更新	保留	—	英文 commit、preview 已经在用	
+H22	词典里的词	马后炮（lastStepEdit）	落定之后改刚才那一步的参数	—	—	Adjust Last Operation	user定过	—	user 12-02 定的；Blender 的叫法列出来	
+H23	中文说法	路	从根下来的一串部件的 guid	instance path；prim path（USD）	—	—；SketchUp = InstancePath	拿不准	路径（instance path）	—	
+H24	中文说法	变动清单、上报、听、点名	change set、report、subscribe、enumerate	change set / delta；observer	—	depsgraph update	拿不准	变更集、订阅、枚举	—	
+H25	中文说法	画布、密度、块和块之间隔的格数（UV 这一摊）	atlas、texel density、UV pack margin	atlas、texel density	同左	Pack Islands 的 Margin	user定过	—	uv pack margin user 12-10 定了；另外两个在绘制工单第 10 刀的讨论里列过	
+H26	中文说法	辉光、残影、塑料壳、色阶、遮蔽、线稿	bloom、ghosting、bezel、toon shading、ambient occlusion、line art	同左	同左	—	建议改	泛光、残影、边框、卡通着色、环境光遮蔽、线稿	同 G 组	

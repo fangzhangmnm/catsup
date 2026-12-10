@@ -1,0 +1,1100 @@
+command arg doc.open library
+command arg doc.rename name
+command arg document.asset.add guid
+command arg document.asset.add properties
+command arg document.asset.add type
+command arg document.asset.addAttribute     differ
+command arg document.asset.addAttribute     grown
+command arg document.asset.addAttribute     interpolation
+command arg document.asset.addAttribute     merge
+command arg document.asset.addAttribute   carried
+command arg document.asset.addAttribute   inherit
+command arg document.asset.addAttribute   name
+command arg document.asset.addAttribute   names
+command arg document.asset.addAttribute   of
+command arg document.asset.addAttribute   store
+command arg document.asset.addAttribute   type
+command arg document.asset.addAttribute   unit
+command arg document.asset.addAttribute   width
+command arg document.asset.addAttribute domain
+command arg document.asset.addAttribute guid
+command arg document.asset.addAttribute spec
+command arg document.asset.addAttribute values
+command arg document.asset.addElements count
+command arg document.asset.addElements domain
+command arg document.asset.addElements guid
+command arg document.asset.addElements values
+command arg document.asset.copy from
+command arg document.asset.copy to
+command arg document.asset.delete guids
+command arg document.asset.deleteAttribute domain
+command arg document.asset.deleteAttribute guid
+command arg document.asset.deleteAttribute name
+command arg document.asset.deleteBlob guid
+command arg document.asset.deleteElements domain
+command arg document.asset.deleteElements guid
+command arg document.asset.deleteElements rows
+command arg document.asset.deleteGeometryNote guid
+command arg document.asset.deleteGeometryNote key
+command arg document.asset.deleteNotReadProperties guid
+command arg document.asset.deleteNotReadProperties names
+command arg document.asset.deletePropertyValues at
+command arg document.asset.deletePropertyValues by
+command arg document.asset.deletePropertyValues guid
+command arg document.asset.deletePropertyValues ids
+command arg document.asset.deletePropertyValues sub
+command arg document.asset.insertPropertyItems at
+command arg document.asset.insertPropertyItems before
+command arg document.asset.insertPropertyItems by
+command arg document.asset.insertPropertyItems guid
+command arg document.asset.insertPropertyItems items
+command arg document.asset.remapUsers map
+command arg document.asset.remapUsers within
+command arg document.asset.setAttributeValues domain
+command arg document.asset.setAttributeValues guid
+command arg document.asset.setAttributeValues name
+command arg document.asset.setAttributeValues rows
+command arg document.asset.setAttributeValues values
+command arg document.asset.setBlob bytes
+command arg document.asset.setBlob format
+command arg document.asset.setBlob guid
+command arg document.asset.setBlobLength guid
+command arg document.asset.setBlobLength length
+command arg document.asset.setBlobRange bytes
+command arg document.asset.setBlobRange guid
+command arg document.asset.setBlobRange offset
+command arg document.asset.setGeometryNote guid
+command arg document.asset.setGeometryNote key
+command arg document.asset.setGeometryNote value
+command arg document.asset.setPropertyValues at
+command arg document.asset.setPropertyValues by
+command arg document.asset.setPropertyValues guid
+command arg document.asset.setPropertyValues ids
+command arg document.asset.setPropertyValues sub
+command arg document.asset.setPropertyValues value
+command arg document.asset.setPropertyValues values
+command arg document.asset.shallowCopy pairs
+command arg document.part.add   asset
+command arg document.part.add   guid
+command arg document.part.add   override
+command arg document.part.add before
+command arg document.part.add owner
+command arg document.part.add part
+command arg document.part.delete owner
+command arg document.part.delete parts
+command arg document.part.reorder before
+command arg document.part.reorder owner
+command arg document.part.reorder part
+command arg document.part.revertProperty name
+command arg document.part.revertProperty owner
+command arg document.part.revertProperty parts
+command arg document.part.setAsset asset
+command arg document.part.setAsset owner
+command arg document.part.setAsset parts
+command arg document.part.setOwner owner
+command arg document.part.setOwner part
+command arg document.part.setOwner to
+command arg document.part.setProperty name
+command arg document.part.setProperty owner
+command arg document.part.setProperty parts
+command arg document.part.setProperty value
+command arg document.part.setProperty values
+command arg mesh.addPrimitive   o
+command arg mesh.addPrimitive   x
+command arg mesh.addPrimitive   y
+command arg mesh.addPrimitive   z
+command arg mesh.addPrimitive frame
+command arg mesh.addPrimitive guid
+command arg mesh.addPrimitive kind
+command arg mesh.addPrimitive segments
+command arg mesh.addPrimitive size
+command arg mesh.bevelEdges clampOverlap
+command arg mesh.bevelEdges customProfile
+command arg mesh.bevelEdges edges
+command arg mesh.bevelEdges guid
+command arg mesh.bevelEdges loopSlide
+command arg mesh.bevelEdges markSeam
+command arg mesh.bevelEdges markSharp
+command arg mesh.bevelEdges material
+command arg mesh.bevelEdges miterInner
+command arg mesh.bevelEdges miterOuter
+command arg mesh.bevelEdges offsetType
+command arg mesh.bevelEdges profile
+command arg mesh.bevelEdges segments
+command arg mesh.bevelEdges spread
+command arg mesh.bevelEdges vmeshMethod
+command arg mesh.bevelEdges width
+command arg mesh.bevelPoints clampOverlap
+command arg mesh.bevelPoints customProfile
+command arg mesh.bevelPoints guid
+command arg mesh.bevelPoints loopSlide
+command arg mesh.bevelPoints markSeam
+command arg mesh.bevelPoints markSharp
+command arg mesh.bevelPoints material
+command arg mesh.bevelPoints miterInner
+command arg mesh.bevelPoints miterOuter
+command arg mesh.bevelPoints offsetType
+command arg mesh.bevelPoints points
+command arg mesh.bevelPoints profile
+command arg mesh.bevelPoints segments
+command arg mesh.bevelPoints spread
+command arg mesh.bevelPoints vmeshMethod
+command arg mesh.bevelPoints width
+command arg mesh.bisect axis
+command arg mesh.bisect clear
+command arg mesh.bisect guid
+command arg mesh.bridgeEdgeLoops cuts
+command arg mesh.bridgeEdgeLoops edges
+command arg mesh.bridgeEdgeLoops faces
+command arg mesh.bridgeEdgeLoops guid
+command arg mesh.bridgeEdgeLoops interpolation
+command arg mesh.bridgeEdgeLoops merge
+command arg mesh.bridgeEdgeLoops mergeFactor
+command arg mesh.bridgeEdgeLoops profileFactor
+command arg mesh.bridgeEdgeLoops profileShape
+command arg mesh.bridgeEdgeLoops smoothness
+command arg mesh.bridgeEdgeLoops twist
+command arg mesh.bridgeEdgeLoops type
+command arg mesh.curve boundaries
+command arg mesh.curve guid
+command arg mesh.curve influence
+command arg mesh.curve interpolation
+command arg mesh.curve points
+command arg mesh.curve regular
+command arg mesh.curve restriction
+command arg mesh.cutLoop cuts
+command arg mesh.cutLoop edge
+command arg mesh.cutLoop factor
+command arg mesh.cutLoop falloff
+command arg mesh.cutLoop guid
+command arg mesh.cutLoop smoothness
+command arg mesh.deleteElements edges
+command arg mesh.deleteElements faces
+command arg mesh.deleteElements guid
+command arg mesh.deleteElements only
+command arg mesh.deleteElements points
+command arg mesh.deleteLoose edges
+command arg mesh.deleteLoose faces
+command arg mesh.deleteLoose guid
+command arg mesh.deleteLoose points
+command arg mesh.dissolve angleThreshold
+command arg mesh.dissolve boundaryTear
+command arg mesh.dissolve edges
+command arg mesh.dissolve faceSplit
+command arg mesh.dissolve faces
+command arg mesh.dissolve guid
+command arg mesh.dissolve points
+command arg mesh.dissolve useVerts
+command arg mesh.dissolveDegenerate distance
+command arg mesh.dissolveDegenerate edges
+command arg mesh.dissolveDegenerate guid
+command arg mesh.dissolveLimited angleLimit
+command arg mesh.dissolveLimited delimit
+command arg mesh.dissolveLimited dissolveBoundaries
+command arg mesh.dissolveLimited edges
+command arg mesh.dissolveLimited guid
+command arg mesh.dissolveLimited points
+command arg mesh.duplicate   down
+command arg mesh.duplicate   up
+command arg mesh.duplicate dest
+command arg mesh.duplicate edges
+command arg mesh.duplicate faces
+command arg mesh.duplicate guid
+command arg mesh.duplicate points
+command arg mesh.duplicate route
+command arg mesh.duplicateAll   down
+command arg mesh.duplicateAll   up
+command arg mesh.duplicateAll dest
+command arg mesh.duplicateAll guid
+command arg mesh.duplicateAll route
+command arg mesh.duplicateMove edges
+command arg mesh.duplicateMove faces
+command arg mesh.duplicateMove guid
+command arg mesh.duplicateMove points
+command arg mesh.duplicateMove value
+command arg mesh.extrudeFaces along
+command arg mesh.extrudeFaces faces
+command arg mesh.extrudeFaces guid
+command arg mesh.extrudeFaces steps
+command arg mesh.extrudeRegion along
+command arg mesh.extrudeRegion dissolveOrtho
+command arg mesh.extrudeRegion edges
+command arg mesh.extrudeRegion even
+command arg mesh.extrudeRegion faces
+command arg mesh.extrudeRegion guid
+command arg mesh.extrudeRegion normalFlip
+command arg mesh.extrudeRegion offset
+command arg mesh.extrudeRegion points
+command arg mesh.extrudeRegion steps
+command arg mesh.fillFaces edges
+command arg mesh.fillFaces faces
+command arg mesh.fillFaces guid
+command arg mesh.fillFaces points
+command arg mesh.flatten edges
+command arg mesh.flatten groups
+command arg mesh.flatten guid
+command arg mesh.flatten influence
+command arg mesh.flatten origin
+command arg mesh.flatten plane
+command arg mesh.flatten points
+command arg mesh.flipFaces faces
+command arg mesh.flipFaces guid
+command arg mesh.insetFaces boundary
+command arg mesh.insetFaces depth
+command arg mesh.insetFaces distance
+command arg mesh.insetFaces edgeRail
+command arg mesh.insetFaces even
+command arg mesh.insetFaces faces
+command arg mesh.insetFaces guid
+command arg mesh.insetFaces individual
+command arg mesh.insetFaces outset
+command arg mesh.insetFaces relative
+command arg mesh.insetFaces selectOuter
+command arg mesh.knife edges
+command arg mesh.knife guid
+command arg mesh.knife verts
+command arg mesh.loft closed
+command arg mesh.loft cuts
+command arg mesh.loft degree
+command arg mesh.loft edges
+command arg mesh.loft faces
+command arg mesh.loft guid
+command arg mesh.loft method
+command arg mesh.loft sections
+command arg mesh.loft sectionsClosed
+command arg mesh.makeCircle angle
+command arg mesh.makeCircle edges
+command arg mesh.makeCircle faces
+command arg mesh.makeCircle fit
+command arg mesh.makeCircle guid
+command arg mesh.makeCircle influence
+command arg mesh.makeCircle points
+command arg mesh.makeCircle radius
+command arg mesh.makeCircle regular
+command arg mesh.mergeByDistance distance
+command arg mesh.mergeByDistance guid
+command arg mesh.mergeByDistance points
+command arg mesh.mergeByDistance unselected
+command arg mesh.mergeEach edges
+command arg mesh.mergeEach guid
+command arg mesh.mergePoints guid
+command arg mesh.mergePoints points
+command arg mesh.mergePoints target
+command arg mesh.movePoints guid
+command arg mesh.movePoints meters
+command arg mesh.movePoints points
+command arg mesh.randomize guid
+command arg mesh.randomize normal
+command arg mesh.randomize offset
+command arg mesh.randomize points
+command arg mesh.randomize seed
+command arg mesh.randomize uniform
+command arg mesh.relax edges
+command arg mesh.relax guid
+command arg mesh.relax interpolation
+command arg mesh.relax iterations
+command arg mesh.relax regular
+command arg mesh.replaceAll guid
+command arg mesh.replaceAll tables
+command arg mesh.selectAround deselect
+command arg mesh.selectAround edge
+command arg mesh.selectAround face
+command arg mesh.selectAround guid
+command arg mesh.selectAround point
+command arg mesh.selectLess faceStep
+command arg mesh.selectLess guid
+command arg mesh.selectLinked deselect
+command arg mesh.selectLinked edge
+command arg mesh.selectLinked face
+command arg mesh.selectLinked guid
+command arg mesh.selectLinked point
+command arg mesh.selectLoop edge
+command arg mesh.selectLoop face
+command arg mesh.selectLoop guid
+command arg mesh.selectLoop mode
+command arg mesh.selectLoop point
+command arg mesh.selectLoop ray
+command arg mesh.selectLoop ring
+command arg mesh.selectMirror axes
+command arg mesh.selectMirror extend
+command arg mesh.selectMirror guid
+command arg mesh.selectMore faceStep
+command arg mesh.selectMore guid
+command arg mesh.selectNonManifold boundary
+command arg mesh.selectNonManifold extend
+command arg mesh.selectNonManifold guid
+command arg mesh.selectNonManifold multiFace
+command arg mesh.selectNonManifold nonContiguous
+command arg mesh.selectNonManifold verts
+command arg mesh.selectNonManifold wire
+command arg mesh.selectNth edge
+command arg mesh.selectNth face
+command arg mesh.selectNth guid
+command arg mesh.selectNth nth
+command arg mesh.selectNth offset
+command arg mesh.selectNth point
+command arg mesh.selectNth skip
+command arg mesh.selectRandom deselect
+command arg mesh.selectRandom guid
+command arg mesh.selectRandom kind
+command arg mesh.selectRandom ratio
+command arg mesh.selectRandom seed
+command arg mesh.selectSharpEdges guid
+command arg mesh.selectSharpEdges sharpness
+command arg mesh.selectShortestPath faceStep
+command arg mesh.selectShortestPath fill
+command arg mesh.selectShortestPath from
+command arg mesh.selectShortestPath guid
+command arg mesh.selectShortestPath kind
+command arg mesh.selectShortestPath nth
+command arg mesh.selectShortestPath offset
+command arg mesh.selectShortestPath skip
+command arg mesh.selectShortestPath to
+command arg mesh.selectShortestPath topologyDistance
+command arg mesh.selectSimilar compare
+command arg mesh.selectSimilar guid
+command arg mesh.selectSimilar threshold
+command arg mesh.selectSimilar type
+command arg mesh.separate   down
+command arg mesh.separate   up
+command arg mesh.separate dest
+command arg mesh.separate edges
+command arg mesh.separate faces
+command arg mesh.separate guid
+command arg mesh.separate points
+command arg mesh.separate route
+command arg mesh.setEdgeMarks edges
+command arg mesh.setEdgeMarks guid
+command arg mesh.setEdgeMarks mark
+command arg mesh.setEdgeMarks on
+command arg mesh.shrinkFatten distance
+command arg mesh.shrinkFatten edges
+command arg mesh.shrinkFatten even
+command arg mesh.shrinkFatten faces
+command arg mesh.shrinkFatten guid
+command arg mesh.shrinkFatten points
+command arg mesh.smoothLaplacian axes
+command arg mesh.smoothLaplacian guid
+command arg mesh.smoothLaplacian lambdaBorder
+command arg mesh.smoothLaplacian lambdaFactor
+command arg mesh.smoothLaplacian points
+command arg mesh.smoothLaplacian preserveVolume
+command arg mesh.smoothLaplacian repeat
+command arg mesh.smoothPoints axes
+command arg mesh.smoothPoints factor
+command arg mesh.smoothPoints guid
+command arg mesh.smoothPoints points
+command arg mesh.smoothPoints repeat
+command arg mesh.spaceEvenly edges
+command arg mesh.spaceEvenly guid
+command arg mesh.spaceEvenly influence
+command arg mesh.spaceEvenly interpolation
+command arg mesh.straighten edges
+command arg mesh.straighten groups
+command arg mesh.straighten guid
+command arg mesh.straighten influence
+command arg mesh.straighten line
+command arg mesh.straighten origin
+command arg mesh.straighten points
+command arg mesh.toSphere center
+command arg mesh.toSphere factor
+command arg mesh.toSphere guid
+command arg mesh.toSphere points
+command arg mesh.transform     angle
+command arg mesh.transform     axis
+command arg mesh.transform   position
+command arg mesh.transform   rotation
+command arg mesh.transform   scale
+command arg mesh.transform   scaleOrientation
+command arg mesh.transform edges
+command arg mesh.transform faces
+command arg mesh.transform guid
+command arg mesh.transform pivot
+command arg mesh.transform points
+command arg mesh.transform transform
+command arg mesh.transformAll     angle
+command arg mesh.transformAll     axis
+command arg mesh.transformAll   position
+command arg mesh.transformAll   rotation
+command arg mesh.transformAll   scale
+command arg mesh.transformAll   scaleOrientation
+command arg mesh.transformAll guid
+command arg mesh.transformAll pivot
+command arg mesh.transformAll transform
+command arg mesh.transformPoints guid
+command arg mesh.transformPoints points
+command arg mesh.transformPoints xform
+command arg mesh.weldOnto distance
+command arg mesh.weldOnto edges
+command arg mesh.weldOnto faces
+command arg mesh.weldOnto guid
+command arg mesh.weldOnto points
+command arg modifier.add asset
+command arg modifier.add enabled
+command arg modifier.add guid
+command arg modifier.add params
+command arg modifier.add type
+command arg modifier.apply asset
+command arg modifier.apply guid
+command arg modifier.move asset
+command arg modifier.move before
+command arg modifier.move guid
+command arg modifier.remove asset
+command arg modifier.remove guid
+command arg modifier.set asset
+command arg modifier.set enabled
+command arg modifier.set guid
+command arg modifier.set params
+command arg part.addChild     angle
+command arg part.addChild     axis
+command arg part.addChild   position
+command arg part.addChild   rotation
+command arg part.addChild   scale
+command arg part.addChild   scaleOrientation
+command arg part.addChild asset
+command arg part.addChild geometryType
+command arg part.addChild name
+command arg part.addChild owner
+command arg part.addChild part
+command arg part.addChild transform
+command arg part.applyScale owner
+command arg part.applyScale part
+command arg part.createParent     angle
+command arg part.createParent     axis
+command arg part.createParent   position
+command arg part.createParent   rotation
+command arg part.createParent   scale
+command arg part.createParent   scaleOrientation
+command arg part.createParent asset
+command arg part.createParent geometryType
+command arg part.createParent name
+command arg part.createParent owner
+command arg part.createParent part
+command arg part.createParent parts
+command arg part.createParent transform
+command arg part.duplicate   down
+command arg part.duplicate   up
+command arg part.duplicate dest
+command arg part.duplicate guids
+command arg part.duplicate owner
+command arg part.duplicate parts
+command arg part.duplicate route
+command arg part.explode childAssets
+command arg part.explode childParts
+command arg part.explode guids
+command arg part.explode owner
+command arg part.explode parts
+command arg part.explode weld
+command arg part.makeUnique guid
+command arg part.makeUnique owned
+command arg part.makeUnique owner
+command arg part.makeUnique parts
+command arg part.mergeInto childAssets
+command arg part.mergeInto childParts
+command arg part.mergeInto guids
+command arg part.mergeInto into
+command arg part.mergeInto owner
+command arg part.mergeInto parts
+command arg part.mergeInto weld
+command arg part.resetOrigin owner
+command arg part.resetOrigin part
+command arg part.setOrigin asset
+command arg part.setOrigin origin
+command arg part.setParent   down
+command arg part.setParent   up
+command arg part.setParent before
+command arg part.setParent owner
+command arg part.setParent parts
+command arg part.setParent route
+command arg part.setParent to
+command arg part.setPlacement     angle
+command arg part.setPlacement     axis
+command arg part.setPlacement   position
+command arg part.setPlacement   rotation
+command arg part.setPlacement   scale
+command arg part.setPlacement owner
+command arg part.setPlacement parts
+command arg part.setPlacement placement
+command arg part.transform     angle
+command arg part.transform     axis
+command arg part.transform   position
+command arg part.transform   rotation
+command arg part.transform   scale
+command arg part.transform   scaleOrientation
+command arg part.transform owner
+command arg part.transform parts
+command arg part.transform pivot
+command arg part.transform transform
+command arg selection.createParent     angle
+command arg selection.createParent     axis
+command arg selection.createParent   position
+command arg selection.createParent   rotation
+command arg selection.createParent   scale
+command arg selection.createParent   scaleOrientation
+command arg selection.createParent asset
+command arg selection.createParent before
+command arg selection.createParent dest
+command arg selection.createParent layer
+command arg selection.createParent name
+command arg selection.createParent part
+command arg selection.createParent scene
+command arg selection.createParent transform
+command arg selection.delete layer
+command arg selection.delete scene
+command arg selection.duplicate childAsset
+command arg selection.duplicate childPart
+command arg selection.duplicate dest
+command arg selection.duplicate layer
+command arg selection.duplicate partGuids
+command arg selection.duplicate scene
+command arg selection.explode childAssets
+command arg selection.explode childParts
+command arg selection.explode layer
+command arg selection.explode partGuids
+command arg selection.explode scene
+command arg selection.explode weld
+command arg selection.hide layer
+command arg selection.hide scene
+command arg selection.transform     angle
+command arg selection.transform     axis
+command arg selection.transform   position
+command arg selection.transform   rotation
+command arg selection.transform   scale
+command arg selection.transform   scaleOrientation
+command arg selection.transform layer
+command arg selection.transform pivot
+command arg selection.transform scene
+command arg selection.transform transform
+command arg uv.layout column
+command arg uv.layout density
+command arg uv.layout existing
+command arg uv.layout faces
+command arg uv.layout guid
+command arg uv.snap column
+command arg uv.snap faces
+command arg uv.snap guid
+command doc.decrypt
+command doc.encrypt
+command doc.exportCopy
+command doc.intoGallery
+command doc.lock
+command doc.new
+command doc.open
+command doc.rename
+command doc.revert
+command doc.save
+command doc.saveVersion
+command doc.state
+command doc.unlock
+command doc.unlockWithVersion
+command document.asset.add
+command document.asset.addAttribute
+command document.asset.addElements
+command document.asset.copy
+command document.asset.delete
+command document.asset.deleteAttribute
+command document.asset.deleteBlob
+command document.asset.deleteElements
+command document.asset.deleteGeometryNote
+command document.asset.deleteNotReadProperties
+command document.asset.deletePropertyValues
+command document.asset.insertPropertyItems
+command document.asset.remapUsers
+command document.asset.setAttributeValues
+command document.asset.setBlob
+command document.asset.setBlobLength
+command document.asset.setBlobRange
+command document.asset.setGeometryNote
+command document.asset.setPropertyValues
+command document.asset.shallowCopy
+command document.part.add
+command document.part.delete
+command document.part.reorder
+command document.part.revertProperty
+command document.part.setAsset
+command document.part.setOwner
+command document.part.setProperty
+command history.redo
+command history.undo
+command mesh.addPrimitive
+command mesh.bevelEdges
+command mesh.bevelPoints
+command mesh.bisect
+command mesh.bridgeEdgeLoops
+command mesh.curve
+command mesh.cutLoop
+command mesh.deleteElements
+command mesh.deleteLoose
+command mesh.dissolve
+command mesh.dissolveDegenerate
+command mesh.dissolveLimited
+command mesh.duplicate
+command mesh.duplicateAll
+command mesh.duplicateMove
+command mesh.extrudeFaces
+command mesh.extrudeRegion
+command mesh.fillFaces
+command mesh.flatten
+command mesh.flipFaces
+command mesh.insetFaces
+command mesh.knife
+command mesh.loft
+command mesh.makeCircle
+command mesh.mergeByDistance
+command mesh.mergeEach
+command mesh.mergePoints
+command mesh.movePoints
+command mesh.randomize
+command mesh.relax
+command mesh.replaceAll
+command mesh.selectAround
+command mesh.selectLess
+command mesh.selectLinked
+command mesh.selectLoop
+command mesh.selectMirror
+command mesh.selectMore
+command mesh.selectNonManifold
+command mesh.selectNth
+command mesh.selectRandom
+command mesh.selectSharpEdges
+command mesh.selectShortestPath
+command mesh.selectSimilar
+command mesh.separate
+command mesh.setEdgeMarks
+command mesh.shrinkFatten
+command mesh.smoothLaplacian
+command mesh.smoothPoints
+command mesh.spaceEvenly
+command mesh.straighten
+command mesh.toSphere
+command mesh.transform
+command mesh.transformAll
+command mesh.transformPoints
+command mesh.weldOnto
+command modifier.add
+command modifier.apply
+command modifier.move
+command modifier.remove
+command modifier.set
+command part.addChild
+command part.applyScale
+command part.createParent
+command part.duplicate
+command part.explode
+command part.makeUnique
+command part.mergeInto
+command part.resetOrigin
+command part.setOrigin
+command part.setParent
+command part.setPlacement
+command part.transform
+command selection.createParent
+command selection.delete
+command selection.duplicate
+command selection.explode
+command selection.hide
+command selection.transform
+command uv.layout
+command uv.snap
+file client active_path
+file client app-state
+file client arc
+file client audio
+file client axes
+file client bevel
+file client brep
+file client brush
+file client camera
+file client catsup-container
+file client catsup-kernel
+file client catsup-workbench
+file client circle
+file client compass
+file client config
+file client copy
+file client create
+file client definitions
+file client editor_scenes
+file client empty
+file client float_windows
+file client geometry_type
+file client hidden
+file client hierarchy
+file client image_mapping
+file client images
+file client imports
+file client layer
+file client layers
+file client locked
+file client look
+file client loopCut
+file client materials
+file client mesh
+file client mode
+file client modifiers
+file client move
+file client offset
+file client origins
+file client paintEraser
+file client paintPen
+file client parts
+file client pick
+file client pixel_format
+file client pp
+file client proportional
+file client reference-window
+file client root
+file client rotate
+file client scale
+file client select
+file client selectDrag
+file client select_locked
+file client shrink
+file client smooth_default
+file client snap
+file client softErase
+file client texts
+file client textures
+file client tool
+file client transform
+file client unknown-type
+file client view
+file client view_layer
+file client weldErase
+file client xray
+file field active_path.active_path
+file field app-state.mode
+file field app-state.tool
+file field arc.mode
+file field arc.segments
+file field audio._etag
+file field audio._timestamp
+file field audio.content
+file field audio.unlisted
+file field axes.mode
+file field bevel.bevelClamp
+file field bevel.bevelLoopSlide
+file field bevel.bevelMarkSeam
+file field bevel.bevelMarkSharp
+file field bevel.bevelMiterInner
+file field bevel.bevelMiterOuter
+file field bevel.bevelOffsetType
+file field bevel.bevelProfile
+file field bevel.bevelSegments
+file field bevel.bevelSpread
+file field bevel.bevelVmesh
+file field brep.tables
+file field brush.strength
+file field camera.editor_camera
+file field catsup-container.thumbnail
+file field catsup-kernel.conventions
+file field catsup-kernel.written_by
+file field circle.segments
+file field compass.shape
+file field copy.orient
+file field copy.pivot
+file field create.kind
+file field create.lockAspect
+file field create.size
+file field definitions._etag
+file field definitions._timestamp
+file field definitions.content
+file field definitions.unlisted
+file field editor_scenes._etag
+file field editor_scenes._timestamp
+file field editor_scenes.content
+file field editor_scenes.unlisted
+file field empty.tables
+file field float_windows.float_window
+file field geometry_type.value
+file field hidden.value
+file field hierarchy.hierarchy_expanded
+file field hierarchy.hierarchy_merged
+file field image_mapping.value
+file field images._etag
+file field images._timestamp
+file field images.content
+file field images.unlisted
+file field imports._etag
+file field imports._timestamp
+file field imports.content
+file field imports.unlisted
+file field layer.value
+file field layers._etag
+file field layers._timestamp
+file field layers.content
+file field layers.unlisted
+file field locked.value
+file field look.look
+file field look.look_presets
+file field loopCut.cuts
+file field materials._etag
+file field materials._timestamp
+file field materials.content
+file field materials.unlisted
+file field mesh.tables
+file field mode.mode
+file field modifiers.value
+file field move.copy
+file field move.orient
+file field move.pivot
+file field move.slide
+file field offset.boundary
+file field offset.edgeRail
+file field offset.even
+file field offset.individual
+file field offset.outset
+file field offset.relative
+file field offset.selectOuter
+file field origins._etag
+file field origins._timestamp
+file field origins.content
+file field origins.unlisted
+file field paintEraser.hardness
+file field paintEraser.opacity
+file field paintEraser.size
+file field paintPen.brush
+file field paintPen.hardness
+file field paintPen.opacity
+file field paintPen.size
+file field parts.value
+file field pick.pickEdges
+file field pick.pickFaces
+file field pick.pickVerts
+file field pixel_format.value
+file field pp.extrudeEven
+file field pp.extrudeMode
+file field pp.mode
+file field proportional.proportional
+file field proportional.proportionalConnected
+file field proportional.proportionalFalloff
+file field proportional.proportionalProjected
+file field proportional.proportionalSize
+file field reference-window.files
+file field root.value
+file field rotate.copy
+file field rotate.orient
+file field rotate.pivot
+file field scale.orient
+file field scale.pivot
+file field select.mode
+file field selectDrag.drag
+file field select_locked.value
+file field shrink.even
+file field smooth_default.value
+file field snap.lock
+file field snap.snapLength
+file field snap.snapToGeometry
+file field snap.snapToGrid
+file field softErase.action
+file field softErase.maxDeg
+file field texts._etag
+file field texts._timestamp
+file field texts.content
+file field texts.unlisted
+file field textures._etag
+file field textures._timestamp
+file field textures.content
+file field textures.unlisted
+file field tool.tool
+file field transform.copy
+file field transform.orient
+file field transform.pivot
+file field transform.value
+file field unknown-type.tables
+file field view.active_path
+file field view.editor_camera
+file field view.float_window
+file field view.hierarchy_expanded
+file field view.hierarchy_merged
+file field view_layer.value
+file field weldErase.action
+file field weldErase.maxDeg
+file field xray.xray
+file frozen [truth columns of geometry type mesh @ major 1] corner.edge: index x1 -> edge
+file frozen [truth columns of geometry type mesh @ major 1] corner.next: index x1 -> corner
+file frozen [truth columns of geometry type mesh @ major 1] corner.point: index x1 -> point
+file frozen [truth columns of geometry type mesh @ major 1] edge.point: index x2 -> point
+file frozen [truth columns of geometry type mesh @ major 1] face.corner: index x1 -> corner
+file frozen [truth columns of geometry type mesh @ major 1] point.position: floatWithUnit x3
+file tenant app-state/mode
+file tenant app-state/tool
+file tenant audio/geometry_type
+file tenant audio/hidden
+file tenant audio/image_mapping
+file tenant audio/layer
+file tenant audio/locked
+file tenant audio/modifiers
+file tenant audio/parts
+file tenant audio/pixel_format
+file tenant audio/root
+file tenant audio/select_locked
+file tenant audio/smooth_default
+file tenant audio/transform
+file tenant audio/view_layer
+file tenant catsup-container/catsup-kernel
+file tenant catsup-container/catsup-workbench
+file tenant catsup-container/reference-window
+file tenant catsup-kernel/audio
+file tenant catsup-kernel/definitions
+file tenant catsup-kernel/editor_scenes
+file tenant catsup-kernel/images
+file tenant catsup-kernel/imports
+file tenant catsup-kernel/layers
+file tenant catsup-kernel/materials
+file tenant catsup-kernel/origins
+file tenant catsup-kernel/texts
+file tenant catsup-kernel/textures
+file tenant catsup-workbench/app-state
+file tenant catsup-workbench/config
+file tenant catsup-workbench/view
+file tenant config/arc
+file tenant config/axes
+file tenant config/bevel
+file tenant config/brush
+file tenant config/circle
+file tenant config/compass
+file tenant config/copy
+file tenant config/create
+file tenant config/loopCut
+file tenant config/move
+file tenant config/offset
+file tenant config/paintEraser
+file tenant config/paintPen
+file tenant config/pick
+file tenant config/pp
+file tenant config/proportional
+file tenant config/rotate
+file tenant config/scale
+file tenant config/select
+file tenant config/selectDrag
+file tenant config/shrink
+file tenant config/snap
+file tenant config/softErase
+file tenant config/transform
+file tenant config/weldErase
+file tenant definitions/brep
+file tenant definitions/empty
+file tenant definitions/geometry_type
+file tenant definitions/hidden
+file tenant definitions/image_mapping
+file tenant definitions/layer
+file tenant definitions/locked
+file tenant definitions/mesh
+file tenant definitions/modifiers
+file tenant definitions/parts
+file tenant definitions/pixel_format
+file tenant definitions/root
+file tenant definitions/select_locked
+file tenant definitions/smooth_default
+file tenant definitions/transform
+file tenant definitions/unknown-type
+file tenant definitions/view_layer
+file tenant editor_scenes/geometry_type
+file tenant editor_scenes/hidden
+file tenant editor_scenes/image_mapping
+file tenant editor_scenes/layer
+file tenant editor_scenes/locked
+file tenant editor_scenes/modifiers
+file tenant editor_scenes/parts
+file tenant editor_scenes/pixel_format
+file tenant editor_scenes/root
+file tenant editor_scenes/select_locked
+file tenant editor_scenes/smooth_default
+file tenant editor_scenes/transform
+file tenant editor_scenes/view_layer
+file tenant images/geometry_type
+file tenant images/hidden
+file tenant images/image_mapping
+file tenant images/layer
+file tenant images/locked
+file tenant images/modifiers
+file tenant images/parts
+file tenant images/pixel_format
+file tenant images/root
+file tenant images/select_locked
+file tenant images/smooth_default
+file tenant images/transform
+file tenant images/view_layer
+file tenant imports/geometry_type
+file tenant imports/hidden
+file tenant imports/image_mapping
+file tenant imports/layer
+file tenant imports/locked
+file tenant imports/modifiers
+file tenant imports/parts
+file tenant imports/pixel_format
+file tenant imports/root
+file tenant imports/select_locked
+file tenant imports/smooth_default
+file tenant imports/transform
+file tenant imports/view_layer
+file tenant layers/geometry_type
+file tenant layers/hidden
+file tenant layers/image_mapping
+file tenant layers/layer
+file tenant layers/locked
+file tenant layers/modifiers
+file tenant layers/parts
+file tenant layers/pixel_format
+file tenant layers/root
+file tenant layers/select_locked
+file tenant layers/smooth_default
+file tenant layers/transform
+file tenant layers/view_layer
+file tenant materials/geometry_type
+file tenant materials/hidden
+file tenant materials/image_mapping
+file tenant materials/layer
+file tenant materials/locked
+file tenant materials/modifiers
+file tenant materials/parts
+file tenant materials/pixel_format
+file tenant materials/root
+file tenant materials/select_locked
+file tenant materials/smooth_default
+file tenant materials/transform
+file tenant materials/view_layer
+file tenant origins/geometry_type
+file tenant origins/hidden
+file tenant origins/image_mapping
+file tenant origins/layer
+file tenant origins/locked
+file tenant origins/modifiers
+file tenant origins/parts
+file tenant origins/pixel_format
+file tenant origins/root
+file tenant origins/select_locked
+file tenant origins/smooth_default
+file tenant origins/transform
+file tenant origins/view_layer
+file tenant texts/geometry_type
+file tenant texts/hidden
+file tenant texts/image_mapping
+file tenant texts/layer
+file tenant texts/locked
+file tenant texts/modifiers
+file tenant texts/parts
+file tenant texts/pixel_format
+file tenant texts/root
+file tenant texts/select_locked
+file tenant texts/smooth_default
+file tenant texts/transform
+file tenant texts/view_layer
+file tenant textures/geometry_type
+file tenant textures/hidden
+file tenant textures/layer
+file tenant textures/locked
+file tenant textures/modifiers
+file tenant textures/parts
+file tenant textures/root
+file tenant textures/select_locked
+file tenant textures/smooth_default
+file tenant textures/transform
+file tenant textures/view_layer
+file tenant view/active_path
+file tenant view/camera
+file tenant view/float_windows
+file tenant view/hierarchy
+file tenant view/look
+file tenant view/xray
