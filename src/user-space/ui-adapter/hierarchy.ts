@@ -26,7 +26,7 @@ function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
     tabs: { pick: (id) => page?.cur?.pick(id) } });
-  // 页头一行（照 Blender 大纲视图）：搜索框、「?」（这一页是做什么的，点了在下面展开；零件库的设置行，和写歌同一个）、命令钮、「显示 ▾」（这一页怎么显示的开关）
+  // 页头一行（照 Blender 大纲视图）：搜索框、「?」（这一页是做什么的，点了在下面展开；零件库的设置行，和写歌同一个）、命令钮、「…」显示设置（这一页怎么显示的开关）
   const head = document.createElement("div"); head.className = "outliner-head"; head.hidden = true;
   wireSettingRows(head);
   head.addEventListener("click", (e) => {
@@ -58,7 +58,8 @@ function drawHead(el: HTMLElement, l: ListDisplay): void {
   el.hidden = l.help === null && l.search === null && l.commands.length === 0 && l.options.length === 0;
   const search = l.search ? `<input class="outliner-search" type="search" placeholder="${esc(l.search.placeholder)}"${l.search.disabled ? ` disabled title="${esc(`搜索：${l.search.disabled}`)}"` : ""}>` : "";
   const commands = l.commands.map((c) => `<button type="button" class="outliner-command" data-command="${esc(c.id)}"${c.disabled ? " disabled" : ""} title="${esc(c.disabled ? `${c.label}：${c.disabled}` : c.hint ?? c.label)}">${esc(c.label)}</button>`).join("");
-  const show = l.options.length ? `<button type="button" class="outliner-show" aria-haspopup="menu" title="怎么显示">显示 ▾</button>` : "";
+  // 显示设置 = 一颗「…」（user 12-10：「这个应该叫显示设置吧，是不是用...或者扳手就行了」）：钮上不写字，悬停 / 读屏写「显示设置」
+  const show = l.options.length ? `<button type="button" class="outliner-show" aria-haspopup="menu" title="显示设置" aria-label="显示设置">${iconHtml("more")}</button>` : "";
   el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show ? { controlHtml: commands + show } : {}) });
 }
 

@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-179 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+189 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -15,7 +15,7 @@
 > ⚠ 库里还没有这些图标，当前用 `icon-missing` 占位：`modifier-scope-attributes`、`modifier-scope-parts`、`modifier-subdivision`
 > 等它们进 `icons.svg` 后重跑本脚本即可换成真图标。
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`modifier-mirror`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`shrink-fatten`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`modifier-mirror`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`help`、`settings`、`cursor-arrow`、`cursor-text`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-resize-nesw`、`cursor-tweak`、`cursor-duplicate-3d`、`cursor-scale-uniform`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -113,13 +113,13 @@
 | `select-face` 👁待过目 | 拾取面(Blender 面选模式):等轴测线框盒 + 右前那张侧面实填(不透明 0.6) = 点一下只选中面；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `select-lock` 👁待过目 | 锁定选择(点不中、框不中，但照样看得见):空心鼠标指针(同 select) + 右下角锁徽标(遮罩挖洞，和 brush-width-locked 同一个徽标写法)；没锁的时候那一格画 select(只有指针)【CatsUp 层级窗口每一行行尾「锁定选择」那一格（亮着 = 这一份锁定了选择）；Claude Opus 5.5 2026-12-07 画，未过目】 |
 | `select-vertex` 👁待过目 | 拾取点(Blender 点选模式):等轴测线框盒 + 正前上角一颗实心大圆点 = 点一下只选中顶点；与 fill-hole(顶面淡填 = 补洞)分工：三枚同一只等轴测线框盒(细线)，只差加重的是哪种元素【CatsUp 自由建模工具条「拾取」三个开关（点 / 边 / 面，各自能开关，全关 = 全开）；2026-10-28 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
+| `shrink-fatten` 👁待过目 | 膨胀 / 收缩(Blender Shrink/Fatten):一块实体的剖面(圆角，淡填) + 外面隔开一圈虚线的壳(膨胀之后的样子，虚线 = 新) + 三支从表面沿各自法向往外的箭头(顶上朝上、两侧朝外) = 每个点沿自己的法向走同样远；和 push-pull/extrude(一支箭头把面拉出体)、brush-inflate(一条表面线鼓一个包)分工【CatsUp 自由建模左栏第二组「膨胀」（工具 shrink；也是 Alt+S 进来时左栏末尾那一格）；Claude Opus 5.5 2026-12-08 画（无头浏览器渲过 24 / 96 px 亮暗底），未过目】 |
 | `snap-master` 👁待过目 | 吸附的总开关：一块斜着朝左下吸的大 U 形磁铁（磁铁一家，同 snap-to-geometry / snap-to-grid 右上那块，放大、不带别的）【CatsUp 自由建模右下角工具仪表盘「对齐」那一节第一格：吸附总开关（Ctrl 反的就是它；user 2026-12-03「磁铁是总开关」「好主意」）；旁边两格是 snap-to-geometry、snap-to-grid；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px 亮暗底），未过目】 |
 | `snap-to-geometry` 👁待过目 | 吸到几何(点 / 线 / 面):左下一条边、边上一个实心点，右上一个斜着朝左下吸的 U 形磁铁；和 snap-to-grid(吸到格子)成一对；与 snap-element(老的一枚,开口朝上)分工【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `snap-to-grid` 👁待过目 | 吸到格子(取整:长度、角度一档一档):左下一个分成 2×2 小格的平行四边形，右上同一个斜着朝左下吸的 U 形磁铁；和 snap-to-geometry 成一对【CatsUp 自由建模右下角工具仪表盘「对齐」那一节：吸附拆成两个开关之后各用一枚（user 2026-12-03「吸附我定个规矩，磁铁，格子算两个图标」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 64 px 亮暗底），未过目】 |
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 | `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
-| `shrink-fatten` 👁待过目 | 膨胀 / 收缩(Blender Shrink/Fatten):一块实体的剖面(圆角，淡填) + 外面隔开一圈虚线的壳(膨胀之后的样子，虚线 = 新) + 三支从表面沿各自法向往外的箭头(顶上朝上、两侧朝外) = 每个点沿自己的法向走同样远；和 push-pull/extrude(一支箭头把面拉出体)、brush-inflate(一条表面线鼓一个包)分工【CatsUp 自由建模左栏第二组「膨胀」（工具 shrink；也是 Alt+S 进来时左栏末尾那一格）；Claude Opus 5.5 2026-12-08 画（无头浏览器渲过 24 / 96 px 亮暗底），未过目】 |
 
 ## image-processing
 
@@ -274,6 +274,16 @@
 | `more` | 溢出菜单:横向三点(原 ⋯ 字符跨平台字形不一) |
 | `settings` 👁待过目 | 设置:齿轮=内圆+外圆+8 根短齿(圆帽)；家族里 sliders 是「调整」别撞【WebXiaoHeiWu 抽屉底栏「设置」入口；fable 自画未过目】 |
 | `wrench` | 扳手:斜置组合扳手轮廓(feather:wrench 衍生), 20260724 候选 1 号入库 |
+| `cursor-arrow` 👁待过目 | 光标·箭头(实心，热点 = 尖 5,2.5)：画布、钮、菜单上的普通光标【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-text` 👁待过目 | 光标·文字竖线(I-beam，热点 = 正中)：输入框里【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-grabbing` 👁待过目 | 光标·按住的手(握拳，热点 ≈ 手心 13,15)：拖浮窗、拖陀螺时按下去；没按下用 hand【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-resize-ew` 👁待过目 | 光标·左右改大小(双头横箭头，热点 = 正中)【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-resize-ns` 👁待过目 | 光标·上下改大小(双头竖箭头，热点 = 正中)【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-resize-nwse` 👁待过目 | 光标·左上右下改大小(双头斜箭头，热点 = 正中)【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-resize-nesw` 👁待过目 | 光标·右上左下改大小(双头斜箭头，热点 = 正中)【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-tweak` 👁待过目 | 光标·挪(tweak)：move 的四向箭头 + 正中一颗实心点(被挪的那一样就在热点上，热点 = 正中)；左栏图标 tweak 是点在左上、箭头在右下，当光标两个「这里」打架，所以另画【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-duplicate-3d` 👁待过目 | 光标·复制：cursor-tweak + 右上一个小加号(热点 = 正中)【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
+| `cursor-scale-uniform` 👁待过目 | 光标·缩放：左上右下双头斜箭头 + 正中一块实心小方块(热点 = 正中)；scale-uniform 没有尖、也不对称，所以另画【CatsUp 光标（只管鼠标）；user 2026-12-10「图标会画光标特供版本」「开特例」；热点在 CURSORS 表；Claude Opus 5.5 2026-12-10 画（无头浏览器渲过 27 / 54 px 亮暗底），未过目】 |
 
 ## missing
 

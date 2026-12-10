@@ -96,6 +96,7 @@ import { reportError } from "./error-funnel.ts";
 import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
 import { initHelpSheet } from "./help-sheet.ts";
 import { initPwaShell } from "./pwa-shell.ts";
+import { installUiCursors } from "../user-space/ui-adapter/cursor-images.ts";
 
 // 开机第一件事：上一页刚还原出厂 = 自家的库再删一遍（排在任何人打开它们之前；src/app/reset-to-factory.ts）
 const resetFinished = finishResetAtBoot();
@@ -104,6 +105,7 @@ wirePasswords();   // 问口令的面板、在这台设备上记住（上岸表�
 // ---------- app 壳开机最先做的：黑匣子、全局报错（2026-12-10 接回新程序；老程序在 src/app/main.ts 开头做的同两样） ----------
 // 黑匣子（调试日志的数据源）在建同步库、登录之前就要能落盘。脚本错、异步错都进报错的入口（提示 + 黑匣子 + 控制台），不静默。
 initDebugLog();
+installUiCursors();   // 鼠标光标全部自己画（2026-12-10）：界面那一套装成根元素上的 --cur-<名字>，styles.css 用 var() 取
 window.addEventListener("error", (ev) => reportError(ev.error ?? ev.message));
 window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 

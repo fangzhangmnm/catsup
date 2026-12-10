@@ -377,7 +377,7 @@ export interface InteractionDisplay {
   readonly popup: InteractionPopup | null;
   /** 跟着选区的小页；没有 = null。 */
   readonly page: InteractionPage | null;
-  /** 画布上的光标换成这个图标（手上的 / 进着的那把工具是直接指令式：按在哪做哪；图标 = 那把工具的）；null = 普通的光标。 */
+  /** 画布上的光标换成这把工具的那一张（值 = 那把工具的图标名，界面按它查图标库的热点表）；手上的是选择、变换这类带把手的 = null = 箭头。 */
   readonly pointerIcon: string | null;
   readonly status: InteractionTooltipText;
   /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
