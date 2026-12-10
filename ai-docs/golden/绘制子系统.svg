@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2721" viewBox="0 0 1560 2721" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="2721" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2757" viewBox="0 0 1560 2757" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="2757" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 绘制子系统</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">在模型上画这一摊：谁知道什么、画画内核这个黑箱的口和里面、一张画在内存里有哪几份、画一笔动了什么、多张图怎么排。as-of 2026-12-09（v0.23.2）。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">实线的框 = 程序里现在有；虚线的框 = 还没有（设计在绘制工单第 2 刀的提案页，施工没有开始；第 2 刀的接口 user 12-09 批了）。这张是《整体的代码架构》里绘制那几格虚框的展开。</text>
@@ -13,381 +13,384 @@
 <text x="132.0" y="219.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔的大小按屏幕。显卡版的一笔写在这里，由总接线递给绘制系统。不拿元婴的写入口。</text>
 <rect x="24" y="133" width="86" height="103" rx="6" fill="#37474f"/>
 <text x="67.0" y="159.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">用户态</text>
-<rect x="120.0" y="248.0" width="460.0" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="120.0" y="248.0" width="460.0" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="132.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">UV 系统 uv.*</text>
 <text x="568.0" y="269.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
 <text x="132.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/uv/</text>
 <text x="132.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管 UV 坐标。uv.layout：读角上一列现在的 UV 坐标，给点名的面找位置，</text>
 <text x="132.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">写回这一列（增量 / 重排）。uv.snap：取整到格点。</text>
 <text x="132.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：像素、图、image_mapping、谁叫它。</text>
-<rect x="598.0" y="248.0" width="460.0" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="598.0" y="248.0" width="460.0" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="610.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">绘制系统 paint.*</text>
 <text x="1046.0" y="269.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
 <text x="610.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/paint/</text>
-<text x="610.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管像素。定义 image_mapping、pixel_format 两个 property。paint.ad</text>
-<text x="610.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">dImage：开始画。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。</text>
-<text x="610.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一笔里：读 image_mapping 的那一行 → 没有位置的面照名字叫 uv.layou</text>
-<text x="610.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">t → 算每一格吃多少 → 把薄层交给图的 blob。</text>
-<text x="610.0" y="393.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：位置怎么铺出来的、修改器、材质、相机。</text>
-<rect x="1076.0" y="248.0" width="460.0" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="610.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管像素。定义 image_mapping、pixel_format 两个 property，交给显示</text>
+<text x="610.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两份读法（这两样第 4 刀做了）。还没有的：paint.addImage：开始画。pa</text>
+<text x="610.0" y="347.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">int.stroke：一笔（参数 = 笔尖在空间里的单子）。</text>
+<text x="610.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一笔里：读 image_mapping 的那一行 → 没有位置的面照名字叫 uv.layou</text>
+<text x="610.0" y="388.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">t → 算每一格吃多少 → 把薄层交给图的 blob。</text>
+<text x="610.0" y="411.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：位置怎么铺出来的、修改器、材质、相机。</text>
+<rect x="1076.0" y="248.0" width="460.0" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1088.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显示</text>
 <text x="1088.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/workpiece-view/ · src/derived-data/display-geometry/</text>
-<text x="1088.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在只把几何交给渲染引擎。</text>
-<text x="1088.0" y="334.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：照 image_mapping 一行一行带上这一行的名字、贴图、每个三角形</text>
-<text x="1088.0" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">顶点的 UV 坐标；贴图的像素经总接线递进来的读法拿，不 import 绘制系统</text>
-<text x="1088.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
-<rect x="24" y="248" width="86" height="162" rx="6" fill="#37474f"/>
+<text x="1088.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一份几何照 image_mapping 一行一行带上这一行的名字、贴图、每个三角形</text>
+<text x="1088.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">顶点的 UV 坐标（第 4 刀做了）；贴图的像素经总接线递进来的口拿，不 im</text>
+<text x="1088.0" y="347.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">port 绘制系统。</text>
+<text x="1088.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">渲染引擎现在只把名字是 color 的那一行画成面的颜色（没有材质），只在</text>
+<text x="1088.0" y="388.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">默认的画风和像素描边里画；有角没有位置的面照白模画。</text>
+<rect x="24" y="248" width="86" height="180" rx="6" fill="#37474f"/>
 <text x="67.0" y="274.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">系统层</text>
-<rect x="120.0" y="422.0" width="543.6" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="132.0" y="444.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">元婴里的三样</text>
-<text x="132.0" y="464.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">数据契约 = ai-docs/20261209-paint-data-contract.md（user 12-09 看过）</text>
-<text x="132.0" y="485.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">UV = mesh 的定义角上的一列：两个小数，单位像素，整数在像素的角上；NaN = 这个角没</text>
-<text x="132.0" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有位置。普通的一列，元婴、自由建模、修改器照声明带。（列的声明多的两处第 3 刀做）</text>
-<text x="132.0" y="526.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列</text>
-<text x="132.0" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">就是 UV。（第 4 刀做）</text>
-<text x="132.0" y="567.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图 = 一样东西（asset 类型 textures，第 4 刀改叫 images），带一个 blob。</text>
-<rect x="681.6" y="422.0" width="418.2" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="693.6" y="444.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据：每一格归谁</text>
-<text x="1087.8" y="443.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="693.6" y="464.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/texel-owners/</text>
-<text x="693.6" y="485.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格属于哪张面的那块多边</text>
-<text x="693.6" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">形、这一格在面上的空间位置。一格可以有几个主人（mirror）。</text>
-<text x="693.6" y="526.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
-<rect x="1117.8" y="422.0" width="418.2" height="162.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1129.8" y="444.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">derived query：最后那一份上的落点</text>
-<text x="1524.0" y="443.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="1129.8" y="464.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/final-surface-hit/</text>
-<text x="1129.8" y="485.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条射线打在这个定义最后那一份的哪张面、哪一点。不存东西，每问</text>
-<text x="1129.8" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一次过一遍三角形。</text>
-<text x="1129.8" y="526.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：UV、相机。</text>
-<rect x="24" y="422" width="86" height="162" rx="6" fill="#37474f"/>
-<text x="67.0" y="448.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">数据基座</text>
-<rect x="120.0" y="596.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="132.0" y="618.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画的包装</text>
-<text x="132.0" y="638.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts · 写好了，新程序还没有人用</text>
-<text x="132.0" y="659.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画 = 元婴里的一个 blob。里面是画画内核的一份作品；内核封的每一步</text>
-<text x="132.0" y="677.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交给三维的撤销；存盘时编成 ORA。</text>
-<text x="132.0" y="700.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">新程序里 import 画画内核的只有它。（提案里多一个：绘制系统里「一笔的</text>
-<text x="132.0" y="718.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手感」那个文件。）</text>
-<rect x="598.0" y="596.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="610.0" y="618.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小库：铺法 · 笔尖的标准答案</text>
-<text x="1046.0" y="617.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="610.0" y="638.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/utilities/uv-packing/ · src/utilities/tip-coverage/</text>
-<text x="610.0" y="659.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">铺法：已经占着的多边形和要铺的多边形进，位置出。</text>
-<text x="610.0" y="682.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔尖的标准答案：每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU </text>
-<text x="610.0" y="700.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">版，Node 里能跑；显卡版要和它逐位一样。</text>
-<rect x="1076.0" y="596.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1088.0" y="618.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">渲染引擎</text>
-<text x="1088.0" y="638.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/</text>
-<text x="1088.0" y="659.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">接口里现在没有贴图。</text>
-<text x="1088.0" y="682.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：顶点的 UV 坐标（每一列一个属性）、一份几何照名字带的 imageMa</text>
-<text x="1088.0" y="700.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">pping、「交出一张贴图的像素」texture()、账上「哪几张贴图要重拿」。</text>
-<rect x="24" y="596" width="86" height="139" rx="6" fill="#37474f"/>
-<text x="67.0" y="622.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">基础设施层</text>
-<text x="24.0" y="779.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、画画内核：一个黑箱，对三维开着这些口</text>
-<text x="378.0" y="779.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">正本在画画仓（WeebPaint），这里逐字节拷贝、不改。三维用它，它不知道三维。</text>
-<rect x="24.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一份作品</text>
-<text x="36.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">PaintingWorkpiece</text>
-<text x="36.0" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、PaintingData</text>
-<text x="36.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画 = 内核的一份</text>
-<text x="36.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">作品：图层树加每层的</text>
-<text x="36.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像素。画的包装用。</text>
-<line x1="100.0" y1="983.0" x2="100.0" y2="1001.0" stroke="#555" stroke-width="1.5"/>
-<rect x="194.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="206.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">宿主管撤销</text>
-<text x="206.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">HostedSteps、UndoS</text>
-<text x="206.0" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">tep、StepOrderErro</text>
-<text x="206.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">r</text>
-<text x="206.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核封好的每一步不进</text>
-<text x="206.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核自己的栈，交给三</text>
-<text x="206.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">维的撤销；三维走到这</text>
-<text x="206.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一步再叫内核翻过去。</text>
-<text x="206.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画的包装用。</text>
-<line x1="270.0" y1="983.0" x2="270.0" y2="1001.0" stroke="#555" stroke-width="1.5"/>
-<rect x="364.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="376.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">写的令牌</text>
-<text x="376.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">WriteToken</text>
-<text x="376.0" y="858.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改里面先开令牌，画完</text>
-<text x="376.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> commit 或者 cance</text>
-<text x="376.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">l。画的包装用。</text>
-<line x1="440.0" y1="983.0" x2="440.0" y2="1001.0" stroke="#555" stroke-width="1.5"/>
-<rect x="534.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="546.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">ORA 的读写</text>
-<text x="546.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">encodeDocToOra、de</text>
-<text x="546.0" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">codeOraToPainting</text>
-<text x="546.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">存盘、打开。和画画软</text>
-<text x="546.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">件同一份编解码。画的</text>
-<text x="546.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">包装用。</text>
-<line x1="610.0" y1="983.0" x2="610.0" y2="1001.0" stroke="#555" stroke-width="1.5"/>
-<rect x="704.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="716.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">档口</text>
-<text x="844.0" y="812.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="716.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">StrokeSession、Hos</text>
-<text x="716.0" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">tLayerInput</text>
-<text x="716.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把宿主画好的一张薄层</text>
-<text x="716.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落进图层：混合、橡皮</text>
-<text x="716.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、选区和蒙版挡着都是</text>
-<text x="716.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核的规矩。</text>
-<line x1="780.0" y1="983.0" x2="780.0" y2="1001.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="874.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="886.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显卡接口</text>
-<text x="1014.0" y="812.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="886.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Gl2Port</text>
-<text x="886.0" y="858.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">档口和合成要一个。浏</text>
-<text x="886.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">览器里建在渲染引擎的</text>
-<text x="886.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画面上，Node 里是内</text>
-<text x="886.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">核自带的软件的那一个</text>
-<text x="886.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；app 壳照口递进来（</text>
-<text x="886.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-09：「白名</text>
-<text x="886.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">单可以」）。</text>
-<line x1="950.0" y1="983.0" x2="950.0" y2="1001.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="1044.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1056.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">只合成</text>
-<text x="1184.0" y="812.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="1056.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">GLBoard</text>
-<text x="1056.0" y="858.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">合成出交给显示的那张</text>
-<text x="1056.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图，不上屏。</text>
-<line x1="1120.0" y1="983.0" x2="1120.0" y2="1001.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="1214.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1226.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">边缘的曲线</text>
-<text x="1354.0" y="812.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="1226.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">stampFalloff</text>
-<text x="1226.0" y="858.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔尖边缘的曲线：标准</text>
-<text x="1226.0" y="876.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">答案和二维的笔尖用同</text>
-<text x="1226.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条；绘制系统拿了递</text>
-<text x="1226.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">给小库。</text>
-<line x1="1290.0" y1="983.0" x2="1290.0" y2="1001.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="1384.0" y="791.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<text x="1396.0" y="813.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一笔的手感</text>
-<text x="1524.0" y="812.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="1396.0" y="835.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">StrokeCore、resolv</text>
-<text x="1396.0" y="853.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">eBrush、resolveSmo</text>
-<text x="1396.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">oth</text>
-<text x="1396.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">平滑、间距、压感，交</text>
-<text x="1396.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">出笔尖的单子；和画画</text>
-<text x="1396.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">软件同一套。</text>
-<line x1="1460.0" y1="983.0" x2="1460.0" y2="1001.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<rect x="24" y="1001" width="1512" height="276" rx="10" fill="#263238"/>
-<text x="780.0" y="1033.0" font-size="19" fill="#fff" font-weight="bold" text-anchor="middle">画画内核  src/paint/kernel/</text>
-<text x="780.0" y="1055.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">里面大概长这样（照内核各文件的头读的，粗的；三维不看里面，只走上面这几个口）</text>
-<rect x="40.0" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="52.0" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">图层树</text>
-<text x="52.0" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层的名字、看不看得见、</text>
-<text x="52.0" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不透明度、混合方式。一小份</text>
-<text x="52.0" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> JSON。</text>
-<rect x="243.6" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="255.6" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">每层的像素</text>
-<text x="255.6" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张稀疏的表：哪一格位置 </text>
-<text x="255.6" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">→ 哪一个小块。没画过的地</text>
-<text x="255.6" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">方没有小块，不占内存。</text>
-<rect x="447.1" y="1069.0" width="258.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="459.1" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小块池（CPU，像素唯一的正本）</text>
-<text x="459.1" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一块 = 256 × 256 格 × 4 字节 = 25</text>
-<text x="459.1" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6 KB。小块一造出来就不许改；要改 = </text>
-<text x="459.1" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">造一块新的换上去。按引用计数活着。</text>
-<text x="459.1" y="1172.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">闲着的小块压缩着放；没压缩的总量有额</text>
-<text x="459.1" y="1190.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">度（出厂 384 MiB），超了先压最老的。</text>
-<text x="459.1" y="1208.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">整个程序一个池，所有的画合用。</text>
-<rect x="717.7" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="729.7" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">撤销的记录</text>
-<text x="729.7" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一步 = 这一步里每一格头一</text>
-<text x="729.7" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">次被换下来的那块旧的小块。</text>
-<text x="729.7" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和图层指着同一批小块，不另</text>
-<text x="729.7" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拷像素。</text>
-<rect x="921.3" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="933.3" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显卡上的小块（缓存）</text>
-<text x="933.3" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">小块在显存里的另一份，合成</text>
-<text x="933.3" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用。丢了从 CPU 重传；只传</text>
-<text x="933.3" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">换过的小块。</text>
-<rect x="1124.9" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="1136.9" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">合成机</text>
-<text x="1136.9" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">照图层树把各层的小块合成一</text>
-<text x="1136.9" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">张图，只重画变了的格。结果</text>
-<text x="1136.9" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在显存里。</text>
-<rect x="1328.4" y="1069.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
-<text x="1340.4" y="1091.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">档口</text>
-<text x="1340.4" y="1113.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一次手势 = 一个令牌 = 一步</text>
-<text x="1340.4" y="1131.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。薄层先只盖在显示上，图层</text>
-<text x="1340.4" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不动；落定那一下才读回碰到</text>
-<text x="1340.4" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的范围、造新的小块。</text>
-<text x="780.0" y="1249.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">还有：选区、浮起来的一块、笔的平滑和间距、ORA 的编解码。不用的：内核自己的撤销栈、界面、圈选区和蚂蚁线、内核的二维笔。</text>
-<text x="780.0" y="1267.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">三维碰了表外的口 = 守卫红（test/paint-kernel-surface.test.ts；新的线的表从左边四样起重新长）。</text>
-<text x="24.0" y="1291.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">左边四个实线的口 = 画的包装现在用着的。右边五个虚线的口 = 提案要多用的；档口、显卡接口、只合成这三样在新的线上通不通，由绘制工单第 7 刀（探路）回答。</text>
-<text x="24.0" y="1341.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、一张画在内存里有哪几份</text>
-<text x="259.0" y="1341.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">拿一张 2048 × 2048、一层、画满了的画举例：一份没压缩的像素 = 16 MiB。文件里是 ORA。</text>
-<rect x="24" y="1353" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="1373.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一份</text>
-<text x="282.0" y="1373.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">在哪</text>
-<text x="532.0" y="1373.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是什么、有多大</text>
-<text x="1092.0" y="1373.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是不是重复的</text>
-<rect x="24" y="1383" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1401.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">① 打开时的 ORA 字节</text>
-<text x="282.0" y="1401.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装手里（内存）</text>
-<text x="532.0" y="1401.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里那一份原样留着，压缩的，比像素小得多。画解开着的时候一直留着。</text>
-<text x="1092.0" y="1401.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是。留着是为了没改过的画存盘时原样写回、不重编。</text>
-<rect x="24" y="1412" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1430.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">② 小块（正本）</text>
-<text x="282.0" y="1430.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核的小块池（内存）</text>
-<text x="532.0" y="1430.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一层只有画过的地方有小块；画满一层 16 MiB，闲着的会压缩。</text>
-<text x="1092.0" y="1430.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是。像素唯一的正本。</text>
-<rect x="24" y="1441" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1459.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">③ 撤销换下来的旧小块</text>
-<text x="282.0" y="1459.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核的小块池（内存）</text>
-<text x="532.0" y="1459.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一步只多出这一步改掉的那几块，不是整张。额度满了从最老的一步丢。</text>
-<text x="1092.0" y="1459.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是。别处没有的旧像素。</text>
-<rect x="24" y="1470" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1488.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">④ 显卡上的小块</text>
-<text x="282.0" y="1488.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显存</text>
-<text x="532.0" y="1488.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">②的缓存，最多再一份 16 MiB；丢了能重传。</text>
-<text x="1092.0" y="1488.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是（缓存）。</text>
-<rect x="24" y="1499" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1517.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤ 合成好的那张图</text>
-<text x="282.0" y="1517.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显存（内核的）</text>
-<text x="532.0" y="1517.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各层合起来的一张，16 MiB。只有一层时它和②看上去一样。</text>
-<text x="1092.0" y="1517.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是：能从②重算。</text>
-<rect x="24" y="1528" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1546.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑥ 交给渲染引擎的贴图</text>
-<text x="282.0" y="1546.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案的 CPU 路：内存一份 + 显存一份，</text>
-<text x="282.0" y="1563.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各 16 MiB</text>
-<text x="532.0" y="1546.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤读回成字节，再传给渲染引擎当贴图。</text>
-<text x="1092.0" y="1546.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是，两份都是⑤的复制。和渲染引擎共用显卡画面的话⑤直接当贴图，这两份</text>
-<text x="1092.0" y="1563.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都没有 = 第 7 刀探路。</text>
-<rect x="24" y="1574" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1592.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑦ 最近一次存盘编的 ORA 字节</text>
-<text x="282.0" y="1592.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装手里（内存）</text>
-<text x="532.0" y="1592.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">压缩的。再存一遍没改过就直接交这一份。</text>
-<text x="1092.0" y="1592.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是。</text>
-<rect x="24" y="1603" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1621.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑧ 存盘那一下的拷贝</text>
-<text x="282.0" y="1621.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内存，编完就放</text>
-<text x="532.0" y="1621.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一层的像素拷出来一份钉住（画满一层 16 MiB），异步编成 ORA。</text>
-<text x="1092.0" y="1621.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">临时的。</text>
-<text x="24.0" y="1660.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画还收着（没解开）的时候，内存里只有①；②到⑥都没有。解开 = 把 ORA 解成②。现在的程序里没有哪一张画是解开的：新程序还没有人用画的包装。</text>
-<text x="24.0" y="1678.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">老程序里给很多张画同时在的办法：只有正在画的那个物件的画醒着（占显存），别的歇着。新的线上还没接（工单第六节「显存统一记账」不在第一期）。</text>
-<text x="24.0" y="1728.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、画一笔的时候动了什么</text>
-<text x="242.0" y="1728.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">照提案走的路；第 5、6 步是内核现成的，前后是新的线要写的。</text>
-<rect x="24" y="1740" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="1760.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">第几步</text>
-<text x="102.0" y="1760.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁</text>
-<text x="292.0" y="1760.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">做了什么</text>
-<text x="1052.0" y="1760.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">动了上面哪一份</text>
-<rect x="24" y="1770" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1788.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">1</text>
-<text x="102.0" y="1788.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔工具（用户态）</text>
-<text x="292.0" y="1788.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔挪一下：屏幕上的点 → 射线 → 落点 → 多出几颗笔尖。退回这一笔开头的记号，带着整份笔尖的单子叫 paint.stroke。</text>
-<text x="1052.0" y="1788.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都不动</text>
-<rect x="24" y="1799" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1817.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2</text>
-<text x="102.0" y="1817.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">绘制系统</text>
-<text x="292.0" y="1817.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">读 image_mapping 的那一行。笔碰到的面里有没有位置的 → 叫 UV 系统铺，UV 列多写几格（几何的表，进撤销）。</text>
-<text x="1052.0" y="1817.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都不动（动的是定义的表）</text>
-<rect x="24" y="1828" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">3</text>
-<text x="102.0" y="1846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">绘制系统 + 一笔的引擎</text>
-<text x="292.0" y="1846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">读「每一格归谁」，算笔碰到的那个范围里每一格吃多少 = 一张薄层。</text>
-<text x="1052.0" y="1846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">临时的一张薄层：笔碰到的范围那么大</text>
-<rect x="24" y="1857" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1875.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">4</text>
-<text x="102.0" y="1875.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴</text>
-<text x="292.0" y="1875.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">document.asset.editBlob：把薄层和它的矩形原样交给这张图的 blob。手势记命令时把薄层抄一份。</text>
-<text x="1052.0" y="1875.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">多一份薄层的拷贝（落定后跟着这一步留在历史里）</text>
-<rect x="24" y="1886" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1904.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">5</text>
-<text x="102.0" y="1904.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装 → 内核的档口</text>
-<text x="292.0" y="1904.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开令牌；薄层照浓度、混合方式、橡皮、选区盖到当前那一层上；只读回薄层的矩形。</text>
-<text x="1052.0" y="1904.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤ 变（只重画碰到的格）</text>
-<rect x="24" y="1915" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">6</text>
-<text x="102.0" y="1933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核</text>
-<text x="292.0" y="1933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">矩形盖到的小块：各造一块新的换上去；旧的那几块进这一步的撤销记录。封成一步，交给三维的撤销。</text>
-<text x="1052.0" y="1933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">② 换掉几块；③ 多出几块旧的；④ 重传这几块</text>
-<rect x="24" y="1944" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1962.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">7</text>
-<text x="102.0" y="1962.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显示</text>
-<text x="292.0" y="1962.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">知道这张图变了，重拿贴图交给渲染引擎。</text>
-<text x="1052.0" y="1962.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑥ 第一期整张重拿（两份各 16 MiB 重写一遍）；带上矩形就只重拿那一块</text>
-<rect x="24" y="1973" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1991.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">抬笔</text>
-<text x="102.0" y="1991.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">工具的底座</text>
-<text x="292.0" y="1991.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">落定：这一笔在历史里是一步。撤销 = 第 6 步的小块换回去、UV 列写回去。</text>
-<text x="1052.0" y="1991.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">①⑦ 不动；存盘时这张画才整张重编</text>
-<text x="24.0" y="2030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔每挪一下，第 2–7 步整个重来一遍（先退回记号：小块换回去，再重做）。所以一笔下来的花费跟笔尖颗数的平方涨；薄层的拷贝、整张重拿贴图也是每挪一下一次。这三处是提案里最费的地方，第 7 刀看要不要改。</text>
-<text x="24.0" y="2048.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">矩形（range）：内核的档口本来就只读回薄层的矩形（还收一张「碰过哪些格」的位图）。缺的是往外的那一半——画的包装现在只报「画面变了」。让它连矩形一起报，第 7 步就只重拿那一块。</text>
-<text x="24.0" y="2098.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、每件事的花费跟什么涨</text>
-<text x="242.0" y="2098.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">照现在的程序读的；「花费跟什么涨」是读代码的判断，没量。</text>
-<rect x="24" y="2110" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="2130.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">什么时候</text>
-<text x="232.0" y="2130.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">做了什么</text>
-<text x="872.0" y="2130.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">花费跟什么涨</text>
-<text x="1202.0" y="2130.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">现在有没有</text>
-<rect x="24" y="2140" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画一笔（落一张薄层）</text>
-<text x="232.0" y="2158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核只改这张薄层盖到的小块，封成一步。</text>
-<text x="872.0" y="2158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔碰到的小块的个数</text>
-<text x="1202.0" y="2158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核有；新的线上还没有一条命令走到这里（提案第六节：</text>
-<text x="1202.0" y="2175.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴多两条 blob 的命令）</text>
-<rect x="24" y="2186" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2204.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销的记录</text>
-<text x="232.0" y="2204.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">记的是这一步换下来的小块，不是整张图。额度照小块压缩之后的字节算。</text>
-<text x="872.0" y="2204.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一步碰过的小块</text>
-<text x="1202.0" y="2204.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
-<rect x="24" y="2215" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销、重做、手势里退回记号</text>
-<text x="232.0" y="2233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核把那一步翻过去：小块换回来。</text>
-<text x="872.0" y="2233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">那一步碰过的小块</text>
-<text x="1202.0" y="2233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
-<rect x="24" y="2244" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2262.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存盘</text>
-<text x="232.0" y="2262.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没动过内容的画 = 手上留着的那份字节原样交出去，不重编。动过的 = 这一张画整张编成 ORA：同步的那一下</text>
-<text x="232.0" y="2279.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把每层的像素拷出来钉住，编是异步的。</text>
-<text x="872.0" y="2262.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">动过的那一张画的大小 × 图层数（别的画不重编）</text>
-<text x="1202.0" y="2262.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
-<rect x="24" y="2290" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2308.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">报「哪里变了」</text>
-<text x="232.0" y="2308.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只分两块：画面、选区。不说是画面上的哪一块。</text>
-<text x="872.0" y="2308.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">—</text>
-<text x="1202.0" y="2308.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有；所以读的人（显示）只知道这张图变了</text>
-<rect x="24" y="2319" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2337.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">交给显示</text>
-<text x="232.0" y="2337.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">合成出一张图交给渲染引擎。第一期整张重拿。</text>
-<text x="872.0" y="2337.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整张图的大小；只重拿改到的那一块、和渲染引擎共用显</text>
-<text x="872.0" y="2354.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">卡画面 = 第 7 刀探路</text>
-<text x="1202.0" y="2337.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">还没有</text>
-<rect x="24" y="2365" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2383.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势里的预览</text>
-<text x="232.0" y="2383.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每挪一下：退回记号、带着整份笔尖的单子重叫 paint.stroke。</text>
-<text x="872.0" y="2383.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">到这一刻为止整条笔的长度（一笔下来跟颗数的平方涨）</text>
-<text x="872.0" y="2400.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">；要不要「接着上一下往下算」= 第 7 刀</text>
-<text x="1202.0" y="2383.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案</text>
-<rect x="24" y="2411" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2429.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层当命令的参数</text>
-<text x="232.0" y="2429.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案里薄层是 document.asset.editBlob 的参数；手势记命令的时候把参数抄一份。</text>
-<text x="872.0" y="2429.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层的格数</text>
-<text x="1202.0" y="2429.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案</text>
-<text x="24.0" y="2490.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、多张图：在 image_mapping 里一行一行排，照名字认，不照第几个</text>
-<text x="588.8" y="2490.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user 12-09：「需要一开始数据契约就支持多贴图，不要用123位置来区分，而是image mapping里面排」</text>
-<rect x="24" y="2502" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="2522.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">image_mapping 里的一行（键 = 语义的名字）</text>
-<text x="362.0" y="2522.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪张图</text>
-<text x="592.0" y="2522.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">照哪一列 UV</text>
-<text x="792.0" y="2522.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是什么</text>
-<rect x="24" y="2532" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2550.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">color</text>
-<text x="362.0" y="2550.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图 A</text>
-<text x="592.0" y="2550.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap</text>
-<text x="792.0" y="2550.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">颜色。没有材质的面，显示直接读这一行。</text>
-<rect x="24" y="2561" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2579.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">roughness（举例）</text>
-<text x="362.0" y="2579.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图 B</text>
-<text x="592.0" y="2579.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap</text>
-<text x="792.0" y="2579.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">另一个语义，另一张图；和 color 写同一列 = 共用一套位置。</text>
-<rect x="24" y="2590" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">tile_uv（举例）</text>
-<text x="362.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不写</text>
-<text x="592.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap.001</text>
-<text x="792.0" y="2608.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不带图的一行 = 只是一套坐标，材质拿自己引用的图照它铺。</text>
-<text x="24.0" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、贴图、UV 坐标都交给渲染引擎；渲染引擎的接口里没有「第几张图」。</text>
-<text x="24.0" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义可以有任意多行、任意多列 UV；几行可以写同一列，也可以各写各的。画到哪一行由人选。第一期界面上只有 color 一行的入口。</text>
-<text x="24.0" y="2695.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：UX（画笔是哪一种工具、左栏、仪表盘）= 绘制工单第 9 刀谈；材质（第一期不建）。生成脚本 = 同名的 .gen.py。2026-12-09 Claude Fable 5.2 画。</text>
+<rect x="120.0" y="440.0" width="543.6" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="132.0" y="462.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">元婴里的三样</text>
+<text x="132.0" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">数据契约 = ai-docs/20261209-paint-data-contract.md（user 12-09 看过）</text>
+<text x="132.0" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">UV = mesh 的定义角上的一列：两个小数，单位像素，整数在像素的角上；NaN = 这个角没</text>
+<text x="132.0" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有位置。普通的一列，元婴、自由建模、修改器照声明带。（列的声明多的两处第 3 刀做）</text>
+<text x="132.0" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列</text>
+<text x="132.0" y="562.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">就是 UV。（第 4 刀做了）</text>
+<text x="132.0" y="585.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图 = 一样东西（asset 类型 images；第 4 刀由 textures 改名，老名字在改名表里），</text>
+<text x="132.0" y="603.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">带一个 blob；图上的 pixel_format 说像素是哪种数。</text>
+<rect x="681.6" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="693.6" y="462.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据：每一格归谁</text>
+<text x="1087.8" y="461.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="693.6" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/texel-owners/</text>
+<text x="693.6" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格属于哪张面的那块多边</text>
+<text x="693.6" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">形、这一格在面上的空间位置。一格可以有几个主人（mirror）。</text>
+<text x="693.6" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
+<rect x="1117.8" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1129.8" y="462.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">derived query：最后那一份上的落点</text>
+<text x="1524.0" y="461.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="1129.8" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/final-surface-hit/</text>
+<text x="1129.8" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条射线打在这个定义最后那一份的哪张面、哪一点。不存东西，每问</text>
+<text x="1129.8" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一次过一遍三角形。</text>
+<text x="1129.8" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：UV、相机。</text>
+<rect x="24" y="440" width="86" height="180" rx="6" fill="#37474f"/>
+<text x="67.0" y="466.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">数据基座</text>
+<rect x="120.0" y="632.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="132.0" y="654.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画的包装</text>
+<text x="132.0" y="674.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts · 写好了，新程序还没有人用</text>
+<text x="132.0" y="695.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画 = 元婴里的一个 blob。里面是画画内核的一份作品；内核封的每一步</text>
+<text x="132.0" y="713.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交给三维的撤销；存盘时编成 ORA。</text>
+<text x="132.0" y="736.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">新程序里 import 画画内核的只有它。（提案里多一个：绘制系统里「一笔的</text>
+<text x="132.0" y="754.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手感」那个文件。）</text>
+<rect x="598.0" y="632.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="610.0" y="654.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小库：铺法 · 笔尖的标准答案</text>
+<text x="1046.0" y="653.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="610.0" y="674.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/utilities/uv-packing/ · src/utilities/tip-coverage/</text>
+<text x="610.0" y="695.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">铺法：已经占着的多边形和要铺的多边形进，位置出。</text>
+<text x="610.0" y="718.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔尖的标准答案：每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU </text>
+<text x="610.0" y="736.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">版，Node 里能跑；显卡版要和它逐位一样。</text>
+<rect x="1076.0" y="632.0" width="460.0" height="139.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1088.0" y="654.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">渲染引擎</text>
+<text x="1088.0" y="674.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/</text>
+<text x="1088.0" y="695.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">接口里现在没有贴图。</text>
+<text x="1088.0" y="718.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有：顶点的 UV 坐标（每一列一个属性）、一份几何照名字带的 imageMa</text>
+<text x="1088.0" y="736.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">pping、「交出一张贴图的像素」texture()、账上「哪几张贴图要重拿」。</text>
+<rect x="24" y="632" width="86" height="139" rx="6" fill="#37474f"/>
+<text x="67.0" y="658.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">基础设施层</text>
+<text x="24.0" y="815.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、画画内核：一个黑箱，对三维开着这些口</text>
+<text x="378.0" y="815.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">正本在画画仓（WeebPaint），这里逐字节拷贝、不改。三维用它，它不知道三维。</text>
+<rect x="24.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一份作品</text>
+<text x="36.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">PaintingWorkpiece</text>
+<text x="36.0" y="889.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、PaintingData</text>
+<text x="36.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画 = 内核的一份</text>
+<text x="36.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">作品：图层树加每层的</text>
+<text x="36.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像素。画的包装用。</text>
+<line x1="100.0" y1="1019.0" x2="100.0" y2="1037.0" stroke="#555" stroke-width="1.5"/>
+<rect x="194.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="206.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">宿主管撤销</text>
+<text x="206.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">HostedSteps、UndoS</text>
+<text x="206.0" y="889.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">tep、StepOrderErro</text>
+<text x="206.0" y="907.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">r</text>
+<text x="206.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核封好的每一步不进</text>
+<text x="206.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核自己的栈，交给三</text>
+<text x="206.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">维的撤销；三维走到这</text>
+<text x="206.0" y="984.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一步再叫内核翻过去。</text>
+<text x="206.0" y="1002.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画的包装用。</text>
+<line x1="270.0" y1="1019.0" x2="270.0" y2="1037.0" stroke="#555" stroke-width="1.5"/>
+<rect x="364.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="376.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">写的令牌</text>
+<text x="376.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">WriteToken</text>
+<text x="376.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改里面先开令牌，画完</text>
+<text x="376.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> commit 或者 cance</text>
+<text x="376.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">l。画的包装用。</text>
+<line x1="440.0" y1="1019.0" x2="440.0" y2="1037.0" stroke="#555" stroke-width="1.5"/>
+<rect x="534.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="546.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">ORA 的读写</text>
+<text x="546.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">encodeDocToOra、de</text>
+<text x="546.0" y="889.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">codeOraToPainting</text>
+<text x="546.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">存盘、打开。和画画软</text>
+<text x="546.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">件同一份编解码。画的</text>
+<text x="546.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">包装用。</text>
+<line x1="610.0" y1="1019.0" x2="610.0" y2="1037.0" stroke="#555" stroke-width="1.5"/>
+<rect x="704.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="716.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">档口</text>
+<text x="844.0" y="848.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="716.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">StrokeSession、Hos</text>
+<text x="716.0" y="889.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">tLayerInput</text>
+<text x="716.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把宿主画好的一张薄层</text>
+<text x="716.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落进图层：混合、橡皮</text>
+<text x="716.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、选区和蒙版挡着都是</text>
+<text x="716.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核的规矩。</text>
+<line x1="780.0" y1="1019.0" x2="780.0" y2="1037.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="874.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="886.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显卡接口</text>
+<text x="1014.0" y="848.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="886.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Gl2Port</text>
+<text x="886.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">档口和合成要一个。浏</text>
+<text x="886.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">览器里建在渲染引擎的</text>
+<text x="886.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画面上，Node 里是内</text>
+<text x="886.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">核自带的软件的那一个</text>
+<text x="886.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；app 壳照口递进来（</text>
+<text x="886.0" y="984.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-09：「白名</text>
+<text x="886.0" y="1002.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">单可以」）。</text>
+<line x1="950.0" y1="1019.0" x2="950.0" y2="1037.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1044.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1056.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">只合成</text>
+<text x="1184.0" y="848.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="1056.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">GLBoard</text>
+<text x="1056.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">合成出交给显示的那张</text>
+<text x="1056.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图，不上屏。</text>
+<line x1="1120.0" y1="1019.0" x2="1120.0" y2="1037.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1214.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1226.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">边缘的曲线</text>
+<text x="1354.0" y="848.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="1226.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">stampFalloff</text>
+<text x="1226.0" y="894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔尖边缘的曲线：标准</text>
+<text x="1226.0" y="912.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">答案和二维的笔尖用同</text>
+<text x="1226.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条；绘制系统拿了递</text>
+<text x="1226.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">给小库。</text>
+<line x1="1290.0" y1="1019.0" x2="1290.0" y2="1037.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1384.0" y="827.0" width="152.0" height="192.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1396.0" y="849.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一笔的手感</text>
+<text x="1524.0" y="848.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
+<text x="1396.0" y="871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">StrokeCore、resolv</text>
+<text x="1396.0" y="889.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">eBrush、resolveSmo</text>
+<text x="1396.0" y="907.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">oth</text>
+<text x="1396.0" y="930.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">平滑、间距、压感，交</text>
+<text x="1396.0" y="948.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">出笔尖的单子；和画画</text>
+<text x="1396.0" y="966.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">软件同一套。</text>
+<line x1="1460.0" y1="1019.0" x2="1460.0" y2="1037.0" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="24" y="1037" width="1512" height="276" rx="10" fill="#263238"/>
+<text x="780.0" y="1069.0" font-size="19" fill="#fff" font-weight="bold" text-anchor="middle">画画内核  src/paint/kernel/</text>
+<text x="780.0" y="1091.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">里面大概长这样（照内核各文件的头读的，粗的；三维不看里面，只走上面这几个口）</text>
+<rect x="40.0" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="52.0" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">图层树</text>
+<text x="52.0" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层的名字、看不看得见、</text>
+<text x="52.0" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不透明度、混合方式。一小份</text>
+<text x="52.0" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> JSON。</text>
+<rect x="243.6" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="255.6" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">每层的像素</text>
+<text x="255.6" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张稀疏的表：哪一格位置 </text>
+<text x="255.6" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">→ 哪一个小块。没画过的地</text>
+<text x="255.6" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">方没有小块，不占内存。</text>
+<rect x="447.1" y="1105.0" width="258.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="459.1" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小块池（CPU，像素唯一的正本）</text>
+<text x="459.1" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一块 = 256 × 256 格 × 4 字节 = 25</text>
+<text x="459.1" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6 KB。小块一造出来就不许改；要改 = </text>
+<text x="459.1" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">造一块新的换上去。按引用计数活着。</text>
+<text x="459.1" y="1208.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">闲着的小块压缩着放；没压缩的总量有额</text>
+<text x="459.1" y="1226.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">度（出厂 384 MiB），超了先压最老的。</text>
+<text x="459.1" y="1244.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">整个程序一个池，所有的画合用。</text>
+<rect x="717.7" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="729.7" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">撤销的记录</text>
+<text x="729.7" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一步 = 这一步里每一格头一</text>
+<text x="729.7" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">次被换下来的那块旧的小块。</text>
+<text x="729.7" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和图层指着同一批小块，不另</text>
+<text x="729.7" y="1203.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拷像素。</text>
+<rect x="921.3" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="933.3" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显卡上的小块（缓存）</text>
+<text x="933.3" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">小块在显存里的另一份，合成</text>
+<text x="933.3" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用。丢了从 CPU 重传；只传</text>
+<text x="933.3" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">换过的小块。</text>
+<rect x="1124.9" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="1136.9" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">合成机</text>
+<text x="1136.9" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">照图层树把各层的小块合成一</text>
+<text x="1136.9" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">张图，只重画变了的格。结果</text>
+<text x="1136.9" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在显存里。</text>
+<rect x="1328.4" y="1105.0" width="191.6" height="156.0" rx="8" fill="#eceff1" stroke="#90a4ae" stroke-width="1.5"/>
+<text x="1340.4" y="1127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">档口</text>
+<text x="1340.4" y="1149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一次手势 = 一个令牌 = 一步</text>
+<text x="1340.4" y="1167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。薄层先只盖在显示上，图层</text>
+<text x="1340.4" y="1185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不动；落定那一下才读回碰到</text>
+<text x="1340.4" y="1203.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的范围、造新的小块。</text>
+<text x="780.0" y="1285.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">还有：选区、浮起来的一块、笔的平滑和间距、ORA 的编解码。不用的：内核自己的撤销栈、界面、圈选区和蚂蚁线、内核的二维笔。</text>
+<text x="780.0" y="1303.0" font-size="12.5" fill="#cfd8dc" font-weight="normal" text-anchor="middle">三维碰了表外的口 = 守卫红（test/paint-kernel-surface.test.ts；新的线的表从左边四样起重新长）。</text>
+<text x="24.0" y="1327.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">左边四个实线的口 = 画的包装现在用着的。右边五个虚线的口 = 提案要多用的；档口、显卡接口、只合成这三样在新的线上通不通，由绘制工单第 7 刀（探路）回答。</text>
+<text x="24.0" y="1377.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、一张画在内存里有哪几份</text>
+<text x="259.0" y="1377.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">拿一张 2048 × 2048、一层、画满了的画举例：一份没压缩的像素 = 16 MiB。文件里是 ORA。</text>
+<rect x="24" y="1389" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="1409.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一份</text>
+<text x="282.0" y="1409.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">在哪</text>
+<text x="532.0" y="1409.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是什么、有多大</text>
+<text x="1092.0" y="1409.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是不是重复的</text>
+<rect x="24" y="1419" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1437.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">① 打开时的 ORA 字节</text>
+<text x="282.0" y="1437.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装手里（内存）</text>
+<text x="532.0" y="1437.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里那一份原样留着，压缩的，比像素小得多。画解开着的时候一直留着。</text>
+<text x="1092.0" y="1437.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是。留着是为了没改过的画存盘时原样写回、不重编。</text>
+<rect x="24" y="1448" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1466.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">② 小块（正本）</text>
+<text x="282.0" y="1466.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核的小块池（内存）</text>
+<text x="532.0" y="1466.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一层只有画过的地方有小块；画满一层 16 MiB，闲着的会压缩。</text>
+<text x="1092.0" y="1466.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是。像素唯一的正本。</text>
+<rect x="24" y="1477" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1495.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">③ 撤销换下来的旧小块</text>
+<text x="282.0" y="1495.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核的小块池（内存）</text>
+<text x="532.0" y="1495.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一步只多出这一步改掉的那几块，不是整张。额度满了从最老的一步丢。</text>
+<text x="1092.0" y="1495.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是。别处没有的旧像素。</text>
+<rect x="24" y="1506" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1524.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">④ 显卡上的小块</text>
+<text x="282.0" y="1524.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显存</text>
+<text x="532.0" y="1524.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">②的缓存，最多再一份 16 MiB；丢了能重传。</text>
+<text x="1092.0" y="1524.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是（缓存）。</text>
+<rect x="24" y="1535" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1553.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤ 合成好的那张图</text>
+<text x="282.0" y="1553.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显存（内核的）</text>
+<text x="532.0" y="1553.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各层合起来的一张，16 MiB。只有一层时它和②看上去一样。</text>
+<text x="1092.0" y="1553.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是：能从②重算。</text>
+<rect x="24" y="1564" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1582.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑥ 交给渲染引擎的贴图</text>
+<text x="282.0" y="1582.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案的 CPU 路：内存一份 + 显存一份，</text>
+<text x="282.0" y="1599.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各 16 MiB</text>
+<text x="532.0" y="1582.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤读回成字节，再传给渲染引擎当贴图。</text>
+<text x="1092.0" y="1582.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是，两份都是⑤的复制。和渲染引擎共用显卡画面的话⑤直接当贴图，这两份</text>
+<text x="1092.0" y="1599.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都没有 = 第 7 刀探路。</text>
+<rect x="24" y="1610" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1628.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑦ 最近一次存盘编的 ORA 字节</text>
+<text x="282.0" y="1628.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装手里（内存）</text>
+<text x="532.0" y="1628.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">压缩的。再存一遍没改过就直接交这一份。</text>
+<text x="1092.0" y="1628.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">是。</text>
+<rect x="24" y="1639" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1657.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑧ 存盘那一下的拷贝</text>
+<text x="282.0" y="1657.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内存，编完就放</text>
+<text x="532.0" y="1657.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一层的像素拷出来一份钉住（画满一层 16 MiB），异步编成 ORA。</text>
+<text x="1092.0" y="1657.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">临时的。</text>
+<text x="24.0" y="1696.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画还收着（没解开）的时候，内存里只有①；②到⑥都没有。解开 = 把 ORA 解成②。现在的程序里没有哪一张画是解开的：新程序还没有人用画的包装。</text>
+<text x="24.0" y="1714.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">老程序里给很多张画同时在的办法：只有正在画的那个物件的画醒着（占显存），别的歇着。新的线上还没接（工单第六节「显存统一记账」不在第一期）。</text>
+<text x="24.0" y="1764.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、画一笔的时候动了什么</text>
+<text x="242.0" y="1764.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">照提案走的路；第 5、6 步是内核现成的，前后是新的线要写的。</text>
+<rect x="24" y="1776" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="1796.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">第几步</text>
+<text x="102.0" y="1796.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁</text>
+<text x="292.0" y="1796.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">做了什么</text>
+<text x="1052.0" y="1796.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">动了上面哪一份</text>
+<rect x="24" y="1806" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1824.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">1</text>
+<text x="102.0" y="1824.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔工具（用户态）</text>
+<text x="292.0" y="1824.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔挪一下：屏幕上的点 → 射线 → 落点 → 多出几颗笔尖。退回这一笔开头的记号，带着整份笔尖的单子叫 paint.stroke。</text>
+<text x="1052.0" y="1824.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都不动</text>
+<rect x="24" y="1835" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1853.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2</text>
+<text x="102.0" y="1853.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">绘制系统</text>
+<text x="292.0" y="1853.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">读 image_mapping 的那一行。笔碰到的面里有没有位置的 → 叫 UV 系统铺，UV 列多写几格（几何的表，进撤销）。</text>
+<text x="1052.0" y="1853.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">都不动（动的是定义的表）</text>
+<rect x="24" y="1864" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1882.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">3</text>
+<text x="102.0" y="1882.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">绘制系统 + 一笔的引擎</text>
+<text x="292.0" y="1882.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">读「每一格归谁」，算笔碰到的那个范围里每一格吃多少 = 一张薄层。</text>
+<text x="1052.0" y="1882.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">临时的一张薄层：笔碰到的范围那么大</text>
+<rect x="24" y="1893" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1911.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">4</text>
+<text x="102.0" y="1911.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴</text>
+<text x="292.0" y="1911.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">document.asset.editBlob：把薄层和它的矩形原样交给这张图的 blob。手势记命令时把薄层抄一份。</text>
+<text x="1052.0" y="1911.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">多一份薄层的拷贝（落定后跟着这一步留在历史里）</text>
+<rect x="24" y="1922" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1940.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">5</text>
+<text x="102.0" y="1940.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画的包装 → 内核的档口</text>
+<text x="292.0" y="1940.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开令牌；薄层照浓度、混合方式、橡皮、选区盖到当前那一层上；只读回薄层的矩形。</text>
+<text x="1052.0" y="1940.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑤ 变（只重画碰到的格）</text>
+<rect x="24" y="1951" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1969.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">6</text>
+<text x="102.0" y="1969.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核</text>
+<text x="292.0" y="1969.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">矩形盖到的小块：各造一块新的换上去；旧的那几块进这一步的撤销记录。封成一步，交给三维的撤销。</text>
+<text x="1052.0" y="1969.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">② 换掉几块；③ 多出几块旧的；④ 重传这几块</text>
+<rect x="24" y="1980" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1998.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">7</text>
+<text x="102.0" y="1998.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显示</text>
+<text x="292.0" y="1998.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">知道这张图变了，重拿贴图交给渲染引擎。</text>
+<text x="1052.0" y="1998.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑥ 第一期整张重拿（两份各 16 MiB 重写一遍）；带上矩形就只重拿那一块</text>
+<rect x="24" y="2009" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2027.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">抬笔</text>
+<text x="102.0" y="2027.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">工具的底座</text>
+<text x="292.0" y="2027.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">落定：这一笔在历史里是一步。撤销 = 第 6 步的小块换回去、UV 列写回去。</text>
+<text x="1052.0" y="2027.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">①⑦ 不动；存盘时这张画才整张重编</text>
+<text x="24.0" y="2066.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔每挪一下，第 2–7 步整个重来一遍（先退回记号：小块换回去，再重做）。所以一笔下来的花费跟笔尖颗数的平方涨；薄层的拷贝、整张重拿贴图也是每挪一下一次。这三处是提案里最费的地方，第 7 刀看要不要改。</text>
+<text x="24.0" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">矩形（range）：内核的档口本来就只读回薄层的矩形（还收一张「碰过哪些格」的位图）。缺的是往外的那一半——画的包装现在只报「画面变了」。让它连矩形一起报，第 7 步就只重拿那一块。</text>
+<text x="24.0" y="2134.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、每件事的花费跟什么涨</text>
+<text x="242.0" y="2134.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">照现在的程序读的；「花费跟什么涨」是读代码的判断，没量。</text>
+<rect x="24" y="2146" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="2166.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">什么时候</text>
+<text x="232.0" y="2166.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">做了什么</text>
+<text x="872.0" y="2166.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">花费跟什么涨</text>
+<text x="1202.0" y="2166.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">现在有没有</text>
+<rect x="24" y="2176" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2194.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画一笔（落一张薄层）</text>
+<text x="232.0" y="2194.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核只改这张薄层盖到的小块，封成一步。</text>
+<text x="872.0" y="2194.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔碰到的小块的个数</text>
+<text x="1202.0" y="2194.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核有；新的线上还没有一条命令走到这里（提案第六节：</text>
+<text x="1202.0" y="2211.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴多两条 blob 的命令）</text>
+<rect x="24" y="2222" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2240.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销的记录</text>
+<text x="232.0" y="2240.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">记的是这一步换下来的小块，不是整张图。额度照小块压缩之后的字节算。</text>
+<text x="872.0" y="2240.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一步碰过的小块</text>
+<text x="1202.0" y="2240.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
+<rect x="24" y="2251" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2269.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销、重做、手势里退回记号</text>
+<text x="232.0" y="2269.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核把那一步翻过去：小块换回来。</text>
+<text x="872.0" y="2269.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">那一步碰过的小块</text>
+<text x="1202.0" y="2269.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
+<rect x="24" y="2280" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2298.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存盘</text>
+<text x="232.0" y="2298.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没动过内容的画 = 手上留着的那份字节原样交出去，不重编。动过的 = 这一张画整张编成 ORA：同步的那一下</text>
+<text x="232.0" y="2315.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把每层的像素拷出来钉住，编是异步的。</text>
+<text x="872.0" y="2298.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">动过的那一张画的大小 × 图层数（别的画不重编）</text>
+<text x="1202.0" y="2298.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有</text>
+<rect x="24" y="2326" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2344.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">报「哪里变了」</text>
+<text x="232.0" y="2344.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只分两块：画面、选区。不说是画面上的哪一块。</text>
+<text x="872.0" y="2344.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">—</text>
+<text x="1202.0" y="2344.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有；所以读的人（显示）只知道这张图变了</text>
+<rect x="24" y="2355" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2373.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">交给显示</text>
+<text x="232.0" y="2373.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">合成出一张图交给渲染引擎。第一期整张重拿。</text>
+<text x="872.0" y="2373.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整张图的大小；只重拿改到的那一块、和渲染引擎共用显</text>
+<text x="872.0" y="2390.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">卡画面 = 第 7 刀探路</text>
+<text x="1202.0" y="2373.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">还没有</text>
+<rect x="24" y="2401" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2419.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势里的预览</text>
+<text x="232.0" y="2419.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每挪一下：退回记号、带着整份笔尖的单子重叫 paint.stroke。</text>
+<text x="872.0" y="2419.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">到这一刻为止整条笔的长度（一笔下来跟颗数的平方涨）</text>
+<text x="872.0" y="2436.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">；要不要「接着上一下往下算」= 第 7 刀</text>
+<text x="1202.0" y="2419.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案</text>
+<rect x="24" y="2447" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2465.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层当命令的参数</text>
+<text x="232.0" y="2465.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案里薄层是 document.asset.editBlob 的参数；手势记命令的时候把参数抄一份。</text>
+<text x="872.0" y="2465.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层的格数</text>
+<text x="1202.0" y="2465.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案</text>
+<text x="24.0" y="2526.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、多张图：在 image_mapping 里一行一行排，照名字认，不照第几个</text>
+<text x="588.8" y="2526.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user 12-09：「需要一开始数据契约就支持多贴图，不要用123位置来区分，而是image mapping里面排」</text>
+<rect x="24" y="2538" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="2558.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">image_mapping 里的一行（键 = 语义的名字）</text>
+<text x="362.0" y="2558.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪张图</text>
+<text x="592.0" y="2558.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">照哪一列 UV</text>
+<text x="792.0" y="2558.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">是什么</text>
+<rect x="24" y="2568" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2586.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">color</text>
+<text x="362.0" y="2586.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图 A</text>
+<text x="592.0" y="2586.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap</text>
+<text x="792.0" y="2586.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">颜色。没有材质的面，显示直接读这一行。</text>
+<rect x="24" y="2597" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2615.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">roughness（举例）</text>
+<text x="362.0" y="2615.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图 B</text>
+<text x="592.0" y="2615.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap</text>
+<text x="792.0" y="2615.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">另一个语义，另一张图；和 color 写同一列 = 共用一套位置。</text>
+<rect x="24" y="2626" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2644.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">tile_uv（举例）</text>
+<text x="362.0" y="2644.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不写</text>
+<text x="592.0" y="2644.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">UVMap.001</text>
+<text x="792.0" y="2644.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不带图的一行 = 只是一套坐标，材质拿自己引用的图照它铺。</text>
+<text x="24.0" y="2683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一层都照名字带全部的行：命令的参数里写语义的名字（paint.stroke 的 semantic）；显示把每一行的名字、贴图、UV 坐标都交给渲染引擎；渲染引擎的接口里没有「第几张图」。</text>
+<text x="24.0" y="2701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义可以有任意多行、任意多列 UV；几行可以写同一列，也可以各写各的。画到哪一行由人选。第一期界面上只有 color 一行的入口。</text>
+<text x="24.0" y="2731.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：UX（画笔是哪一种工具、左栏、仪表盘）= 绘制工单第 9 刀谈；材质（第一期不建）。生成脚本 = 同名的 .gen.py。2026-12-09 Claude Fable 5.2 画。</text>
 </svg>

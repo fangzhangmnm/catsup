@@ -166,9 +166,9 @@
 <text x="250" y="1286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">_version</text>
 <rect x="360" y="1271" width="51" height="21" rx="10" fill="#0969da"/>
 <text x="385.5" y="1286" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">1.0.0</text>
-<text x="64" y="1338" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同</text>
-<text x="64" y="1358" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">一个样子：每个 asset 一个文件夹，主 JSON 最上面一个 _version。每种 asset 类型、每种几</text>
-<text x="64" y="1378" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">何类型是内核的客户；每种有定义的 property 有自己的号，不是客户，号写在它自己的值里。</text>
+<text x="64" y="1338" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">images/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一</text>
+<text x="64" y="1358" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">个样子：每个 asset 一个文件夹，主 JSON 最上面一个 _version。每种 asset 类型、每种几何</text>
+<text x="64" y="1378" font-size="13" font-weight="400" fill="#57606a" text-anchor="start">类型是内核的客户；每种有定义的 property 有自己的号，不是客户，号写在它自己的值里。</text>
 <rect x="674" y="842" width="318" height="250" rx="10" fill="#eefaf1" stroke="#1a7f37" stroke-width="1.8"/>
 <text x="690" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workbench/</text>
 <text x="800" y="870" font-size="16" font-weight="700" fill="#1f2328" text-anchor="start">客户：工作台</text>

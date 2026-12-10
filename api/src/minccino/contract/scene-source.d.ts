@@ -1,4 +1,11 @@
 export type PoolId = string;
+export type TextureId = string;
+/** 一张贴图的像素：RGBA 各 8 位、sRGB、不预乘、行从上到下。 */
+export interface TexturePixels {
+    readonly width: number;
+    readonly height: number;
+    readonly rgba: Uint8Array;
+}
 /** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
 export interface SceneSource {
     /** 开一本账：从开账起哪几份几何、哪几份放置要重拿，记在这本账上。可以开好几本，各记各的；不用了 close。 */
@@ -14,6 +21,8 @@ export interface SceneSource {
         readonly pool: PoolId;
         readonly id: number;
     } | null;
+    /** 一张贴图现在的像素。现在拿不到（还没准备好、读不了、不在了）= null：用到它的面照没有贴图画；准备好了上游把它记进账（SceneDelta.textures）。 */
+    texture(id: TextureId): TexturePixels | null;
 }
 export interface SceneCursor {
     /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。
@@ -27,6 +36,8 @@ export interface SceneDelta {
     readonly geometry: readonly PoolId[];
     /** 放置要重拿的。不再画的也在这里面：重拿回来是零个。 */
     readonly placements: readonly PoolId[];
+    /** 像素要重拿的贴图。引擎只管它用着的那几张。 */
+    readonly textures: readonly TextureId[];
 }
 export interface AttrArray {
     readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array;
@@ -61,6 +72,14 @@ export interface PoolGeometry {
         /** 每个点是这份几何的哪一个点（点那张表的行号）；count 个。点的标记（Mark 的 rows）指的就是这个行号。 */
         readonly point: Int32Array;
     };
+    /** 这份几何带着的每一行（照名字；先后不作数）：语义的名字、贴图（可以没有）、用 tris.attributes 里的哪一个 UV 属性。不给 = 没有。
+     *  UV 属性（"uv:" + 列名，2，单精度）：这一行带贴图时 = 那张贴图的像素坐标（原点左上、u 往右、v 往下、整数在像素的角上）；NaN = 这个顶点的角没有位置（这张面照没有贴图画）。
+     *  哪一行画成什么是引擎的事：现在没有材质，名字是 "color" 的那一行画成面的颜色，别的行带着不画。 */
+    readonly imageMapping?: readonly {
+        readonly name: string;
+        readonly texture?: TextureId;
+        readonly uv: string;
+    }[];
 }
 export interface PoolPlacements {
     readonly count: number;

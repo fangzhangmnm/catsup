@@ -124,7 +124,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
 
   // ── 版本不对拒读的、不认识的：开得了，单子上有它，存出来这些字节原样在 ──
   /** [名字, 包, 单子上那一行的「在哪 + 名字」, 为什么, 盒子这样东西在内存里是什么样（read = 读得到；not-read = 整样拒读、占着 GUID）, 存出来和原来逐字节一样吗] */
-  const M2 = `workpiece/materials/${gid(2)}/`, T2 = `workpiece/textures/${gid(2)}/`, UP = G.replace(/1$/, "A");
+  const M2 = `workpiece/materials/${gid(2)}/`, T2 = `workpiece/images/${gid(2)}/`, UP = G.replace(/1$/, "A");
   const carried: [string, Map<string, Uint8Array>, string, string, "read" | "not-read", boolean][] = [
     ["清单里不认识的键", json("manifest.json", (j) => ({ container: j.container, extra: { a: 1 }, tenants: j.tenants })), "extra", "unknown-field", "read", true],
     ["内核的头里不认识的键", json("workpiece/kernel.json", (j) => { j.extra = 1; }), "workpiece/extra", "unknown-field", "read", true],
@@ -150,7 +150,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     ["主 JSON 最上面不认识的下划线键：不是 property，带着", json(MAIN, (j) => { const { _version, _etag, _timestamp, ...rest } = j; return { _version, _etag, _timestamp, _future: { a: 1 }, ...rest }; }), `${DEF}_future`, "unknown-field", "read", true],
     ["不能带几何的类型有几何文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}geometry.safetensors`] = st({ "pt.a": T("F64", [1], [1]) }); }), `${M2}f:geometry.safetensors`, "unknown-tenant", "read", true],
     ["不能带内容的类型有内容文件", made((e) => { e[`${M2}material.json`] = "{}"; e[`${M2}image.png`] = PNG; }), `${M2}f:image.png`, "unknown-tenant", "read", true],
-    ["两个内容文件（第二个起带着）", made((e) => { e[`${T2}texture.json`] = "{}"; e[`${T2}image.ora`] = "o"; e[`${T2}image.png`] = PNG; }), `${T2}f:image.png`, "unknown-tenant", "read", true],
+    ["两个内容文件（第二个起带着）", made((e) => { e[`${T2}image.json`] = "{}"; e[`${T2}image.ora`] = "o"; e[`${T2}image.png`] = PNG; }), `${T2}f:image.png`, "unknown-tenant", "read", true],
     ["这种类型没有的文件", made((e) => { e[`${DEF}notes.txt`] = "x"; }), `${DEF}f:notes.txt`, "unknown-tenant", "read", true],
   ];
   for (const [name, files, at, why, box, identical] of carried) it(`带着：${name}`, async () => {

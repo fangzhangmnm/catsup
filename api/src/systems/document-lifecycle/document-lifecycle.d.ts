@@ -1,4 +1,4 @@
-import { type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type Thumbnail, type ZipCodec } from "./document-file.ts";
+import { type BlobFactories, type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
 import { type LibraryLockState, type LockState } from "./edit-lock.ts";
@@ -153,6 +153,9 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     readonly codec: ZipCodec;
     /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
     build(): Build<Document>;
+    /** 内容的字节怎么建回 blob：格式名 → 工厂（绘制工单第 4 刀，2026-12-09；原样递给把元婴和文件库接起来的 DocumentFile）。不给、没登记的格式 = 一段字节。
+     *  产品里总接线递画的那一种（ora → 画的包装），这一家不认识。 */
+    readonly blobs?: BlobFactories;
     /** 新文件的「约定」和「谁写的」。 */
     readonly manifest: {
         readonly conventions: Json;

@@ -1,0 +1,69 @@
+// src/systems/paint/image-pixels.ts —— 给显示的读法之二：一份文档里每张图现在合成好的像素，和「哪几张图的像素要重拿」的账。
+// created 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀；接口提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第 2.3 节、第四节）。
+// 总接线一份文档开一个，递给显示入口（src/workpiece-view/scene-source.ts 的 DisplayImages 那个口）；显示不 import 绘制系统。
+// 提案里这一份读法是一个函数 paintImagePixels(reader, image)；做成带一本账的对象，是为了回答提案第八节留给这一刀的问题
+//   「收着的画解开好了，怎么通知显示重拿」：解开不是文档里的写（不进元婴的账），所以这一家自己记一本账，显示每帧取。
+// 一张图读得出像素要四样都成立，哪一样不成立 = null（显示照白模画；不替人修、不替人重连）：
+//   · 这样东西在、是图（asset 类型 images）；
+//   · 它的 pixel_format 是这一版读得出的那一种（颜色、sRGB、不预乘）；
+//   · 它的字节是一张画（画的包装 Painting，格式 ora）——导入的原图（png、jpg）这一版不读；
+//   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
+// 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 8 刀的事。
+// 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了。可以多报，不许漏。
+// 这个文件不碰浏览器，不 import 用户态；认识的只有元婴读的面、画的包装、自己那两个 property。
+import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { Painting } from "../../paint-blob/painting.ts";
+import { IMAGE_ASSET_TYPE, PIXEL_FORMAT, isReadableColor, readPixelFormat } from "./properties.ts";
+
+/** 一张图合成好的像素：sRGB、不预乘、行从上到下（pixel_format 1.0.0 写的那三样）。 */
+export interface ImagePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
+export interface PaintImagePixels {
+  /** 这张图现在的像素；读不了、还收着 = null（见文件头）。 */
+  pixels(image: Guid): ImagePixels | null;
+  /** 开一本账：从开账（或者上一次取）到现在，问过的图里哪几张的像素要重拿。不用了 close。 */
+  subscribe(): { take(): readonly Guid[]; close(): void };
+  /** 不再听文档。 */
+  close(): void;
+}
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly blob?: boolean }): DocumentChangeSubscription };
+
+/** 一份文档的图的像素。warn = 摊开失败时往哪说（不许吞）。 */
+export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): PaintImagePixels {
+  if (!doc || !doc.reader || typeof doc.subscribeChanges !== "function") throw new Error("openPaintImagePixels: doc is the document (reader, subscribeChanges)");
+  if (typeof warn !== "function") throw new Error("openPaintImagePixels: warn is a function");
+  const r = doc.reader, changes = doc.subscribeChanges({ json: true, blob: true });
+  /** 显示问过的图。 */
+  const asked = new Set<Guid>();
+  /** 摊开失败过的那一份字节：不再试。 */
+  const failed = new WeakSet<Painting>();
+  const books = new Set<Set<Guid>>();
+  let open = true;
+  const mark = (g: Guid): void => { for (const b of books) b.add(g); };
+  /** 把文档的账翻进自己的账：问过的图被写过、加了、没了。 */
+  const follow = (): void => {
+    const touched = changes.take();
+    if (touched) for (const g of touched.keys()) if (asked.has(g)) mark(g);
+  };
+  return Object.freeze({
+    pixels(image: Guid): ImagePixels | null {
+      if (!open) throw new Error("openPaintImagePixels: closed");
+      asked.add(image);
+      if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
+      if (!isReadableColor(readPixelFormat(r.find(image, [PIXEL_FORMAT])))) return null;
+      const blob = r.blob(image);
+      if (!(blob instanceof Painting)) return null;
+      if (blob.state === "folded" && !failed.has(blob)) {
+        blob.unfold().then(() => { if (open) mark(image); }, (e: unknown) => { failed.add(blob); warn(`paint: image ${image} cannot be shown (${e instanceof Error ? e.message : String(e)})`); });
+        return null;
+      }
+      return blob.picture();
+    },
+    subscribe() {
+      if (!open) throw new Error("openPaintImagePixels: closed");
+      const book = new Set<Guid>();
+      books.add(book);
+      return { take: (): readonly Guid[] => { follow(); const out = [...book]; book.clear(); return out; }, close: (): void => { books.delete(book); } };
+    },
+    close(): void { if (!open) return; open = false; changes.close(); books.clear(); asked.clear(); },
+  });
+}

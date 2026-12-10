@@ -27,8 +27,12 @@ export type NameChange =
 /** 整张表：主人（是谁）→ 它的行，照写的先后。 */
 export type NameChanges = Readonly<Record<string, readonly NameChange[]>>;
 
-/** 现在的表。空的：还没有改过名字、退役过名字。 */
-export const NAME_CHANGES: NameChanges = Object.freeze({});
+/** 现在的表。 */
+export const NAME_CHANGES: NameChanges = Object.freeze({
+  // 2026-12-09（绘制工单第 4 刀；user：asset 类型 textures 改叫 images，照 Blender）：类型的名字 = 内核里的文件夹名；这种类型的主 JSON 的文件名跟着改。
+  "catsup-kernel": Object.freeze([Object.freeze({ kind: "tenant", from: "textures", to: "images" } as const)]),
+  images: Object.freeze([Object.freeze({ kind: "tenant", from: "texture.json", to: "image.json" } as const)]),
+});
 
 /** 换租客的名字：给一批兄弟租客在文件里的名字（一个主人的一份内容里的全部），交回「文件里的名字 → 现在的名字」。 */
 export type TenantNames = (inFile: Iterable<string>) => (name: string) => string;

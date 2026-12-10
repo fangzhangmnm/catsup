@@ -85,7 +85,7 @@ const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   /
 
 /** 底座自己的那一组开头（一笔）：1 摆 2、2 摆 3、3 / 4 是空的 mesh、7 是一张贴图（上岸表第 117 件：字节的命令有地方落）。要在它后面接着加东西的测试拿它拼自己的 opening。 */
 export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "document.asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: { value: "empty" }, parts: { items: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } } })), ...emptyMeshCalls(gid(3), { name: { value: "leaf3" } }), ...emptyMeshCalls(gid(4), { name: { value: "leaf4" } }),
-  { name: "document.asset.add", args: { guid: gid(7), type: "textures", properties: { name: { value: "walk texture" } } } }];
+  { name: "document.asset.add", args: { guid: gid(7), type: "images", properties: { name: { value: "walk texture" } } } }];
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {
   name: "walk-kit",
@@ -302,7 +302,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
   return Object.freeze({ name: "badNumbers", run(d: Document, rnd: () => number): void {
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
     const r = d.reader, guids = [...r.guids()].sort();
-    const textures = guids.filter((g) => r.find(g, ["_type"]) === "textures");   // 能带内容的（上岸表第 117 件）
+    const textures = guids.filter((g) => r.find(g, ["_type"]) === "images");   // 能带内容的（上岸表第 117 件）
     const targets = guids.filter((g) => { const t = r.table(g, SAMPLE); return !!t && ["f", "k", "u"].every((n) => t.columns().some((c) => c.name === n)); });
     if (!d.gestureOpen && (!targets.length || rnd() < 0.08)) {
       const free = guids.filter((g) => !r.table(g, SAMPLE));

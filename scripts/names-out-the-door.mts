@@ -19,6 +19,7 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
 import { MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
+import { PAINT_REGISTRATION } from "../src/systems/paint/index.ts";
 import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { WORKBENCH_PLACE, workbenchClient } from "../src/user-space/workbench/files.ts";
 
@@ -31,10 +32,10 @@ const node = {
 
 // 总接线里的那两行（原文），和这里照着装的那一份
 const PRODUCT = {
-  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION]",
+  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION]",
   directories: "directories: [referenceDirectory]",
 };
-const registrations = [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION];
+const registrations = [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION];
 
 /** 产品现在声明的名字、跟着 major 走的声明。 */
 export function productNames(): { readonly declared: DeclaredNames; readonly frozen: readonly FrozenDeclaration[] } {

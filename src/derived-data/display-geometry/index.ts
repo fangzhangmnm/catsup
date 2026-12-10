@@ -26,6 +26,11 @@ import { jsonTouched } from "../json-touched.ts";
 //   三角形读「最后那一份」（光滑的形状），线和点读「回得到存着的那一份」（粗笼子的线框：点得中、吸得到的就是这一份）。做法各叫一次，这里各取一半。
 //   两份表是同一个对象的（没有修改器、只有 mirror）照旧只叫一次。所以开了细分的定义：画的面是光滑的，画的线和点、吸得到的、点得中的是粗的那一份。
 
+// edited 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀）：一份几何带上「哪个语义 → 哪张图、照哪一列 UV」的每一行（imageMapping）和行里写到的每一列 UV（uvs，照三角形的顶点排）。
+//   行是怎么从 property 读出来的不归这里：总接线递一份读法（DisplayGeometryKind.imageMapping；产品里是绘制系统的 PAINT_IMAGE_MAPPING），这里只认识读出来的样子。
+//   列在不在、是不是角上宽 2 的小数由做法看（它有表）；不在的那一列不带，写着它的行不交（数据契约第三节：uv 写的列不在 = 这一行断了，显示不画这个语义，不替人重连）。
+//   照名字带全部的行，没有「第几张图」（user 12-09）。UV 坐标从「最后那一份」来（和三角形同一份；镜出来的、细分出来的角上的值由修改器照列的声明带）。
+
 type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
@@ -38,22 +43,37 @@ export interface DisplayGeometry {
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
   /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
   readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };
+  /** image_mapping 里的每一行（照语义的名字排好；先后不作数）：这一行的图（不带图 = null）、照角上的哪一列。写的列不在的行不在里面。 */
+  readonly imageMapping: readonly DisplayImageRow[];
+  /** 上面写到的每一列（列名 → 每个三角形顶点的 UV 坐标，2，单精度；单位和原点是那一行自己说的；NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */
+  readonly uvs: Readonly<Record<string, DisplayAttribute>>;
 }
+/** image_mapping 读出来的一行。 */
+export interface DisplayImageRow { readonly name: string; readonly image: Guid | null; readonly uv: string }
+/** 总接线递的那份读法：它读哪几个 property（顶上那一层的键）、怎么读成一行一行。 */
+export interface DisplayImageMapping { readonly keys: ReadonlySet<string>; read(properties: Readonly<Record<string, unknown>>): readonly DisplayImageRow[] }
+/** 做法交的那一份：没有 imageMapping（行不归做法管）。 */
+export type DisplayGeometryShape = Omit<DisplayGeometry, "imageMapping">;
 
 /** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）+ 它点名要读的 property 的值（keys 里那几个；没写 = undefined）
  *  → 交给显示的那一份；读不懂 = 原因。只许读递进来的这三样。不抛。
- *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
-export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>) => DisplayGeometry | string;
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。
+ *  uvColumns（绘制工单第 4 刀）：要带上的角上的列（列名）；是角上宽 2 的小数的带进 uvs，别的不带。做法不知道这些列是谁要的。 */
+export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[]) => DisplayGeometryShape | string;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处。
  *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
  *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
-export interface DisplayGeometryKind { readonly tris: DerivedTriMeshes; /** 照「回得到存着的那一份」切的三角形缓存（线和点那一半用）。 */ readonly traceableTris: DerivedTriMeshes; readonly from: DisplayGeometryFrom; touched(a: AssetTouched): boolean; readonly keys: ReadonlySet<string> }
+export interface DisplayGeometryKind { readonly tris: DerivedTriMeshes; /** 照「回得到存着的那一份」切的三角形缓存（线和点那一半用）。 */ readonly traceableTris: DerivedTriMeshes; readonly from: DisplayGeometryFrom; touched(a: AssetTouched): boolean; readonly keys: ReadonlySet<string>;
+  /** 这种几何的定义上「哪个语义 → 哪张图、照哪一列 UV」怎么读（绘制工单第 4 刀；总接线递）。不给 = 没有。 */
+  readonly imageMapping?: DisplayImageMapping }
 
 function photoOf(v: DisplayGeometry | string | null): Json {
   if (v === null || typeof v === "string") return v;
   const attrs = (a: Readonly<Record<string, DisplayAttribute>>): Json => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, Array.from(a[k].array)]);
   return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face)], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
-    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)] };
+    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)],
+    // UV 里的 NaN（没有位置）拍成一个词：普通 JSON 里没有 NaN
+    imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]) };
 }
 
 /** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
@@ -84,7 +104,7 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
         // 是不是形状可能变了：留没留着都报（没留着的，记号笔只告诉下游）
         if (j.root || j.keys.has(TYPE_KEY) || !here) { mark(g, here ? "rebuild" : "gone"); continue; }
         if (!mark.kept(g)) continue;
-        if (all.some((k) => [...j.keys].some((x) => k.keys.has(x)))) mark(g, "rebuild");
+        if (all.some((k) => [...j.keys].some((x) => k.keys.has(x) || !!k.imageMapping?.keys.has(x)))) mark(g, "rebuild");
       }
     });
     // derived attributes 的账（交出去的表哪里写过）：问各种几何的做法读的那几处被写到没有。
@@ -116,15 +136,23 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     if (!kind) return null;
     const doc = this.#r.find(asset, []) as { readonly [k: string]: unknown } | undefined, properties: Record<string, unknown> = {};
     for (const k of kind.keys) properties[k] = doc?.[k];
-    const a = read(this.#attributes, asset), out = kind.from(a.final, read(kind.tris, asset), properties);
+    // image_mapping 的每一行（读法是递进来的）；行里写到的列交给做法带上
+    let rows: readonly DisplayImageRow[] = [];
+    if (kind.imageMapping) {
+      const own: Record<string, unknown> = {};
+      for (const k of kind.imageMapping.keys) own[k] = doc?.[k];
+      rows = kind.imageMapping.read(own);
+    }
+    const a = read(this.#attributes, asset), out = kind.from(a.final, read(kind.tris, asset), properties, [...new Set(rows.map((x) => x.uv))]);
     if (typeof out === "string") return out;
+    const imageMapping = rows.filter((x) => Object.hasOwn(out.uvs, x.uv));   // 写的列不在 = 这一行断了，不交
     toStoredRows(out.tris.face, a.origin("final", "face"));
-    if (a.traceable === a.final) { toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point")); return out; }
+    if (a.traceable === a.final) { toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point")); return { ...out, imageMapping }; }
     // 两份表不一样：线和点从「回得到存着的那一份」来
-    const cage = kind.from(a.traceable, read(kind.traceableTris, asset), properties);
+    const cage = kind.from(a.traceable, read(kind.traceableTris, asset), properties, []);
     if (typeof cage === "string") return cage;
     toStoredRows(cage.lines.edge, a.origin("traceable", "edge")); toStoredRows(cage.points.point, a.origin("traceable", "point"));
-    return { tris: out.tris, groups: out.groups, lines: cage.lines, points: cage.points };
+    return { tris: out.tris, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }

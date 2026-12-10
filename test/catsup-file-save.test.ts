@@ -131,7 +131,7 @@ describe("第五刀第 6 条：加一样、删一样", () => {
     const base = materialPack(), f = await openClean(base);
     doCmd(f, "add", { guid: gid(30), type: "layers", props: { name: { value: "new" } } });
     doCmd(f, "remove", { guid: gid(11) });
-    eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `added workpiece/layers/${gid(30)}/ | removed workpiece/textures/${gid(11)}/`);
+    eq(f.differences().map((d) => `${d.how} ${d.at}`).join(" | "), `removed workpiece/images/${gid(11)}/ | added workpiece/layers/${gid(30)}/`);
     const s = f.freeze();
     assert((await s.files()).has(`workpiece/layers/${gid(30)}/layer.json`), "加的那一样在");
     const next = await applySnapshot(base, s);
@@ -286,7 +286,7 @@ describe("第五刀第 12 条：create → 加东西 → 钉 → zip → 打开"
     eq(f.dirty, false);
     doCmd(f, "add", { guid: gid(1), type: "definitions", props: { name: { value: "box" }, list: { items: [1, "二", { deep: true }] } } });
     doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "genericFloat", width: 3, fill: 1.5 }, { name: "k", type: "genericInt" }] });
-    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: { value: "tex" } } });
+    doCmd(f, "add", { guid: gid(2), type: "images", props: { name: { value: "tex" } } });
     doCmd(f, "setBlob", { guid: gid(2), tag: 9 });
     eq(f.dirty, true);
     const s = f.freeze(), files = await applySnapshot(new Map(), s); f.confirm(s);
@@ -319,7 +319,7 @@ describe("第七刀第 14 条：字节在钉的那一下就要", () => {
     cmds.define("setRanged", { run: (w, p, x) => { const o = x as unknown as Arg; w.setBlob(p, o.guid, new RangedBytes(Uint8Array.from(o.bytes), "bin")); } });
     cmds.define("writeRanged", { run: (w, p, x) => { const o = x as unknown as Arg; (w.blob(o.guid) as RangedBytes).write(p, [o.at ?? 0], [Uint8Array.from(o.bytes)]); } });
     const f = create(opts({ commands: cmds }), { conventions: { unit: "m" }, writtenBy: "t" });
-    doCmd(f, "add", { guid: gid(2), type: "textures", props: { name: { value: "tex" } } });
+    doCmd(f, "add", { guid: gid(2), type: "images", props: { name: { value: "tex" } } });
     doCmd(f, "setRanged", { guid: gid(2), bytes: [1, 2, 3, 4] });
     const s1 = f.freeze();
     doCmd(f, "writeRanged", { guid: gid(2), at: 0, bytes: [9, 9] });   // 钉了之后、拿字节之前改

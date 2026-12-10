@@ -36,11 +36,29 @@ export interface DisplayGeometry {
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly point: Int32Array;
     };
+    /** image_mapping 里的每一行（照语义的名字排好；先后不作数）：这一行的图（不带图 = null）、照角上的哪一列。写的列不在的行不在里面。 */
+    readonly imageMapping: readonly DisplayImageRow[];
+    /** 上面写到的每一列（列名 → 每个三角形顶点的 UV 坐标，2，单精度；单位和原点是那一行自己说的；NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */
+    readonly uvs: Readonly<Record<string, DisplayAttribute>>;
 }
+/** image_mapping 读出来的一行。 */
+export interface DisplayImageRow {
+    readonly name: string;
+    readonly image: Guid | null;
+    readonly uv: string;
+}
+/** 总接线递的那份读法：它读哪几个 property（顶上那一层的键）、怎么读成一行一行。 */
+export interface DisplayImageMapping {
+    readonly keys: ReadonlySet<string>;
+    read(properties: Readonly<Record<string, unknown>>): readonly DisplayImageRow[];
+}
+/** 做法交的那一份：没有 imageMapping（行不归做法管）。 */
+export type DisplayGeometryShape = Omit<DisplayGeometry, "imageMapping">;
 /** 一种几何交的做法：一份递进来的只读的表 + 这样东西的三角形（三角形的缓存里那一份）+ 它点名要读的 property 的值（keys 里那几个；没写 = undefined）
  *  → 交给显示的那一份；读不懂 = 原因。只许读递进来的这三样。不抛。
- *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。 */
-export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>) => DisplayGeometry | string;
+ *  修改器工单第 1 刀（2026-12-07 Claude Fable 5.2）：原来拿读的面和 GUID 自己去读元婴。
+ *  uvColumns（绘制工单第 4 刀）：要带上的角上的列（列名）；是角上宽 2 的小数的带进 uvs，别的不带。做法不知道这些列是谁要的。 */
+export type DisplayGeometryFrom = (tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[]) => DisplayGeometryShape | string;
 /** 一种几何的那一份：它的三角形缓存 + 它的做法 + 做法自己直接读真相的那几处。
  *  touched：账上这样东西的表和说明写过的这些地方，留着的那一份还对不对（true = 得重算）。只用说做法自己读的（三角形缓存读的由三角形缓存报）。可以多报，不许漏。
  *  keys：做法读的 property（顶上那一层的键）；哪一个被写过 = 重算。 */
@@ -50,6 +68,8 @@ export interface DisplayGeometryKind {
     readonly from: DisplayGeometryFrom;
     touched(a: AssetTouched): boolean;
     readonly keys: ReadonlySet<string>;
+    /** 这种几何的定义上「哪个语义 → 哪张图、照哪一列 UV」怎么读（绘制工单第 4 刀；总接线递）。不给 = 没有。 */
+    readonly imageMapping?: DisplayImageMapping;
 }
 type Src = {
     readonly reader: AssetReader;

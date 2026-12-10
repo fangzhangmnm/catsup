@@ -14,7 +14,7 @@ export type NameChange = {
 };
 /** 整张表：主人（是谁）→ 它的行，照写的先后。 */
 export type NameChanges = Readonly<Record<string, readonly NameChange[]>>;
-/** 现在的表。空的：还没有改过名字、退役过名字。 */
+/** 现在的表。 */
 export declare const NAME_CHANGES: NameChanges;
 /** 换租客的名字：给一批兄弟租客在文件里的名字（一个主人的一份内容里的全部），交回「文件里的名字 → 现在的名字」。 */
 export type TenantNames = (inFile: Iterable<string>) => (name: string) => string;

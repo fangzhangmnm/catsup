@@ -242,7 +242,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
     }
   };
   // 上岸表第 117 件：内容只有能带内容的类型收，所以落到一张贴图上（没有贴图、或者乱来的那一成 = 照旧对着 g，多半被拒）
-  const textures = have.filter((x) => d.reader.find(x, ["_type"]) === "textures").sort();
+  const textures = have.filter((x) => d.reader.find(x, ["_type"]) === "images").sort();
   const putBytes = (): Call => { const n = Math.floor(rnd() * 40); return { name: "document.asset.setBlob", args: { guid: wild || !textures.length ? g : textures[0], format: "bin", bytes: Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255) } }; };
   // 字节上的命令：挑一份真有的分段字节
   const onBytes = (): Call => {

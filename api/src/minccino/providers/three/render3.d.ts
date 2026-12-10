@@ -21,6 +21,11 @@ export declare class Renderer3 implements RenderProvider {
     private slotNodes;
     /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
     private source;
+    /** 贴图（绘制工单第 4 刀）：问过上游的每一张；null = 上游这一刻没有（等它记进账再拿）。只留有几何用着的。 */
+    private textures;
+    private readonly noMap;
+    private readonly mapU;
+    private readonly mapSizeU;
     private cursor;
     private readonly gpus;
     /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -226,6 +231,11 @@ export declare class Renderer3 implements RenderProvider {
     } | null;
     /** 取账：null = 全部重拿；不然只重拿账上那几份（摆放先，新出现的那份顺手拿几何）。线稿设定换了 = 线全部重拿（这里跟几何一起拿）。 */
     private syncSource;
+    /** 向上游要一张贴图的像素，传给显卡（换掉手上的那一张）。上游这一刻没有 = 记成 null。放大、缩小都取最近的那一格（像素画看得清；以后归材质 / 画风）。 */
+    private fetchTexture;
+    private dropTextures;
+    /** 画一个槽的面之前：把这份几何的贴图换进面材质的 uniform（几份几何共用同一个材质，所以每次都换；不是带贴图口的材质 = 不管）。 */
+    private bindMap;
     /** 重拿一份的摆放：零个 = 放掉这一份；第一次出现 = 交 true（要拿几何）。槽节点跟着个数增减，矩阵照新的设。 */
     private takePlacements;
     private dropNode;

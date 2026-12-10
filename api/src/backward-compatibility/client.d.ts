@@ -91,8 +91,9 @@ export declare abstract class Client<Raw = unknown, Value = unknown> {
     /** 占哪块地方（结构）：part 的反面。给的字段和格子都要原样放回去，带着的也在里面。
      *  needs = 这份内容最低需要的号：号在自己内容里的客户（numberFrom = "own"）把它写进自己的头；别的客户不用看。 */
     abstract join(parts: Parts, needs: Version | null): Raw;
-    /** 从自己的内容里读出文件里写的号（numberFrom = "own" 而且有号的客户要写）。读不出来 = null（这一份拒读）；内容的样子不对可以抛 Unreadable。 */
-    numberOf(_raw: Raw): Version | null;
+    /** 从自己的内容里读出文件里写的号（numberFrom = "own" 而且有号的客户要写）。读不出来 = null（这一份拒读）；内容的样子不对可以抛 Unreadable。
+     *  current = 和 part 收到的同一个换名字的函数（2026-12-09 加的）：号写在一个文件里、那个文件的名字改过的客户，找那个文件之前先把文件名过一遍它；别的客户不用管。 */
+    numberOf(_raw: Raw, _current: TenantNames): Version | null;
     /** 没读的这一格由自己拿着吗（默认 = 不，由读这一份的人拿着）。 */
     keeps(_lease: Lease, _why: NotReadWhy): boolean;
     /** 读。认识的字段的值不是这个客户写得出来的 = 抛 Unreadable。 */
