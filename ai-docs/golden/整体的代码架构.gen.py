@@ -605,7 +605,7 @@ LIBS = [
 PAINT_KERNEL = dict(status="yellow", title="画画内核", tag="画画软件那一份的拷贝 · 新程序还没接", where="src/paint/kernel（正本在画画仓，这里不改）",
                     body=["图层、小块存储、合成、一笔的手感、ORA 的读写。不知道三维、元婴、UV。和渲染引擎一个地位：以后绘制系统经画的包装用它。"])
 y += row(BOTTOM[:4], PAD, body_w, y) + GAP
-y += row([dict(pick(BOTTOM, "文件库"), span=2), dict(pick(BOTTOM, "文件协议的判断"), span=1), PAINT_KERNEL], PAD, body_w, y) + GAP
+y += row([dict(pick(BOTTOM, "文件库"), span=1), dict(pick(BOTTOM, "文件协议的判断"), span=1), PAINT_KERNEL], PAD, body_w, y) + GAP
 gy = y
 gh = 40 + max(box_height(b, (body_w - 24 - GAP * (len(LIBS) - 1)) / len(LIBS)) for b in LIBS) + 12
 svg.append(f'<rect x="{PAD}" y="{gy}" width="{body_w}" height="{gh}" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#9a9a9a" stroke-width="1.5" stroke-dasharray="6 4"/>')
