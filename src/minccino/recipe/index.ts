@@ -65,6 +65,8 @@ export interface Recipe {
   /** 选中的那一套标记色；ownMarks = 视图的「选中色」不覆盖它。 */
   readonly marks: MarkColors;
   readonly ownMarks: boolean;
+  /** 选中的面不涂、换成它的边（画风的 marks.faces = edges）。 */
+  readonly facesAsEdges: boolean;
   /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
    *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、发光的线（null = 普通的线）。 */
   readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; readonly colorize: "model" | "part" | "none";

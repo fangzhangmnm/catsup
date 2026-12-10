@@ -252,6 +252,9 @@ export declare class Renderer3 implements RenderProvider {
     private sceneSphere;
     /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 共面时赢不赢（front）挑材质和几何。front = null = 都一样（都当赢的那一层）。 */
     private dress;
+    /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
+     *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
+    private facesAsEdges;
     private syncMarks;
     /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
     private faceSegs;

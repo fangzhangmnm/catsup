@@ -29,7 +29,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   surface: Object.freeze({ kind: "model", base: toHex(PALETTE.face), back: null, metal: 0, rough: 0.6, coat: 0, coatRough: 0.05, spec: 1, layers: Object.freeze([]) }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, occlusion: null }),
   color: Object.freeze({ palette: null, bitsPerChannel: null, dither: "none" }),
-  marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false }),
+  marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
   line: Object.freeze({ sketch: true, outline: null, glow: null }),
   pixel: Object.freeze({ mode: "fill", sizePx: 1 }),
   screen: Object.freeze({ glow: null, vignette: 0, crt: false }),
@@ -113,6 +113,7 @@ export function compileLook(look: Look): CompiledLook {
     colors: { paper: hex(env.background), warn: hex(sel.warn) },
     marks: { faceSelected: hex(sel.faceSelected), faceActive: hex(sel.faceActive), faceHover: hex(sel.faceHover), edgeSelected: hex(sel.edgeSelected), edgeActive: hex(sel.edgeActive), pointSelected: hex(sel.pointSelected), pointActive: hex(sel.pointActive) },
     ownMarks: sel.keep,
+    facesAsEdges: sel.faces === "edges",
     material: { shade, edges: line.sketch || glow ? "all" : "none", colorize, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.occlusion ? { ...env.occlusion } : null, env: sky,

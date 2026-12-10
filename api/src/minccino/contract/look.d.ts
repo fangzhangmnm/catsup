@@ -81,7 +81,7 @@ export type LookEnvironment = {
     readonly ground: LookColor | null;
     readonly occlusion: LookOcclusion | null;
 };
-/** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）。
+/** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）+ 选中的面怎么画。
  *  keep = 视图的「选中色」不换掉它（1-bit 只有两色、Tron 的橙是画风的一部分）。 */
 export interface LookMarks {
     readonly faceSelected: LookColor;
@@ -93,6 +93,8 @@ export interface LookMarks {
     readonly pointActive: LookColor;
     readonly warn: LookColor;
     readonly keep: boolean;
+    /** 选中的面怎么画（2026-12-10）：fill = 涂面（faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）。 */
+    readonly faces: "fill" | "edges";
 }
 /** 颜色：palette = 色板（null = 不限；有色板时画面上的颜色都落到这几种里，按亮度从暗到亮排）；bitsPerChannel = 色深（每通道几位，null = 不限）；
  *  dither = 抖动（none / ordered-4x4 = 4×4 有序抖动 / n64）。 */
