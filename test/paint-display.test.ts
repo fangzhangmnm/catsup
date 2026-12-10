@@ -70,7 +70,7 @@ function writeUvs(d: Document, src: AssetSceneSource): void {
   for (let c = 0; c < corner.end; c++) { if (!corner.alive(c)) continue; const p = at.get(cp[c])!; rows.push(c); values.push(...uvOf(p[0], p[1], p[2])); }
   d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: "UVMap", rows, values } }] as never, { label: "uv values" });
 }
-const MAPPING = { items: { color: { image: { ref: IMAGE }, uv: "UVMap" }, tile_uv: { uv: "UVMap" } } };
+const MAPPING = { items: { color: { image: { own: IMAGE }, uv: "UVMap" }, tile_uv: { uv: "UVMap" } } };
 /** 等摊开的那一下（它是异步的）。 */
 const settle = (): Promise<void> => new Promise((ok) => setTimeout(ok, 30));
 
@@ -105,7 +105,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
   });
   it("读到不对劲的不替人修：uv 写的列不在 = 这一行不交；读不懂的行不交、别的行照交；pixel_format 读不了的图 = 没有像素", async () => {
     const ora = await oraBytes();
-    const d = scene(ora, { items: { color: { image: { ref: IMAGE }, uv: "NoSuchColumn" }, a: { uv: "UVMap" }, b: { image: "not a reference", uv: "UVMap" }, c: {}, d: 3 } });
+    const d = scene(ora, { items: { color: { image: { own: IMAGE }, uv: "NoSuchColumn" }, a: { uv: "UVMap" }, b: { image: "not a reference", uv: "UVMap" }, c: {}, d: 3 } });
     const images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
     eq(JSON.stringify(src.geometry(ROOT)!.imageMapping), JSON.stringify([{ name: "a", uv: "uv:UVMap" }]), "只有读得懂、列在的那一行");
     eq(Object.keys(src.geometry(ROOT)!.tris.attributes).filter((k) => k.startsWith("uv:")).join(" "), "uv:UVMap");
@@ -162,7 +162,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     const main = JSON.parse(new TextDecoder().decode(files.get(`workpiece/images/${IMAGE}/image.json`)!)) as Record<string, { _version?: string }>;
     eq(main.pixel_format._version, "1.0.0", "pixel_format 是有定义的 property：号写在它的值里");
     const rootJson = JSON.parse(new TextDecoder().decode(files.get(`workpiece/definitions/${ROOT}/properties.json`)!)) as Record<string, { _version?: string }>;
-    eq(rootJson.image_mapping._version, "1.0.0", "image_mapping 同样");
+    eq(rootJson.image_mapping._version, "1.1.0", "image_mapping 同样");
     const door = await inspectPackage(memoryFiles(files), { build: build(), blobs });
     eq(door.blocking.length + door.droppable.length, 0, "再开：不挡、不问丢不丢");
     const again = await door.open();

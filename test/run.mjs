@@ -31,6 +31,7 @@ import "./paint-3-interpolation.test.ts";   // 列属性继承规则的「夹在
 import "./paint-5-uv-layout.test.ts";   // 铺法的小库、uv.layout、uv.snap（绘制工单第 5 刀，2026-12-09 Fable）
 import "./paint-6-texel-owners.test.ts";   // 每一格归谁、最后那一份上的落点（绘制工单第 6 刀，2026-12-09 Fable）
 import "./paint-8-no-place.test.ts";   // 「没有位置」只有一处读法：小库 place-on-canvas、三家答的一样、元婴照声明的凭空填（绘制工单第 8 刀，2026-12-10 Fable）
+import "./paint-9-own-reference.test.ts";   // 归属的引用 { own }：规矩 one-owner、抄一组带着归属的东西、做成唯一（绘制工单第 9 刀，2026-12-10）
 import "./tip-coverage.test.ts";   // 笔尖的标准答案（小库 tip-coverage；绘制工单第 7 刀，2026-12-09）
 import "./paint-7-stall.test.ts";   // 绘制工单第 7 刀探路：标准答案 → 薄层 → 画画内核的档口 → 元婴的一步（Node）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）

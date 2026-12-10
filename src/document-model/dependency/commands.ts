@@ -14,14 +14,21 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删掉（user 1.560：和 asset.remove 是同一样东西两份；撤销栏的名字是手势的 label）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：asset.remove 是底层命令（照写的面 remove），搬到 src/document-model/asset-commands；这里只剩 document.asset.remapUsers（上层）。
 //   上面第 1、4、5 行说的 document.asset.delete 现在住那边，意思不变。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 9 刀）：document.asset.shallowCopy 从 src/document-model/expansion/part-commands.ts 搬来
+//   （名字、参数不变；它只管引用，不认识部件），多一条要求：给的这一组得把每样东西沿归属的引用走到的、在的东西都带上，不全 = 不做，说缺哪几样（ownedNotCopied）。
+//   依据 = user 12-10 批的第三句「抄一样东西时归属的引用指着的东西跟着抄一份、改指（新的 GUID 叫的人给）」：带全之后，原来就有的
+//   「这一组里互相指着的改指新的」让新的一份归属新的一份；不带全，抄出来的那一刻同一样东西就有两个主人（规矩 one-owner 也会拒，这里先说清缺什么）。
+//   底层的 document.asset.copy 不动（照工件写的面一一对应，不认识引用）：用它抄带着归属的引用的东西 = 被规矩当条拒。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
-import type { CommandRegistry } from "../command-registry/index.ts";
+import { CommandCanceled, type CommandRegistry } from "../command-registry/index.ts";
 import type { WritePass } from "../undo/index.ts";
 import { eachRefIn, remapUsers } from "./refs.ts";
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what}`); }
+function badArg(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
+function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never { throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` }); }
 /** 每样都在。 */
 function present(cmd: string, w: AssetWriter, gs: readonly Guid[], what: string): Guid[] {
   for (const g of gs) if (!w.has(g)) bad(cmd, `${what}: ${g} is not in this file`);
@@ -50,4 +57,26 @@ export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): v
       return remapUsers(w, p, map, within);
     },
   });
+
+  /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份；这一组里互相指着的改指新的（引用的两种写法都改，写法不变），指着外面的不动；里面部件的 guid 照抄。
+   *  这一组里每样东西用归属的引用指着的、在的东西也得在这一组里（一层一层都是）：不全 = 不做，说缺哪几样。 */
+  reg.define({ name: "document.asset.shallowCopy", run(w: AssetWriter, p: WritePass, a) {
+    const C = "document.asset.shallowCopy";
+    const map = new Map<Guid, Guid>(), news = new Set<Guid>();
+    (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
+      if (!w.has(o)) cancel(C, "assetNotFound", { guid: o }, `pairs[${i}] old ${o} is not there`);
+      if (w.has(n)) cancel(C, "guidAlreadyUsed", { guid: n }, `pairs[${i}] new ${n} is already there`);
+      if (map.has(o)) badArg(C, `pairs names ${o} twice`);
+      if (news.has(n)) badArg(C, `pairs uses new ${n} twice`);
+      map.set(o, n); news.add(n);
+    });
+    const missing = new Set<Guid>();
+    for (const o of map.keys()) eachRefIn(w.find(o, []) as AssetDoc | undefined, (t, owned) => { if (owned && !map.has(t) && w.has(t)) missing.add(t); });
+    if (missing.size) {
+      const list = [...missing].sort();
+      cancel(C, "ownedNotCopied", { count: list.length, guids: list.join(" ") }, `pairs leaves out ${list.join(", ")}, which the listed assets own (an owned thing is copied with its owner: give it a new guid too)`);
+    }
+    for (const [o, n] of map) w.copy(p, o, n);
+    remapUsers(w, p, map, [...news]);
+  } });
 }

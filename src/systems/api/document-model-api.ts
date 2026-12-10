@@ -39,7 +39,7 @@ const DOCUMENT_ASSET: ApiModule = {
         values: { shape: { kind: "map", keys: "string", of: { kind: "numbers", allowEmpty: true } }, optional: true, doc: "Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute)." },
       } },
     { name: "document.asset.copy",
-      doc: "Copies an asset (its properties, tables and blob) to a new guid.",
+      doc: "Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallowCopy, which copies the owned things along.",
       params: {
         from: { shape: { kind: "guid" }, doc: "The asset to copy." },
         to: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
@@ -152,7 +152,7 @@ const DOCUMENT_ASSET: ApiModule = {
         sub: { shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] }, allowEmpty: true }, optional: true, doc: "Path inside each child to the place actually written (default: the child itself)." },
       } },
     { name: "document.asset.shallowCopy",
-      doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).",
+      doc: "Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy (both kinds of reference, { ref } and { own }, keep their kind); assets not listed keep being used as the originals (shared). What a listed asset owns (points at with { own }) must be listed too, level after level, because a thing can have only one owner: if something owned is left out nothing is copied and ownedNotCopied names what is missing (document.dependency.ownClosure gives the whole list). For a deep copy, list everything it uses (its dependency closure).",
       params: {
         pairs: { shape: { kind: "list", of: { kind: "tuple", of: [{ kind: "guid" }, { kind: "guid" }] } }, doc: "[old guid, new guid] pairs." },
       } },

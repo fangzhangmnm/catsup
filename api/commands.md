@@ -73,7 +73,7 @@ Adds elements (rows) to one table of an asset; gives back their row numbers. The
 
 ### document.asset.copy
 
-Copies an asset (its properties, tables and blob) to a new guid.
+Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallowCopy, which copies the owned things along.
 
 - 模块：document.asset
 - 参数：
@@ -234,7 +234,7 @@ Sets values in one container of an asset's properties: one value per child (`val
 
 ### document.asset.shallowCopy
 
-Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy; assets not listed keep being used as the originals (shared). For a deep copy, list everything it uses (its dependency closure).
+Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy (both kinds of reference, { ref } and { own }, keep their kind); assets not listed keep being used as the originals (shared). What a listed asset owns (points at with { own }) must be listed too, level after level, because a thing can have only one owner: if something owned is left out nothing is copied and ownedNotCopied names what is missing (document.dependency.ownClosure gives the whole list). For a deep copy, list everything it uses (its dependency closure).
 
 - 模块：document.asset
 - 参数：
@@ -1173,13 +1173,14 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
 
 ### part.makeUnique
 
-Copies the one asset the given parts place to a new guid and makes those parts place the copy.
+Copies the one asset the given parts place to a new guid and makes those parts place the copy. What that asset owns (points at with { own }, level after level; document.dependency.ownClosure lists it) is copied along, each to the new guid given in owned, and the copy owns the copies; if owned leaves one out nothing is done (ownedNotCopied names what is missing).
 
 - 模块：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `guid`（必有）：guid — The new guid for the copy.
+  - `owned`（可省）：map string → guid（可以空） — Old guid to new guid for each thing the asset owns (default: none).
 
 ### part.mergeInto
 

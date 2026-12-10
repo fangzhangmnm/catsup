@@ -13,4 +13,5 @@ export declare function inventory(reader: AssetReader, dep: DependencyGraph): re
 export declare function orphans(reader: AssetReader, roots: Iterable<Guid>): readonly Guid[];
 export { registerDependencyCommands } from "./commands.ts";
 export { DependencyGraph, type DepReads, type DepSource, type RefCount } from "../../derived-data/dependency-graph/index.ts";
-export { isRef, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";
+export { isRef, isOwn, eachRefIn, rewriteRefs, remapUsers } from "./refs.ts";
+export { ONE_OWNER, ownRules } from "./own-rule.ts";

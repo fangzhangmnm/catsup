@@ -12,7 +12,7 @@ import { version, type Version } from "../backward-compatibility/index.ts";
 /** zip 容器：最外面的客户，不认识 app。2.0.0 之前用一个整数的契约号，不认。 */
 export const CONTAINER = Object.freeze({ who: "catsup-container", version: version(2, 0, 0) });
 /** 三维内核：占 workpiece/。管 GUID、asset 怎么存、目录结构。 */
-export const KERNEL = Object.freeze({ who: "catsup-kernel", place: "workpiece/", version: version(21, 0, 0) });
+export const KERNEL = Object.freeze({ who: "catsup-kernel", place: "workpiece/", version: version(21, 1, 0) });   // 21.1.0（2026-12-10，绘制工单第 9 刀）：引用多一种写法 { "own": GUID }（归属的引用）；21.0.0 的程序把它当普通数据、看不到这条引用
 
 /** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（没有那个 property，或者它说的不是登记过的名字）：它的 geometry.safetensors 照声明读。
  *  （元婴的说法：unknown-type。）没有号的概念，不编号（2026-12-04 夜：几何的号住在说几何是哪一种的那个 property 的值里；没有哪一种 = 没有号）。

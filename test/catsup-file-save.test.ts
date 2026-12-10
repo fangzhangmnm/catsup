@@ -79,7 +79,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "kernel": "21.0.0", "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" } }', "谁写的在内核的头里");
+    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "kernel": "21.1.0", "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" } }', "谁写的在内核的头里");
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });

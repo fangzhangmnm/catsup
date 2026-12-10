@@ -57,7 +57,7 @@ async function packageOf(): Promise<Uint8Array> {
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(4 + 40 * x + 16 * z, 4 + 40 * y + 16 * z); }
   d.runGesture([
     { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet" } }, values } },
-    { name: "document.asset.setPropertyValues", args: { guid: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { ref: IMAGE }, uv: "UVMap" } } }] } },
+    { name: "document.asset.setPropertyValues", args: { guid: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ] as never, { label: "uv" });
   return packageBytes(file.copy(), streamZipCodec);
 }
