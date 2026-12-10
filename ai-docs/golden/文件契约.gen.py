@@ -187,7 +187,7 @@ def zip_picture(X, Y):
     T(mx + 130, my + 52, "最上面：", 12, fill=SUB)
     T(mx + 186, my + 52, "_version", 13, mono=True)
     pill(mx + 296, my + 52, "1.0.0", BLUE, 12)
-    para(kx + 16, my + mh + 28, "textures/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 最上面一个 _version。每种 asset 类型、每种几何类型是内核的客户；每种有定义的 property 有自己的号，不是客户，号写在它自己的值里。", kw - 32, 13, SUB, lh=20)
+    para(kx + 16, my + mh + 28, "images/ · audio/ · texts/ · layers/ · imports/ · origins/ · editor_scenes/ 同一个样子：每个 asset 一个文件夹，主 JSON 最上面一个 _version。每种 asset 类型、每种几何类型是内核的客户；每种有定义的 property 有自己的号，不是客户，号写在它自己的值里。", kw - 32, 13, SUB, lh=20)
 
     # 右边一列：别的客户
     rx_, rw = X + 646, 318

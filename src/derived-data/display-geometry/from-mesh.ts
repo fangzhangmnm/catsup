@@ -19,7 +19,7 @@ import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../utilities/exact-math/index.ts";
-import type { DisplayGeometry, DisplayGeometryFrom } from "./index.ts";
+import type { DisplayAttribute, DisplayGeometryFrom, DisplayGeometryShape } from "./index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
@@ -32,12 +32,14 @@ const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]
 export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["smooth_default"]);
 /** smooth_default 的意思是这份做法定的：它的定义（名字 → 现在的号）。总接线把这张登记单递给文档的口。 */
 export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ smooth_default: version(1, 0, 0) }), definitionOnly: Object.freeze(["smooth_default"]) });   // definitionOnly（2026-12-09）：这份做法只读定义上的 smooth_default，部件的覆盖里写了不起作用，写覆盖的命令拒
-/** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。 */
+/** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。
+ *  角上的列（绘制工单第 4 刀，2026-12-09）：叫的人点名要带的 UV 列是角上的任意一列，这里不知道是哪几列，所以角那张表上任何一列被写过都算（多报，不漏）。 */
 function meshTouched(a: AssetTouched): boolean {
   if (a.notes) return true;
   for (const [domain, t] of a.tables) {
     if (!DOMAINS.has(domain)) continue;
     if (t.whole || t.rows || t.columnsChanged) return true;
+    if (domain === "corner" && t.columns.length > 0) return true;
     for (const c of t.columns) if (READ_COLUMNS.has(`${domain}.${c}`)) return true;
   }
   return false;
@@ -54,8 +56,8 @@ const FAN_STEPS = 256;
 const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
-function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>): DisplayGeometry | string {
-  try { return compute(tables, properties.smooth_default, tris); } catch (e) {
+function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[]): DisplayGeometryShape | string {
+  try { return compute(tables, properties.smooth_default, tris, uvColumns); } catch (e) {
     // 程序的毛病才走到这里；不往外抛，交回读不懂、说是什么
     return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
@@ -65,7 +67,7 @@ export const MESH_DISPLAY_GEOMETRY: DisplayGeometryFrom = meshDisplayGeometry;
 export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshTouched;
 
 const bad = (detail: string): string => detail;
-function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMesh | string): DisplayGeometry | string {
+function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMesh | string, uvColumns: readonly string[]): DisplayGeometryShape | string {
   // ---- 三角形的缓存交回原因 = 照样交回；smooth_default
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
@@ -180,6 +182,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   const slots = new Map<number, number[]>();
   for (let f = 0; f < nF; f++) if (drawn[f]) { const sl = slotOf(f); let a = slots.get(sl); if (!a) slots.set(sl, (a = [])); a.push(f); }
   const triFace = new Int32Array(triCount);   // 第三十三刀：每个三角形来自哪张面（面那张表的行号）
+  const triCorner = new Int32Array(3 * triCount);   // 每个三角形顶点是角那张表的哪一行（带 UV 列用；绘制工单第 4 刀）
   const position = new Float64Array(9 * triCount), normal = new Float32Array(9 * triCount), groups: { slot: number; start: number; count: number }[] = [];
   const nrm = new Float64Array(3);
   let o = 0;
@@ -192,6 +195,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
         for (let i = 0; i < 3; i++) {   // 绕向 = 面的绕向（缓存交出来就是）
           const j = tm.tri[3 * t + i];
           const p = 3 * cpr[s + j];
+          triCorner[o / 3] = rc[s + j];
           position[o] = P[p]; position[o + 1] = P[p + 1]; position[o + 2] = P[p + 2];
           fan(f, j, nrm);
           normal[o] = nrm[0]; normal[o + 1] = nrm[1]; normal[o + 2] = nrm[2];
@@ -202,6 +206,17 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     groups.push({ slot: sl, start, count: o / 3 - start });
   }
 
+  // ---- 点名要带的角上的列（UV）：是角上宽 2 的小数的，照三角形的顶点排好带上（NaN 原样带）；别的不带
+  const uvs: Record<string, DisplayAttribute> = {};
+  for (const name of uvColumns) {
+    const c = col("corner", name);
+    if (!c || c.width !== 2 || Object.hasOwn(uvs, name)) continue;
+    const v = geo.column("corner", name);
+    if (!(v instanceof Float64Array) && !(v instanceof Float32Array)) continue;
+    const out = new Float32Array(2 * (o / 3));
+    for (let i = 0, n = o / 3; i < n; i++) { const k = 2 * triCorner[i]; out[2 * i] = v[k]; out[2 * i + 1] = v[k + 1]; }
+    uvs[name] = { array: out, size: 2 };
+  }
   // ---- 线：每条活的、没藏的边一段（按行号）
   const lineOf: number[] = [];
   for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideE[e]) lineOf.push(e);
@@ -229,5 +244,6 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     groups,
     lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
     points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
+    uvs,
   };
 }

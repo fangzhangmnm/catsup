@@ -33,16 +33,28 @@
 //   这个文件现在剩的：把两样派生数据接到画的引擎的接口上（pools / geometry / placements / placementOf / cursor）、数「没画的各几个」、引擎手里那一份的对照（listEngineHeld）。
 //   显示的几何报「动过」的那几份，这里两组都报（几何要重拿 + 位置表要重拿）：它报的里面有「是不是形状变了」（整个加了 / 没了、种类换了），这时那份几何摆不摆跟着变；
 //   派生数据的账不分这两种，所以只改了形状的也多报一次位置表（多报，不漏）。
+// edited 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀）：一份几何带着的 image_mapping 的每一行原样交给渲染引擎——UV 列变成三角形上的属性 "uv:" + 列名，行里的图 = 贴图的 id（图的 GUID）；
+//   哪一行画成什么是渲染引擎和以后的材质的事。图的像素不归这里：总接线递一个口（DisplayImages；产品里是绘制系统的 openPaintImagePixels），这里只转手——
+//   texture(id) 问它要像素，每本引擎开的账底下多一本它的订阅（哪几张图的像素要重拿）。没递 = 没有一张图拿得到像素（面照白模画）。
+//   行里写的图在不在、是不是图、读不读得了，这里不判断：拿不到像素 = 那个口交 null。
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import type { InstanceId, InstancedObjects } from "../document-model/expansion/index.ts";
 import { DRAWN, SCENE, placementsOf, type Placements } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
-import type { DisplayGeometries } from "../derived-data/display-geometry/index.ts";
-import { geometryDigest, placementsDigest, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource } from "../minccino/contract/scene-source.ts";
+import type { DisplayGeometries, DisplayGeometry } from "../derived-data/display-geometry/index.ts";
+import { geometryDigest, placementsDigest, type AttrArray, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource, type TextureId, type TexturePixels } from "../minccino/contract/scene-source.ts";
+
+/** 图的像素的口（总接线递；显示不 import 交它的那一家）：一张图现在的像素（拿不到 = null）、开一本账记哪几张图的像素要重拿。 */
+export interface DisplayImages {
+  pixels(image: Guid): TexturePixels | null;
+  subscribe(): { take(): readonly Guid[]; close(): void };
+}
+/** UV 列在渲染引擎的接口上的属性名。 */
+const uvAttribute = (column: string): string => `uv:${column}`;
 
 /** 一本开着的账。底下两本都是派生数据的订阅：显示的几何（哪几份几何的样子动过、是不是形状变了）+ 摆放表（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面）。
  *  reset = 全部重拿（开账后的第一次）。 */
-interface Book { readonly geo: ReturnType<DisplayGeometries["subscribe"]>; readonly pl: ReturnType<Placements["subscribe"]>; reset: boolean; open: boolean }
+interface Book { readonly geo: ReturnType<DisplayGeometries["subscribe"]>; readonly pl: ReturnType<Placements["subscribe"]>; /** 图的像素的账（没递那个口 = null）。 */ readonly img: ReturnType<DisplayImages["subscribe"]> | null; reset: boolean; open: boolean }
 /** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
 interface Src { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: Parameters<typeof placementsOf>[0]["derived"] & Parameters<typeof displayGeometriesOf>[0]["derived"];
@@ -56,33 +68,40 @@ export class AssetSceneSource implements SceneSource {
   readonly #t: InstancedObjects;
   readonly #p: Placements;
   readonly #display: DisplayGeometries;
+  readonly #images: DisplayImages | null;
+  /** 带图的几何交出去的那一份（跟着派生数据留着的那一份走，它没了这一份也没了）。 */
+  readonly #withImages = new WeakMap<DisplayGeometry, PoolGeometry>();
   /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表 + 名单（document 就是；不要写的面）。
-   *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。 */
-  constructor(src: Src, root: Guid) {
+   *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。
+   *  images = 图的像素的口（绘制工单第 4 刀）；不给 = 没有一张图拿得到像素。 */
+  constructor(src: Src, root: Guid, images?: DisplayImages) {
     if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
     this.#display = displayGeometriesOf(src);   // 这份文档交给显示的三角形和线：跟 document 同寿命，第一次问才开
     this.#p = placementsOf(src, root);   // 这个根的摆放表：跟 document 同寿命，显示、吸附、拾取同一份
     this.#t = this.#p.table;
+    if (images !== undefined && (!images || typeof images.pixels !== "function" || typeof images.subscribe !== "function")) throw new Error("AssetSceneSource: images is { pixels(image), subscribe() }");
+    this.#images = images ?? null;
   }
   /** 上一次全部走一遍（pools）时没画的，各几个物体。 */
   get skipped(): { readonly missing: number; readonly notMesh: number; readonly unreadable: number } { return { ...this.#skipped }; }
   /** 开着的账一起关。 */
-  dispose(): void { for (const b of this.#books) { b.open = false; b.geo.close(); b.pl.close(); } this.#books.clear(); }
+  dispose(): void { for (const b of this.#books) { b.open = false; b.geo.close(); b.pl.close(); b.img?.close(); } this.#books.clear(); }
 
   cursor(): SceneCursor {
-    const b: Book = { geo: this.#display.subscribe(), pl: this.#p.subscribe(), reset: true, open: true };
+    const b: Book = { geo: this.#display.subscribe(), pl: this.#p.subscribe(), img: this.#images ? this.#images.subscribe() : null, reset: true, open: true };
     this.#books.add(b);
     return {
       take: (): SceneDelta | null => {
         if (!b.open) throw new Error("AssetSceneSource: this cursor is closed");
         const { reset } = b;
         b.reset = false;
-        if (reset) { b.geo.take(); b.pl.take(); return null; }
+        if (reset) { b.geo.take(); b.pl.take(); b.img?.take(); return null; }
         const g = new Set<Guid>(), p = new Set<Guid>();
+        const textures = b.img ? b.img.take() : [];   // 全部重拿时贴图也全部重拿：这一本取掉就行
         if (!this.#translate(b, g, p)) return null;
-        return { geometry: [...g], placements: [...p] };
+        return { geometry: [...g], placements: [...p], textures };
       },
-      close: (): void => { b.open = false; b.geo.close(); b.pl.close(); this.#books.delete(b); },
+      close: (): void => { b.open = false; b.geo.close(); b.pl.close(); b.img?.close(); this.#books.delete(b); },
     };
   }
 
@@ -103,8 +122,21 @@ export class AssetSceneSource implements SceneSource {
   }
 
   geometry(pool: PoolId): PoolGeometry | null {
-    return this.#display.geometry(pool);   // 留着的那一份（派生数据：没动过就不重算）
+    const g = this.#display.geometry(pool);   // 留着的那一份（派生数据：没动过就不重算）
+    if (!g) return null;
+    if (g.imageMapping.length === 0) return g;   // 不带图：原样那一份（多出来的两格是空的，渲染引擎不看）
+    // 带着图的行：UV 列挂到三角形的属性上（数组还是那一份，不抄），行原样交
+    const made = this.#withImages.get(g);
+    if (made) return made;   // 同一份留着的几何 = 同一份交出去的（没动的时候两次问是同一份）
+    const attributes: Record<string, AttrArray> = { ...g.tris.attributes };
+    for (const [column, a] of Object.entries(g.uvs)) attributes[uvAttribute(column)] = a;
+    const out: PoolGeometry = { tris: { count: g.tris.count, attributes, face: g.tris.face }, groups: g.groups, lines: g.lines, points: g.points,
+      imageMapping: g.imageMapping.map((r) => (r.image === null ? { name: r.name, uv: uvAttribute(r.uv) } : { name: r.name, texture: r.image, uv: uvAttribute(r.uv) })) };
+    this.#withImages.set(g, out);
+    return out;
   }
+
+  texture(id: TextureId): TexturePixels | null { return this.#images ? this.#images.pixels(id) : null; }
 
   placements(pool: PoolId): PoolPlacements {
     const ids = this.#isMesh(pool) ? this.#p.ofAsset(pool).rows : [], m = new Float64Array(12 * ids.length);   // 画的那几行、先后稳定：摆放表说的

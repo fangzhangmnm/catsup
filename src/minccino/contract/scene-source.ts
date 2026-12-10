@@ -7,8 +7,14 @@
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十五刀「引擎手里的那一份进名单」）：末尾加引擎手里那一份的问法（HeldSource）和摘要的小函数——
 //   这个文件从此除了类型还有三个纯函数（零依赖、不 import 任何东西）：引擎和显示两头拍摘要用同一个（照 pixel-diff.ts 的先例）。
 // edited 2026-11-29 by Claude Opus 5.5（上岸表第 102 件）：几何加一样可选的「点」（points：位置 + 每个点是点表的哪一行），摘要跟着加（没有点 = 摘要和以前一样）。
+// edited 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀；user 12-09 批「渲染引擎的接口多贴图」，名字用游戏开发的标准叫法）：
+//   三角形上每一列 UV 坐标一个属性（名字 = "uv:" + 列名）；一份几何照名字带 imageMapping（每一行：语义的名字、贴图、用哪个 UV 属性）；
+//   SceneSource.texture() 交一张贴图的像素；SceneDelta.textures = 像素要重拿的贴图。接口里没有「第几张图」。
 
 export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
+export type TextureId = string;   // 一张贴图 = 上游的一个 id（引擎不解释）
+/** 一张贴图的像素：RGBA 各 8 位、sRGB、不预乘、行从上到下。 */
+export interface TexturePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
 
 /** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
 export interface SceneSource {
@@ -22,6 +28,8 @@ export interface SceneSource {
   placements(pool: PoolId): PoolPlacements;
   /** 反查：这条路径（从根下来的部件 GUID）现在是哪一份几何的第几个放置。不在、不画 = null。 */
   placementOf(path: readonly string[]): { readonly pool: PoolId; readonly id: number } | null;
+  /** 一张贴图现在的像素。现在拿不到（还没准备好、读不了、不在了）= null：用到它的面照没有贴图画；准备好了上游把它记进账（SceneDelta.textures）。 */
+  texture(id: TextureId): TexturePixels | null;
 }
 export interface SceneCursor {
   /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。
@@ -35,6 +43,8 @@ export interface SceneDelta {
   readonly geometry: readonly PoolId[];
   /** 放置要重拿的。不再画的也在这里面：重拿回来是零个。 */
   readonly placements: readonly PoolId[];
+  /** 像素要重拿的贴图。引擎只管它用着的那几张。 */
+  readonly textures: readonly TextureId[];
 }
 export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 export interface PoolGeometry {
@@ -52,6 +62,10 @@ export interface PoolGeometry {
   readonly points?: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
     /** 每个点是这份几何的哪一个点（点那张表的行号）；count 个。点的标记（Mark 的 rows）指的就是这个行号。 */
     readonly point: Int32Array };
+  /** 这份几何带着的每一行（照名字；先后不作数）：语义的名字、贴图（可以没有）、用 tris.attributes 里的哪一个 UV 属性。不给 = 没有。
+   *  UV 属性（"uv:" + 列名，2，单精度）：这一行带贴图时 = 那张贴图的像素坐标（原点左上、u 往右、v 往下、整数在像素的角上）；NaN = 这个顶点的角没有位置（这张面照没有贴图画）。
+   *  哪一行画成什么是引擎的事：现在没有材质，名字是 "color" 的那一行画成面的颜色，别的行带着不画。 */
+  readonly imageMapping?: readonly { readonly name: string; readonly texture?: TextureId; readonly uv: string }[];
 }
 export interface PoolPlacements {
   readonly count: number;
@@ -88,7 +102,8 @@ export function geometryDigest(g: PoolGeometry | null): HeldJson {
   const attrs = (a: Readonly<Record<string, AttrArray>>): HeldJson => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, arrayDigest(a[k].array)]);
   return { tris: [g.tris.count, attrs(g.tris.attributes), arrayDigest(g.tris.face)], groups: g.groups.map((x) => [x.slot, x.start, x.count]),
     lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)],
-    ...(g.points ? { points: [g.points.count, attrs(g.points.attributes), arrayDigest(g.points.point)] } : {}) };
+    ...(g.points ? { points: [g.points.count, attrs(g.points.attributes), arrayDigest(g.points.point)] } : {}),
+    ...(g.imageMapping && g.imageMapping.length ? { imageMapping: g.imageMapping.map((r) => [r.name, r.texture ?? null, r.uv]) } : {}) };
 }
 /** 一份位置表的摘要：个数 + 矩阵的摘要。 */
 export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices), arrayDigest(p.ids)]; }

@@ -25,7 +25,7 @@ const row = (main: string, geometry = false, content: string | null = null): Fil
 export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
   definitions: row("properties.json", true),
   materials: row("material.json"),
-  textures: row("texture.json", false, "image"),
+  images: row("image.json", false, "image"),   // 2026-12-09 绘制工单第 4 刀：原来叫 textures、主 JSON 叫 texture.json（user 12-09 定，照 Blender）；老名字在改名和退役的表里（src/backward-compatibility/name-changes.ts）
   audio: row("audio.json", false, "audio"),
   texts: row("text.json", false, "text"),
   layers: row("layer.json"),

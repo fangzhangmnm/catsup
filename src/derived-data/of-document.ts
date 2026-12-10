@@ -20,7 +20,7 @@ import type { DerivedDataList } from "./base.ts";
 import { DerivedAttributes, type StepSource } from "./derived-attributes/index.ts";
 import { openDerivedTriMeshes, type DerivedTriMeshes, type TriMeshKind } from "./tri-mesh/index.ts";
 import { openSnapTargets, type SnapTargetFrom, type SnapTargetKind, type SnapTargets } from "./snap-target/index.ts";
-import { DisplayGeometries, type DisplayGeometryFrom, type DisplayGeometryKind } from "./display-geometry/index.ts";
+import { DisplayGeometries, type DisplayGeometryFrom, type DisplayGeometryKind, type DisplayImageMapping } from "./display-geometry/index.ts";
 import { GeometryBounds } from "./geometry-bounds/index.ts";
 
 /** 一种几何类型的读法 = 三份做法：怎么切三角形、怎么做吸附对象、怎么做交给显示的三角形和线。三份吃的都是 derived attributes 交的表。
@@ -28,7 +28,7 @@ import { GeometryBounds } from "./geometry-bounds/index.ts";
 export interface GeometryReading {
   readonly tris: TriMeshKind<any>;   // eslint-disable-line @typescript-eslint/no-explicit-any -- 部门补的时候自己留的东西，这里不看
   readonly snap: { readonly from: SnapTargetFrom; touched(a: AssetTouched): boolean };
-  readonly display: { readonly from: DisplayGeometryFrom; touched(a: AssetTouched): boolean; readonly keys: ReadonlySet<string> };
+  readonly display: { readonly from: DisplayGeometryFrom; touched(a: AssetTouched): boolean; readonly keys: ReadonlySet<string>; /** 定义上「哪个语义 → 哪张图、照哪一列 UV」怎么读（绘制工单第 4 刀）；不给 = 这种几何不带图。 */ readonly imageMapping?: DisplayImageMapping };
 }
 
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
@@ -91,7 +91,7 @@ export function displayGeometriesOf(src: Src): DisplayGeometries {
   const o = openOf(src, "displayGeometriesOf");
   if (o.display) return o.display;
   const tris = trisOf(src, o), traceable = traceableTrisOf(src, o), kinds: Record<string, DisplayGeometryKind> = {};
-  for (const [type, r] of Object.entries(o.readings)) kinds[type] = { tris: tris[type], traceableTris: traceable[type], from: r.display.from, touched: r.display.touched, keys: r.display.keys };
+  for (const [type, r] of Object.entries(o.readings)) kinds[type] = { tris: tris[type], traceableTris: traceable[type], from: r.display.from, touched: r.display.touched, keys: r.display.keys, ...(r.display.imageMapping ? { imageMapping: r.display.imageMapping } : {}) };
   return (o.display = new DisplayGeometries(src, derivedAttributesOf(src), kinds));
 }
 /** 这份文档每份几何自己的外框（选中的标记读）。 */

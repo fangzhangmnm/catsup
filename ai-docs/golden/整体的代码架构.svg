@@ -245,13 +245,17 @@
 <text x="944.6" y="2341.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">判意图。后两样归谁说不清（没整理好，上岸表第 144 件）。</text>
 <rect x="1421.3670886075947" y="1612" width="338.63291139240505" height="767" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1433.4" y="1636.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
-<rect x="1433.4" y="1652.0" width="314.6" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="1433.4" y="1652.0" width="314.6" height="238.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1447.4" y="1672.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1447.4" y="1705.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">显示</text>
 <text x="1447.4" y="1723.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/workpiece-view</text>
 <text x="1447.4" y="1750.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把两样派生数据接到渲染引擎的接口上：交给显示</text>
 <text x="1447.4" y="1769.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的三角形和线、摆放表。读数据基座又认识渲染引</text>
 <text x="1447.4" y="1788.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">擎的只有它。自己不在元婴上开账、不留几何。</text>
+<text x="1447.4" y="1807.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一份几何照 image_mapping 的名字带着每一行</text>
+<text x="1447.4" y="1826.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">：贴图、UV 列（绘制工单第 4 刀，12-09）。</text>
+<text x="1447.4" y="1845.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">贴图的像素经总接线递进来的口拿（绘制系统交）</text>
+<text x="1447.4" y="1864.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，显示不 import 绘制系统。</text>
 <rect x="40.0" y="2395.0" width="331.2" height="842.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="54.0" y="2415.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="54.0" y="2448.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">文档的生命周期（在文档外面）</text>
@@ -381,7 +385,7 @@
 <rect x="908.0" y="3678.0" width="852.0" height="276.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="922.0" y="3698.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
 <text x="922.0" y="3731.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）绘制系统</text>
-<text x="922.0" y="3749.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做；设计定了（绘制工单，user 2026-12-09）· 前缀 paint.</text>
+<text x="922.0" y="3749.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/paint · 只有两个 property 的定义和给显示的两份读法（绘制工单第 4 刀，12-09）；命令没做 · 前缀 paint.</text>
 <text x="922.0" y="3776.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">管像素。这一家定义 mesh 的定义上的语义表这个 property：语义的名字 → 贴图的引用、照哪一列 UV。写着的那一列就是 UV：人指定的</text>
 <text x="922.0" y="3795.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不照列的样子认。user 12-09：「颜色是几何的语义，或者说的极端点，和顶点色一样是几何。材质是把语义转变成屏幕上的东西」。画布</text>
 <text x="922.0" y="3814.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">自己的数据不存：多大在贴图的字节里，占着哪里从 UV 列算。</text>
@@ -843,7 +847,7 @@
 <text x="632.7" y="7087.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> import。别处不许出现版本的比较（守卫）。接到它的客户：zip 容器、三维内核、asset</text>
 <text x="632.7" y="7106.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 类型、工作台和它的模块、参考窗；成员：property、几何类型、配置组。</text>
 <rect x="1197.3" y="6932.0" width="562.7" height="409.0" rx="8" fill="#fff3c9" stroke="#b08f1f" stroke-width="1.3"/>
-<text x="1211.3" y="6952.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">画画软件那一份的拷贝 · 新程序还没接</text>
+<text x="1211.3" y="6952.0" font-size="11.5" font-weight="bold" fill="#b08f1f" text-anchor="start">画画软件那一份的拷贝 · 新程序经画的包装用它解开图的字节（绘制工单第 4 刀）</text>
 <text x="1211.3" y="6985.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">画画内核</text>
 <text x="1211.3" y="7003.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/paint/kernel（正本在画画仓，这里不改）</text>
 <text x="1211.3" y="7030.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">图层、小块存储、合成、一笔的手感、ORA 的读写。不知道三维、元婴、UV。和渲染引擎一</text>

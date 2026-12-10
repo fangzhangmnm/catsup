@@ -7,6 +7,7 @@ import "./paint-kernel-surface.test.ts";
 import "./test-tiers-guard.test.ts";   // 测试分档守卫：没登记的、测试之间互相 import、探针表（2026-11-10 Opus）
 import "./catsup-file-format.test.ts";   // 大刀第五刀第 2 段：文件库的排版，手写的单个文件对字节（2026-11-22 Opus）
 import "./catsup-file-door.test.ts";   // 大刀第五刀第 3 段：文件库的进门（手写的包来回逐字节、坏包一张表、丢）（2026-11-22 Opus）
+import "./paint-display.test.ts";   // 绘制工单第 4 刀：image_mapping 的行、UV 列、图的像素经显示入口交给渲染引擎；存了再开（2026-12-09 Fable）
 import "./catsup-file-save.test.ts";   // 大刀第五刀第 4 段：文件库的改没改过、钉、回话（2026-11-22 Opus）
 import "./catsup-file-walk.test.ts";   // 大刀第五刀第 5 段：文件库的随机走（二十个种子 × 三百步）（2026-11-22 Opus）
 import "./backward-compatibility.test.ts";   // 上岸表第 164 件：三个数、判断的函数逐格、客户转租 / 离不了谁 / 带着不认识的东西（2026-12-03 Fable）

@@ -28,6 +28,7 @@ const source: SceneSource = {
   geometry: () => geometry(),
   placements: () => ({ count: 1, ids: Float64Array.of(7), matrices: Float64Array.of(1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0) }),
   placementOf: () => null,
+  texture: () => null,
 };
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;

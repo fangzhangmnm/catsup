@@ -8,7 +8,7 @@
 //   · NaN：凭空长出来的角是 NaN；存了再开一格不差、声明四栏都在；带着 NaN 应用修改器过得去。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry } from "../src/systems/api/index.ts";
-import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
+import { PRODUCT_API_MODULES } from "../scripts/gen-commands.mts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { derivedAttributesOf } from "../src/derived-data/of-document.ts";
 import { attributeTablesOf, type AttributeTables } from "../src/utilities/attribute-tables/index.ts";
@@ -16,7 +16,7 @@ import { addModifierCalls } from "../src/controller/modifier-options.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { savedFiles, inspectDocument } from "./document-file-kit.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
-import { STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
@@ -52,7 +52,11 @@ const uvAt = (x: number, y: number, z: number): [number, number] => [10 * x + 3 
 
 function fresh(weld = false) {
   // 带测试命令的那一份不挂 API 的登记（登记只收产品的模块），命令直接经文档的口叫
-  const doc = withGeometryReadings(productDocument(weld ? [WELD] : [])), api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
+  // 照产品的登记建，开着开发时的对账（每一步之后每样派生数据和从头算的比：NaN 进了表，照片也要比得出一样）
+  let stamp = 0;
+  const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
+    registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
+  const api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
   const run = (calls: unknown[]) => { if (api) api.runGesture(calls as Call[]); else doc.runGesture(calls as Call[]); };
   run([...emptyMeshCalls(G), { name: "mesh.addPrimitive", args: { guid: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
   const t = () => attributeTablesOf(doc.reader, G);

@@ -241,7 +241,7 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
   if (client.version !== null) {
     if (client.numberFrom === "landlord") file = lease.version ?? null;
     else {
-      try { file = client.numberOf(raw); }
+      try { file = client.numberOf(raw, tenantNames(ctx.names[client.who] ?? [])); }
       catch (e) { if (e instanceof Unreadable) return notRead("unreadable-content", e.message); throw e; }
     }
     if (file === null) return notRead("unreadable-version");

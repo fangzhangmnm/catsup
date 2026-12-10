@@ -136,17 +136,29 @@ class AssetTypeClient extends Client<Files, AssetValue> {
     this.cannotDoWithout = T.geometry ? geometries.map((c) => c.who) : [];
   }
 
+  /** 这样东西的文件夹里的文件，文件名照改名和退役的表换成现在的（主 JSON、内容的文件名改过名字的类型；2026-12-09）。
+   *  文件名和 property 的名字用的是这种类型的同一张表：两种名字本来不撞（主 JSON、内容的文件名都带点和后缀）。没有要换的 = 原样那一份。 */
+  #files(raw: Files, current: TenantNames): Files {
+    const now = current(raw.keys());
+    let same = true;
+    for (const name of raw.keys()) if (now(name) !== name) { same = false; break; }
+    if (same) return raw;
+    const out = new Map<string, Uint8Array>();
+    for (const [name, bytes] of raw) out.set(now(name), bytes);
+    return out;
+  }
   #main(raw: Files): Record<string, Json> {
     const bytes = raw.get(this.#T.main);
     if (bytes === undefined) throw new Unreadable(`no ${this.#T.main}`);
     return parseObject(bytes, this.#T.main);
   }
   /** 这样东西自己的号：主 JSON 最上面的 "_version"。主 JSON 解不开 = 号都读不出来。 */
-  override numberOf(raw: Files): Version | null { return parseVersion(this.#main(raw)[VERSION_KEY]); }
+  override numberOf(raw: Files, current: TenantNames): Version | null { return parseVersion(this.#main(this.#files(raw, current))[VERSION_KEY]); }
   /** 拒读的 property 自己拿着（交给叫的人放进元婴）；文件夹里别的没读的东西由读这一份的人带着。 */
   override keeps(lease: Lease): boolean { return lease.place.startsWith(P); }
 
-  part(raw: Files, current: TenantNames): Parts {
+  part(inFolder: Files, current: TenantNames): Parts {
+    const raw = this.#files(inFolder, current);
     const T = this.#T, v = this.#main(raw), gp = this.#geometryProperty;
     if (own(v, "_type")) throw new Unreadable(`${T.main} has a _type key (the type is the folder)`);
     for (const k of ["_etag", "_timestamp"]) if (own(v, k) && typeof v[k] !== "string") throw new Unreadable(`${T.main}: ${k} is not a string`);

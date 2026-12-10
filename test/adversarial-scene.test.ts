@@ -54,7 +54,7 @@ const OPENING: readonly (readonly Call[])[] = [
     { name: "document.asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
     { name: "document.asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
-    { name: "document.asset.add", args: { guid: gid(11), type: "textures", properties: { name: { value: "bytes11" } } } },
+    { name: "document.asset.add", args: { guid: gid(11), type: "images", properties: { name: { value: "bytes11" } } } },
     { name: "document.asset.setBlob", args: { guid: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [

@@ -76,7 +76,7 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     eq(cur.take(), null, "开账后的第一次 = 全部重拿");
     const a = src.geometry(BOX);
     eq(src.geometry(BOX) === a, true, "留着的那一份");
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }));
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [], textures: [] }));
     d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "position", rows: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
     eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
     const b = src.geometry(BOX);

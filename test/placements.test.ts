@@ -87,7 +87,7 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     cur.take(); cur.take();
     eq(src.placements(BOX).count, 2); eq(snap.world(ROOT, []).count, 2);
     placementsOf(d, ROOT).eyes.set((l) => l !== LAYER);
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX] }), "眼睛换了 = 摆着的每一份形状的位置表都重拿");
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX], textures: [] }), "眼睛换了 = 摆着的每一份形状的位置表都重拿");
     eq(src.placements(BOX).count, 1); eq(src.placementOf([pid(2), pid(3)]), null);
     eq(snap.world(ROOT, []).count, 1, "画出来的才吸得到、点得中");
     placementsOf(d, ROOT).eyes.set(() => true);
@@ -98,10 +98,10 @@ describe("上岸表第 79 件：摆放表（哪几行画、能不能选）和吸
     const d = scene(), src = new AssetSceneSource(d, ROOT), cur = src.cursor();
     cur.take(); src.placements(BOX);
     run(d, partProp(ROOT, 1, "transform", { position: [0, 2, 0] }));
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX] }));
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [] }), "没写 = 两个空的");
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX], textures: [] }));
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [], textures: [] }), "没写 = 两个空的");
     run(d, assetProp(GROUP, "parts", { items: [part(3, BOX), part(4, BOX2)] }));
-    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX2] }), "方块 2 第一次摆进来");
+    eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [BOX2], textures: [] }), "方块 2 第一次摆进来");
     eq(src.placements(BOX2).count, 1);
     cur.close();
   });

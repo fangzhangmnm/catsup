@@ -90,6 +90,8 @@
 | geometry | 定义的另一半：一列一列 attribute | |
 | attribute | geometry 里的一列：一条定宽稠密的数组 | |
 | blob | 里面没有工件内核的整块字节：PNG 贴图的图、音频的声音、文本的文字 | |
+| 图（image；asset 类型 `images`） | 一样带内容的东西：字节是一张画（ORA）或者导入的原图；它的 property `pixel_format` 说像素是哪种数。2026-12-09 之前这种 asset 类型叫 `textures`（user 12-09 改名，照 Blender；老名字在改名表里）。`images` 是 user 定的；中文写「图」是数据契约那一页的写法，user 没单独定（added by Claude Fable 5.2 2026-12-09，绘制工单第 4 刀） | |
+| 贴图（texture） | 渲染引擎的接口上的词：交给渲染引擎的一张图的像素（user 2026-12-09：渲染引擎那一侧「就用gamedev圈的标准叫法」）。元婴里那样东西叫图（`images`）；UV 坐标同样是渲染引擎那一侧的叫法（added by Claude Fable 5.2 2026-12-09） | |
 | embedded workpiece | 里面有一个小工件内核的：.ora。收着时是字节，解开时是一个画画内核的工件 | |
 | 解开、收回 | embedded workpiece 的两种样子之间的来回。不算改动 | 唤醒、解包、收 |
 | WorkpieceComponent | 工件上管一类数据的 system。一共六个。不翻译 | |
@@ -203,8 +205,8 @@
 │  ├─ definitions/<GUID>/properties.json
 │  ├─ definitions/<GUID>/geometry.safetensors     有几何的才有
 │  ├─ materials/<GUID>/material.json
-│  ├─ textures/<GUID>/texture.json
-│  ├─ textures/<GUID>/image.ora                   或者 PNG
+│  ├─ images/<GUID>/image.json                    （2026-12-09 之前：textures/<GUID>/texture.json；user 12-09 改名，老名字在改名表里）
+│  ├─ images/<GUID>/image.ora                     或者 PNG
 │  ├─ audio/<GUID>/…            一段 JSON 加声音文件
 │  ├─ texts/<GUID>/…            一段 JSON 加文本文件；脚本也在这
 │  ├─ layers/<GUID>/layer.json

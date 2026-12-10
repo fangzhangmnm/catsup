@@ -201,8 +201,8 @@ export function materialPack(): Map<string, Uint8Array> {
     "manifest.json": MANIFEST,
     // 一行放不下（165 个码元 > 160）：一项一行，里层的 color 放得下就一行
     [`workpiece/materials/${gid(10)}/material.json`]: `{\n  "_etag": "e-mat",\n  "_timestamp": "2026-11-22T10:03:00Z",\n  "name": { "value": "brick" },\n  "color": { "texture": { "ref": "${gid(11)}" } },\n  "size_m": { "value": 0.25 }\n}`,
-    [`workpiece/textures/${gid(11)}/texture.json`]: `{ "name": { "value": "bricks.png" }, "中文的键": { "value": "中文的值" } }`,
-    [`workpiece/textures/${gid(11)}/image.png`]: PNG,
+    [`workpiece/images/${gid(11)}/image.json`]: `{ "name": { "value": "bricks.png" }, "中文的键": { "value": "中文的值" } }`,
+    [`workpiece/images/${gid(11)}/image.png`]: PNG,
   });
 }
 
@@ -210,8 +210,8 @@ export function materialPack(): Map<string, Uint8Array> {
 export function oraPack(ora: Uint8Array): Map<string, Uint8Array> {
   return pack({
     "manifest.json": MANIFEST,
-    [`workpiece/textures/${gid(12)}/texture.json`]: `{ "_etag": "e-ora", "_timestamp": "2026-11-22T10:04:00Z", "name": { "value": "face paint" }, "painted": { "value": true } }`,
-    [`workpiece/textures/${gid(12)}/image.ora`]: ora,
+    [`workpiece/images/${gid(12)}/image.json`]: `{ "_etag": "e-ora", "_timestamp": "2026-11-22T10:04:00Z", "name": { "value": "face paint" }, "painted": { "value": true } }`,
+    [`workpiece/images/${gid(12)}/image.ora`]: ora,
   });
 }
 

@@ -53,7 +53,7 @@
 //     开机回到上次开着的那一份：开着的换成图库里的一份 = 告诉同步库那一侧记下身份（d.library.remember），换成别的 = 记 null；只记图库里的，新建的空文档不记。
 //       开机挂上图库之后 reopenLast 照记下的打开（开着的还是那一份一笔没动的新文档才开；加密的、手上没口令 = 不问人，说一句）。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
-import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
+import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type BlobFactories, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import { formatVersion } from "../../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
@@ -184,6 +184,9 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly codec: ZipCodec;
   /** 怎么照一批读好的内容建一份文档。每建一份叫一次（每份文档自己的戳的来源）。 */
   build(): Build<Document>;
+  /** 内容的字节怎么建回 blob：格式名 → 工厂（绘制工单第 4 刀，2026-12-09；原样递给把元婴和文件库接起来的 DocumentFile）。不给、没登记的格式 = 一段字节。
+   *  产品里总接线递画的那一种（ora → 画的包装），这一家不认识。 */
+  readonly blobs?: BlobFactories;
   /** 新文件的「约定」和「谁写的」。 */
   readonly manifest: { readonly conventions: Json; readonly writtenBy: string };
   /** 新建：往一份空的文档里放开局的东西（一个编辑器场景、一个根、根里一个方块），交回一开始站在哪一层。放的这一步不进撤销历史。 */
@@ -553,7 +556,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
 
   /** 一份新文档（开局的东西放好，检查点挪到这一刻）。 */
   function freshFile(): { file: DocumentFile<Document>; activePath: readonly string[] } {
-    const file = newDocumentFile({ build: d.build(), tenants }, d.manifest);
+    const file = newDocumentFile({ build: d.build(), tenants, ...(d.blobs ? { blobs: d.blobs } : {}) }, d.manifest);
     const { activePath } = d.seed(file.document);
     const cp = file.document.checkpoint;
     cp.confirm(cp.pin());   // 新建之后一笔没动 = 没改过
@@ -613,7 +616,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       p = { ...p, bytes: plain }; isSealed = true;
     }
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
-    try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants }); }
+    try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants, ...(d.blobs ? { blobs: d.blobs } : {}) }); }
     catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
     if (door.blocking.length) return refuse(p.name, door.blocking, door.cannotOpen);
     const drop = [...new Set(door.droppable.map((x) => x.at))];

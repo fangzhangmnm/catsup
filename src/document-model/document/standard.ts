@@ -30,7 +30,7 @@ const carries = (tables: boolean, blob: boolean): AssetTypeSpec => Object.freeze
 export const STANDARD_TYPES: Readonly<Record<string, AssetTypeSpec>> = Object.freeze({
   definitions: carries(true, false),
   materials: carries(false, false),
-  textures: carries(false, true),
+  images: carries(false, true),   // 原来叫 textures（2026-12-09 改，绘制工单第 4 刀；user：「贴图这种 asset 类型要不要从 textures 改叫 images 要，需要，blender也是这样的」）
   audio: carries(false, true),
   texts: carries(false, true),
   layers: carries(false, false),

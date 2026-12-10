@@ -45,7 +45,7 @@ import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook, SoftEdgeLook } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
-import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
+import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry, type TextureId } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
@@ -109,6 +109,8 @@ interface GpuPool {
   bytes: number;
   /** 收到的那一份的摘要（大刀第四十五刀：几何在交给显卡之前算、位置表收到时算；只留摘要，不留数组）。 */
   heldGeo: HeldJson; heldPlace: HeldJson;
+  /** 这份几何的面用的贴图（名字是 color 的那一行；没有 = null），和每画它的一个槽的面之前叫的那一下（把这张贴图换进面材质的 uniform）。 */
+  map: TextureId | null; bind: (renderer: unknown, scene: unknown, camera: unknown, geometry: unknown, material: any) => void;
 }
 /** 行号 → 段（CSR）：第 r 行的段 = at[off[r]] … at[off[r + 1] - 1]。 */
 interface Rev { off: Int32Array; at: Int32Array }
@@ -204,13 +206,18 @@ const GRID_PIX_FRAG = /* glsl */`
     if (uStipple > 0.5 && mod(floor(hit < 1.5 ? gl_FragCoord.x : gl_FragCoord.y), 2.0) > 0.5) discard;
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
   }`;
+// 贴图（绘制工单第 4 刀，2026-12-09）：aUv = 这个顶点在贴图上的像素坐标（x、y）+ 这张面有没有位置（z：1 / 0）。几何上没有这个属性 = 显卡给的缺省值 0 = 没有贴图。
+//   uMap / uMapSize 每画一个槽的面之前换成那份几何的贴图（bindMap）；uMapSize 是 0 = 这一刻没有贴图。取样拿到的是存着的 sRGB 的数（不预乘），照贴图自己的透明度盖在面的颜色上。
 const FACE_VERT = /* glsl */`
   attribute vec3 aColor;
   attribute vec3 aColorB;
+  attribute vec3 aUv;
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
+  varying vec3 vUv;
   void main() {
+    vUv = aUv;
     vColor = aColor; vColorB = aColorB;
     vNormal = normalMatrix * normal;   // 视空间（每槽自己的矩阵、非均匀缩放 / 镜像都对）；uLight 也按视空间喂
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -219,13 +226,17 @@ const FACE_FRAG = /* glsl */`
   uniform vec3 uLight;
   uniform bool uUnlit;
   uniform vec3 uMark;
+  uniform sampler2D uMap;
+  uniform vec2 uMapSize;
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
+  varying vec3 vUv;
   void main() {
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
+    if (vUv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, vUv.xy / uMapSize); c = mix(c, t.rgb, t.a); }   // 名字是 color 的那一行的贴图：没画到的地方（透明）露出面的颜色
     #ifdef SEL
     c = uMark;   // 标记（选中 / 悬停）：换成状态色（刀 b；白模的材质表 = 替换）
     #endif
@@ -301,6 +312,11 @@ export class Renderer3 implements RenderProvider {
   private slotNodes = new Map<string, SlotNodes>();
   /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
   private source: SceneSource | null = null;
+  /** 贴图（绘制工单第 4 刀）：问过上游的每一张；null = 上游这一刻没有（等它记进账再拿）。只留有几何用着的。 */
+  private textures = new Map<TextureId, { tex: any; w: number; h: number } | null>();
+  private readonly noMap = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
+  private readonly mapU: { value: any } = { value: this.noMap };
+  private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -388,18 +404,18 @@ export class Renderer3 implements RenderProvider {
     // 膜：一份几何 + 一个 shader（光向 uniform）
     this.faceMat = new THREE.ShaderMaterial({
       vertexShader: FACE_VERT, fragmentShader: FACE_FRAG,
-      uniforms: { uLight: { value: new THREE.Vector3(0, 0, 1) }, uUnlit: this.unlitU },
+      uniforms: { uLight: { value: new THREE.Vector3(0, 0, 1) }, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU },
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face,
     });
     // 别的池的面：同一 shader、polygonOffset 再往后推一格 → 共面重叠时活动池 / loose 几何赢（#25 user「overlap的时候优先显示loose geometry」）
     this.faceMatOther = new THREE.ShaderMaterial({
       vertexShader: FACE_VERT, fragmentShader: FACE_FRAG,
-      uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU },
+      uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU },
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther,
     });
     // 单面身体（mesh）：同两份 shader，只画正面
-    this.faceMatFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
-    this.faceMatOtherFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther });
+    this.faceMatFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
+    this.faceMatOtherFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther });
     this.pixelMat = contourLineMaterial({ vertexColors: true });   // 画池里 1 像素线的材质都用它：软边只在外轮廓时画（I12）
     this.emptyGeo = new THREE.BufferGeometry();
     this.emptyLineGeo = new LineSegmentsGeometry();
@@ -962,26 +978,56 @@ export class Renderer3 implements RenderProvider {
     let d = this.cursor.take();
     if (this.refetchAll) { d = null; this.refetchAll = false; }
     const thick = this.lineStyleInUse() === "thick", geo = new Set<PoolId>();
+    let texChanged = false;
     if (d === null) {
       for (const p of [...this.gpus.keys()]) this.dropPool(p);
+      this.dropTextures();   // 全部重拿 = 贴图也全部重拿（下面传几何时再问）
       for (const p of src.pools()) if (this.takePlacements(p)) geo.add(p);
     } else {
       for (const p of d.placements) if (this.takePlacements(p)) geo.add(p);
       for (const p of d.geometry) if (this.gpus.has(p)) geo.add(p);
+      for (const t of d.textures) if (this.textures.has(t)) { this.fetchTexture(t); texChanged = true; }   // 只管用着的那几张
     }
     if (thick !== this.linesThick) { this.linesThick = thick; for (const p of this.gpus.keys()) geo.add(p); }
     for (const p of geo) this.upload(p, thick);
-    if (d === null || d.geometry.length || d.placements.length || geo.size) this.contentGen++;
+    if (this.textures.size) {   // 没有几何用着的贴图放掉
+      const used = new Set<TextureId>();
+      for (const g of this.gpus.values()) if (g.map !== null) used.add(g.map);
+      for (const [id, t] of [...this.textures]) if (!used.has(id)) { t?.tex.dispose(); this.textures.delete(id); }
+    }
+    if (d === null || d.geometry.length || d.placements.length || geo.size || texChanged) this.contentGen++;
+  }
+  /** 向上游要一张贴图的像素，传给显卡（换掉手上的那一张）。上游这一刻没有 = 记成 null。放大、缩小都取最近的那一格（像素画看得清；以后归材质 / 画风）。 */
+  private fetchTexture(id: TextureId): void {
+    this.textures.get(id)?.tex.dispose();
+    const px = this.source!.texture(id);
+    if (!px || px.width <= 0 || px.height <= 0 || px.rgba.length !== 4 * px.width * px.height) { this.textures.set(id, null); return; }
+    const tex = new THREE.DataTexture(px.rgba, px.width, px.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;   // 行从上到下、不翻、不预乘、不解码（取样拿到存着的 sRGB 的数）
+    this.textures.set(id, { tex, w: px.width, h: px.height });
+  }
+  private dropTextures(): void { for (const t of this.textures.values()) t?.tex.dispose(); this.textures.clear(); }
+  /** 画一个槽的面之前：把这份几何的贴图换进面材质的 uniform（几份几何共用同一个材质，所以每次都换；不是带贴图口的材质 = 不管）。 */
+  private bindMap(id: TextureId | null, material: any): void {
+    const u = material?.uniforms;
+    if (!u || u.uMap !== this.mapU) return;
+    const t = id !== null ? this.textures.get(id) : null;
+    this.mapU.value = t ? t.tex : this.noMap; this.mapSizeU.value.set(t ? t.w : 0, t ? t.h : 0);
+    material.uniformsNeedUpdate = true;
   }
   /** 重拿一份的摆放：零个 = 放掉这一份；第一次出现 = 交 true（要拿几何）。槽节点跟着个数增减，矩阵照新的设。 */
   private takePlacements(pool: PoolId): boolean {
     const pl = this.source!.placements(pool);
     if (pl.count === 0) { this.dropPool(pool); return false; }
     let g = this.gpus.get(pool), fresh = false;
-    if (!g) { g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, points: null, point: EMPTY_I32, pointRev: null, sphere: null, mats: pl.matrices, ids: pl.ids, nodes: [], bytes: 0, heldGeo: null, heldPlace: null }; this.gpus.set(pool, g); fresh = true; }
+    if (!g) {
+      const made: GpuPool = g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, points: null, point: EMPTY_I32, pointRev: null, sphere: null, mats: pl.matrices, ids: pl.ids, nodes: [], bytes: 0, heldGeo: null, heldPlace: null,
+        map: null, bind: (_r, _s, _c, _g, material) => this.bindMap(made.map, material) };
+      this.gpus.set(pool, g); fresh = true;
+    }
     g.mats = pl.matrices; g.ids = pl.ids; g.heldPlace = placementsDigest(pl);
     while (g.nodes.length > pl.count) this.dropNode(g.nodes.pop()!);
-    while (g.nodes.length < pl.count) g.nodes.push(this.makeSlotNodes());
+    while (g.nodes.length < pl.count) { const n = this.makeSlotNodes(); n.plain.onBeforeRender = g.bind; g.nodes.push(n); }
     for (let i = 0; i < pl.count; i++) setMatrix(g.nodes[i].root, pl.matrices.subarray(12 * i, 12 * i + 12) as unknown as Xform12);
     return fresh;
   }
@@ -1002,7 +1048,7 @@ export class Renderer3 implements RenderProvider {
     const g = this.gpus.get(pool)!;
     g.faces?.geo.dispose(); g.lines?.geo.dispose(); g.points?.geo.dispose();
     g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32;
-    g.points = null; g.point = EMPTY_I32; g.pointRev = null;
+    g.points = null; g.point = EMPTY_I32; g.pointRev = null; g.map = null;
     for (const n of g.nodes) { for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k); this.dropThickOwn(n); n.markKey = "\u0000"; for (const e of n.pts.values()) { this.dropPtOwn(e); e.obj.geometry = this.emptyGeo; e.obj.visible = false; e.key = "\u0000"; } }
     const pg = this.source!.geometry(pool);
     g.heldGeo = geometryDigest(pg);   // 交给显卡之前（传上去之后数组放掉）
@@ -1017,6 +1063,19 @@ export class Renderer3 implements RenderProvider {
       geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(A.position.array), 3)));
       geo.setAttribute("normal", keep(new THREE.BufferAttribute(f32(A.normal.array), 3)));
       geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的灰（一份缓冲挂两个名字）
+      // 贴图（绘制工单第 4 刀）：现在没有材质，名字是 color 的那一行画成面的颜色，别的行带着不画。有一个角没有位置（NaN）的三角形照没有贴图画。
+      const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined;
+      if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V) {
+        const src = uvA.array, uv = new Float32Array(3 * V);
+        for (let t = 0; t + 2 < V; t += 3) {
+          let placed = 1;
+          for (let k = 0; k < 6; k++) if (!Number.isFinite(src[2 * t + k])) { placed = 0; break; }
+          if (placed) for (let i = t; i < t + 3; i++) { uv[3 * i] = src[2 * i]; uv[3 * i + 1] = src[2 * i + 1]; uv[3 * i + 2] = 1; }
+        }
+        geo.setAttribute("aUv", keep(new THREE.BufferAttribute(uv, 3)));
+        g.map = row.texture;
+        if (!this.textures.has(row.texture)) this.fetchTexture(row.texture);
+      }
       geo.setDrawRange(0, V); geo.boundingSphere = bs;   // three 排序时要包围球：给上，它就不去读（已经放掉的）数组
       g.faces = { geo, count: V }; g.face = pg.tris.face;
     }
