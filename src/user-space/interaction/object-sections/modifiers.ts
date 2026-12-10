@@ -6,7 +6,7 @@
 // 每样知识的主人：清单怎么读、一格这一刻算不算 = 修改器系统（readModifiers、MODIFIER_REGISTRY.standing）；改 = 修改器系统的三条命令；
 //   给人看的名字、图标、每个参数是哪种格子 = src/controller/modifier-options.ts。这里只把它们排成节、把一格的改动落成命令。
 // 修改器挂在定义上：同一个定义的每一份一起变（部件的覆盖里写 modifiers 不生效）。
-// edited 2026-12-08 by Claude Fable 5.2（工单第 6 刀）：每个条目多「上移」「下移」（modifier.move；2026-12-09 换成拖着排，见下面 drag）；排在「有新造的行」的修改器（细分）后面的条目写一句
+// edited 2026-12-08 by Claude Fable 5.2（工单第 6 刀）：每个条目多「上移」「下移」（modifier.move；2026-12-09 换成拖着排，2026-12-10 又换回「⋯」里的上移、下移，见下面 drag）；排在「有新造的行」的修改器（细分）后面的条目写一句
 //   「算出来的那一部分点不中、吸不到」（不拦，工单第 5 节第 6 刀第 5 件）；细分的级数改到估计的面数很大时先问一句（同一个数再改一次 = 照做）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
@@ -57,17 +57,17 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
 
   function sectionOf(slot: ModifierSlot, geometry: string | null, at: number, slots: readonly ModifierSlot[]): ObjectSection {
     const guid = guidOf(slot), st = MODIFIER_REGISTRY.standing(slot, geometry);
-    // 拖着换先后（2026-12-09，试行；上移、下移两个钮拿掉了）：松手在哪一节前面 = 挪到那个条目前面；在最后 = 挪到最后。拖回原处不交。没有身份的条目拖不了、也当不了落点
-    const drops: { [before: string]: string } = {};
-    if (guid !== null) {
-      slots.forEach((x, i) => { const g = guidOf(x); if (g !== null && i !== at && i !== at + 1) drops[sectionId(g, i)] = `${MOVE}${guid}/${g}`; });
-      if (at !== slots.length - 1) drops[""] = `${MOVE}${guid}/`;
-    }
-    const drag = guid === null ? {} : { drag: { group: "modifiers", drops } };
-    const remove = guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }];
-    if (!("item" in slot)) return { id: sectionId(guid, at), title: "读不懂的条目", fields: [], items: [], menu: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回`, ...drag };
+    // 换先后 = 「⋯」里的上移、下移（2026-12-10 user：「...里面用上移下移，拖动其实我不太喜欢」；12-09 试行的按住标题拖拿掉了）。
+    //   上移 = 挪到前一个条目前面；下移 = 挪到后一个条目的后面（= 再后一个的前面，没有 = 最后）。没有身份的条目挪不了、也当不了参照。
+    const prev = at > 0 ? guidOf(slots[at - 1]!) : null, next = at + 2 < slots.length ? guidOf(slots[at + 2]!) : null;
+    const order = guid === null ? [] : [
+      { id: `${MOVE}${guid}/${prev ?? ""}`, label: "上移", icon: "chevron-up", ...(at === 0 || prev === null ? { disabled: "已经在最前面" } : {}) },
+      { id: `${MOVE}${guid}/${next ?? ""}`, label: "下移", icon: "chevron-down", ...(at >= slots.length - 1 || (next === null && at + 2 < slots.length) ? { disabled: "已经在最后面" } : {}) },
+    ];
+    const remove = [...order, ...(guid === null ? [] : [{ id: REMOVE + guid, label: "拿掉", icon: "trash-can", hint: "把这个修改器从清单里拿掉" }])];
+    if (!("item" in slot)) return { id: sectionId(guid, at), title: "读不懂的条目", fields: [], items: [], menu: remove, note: `${WHY.unreadable}：带着、不算，存的时候原样写回` };
     const it = slot.item, face = MODIFIER_FACES[it.type], scope = MODIFIER_SCOPE_FACES[it.scope];
-    const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: [], menu: remove, ...drag };
+    const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: [], menu: remove };
     if (st.kind === "skipped") return { ...head, fields: [], note: `${WHY[st.why]}：带着、不算，存的时候原样写回` };
     const toggle = field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: "开着", def: true, scope: "session" }, it.enabled);   // 块标题行上的勾选框
     const fields: ObjectField[] = [];
@@ -143,7 +143,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
         d.step([{ name: "modifier.apply", args: { asset: s.asset, guid } }], "应用修改器", { done: `应用了「${labelOf(slot.item.type)}」：算出来的写进了几何` });
         return true;
       }
-      if (id.startsWith(MOVE)) {   // 拖着换先后：object.modifier.move/<挪的条目>/<挪到它前面的条目；空 = 最后>
+      if (id.startsWith(MOVE)) {   // 上移 / 下移：object.modifier.move/<挪的条目>/<挪到它前面的条目；空 = 最后>
         const [guid, before] = id.slice(MOVE.length).split("/"), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot) { d.refuse("这个修改器不在了，没挪"); return true; }
         const title = "item" in slot ? labelOf(slot.item.type) : "读不懂的条目";

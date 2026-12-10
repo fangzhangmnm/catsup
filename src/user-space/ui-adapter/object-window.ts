@@ -27,36 +27,6 @@ function windowOnce(): NonNullable<typeof win> {
   return win;
 }
 
-/** 按住一节的小标题拖着换先后（2026-12-09）：松手的位置在同一组的哪一节前面 = 交那一节在 drops 里的 id；在这一组最后 = drops[""]；没有（拖回原处）= 不交。
- *  只判是点还是拖、落在哪；做什么由交互内核定。挪过 4 像素才算拖。 */
-function dragByTitle(pane: HTMLElement, h: HTMLElement, sec: HTMLElement, drops: { readonly [before: string]: string }, cur: Current): void {
-  h.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    const x0 = e.clientX, y0 = e.clientY, group = sec.dataset.dragGroup;
-    let dragging = false, target: string | null = null, marked: HTMLElement | null = null;
-    const mates = (): HTMLElement[] => [...pane.querySelectorAll<HTMLElement>(".object-section")].filter((x) => x.dataset.dragGroup === group);
-    const mark = (el: HTMLElement | null, end: boolean): void => {
-      marked?.classList.remove("is-drop-before", "is-drop-after"); marked = el;
-      el?.classList.add(end ? "is-drop-after" : "is-drop-before");
-    };
-    const move = (ev: PointerEvent): void => {
-      if (!dragging && (ev.clientX - x0) * (ev.clientX - x0) + (ev.clientY - y0) * (ev.clientY - y0) < 16) return;
-      if (!dragging) { dragging = true; sec.classList.add("is-dragging"); }
-      const all = mates(), next = all.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
-      target = next ? next.dataset.section ?? null : "";
-      const ok = target !== null && drops[target] !== undefined;
-      mark(ok ? (next ?? all[all.length - 1] ?? null) : null, ok && !next);
-    };
-    const up = (): void => {
-      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", cancel);
-      sec.classList.remove("is-dragging"); mark(null, false);
-      if (dragging && target !== null && drops[target] !== undefined) cur.act(drops[target]!);
-    };
-    const cancel = (): void => { target = null; up(); };
-    h.setPointerCapture(e.pointerId);
-    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", cancel);
-  });
-}
 /** 折起来的块（这扇窗里记着；不进视图、不进文件）。 */
 const foldedBlocks = new Set<string>();
 /** 勾选框：一个小方块，勾着 = 实心带勾。 */
@@ -105,7 +75,6 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
         tail.append(m);
       }
       h.append(tail);
-      if (s.drag) { sec.dataset.dragGroup = s.drag.group; h.classList.add("is-draggable"); h.title = "按住这一条拖：换先后"; dragByTitle(pane, h, sec, s.drag.drops, cur); }
       sec.append(h);
     }
     if (!folded) {
