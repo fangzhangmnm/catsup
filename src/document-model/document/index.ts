@@ -20,7 +20,7 @@
 //   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
 // src/document-model/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
 import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type WorkpieceBlob } from "../undo/index.ts";
+import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type BlobKind, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
 import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -50,6 +50,9 @@ export interface Registration {
   /** 这一家定义的 property 里只认定义上的那几个（2026-12-09，修改器收尾，试行）：部件的覆盖里写了不起作用，所以写覆盖的命令（document.part.add、document.part.setProperty）拒。
    *  只许列自己 properties 里有的名字。文件里已经写在覆盖里的照样带着、不读（不替人删）。 */
   readonly definitionOnly?: readonly string[];
+  /** 这一家交的「格式名 → 这种 blob 怎么新建」（绘制工单第 11 刀，2026-12-10；user 12-09 批）：document.asset.createBlob 照格式名找。
+   *  元婴只把各家交的收成一张表、照格式名找，不看 blob 里面。两张登记单交了同一个格式名 = 抛。 */
+  readonly blobKinds?: Readonly<Record<string, BlobKind>>;
   /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，
    *  不许改人写的值——交回整理过的那一份和要对人说的事（document.doorNotes 交出去）。不用整理 = null。照登记单的先后一家一家过。
    *  现在只有几何类型交：列的继承规则没写的照默认表补上。 */
@@ -58,7 +61,7 @@ export interface Registration {
 /** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。 */
 export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 /** 各家交的定义收成的一张表：有定义的 property、登记过的几何类型，各自现在的号。 */
-export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>>; /** 只认定义上的 property（Registration.definitionOnly 收起来的）。 */ readonly definitionOnly: ReadonlySet<string> }
+export interface Definitions { readonly properties: Readonly<Record<string, Version>>; readonly geometryTypes: Readonly<Record<string, Version>>; /** 只认定义上的 property（Registration.definitionOnly 收起来的）。 */ readonly definitionOnly: ReadonlySet<string>; /** 格式名 → 这种 blob 怎么新建（Registration.blobKinds 收起来的）。 */ readonly blobKinds: Readonly<Record<string, BlobKind>> }
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
 /** 自带的三张登记单交出来的读法。 */
@@ -251,7 +254,17 @@ function assemble(opts: DocumentOptions, who: string): Assembly {
     if (!Array.isArray(r.definitionOnly)) throw new Error(`${who}: registration ${r.name}: definitionOnly is a list of property names`);
     for (const name of r.definitionOnly) if (!r.properties || !Object.prototype.hasOwnProperty.call(r.properties, name)) throw new Error(`${who}: registration ${r.name}: definitionOnly names ${String(name)}, which it does not define`); else only.add(name);
   }
-  const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes), definitionOnly: only });
+  const blobKinds: Record<string, BlobKind> = {};
+  for (const r of regs as readonly Registration[]) {
+    if (r.blobKinds === undefined) continue;
+    if (!isPlain(r.blobKinds)) throw new Error(`${who}: registration ${r.name}: blobKinds is { format: { create(spec) } }`);
+    for (const [format, kind] of Object.entries(r.blobKinds)) {
+      if (!format || format.includes("/") || !kind || typeof (kind as BlobKind).create !== "function") throw new Error(`${who}: registration ${r.name}: blobKinds.${format} is { create(spec) } under a format name (non-empty, no "/")`);
+      if (Object.prototype.hasOwnProperty.call(blobKinds, format)) throw new Error(`${who}: two registrations give a kind of content for the format ${format}`);
+      blobKinds[format] = kind as BlobKind;
+    }
+  }
+  const definitions: Definitions = Object.freeze({ properties: Object.freeze(gathered.properties), geometryTypes: Object.freeze(gathered.geometryTypes), definitionOnly: only, blobKinds: Object.freeze(blobKinds) });
   const a: Assembly = { regs: Object.freeze(regs.slice()), reg: new CommandRegistry<AssetWriter>(), awOpts: null as unknown as AssetWorkpieceOptions, built: {}, named: new Map(), definitions, doorNotes: [], ready: false };
   // 1. 命令
   for (const r of a.regs) r.commands?.(a.reg, definitions);

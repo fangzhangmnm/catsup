@@ -10,11 +10,14 @@
 // edited 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀；user 12-09 批「渲染引擎的接口多贴图」，名字用游戏开发的标准叫法）：
 //   三角形上每一列 UV 坐标一个属性（名字 = "uv:" + 列名）；一份几何照名字带 imageMapping（每一行：语义的名字、贴图、用哪个 UV 属性）；
 //   SceneSource.texture() 交一张贴图的像素；SceneDelta.textures = 像素要重拿的贴图。接口里没有「第几张图」。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）：TexturePixels 多一个可以省的 changed（只有这个矩形变了）。
 
 export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
 export type TextureId = string;   // 一张贴图 = 上游的一个 id（引擎不解释）
-/** 一张贴图的像素：RGBA 各 8 位、sRGB、不预乘、行从上到下。 */
-export interface TexturePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
+/** 一张贴图的像素：RGBA 各 8 位、sRGB、不预乘、行从上到下。rgba 是整张的；它可以是上游自己留着的那一份（下一次 texture(同一个 id) 之前有效，引擎不许改）。
+ *  changed（可以不给；绘制工单第 11 刀，2026-12-10；user 12-09：「有range的话是不是能更高效一点」）：和上一次 texture(同一个 id) 交出去的那一份比，
+ *  只有这个矩形里的像素不一样（w、h 是 0 = 一个都没变）。引擎手上还留着上一次那一张、大小没变 = 可以只重传这一块；不给 = 整张都当变了。 */
+export interface TexturePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly changed?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
 
 /** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
 export interface SceneSource {

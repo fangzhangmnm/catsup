@@ -42,6 +42,7 @@ BANDS = [
     dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）", items=cmd("part.makeUnique", "part.transform", "part.setPlacement", "part.duplicate", "part.setParent", "part.createParent", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto", "part.resetOrigin", "part.applyScale")),
     dict(name="修改器系统 src/systems/modifiers/", note="2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回", items=cmd("modifier.add", "modifier.remove", "modifier.set", "modifier.move", "modifier.apply")),
     dict(name="UV 系统 src/systems/uv/", note="2026-12-09 做的（绘制工单第 5 刀）：管面在画布上的位置（角上的一列，单位 = 格）；写只经 document.asset.setAttributeValues；不认识像素、图、image_mapping", items=cmd("uv.layout", "uv.snap")),
+    dict(name="绘制系统 src/systems/paint/", note="2026-12-10 做的（绘制工单第 11 刀）：管像素；写只经 document.asset.* 和 uv.layout；每一格归谁、最后那一份的表面由总接线递进来；不认识面怎么铺、修改器、材质、相机", items=cmd("paint.addImage", "paint.stroke")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.bisect", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.weldOnto", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
@@ -56,7 +57,7 @@ BANDS = [
     dict(name="一样东西在不在", note="", items=cmd("document.asset.add", "document.asset.delete", "document.asset.copy")),
     dict(name="property（JSON）", note="", items=cmd("document.asset.setPropertyValues", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems")),
     dict(name="geometry 的表", note="", items=cmd("document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.addElements", "document.asset.deleteElements", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote")),
-    dict(name="字节", note="", items=cmd("document.asset.setBlob", "document.asset.setBlobLength", "document.asset.setBlobRange", "document.asset.deleteBlob")),
+    dict(name="字节", note="后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看", items=cmd("document.asset.setBlob", "document.asset.setBlobLength", "document.asset.setBlobRange", "document.asset.deleteBlob", "document.asset.createBlob", "document.asset.editBlob")),
     dict(name="拒读的东西", note="", items=cmd("document.asset.deleteNotReadProperties")),
     dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("document.asset.shallowCopy", "document.asset.remapUsers")),
     dict(name="部件清单的七条", note="只有这一份，部件引擎不再包一遍", items=cmd("document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty")),
@@ -181,6 +182,7 @@ notes = [
   "2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。",
   "2026-12-09（绘制工单第 5 刀）：UV 系统的两条命令 uv.layout { guid, column, faces?, existing?, density? }、uv.snap { guid, column, faces? }（uv 模块 1.0.0；API 总的号 1.4.0）。",
   "2026-12-10（绘制工单第 10 刀）：uv.layout 多一个可以省的参数 method（per_face / manual）；方法和密度记在定义的 property uv_layout 里，给了的写进条目，没给照条目，没有条目 = 不做（uv 模块 1.1.0）。",
+  "2026-12-10（绘制工单第 11 刀）：绘制系统的两条命令 paint.addImage { guid, image, semantic?, uv?, method?, density? }、paint.stroke { guid, semantic?, tips, brush }（paint 模块 1.0.0；API 总的号 1.5.0）；文件模型 API 多两条 document.asset.createBlob { guid, format, spec }、document.asset.editBlob { guid, edit }（document.asset 1.2.0）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

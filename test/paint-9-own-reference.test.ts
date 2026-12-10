@@ -24,7 +24,7 @@ const J = (v: unknown) => JSON.stringify(v);
 
 /** 根摆着同一个定义两份；定义的 image_mapping 归属一张带着字节的图；另有一个没人摆的定义 OTHER。 */
 function scene(): { d: Document; api: APIRegistry } {
-  const d = productDocument([PAINT_REGISTRATION as never]), api = new APIRegistry(d, PRODUCT_API_MODULES);
+  const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
     { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" } } } },
     { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },

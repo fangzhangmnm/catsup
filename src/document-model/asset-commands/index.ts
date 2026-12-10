@@ -16,9 +16,13 @@
 //   数的数组走登记册的 numbers 样子。表在不在只看有没有列（统筹 11-26）：addAttribute 在表不在时建一张零行的表；addElements 表不在 = 拒；
 //   deleteAttribute 删最后一列时表里还有活着的行 = 拒、没有 = 连表一起拿掉；deleteElements 不拿掉表。
 //   字节那四条经写的面的 setBlobBytes / writeBlobRange / setBlobLength / setBlob(undefined)。删一样不在的东西（说明、字节）= 拒（照 document.asset.delete）。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-09 批）：里面能改的那一种 blob 的两条 document.asset.createBlob（照格式名新建）、document.asset.editBlob（改里面）。
+//   spec、edit 的意思归那种 blob 自己；这里只照格式名找（hooks.blobKinds，建文档时各家交的那张表）、原样转手。
 import type { AssetWriter, Guid, JsonId, JsonPath } from "../asset-workpiece/index.ts";
 import type { Args, CommandRegistry } from "../command-registry/index.ts";
 
+/** 一种里面能改的内容怎么新建（类型从写的面的签名上取：这个文件出去的 import 只指向工件和登记册）。 */
+type BlobKind = { create(spec: unknown): NonNullable<Parameters<AssetWriter["setBlob"]>[2]> };
 /** 写的面收的 JSON 值。 */
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
@@ -56,6 +60,8 @@ function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
 export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
   readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
   readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inherit"] | null;
+  /** 格式名 → 这种 blob 怎么新建（绘制工单第 11 刀，2026-12-10）：document.asset.createBlob 照格式名找。这一层只存这张表，不看里面。没给 = 一种都没有。 */
+  readonly blobKinds?: Readonly<Record<string, BlobKind>>;
 }): void {
   reg.define({ name: "document.asset.add", run(w, p, a) {
       w.add(p, a.guid as Guid, a.type as string, has(a, "properties") ? a.properties as { readonly [k: string]: Json } : undefined);
@@ -92,11 +98,11 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
       w.copy(p, a.from as Guid, a.to as Guid);
     } });
 
-  registerGeometryAndBytes(reg, hooks?.defaultInheritance);
+  registerGeometryAndBytes(reg, hooks?.defaultInheritance, hooks?.blobKinds);
 }
 
 /** 几何（表、表的说明）和字节的十二条（大刀第二十八刀乙）。 */
-function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inherit"] | null): void {
+function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inherit"] | null, kinds?: Readonly<Record<string, BlobKind>>): void {
   reg.define({ name: "document.asset.addElements", run(w, p, a): number[] {
       const t = tableOf(w, "document.asset.addElements", a);
       return t.addRows(p, a.count as number, has(a, "values") ? a.values as unknown as Readonly<Record<string, ArrayLike<number>>> : undefined);
@@ -153,6 +159,26 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
   reg.define({ name: "document.asset.setBlobRange", run(w, p, a) { w.writeBlobRange(p, a.guid as Guid, a.offset as number, bytesOf("document.asset.setBlobRange", a.bytes)); } });
 
   reg.define({ name: "document.asset.setBlobLength", run(w, p, a) { w.setBlobLength(p, a.guid as Guid, a.length as number); } });
+
+  // 里面能改的那一种 blob 的两条（绘制工单第 11 刀，2026-12-10；user 12-09 批）：新建、改里面。spec、edit 原样交给那种 blob 自己，这里不看。
+  reg.define({ name: "document.asset.createBlob", run(w, p, a) {
+      const C = "document.asset.createBlob", g = a.guid as Guid, format = a.format;
+      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (typeof format !== "string" || !kinds || !has(kinds, format)) bad(C, `no kind of content is registered for the format ${JSON.stringify(format)}`);
+      const blob = kinds[format].create(a.spec);
+      if (!blob || blob.format !== format) bad(C, `the kind registered for ${JSON.stringify(format)} made content of the format ${JSON.stringify(blob?.format)}`);
+      w.setBlob(p, g, blob);
+    } });
+
+  reg.define({ name: "document.asset.editBlob", run(w, p, a) {
+      const C = "document.asset.editBlob", g = a.guid as Guid;
+      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      const blob = w.blob(g);
+      if (blob === undefined) bad(C, `${g} has no content`);
+      const inside = blob.inside;
+      if (!inside || typeof inside.edit !== "function") bad(C, `the content of ${g} (format ${JSON.stringify(blob.format)}) cannot be edited inside`);
+      return inside.edit(p, a.edit) as never;
+    } });
 }
 
 function opts(a: { readonly [k: string]: unknown }): { by?: string; sub?: JsonPath } | undefined {

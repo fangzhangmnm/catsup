@@ -15,11 +15,13 @@ import type { AssetReader, DocumentChangeSubscription, Guid } from "../../docume
 import { Painting } from "../../paint-blob/painting.ts";
 import { IMAGE_ASSET_TYPE, PIXEL_FORMAT, isReadableColor, readPixelFormat } from "./properties.ts";
 
-/** 一张图合成好的像素：sRGB、不预乘、行从上到下（pixel_format 1.0.0 写的那三样）。 */
-export interface ImagePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array }
+/** 一张图合成好的像素：sRGB、不预乘、行从上到下（pixel_format 1.0.0 写的那三样）。rgba 是画的包装手上留着的那一份：下一次问之前有效，不许改。
+ *  serial = 这一份的号（像素每变一次换一个）。changed = 问的时候给了 have（上一次拿到的那一份的号）才有：从那一份到这一份只有这个矩形里的格变了
+ *  （w、h 是 0 = 一格没变）；没有这一栏 = 整张都当变了。绘制工单第 11 刀：显示只重传改到的那一块。 */
+export interface ImagePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number; readonly changed?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
 export interface PaintImagePixels {
-  /** 这张图现在的像素；读不了、还收着 = null（见文件头）。 */
-  pixels(image: Guid): ImagePixels | null;
+  /** 这张图现在的像素；读不了、还收着 = null（见文件头）。have = 问的人上一次拿到的那一份的号（没有就不给）。 */
+  pixels(image: Guid, have?: number): ImagePixels | null;
   /** 开一本账：从开账（或者上一次取）到现在，问过的图里哪几张的像素要重拿。不用了 close。 */
   subscribe(): { take(): readonly Guid[]; close(): void };
   /** 不再听文档。 */
@@ -45,7 +47,7 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
     if (touched) for (const g of touched.keys()) if (asked.has(g)) mark(g);
   };
   return Object.freeze({
-    pixels(image: Guid): ImagePixels | null {
+    pixels(image: Guid, have?: number): ImagePixels | null {
       if (!open) throw new Error("openPaintImagePixels: closed");
       asked.add(image);
       if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
@@ -56,7 +58,10 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
         blob.unfold().then(() => { if (open) mark(image); }, (e: unknown) => { failed.add(blob); warn(`paint: image ${image} cannot be shown (${e instanceof Error ? e.message : String(e)})`); });
         return null;
       }
-      return blob.picture();
+      const pic = blob.picture();
+      if (!pic) return null;
+      const changed = have === undefined ? null : blob.pictureChangedSince(have);
+      return changed ? { ...pic, changed } : pic;
     },
     subscribe() {
       if (!open) throw new Error("openPaintImagePixels: closed");
@@ -66,4 +71,12 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
     },
     close(): void { if (!open) return; open = false; changes.close(); books.clear(); asked.clear(); },
   });
+}
+
+/** 把一张图解开（异步）：解开好了这张图才能画（paint.stroke 对还收着的图说 imageNotReady）。已经解开 = 马上好。
+ *  这样东西不在、不是一张画 = rejected。解开不是文档里的写，不进撤销。 */
+export function readyPaintImage(reader: AssetReader, image: Guid): Promise<void> {
+  const blob = reader.has(image) ? reader.blob(image) : undefined;
+  if (!(blob instanceof Painting)) return Promise.reject(new Error(`readyPaintImage: ${image} is not a painting`));
+  return blob.unfold();
 }

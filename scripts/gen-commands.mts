@@ -16,8 +16,11 @@ import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, t
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { UV_API, UV_REGISTRATION } from "../src/systems/uv/index.ts";
+import { PAINT_REGISTRATION, paintApi } from "../src/systems/paint/index.ts";
+import { paintingRegistration, type PaintingGraphics } from "../src/paint-blob/painting.ts";
+import { paintReadsOf, withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
-import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type Registration } from "../src/document-model/document/index.ts";
+import { STANDARD_REGISTRATIONS, STANDARD_TYPES, createDocument, type Document, type DocumentOptions, type Registration } from "../src/document-model/document/index.ts";
 import { formatVersion } from "../src/backward-compatibility/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";   // 第三十刀：自由建模那一家（不在标准登记里，命令照样进清单）
 
@@ -90,13 +93,22 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
 export const PRODUCT_OUTSIDE: readonly ApiOutsideSurface[] = [DOC_SURFACE];
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
 export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API];
-/** 照产品的登记建一份空的文档（more = 另外加的登记单）。 */
-export function productDocument(more: readonly Registration[] = []): Document {
-  let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION as Registration, ...more] });
+/** 脚本和测试里一张画怎么建：graphics = 画画内核的显卡接口（不给 = 画落不了层；只生成命令清单的用不着）。 */
+export const scriptPaintingOpts = (graphics?: () => PaintingGraphics | null) => Object.freeze({ wroteWith: "CatsUp script", warn: (msg: string) => console.warn(msg), ...(graphics ? { graphics } : {}) });
+/** 照产品的登记建一份空的文档（more = 另外加的登记单；graphics = 画画内核的显卡接口，要画的才给）。 */
+export function productDocument(more: readonly Registration[] = [], graphics?: () => PaintingGraphics | null): Document {
+  return createDocument(productDocumentOptions(more, graphics));
 }
+/** 建那一份文档的选项（存了再开时照同一份登记再建一次用）。 */
+export function productDocumentOptions(more: readonly Registration[] = [], graphics?: () => PaintingGraphics | null): DocumentOptions {
+  let n = 0;
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION as Registration, PAINT_REGISTRATION as Registration, paintingRegistration(scriptPaintingOpts(graphics)) as Registration, ...more] };
+}
+/** 一份文档的产品的 API 里有哪些模块：PRODUCT_API_MODULES，加绘制系统的那一个（一份文档一个：它的命令要读这份文档的派生数据；和总接线的 apiOf 一样）。
+ *  这份文档要递过「几何类型 → 读法」（withGeometryReadings）。 */
+export function productApiModules(doc: Document): readonly ApiModule[] { return [...PRODUCT_API_MODULES, paintApi(paintReadsOf(doc))]; }
 /** 照产品的登记建一份空的文档和它的 APIRegistry。 */
-export function productApi(): APIRegistry { return new APIRegistry(productDocument(), PRODUCT_API_MODULES); }
+export function productApi(): APIRegistry { const doc = withGeometryReadings(productDocument()); return new APIRegistry(doc, productApiModules(doc)); }
 /** 照现在登记的命令生成这一页。 */
 export function commandsPage(): string { return render(productApi()); }
 

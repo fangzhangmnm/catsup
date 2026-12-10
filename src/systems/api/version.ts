@@ -10,4 +10,5 @@ import { version } from "../../backward-compatibility/index.ts";
 // 1.2.0（2026-12-07，修改器工单第 2 刀）：多了一个模块 modifier（修改器系统的三条命令）。
 // 1.3.0（2026-12-09，上岸表第 168 件）：多了一类条目——在文档外面的（./outside-document.ts），和它的第一个模块 doc（文档的生命周期）。
 // 1.4.0（2026-12-09，绘制工单第 5 刀）：多了一个模块 uv（UV 系统的两条命令）。
-export const API_VERSION = version(1, 4, 0);
+// 1.5.0（2026-12-10，绘制工单第 11 刀）：多了一个模块 paint（绘制系统的两条命令）。
+export const API_VERSION = version(1, 5, 0);

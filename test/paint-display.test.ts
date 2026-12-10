@@ -16,6 +16,7 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { PAINT_REGISTRATION, openPaintImagePixels } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
+import { softPaintingGraphics } from "./painting-kit.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "../src/paint/kernel/src/backend/ora.ts";
 import { documentBuild, inspectPackage, newDocumentFile } from "../src/systems/document-lifecycle/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
@@ -23,7 +24,8 @@ import { gid } from "./document-walk-kit.ts";
 installDomParserShim();
 
 const ROOT = gid(1), IMAGE = gid(2), W = 4, H = 2;
-const OPTS = { wroteWith: "catsup paint-display test", warn: (m: string) => { throw new Error(`painting warned: ${m}`); } };
+const GRAPHICS = softPaintingGraphics();   // 合成是画画内核的事（绘制工单第 11 刀）：Node 里 = 内核自带的软件的显卡接口
+const OPTS = { wroteWith: "catsup paint-display test", warn: (m: string) => { throw new Error(`painting warned: ${m}`); }, graphics: () => GRAPHICS };
 /** 造那张画时写进去的像素：每一格都不一样，有不透明的、半透明的、全透明的。 */
 const PIXELS = ((): Uint8ClampedArray => { const p = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { p[4 * i] = 10 + 20 * i; p[4 * i + 1] = 200 - 15 * i; p[4 * i + 2] = 7 * i; p[4 * i + 3] = i === 3 ? 0 : i === 5 ? 128 : 255; } return p; })();
 async function oraBytes(): Promise<Uint8Array> {
@@ -97,7 +99,9 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     eq(JSON.stringify(cur.take()!.textures), JSON.stringify([IMAGE]), "摊开好了：这张图记进账");
     const px = src.texture(IMAGE)!;
     eq(`${px.width}x${px.height}`, `${W}x${H}`);
-    eq(Array.from(px.rgba).join(","), Array.from(PIXELS).join(","), "sRGB、不预乘、行从上到下，逐字节");
+    // 交出来的是画画内核合成的那一份（绘制工单第 11 刀）：完全透明的格合成出来是 0 0 0 0（造画时写在那一格上的颜色看不见，合成不带着）
+    const composed = Array.from(PIXELS); for (let i = 0; i < W * H; i++) if (composed[4 * i + 3] === 0) composed[4 * i] = composed[4 * i + 1] = composed[4 * i + 2] = 0;
+    eq(Array.from(px.rgba).join(","), composed.join(","), "sRGB、不预乘、行从上到下，逐字节（完全透明的格 = 0 0 0 0）");
     eq(JSON.stringify(cur.take()!.textures), "[]", "没再变");
     eq(src.texture(gid(9)), null, "不在的图 = null");
     eq(src.texture(ROOT), null, "不是图的东西 = null");

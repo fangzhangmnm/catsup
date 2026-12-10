@@ -1,13 +1,45 @@
-import type { WorkpieceBlob, BlobInside, WritePass } from "../document-model/undo/index.ts";
+import type { WorkpieceBlob, BlobInside, BlobKind, WritePass } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
+import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
+/** 在一块画面（canvas）上建画画内核的显卡接口。画面由叫的人给（app 壳建：这个文件不碰浏览器的全局）；新的线里别的文件不 import 内核，所以经这里拿。
+ *  交回的接口的 wrapExternal 收的是这块画面的 WebGL2 上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。拿不到 WebGL2 = 抛。 */
+export declare function browserPaintingPort(canvas: HTMLCanvasElement | OffscreenCanvas): Gl2Port;
+/** 画布上的一个矩形（格）。 */
+export interface PaintingRect {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+}
+/** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
+export interface PaintingGraphics {
+    readonly port: Gl2Port;
+    /** 把一张薄层包成这个显卡接口上的一张和画布一样大的图。pixels = 矩形 rect 里的像素（预乘 RGBA、每通道 8 位、照行排、第 0 行在上），矩形外面是透明的。
+     *  交回的图只在 free() 之前有效；一次只包一张。 */
+    wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): {
+        readonly tex: ExternalTexture;
+        free(): void;
+    };
+}
 export interface PaintingOpts {
     /** 写进 ora 的那一句「谁写的」。 */
     readonly wroteWith: string;
     /** 编、解时的警告往哪说。不许吞。 */
     readonly warn: (msg: string) => void;
+    /** 画画内核的显卡接口（第一次要用时才叫）。没给、交回 null = 落不了层、交不出合成好的图。 */
+    readonly graphics?: () => PaintingGraphics | null;
 }
+/** 画布一边最多多少格。 */
+export declare const PAINTING_MAX_SIDE = 16384;
+/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob 照格式名找到这里）。建文档的地方放进 registrations。 */
+export declare function paintingRegistration(opts: PaintingOpts): {
+    readonly name: string;
+    readonly blobKinds: Readonly<Record<string, BlobKind>>;
+};
+/** 这种 blob 怎么新建（交给文档的登记单的 blobKinds.ora）：spec = { width, height }。 */
+export declare function paintingKind(opts: PaintingOpts): BlobKind;
 /** 一份记录 = 这一步里封过、还在的那几步打成一捆（旧到新）。 */
 interface Bundle {
     readonly steps: readonly UndoStep[];
@@ -46,6 +78,15 @@ export declare class Painting implements WorkpieceBlob {
     private _latest;
     /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
     private _epoch;
+    /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
+    private _board;
+    private _graphics;
+    /** 合成好的像素留的那一份（不预乘、行从上到下）和它的号；画面上还没重读的那一块（"all" = 整张）。 */
+    private _pic;
+    private _picSerial;
+    private _picDirty;
+    /** 每重读一次记一条：这一次之后是第几份、重读的是哪一块（null = 整张）。 */
+    private _picLog;
     readonly inside: BlobInside<Bundle>;
     /** 从字节建回来：收着的，不解码。 */
     constructor(ora: Uint8Array, opts: PaintingOpts);
@@ -54,16 +95,22 @@ export declare class Painting implements WorkpieceBlob {
     get state(): "folded" | "unfolding" | "unfolded" | "released";
     /** 读的面：摊开着才有，别的时候 null。只许读。 */
     get kernel(): PaintingWorkpiece | null;
-    /** 这张画现在合成好的样子（给显示用；绘制工单第 4 刀，2026-12-09 Claude Fable 5.2）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。
-     *  没摊开 = null。一步开着时 = 含这一步写的。
-     *  **过渡的做法**：合成是画画内核的事（只合成、不上屏的 GLBoard；通不通由绘制工单第 7 刀探路，第 11 刀接上）。在那之前这里只认合成等于抄一层的那一种画——
-     *  最上面一级只有一个图层、看得见、不透明度 1、普通混合、不是剪贴蒙版：交那一层的像素（没有算术，所以没有另长一份合成）。别的画 = null（显示照白模画）。
-     *  第 11 刀接上内核的合成之后，这个口的样子不变，里面整个换掉。 */
+    /** 画布多大（格）；没摊开 = null。 */
+    size(): {
+        readonly width: number;
+        readonly height: number;
+    } | null;
+    /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
+     *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
+     *  合成是画画内核的事（只合成、不上屏的 GLBoard；绘制工单第 11 刀接上）。serial = 这一份的号：像素每变一次换一个。 */
     picture(): {
         readonly width: number;
         readonly height: number;
         readonly rgba: Uint8Array;
+        readonly serial: number;
     } | null;
+    /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
+    pictureChangedSince(serial: number): PaintingRect | null;
     /** 摊开：解码，建起画画内核的工件。不是改动，不进历史。已经摊开 = 什么都不做。读不了 = rejected，回到 folded。 */
     unfold(): Promise<void>;
     /** 现在能不能折回。能 = null。 */
@@ -84,6 +131,16 @@ export declare class Painting implements WorkpieceBlob {
     clone(): Painting;
     memoryBytes(): number;
     release(): void;
+    /** 只合成、不上屏的画板：第一次要用时建。没有显卡接口 = null。 */
+    private _boardOf;
+    /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
+    private _docNodes;
+    /** 改里面（document.asset.editBlob 转进来的）。词见文件头。 */
+    private _edit;
+    /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
+    private _resize;
+    /** 落一张薄层：档口的 host 方式，一次 = 内核封的一步。 */
+    private _land;
     private _encode;
     private _build;
     /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */

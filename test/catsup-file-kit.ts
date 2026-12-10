@@ -19,7 +19,7 @@ export interface FileOptions extends Omit<AssetWorkpieceOptions, "types"> { read
 interface KitDoc extends FileSide { readonly workpiece: AssetWorkpiece }
 /** 夹具里有定义的 property 和几何类型（光的工件没有登记单：这里手写一张）。name、parts、geometry_type 有定义；size、别的名字是没有定义的。
  *  geometry_type = 说几何是哪一种的那个 property（app 壳照它有没有定义接给文件库）：样本里写了它、说的是 mesh 的，几何跟着 mesh；没写的 = unknown-type。 */
-export const KIT_DEFINITIONS = Object.freeze({ properties: Object.freeze({ name: version(1, 0, 0), parts: version(1, 0, 0), geometry_type: version(1, 0, 0) }), geometryTypes: Object.freeze({ mesh: version(1, 0, 0) }), definitionOnly: new Set<string>() as ReadonlySet<string> });
+export const KIT_DEFINITIONS = Object.freeze({ properties: Object.freeze({ name: version(1, 0, 0), parts: version(1, 0, 0), geometry_type: version(1, 0, 0) }), geometryTypes: Object.freeze({ mesh: version(1, 0, 0) }), definitionOnly: new Set<string>() as ReadonlySet<string>, blobKinds: Object.freeze({}) });
 function buildOf(o: FileOptions): Build<KitDoc> {
   if (!o || typeof o !== "object") throw new Error("catsup-file-kit: opts is { sources, commands, rules?, quotaBytes?, devChecks?, blobs? }");
   const { blobs: _b, ...rest } = o;

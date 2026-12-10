@@ -6,7 +6,7 @@ export { Arrays, inheritanceProblem } from "./arrays.ts";
 export { defaultOf } from "./arrays.ts";
 export type { ArrayTable, ArraysCursor, CellsBefore, ColumnInheritance, ColumnSpec, ColumnStore, ColumnType, KnownColumnType, ColumnInit, ReadonlyNumbers, TableChanges, TableTouched, ArraysChanges, TouchView, ArraysWriteSite } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
-export type { WorkpieceBlob, BlobInside, BlobHost, BlobChange, BlobsChanges, BlobsCursor, BlobsWriteSite } from "./blobs.ts";
+export type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, BlobChange, BlobsChanges, BlobsCursor, BlobsWriteSite } from "./blobs.ts";
 export { CommandTable, Gestures, CommandMisuseError, gestureMeta } from "./gestures.ts";
 export type { Call, CommandComment, CommandDef, Gesture, GestureMeta } from "./gestures.ts";
 export { show } from "./show.ts";

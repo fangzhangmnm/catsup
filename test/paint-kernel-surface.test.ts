@@ -5,6 +5,11 @@
 // PENDING = 现在 src 里用着、统筹还没裁定的：照样放行，但每次跑都点名。
 // 不进表的（统筹 11-11）：内核 0-5 公开的「上色那一遍」——三维不用了，画画仓不用为此再改，边界以这张表为准。
 // created 2026-11-11 by Claude Opus 5.5 · edited by Claude Opus 5.5 2026-11-11（统筹审 1-4b 的裁定）
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-10：新的线不继承老的白名单、守卫分两张表「白名单和词典可以」）：两张表。
+//   · 老的那一张（ALLOWED）冻住，只管老目录 src/paint/（老程序自己写的画画那一层，不进新程序的包）：不再往里加名字。
+//   · 新的线一张（NEW_LINE）：老目录之外碰画画内核只许经画的包装 src/paint-blob/painting.ts 一个文件；它用到的每个模块和名字列在这张表里。
+//     从 12-10 现在用着的和 user 批过的起（接口提案第 6.3 节那张表 12-09「白名单可以」；第 7 刀回来多的 PaintingView、DocNode、StrokeSessionDeps，少的 stampFalloff，12-10「可以」）。
+//     往这张表里加名字 = 先问 user。老目录之外别的文件 import 内核 = 红（不管 import 的是什么）。
 import { describe, it, eq } from "./runner.mjs";
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, enc: string): string; readdirSync(p: string): string[]; statSync(p: string): { isDirectory(): boolean } };
 const path = (await import("node:path" as string)) as { join(...p: string[]): string; dirname(p: string): string; resolve(...p: string[]): string; relative(a: string, b: string): string; sep: string };
@@ -51,6 +56,24 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   // 公式的文本（笔尖边缘的曲线：GLSL 片段和同一算式的 JavaScript）
   "src/backend/gl/stamp-falloff.ts": ["stampFalloff", "STAMP_FALLOFF_GLSL"],   // 标准答案和薄层着色器用的边缘曲线（和二维同一条）
 };
+/** 老目录：这底下的文件照老的那一张表查；别处照新的线的那一张。 */
+const OLD_DIR = "src/paint/";
+/** 新的线的那一张：文件 → 模块（相对 src/paint/kernel/）→ 名字。不在这张表里的文件不许 import 内核。 */
+const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  "src/paint-blob/painting.ts": {
+    "src/backend/workpiece/painting-workpiece.ts": ["PaintingWorkpiece", "PaintingData"],   // 一张画 = 内核的一份作品
+    "src/backend/workpiece/hosted-steps.ts": ["HostedSteps", "StepOrderError"],   // 宿主管撤销：内核封的每一步交给三维的撤销
+    "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
+    "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
+    "src/backend/ora.ts": ["encodeDocToOra", "paintingDataToEncodeDoc", "decodeOraToPainting"],   // ORA 的读写
+    "src/backend/stroke-session.ts": ["StrokeSession", "StrokeSessionDeps"],   // 档口（宿主画好的薄层那一种）：把一张薄层落进图层，混合、橡皮都是内核的规矩
+    "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 档口要的那一层
+    "src/shell/gl-board.ts": ["GLBoard"],   // 只合成、不上屏：交给显示的那张合成好的图；落层
+    "src/backend/gl/gl-doc-bridge.ts": ["DocNode"],   // 合成的输入
+    "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
+    "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）
+  },
+};
 /** 待定：src 里现在用着、统筹还没裁定的（照样放行，跑的时候点名）。11-11 起清空：以后再出现表外的名字，照规矩先红、去问统筹。 */
 const PENDING: Readonly<Record<string, readonly string[]>> = {};
 /** 只是说明（不查）：测试里用到、src 里不用的内核名字。 */
@@ -85,21 +108,27 @@ describe("三维能碰画画内核的哪些口（白名单）", () => {
   it("src/ 里（src/paint/kernel 以外）从内核 import 的每个模块和名字都在表里（表外的 = 红）", () => {
     const bad: string[] = [], pending = new Set<string>();
     for (const { file, mod, names } of kernelImports()) for (const n of names) {
-      if (ALLOWED[mod]?.includes(n)) continue;
-      if (PENDING[mod]?.includes(n)) { pending.add(`${mod} ${n}`); continue; }
-      bad.push(`${file}: ${mod} → ${n}`);
+      const old = file.startsWith(OLD_DIR), table = old ? ALLOWED : NEW_LINE[file];
+      if (table?.[mod]?.includes(n)) continue;
+      if (old && PENDING[mod]?.includes(n)) { pending.add(`${mod} ${n}`); continue; }
+      bad.push(`${file}: ${mod} → ${n}${old ? "" : table ? "（新的线的表里没有这个名字：加之前先问 user）" : "（老目录之外只有画的包装可以 import 内核）"}`);
     }
     if (pending.size) console.log(`  待定（在用、等统筹定）：${[...pending].sort().join("；")}`);
     eq(bad.join("\n"), "", "表外的口");
   });
   it("表里的模块都存在、名字都真的从那个模块导出（表不许烂）", () => {
     const missing: string[] = [];
-    for (const [mod, names] of Object.entries({ ...PENDING, ...ALLOWED })) {
+    for (const [mod, names] of [...Object.entries({ ...PENDING, ...ALLOWED }), ...Object.values(NEW_LINE).flatMap((t) => Object.entries(t))]) {
       let src = "";
       try { src = fs.readFileSync(KERNEL + mod, "utf8"); } catch { missing.push(`${mod}（文件没了）`); continue; }
       for (const n of names) if (!new RegExp(`export\\s+(?:declare\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:class|function|const|let|interface|type|enum)\\s+${n}\\b|export\\s*\\{[^}]*\\b${n}\\b`).test(src)) missing.push(`${mod} ${n}`);
     }
     for (const [mod, names] of Object.entries(PENDING)) if (ALLOWED[mod]) for (const n of names) if (ALLOWED[mod].includes(n)) missing.push(`${mod} ${n}（两张表都有）`);
     eq(missing.join("；"), "");
+  });
+  it("新的线的那一张表里的每个名字都还用着（不用了的拿掉：表不许比代码宽）", () => {
+    const used = new Set(kernelImports().filter((x) => !x.file.startsWith(OLD_DIR)).flatMap((x) => x.names.map((n) => `${x.file} ${x.mod} ${n}`))), idle: string[] = [];
+    for (const [file, t] of Object.entries(NEW_LINE)) for (const [mod, names] of Object.entries(t)) for (const n of names) if (!used.has(`${file} ${mod} ${n}`)) idle.push(`${file}: ${mod} → ${n}`);
+    eq(idle.join("；"), "");
   });
 });
