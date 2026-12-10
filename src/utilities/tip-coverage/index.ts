@@ -87,11 +87,12 @@ export function prepareTips(tips: Float64Array, shape: TipShape): PreparedTips {
     if (!(r >= RADIUS_MIN && r <= RADIUS_MAX) || !(a > 0) || !near(tips[o]) || !near(tips[o + 1]) || !near(tips[o + 2])) continue;
     const aq = Math.round(Math.min(1, a) * COVERAGE_ONE);
     if (aq <= 0) continue;
-    let e = (UNIT_BITS - 1) - Math.floor(Math.log2(r)), R = Math.floor(r * 2 ** e);
-    while (R >= COVERAGE_ONE) { e--; R = Math.floor(r * 2 ** e); }
-    while (R < HALF) { e++; R = Math.floor(r * 2 ** e); }
+    let sc = 1;   // 2 的整数次幂：一次乘 2、除 2 地找（乘 2、除 2 不舍入；半径在 1e-20 到 1e20 之间，最多一百来次）
+    while (r * sc >= COVERAGE_ONE) sc /= 2;
+    while (r * sc < HALF) sc *= 2;
+    const R = Math.floor(r * sc);
     center[3 * k] = tips[o]; center[3 * k + 1] = tips[o + 1]; center[3 * k + 2] = tips[o + 2];
-    scale[k] = 2 ** e; reach[k] = 2 * r; radius[k] = R; core[k] = Math.floor(hard * R); alpha[k] = aq;
+    scale[k] = sc; reach[k] = 2 * r; radius[k] = R; core[k] = Math.floor(hard * R); alpha[k] = aq;
     k++;
   }
   return { count: k, center: center.subarray(0, 3 * k), scale: scale.subarray(0, k), reach: reach.subarray(0, k), radius: radius.subarray(0, k), core: core.subarray(0, k), alpha: alpha.subarray(0, k) };
@@ -148,16 +149,18 @@ function eats(nx: number, ny: number, nz: number, R: number, core: number, alpha
   return (f * alpha + HALF) >>> UNIT_BITS;
 }
 
-/** 整数的那一份（0–32768），一格一个，照 grouped 的先后。显卡版对拍的就是这个。 */
-export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape): Uint16Array {
+/** 整数的那一份（0–32768），一格一个，照 grouped 的先后。显卡版对拍的就是这个。
+ *  from = 接着攒：这些格已经吃了多少（同一批格、同一个先后；前面的笔尖攒出来的）。给了它 = 只算新来的笔尖，结果和把前后的笔尖放在一串里从头算一位不差。 */
+export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape, from?: Uint16Array): Uint16Array {
+  if (from && from.length !== grouped.count) throw new Error(`tip-coverage: from holds ${from.length} cells, the cells are ${grouped.count}`);
   const out = new Uint16Array(grouped.count), over = shape.accumulate === "over", pixel = shape.pixel, P = grouped.position;
   for (let g = 0; g < grouped.count; g++) {
-    const from = grouped.start[g], to = grouped.start[g + 1];
-    let a = 0;
+    const first = grouped.start[g], to = grouped.start[g + 1];
+    let a = from ? Math.min(from[g], COVERAGE_ONE) : 0;
     for (let k = 0; k < tips.count; k++) {
       const cx = tips.center[3 * k], cy = tips.center[3 * k + 1], cz = tips.center[3 * k + 2], sc = tips.scale[k], rc = tips.reach[k], R = tips.radius[k], core = tips.core[k], alpha = tips.alpha[k];
       let best = 0;
-      for (let j = from; j < to; j++) {
+      for (let j = first; j < to; j++) {
         const nx = step(P[3 * j], cx, rc, sc, R);
         if (nx === OUT) continue;
         const ny = step(P[3 * j + 1], cy, rc, sc, R);
@@ -175,9 +178,11 @@ export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: 
   return out;
 }
 
-/** 每一格吃多少（0–1），照 cells 的先后；同一格出现几次的取大的、只交一次（先后 = 第一次出现的先后）。tips = 一颗 TIP_STRIDE 个数。 */
-export function tipCoverage(cells: CoverageCells, tips: Float64Array, shape: TipShape): Float32Array {
-  const units = coverageUnits(groupCells(cells), prepareTips(tips, shape), shape), out = new Float32Array(units.length);
+/** 每一格吃多少（0–1），照 cells 的先后；同一格出现几次的取大的、只交一次（先后 = 第一次出现的先后）。tips = 一颗 TIP_STRIDE 个数。
+ *  from = 接着攒（同 coverageUnits）：上一次对同一批 cells 交出来的那一份。 */
+export function tipCoverage(cells: CoverageCells, tips: Float64Array, shape: TipShape, from?: Float32Array): Float32Array {
+  const start = from ? Uint16Array.from(from, (v) => Math.round(Math.max(0, Math.min(1, v)) * COVERAGE_ONE)) : undefined;
+  const units = coverageUnits(groupCells(cells), prepareTips(tips, shape), shape, start), out = new Float32Array(units.length);
   for (let i = 0; i < units.length; i++) out[i] = units[i] / COVERAGE_ONE;
   return out;
 }

@@ -4,6 +4,7 @@
 //   · 一格有几个位置 = 每个位置单独算的里面取大的；
 //   · max 和笔尖的先后无关；只有一颗笔尖时 over = max；over 永远不小于 max；
 //   · 位置、球心、半径一起乘 2 的整数次幂：结果一位不变（定义里的倍数是 2 的整数次幂）；
+//   · 接着攒（from）：分两次算 = 一次算；
 //   · 像素笔：只有 0 和浓度两种值；
 //   · 不算的笔尖、不算的位置不影响别的。
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -98,6 +99,14 @@ describe("笔尖的标准答案：一格几个位置、一笔之内怎么攒", (
 });
 
 describe("笔尖的标准答案：定义里的几条性质", () => {
+  it("接着攒：前一半笔尖的结果当起点、只算后一半 = 整串从头算，一位不差（max、over、像素笔、一格几个位置）", () => {
+    for (const shape of [SOFT, { ...SOFT, accumulate: "over" as const }, { ...SOFT, pixel: true }]) {
+      const cells = sheet(34, 26, { mirror: true }), tips = tipsOn(17, rng(61)), cut = 7 * TIP_STRIDE;
+      const whole = tipCoverage(cells, tips, shape), head = tipCoverage(cells, tips.slice(0, cut), shape), both = tipCoverage(cells, tips.slice(cut), shape, head);
+      same(both, whole, `${shape.accumulate}${shape.pixel ? " 像素笔" : ""}`);
+      assert(whole.some((v, i) => v !== head[i]), "后一半真的改了结果");
+    }
+  });
   it("位置、球心、半径一起乘 2 的整数次幂：一位不变", () => {
     for (const mode of ["max", "over"] as const) {
       const shape: TipShape = { hardness: 0.6, accumulate: mode, pixel: false };
