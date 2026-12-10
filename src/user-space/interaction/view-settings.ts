@@ -20,25 +20,51 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { LOOK, LOOK_PRESETS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
-import { LOOK_TREE, type LookEntry } from "../../look/tree.ts";
+import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
 import { DEVICE_BLOCKS, deviceFill, followDevice, lookGaps, overriddenBlocks, resolveLook, type StoredLook } from "../../look/stored.ts";
 import { DEVICES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
-  VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
+  VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
   type InteractionActionItem, type ViewSettingsDisplay, type ViewSettingsSection,
 } from "./ui-interface.ts";
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
 const NOT_YET = "还没接";
-const NAME_KEY = "presetName", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", MINE_TAB = "mine";
+const NAME_KEY = "presetName", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
+/** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
+type AxisId = "lighting" | "surface" | "environment" | "line" | "palette";
+const AXES: readonly { readonly id: AxisId; readonly label: string }[] = [
+  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "line", label: "线" }, { id: "palette", label: "色板" },
+];
+const axisValue = (l: StoredLook, a: AxisId): unknown => (a === "palette" ? l.color.palette : l[a]);
+const withAxis = (l: StoredLook, a: AxisId, v: unknown): StoredLook => (a === "palette" ? { ...l, color: { ...l.color, palette: v as StoredLook["color"]["palette"] } } : { ...l, [a]: v } as StoredLook);
+/** 一条轴上一个值的说法（只说是哪一种；同一种的几个值靠后面的画风名分开）。 */
+function axisSaid(a: AxisId, v: unknown): string {
+  const x = v as Record<string, unknown> | null;
+  switch (a) {
+    case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "camera" ? "平光（跟相机）" : k === "bands" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
+    case "surface": { const k = x!.kind; return k === "model" ? "照模型" : k === "part" ? "一件一色" : "覆盖成一种材质"; }
+    case "environment": return x!.kind === "document" ? "照文档" : "覆盖";
+    case "line": { const l = v as StoredLook["line"], parts = [l.sketch ? "线稿" : "", l.outline ? "像素描边" : "", l.glow ? "发光的线" : ""].filter(Boolean); return parts.length ? parts.join(" + ") : "没有线"; }
+    case "palette": return v === null ? "不限" : `${(v as readonly string[]).length} 色`;
+  }
+}
+/** 一条轴的几档：入口树里每片叶子的值，一样的并成一档。 */
+function axisChoices(a: AxisId): readonly { readonly id: string; readonly label: string; readonly value: unknown }[] {
+  const seen = new Map<string, { value: unknown; names: string[] }>();
+  for (const leaf of lookLeaves()) { const v = axisValue(leaf.look, a), k = JSON.stringify(v); const e = seen.get(k); if (e) e.names.push(leaf.name); else seen.set(k, { value: v, names: [leaf.name] }); }
+  return [...seen.values()].map((e, i) => ({ id: `v${i}`, value: e.value, label: `${axisSaid(a, e.value)}（${e.names.slice(0, 2).join("、")}${e.names.length > 2 ? " 等" : ""}）` }));
+}
 /** 设备填的一块那一格下拉里的第一档：不写自己的值、跟设备。 */
 const FOLLOW = "follow";
 /** 设备那一格：改过设备填的块之后亮着的那一档（选不了）。 */
 const DEVICE_CUSTOM = "custom";
 const RESET_DEVICE = "look.followDevice";
+/** 模板的名字（「无」那一台叫「不用模板」）。 */
+const templateName = (id: string): string => (id === "none" ? "不用模板" : deviceName(id));
 /** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
 const CUSTOM = "自定义";
 /** 存成我的时名字空着用的名字：「我的画风」+ 一个还没用过的数。 */
@@ -61,6 +87,8 @@ export interface ViewSettings {
 export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const { wb, scene, say } = d;
   let open = false, page = VIEW_SETTINGS_PAGES[0]!.id, presetName = "";
+  /** 展开着的几节（只在这扇窗里记着，不进视图、不进文件；开窗时都折着）。 */
+  const unfolded = new Set<string>();
   const look = (): StoredLook => wb.view.get(LOOK, scene);
   const presets = (): readonly LookPreset[] => wb.view.get(LOOK_PRESETS);
   const leaves = new Map<string, Extract<LookEntry, { kind: "leaf" }>>();
@@ -122,39 +150,56 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}), ...(v.group ? { group: v.group } : {}), ...(v.disabled ? { disabled: v.disabled } : {}) })),
       ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一" }] : [])],
   });
-  /** 设备那一节：设备一格（换一台 = 设备填的七块都重新跟它）；七块各一格，第一档「跟设备」，选别的 = 这一块写自己的值；抖动一格（画风自己的，不归设备）。 */
-  function deviceSection(now: StoredLook): ViewSettingsSection {
-    const over = overriddenBlocks(now), fill = deviceFill(now.device) ?? NO_DEVICE, known = DEVICES.some((d) => d.id === now.device);
+  /** 复古屏幕模板（以前叫设备；user 12-10：「设备这个词不精确，应该叫复古屏幕模板」）一格：换一台 = 它填的七块都重新跟它。 */
+  function templateSection(now: StoredLook): ViewSettingsSection {
+    const over = overriddenBlocks(now), known = DEVICES.some((d) => d.id === now.device);
     const devValue = over.length ? DEVICE_CUSTOM : now.device;
     const devices = [
-      ...DEVICES.map((d) => ({ id: d.id, label: d.name, hint: d.note })),
-      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的设备（跟设备的几块照「无」画）" }]),
-      ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${deviceName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
+      ...DEVICES.map((d) => ({ id: d.id, label: d.id === "none" ? "不用模板" : d.name, hint: d.note })),
+      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的模板（跟模板的几块照「不用模板」画）" }]),
+      ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${templateName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
     ];
-    const fields = [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("设备", devices, devValue), value: devValue }];
-    for (const f of BLOCK_FIELDS) {
-      const mine = (now as unknown as Record<string, unknown>)[f.block], own = mine !== undefined;
-      const cur = own ? blockChoiceOf(f, mine) : FOLLOW;
-      const follow = { id: FOLLOW, label: `跟设备（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照设备表里这台设备的，设备表改了跟着变" };
-      fields.push({ group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur });
-    }
-    fields.push({ group: VIEW_SETTINGS_GROUP, key: DITHER_KEY, def: choiceDef("抖动", DITHER_CHOICES, DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE), value: DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE });
-    return { id: "device", title: "设备", fields, note: null,
-      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${deviceName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟设备" }] : [] };
+    return { id: "template", title: null, note: null,
+      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("复古屏幕模板", devices, devValue), value: devValue }],
+      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟模板" }] : [] };
   }
+  /** 模板填的一块一格：第一档「跟模板（模板现在的值）」，选别的 = 这一块写自己的值。 */
+  function blockField(now: StoredLook, block: string) {
+    const f = BLOCK_FIELDS.find((x) => x.block === block)!, fill = deviceFill(now.device) ?? NO_DEVICE;
+    const mine = (now as unknown as Record<string, unknown>)[f.block], cur = mine !== undefined ? blockChoiceOf(f, mine) : FOLLOW;
+    const follow = { id: FOLLOW, label: `跟模板（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照复古屏幕模板里这台机器的，模板改了跟着变" };
+    return { group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur };
+  }
+  function axisField(now: StoredLook, a: (typeof AXES)[number]) {
+    const cs = axisChoices(a.id), k = JSON.stringify(axisValue(now, a.id)), cur = cs.find((c) => JSON.stringify(c.value) === k)?.id ?? OTHER_CHOICE;
+    return { group: VIEW_SETTINGS_GROUP, key: `${AXIS_KEY}${a.id}`, def: choiceDef(a.label, cs, cur), value: cur };
+  }
+  const ditherField = (now: StoredLook) => { const v = DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE; return { group: VIEW_SETTINGS_GROUP, key: DITHER_KEY, def: choiceDef("抖动", DITHER_CHOICES, v), value: v }; };
+  /** 折起来的一节：折着时标题后面写每格现在的值。 */
+  function folded(id: string, title: string, fields: ViewSettingsSection["fields"], rest: Partial<ViewSettingsSection> = {}): ViewSettingsSection {
+    const said = (f: ViewSettingsSection["fields"][number]): string => { const d = f.def as { values?: readonly { id: string; label: string }[] }; return d.values?.find((v) => v.id === f.value)?.label.replace(/（.*$/, "") ?? String(f.value); };
+    return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
+  }
+  /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
+   *  常露 = 画风、复古屏幕模板、没照着画的；折着 = 主题色、渲染（光照 表面 环境 线）、颜色（几档 色板 抖动）、像素、屏幕效果（面板 像素形状 辉光 残影 塑料壳）、存成我的。
+   *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   function renderPage(): ViewSettingsSection[] {
     const now = look(), gaps = lookGaps(now);
-    const out: ViewSettingsSection[] = [lookPicker(now), deviceSection(now)];
+    const out: ViewSettingsSection[] = [lookPicker(now), templateSection(now)];
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
-    const mineNow = presets().findIndex((p) => sameValue(p.look, now));
-    out.push({ id: "save", title: "存成我的", note: null,
-      fields: [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
-      items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
-        ...(mineNow >= 0 ? [{ id: `${DELETE_PRESET}${mineNow}`, label: `删掉「${presets()[mineNow]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] });
+    // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
-    out.push({ id: "accent", title: null, items: [],
-      fields: [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
-      note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null });
+    out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
+      { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
+    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").map((a) => axisField(now, a))));
+    out.push(folded("color", "颜色", [blockField(now, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]));
+    out.push(folded("pixel", "像素", [blockField(now, "pixel")]));
+    out.push(folded("screen", "屏幕效果", ["panel", "cell", "glow", "ghostSeconds", "shell"].map((b) => blockField(now, b))));
+    const mineNow = presets().findIndex((p) => sameValue(p.look, now));
+    const save = folded("save", "存成我的", [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
+      { items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
+        ...(mineNow >= 0 ? [{ id: `${DELETE_PRESET}${mineNow}`, label: `删掉「${presets()[mineNow]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] });
+    out.push({ ...save, fold: { open: save.fold!.open, summary: mineNow >= 0 ? `现在是「${presets()[mineNow]!.name}」` : "" } });
     return out;
   }
   // ---------- 单位页 ----------
@@ -181,7 +226,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
-      if (id === RESET_DEVICE) { const now = look(); wb.view.set(LOOK, followDevice(now), scene); say(`设备：都跟「${deviceName(now.device)}」`); return true; }
+      if (id === RESET_DEVICE) { const now = look(); wb.view.set(LOOK, followDevice(now), scene); say(`复古屏幕模板：都跟「${templateName(now.device)}」`); return true; }
+      if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }
       return false;
@@ -193,7 +239,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key === NAME_KEY) { presetName = String(value); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
-        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`设备：${d.name}`); }
+        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`复古屏幕模板：${templateName(d.id)}`); }
         return true;
       }
       if (key === DITHER_KEY) {
@@ -201,10 +247,15 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         if (d) { wb.view.set(LOOK, { ...now, color: { ...now.color, dither: d.id as StoredLook["color"]["dither"] } }, scene); say(`抖动：${d.label}`); }
         return true;
       }
+      if (key.startsWith(AXIS_KEY)) {   // 前一半的一条轴：换成那一档的值（画风那一格跟着变成「自定义」，除非正好等于某一片叶子）
+        const a = AXES.find((x) => x.id === key.slice(AXIS_KEY.length)), c = a ? axisChoices(a.id).find((x) => x.id === value) : undefined;
+        if (a && c) { wb.view.set(LOOK, withAxis(look(), a.id, c.value), scene); say(`${a.label}：${axisSaid(a.id, c.value)}`); }
+        return true;
+      }
       if (key.startsWith(BLOCK_KEY)) {   // 设备填的一块：跟设备 = 去掉自己的值；别的 = 写上这一档的值
         const f = BLOCK_FIELDS.find((x) => x.block === key.slice(BLOCK_KEY.length)), now = look();
         if (!f || !DEVICE_BLOCKS.includes(f.block)) return true;
-        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟设备`); return true; }
+        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟模板`); return true; }
         const c = f.choices.find((x) => x.id === value);
         if (c) { wb.view.set(LOOK, { ...now, [f.block]: c.value } as StoredLook, scene); say(`${f.label}：${c.label}`); }
         return true;

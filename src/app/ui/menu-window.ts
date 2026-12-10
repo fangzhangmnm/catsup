@@ -6,7 +6,6 @@
 import { mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuOpts } from "./popup-menu.ts";
 import { registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
 import { choiceLayerOpen } from "./choice-layer.ts";
-import { iconHtml } from "./icon.ts";
 
 /** 第一次开的默认位置：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。 */
 export type Align = "start" | "end" | "beside" | "after";
@@ -55,14 +54,14 @@ export interface FloatWin {
 export interface FloatTab { readonly id: string; readonly label: string; readonly hint?: string }
 /** 标题栏 = 页签（2026-12-10 user：「hierarchy，object，display 的下拉这个范式不大好，还是想要tab」；替掉 10-30 的「标题 = 下拉」）。
  *  10-30 改成下拉是因为「两个大按钮太占地方了」：所以页签只有字、就住在标题栏里，标题栏不变高。
- *  拖窗 = 最左边那颗把手（照参考窗：把手在左上）和页签后面的空白；页签只管点着换页，按住拖什么都不做
+ *  拖窗 = 最左边那一排小点的把手（照参考窗：把手在左上；画法 = 两列三排的点，只换光标、没有悬停底色）和页签后面的空白；页签只管点着换页，按住拖什么都不做
  *  （user 12-10：「拖动标签页拖动这个很反直觉，浏览器里面拖动标签页都是摘出去的」）。
  *  放不下 = 末尾一颗「»」，点开列出没露出来的几页；现在那一页永远露着。不横着滚（在拖窗的那一条上滚和拖是同一个手势）。 */
 export interface TitleTabs { pick(id: string): void }
 export function createFloatWin(spec: { id: string; title: string; store: MenuWindowSpec<string>["store"]; onOpenChange?(open: boolean): void; bodyClass?: string; bodyRole?: string; tabs?: TitleTabs;
   /** 能拖右下角改大小（画布小窗，施工单十六）：最小多大。大小不记（每次打开回到 CSS 的默认大小）。 */
   resize?: { min: { w: number; h: number } }; winClass?: string;
-  /** 标题栏上关闭钮左边的几颗钮（层级窗口的「合成一行」开关，2026-12-07）：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。 */
+  /** 标题栏上关闭钮左边的几颗钮：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。只放管整扇窗的钮；只属于某一页的钮放进那一页里（2026-12-10 user：「那么应该在tab里面而不是借tab的空间，这样容易误导」）。 */
   tools?: readonly HTMLElement[] }): FloatWin {
   const el = document.createElement("div"); el.className = `float-win${spec.winClass ? ` ${spec.winClass}` : ""}`; el.dataset.win = spec.id; el.hidden = true;
   const head = document.createElement("div"); head.className = "float-head";
@@ -71,7 +70,7 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   const titleText = document.createElement("span"); titleText.className = "float-title-text"; titleText.textContent = spec.title; title.append(titleText);
   // 有页签的窗：把手 + 页签条（「»」在条的末尾）；没有页签的窗照旧一行字
   const handle = tt ? document.createElement("span") : null;
-  if (handle) { handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true"); handle.innerHTML = iconHtml("move"); }
+  if (handle) { handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true"); }
   const strip = document.createElement("div"); strip.className = "float-tabs"; strip.setAttribute("role", "tablist");
   const more = document.createElement("button"); more.type = "button"; more.className = "float-tabs-more"; more.textContent = "»"; more.title = "别的几页"; more.setAttribute("aria-label", "别的几页"); more.hidden = true;
   let tabs: readonly FloatTab[] = [], current = "", tabsKey = "";

@@ -4,7 +4,7 @@
 //   标题栏上的页签里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
 //   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
 // 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
-import { VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsPicker, type ViewSettingsSection } from "../interaction/ui-interface.ts";
+import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsPicker, type ViewSettingsSection } from "../interaction/ui-interface.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -57,7 +57,16 @@ function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: 
   const kids: HTMLElement[] = [];
   for (const s of sections) {
     const sec = document.createElement("div"); sec.className = "object-section"; sec.dataset.section = s.id;
-    if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
+    if (s.fold && s.title) {   // 能折的一节：标题是一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）
+      const h = document.createElement("button"); h.type = "button"; h.className = `object-section-title view-fold${s.fold.open ? " is-open" : ""}`; h.setAttribute("aria-expanded", String(s.fold.open));
+      const c = document.createElement("span"); c.className = "view-fold-caret"; c.setAttribute("aria-hidden", "true"); c.textContent = s.fold.open ? "▾" : "▸";
+      const t = document.createElement("span"); t.textContent = s.title;
+      h.append(c, t);
+      if (!s.fold.open && s.fold.summary) { const m = document.createElement("span"); m.className = "view-fold-summary"; m.textContent = s.fold.summary; h.append(m); h.title = s.fold.summary; }
+      h.addEventListener("click", () => cur.act(`${VIEW_SETTINGS_FOLD}${s.id}`));
+      sec.append(h);
+      if (!s.fold.open) { sec.classList.add("is-folded"); kids.push(sec); continue; }
+    } else if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
     if (s.picker) sec.append(pickerControl(s.picker, cur));
     for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true }); c.dataset.field = f.key; r.append(c); sec.append(r); }
     if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }

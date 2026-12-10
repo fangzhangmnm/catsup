@@ -63,7 +63,7 @@ export const deviceFill = (id: string): DeviceFill | null => DEVICES.find((d) =>
 export function resolveLook(s: StoredLook): { readonly look: Look; readonly notes: readonly string[] } {
   const notes: string[] = [];
   let d = deviceFill(s.device);
-  if (!d) { notes.push(`设备「${s.device}」这个程序不认识：跟设备的几块照「无」画`); d = NO_DEVICE; }
+  if (!d) { notes.push(`复古屏幕模板「${s.device}」这个程序不认识：跟模板的几块照「不用模板」画`); d = NO_DEVICE; }
   const tones = s.tones ?? d.tones;
   const px = s.pixel;
   const pixel: LookPixel = !px ? d.pixel

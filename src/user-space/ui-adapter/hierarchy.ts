@@ -25,8 +25,9 @@ function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const tools = document.createElement("span"); tools.className = "float-tools";
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
-    tabs: { pick: (id) => page?.cur?.pick(id) }, tools: [tools] });
+    tabs: { pick: (id) => page?.cur?.pick(id) } });
   tools.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-option]"); if (b) page?.cur?.option(b.dataset.option!); });
+  // 页里最上面一条：说明、命令钮、这一页的开关（开关只属于这一页，不放标题栏，user 12-10）
   const head = document.createElement("div"); head.className = "outliner-head"; head.hidden = true;
   head.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLButtonElement>("[data-command]"); if (b && !b.disabled) page?.cur?.command(b.dataset.command!); });
   const empty = document.createElement("div"); empty.className = "outliner-empty"; empty.hidden = true;
@@ -52,12 +53,15 @@ function drawTools(el: HTMLElement, options: readonly ListOption[]): void {
 }
 
 /** 列表上面的说明和命令钮（样子一样就不动）。 */
-function drawHead(el: HTMLElement, note: string | null, commands: readonly InteractionActionItem[]): void {
+function drawHead(el: HTMLElement, tools: HTMLElement, note: string | null, commands: readonly InteractionActionItem[], options: readonly ListOption[]): void {
+  drawTools(tools, options);
   const key = JSON.stringify([note, commands]);
+  el.hidden = note === null && commands.length === 0 && options.length === 0;
   if (el.dataset.key === key) return;
-  el.dataset.key = key; el.replaceChildren(); el.hidden = note === null && commands.length === 0;
+  el.dataset.key = key; el.replaceChildren();
   if (note !== null) { const n = document.createElement("div"); n.className = "outliner-note"; n.textContent = note; el.append(n); }
   const row = document.createElement("div"); row.className = "outliner-commands";
+  row.append(tools);
   for (const c of commands) {
     const b = document.createElement("button"); b.type = "button"; b.className = "outliner-command"; b.dataset.command = c.id; b.textContent = c.label;
     b.disabled = !!c.disabled; b.title = c.disabled ? `${c.label}：${c.disabled}` : c.hint ?? c.label; row.append(b);
@@ -103,9 +107,8 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       cur.list = open; cur.options = list.options;
       w.cur = cur; w.onClosed = () => { if (!syncing && LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
-      drawHead(w.head, list.note, list.commands);
+      drawHead(w.head, w.tools, list.note, list.commands, list.options);
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
-      drawTools(w.tools, list.options);
       w.tree.set({ rows: list.rows, minDragDepth: list.minDragDepth });
       if (!w.fw.isOpen()) { syncing = true; w.fw.open(btn, "start"); syncing = false; }
       w.fw.clamp();
