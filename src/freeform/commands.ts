@@ -1210,7 +1210,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
         for (const q of mesh.allPoints()) for (const f of mesh.facesOfPoint(q)) if (!given.has(f) && glue.columns.read("face", "hide_poly", [f])[0] !== 1) out.add(f);
         return [...out].sort((x, y) => x - y);
       })() : fs;
-      const rims = a.individual === true ? insetIndividual(mesh, fs, o) : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edgeRail === true, depthFaces: fs });
+      // 对称时（2026-12-09，user 截图：镜像面上多出一张夹层面）：
+      //   · 区域 = 躺在夹住的坐标面上的开口边不插（同挤出的 onClipPlanes）；那里的点沿那条边滑，留在面上，夹住照常。
+      //   · 各自 = 每张面自己的内圈是这一下新算出来的位置（整份网格里每张面各自往里收，靠镜像面的那一边也收），不夹（Blender 的内插也不夹）；
+      //     夹的话内圈贴回坐标面，靠镜像面的那张外圈面躺进坐标面里。
+      const rims = a.individual === true
+        ? glue.clip.free(() => insetIndividual(mesh, fs, o))
+        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edgeRail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.guid as Guid, mesh, tagged) });
       // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
       const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
       if (all.length) glue.columns.write("face", MESH_COLUMNS.select, all, all.map(() => 0));
@@ -1634,12 +1640,12 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll", replaceAll: "mesh.replaceAll" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 10, 1), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 10, 2), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

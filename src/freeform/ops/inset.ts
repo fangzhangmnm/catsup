@@ -113,6 +113,10 @@ export interface InsetRegionOptions extends InsetOptions {
   readonly edgeRail?: boolean;
   /** 抬高时挪哪些面的点（Blender 抬高那一步走的输入的「faces」）。不给 = 就是 faces；往外插时 = 选区，faces = 选区以外的面。 */
   readonly depthFaces?: readonly number[];
+  /** 这些开口边不插，boundary 开着也不插（2026-12-09；借 Blender 挤出给镜像修改器的 Clipping 用的 edges_exclude，Blender 的内插没有这一格）。
+   *  哪些边点名由命令那一层定（躺在夹住的坐标面上、只有一张面的边，同挤出）：那条边在镜像出来的整份网格里挨着另一半的面，不是破口；
+   *  插它 = 长一张躺在坐标面里的夹层面。不插 = 点在那里照「1 edge user」那一支沿这条边滑，镜像之后和整块一起插一样。 */
+  readonly edgesExclude?: ReadonlySet<number>;
 }
 
 /** shell_v3v3_normalized_to_dist（math_geom_inline.cc 130）。 */
@@ -147,7 +151,7 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
     const across = A.cornersAcross(c);
     let tag = 1, untag = 0;
     for (const x of across) { if (tagged.has(A.cornerFace(x))) tag++; else untag++; }
-    if ((tag === 1 && untag >= 1) || (useBoundary && across.length === 0)) found.set(e, c);
+    if ((tag === 1 && untag >= 1) || (useBoundary && across.length === 0 && !o.edgesExclude?.has(e))) found.set(e, c);
   }
   const insetEdges = [...found.keys()].sort((a, b) => a - b);   // Blender 照边在网格里的先后；这里照行号
   const edgeInfo: SplitEdgeInfo[] = insetEdges.map((e) => { const [a, b] = A.edgePoints(e); return { no: [0, 0, 0], length: len(sub(co(b), co(a))), eOld: e, eNew: e, l: found.get(e)! }; });

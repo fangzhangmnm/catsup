@@ -15,7 +15,7 @@ API 总的号：1.3.0
 - `document.asset` 1.0.0（文件模型 API）
 - `document.part` 1.0.1（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.10.1（adapter）
+- `mesh` 1.10.2（adapter）
 - `modifier` 1.2.0（系统层）
 - `part` 1.11.0（系统层）
 - `selection` 1.6.0（系统层）
