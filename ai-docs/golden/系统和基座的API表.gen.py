@@ -41,6 +41,7 @@ BANDS = [
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
     dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）", items=cmd("part.makeUnique", "part.transform", "part.setPlacement", "part.duplicate", "part.setParent", "part.createParent", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto", "part.resetOrigin", "part.applyScale")),
     dict(name="修改器系统 src/systems/modifiers/", note="2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回", items=cmd("modifier.add", "modifier.remove", "modifier.set", "modifier.move", "modifier.apply")),
+    dict(name="UV 系统 src/systems/uv/", note="2026-12-09 做的（绘制工单第 5 刀）：管面在画布上的位置（角上的一列，单位 = 格）；写只经 document.asset.setAttributeValues；不认识像素、图、image_mapping", items=cmd("uv.layout", "uv.snap")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
     dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.bisect", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.weldOnto", "mesh.mergeEach", "mesh.duplicateMove")),
     dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
@@ -178,6 +179,7 @@ notes = [
   "2026-12-07：自动焊接收成一条——part.explode、part.mergeInto 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weldOnto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。",
   "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
   "2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。",
+  "2026-12-09（绘制工单第 5 刀）：UV 系统的两条命令 uv.layout { guid, column, faces?, existing?, density? }、uv.snap { guid, column, faces? }（uv 模块 1.0.0；API 总的号 1.4.0）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):
