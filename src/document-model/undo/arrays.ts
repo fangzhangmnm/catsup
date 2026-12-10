@@ -82,20 +82,28 @@ export interface ColumnSpec {
    *  type 是 "unknown" 时必须有 carried.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
   readonly carried?: { readonly [key: string]: Json };
 }
-/** 列的继承规则的三栏（上岸表第 114 件）。
+/** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
- *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）。
- *  differ：并的时候几行的值不一样要不要说一声——say / quiet。 */
-export interface ColumnInheritance { readonly merge: "all" | "any" | "first" | "same"; readonly grown: "empty" | "neighbour"; readonly differ: "say" | "quiet" }
-const INHERIT_VALUES = { merge: ["all", "any", "first", "same"], grown: ["empty", "neighbour"], differ: ["say", "quiet"] } as const;
-/** 继承规则的样子对不对：对 = null，不对 = 原因。文件库读文件头时也问它。 */
-export function inheritanceProblem(x: unknown): string | null {
+ *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
+ *    写了这个词的列容器放开 NaN，无穷大照旧拒）。
+ *  differ：并的时候几行的值不一样要不要说一声——say / quiet。
+ *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
+export interface ColumnInheritance { readonly merge: "all" | "any" | "first" | "same"; readonly grown: "empty" | "neighbour" | "nan"; readonly differ: "say" | "quiet"; readonly interpolation: "linear" | "nearest" }
+const INHERIT_VALUES = { merge: ["all", "any", "first", "same"], grown: ["empty", "neighbour", "nan"], differ: ["say", "quiet"], interpolation: ["linear", "nearest"] } as const;
+const isFloatType = (t: unknown): boolean => t === "floatWithUnit" || t === "genericFloat";
+/** 继承规则的样子对不对：对 = null，不对 = 原因。type = 这一列的种类（给了才查「只许写在存小数的两种列上」的两个词）。几何类型整理进门的表时也问它。 */
+export function inheritanceProblem(x: unknown, type?: ColumnType): string | null {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return "inherit is not a dictionary";
   const keys = Object.keys(x);
-  for (const k of keys) if (!Object.prototype.hasOwnProperty.call(INHERIT_VALUES, k)) return `inherit has no "${k}" (it has merge, grown, differ)`;
+  for (const k of keys) if (!Object.prototype.hasOwnProperty.call(INHERIT_VALUES, k)) return `inherit has no "${k}" (it has merge, grown, differ, interpolation)`;
   for (const [k, vs] of Object.entries(INHERIT_VALUES)) {
     const v = (x as Record<string, unknown>)[k];
     if (!(vs as readonly unknown[]).includes(v)) return `inherit.${k} ${show(v as never)} is not one of ${vs.join(", ")}`;
+  }
+  if (type !== undefined && !isFloatType(type)) {
+    const i = x as { grown?: unknown; interpolation?: unknown };
+    if (i.grown === "nan") return `inherit.grown "nan" is only for floatWithUnit / genericFloat columns (this one is ${type})`;
+    if (i.interpolation === "linear") return `inherit.interpolation "linear" is only for floatWithUnit / genericFloat columns (this one is ${type})`;
   }
   return null;
 }
@@ -157,6 +165,8 @@ const STORE = { bool: "bool", enum: "u8", index: "index", floatWithUnit: "f64", 
 const STORES: readonly ColumnStore[] = ["f64", "i32", "u8", "bool"];
 /** 这一列一格怎么存：认识的种类由种类定；不认识的种类看声明里的 store。 */
 const storeOf = (s: ColumnSpec): keyof typeof TYPES => (s.type === "unknown" ? s.store! : STORE[s.type]);
+/** 这一列放不放开 NaN：只有声明里写了 grown: "nan" 的（绘制工单第 3 刀，user 2026-12-09「可以」）。 */
+const nanAllowed = (s: ColumnSpec): boolean => s.inherit?.grown === "nan";
 /** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
 const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
@@ -204,9 +214,9 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   else if (s.names !== undefined) throw new Error(`${where}: names is only for enum columns (this one is ${s.type})`);
   let inherit: ColumnInheritance | undefined;
   if (s.inherit !== undefined) {
-    const d = inheritanceProblem(s.inherit);
+    const d = inheritanceProblem(s.inherit, s.type);
     if (d) throw new Error(`${where}: column ${s.name}: ${d}`);
-    inherit = Object.freeze({ merge: s.inherit.merge, grown: s.inherit.grown, differ: s.inherit.differ });
+    inherit = Object.freeze({ merge: s.inherit.merge, grown: s.inherit.grown, differ: s.inherit.differ, interpolation: s.inherit.interpolation });
   }
   const out: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(inherit ? { inherit } : {}), ...(carried ? { carried } : {}) };
   return Object.freeze(out);
@@ -219,6 +229,10 @@ function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where
   if (st === "i32" && vals instanceof Int32Array) return;
   if (spec.type === "unknown" && st === "f64") {   // 不认识的种类：不查数的意思（有限不有限），只查是数；整数的存法装不进的照旧在下面拒
     if (!(vals instanceof Float64Array)) for (let i = 0; i < n; i++) if (typeof vals[i] !== "number") throw new Error(`${where}: [${i}] ${show(vals[i] as never)} is not a number`);
+    return;
+  }
+  if (st === "f64" && nanAllowed(spec)) {   // 声明里写了 grown: "nan" 的列：NaN = 「没有」，放行；无穷大照旧拒
+    for (let i = 0; i < n; i++) { const x = vals[i]; if (typeof x !== "number" || x === Infinity || x === -Infinity) throw new Error(`${where}: [${i}] ${show(x as never)} is not a finite number or NaN`); }
     return;
   }
   if (st === "f64" && vals instanceof Float64Array) {
@@ -844,10 +858,11 @@ export class Arrays implements WorkpieceComponent<Rec> {
     for (const b of this._step.cells.values()) {
       const col = b.col;
       if (storeOf(col.spec) !== "f64" || col.spec.type === "unknown" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;   // 不认识的种类不查有限
+      const nan = nanAllowed(col.spec);
       for (let i = 0; i < b.n; i++) {
         const r = b.rows[i];
         if (!col.tab.alive(r)) continue;
-        for (let j = 0; j < col.w; j++) { const x = col.data[r * col.w + j]; if (!Number.isFinite(x)) throw new Error(`arrays ${this.name}.${col.tab.name}.${col.spec.name}: row ${r} holds ${x}, not a finite number (written through touch)`); }
+        for (let j = 0; j < col.w; j++) { const x = col.data[r * col.w + j]; if (!Number.isFinite(x) && !(x !== x && nan)) throw new Error(`arrays ${this.name}.${col.tab.name}.${col.spec.name}: row ${r} holds ${x}, not a finite number (written through touch)`); }
       }
     }
     // 填洞（见文件头）：在比对之前做，搬的、改的都进这一步的账，下面照常封进记录
@@ -986,7 +1001,7 @@ function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off:
 /** 账上第 i 格和现在逐个数比。 */
 function rawDiffers(b: CellBook, i: number): boolean {
   const col = b.col, w = col.w, r = b.rows[i];
-  for (let j = 0; j < w; j++) if (b.vals[i * w + j] !== col.data[r * w + j]) return true;
+  for (let j = 0; j < w; j++) { const x = b.vals[i * w + j], y = col.data[r * w + j]; if (x !== y && (x === x || y === y)) return true; }   // NaN 和 NaN 算一样
   return false;
 }
 /** buf 的前 n 个排好、去重，交回新的一份（刚好这么长）。本来就严格递增 = 不排不去重（第二十五刀第 2 段）；buf 归它，交回的可能就是 buf 本身。 */

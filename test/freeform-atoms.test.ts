@@ -33,7 +33,7 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
 /** 测试自己加的一列（用户以后自己加的那一类）：声明照「一样才留」。 */
-const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inherit: { merge: "same", grown: "empty", differ: "say" } };
+const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inherit: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } };
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;

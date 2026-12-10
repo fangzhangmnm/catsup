@@ -70,7 +70,7 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
 //   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、不画线是本仓自己的列。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
 const builtin = (name: string, type: "bool" | "genericInt", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
-  Object.freeze({ name, type, inherit: Object.freeze({ merge, grown, differ }) });
+  Object.freeze({ name, type, inherit: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
   select: builtin("select", "bool", "any", "empty", "quiet"),                         // 选中（点、边、面）
@@ -98,12 +98,14 @@ const BUILTIN = Object.freeze([
 //   · 凭空挨着长出来（grown）：面上的值跟旁边（Blender 建新面时照着旁边那张面抄它的属性；挤出的侧面就是这样）；行号列和不认识的种类不猜，填默认值。
 //     点、边、角填默认值（中层现在只给新面递「挨着谁」）。
 //   · 值不一样（differ）：一律说一声。
+//   · 夹在几个之间（interpolation；绘制工单第 3 刀，2026-12-09，user 批）：只看种类，图元四种都一样——存小数的两种 = 按各占多少混，别的 = 取占得最多的那一个。
 const DEFAULT_MERGE: Readonly<Record<ColumnType, ColumnInheritance["merge"]>> = Object.freeze({ bool: "any", enum: "first", index: "first", floatWithUnit: "first", intWithUnit: "first", genericFloat: "first", genericInt: "first", unknown: "first" });
+const DEFAULT_INTERPOLATION: Readonly<Record<ColumnType, ColumnInheritance["interpolation"]>> = Object.freeze({ bool: "nearest", enum: "nearest", index: "nearest", floatWithUnit: "linear", intWithUnit: "nearest", genericFloat: "linear", genericInt: "nearest", unknown: "nearest" });
 const defaultGrown = (domain: MeshDomain, type: ColumnType): ColumnInheritance["grown"] => (domain === "face" && type !== "index" && type !== "unknown" ? "neighbour" : "empty");
 /** mesh 的四张表上一列没写继承规则时补什么；不是这四张表（active、用户自己的表）= null（规矩不要求，不补）。 */
 export function meshDefaultInheritance(domain: string, spec: ColumnSpec): ColumnInheritance | null {
   const d = DOMAINS.find((x) => x === domain);
-  return d === undefined ? null : Object.freeze({ merge: DEFAULT_MERGE[spec.type], grown: defaultGrown(d, spec.type), differ: "say" });
+  return d === undefined ? null : Object.freeze({ merge: DEFAULT_MERGE[spec.type], grown: defaultGrown(d, spec.type), differ: "say", interpolation: DEFAULT_INTERPOLATION[spec.type] });
 }
 
 /** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */

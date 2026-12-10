@@ -371,7 +371,8 @@ const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}�
 /** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
 /** 列进门时说的事（元婴交的代号 → 一句话）。同一张表的同一列在好几样东西上都有 = 合成一句、写明几样。 */
 const MERGE_SAID: Readonly<Record<string, string>> = { all: "都有才算", any: "有一个就算", first: "取第一个", same: "一样才留" };
-const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边" };
+const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边", nan: "填 NaN" };
+const INTERPOLATION_SAID: Readonly<Record<string, string>> = { linear: "按各占多少混", nearest: "取占得最多的" };
 const DIFFER_SAID: Readonly<Record<string, string>> = { say: "说一声", quiet: "不说" };
 /** 修改器的清单里没算的条目为什么没算（修改器系统交的代号 → 一句话；修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）。 */
 const MODIFIER_NOT_RUN_SAID: Readonly<Record<string, string>> = { unreadable: "条目读不懂", typeNotKnown: "这个程序没有这一种修改器", versionNotRead: "参数是这个程序读不了的版本写的",
@@ -387,7 +388,8 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
     }
     const col = `${x.domain}.${x.column}`;
     const text = x.code === "truthColumnRestored" ? "文件里没有这一列，照别的列恢复了，存的时候写进文件"
-      : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}），存的时候写进文件`
+      : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}、夹在几个之间${INTERPOLATION_SAID[String(x.interpolation)] ?? x.interpolation}），存的时候写进文件`
+      : x.code === "interpolationDefaulted" ? `继承规则里没写夹在几个之间怎么取，照默认补上了（${INTERPOLATION_SAID[String(x.interpolation)] ?? x.interpolation}），存的时候写进文件`
       : x.code === "inheritNotRecognized" ? "继承规则这个程序不认识，文件里原样留着"
       : x.code === "columnTypeNotKnown" ? `列种类「${x.type}」这个程序不认识，当成普通的数读、原样写回`
       : x.code === "columnKeysCarried" ? `attributes 块里这一列的声明里有这个程序不认识或者读不了的键（${x.keys}），没读、原样写回`

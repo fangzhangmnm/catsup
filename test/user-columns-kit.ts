@@ -17,9 +17,9 @@ import { newMeshInto } from "./mesh-def-kit.ts";
 export const USER_DOMAINS = ["point", "edge", "face", "corner"] as const;
 type Inherit = NonNullable<ColumnSpec["inherit"]>;
 interface UserColumn { readonly name: string; readonly given: (domain: string) => ColumnSpec; readonly twin: (domain: string) => ColumnSpec; readonly value: (rnd: () => number) => number }
-/** 默认的继承规则表照定义手写：并成一行，布尔 = 有一个就算、别的 = 取第一个；凭空挨着长出来，面上跟旁边（不认识的种类除外）、别的填默认值；值不一样说一声。 */
-const byDefault = (domain: string, kind: "bool" | "number" | "unknown"): Inherit => ({ merge: kind === "bool" ? "any" : "first", grown: domain === "face" && kind !== "unknown" ? "neighbour" : "empty", differ: "say" });
-const KEYS_INHERIT: Inherit = { merge: "same", grown: "empty", differ: "quiet" };
+/** 默认的继承规则表照定义手写：并成一行，布尔 = 有一个就算、别的 = 取第一个；凭空挨着长出来，面上跟旁边（不认识的种类除外）、别的填默认值；值不一样说一声；夹在几个之间，存小数的按各占多少混、别的取占得最多的。 */
+const byDefault = (domain: string, kind: "bool" | "number" | "unknown"): Inherit => ({ merge: kind === "bool" ? "any" : "first", grown: domain === "face" && kind !== "unknown" ? "neighbour" : "empty", differ: "say", interpolation: kind === "number" ? "linear" : "nearest" });
+const KEYS_INHERIT: Inherit = { merge: "same", grown: "empty", differ: "quiet", interpolation: "nearest" };
 const quarter = (rnd: () => number) => Math.floor(rnd() * 9) / 4, small = (rnd: () => number) => Math.floor(rnd() * 4);
 const COLUMNS: readonly UserColumn[] = [
   { name: "u_plain", given: () => ({ name: "u_plain", type: "genericFloat" }), twin: (d) => ({ name: "u_plain", type: "genericFloat", inherit: byDefault(d, "number") }), value: quarter },

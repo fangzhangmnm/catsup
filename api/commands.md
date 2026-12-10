@@ -12,7 +12,7 @@
 
 API 总的号：1.3.0
 
-- `document.asset` 1.0.0（文件模型 API）
+- `document.asset` 2.0.0（文件模型 API）
 - `document.part` 1.0.1（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 1.10.2（adapter）
@@ -51,10 +51,11 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
     - `unit`（可省）：string — For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says "1").
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
-    - `inherit`（可省）：record { merge, grown, differ } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
+    - `inherit`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
-      - `grown`（必有）：string — When an element grows next to another out of nothing: empty or neighbour.
+      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (floatWithUnit / genericFloat only: filled with NaN, meaning none; such a column may hold NaN).
       - `differ`（必有）：string — When the merged values differ: say or quiet.
+      - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; floatWithUnit / genericFloat only) or nearest (the one with the most weight). Left out = filled in from the mesh's default table, and said.
     - `carried`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 

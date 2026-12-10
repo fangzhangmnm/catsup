@@ -483,7 +483,7 @@
 <text x="1154" y="3133" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、</text>
 <text x="1154" y="3150" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">genericInt。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。</text>
 <text x="1140" y="3171" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
-<text x="1154" y="3171" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则三栏）跟着种类</text>
+<text x="1154" y="3171" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则四栏）跟着种类</text>
 <text x="1154" y="3188" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">走；别的键程序不读、原样带着。</text>
 <text x="1140" y="3209" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
 <text x="1154" y="3209" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">读的时候只照声明认，不从数组的名字里拆任何东西。</text>

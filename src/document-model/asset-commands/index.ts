@@ -51,7 +51,7 @@ function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
 
 /** 把底层命令经登记册登记。名字都以 "document.asset." 开头，级都是 "low"。 */
 /** opts.afterAdd（上岸表第 112 件，2026-11-30）：document.asset.add 把东西放进去之后、同一条命令里叫一次（标准的登记单接的是几何类型的「建真相列」；这一层不认识几何类型）。 */
-/** opts.defaultInheritance（文件协议收尾，2026-12-04）：document.asset.addAttribute 的 spec 没写 inherit 时问一次——交回三栏 = 照它补进声明、并且说一声（inheritDefaulted）；
+/** opts.defaultInheritance（文件协议收尾，2026-12-04）：document.asset.addAttribute 的 spec 没写 inherit 时问一次——交回四栏 = 照它补进声明、并且说一声（inheritDefaulted）；
  *  交回 null = 不补。标准的登记单接的是几何类型的默认继承规则表；这一层不认识几何类型。 */
 export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
   readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
@@ -110,7 +110,12 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       if (spec.inherit === undefined) {
         const fill = defaultInheritance?.(w, g, d, spec);
-        if (fill) { spec = { ...spec, inherit: fill }; comment({ code: "inheritDefaulted", domain: d, column: spec.name, merge: fill.merge, grown: fill.grown, differ: fill.differ }); }
+        if (fill) { spec = { ...spec, inherit: fill }; comment({ code: "inheritDefaulted", domain: d, column: spec.name, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
+      }
+      else if (typeof spec.inherit === "object" && spec.inherit !== null && (spec.inherit as { interpolation?: unknown }).interpolation === undefined) {
+        // 写了继承规则、只缺 interpolation 那一栏（绘制工单第 3 刀）：这一栏照默认表补、说一声；别的三栏照写的
+        const { inherit: given, ...bare } = spec, fill = defaultInheritance?.(w, g, d, bare as ColumnSpec);
+        if (fill) { spec = { ...spec, inherit: { ...given, interpolation: fill.interpolation } as ColumnSpec["inherit"] }; comment({ code: "interpolationDefaulted", domain: d, column: spec.name, interpolation: fill.interpolation }); }
       }
       const t = w.table(g, d), data = has(a, "values") ? nums(a.values) : undefined;
       if (t) t.addColumn(p, spec, data);
