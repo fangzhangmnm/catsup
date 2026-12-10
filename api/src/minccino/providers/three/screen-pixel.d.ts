@@ -1,4 +1,4 @@
-import type { DitherPost, PixelOutlinePost } from "../../preset/index.ts";
+import type { DitherPost, PixelOutlinePost } from "../../recipe/index.ts";
 /** 小图（颜色 + 深度贴图）+ 描边后的小图 + 两遍全屏。尺寸变了才重建。 */
 export declare class PixelScreen {
     private low;

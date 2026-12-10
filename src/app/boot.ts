@@ -66,7 +66,7 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
@@ -282,6 +282,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     if (!dirty) return;
     dirty = false;
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
+    renderer.setLook(wb.view.get(LOOK, scene));   // 画风归视图（按编辑器场景各一份）；同一份值不重翻（画风工单第 2 刀）
     renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
   };
 
@@ -295,7 +296,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
         const m = selMarksSub.take(), p = ic.take(), t = mc.take();
-        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || t) dirty = true;
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || t) dirty = true;
       },
       close() { dc.close(); ic.close(); wc.close(); mc.close(); selMarksSub.close(); },
     };

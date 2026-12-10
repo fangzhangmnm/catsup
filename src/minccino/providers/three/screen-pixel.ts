@@ -8,7 +8,7 @@
 // 越亮越粗的扫描线、荫罩三色条、四角暗、关着的荧光屏是深灰）——**弧面先不弯**：叠加层和拾取还没接屏幕的逆变换（不变量 6），弯了就对不上。
 // created 2026-10-29 by Claude Opus 5.5（Tron 纪元第 1 步）
 import * as THREE from "three";
-import type { DitherPost, PixelOutlinePost } from "../../preset/index.ts";
+import type { DitherPost, PixelOutlinePost } from "../../recipe/index.ts";
 
 const FULLSCREEN_VS = /* glsl */`
   void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;

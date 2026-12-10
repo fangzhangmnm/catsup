@@ -5,8 +5,8 @@
 // 遮蔽图集第一次用到时建、切走以后一直占着，显存估算还只算当前画风的。
 // 窄接口：登记（每样只交三个小钩子：亮 / 藏 / 放显存 + 占多少）；每帧画风递交一张名单 submit(要的, 现在) —— 要的亮、不要的藏、
 // 不要超过 IDLE_MS 的放显存（对象留着，下次要时由用到它的那遍重建）；bytes() = 实际常驻的字节数。名单本身是画风的声明（residentsOf，纯函数）。
-import type { Preset, ScreenPreset } from "../../preset/index.ts";
-import { isStyled } from "../../preset/index.ts";
+import type { Recipe } from "../../recipe/index.ts";
+import { isStyled } from "../../recipe/index.ts";
 
 /** 常驻表认识的几样（provider 内部的名字，引擎契约里没有）。 */
 export type ResidentId = "paperGround" | "pbrGround" | "pixelScreen" | "bloom" | "envMap" | "aoAtlas";
@@ -25,8 +25,8 @@ export interface Resident {
 export const IDLE_MS = 5000;
 
 /** 这个画风这一帧要哪几样（声明；和画法分支同一个来源）。 */
-export function residentsOf(p: Preset, screen: ScreenPreset): Set<ResidentId> {
-  const out = new Set<ResidentId>(), L = p.light, styled = isStyled(p, screen);
+export function residentsOf(p: Recipe): Set<ResidentId> {
+  const out = new Set<ResidentId>(), L = p.light, styled = isStyled(p);
   const pbrPath = !!p.material.pbr && !!L.env;   // 写实 / 铸铜：地面 / 背景归表面那份（环境图 + 太阳 + 遮蔽）
   if (pbrPath) out.add("pbrGround").add("envMap");
   else if (L.ao || L.ground || p.material.shade === "flat") out.add("paperGround");   // 平涂 / 地面 / 遮蔽（剪纸）

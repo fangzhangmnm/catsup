@@ -5,7 +5,7 @@
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
-import type { FlatShade } from "../../preset/index.ts";
+import type { FlatShade } from "../../recipe/index.ts";
 
 const PAPER_VS = /* glsl */`
   in vec3 aColor;

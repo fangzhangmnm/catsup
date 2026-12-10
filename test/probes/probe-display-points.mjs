@@ -25,7 +25,7 @@ const r2 = await page.evaluate(() => {
   const D = globalThis.__dp, near = (a, c, tol = 24) => Math.abs(((a >> 16) & 255) - ((c >> 16) & 255)) <= tol && Math.abs(((a >> 8) & 255) - ((c >> 8) & 255)) <= tol && Math.abs((a & 255) - (c & 255)) <= tol;
   const hit = (f, p, c) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = Math.round(p.x) + dx, y = Math.round(p.y) + dy; if (near(f.px[y * f.w + x], c)) return true; } return false; };
   const changed = (f, g, p, r = 4) => { let n = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const i = (Math.round(p.y) + dy) * f.w + Math.round(p.x) + dx; if (f.px[i] !== g.px[i]) n++; } return n; };
-  D.preset("white");
+  D.preset("sketch");
   D.enter([]); const none = D.frame();
   D.enter(["00000000-0000-4000-9000-000000000001"]); const all = D.frame();
   const at = (f, row) => f.pts.find((p) => p.row === row);

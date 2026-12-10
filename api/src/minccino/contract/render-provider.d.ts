@@ -2,7 +2,8 @@ import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
 import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
-import type { PresetId, ScreenId, MarkColors } from "../preset/index.ts";
+import type { MarkColors } from "../recipe/colors.ts";
+import type { Look } from "./look.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
 import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts";
@@ -119,12 +120,13 @@ export interface RenderProvider extends HeldSource {
     lineStyleInUse(): LineStyle;
     setLineWeight(w: number): void;
     getLineWeight(): number;
-    setPreset(id: PresetId): void;
-    getPreset(): PresetId;
-    /** 屏幕（和画风分开选，T106）：null = 跟画风的默认。 */
-    setScreen(id: ScreenId | null): void;
-    getScreen(): ScreenId | null;
-    /** 视口设置「选中色」（sRGB；null = 跟画风）。画风的标记色是它本身一部分的（ownMarks：1-bit / Tron）不覆盖。 */
+    /** 画风 = 八条轴的值（画风工单第 2 刀）：引擎不认识画风的名字，只照这一份值画。setLook 之前 = 引擎自己的那一份（跟相机的平光 + 线稿）。
+     *  VR 里、拍缩略图时照引擎自己的那一份画，收进来的这一份留着。 */
+    setLook(look: Look): void;
+    getLook(): Look;
+    /** 收进来的这一份里引擎画不出来、照最近的画了的几样（每样一句话；空 = 都照着画了）。 */
+    lookGaps(): readonly string[];
+    /** 视口设置「选中色」（sRGB；null = 跟画风）。颜色轴标了 keep 的（1-bit / Tron）不覆盖。 */
     setAccent(a: MarkAccent | null): void;
     getAccent(): MarkAccent | null;
     readonly xr: XRFacade;

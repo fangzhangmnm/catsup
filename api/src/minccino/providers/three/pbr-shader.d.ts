@@ -1,6 +1,6 @@
 import { type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
-import type { PbrShade, SurfaceLayer } from "../../preset/index.ts";
+import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
 export declare class PbrMaterials {
     private readonly ao;
     private readonly env;

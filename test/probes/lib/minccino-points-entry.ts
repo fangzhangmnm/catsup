@@ -1,7 +1,8 @@
 // 第 102 件的探针入口：不经显示、不经元婴，直接喂渲染引擎一份方块的几何（带点）和标记，问画风要点的样子。created 2026-11-29 by Claude Opus 5.5
 // 由 test/probes/probe-minccino-points.mjs 打包（esbuild，three 照 build.sh 的 alias）后塞进空白页。
 import { Renderer3 } from "../../../src/minccino/providers/three/render3.ts";
-import type { Mark, OverlayCtx, PoolGeometry, PresetId, SceneSource } from "../../../src/minccino/index.ts";
+import type { Mark, OverlayCtx, PoolGeometry, SceneSource } from "../../../src/minccino/index.ts";
+import { lookLeaves } from "../../../src/look/tree.ts";
 import { OrbitCamera } from "../../../src/view/camera.ts";
 import { pointLooks } from "../../../src/look/points.ts";
 
@@ -39,8 +40,8 @@ const cam = new OrbitCamera(); cam.target = { x: 2.5, y: 0.5, z: 0.5 }; cam.half
 
 /** 画一帧，交回像素（行序自上而下）、这一帧的选中色和点色、八个角在屏幕上的位置。 */
 // 第 110 件起全部的点不是标记：探针里写着 material "point" 的那一条翻成「正在编辑的那一层」（FrameInput.editing）。
-function run(preset: PresetId, given: (Mark | { pool: string; id: number; domain: "point"; material: "point" })[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
-  r.setPreset(preset); cam.projection = projection;
+function run(preset: string, given: (Mark | { pool: string; id: number; domain: "point"; material: "point" })[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
+  r.setLook(lookLeaves().find((l) => l.id === preset)!.look); cam.projection = projection;   // 画风工单第 2 刀：preset = 入口树叶子的 id
   let selected = -1, vert = -1;
   const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
   const ed = given.find((m) => m.material === "point"), marks = given.filter((m): m is Mark => m.material !== "point");

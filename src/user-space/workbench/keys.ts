@@ -7,6 +7,8 @@ import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import { CONFIG_GROUPS } from "./config-groups.ts";
 import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
+import { isLook, isLookPreset, type Look, type LookPreset } from "../../look/check.ts";
+import { SKETCH_LOOK } from "../../look/tree.ts";
 
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
 export interface EditorCamera {
@@ -89,6 +91,17 @@ export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
   name: "float_window", home: "file", initial: Object.freeze({ open: false }),
   check: isFloatWindowState,
 });
+/** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：八条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
+ *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。渲染引擎照它画（总接线每帧递）。 */
+export const LOOK: WorkbenchKey<Look> = Object.freeze({
+  name: "look", home: "file", initial: SKETCH_LOOK,
+  check: isLook,
+});
+/** 用户存的画风（名字 + 一份轴的值），整份文件一份、不按编辑器场景分（user 12-09「用户可以存preset，先跟着文件吧」）。按存的先后排；界面按名字排。 */
+export const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]> = Object.freeze({
+  name: "look_presets", home: "file", initial: Object.freeze([]) as readonly LookPreset[],
+  check: (v: unknown): v is readonly LookPreset[] => Array.isArray(v) && v.every(isLookPreset),
+});
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
@@ -96,13 +109,14 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
+  { name: "look", version: version(1, 0, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "tool", version: version(1, 0, 0), keys: [TOOL] },
   { name: "mode", version: version(1, 0, 0), keys: [MODE] },
 ]);
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
   view: VIEW_SUBMODULES,

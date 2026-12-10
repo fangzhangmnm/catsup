@@ -7,11 +7,13 @@
 // 辉光那遍（uGlowPass）：面只出轮廓光（底色不进辉光，实验室 uFaceBloom 0），线出全色、被挡的边 × 0.4。
 // 选中 / 悬停的面：风格认领（不变量 7「Tron = Clu 橙」）——底色往橙色拉一半、辉光里也有一点橙。
 // created 2026-10-29 by Claude Opus 5.5
+// edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：面和线分开——面 = 光照轴的「轮廓光」（TronFace，轮廓光有自己的颜色 uRimColor），线 = 线轴的「发光的线」（GlowLine）；
+//   两样各自可有可无，任何一样都能和别的画风配。
 import * as THREE from "three";
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
 import { contourLineMaterial } from "./contour-line-material.ts";
-import type { TronShade } from "../../preset/index.ts";
+import type { GlowLine, TronFace } from "../../recipe/index.ts";
 
 const TRON_VS = /* glsl */`
   in vec3 aColor;
@@ -34,7 +36,7 @@ const TRON_FS = /* glsl */`
   #ifndef SINGLE
   in vec3 vColorB;
   #endif
-  uniform vec3 uLine, uFace, uBack, uSel;
+  uniform vec3 uRimColor, uFace, uBack, uSel;
   uniform float uShade, uRim, uRimPow;
   uniform bool uGlowPass;
   layout(location = 0) out vec4 oColor;
@@ -47,7 +49,7 @@ const TRON_FS = /* glsl */`
     vec3 N = normalize(cross(dFdx(vPosV), dFdy(vPosV))), V = normalize(-vPosV);   // 刻面感 1：面法线，朝着看的这一侧
     float lam = max(dot(N, normalize(vec3(-0.35, 0.8, 0.5))), 0.0);
     vec3 base = (gl_FrontFacing ? uFace : uBack) * mix(1.0, 0.5 + 0.7 * lam, uShade);
-    vec3 glow = uLine * pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), uRimPow) * uRim;   // 轮廓光（实验室 faceGlow，扫描线那项没接：CatsUp 按需画、不常驻循环）
+    vec3 glow = uRimColor * pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), uRimPow) * uRim;   // 轮廓光（实验室 faceGlow，扫描线那项没接：CatsUp 按需画、不常驻循环）
     #ifdef SEL
     base = mix(base, uSel, 0.45); glow += uSel * 0.25;   // 选中：风格认领成 Clu 橙
     #endif
@@ -60,7 +62,7 @@ const TRON_FS = /* glsl */`
 const hex3 = (h: number): any => new THREE.Vector3(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
 
 export class TronMaterials {
-  private readonly u = { uLine: { value: new THREE.Vector3() }, uFace: { value: new THREE.Vector3() }, uBack: { value: new THREE.Vector3() }, uSel: { value: new THREE.Vector3() }, uShade: { value: 0.5 }, uRim: { value: 0 }, uRimPow: { value: 3 }, uGlowPass: { value: false } };
+  private readonly u = { uRimColor: { value: new THREE.Vector3() }, uFace: { value: new THREE.Vector3() }, uBack: { value: new THREE.Vector3() }, uSel: { value: new THREE.Vector3() }, uShade: { value: 0.5 }, uRim: { value: 0 }, uRimPow: { value: 3 }, uGlowPass: { value: false } };
   private readonly faces = new Map<string, any>();
   private readonly profileAdd = { value: 0 };
   readonly lineThick: any; readonly linePixel: any; readonly hiddenThick: any; readonly hiddenPixel: any;
@@ -88,11 +90,14 @@ export class TronMaterials {
     }
     return m;
   }
-  /** 每帧：参数 + 线宽换算（pxScale = 画布 CSS 高 ÷ 小图高：LineSegments2 按画布视口算像素，见文件头）。 */
-  sync(t: TronShade, pxScale: number): void {
-    const line = hex3(t.line), lineC = line.clone().lerp(new THREE.Vector3(1, 1, 1), t.core);   // 线芯发白：1 像素线整根取 mix（见文件头）
-    this.u.uLine.value.copy(line); this.u.uFace.value.copy(hex3(t.face)); this.u.uBack.value.copy(hex3(t.back)); this.u.uSel.value.copy(hex3(t.select));
-    this.u.uShade.value = t.shade; this.u.uRim.value = t.rim; this.u.uRimPow.value = t.rimPower;
+  /** 每帧：面的参数（f，null = 这一帧没有轮廓光的面）、线的参数 + 线宽换算（g，null = 没有发光的线；pxScale = 画布 CSS 高 ÷ 小图高：LineSegments2 按画布视口算像素，见文件头）。 */
+  sync(f: TronFace | null, g: GlowLine | null, pxScale: number): void {
+    if (f) {
+      this.u.uRimColor.value.copy(hex3(f.rimColor)); this.u.uFace.value.copy(hex3(f.face)); this.u.uBack.value.copy(hex3(f.back)); this.u.uSel.value.copy(hex3(f.select));
+      this.u.uShade.value = f.shade; this.u.uRim.value = f.rim; this.u.uRimPow.value = f.rimPower;
+    }
+    if (!g) { this.setGlowPass(false); return; }
+    const t = g, line = hex3(t.line), lineC = line.clone().lerp(new THREE.Vector3(1, 1, 1), t.core);   // 线芯发白：1 像素线整根取 mix（见文件头）
     for (const m of [this.lineThick, this.linePixel]) m.color.setRGB(lineC.x, lineC.y, lineC.z, THREE.SRGBColorSpace);
     for (const m of [this.hiddenThick, this.hiddenPixel]) m.color.setRGB(line.x, line.y, line.z, THREE.SRGBColorSpace);
     // 粗线（屏幕空间四边形）正好 1 像素宽时斜线偶尔漏像素；实验室的线带一圈 ±0.6 像素的软边，这里加宽 0.25 像素

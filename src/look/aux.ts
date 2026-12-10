@@ -4,14 +4,14 @@
 // 三方各说各的话：
 //   · 编辑器只说「这是什么」：语义种类（AuxRole，闭集）+ 几何 + 颜色角色（AuxColor，闭集）。没有线宽、深度、层、颜色值。
 //   · 这里（画风表）把种类翻成小栗鼠认的 GL 量（线宽 / 深度模式 / 透明度 / 叠放次序 / 点的形状……），把颜色角色翻成颜色值。
-//     一张标准表 + 每个画风的覆盖（STYLE_AUX，按小栗鼠的画风 id）。写实 / 线稿 = 标准表原样。
+//     一张标准表 + 照画风的轴推出来的覆盖（lookAux；2026-12-10 画风工单第 2 刀起不再按画风的名字查表）。
 //   · 小栗鼠只认 GL 量，不认识 gizmo / 顶点 / 量角器这些词。
 // 一条线想换样子 = 改这里的一行；编辑器里不许出现 GL 量（守卫测试 test/aux-look-guard.test.ts）。
 // 第 1 步（v0.17.34）= 纯搬家：表里的值逐字照搬以前编辑器里的 LOOK / DOT / MARK / TRI 和散落的颜色常数。
 // 第 2 步（v0.17.35）：没有「叠加层那一遍」了——每行可写 stage（排在后处理之后）/ resolution（原分辨率），**缺省 = 跟内容一起、主分辨率，标准表一行都没写**；
 // 世界里的字（空场景的「1 m」）在这里排成折线（stroke-font.ts），引擎不认识文字。
-import type { MarkerGeom, OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, OverlayPoints, OverlayTris, Vec3 } from "../minccino/index.ts";
-import { PALETTE, PRESETS, hexToLinear } from "../minccino/index.ts";
+import type { Look, MarkerGeom, OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, OverlayPoints, OverlayTris, Vec3 } from "../minccino/index.ts";
+import { PALETTE, hexToLinear } from "../minccino/index.ts";
 import { strokeText, textWidthEm } from "./stroke-font.ts";
 
 // ---------------- 颜色角色（闭集）→ 颜色值 ----------------
@@ -179,28 +179,29 @@ interface StyleAux {
   readonly tris?: Partial<Record<TriRole, Partial<TriLook>>>;
   readonly screen?: Partial<Record<ScreenRole, Partial<ScreenLook>>>;
 }
-/** 画风 id（小栗鼠的预设 id）→ 覆盖。没有的画风 = 标准表原样。 */
-const STYLE_AUX: Readonly<Record<string, StyleAux>> = {
-  /** Tron：参考轴（小三轴 / 刻度 / 锁轴线）用主色调（user 10-29「tron三色轴换成主色调」；地面的三根在预设 light.axisColors）；gizmo 的 XYZ 照旧红绿蓝。 */
-  tron: { palette: { axisX: 0x3fe6ff, axisY: 0x3fe6ff, axisZ: 0x3fe6ff } },
-  /** 1-bit 线稿：点排在抖动之后（不被抖），所以它们的颜色直接是墨（不然画布上多出第三种颜色；选中色走画风的标记色，也是墨）。 */
-  onebit: { palette: { vert: 0x111111, mirror: 0x111111 } },   // 半透明会混出第三种颜色
-};
-
-const NONE: StyleAux = {};
+const hexOf = (c: string): number => parseInt(c.slice(1), 16);
+/** 画风的覆盖：照轴的值推（画风工单第 2 刀，2026-12-10；以前按画风的名字查一张表，表里只有 Tron 和 1-bit 两行，规则原样搬过来）。没有一条推得出来的 = 标准表原样。
+ *  · 发光的线：参考轴（小三轴 / 刻度 / 锁轴线）用线色（Tron，user 10-29「tron三色轴换成主色调」；地面的三根由渲染引擎照同一条画）；gizmo 的 XYZ 照旧红绿蓝。
+ *  · 有色板：点排在抖动之后（不被抖），点和镜像面的颜色直接用色板最暗的那一色（1-bit 的墨；半透明会混出色板之外的颜色）。 */
+function lookAux(look: Look): StyleAux {
+  const palette: Partial<Record<AuxColor, number>> = {};
+  if (look.line.glow) { const g = hexOf(look.line.glow.color); palette.axisX = g; palette.axisY = g; palette.axisZ = g; }
+  if (look.color.palette?.length) { const d = hexOf(look.color.palette[0]!); palette.vert = d; palette.mirror = d; }
+  return { palette };
+}
 const lin = (hex: number): [number, number, number] => hexToLinear(hex);
 const srgb = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 
-/** 这个画风里一个颜色角色的值（底板色没被覆盖时跟画风的背景色走）。选中 / 将删 / 检查不在这：引擎每帧算好放在 ctx.status（视口设置 > 画风 > 全局默认、闪已换好），translateAux 直接用。 */
-export function auxColor(style: string, c: AuxColor): number {
-  const o = (STYLE_AUX[style] ?? NONE).palette?.[c];
+/** 这个画风里一个颜色角色的值（底板色没被覆盖时跟画风环境的背景色走）。选中 / 将删 / 检查不在这：引擎每帧算好放在 ctx.status（视口设置 > 画风 > 全局默认），translateAux 直接用。 */
+export function auxColor(look: Look, c: AuxColor): number {
+  const o = lookAux(look).palette?.[c];
   if (o !== undefined) return o;
-  if (c === "paper") return (PRESETS as Readonly<Record<string, { colors: { paper: number } }>>)[style]?.colors.paper ?? STANDARD_PALETTE.paper;   // 字的底板 = 画风的纸（preset/colors.ts）
+  if (c === "paper") return look.environment.kind === "override" ? hexOf(look.environment.background) : STANDARD_PALETTE.paper;   // 字的底板 = 画风环境的背景色
   return STANDARD_PALETTE[c];
 }
 
 /** 一行字 → 一组线（折线字）+ 一块底板（两个三角），排在点的哪一侧按 anchor；大小按 CSS px 换成世界长度（这一点处一像素多长），面朝相机。 */
-function layoutText(it: AuxText, ctx: OverlayCtx, col: (c: AuxColor) => number, style: string): OverlayItem[] {
+function layoutText(it: AuxText, ctx: OverlayCtx, col: (c: AuxColor) => number, style: string): OverlayItem[] {   // style = 画风的缓存键（ctx.lookKey）
   const T: TextLook = TEXT_LOOKS[it.role], wpp = ctx.worldPerPx(it.at), R = ctx.right, U = ctx.up;
   const emPx = Math.max(T.emPx, T.minMainPx * ctx.pixelCss), padX = Math.max(T.padX, ctx.pixelCss), padY = Math.max(T.padY, ctx.pixelCss);
   const w = textWidthEm(it.text) * emPx + padX * 2, h = 0.7 * emPx + padY * 2, gap = it.gapPx ?? 3;
@@ -238,14 +239,14 @@ function layoutScreenPath(it: AuxScreenPath, ctx: OverlayCtx, look: ScreenLook, 
     s += L;
   }
   const { dashPx: _dash, ...gl } = look;
-  return [{ kind: "lines", id: it.id, key: `${positions.join(",")}|${ctx.style}`, positions, colors: null, color, depth: "through", ...gl } as OverlayLines];
+  return [{ kind: "lines", id: it.id, key: `${positions.join(",")}|${ctx.lookKey}`, positions, colors: null, color, depth: "through", ...gl } as OverlayLines];
 }
 
-/** 编辑器的语义项 → 小栗鼠的辅助几何项（按 ctx.style 这个画风查表；字按 ctx 的量尺排）。键带上画风：换画风 = 颜色可能变了，后端重建。 */
+/** 编辑器的语义项 → 小栗鼠的辅助几何项（照 ctx.look 这个画风推覆盖；字按 ctx 的量尺排）。键带上画风的缓存键：换画风 = 颜色可能变了，后端重建。 */
 export function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): OverlayItem[] {
-  const style = ctx.style, S = STYLE_AUX[style] ?? NONE, st = ctx.status;
-  const col = (c: AuxColor): number => (c === "selected" ? st.selected : c === "scrub" ? st.scrub : c === "warn" ? st.warn : auxColor(style, c));   // 状态色 = 引擎那一份（面 / 边的标记材质同一组）
-  const bk = `|${st.selected.toString(16)}.${st.scrub.toString(16)}.${st.warn.toString(16)}`;   // 状态色变了（换设置 / 闪的拍）：每顶点色烘在几何里的要换几何
+  const style = ctx.lookKey, S = lookAux(ctx.look), st = ctx.status;
+  const col = (c: AuxColor): number => (c === "selected" ? st.selected : c === "scrub" ? st.scrub : c === "warn" ? st.warn : auxColor(ctx.look, c));   // 状态色 = 引擎那一份（面 / 边的标记材质同一组）
+  const bk = `|${st.selected.toString(16)}.${st.scrub.toString(16)}.${st.warn.toString(16)}`;   // 状态色变了（换设置 / 换画风）：每顶点色烘在几何里的要换几何
   const out: OverlayItem[] = [];
   for (const it of items) {
     switch (it.kind) {

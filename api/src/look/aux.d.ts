@@ -1,4 +1,4 @@
-import type { OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, Vec3 } from "../minccino/index.ts";
+import type { Look, OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, Vec3 } from "../minccino/index.ts";
 /** 标准色板：每个颜色角色一个值（0xRRGGBB，sRGB）。画风覆盖其中几项（STYLE_AUX.palette）。 */
 declare const STANDARD_PALETTE: {
     readonly ink: 2236962;
@@ -336,8 +336,8 @@ export interface AuxScreenPath {
     readonly color: AuxColor;
 }
 export type AuxItem = AuxLines | AuxPoints | AuxMarker | AuxTris | AuxText | AuxScreenPath;
-/** 这个画风里一个颜色角色的值（底板色没被覆盖时跟画风的背景色走）。选中 / 将删 / 检查不在这：引擎每帧算好放在 ctx.status（视口设置 > 画风 > 全局默认、闪已换好），translateAux 直接用。 */
-export declare function auxColor(style: string, c: AuxColor): number;
-/** 编辑器的语义项 → 小栗鼠的辅助几何项（按 ctx.style 这个画风查表；字按 ctx 的量尺排）。键带上画风：换画风 = 颜色可能变了，后端重建。 */
+/** 这个画风里一个颜色角色的值（底板色没被覆盖时跟画风环境的背景色走）。选中 / 将删 / 检查不在这：引擎每帧算好放在 ctx.status（视口设置 > 画风 > 全局默认），translateAux 直接用。 */
+export declare function auxColor(look: Look, c: AuxColor): number;
+/** 编辑器的语义项 → 小栗鼠的辅助几何项（照 ctx.look 这个画风推覆盖；字按 ctx 的量尺排）。键带上画风的缓存键：换画风 = 颜色可能变了，后端重建。 */
 export declare function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): OverlayItem[];
 export {};

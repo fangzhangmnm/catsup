@@ -1,0 +1,110 @@
+// minccino/recipe/ —— 引擎自己的旋钮（配方）：一个全量引擎 + 在四个挂点上拧的一组旋钮（骨架稿 v2 不变量 4）；屏幕一刀单列（不变量 6）。
+// 四个挂点：材质翻译 / 光与环境 / 后处理 / 几何预处理（几何预处理这一挂点还没人用）。
+// created 2026-10-29 by Claude Opus 5.5（Tron 纪元第 1 步：像素描边；那时叫 minccino/preset/，里面是七种画风的表）
+// edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：引擎只收八条轴的值（contract/look.ts），画风的名字和表搬到用户态 src/look/。
+//   这里只剩引擎内部的旋钮（Recipe）和怎么排一帧的 pass；轴 → 旋钮的翻译在 ./compile.ts。Recipe 不出引擎的门牌。
+//   退掉的：texFilter、mixSpace、geometry（没人读）、blink（标记闪：没有一条轴能开它）、地面的地格（Tron 的地格 10-29 起就是 0）。
+import type { PassDecl } from "../graph/frame-graph.ts";
+import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
+import type { MarkColors } from "./colors.ts";
+export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
+
+/** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
+export interface DitherPost { readonly dark: number; readonly light: number }
+/** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
+export interface PixelOutlinePost {
+  /** 描在哪一侧：outside = 物体外面一圈（背景那侧，经典精灵描边）；inside = 物体边界那一圈（近的那侧）——和线稿落在同一个像素上、合成一条，不打架（T116 user「如果有勾线的话描边会和勾线打架」）。 */
+  readonly side: "outside" | "inside";
+  /** 固定描边色（0xRRGGBB，sRGB）。 */
+  readonly color: number;
+  /** 描边跟着底色（0 = 固定色、1 = 邻格颜色压暗）。 */
+  readonly tint: number;
+  /** 跟着底色时：< 1 压暗（0.25 近黑），> 1 往白里提。 */
+  readonly shade: number;
+  /** 线色取两侧里暗的那一侧（红斗篷压在白裙上不渗色）。 */
+  readonly darkSide: boolean;
+  /** 内部深度跳变也描（场景铺满、没背景可挨时靠它）。 */
+  readonly inner: boolean;
+  /** 线宽（小图上的像素）。 */
+  readonly width: 1 | 2;
+}
+
+/** 平涂明暗（实验室 flat.js 剪纸那几项）：光跟着相机（方位 / 高度，视空间）、色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */
+export interface FlatShade {
+  readonly base: number;
+  readonly shadowTint: number;
+  readonly contrast: number;
+  readonly ramp: number;
+  /** 色阶数 − 1（实验室 uSteps = max(1, round(bands) − 1)）。 */
+  readonly steps: number;
+  readonly soft: number;
+  readonly lightAz: number;
+  readonly lightEl: number;
+}
+/** 轮廓光的面（实验室 tron.js「青 Tron · 复古」的面那一半）：正面 / 背面色、明暗强度、轮廓光的强度 / 收紧 / 颜色、选中的面被拉向的颜色。 */
+export interface TronFace { readonly face: number; readonly back: number; readonly shade: number; readonly rim: number; readonly rimPower: number; readonly rimColor: number; readonly select: number }
+/** 发光的线（tron.js 的线那一半）：线色、线芯发白、线宽（画面像素）、轮廓加粗倍数、被挡住的边的不透明度。 */
+export interface GlowLine { readonly line: number; readonly core: number; readonly widthPx: number; readonly profile: number; readonly hidden: number }
+/** 写实的底子（实验室 material.js「表面」）：底色（照模型上色时只给没上色的面）、金属、粗糙、清漆（强度 / 粗糙）、高光。 */
+export interface PbrShade { readonly base: number; readonly metal: number; readonly rough: number; readonly coat: number; readonly coatRough: number; readonly spec: number }
+/** 涂装车间的一层表面纹理（minccino/paintshop/）：配方 id + 强度 + 颜色（铜绿那种要色的）。 */
+export interface SurfaceLayer { readonly recipe: SurfaceRecipeId; readonly amount: number; readonly color: number }
+/** 环境（光与环境挂点）：涂装车间的环境配方、环境光强度、曝光、太阳方位 / 高度（度）。 */
+export interface EnvLight { readonly recipe: EnvRecipeId; readonly amount: number; readonly exposure: number; readonly sunAz: number; readonly sunEl: number }
+/** 辉光（后处理挂点）：强度、半径、上限（软削顶）、暗角。 */
+export interface BloomPost { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
+/** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
+export interface AoParams { readonly amount: number; readonly radius: number; readonly groundRadius: number; readonly soft: number }
+/** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；rows = 画面最多几行（null = 不限）；crt = CRT 电视外观。 */
+export interface ScreenRecipe { readonly pixelate: number; readonly rows: number | null; readonly crt: boolean }
+
+/** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
+export interface Recipe {
+  /** 背景（有环境图时背景是那片天，这个颜色给字的底板）、警示（刮擦将删、检查）。 */
+  readonly colors: { readonly paper: number; readonly warn: number };
+  /** 选中的那一套标记色；ownMarks = 视图的「选中色」不覆盖它。 */
+  readonly marks: MarkColors;
+  readonly ownMarks: boolean;
+  /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
+   *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、发光的线（null = 普通的线）。 */
+  readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; readonly colorize: "model" | "part" | "none";
+    readonly flat: FlatShade | null; readonly rim: TronFace | null; readonly glow: GlowLine | null; readonly pbr: PbrShade | null; readonly surface: readonly SurfaceLayer[] };
+  /** 光与环境挂点：地面（z = 0，null = 没有）、世界空间遮蔽（null = 没有）、环境图（null = 没有）、
+   *  走屏幕那条路时网格线的颜色（不写 = 背景 × 网格系数）、网格线画成点线、地面三色轴的颜色（不写 = 红绿蓝）。 */
+  readonly light: { readonly ground: { readonly color: number } | null; readonly ao: AoParams | null; readonly env: EnvLight | null;
+    readonly gridColor?: number; readonly gridStipple?: boolean; readonly axisColors?: readonly [number, number, number] };
+  /** 后处理挂点：像素描边、辉光、两色抖动。 */
+  readonly post: { readonly pixelOutline: PixelOutlinePost | null; readonly bloom: BloomPost | null; readonly dither: DitherPost | null };
+  readonly screen: ScreenRecipe;
+}
+
+/** 这个配方要不要走「屏幕」那条路（小图 → 后处理 → 放大 → 叠加层）：原生分辨率、没有后处理 = 不走，一次画完。 */
+export function isStyled(p: Recipe): boolean {
+  const s = p.screen;
+  return s.pixelate > 1 || s.rows !== null || s.crt || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.dither !== null;
+}
+
+/**
+ * 这一帧的 pass 声明（frame graph）：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大进 frame；
+ * 地面网格 / 辅助几何跟内容画（编辑器的东西不另画一遍）。
+ */
+export function recipePasses(p: Recipe): PassDecl[] {
+  const styled = isStyled(p), tgt = styled ? "lowres" : "frame";
+  const ps: PassDecl[] = [];
+  if (p.light.ao) ps.push({ id: "aoBake", reads: ["stream"], writes: ["ao"] });
+  if (p.light.env) ps.push({ id: "envBake", writes: ["env"] });   // 环境图：太阳 / 天空变了才重烘
+  const baked = [...(p.light.ao ? ["ao"] : []), ...(p.light.env ? ["env"] : [])];
+  if (p.light.ao || p.light.ground || p.light.env) {
+    // 地面 / 背景一遍全屏先画，模型追加在上面；遮蔽 = 后台烘的图（内容变了、停手才重烘），地面和模型都读
+    ps.push({ id: "ground", reads: baked, writes: [tgt] }, { id: "scene", reads: ["stream", ...baked], appends: [tgt] });
+  } else ps.push({ id: "scene", reads: ["stream"], writes: [tgt] });
+  ps.push({ id: "grid", appends: [tgt] }, { id: "aux", reads: ["stream", "editor"], appends: [tgt] });   // 网格 + 辅助几何跟内容画（走屏幕那条路 = 进小图）
+  if (styled) {
+    let cur = "lowres";
+    if (p.post.bloom) { ps.push({ id: "glow", reads: ["stream"], writes: ["glow"] }, { id: "bloom", reads: ["glow"], writes: ["bloomLevels"] }, { id: "composite", reads: [cur, "bloomLevels"], writes: ["styled"] }); cur = "styled"; }
+    else if (p.post.pixelOutline) { ps.push({ id: "pixelOutline", reads: [cur], writes: ["styled"] }); cur = "styled"; }
+    ps.push({ id: "upscale", reads: [cur], writes: ["frame"] });
+  }
+  return ps;
+}
+export { compileLook, ENGINE_PLAIN_LOOK, type CompiledLook } from "./compile.ts";

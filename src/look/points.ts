@@ -2,7 +2,7 @@
 // user 11-28 夜：点「补成和面、边同一条路 同意，做」；「然后是可以配置的画风，以后我会说规则，你让渲染可以配置就行」。
 //
 // 渲染引擎只认 GL 量（PointLook：大小、圆或方、往相机拉多少、被挡住时画不画、叠放次序、排在后处理前后、颜色），不写任何数；
-// 每种点的槽（PointSlot：普通的点 / 选中的点）长什么样只写在这里：一张标准表 + 每个画风的覆盖（按渲染引擎的画风 id）。
+// 每种点的槽（PointSlot：普通的点 / 选中的点）长什么样只写在这里：一张标准表（2026-12-10 画风工单第 2 刀：按画风名字的覆盖表一直是空的，退了；要按画风变就照轴推，同 aux.ts 的 lookAux）。
 // user 以后说规则 = 只改这个文件。
 // edited 2026-11-29 by Claude Opus 5.5（上岸表第 110 件；user「淡线归画风」「以后显示相关的都尽量归画风」「画风能识别在编辑的那一层（不包括它的孩子）」）：
 //   普通的点 = 正在编辑的那一层（渲染引擎的 FrameInput.editing，只这一个摆放、不含孩子）的全部点，不再是标记；同一层的软边淡线也在这个文件（文件末尾）。
@@ -24,15 +24,11 @@ const STANDARD: Readonly<Record<PointSlot, PointShape>> = {
   pointSelected: { sizePx: 9, shape: "round", pull: 0.994, depth: "visible", layer: 4, stage: 1, color: "selected" },
   pointActive: { sizePx: 9, shape: "round", pull: 0.994, depth: "visible", layer: 5, stage: 1, color: "active" },   // Active Selection 那一个点（UX 表第 39 件）：和选中的点一样大，颜色 = 状态色「Active」
 };
-/** 画风 id → 覆盖。没写的画风 = 标准表原样（颜色另走 aux.ts 的色板覆盖：1-bit 的点色是墨）。 */
-const STYLE_POINTS: Readonly<Record<string, Partial<Record<PointSlot, Partial<PointShape>>>>> = {};
-
 /** 这一帧每种点的画法（交给渲染引擎的 FrameInput.pointLook）。 */
 export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLook>> {
-  const o = STYLE_POINTS[ctx.style] ?? {};
   const one = (sl: PointSlot): PointLook => {
-    const { color, ...rest } = { ...STANDARD[sl], ...o[sl] };
-    return { ...rest, color: color === "selected" ? ctx.marks.pointSelected : color === "active" ? ctx.marks.pointActive : auxColor(ctx.style, color) };
+    const { color, ...rest } = STANDARD[sl];
+    return { ...rest, color: color === "selected" ? ctx.marks.pointSelected : color === "active" ? ctx.marks.pointActive : auxColor(ctx.look, color) };
   };
   return { point: one("point"), pointSelected: one("pointSelected"), pointActive: one("pointActive") };
 }
@@ -41,11 +37,7 @@ export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLoo
 // 软边 = 标了 soft 或者按角度自动算成平滑的边；平时照 SketchUp 不画（只在转成外轮廓时画）。正在编辑的那一层上，软边另外画成一条淡线：
 // 这里定每个画风画不画、什么颜色；渲染引擎只认颜色和不透明度（SoftEdgeLook），画成 1 像素线、被挡住不画。
 // 起点照搬老程序（src/look/aux.ts 色板的 softEdge，标准 #6e6e6e；老程序自由建模里正在编辑的那一层每个画风都画）。
-/** 画风 id → 覆盖；null = 这个画风不画软边淡线。没写的画风 = 标准：色板的 softEdge、不透明。 */
-const STYLE_SOFT: Readonly<Record<string, SoftEdgeLook | null>> = {};
-
-/** 这一帧软边淡线的画法（交给渲染引擎的 FrameInput.softEdgeLook）。 */
+/** 这一帧软边淡线的画法（交给渲染引擎的 FrameInput.softEdgeLook）：每个画风都画，色板的 softEdge、不透明（按画风名字的覆盖表一直是空的，2026-12-10 退了）。 */
 export function softEdgeLook(ctx: OverlayCtx): SoftEdgeLook | null {
-  if (ctx.style in STYLE_SOFT) return STYLE_SOFT[ctx.style];
-  return { color: auxColor(ctx.style, "softEdge") };
+  return { color: auxColor(ctx.look, "softEdge") };
 }

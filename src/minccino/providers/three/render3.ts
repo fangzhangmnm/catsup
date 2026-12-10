@@ -49,7 +49,8 @@ import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneS
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
-import { PRESETS, SCREENS, isStyled, presetPasses, type MarkColors, type Preset, type PresetId, type ScreenId, type ScreenPreset } from "../../preset/index.ts";
+import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
+import type { Look } from "../../contract/look.ts";
 import { PixelScreen } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
 import { PaperMaterials } from "./paper-shader.ts";
@@ -343,13 +344,15 @@ export class Renderer3 implements RenderProvider {
   private hiddenPixelMat: any; private hiddenThickMat: any;
   private lineWeight = 1;                              // 设备像素；1 = 原生线
   private readonly profileAdd = { value: 1 };          // 轮廓线加粗（设备像素）；edgeMat 的 shader uniform
-  /** 风格（Tron 第 1 步；预设 = 数据，minccino/preset/）。白模 = 原来那一条渲染。 */
-  private preset: Preset = PRESETS.white;
-  /** 这一帧真正生效的预设（XR / 截图 = 白模）。 */
-  private framePreset: Preset = PRESETS.white;
-  /** 屏幕（T106：和画风分开选）：null = 跟画风默认；frameScreen = 这一帧实际套的屏（XR / 缩略图 = 原生）。 */
-  private screen: ScreenId | null = null;
-  private frameScreen: ScreenPreset = SCREENS.native;
+  /** 画风（画风工单第 2 刀）：收进来的八条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
+  private look: Look = ENGINE_PLAIN_LOOK;
+  private recipe: Recipe = compileLook(ENGINE_PLAIN_LOOK).recipe;
+  private gaps: readonly string[] = [];
+  private lookGen = 0;
+  /** 引擎自己的那一份（XR / 截图照它画）。 */
+  private readonly plainRecipe: Recipe = compileLook(ENGINE_PLAIN_LOOK).recipe;
+  /** 这一帧真正生效的旋钮（XR / 截图 = 引擎自己的那一份）。 */
+  private frameRecipe: Recipe = this.plainRecipe;
   private readonly unlitU = { value: false };          // 面 shader 的「不打光」（材质挂点 shade = none）
   private pixelScreen: PixelScreen | null = null;      // 风格那条路的小图 + 描边 + 放大（第一次用到才建）
   private aoBaker: AoBaker | null = null;              // 世界空间遮蔽（剪纸的多重阴影；第一次用到才建）
@@ -696,12 +699,10 @@ export class Renderer3 implements RenderProvider {
     cam3.updateMatrixWorld();
     const eye = cam.eye(); this.lastTarget = cam.target;
     this.lastView = { id: "main", camera: { view: cam3.matrixWorldInverse.elements, projection: cam3.projectionMatrix.elements, eye, kind: cam.projection === "persp" ? "persp" : "ortho" }, target: presenting ? { kind: "xr-eye", width: this.flatRes.w, height: this.flatRes.h } : { kind: "canvas", width: this.flatRes.w, height: this.flatRes.h }, budget: DEFAULT_VIEW_BUDGET, quality: "full" };
-    this.framePreset = this.currentPreset();   // XR / 缩略图走白模
-    this.frameScreen = this.currentScreen();
-    this.wanted = residentsOf(this.framePreset, this.frameScreen);
+    this.frameRecipe = this.currentRecipe();   // XR / 缩略图走引擎自己的那一份
+    this.wanted = residentsOf(this.frameRecipe);
     this.residency.submit(this.wanted, performance.now());   // 画风递交名单：要的亮、不要的藏、久没要的放显存（常驻表）
-    { const bl = this.framePreset.material.blink, on = !bl || Math.floor(performance.now() / (bl.periodMs / 2)) % 2 === 0;   // 标记闪：按钟点算这一拍（谁来叫重画归宿主）
-      if (on !== this.blinkOn) { this.blinkOn = on; this.refreshMarkColors(); } }
+    { const b = this.frameRecipe.colors.paper; if (b !== this.bgHex) { this.bgHex = b; this.scene.background.setHex(b); } }   // 不走屏幕那条路时的背景 = 环境的背景色
     this.lastPlan = planFrame(this.passes(), ["frame"]);
 
     // ---- 面：光向 uniform 每帧（视空间：法向走 normalMatrix）；几何只在键变时重建 ----
@@ -710,16 +711,17 @@ export class Renderer3 implements RenderProvider {
     this.faceMat.uniforms.uLight.value.copy(this.scratchV);
     // 池级路径：每槽一组节点 + 每池一份几何（只重建变了的池）。内容键由提供者给（世界身份 + 版本 + 淡出集 = 以前的 kid:rev:dimK）；没给 = 每帧都拉
     const styled = this.lastPlan.order.includes("upscale");   // 这一帧走风格那条路（规划器说了算：XR / 截图时它不在表里）
-    this.unlitU.value = this.framePreset.material.shade === "none";
+    this.unlitU.value = this.frameRecipe.material.shade === "none";
     this.ensurePaper();
-    if (this.framePreset.material.tron && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
-    if (this.framePreset.material.pbr && !this.pbr && this.aoBaker) {   // 铸铜：环境图 + 表面材质（遮蔽烘焙器 ensurePaper 已建）
+    if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
+    if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
+    if (this.frameRecipe.material.pbr && !this.pbr && this.aoBaker) {   // 铸铜：环境图 + 表面材质（遮蔽烘焙器 ensurePaper 已建）
       this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.envSky, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
     }
     this.perf.time("syncSource", () => this.syncSource());   // 取账：变了的那几份重拿（null = 全部重拿）
     const fr = input.front?.() ?? null, frontKey = fr ? fr.map((x) => `${x.pool}#${x.id}`).sort().join("|") : "*";
-    const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.framePreset.id}:${this.frameScreen.id}:${frontKey}`;
+    const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${frontKey}`;
     if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.id}`)) : null); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
     const marks = input.marks ? input.marks() : [];
@@ -729,7 +731,7 @@ export class Renderer3 implements RenderProvider {
     // 显示不细分（user 2026-10-25「即使开了，grid也不应该在显示层细分」「sub incremental就是sub刻度的」）：吸附的 1/5、1/10 只管吸，像尺子上的小刻度，不画成网格线
     // 层 = 编辑器给的进位表，每帧按视线目标处一像素多长挑一段（GRID_FRAG 头）；grid = null = 栅格面「关」：网格和三色轴都不画（user 10-30「grid除了三个平面之外还能关。和坐标轴一起关」）
     const gfr = input.grid?.frame ?? WORLD_FRAME3;
-    const gk = `${gfr.origin.x},${gfr.origin.y},${gfr.origin.z}|${gfr.x.x},${gfr.x.y},${gfr.x.z}|${gfr.y.x},${gfr.y.y},${gfr.y.z}|${gfr.z.x},${gfr.z.y},${gfr.z.z}|${this.framePreset.light.axisColors?.join(",") ?? ""}`;
+    const gk = `${gfr.origin.x},${gfr.origin.y},${gfr.origin.z}|${gfr.x.x},${gfr.x.y},${gfr.x.z}|${gfr.y.x},${gfr.y.y},${gfr.y.z}|${gfr.z.x},${gfr.z.y},${gfr.z.z}|${this.frameRecipe.light.axisColors?.join(",") ?? ""}`;
     if (gk !== this.gridKey) { this.gridKey = gk; this.rebuildGrid(gfr); }
     this.syncGridSpan(cam3, cam.target);
     const gridShown = input.grid !== null;
@@ -745,8 +747,8 @@ export class Renderer3 implements RenderProvider {
       target: cam.target, forward: cam.forward(),
       right: { x: cam3.matrixWorld.elements[0], y: cam3.matrixWorld.elements[1], z: cam3.matrixWorld.elements[2] },
       up: { x: cam3.matrixWorld.elements[4], y: cam3.matrixWorld.elements[5], z: cam3.matrixWorld.elements[6] },
-      lineWeightPx: this.lineWeight, dpr: this.renderer.getPixelRatio?.() || 1, style: this.framePreset.id,
-      pixelCss: styled ? this.styledK() / this.dpr : 1 / this.dpr, blinkOn: this.blinkOn,
+      lineWeightPx: this.lineWeight, dpr: this.renderer.getPixelRatio?.() || 1, look: this.frameLook(), lookKey: this.frameLookKey(),
+      pixelCss: styled ? this.styledK() / this.dpr : 1 / this.dpr,
       marks: this.frameMarks(), status: { selected: this.markHex("edgeSelected"), scrub: this.markHex("edgeHot"), warn: this.markHex("edgeWarn") },
     };
     const items = input.overlay ? input.overlay(octx) : [];
@@ -775,8 +777,8 @@ export class Renderer3 implements RenderProvider {
 
   /** 平涂的材质 / 地面 / 遮蔽烘焙器：第一次有预设要它们时才建（要在拉流之前：槽节点换材质要用）。 */
   private ensurePaper(): void {
-    const p = this.framePreset;
-    if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat")) return;
+    const p = this.frameRecipe;
+    if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat" && p.material.shade !== "pbr")) return;
     this.aoBaker = new AoBaker();
     this.paper = new PaperMaterials(this.aoBaker.uniforms, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope, PALETTE.face);
     this.paper.ground.layers.set(GROUND_LAYER); this.scene.add(this.paper.ground);
@@ -786,7 +788,7 @@ export class Renderer3 implements RenderProvider {
    * （拖着改的时候影子停在上一份，停手后跟上；第一次立刻烘）；烘的时间记在 perf.last["aoBake"]。场景是空的（没有包围球）= 不烘、不遮。
    */
   private syncPaper(cam3: any): void {
-    const p = this.framePreset, L = p.light;
+    const p = this.frameRecipe, L = p.light;
     // 走哪条按画风递交的名单（residentsOf，和常驻表同一个来源）；藏 / 亮归常驻表，这里不开关任何东西（以前各条分支记得藏别人的——早退那条漏了写实的海天地面）
     if (!this.paper || !(this.wanted.has("paperGround") || this.wanted.has("pbrGround"))) return;
     const sphere = this.sceneSphere();
@@ -810,13 +812,12 @@ export class Renderer3 implements RenderProvider {
     if (this.wanted.has("pbrGround") && p.material.pbr && this.pbr && this.envSky && env && sunW) {   // 写实 / 铸铜：地面 / 背景归表面那份（环境图 + 太阳 + 遮蔽）
       const es = this.envSky;
       if (es.ensure(this.renderer, env.recipe, [sunW.x, sunW.z, -sunW.y])) { this.perf.last.envBake = es.lastMs; this.perf.count.envBake = (this.perf.count.envBake ?? 0) + 1; }   // 真烘了才记
-      this.pbr.sync(p.material.pbr, p.material.surface, p.material.colorize === "model", env, sunW, L.ao, !!sphere && this.aoBaked !== "", L.ground, cam3, fade);
+      this.pbr.sync(p.material.pbr, p.material.surface, p.material.colorize === "model", env, sunW, L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1 } : null, cam3, fade);
       return;
     }
     this.paper.useModelColor(p.material.colorize !== "none");
     this.paper.sync(p.material.flat ?? { base: PALETTE.face, shadowTint: 0xffffff, contrast: 0, ramp: 1, steps: 1, soft: 0, lightAz: 0, lightEl: 0 },
-      L.ao, !!sphere && this.aoBaked !== "", L.ground, p.colors.paper, cam3,
-      p.material.tron && L.ground?.grid ? { line: p.material.tron.line, r: sphere?.r ?? 1, fade: this.lastView?.camera.kind === "ortho" ? this.lastTarget : (this.lastView?.camera.eye ?? { x: 0, y: 0, z: 0 }) } : null);   // Tron 地格：场景半径 = 1 格；淡出按到眼（正交按到视野中心）
+      L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1, grid: 0 } : null, p.colors.paper, cam3, null);
   }
 
   /**
@@ -825,10 +826,10 @@ export class Renderer3 implements RenderProvider {
    * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
    */
   /** 小图一格 = 几个设备像素（行数上限：整数倍铺满、不留黑边）。 */
-  private styledK(): number { const sc = this.frameScreen, H = this.flatRes.h; return sc.rows ? Math.max(1, Math.floor(H / sc.rows)) : Math.max(1, Math.round(sc.pixelate * this.dpr)); }
+  private styledK(): number { const sc = this.frameRecipe.screen, H = this.flatRes.h; return sc.rows ? Math.max(1, Math.floor(H / sc.rows)) : Math.max(1, Math.round(sc.pixelate * this.dpr)); }
   private renderStyled(cam3: any): void {
-    const p = this.framePreset, W = this.flatRes.w, H = this.flatRes.h;
-    const sc = this.frameScreen, k = this.styledK();
+    const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
+    const sc = this.frameRecipe.screen, k = this.styledK();
     const ps = (this.pixelScreen ??= new PixelScreen());
     const low = ps.prepare(W, H, k), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
@@ -851,7 +852,7 @@ export class Renderer3 implements RenderProvider {
       toLow();
       if (this.gridPix) this.gridPix.material.uniforms.uProj.value.copy(cam3.projectionMatrix);   // 小图那遍的投影（含视口偏移）：解析雅可比用
       const pxScale = H / this.dpr / ps.h;   // LineSegments2 按画布 CSS 视口算像素：小图里线宽要乘回去（tron-shader.ts 头）——不乘 = 粗线在小图里只有几分之一像素宽、画成断断续续的虚线（user 10-29 iPad 截图：线稿粗细 1.5 的粗线路）
-      if (p.material.tron && this.tron) this.tron.sync(p.material.tron, pxScale);
+      if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, pxScale);
       const lw0 = this.edgeMat.linewidth, lwd0 = this.edgeDimMat.linewidth, pa0 = this.profileAdd.value;
       this.edgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.profileAdd.value = pa0 * pxScale;
       this.overlayLines.scaleMain(pxScale);   // 主分辨率的粗线在小图里按小图像素
@@ -862,19 +863,20 @@ export class Renderer3 implements RenderProvider {
       if (p.post.bloom) {
         // 辉光那遍：同一个场景再画一遍进半精度的辉光图（面只出轮廓光、线全色、被挡的边 × 0.4、地格的光）
         const bl = (this.bloom ??= new Bloom()); bl.prepare(ps.w, ps.h);
-        this.tron?.setGlowPass(true); this.paper?.setGlowPass(true);
-        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); }
+        // 辉光图清成黑的：背景不发光（以前 Tron 带着一块和背景同色、不画的地面，那一遍里它把整屏写成黑的；画风工单第 2 刀拿掉那块地面之后由这里清）
+        this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
+        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
         if (late) this.renderLayer(cam3, LATE_LAYER, low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, "post", sc.look, native);
+        ps.upscale(this.renderer, target, "post", sc.crt ? "crt-tv" : "none", native);
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
-        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, dither: p.post.dither ?? null });
+        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, dither: p.post.dither });
         if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, "post", sc.look, native);
+        ps.upscale(this.renderer, target, "post", sc.crt ? "crt-tv" : "none", native);
       }
       } finally { restoreLines(); }
       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡
@@ -891,7 +893,7 @@ export class Renderer3 implements RenderProvider {
     try { this.renderer.setRenderTarget(target); this.renderer.render(this.scene, cam3); } finally { this.renderer.autoClear = auto; }
   }
   /** 风格那条路里网格线的颜色（原始 sRGB）：画风写了就用；没写 = 背景 × 网格系数（和以前的 1 像素网格同一个算法：背景的 sRGB 数 × 系数的线性值）。 */
-  private pixelGridColor(p: Preset): number {
+  private pixelGridColor(p: Recipe): number {
     if (p.light.gridColor !== undefined) return p.light.gridColor;
     const bgc = p.colors.paper, m = hexToLinear(PALETTE.gridMajor);
     const ch = (sh: number, f: number): number => Math.min(255, Math.round(((bgc >> sh) & 255) * f));
@@ -927,29 +929,35 @@ export class Renderer3 implements RenderProvider {
 
   /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
   setLineStyle(style: LineStyle): void { if (this.lineStyle !== style) { this.lineStyle = style; this.dressKey = ""; } }
-  /** 这一帧的 pass 声明：白模 = 膜 + 边直接画进 frame；风格 = 场景画进小图 → 后处理 → 放大（minccino/preset presetPasses）。地面网格 / 叠加层 / X 光往 frame 上追加画。开关 = 在不在表里。
-   *  XR 会话里先只走白模（风格的小图 / 放大还没接两只眼——视图菜单那行的提示写着）。 */
-  private passes(): PassDecl[] { return presetPasses(this.currentPreset(), this.currentScreen()); }
-  /** 这一帧该用的预设：XR 会话里 / 截缩略图时 = 白模。 */
-  private currentPreset(): Preset { return this.renderer.xr.isPresenting || this.capturing ? PRESETS.white : this.preset; }
-  private currentScreen(): ScreenPreset { return this.renderer.xr.isPresenting || this.capturing ? SCREENS.native : SCREENS[this.screen ?? this.preset.screen]; }
-  setScreen(id: ScreenId | null): void { if (this.screen !== id) { this.screen = id; this.dressKey = ""; } }
-  getScreen(): ScreenId | null { return this.screen; }
+  /** 这一帧的 pass 声明：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大（minccino/recipe recipePasses）。开关 = 在不在表里。
+   *  XR 会话里先只走引擎自己的那一份（小图 / 放大还没接两只眼）。 */
+  private passes(): PassDecl[] { return recipePasses(this.currentRecipe()); }
+  /** 这一帧该用的旋钮：XR 会话里 / 截缩略图时 = 引擎自己的那一份。 */
+  private plainNow(): boolean { return this.renderer.xr.isPresenting || this.capturing; }
+  private currentRecipe(): Recipe { return this.plainNow() ? this.plainRecipe : this.recipe; }
+  private frameLook(): Look { return this.plainNow() ? ENGINE_PLAIN_LOOK : this.look; }
+  private frameLookKey(): string { return this.plainNow() ? "plain" : `L${this.lookGen}`; }
   private accent: MarkAccent | null = null;
   setAccent(a: MarkAccent | null): void { if (this.accent !== a) { this.accent = a; this.dressKey = ""; } }   // 重跑标记（颜色在材质 / 拷贝里）
   getAccent(): MarkAccent | null { return this.accent; }
-  /** 风格（视图 ☰「风格」）：换了 = 重拉一次（线稿画不画）、面 shader 换明暗档、贴图换过滤。 */
-  setPreset(id: PresetId): void {
-    const p = PRESETS[id] ?? PRESETS.white;
-    if (p === this.preset) return;
-    this.preset = p; this.dressKey = "";
+  /** 画风 = 八条轴的值（画风工单第 2 刀）。和现在的一份值一样 = 什么都不做；不一样 = 重翻旋钮、重穿衣服。 */
+  setLook(look: Look): void {
+    if (look === this.look) return;
+    const k = JSON.stringify(look);
+    if (k === this.lookJson) { this.look = look; return; }
+    const c = compileLook(look);
+    this.look = look; this.lookJson = k; this.recipe = c.recipe; this.gaps = c.gaps; this.lookGen++; this.dressKey = "";
   }
-  getPreset(): PresetId { return this.preset.id as PresetId; }
+  getLook(): Look { return this.look; }
+  lookGaps(): readonly string[] { return this.gaps; }
+  private lookJson = JSON.stringify(ENGINE_PLAIN_LOOK);
+  /** 不走屏幕那条路时的背景色（sRGB）。 */
+  private bgHex: number = PALETTE.background;
   /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
   private capturing = false;
   getLineStyle(): LineStyle { return this.lineStyle; }
   /** 实际画的线：像素化的风格（像素描边等）锁成原生 1 像素线——光栅器自己的 Bresenham = 像素准确；粗线是三角形拼的，放大后台阶不匀（user 10-29「调成1px就lineart perfect了……像素的时候锁1px加这么一条风格覆盖」）。Tron 例外：它自己的发光粗线。 */
-  lineStyleInUse(): LineStyle { const p = this.framePreset; return isStyled(p, this.frameScreen) && !p.material.tron ? "pixel" : this.lineStyle; }
+  lineStyleInUse(): LineStyle { const p = this.frameRecipe; return isStyled(p) && !p.material.glow ? "pixel" : this.lineStyle; }
   /** 线稿粗细（设备像素）：1 = 原生线；> 1 = 粗线 + SU 轮廓线。 */
   setLineWeight(w: number): void { this.lineWeight = w; this.setLineStyle(w > 1 ? "thick" : "pixel"); }
   getLineWeight(): number { return this.lineWeight; }
@@ -1148,22 +1156,23 @@ export class Renderer3 implements RenderProvider {
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       n.root.visible = true;
       const isFront = !front || front.has(`${pool}#${g.ids[i]}`);   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
-      const paper = this.framePreset.material.shade === "flat" ? this.paper : null;   // 平涂（剪纸）：纸的那组材质，深度偏移档照旧
-      const tron = this.framePreset.material.shade === "tron" ? this.tron : null;      // CRT Tron：深色面 + 青线；选中面认领成橙色
-      const pbr = this.framePreset.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
-      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, null, this.framePreset.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
+      const paper = this.frameRecipe.material.shade === "flat" ? this.paper : null;   // 平涂（剪纸）：纸的那组材质，深度偏移档照旧
+      const tron = this.frameRecipe.material.shade === "rim" ? this.tron : null;      // 轮廓光的面（Tron）：深色面；选中面被拉向选中的边的颜色
+      const glow = this.frameRecipe.material.glow ? this.tron : null;                   // 发光的线（Tron）：和面分开（画风工单第 2 刀）
+      const pbr = this.frameRecipe.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
+      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, null, this.frameRecipe.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
       const F = g.faces, showPlain = !!F && F.count > 0;
       n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
       n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
       // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：线稿线归画风（all / none），赢的那一层的结构线任何画风都画
-      const edgesMode = this.framePreset.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && (edgesMode === "all" || isFront);
+      const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && (edgesMode === "all" || isFront);
       const thickLines = !!Lg && Lg.instanced;
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
-      n.thick.material = tron ? tron.lineThick : this.edgeMat; n.pixel.material = tron ? tron.linePixel : this.pixelMat;
+      n.thick.material = glow ? glow.lineThick : this.edgeMat; n.pixel.material = glow ? glow.linePixel : this.pixelMat;
       n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
       // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
-      n.xthick.material = tron ? tron.hiddenThick : this.hiddenThickMat; n.xpixel.material = tron ? tron.hiddenPixel : this.hiddenPixelMat;
+      n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry;
       if (n.thickOwn) this.dropThickOwn(n);
@@ -1232,21 +1241,17 @@ export class Renderer3 implements RenderProvider {
   /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
   private readonly residency = new Residency();
   private wanted: Set<ResidentId> = new Set();
-  /** 这一帧标记闪在亮的那一拍吗（画风没写闪 = 永远亮）。 */
-  private blinkOn = true;
-  /** 标记色：选中的那一套 = 画风写明的（Preset.marks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），画风标了 ownMarks 的不换；将删 / 检查 = 画风的警示；淡出 = 全局色板。
-   *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。） */
+  /** 标记色：选中的那一套 = 画风的颜色轴写明的（LookMarks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），颜色轴标了 keep 的不换；将删 / 检查 = 选中那一套里的警示；淡出 = 全局色板。
+   *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。换画风 / 换「选中色」= 重穿衣服，标记材质按这一帧重写颜色。） */
   private markHex(slot: FaceSlot | LineSlot | "pointSelected" | "pointActive"): number {
-    const bl = this.framePreset.material.blink;
-    if (bl && !this.blinkOn && (slot === "edgeSelected" || slot === "edgeActive" || slot === "pointSelected" || slot === "pointActive" || slot === "edgeHot" || slot === "edgeWarn")) return bl.off;   // 闪的暗拍：选中 / 将删 / 检查的边和点换成 off 色（面先不闪，user 10-29「面可以先不闪」）
     if (slot === "faceDim") return PALETTE.faceDim;
-    const p = this.framePreset, a = p.material.ownMarks ? null : this.accent;
+    const p = this.frameRecipe, a = p.ownMarks ? null : this.accent;
     if (slot === "edgeHot") return a?.scrub ?? p.colors.warn;
     if (slot === "edgeWarn") return a?.warn ?? a?.scrub ?? p.colors.warn;
     const m = a ? a.marks : p.marks;
     return slot in m ? m[slot as keyof MarkColors] : m.edgeSelected;
   }
-  /** 这一帧选中的那一套（闪的暗拍已经换好），交给叠加层 / 画风（OverlayCtx.marks）。 */
+  /** 这一帧选中的那一套，交给叠加层 / 画风（OverlayCtx.marks）。 */
   private frameMarks(): MarkColors {
     const k = ["faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive"] as const;
     return Object.fromEntries(k.map((s) => [s, this.markHex(s)])) as unknown as MarkColors;
@@ -1261,11 +1266,6 @@ export class Renderer3 implements RenderProvider {
     const set = (m: any): void => { if (m.blending !== b || m.opacity !== o) { m.blending = b; m.opacity = o; m.needsUpdate = true; } };
     set(this.pixelMat); set(this.pixelDimMat);
     for (const m of this.lineMarkMats.values()) if (!m.transparent) set(m);
-  }
-  /** 闪换拍：已经建好的标记材质按这一拍重写颜色（材质很少：每种槽一份；不用重跑分段）。 */
-  private refreshMarkColors(): void {
-    for (const [key, m] of this.lineMarkMats) { const hex = this.markHex(key.split("|")[0] as LineSlot); m.color.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, THREE.LinearSRGBColorSpace); }
-    for (const n of this.slotNodes.values()) n.markKey = "\u0000";   // 粗线的标记拷贝颜色烘在几何里：重跑一次（只有走粗线的画风才有）
   }
   /** 原生线的标记材质：可见那份（换成标记色）/ 隐线那份（深度大于才画、半透明）。 */
   private lineMarkMaterial(slot: LineSlot, hidden: boolean): any {
@@ -1606,7 +1606,7 @@ export class Renderer3 implements RenderProvider {
     // 实测（2× 像素比）轴的深度会跑到压在它上面的边前面，多边形偏移也救不回来。短段各自插值，深度准。
     const AXIS_SEG = 2;   // 米
     const seg = (a: number, b: number, f: (t: number) => Vec3, hex: number): void => { for (let t = a; t < b - 1e-9; t += AXIS_SEG) pushA(f(t), f(Math.min(b, t + AXIS_SEG)), hex); };
-    const ax = this.framePreset.light.axisColors ?? [PALETTE.axisX, PALETTE.axisY, PALETTE.axisZ];   // 画风可以换（Tron = 三根都是主色调）
+    const ax = this.frameRecipe.light.axisColors ?? [PALETTE.axisX, PALETTE.axisY, PALETTE.axisZ];   // 画风可以换（Tron = 三根都是主色调）
     seg(-L, L, (t) => at(t, 0, 0), ax[0]);
     seg(-L, L, (t) => at(0, t, 0), ax[1]);
     seg(0, L, (t) => at(0, 0, t), ax[2]);

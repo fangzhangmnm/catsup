@@ -26,10 +26,10 @@ const res = await page.evaluate(() => {
   const count = (f, c) => f.px.filter((v) => near(v, c, 10)).length;
   const P = (material, rows) => ({ pool: "cube", id: 7, domain: "point", material, ...(rows ? { rows } : {}) });
   const out = {};
-  for (const [preset, proj] of [["white", "persp"], ["pixelOutline", "persp"], ["onebit", "persp"], ["tron", "persp"], ["white", "ortho"], ["pixelOutline", "ortho"]]) {
+  for (const [preset, proj] of [["sketch", "persp"], ["pixel-outline", "persp"], ["one-bit", "persp"], ["crt-tron", "persp"], ["sketch", "ortho"], ["pixel-outline", "ortho"]]) {
     const none = T.run(preset, [], true, proj), all = T.run(preset, [P("point")], true, proj), sel = T.run(preset, [P("point"), P("pointSelected", [6, 4])], true, proj), noLook = T.run(preset, [P("point")], false, proj);
     // 方块从 (+x, −y, +z) 那一侧看过去：看得见的角 = 除了 (0,1,0)（第 3 个，点表的行 3）以外的七个
-    const seen = [0, 1, 2, 4, 5, 6, 7], exact = preset !== "tron";   // CRT 那一遍（扫描线）会改颜色：Tron 只比「变没变」
+    const seen = [0, 1, 2, 4, 5, 6, 7], exact = preset !== "crt-tron";   // CRT 那一遍（扫描线）会改颜色：Tron 只比「变没变」
     out[`${preset}/${proj}`] = {
       colors: { vert: all.vert.toString(16), selected: sel.selected.toString(16) },
       allDrawnAtCorners: seen.filter((k) => changed(all, none, all.at[k]) > 0 && (!exact || hit(all, all.at[k], all.vert))).length,
@@ -44,7 +44,7 @@ const res = await page.evaluate(() => {
   out.held = JSON.stringify(T.held()[0][1]).includes("points");
   return out;
 });
-if (shotDir) for (const [pr, pj] of [["pixelOutline", "persp"], ["white", "persp"], ["white", "ortho"]]) {
+if (shotDir) for (const [pr, pj] of [["pixel-outline", "persp"], ["sketch", "persp"], ["sketch", "ortho"]]) {
   await page.evaluate(([pr, pj]) => { globalThis.__pts.run(pr, [{ pool: "cube", id: 7, domain: "point", material: "point" }, { pool: "cube", id: 7, domain: "point", material: "pointSelected", rows: [6] }], true, pj); }, [pr, pj]);
   await page.locator("canvas").screenshot({ path: join(shotDir, `minccino-points-${pr}-${pj}.png`) });
 }

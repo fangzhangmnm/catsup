@@ -1,0 +1,57 @@
+// look/check.ts —— 文件里一份画风（八条轴的值）合不合法：工作台的视图读 `look`、`look_presets` 时用。
+// created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
+// 只查程序认识的那些格：每一格要在、形状要对（颜色 = "#rrggbb"，数是有限数，选项是认识的词）；不对 = 整份不读（工作台照它的规矩：这一格回到 initial、说一句）。
+// 程序不认识的格（以后的版本加的轴、加的参数）不查、不拦：它们跟着这一份值留在内存里，存的时候原样写回（user 12-04：不认识的 property、列必须通过）。
+import type { Look } from "../minccino/index.ts";
+export type { Look };   // 工作台的键经这里拿画风的类型（不另开一条往引擎门牌的 import）
+
+type O = Record<string, unknown>;
+const obj = (v: unknown): v is O => v !== null && typeof v === "object" && !Array.isArray(v);
+const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const bool = (v: unknown): v is boolean => typeof v === "boolean";
+const color = (v: unknown): boolean => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+const nums = (o: O, ...k: string[]): boolean => k.every((x) => num(o[x]));
+const colors = (o: O, ...k: string[]): boolean => k.every((x) => color(o[x]));
+const orNull = (v: unknown, f: (x: unknown) => boolean): boolean => v === null || f(v);
+
+function lighting(v: unknown): boolean {
+  if (!obj(v)) return false;
+  switch (v.kind) {
+    case "unlit": case "camera": case "full": return true;
+    case "bands": return nums(v, "bands", "soft", "ramp", "contrast", "azimuthDeg", "elevationDeg") && (v.bands as number) >= 2 && colors(v, "shadowTint");
+    case "rim": return nums(v, "shade", "rim", "rimPower") && colors(v, "rimColor");
+    default: return false;
+  }
+}
+const surface = (v: unknown): boolean => obj(v) && (v.kind === "model" || v.kind === "part" || v.kind === "override") && color(v.base) && orNull(v.back, color)
+  && nums(v, "metal", "rough", "coat", "coatRough", "spec") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color));
+function environment(v: unknown): boolean {
+  if (!obj(v)) return false;
+  if (v.kind === "document") return true;
+  return v.kind === "override" && color(v.background)
+    && orNull(v.sky, (s) => obj(s) && typeof s.recipe === "string" && nums(s, "amount", "exposure", "sunAzimuthDeg", "sunElevationDeg"))
+    && orNull(v.ground, color)
+    && orNull(v.occlusion, (a) => obj(a) && nums(a, "amount", "radius", "groundRadius", "soft"));
+}
+const colorAxis = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color))
+  && orNull(v.bitsPerChannel, (b) => num(b) && (b as number) >= 1) && (v.dither === "none" || v.dither === "ordered-4x4" || v.dither === "n64")
+  && obj(v.marks) && colors(v.marks, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.marks.keep);
+const line = (v: unknown): boolean => obj(v) && bool(v.sketch)
+  && orNull(v.outline, (o) => obj(o) && (o.side === "inside" || o.side === "outside") && color(o.color) && nums(o, "followBase", "shade") && bool(o.darkSide) && bool(o.inner) && (o.widthPx === 1 || o.widthPx === 2))
+  && orNull(v.glow, (g) => obj(g) && color(g.color) && nums(g, "core", "widthPx", "profile", "hidden"));
+function pixel(v: unknown): boolean {
+  if (!obj(v)) return false;
+  if (v.mode === "fill") return num(v.sizePx) && (v.sizePx as number) >= 1;
+  return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
+}
+const screen = (v: unknown): boolean => obj(v) && orNull(v.glow, (g) => obj(g) && nums(g, "amount", "radius", "cap")) && num(v.vignette) && bool(v.crt);
+const seeThrough = (v: unknown): boolean => obj(v) && bool(v.on) && num(v.opacity);
+
+/** 一份画风：八条轴都在、程序认识的格都对。 */
+export function isLook(v: unknown): v is Look {
+  return obj(v) && lighting(v.lighting) && surface(v.surface) && environment(v.environment) && colorAxis(v.color) && line(v.line) && pixel(v.pixel) && screen(v.screen) && seeThrough(v.seeThrough);
+}
+
+/** 用户存的一个 preset：名字（不空）+ 一份画风。 */
+export interface LookPreset { readonly name: string; readonly look: Look }
+export const isLookPreset = (v: unknown): v is LookPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && isLook(v.look);

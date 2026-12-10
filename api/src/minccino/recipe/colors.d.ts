@@ -1,12 +1,4 @@
-export interface StyleColors {
-    /** 墨：线稿线、结构线、描边、字、顶点小点（sRGB）。 */
-    readonly ink: number;
-    /** 纸：背景、字的底板；深浅决定界面用日间还是夜间那套（sRGB）。 */
-    readonly paper: number;
-    /** 警示：刮擦将删、检查（sRGB）。 */
-    readonly warn: number;
-}
-/** 选中的那一套标记色（sRGB），每个画风写明（Preset.marks），视图「选中色」的每个选项也写明一整组。 */
+/** 选中的那一套标记色（sRGB）。 */
 export interface MarkColors {
     readonly faceSelected: number;
     /** Active Selection 那一个面（UX 表第 39 件）。 */

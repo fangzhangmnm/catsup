@@ -1,5 +1,6 @@
 import type { Vec3 } from "../contract/geometry.ts";
-import type { MarkColors } from "../preset/colors.ts";
+import type { MarkColors } from "../recipe/colors.ts";
+import type { Look } from "../contract/look.ts";
 /** 画在这一帧的哪一步（见文件头）。 */
 export type AuxStage = 0 | 1;
 /** 画在哪个分辨率（见文件头）。 */
@@ -105,19 +106,19 @@ export interface OverlayCtx {
     /** 边线宽（设备像素）和设备像素比（断口小垂线的半长跟边线宽走）。 */
     readonly lineWeightPx: number;
     readonly dpr: number;
-    /** 这一帧的画风 id（提交方的画风翻译表按它查；XR / 缩略图 = 线稿）。 */
-    readonly style: string;
+    /** 这一帧的画风（八条轴的值；提交方的画风翻译照它算；XR / 缩略图 = 引擎自己的那一份）。 */
+    readonly look: Look;
+    /** 这一帧的画风的缓存键（换了一份不一样的画风就变）：颜色可能跟着画风变的辅助几何把它拼进自己的键。 */
+    readonly lookKey: string;
     /** 主分辨率的一格有几个 CSS 像素（下采样的屏 = 放大倍数；不下采样 = 1 / 设备像素比）：要按「主分辨率的格」定大小的东西（字）用它。 */
     readonly pixelCss: number;
-    /** 标记闪的这一拍是不是亮的（画风没写闪 = 永远 true）。 */
-    readonly blinkOn: boolean;
-    /** 这一帧的状态色（sRGB；引擎按 视口设置 > 画风 > 全局默认 算好、闪的暗拍已经换好）：选中 / 将删 / 检查。面 / 边的标记材质用的是同一组——辅助几何的点、参考线跟它对得上。 */
+    /** 这一帧的状态色（sRGB；引擎按 视口设置 > 画风 > 全局默认 算好）：选中 / 将删 / 检查。面 / 边的标记材质用的是同一组——辅助几何的点、参考线跟它对得上。 */
     readonly status: {
         readonly selected: number;
         readonly scrub: number;
         readonly warn: number;
     };
-    /** 这一帧选中的那一套标记色（sRGB；画风写明、视图「选中色」整组换过、闪的暗拍边和点已经换好）。点的样子（look/points.ts）从这里取色。 */
+    /** 这一帧选中的那一套标记色（sRGB；画风写明、视图「选中色」整组换过）。点的样子（look/points.ts）从这里取色。 */
     readonly marks: MarkColors;
 }
 /** 0xRRGGBB → 线性空间 rgb（= three Color.setHex 在默认色彩管理下的值；公式和 three ColorManagement.SRGBToLinear 逐字一样，结果位级相同）。 */

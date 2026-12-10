@@ -1,5 +1,5 @@
 import { type AoUniforms } from "./ao-bake.ts";
-import type { FlatShade } from "../../preset/index.ts";
+import type { FlatShade } from "../../recipe/index.ts";
 /** 平涂的一组材质（同一套 uniform 对象：换参数 / 遮蔽烘好，大家一起变）。 */
 export declare class PaperMaterials {
     private readonly ao;

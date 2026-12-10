@@ -2,7 +2,7 @@ import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, Li
 import { type BudgetReport, type Measurement, type Vec3, type View, type ViewportSize } from "../../index.ts";
 import { type Held, type SceneSource } from "../../contract/scene-source.ts";
 import { type PerfSink } from "../../perf.ts";
-import { type PresetId, type ScreenId } from "../../preset/index.ts";
+import type { Look } from "../../contract/look.ts";
 export declare class Renderer3 implements RenderProvider {
     readonly name = "three";
     private renderer;
@@ -59,13 +59,15 @@ export declare class Renderer3 implements RenderProvider {
     private hiddenThickMat;
     private lineWeight;
     private readonly profileAdd;
-    /** 风格（Tron 第 1 步；预设 = 数据，minccino/preset/）。白模 = 原来那一条渲染。 */
-    private preset;
-    /** 这一帧真正生效的预设（XR / 截图 = 白模）。 */
-    private framePreset;
-    /** 屏幕（T106：和画风分开选）：null = 跟画风默认；frameScreen = 这一帧实际套的屏（XR / 缩略图 = 原生）。 */
-    private screen;
-    private frameScreen;
+    /** 画风（画风工单第 2 刀）：收进来的八条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
+    private look;
+    private recipe;
+    private gaps;
+    private lookGen;
+    /** 引擎自己的那一份（XR / 截图照它画）。 */
+    private readonly plainRecipe;
+    /** 这一帧真正生效的旋钮（XR / 截图 = 引擎自己的那一份）。 */
+    private frameRecipe;
     private readonly unlitU;
     private pixelScreen;
     private aoBaker;
@@ -191,20 +193,24 @@ export declare class Renderer3 implements RenderProvider {
     captureRgba(input: FrameInput): Uint8Array;
     /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
     setLineStyle(style: LineStyle): void;
-    /** 这一帧的 pass 声明：白模 = 膜 + 边直接画进 frame；风格 = 场景画进小图 → 后处理 → 放大（minccino/preset presetPasses）。地面网格 / 叠加层 / X 光往 frame 上追加画。开关 = 在不在表里。
-     *  XR 会话里先只走白模（风格的小图 / 放大还没接两只眼——视图菜单那行的提示写着）。 */
+    /** 这一帧的 pass 声明：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大（minccino/recipe recipePasses）。开关 = 在不在表里。
+     *  XR 会话里先只走引擎自己的那一份（小图 / 放大还没接两只眼）。 */
     private passes;
-    /** 这一帧该用的预设：XR 会话里 / 截缩略图时 = 白模。 */
-    private currentPreset;
-    private currentScreen;
-    setScreen(id: ScreenId | null): void;
-    getScreen(): ScreenId | null;
+    /** 这一帧该用的旋钮：XR 会话里 / 截缩略图时 = 引擎自己的那一份。 */
+    private plainNow;
+    private currentRecipe;
+    private frameLook;
+    private frameLookKey;
     private accent;
     setAccent(a: MarkAccent | null): void;
     getAccent(): MarkAccent | null;
-    /** 风格（视图 ☰「风格」）：换了 = 重拉一次（线稿画不画）、面 shader 换明暗档、贴图换过滤。 */
-    setPreset(id: PresetId): void;
-    getPreset(): PresetId;
+    /** 画风 = 八条轴的值（画风工单第 2 刀）。和现在的一份值一样 = 什么都不做；不一样 = 重翻旋钮、重穿衣服。 */
+    setLook(look: Look): void;
+    getLook(): Look;
+    lookGaps(): readonly string[];
+    private lookJson;
+    /** 不走屏幕那条路时的背景色（sRGB）。 */
+    private bgHex;
     /** 缩略图截图时只画白模（缩略图 = 模型，不是视图）。 */
     private capturing;
     getLineStyle(): LineStyle;
@@ -255,12 +261,10 @@ export declare class Renderer3 implements RenderProvider {
     /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
     private readonly residency;
     private wanted;
-    /** 这一帧标记闪在亮的那一拍吗（画风没写闪 = 永远亮）。 */
-    private blinkOn;
-    /** 标记色：选中的那一套 = 画风写明的（Preset.marks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），画风标了 ownMarks 的不换；将删 / 检查 = 画风的警示；淡出 = 全局色板。
-     *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。） */
+    /** 标记色：选中的那一套 = 画风的颜色轴写明的（LookMarks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），颜色轴标了 keep 的不换；将删 / 检查 = 选中那一套里的警示；淡出 = 全局色板。
+     *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。换画风 / 换「选中色」= 重穿衣服，标记材质按这一帧重写颜色。） */
     private markHex;
-    /** 这一帧选中的那一套（闪的暗拍已经换好），交给叠加层 / 画风（OverlayCtx.marks）。 */
+    /** 这一帧选中的那一套，交给叠加层 / 画风（OverlayCtx.marks）。 */
     private frameMarks;
     private lineMarkMats;
     /**
@@ -268,8 +272,6 @@ export declare class Renderer3 implements RenderProvider {
      * （screen-pixel.ts OUTLINE_FS）。不透明 + 普通混合时 three 会把透明通道强制写成 1（OPAQUE），所以这一遍切成「不混合 + 不透明度 0」，画完切回：画到画布的东西一个字节不变。
      */
     private inkMark;
-    /** 闪换拍：已经建好的标记材质按这一拍重写颜色（材质很少：每种槽一份；不用重跑分段）。 */
-    private refreshMarkColors;
     /** 原生线的标记材质：可见那份（换成标记色）/ 隐线那份（深度大于才画、半透明）。 */
     private lineMarkMaterial;
     /** 原生（1 像素）线：索引把顶点分成「普通的 / 每个标记槽一段」（同面的踢掉再画）；底线不画的风格（剪纸 / 写实…）只画标记那几段。隐线那份同一套分段。 */

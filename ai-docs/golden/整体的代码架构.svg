@@ -115,26 +115,28 @@
 <text x="1017.6" y="740.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">机的那一家经本机键值。</text>
 <rect x="1383.8" y="216" width="376.2" height="1030" rx="10" fill="#ffffff" fill-opacity="0.5" stroke="#2a62b8" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1395.8" y="240.0" font-size="16" font-weight="bold" fill="#1b1b1b" text-anchor="start">画风、相机、VR</text>
-<rect x="1395.8" y="256.0" width="352.2" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="1395.8" y="256.0" width="352.2" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1409.8" y="276.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1409.8" y="309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">画风</text>
 <text x="1409.8" y="327.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/look</text>
-<text x="1409.8" y="354.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">辅助的线（世界里的、屏幕坐标的）、字、网格的点、</text>
-<text x="1409.8" y="373.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">软边淡线、选中的部件的外框长什么样，每种颜色类型</text>
-<text x="1409.8" y="392.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">什么颜色、多少像素；壳每帧递给渲染引擎。只 import</text>
-<text x="1409.8" y="411.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 渲染引擎。</text>
-<rect x="1395.8" y="453.0" width="352.2" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
-<text x="1409.8" y="473.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="1409.8" y="506.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">相机</text>
-<text x="1409.8" y="524.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/view/camera.ts</text>
-<text x="1409.8" y="551.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">纯数学的相机；壳把它当参数放进派生数据，交给渲染</text>
-<text x="1409.8" y="570.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎。</text>
-<rect x="1395.8" y="612.0" width="352.2" height="143.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
-<text x="1409.8" y="632.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
-<text x="1409.8" y="665.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">VR</text>
-<text x="1409.8" y="683.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/player</text>
-<text x="1409.8" y="710.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧的线里有走进模型看、手柄和头显的输入；新的线没</text>
-<text x="1409.8" y="729.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接。</text>
+<text x="1409.8" y="354.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">入口树（大类 → 子分类 → 叶子，叶子 = 一组八条轴</text>
+<text x="1409.8" y="373.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的值）、读文件时查一份画风合不合法；辅助的线（世</text>
+<text x="1409.8" y="392.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">界里的、屏幕坐标的）、字、网格的点、软边淡线、选</text>
+<text x="1409.8" y="411.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">中的部件的外框长什么样，每种颜色类型什么颜色、多</text>
+<text x="1409.8" y="430.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">少像素（照轴的值推）。视图里的那一份八条轴的值由</text>
+<text x="1409.8" y="449.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">壳每帧递给渲染引擎。只 import 渲染引擎。</text>
+<rect x="1395.8" y="491.0" width="352.2" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1409.8" y="511.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1409.8" y="544.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">相机</text>
+<text x="1409.8" y="562.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/view/camera.ts</text>
+<text x="1409.8" y="589.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">纯数学的相机；壳把它当参数放进派生数据，交给渲染</text>
+<text x="1409.8" y="608.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">引擎。</text>
+<rect x="1395.8" y="650.0" width="352.2" height="143.0" rx="8" fill="#ececec" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="1409.8" y="670.0" font-size="11.5" font-weight="bold" fill="#8a8a8a" text-anchor="start">旧的线</text>
+<text x="1409.8" y="703.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">VR</text>
+<text x="1409.8" y="721.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/player</text>
+<text x="1409.8" y="748.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">旧的线里有走进模型看、手柄和头显的输入；新的线没</text>
+<text x="1409.8" y="767.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">接。</text>
 <rect x="40.0" y="1256.0" width="852.0" height="162.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="54.0" y="1276.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
 <text x="54.0" y="1309.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）插件的用户态那一段</text>
@@ -808,7 +810,9 @@
 <text x="488.0" y="6774.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/minccino</text>
 <text x="488.0" y="6801.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">除了随仓带的 three，什么都不 import：不认识元婴、派生数据</text>
 <text x="488.0" y="6820.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、任何系统。显示把派生数据交给它，画风和壳每帧递给它样子。</text>
-<text x="488.0" y="6839.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">VR 的两只眼睛画面新页面没开；材质只有架子。</text>
+<text x="488.0" y="6839.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画风只收八条轴的值（setLook），不认识画风的名字；画不出来的</text>
+<text x="488.0" y="6858.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">组合照最近的画、交回一句话。</text>
+<text x="488.0" y="6877.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">VR 的两只眼睛画面新页面没开；材质只有架子。</text>
 <rect x="908.0" y="6703.0" width="418.0" height="219.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="922.0" y="6723.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="922.0" y="6756.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">PWA 容器</text>

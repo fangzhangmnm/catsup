@@ -1,4 +1,4 @@
-import type { Preset, ScreenPreset } from "../../preset/index.ts";
+import type { Recipe } from "../../recipe/index.ts";
 /** 常驻表认识的几样（provider 内部的名字，引擎契约里没有）。 */
 export type ResidentId = "paperGround" | "pbrGround" | "pixelScreen" | "bloom" | "envMap" | "aoAtlas";
 export interface Resident {
@@ -14,7 +14,7 @@ export interface Resident {
 /** 切走后闲置多久放显存（毫秒）：来回切画风不至于每次重建，放着不用也不会一直占。 */
 export declare const IDLE_MS = 5000;
 /** 这个画风这一帧要哪几样（声明；和画法分支同一个来源）。 */
-export declare function residentsOf(p: Preset, screen: ScreenPreset): Set<ResidentId>;
+export declare function residentsOf(p: Recipe): Set<ResidentId>;
 export declare class Residency {
     private items;
     register(id: ResidentId, r: Resident): void;

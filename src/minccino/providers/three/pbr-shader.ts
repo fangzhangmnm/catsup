@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
-import type { PbrShade, SurfaceLayer } from "../../preset/index.ts";
+import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
 import { SURFACE_PRELUDE, SURFACE_RECIPES } from "../../paintshop/index.ts";
 
 const COMMON = /* glsl */`
