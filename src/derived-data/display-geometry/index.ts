@@ -36,13 +36,16 @@ type Numbers = Float32Array | Float64Array | Uint8Array;
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
 export interface DisplayGeometry {
   /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号）。 */
-  readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };
+  readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array; /** 每个三角形是那张面的第几次出现（copies 里的第几个；没有 copies = 不给）。线的、点的同名那一格同理。 */ readonly copy?: Int32Array };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
   /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
-  readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
+  readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array; readonly copy?: Int32Array };
   /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
-  readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };
+  readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array; readonly copy?: Int32Array };
+  /** 这份几何里的行一共有哪几次出现（2026-12-10）：第 0 个 = 存着的那一次（没有位移换算）；别的 = 那一次的位移换算（derived attributes 交的 motion 里那 12 个数，原样）。
+   *  tris / lines / points 的 copy 指的是这里的第几个。同一个行号画出好几份时才有；不给 = 每一行只有存着的那一次。 */
+  readonly copies?: readonly (Float64Array | null)[];
   /** 每张面由哪几条边围成：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号）。不给 = 这种几何说不出来（画风工单第 3 刀之后，2026-12-10）。 */
   readonly faceEdges?: { readonly start: Int32Array; readonly edge: Int32Array };
   /** image_mapping 里的每一行（照语义的名字排好；先后不作数）：这一行的图（不带图 = null）、照角上的哪一列。写的列不在的行不在里面。 */
@@ -75,10 +78,32 @@ function photoOf(v: DisplayGeometry | string | null): Json {
   return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face)], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
     lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)],
     // UV 里的 NaN（没有位置）拍成一个词：普通 JSON 里没有 NaN
-    imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]) };
+    imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]),
+    ...(v.copies ? { copies: v.copies.map((m) => (m ? Array.from(m) : null)), copy: [v.tris.copy ? Array.from(v.tris.copy) : null, v.lines.copy ? Array.from(v.lines.copy) : null, v.points.copy ? Array.from(v.points.copy) : null] } : {}) };
 }
 
 /** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
+/** 每一格（三角形 / 线段 / 点）是它那一行的第几次出现：rows = 每一格在那份表里的行号（还没翻成存着的行号），motion = 那份表每一行的位移换算（12 个数一行；null = 都在原地）。
+ *  copies = 已经见过的位移换算（第 0 个留给存着的那一次）；见到新的就接在后面。都在原地 = null。 */
+function copyOf(rows: Int32Array, motion: Float64Array | null, copies: (Float64Array | null)[]): Int32Array | null {
+  if (!motion) return null;
+  const n = motion.length / 12, code = new Int32Array(n);
+  let any = false;
+  for (let r = 0; r < n; r++) {
+    const o = 12 * r;
+    let still = true, zero = true;   // 原地 = 单位阵；回不到存着的行 = 12 格全是 0：都算第 0 个
+    for (let i = 0; i < 12; i++) { const v = motion[o + i]; if (v !== 0) zero = false; if (v !== (i === 0 || i === 5 || i === 10 ? 1 : 0)) still = false; }
+    if (still || zero) continue;
+    let c = 1;
+    for (; c < copies.length; c++) { const m = copies[c]!; let same = true; for (let i = 0; i < 12; i++) if (m[i] !== motion[o + i]) { same = false; break; } if (same) break; }
+    if (c === copies.length) copies.push(motion.slice(o, o + 12));
+    code[r] = c; any = true;
+  }
+  if (!any) return null;
+  const out = new Int32Array(rows.length);
+  for (let i = 0; i < rows.length; i++) { const r = rows[i]; out[i] = r >= 0 && r < n ? code[r] : 0; }
+  return out;
+}
 function toStoredRows(rows: Int32Array, origin: Int32Array | null): void {
   if (!origin) return;
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; rows[i] = r >= 0 && r < origin.length ? origin[r] : -1; }
@@ -148,13 +173,23 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     const a = read(this.#attributes, asset), out = kind.from(a.final, read(kind.tris, asset), properties, [...new Set(rows.map((x) => x.uv))]);
     if (typeof out === "string") return out;
     const imageMapping = rows.filter((x) => Object.hasOwn(out.uvs, x.uv));   // 写的列不在 = 这一行断了，不交
+    // 同一个行号画出好几份时，每一格记下是第几次出现（选中的标记只亮一次出现时用）；要在行号翻成存着的行号之前算
+    const copies: (Float64Array | null)[] = [null];
+    const withCopy = <T extends object>(part: T, c: Int32Array | null): T => (c ? { ...part, copy: c } : part);
+    const occ = (): { copies?: readonly (Float64Array | null)[] } => (copies.length > 1 ? { copies } : {});
+    const triCopy = copyOf(out.tris.face, a.motion("final", "face"), copies);
     toStoredRows(out.tris.face, a.origin("final", "face"));
-    if (a.traceable === a.final) { toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point")); return { ...out, imageMapping }; }
+    if (a.traceable === a.final) {
+      const lineCopy = copyOf(out.lines.edge, a.motion("final", "edge"), copies), pointCopy = copyOf(out.points.point, a.motion("final", "point"), copies);
+      toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point"));
+      return { ...out, tris: withCopy(out.tris, triCopy), lines: withCopy(out.lines, lineCopy), points: withCopy(out.points, pointCopy), imageMapping, ...occ() };
+    }
     // 两份表不一样：线和点从「回得到存着的那一份」来
     const cage = kind.from(a.traceable, read(kind.traceableTris, asset), properties, []);
     if (typeof cage === "string") return cage;
+    const lineCopy = copyOf(cage.lines.edge, a.motion("traceable", "edge"), copies), pointCopy = copyOf(cage.points.point, a.motion("traceable", "point"), copies);
     toStoredRows(cage.lines.edge, a.origin("traceable", "edge")); toStoredRows(cage.points.point, a.origin("traceable", "point"));
-    return { tris: out.tris, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
+    return { tris: withCopy(out.tris, triCopy), groups: out.groups, lines: withCopy(cage.lines, lineCopy), points: withCopy(cage.points, pointCopy), imageMapping, uvs: out.uvs, ...occ() };
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }

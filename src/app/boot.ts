@@ -340,6 +340,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
         if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
+        selMarks.occurrence.set(interaction.pickedOccurrence());   // 选着的点、边、面亮在最近一次点选点中的那一半（一样的不算动）
         const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || k || t) dirty = true;
       },

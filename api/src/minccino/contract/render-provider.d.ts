@@ -29,7 +29,8 @@ export interface Mark {
     readonly pool: PoolId;
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
-    readonly rows?: ArrayLike<number>;
+    readonly rows?: ArrayLike<number>; /** 只改画这几行里「第几份」那一格（几何交的 copy）等于这个数的那些三角形 / 线段 / 点；这一行没有一格等于它 = 这一行的都改画。不给、几何没交 copy = 都改画（2026-12-10）。 */
+    readonly copy?: number;
     readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive";
 }
 /** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */

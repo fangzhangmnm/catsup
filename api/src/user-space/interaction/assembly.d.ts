@@ -17,6 +17,8 @@ export interface Interaction {
     readonly marks: InteractionMarks;
     /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
     layerChanged(): void;
+    /** 选区现在算在哪一次出现上（工具的底座的 pickedOccurrence；总接线拿它告诉选中的标记亮哪一半）。 */
+    pickedOccurrence(): Float64Array | null;
     close(): void;
 }
 export interface InteractionParts {

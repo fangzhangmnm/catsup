@@ -31,7 +31,7 @@ export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth
 /** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边 / 哪几个点（面那张表 / 边那张表 / 点那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
  *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
  *  点（第 110 件起）：点的标记只有 pointSelected = 那几个点画成选中的样子（叠在正在编辑的那一层的点上面）。 */
-export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive" }
+export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; /** 只改画这几行里「第几份」那一格（几何交的 copy）等于这个数的那些三角形 / 线段 / 点；这一行没有一格等于它 = 这一行的都改画。不给、几何没交 copy = 都改画（2026-12-10）。 */ readonly copy?: number; readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive" }
 /** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
 export interface SoftEdgeLook { readonly color: number; readonly alpha?: number }
 export interface FrameInput {

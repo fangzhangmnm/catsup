@@ -16,7 +16,8 @@ export interface DisplayGeometry {
     readonly tris: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
-        readonly face: Int32Array;
+        readonly face: Int32Array; /** 每个三角形是那张面的第几次出现（copies 里的第几个；没有 copies = 不给）。线的、点的同名那一格同理。 */
+        readonly copy?: Int32Array;
     };
     /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
     readonly groups: readonly {
@@ -29,13 +30,18 @@ export interface DisplayGeometry {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly edge: Int32Array;
+        readonly copy?: Int32Array;
     };
     /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
     readonly points: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly point: Int32Array;
+        readonly copy?: Int32Array;
     };
+    /** 这份几何里的行一共有哪几次出现（2026-12-10）：第 0 个 = 存着的那一次（没有位移换算）；别的 = 那一次的位移换算（derived attributes 交的 motion 里那 12 个数，原样）。
+     *  tris / lines / points 的 copy 指的是这里的第几个。同一个行号画出好几份时才有；不给 = 每一行只有存着的那一次。 */
+    readonly copies?: readonly (Float64Array | null)[];
     /** 每张面由哪几条边围成：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号）。不给 = 这种几何说不出来（画风工单第 3 刀之后，2026-12-10）。 */
     readonly faceEdges?: {
         readonly start: Int32Array;

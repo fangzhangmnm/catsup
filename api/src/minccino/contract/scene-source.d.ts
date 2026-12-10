@@ -59,6 +59,8 @@ export interface PoolGeometry {
         readonly attributes: Readonly<Record<string, AttrArray>>;
         /** 每个三角形来自这份几何的哪张面（面那张表的行号）；count 个。 */
         readonly face: Int32Array;
+        /** 每个三角形是那张面的第几份（同一个行号可以画出好几份；一个小整数，count 个）。标记的 copy 指的就是它。不给 = 每一行只有一份。线、点的同名那一格同理。 */
+        readonly copy?: Int32Array;
     };
     /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
     readonly groups: readonly {
@@ -72,6 +74,7 @@ export interface PoolGeometry {
         readonly attributes: Readonly<Record<string, AttrArray>>;
         /** 每段线来自这份几何的哪条边（边那张表的行号）；count 个。 */
         readonly edge: Int32Array;
+        readonly copy?: Int32Array;
     };
     /** 每张面由哪几条边围成（画风工单第 3 刀之后，2026-12-10）：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号，照面上一圈的先后）；start 有「面数 + 1」格。
      *  引擎拿它把选中的面换成它的边（画风的「选中的那一套」写了 faces = edges 时）。不给 = 这份几何说不出来，选中的面照涂面画。 */
@@ -85,6 +88,7 @@ export interface PoolGeometry {
         readonly attributes: Readonly<Record<string, AttrArray>>;
         /** 每个点是这份几何的哪一个点（点那张表的行号）；count 个。点的标记（Mark 的 rows）指的就是这个行号。 */
         readonly point: Int32Array;
+        readonly copy?: Int32Array;
     };
     /** 这份几何带着的每一行（照名字；先后不作数）：语义的名字、贴图（可以没有）、用 tris.attributes 里的哪一个 UV 属性。不给 = 没有。
      *  UV 属性（"uv:" + 列名，2，单精度）：这一行带贴图时 = 那张贴图的像素坐标（原点左上、u 往右、v 往下、整数在像素的角上）；NaN = 这个顶点的角没有位置（这张面照没有贴图画）。
