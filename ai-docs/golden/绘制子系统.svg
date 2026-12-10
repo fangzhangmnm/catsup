@@ -48,20 +48,21 @@
 <text x="132.0" y="562.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">就是 UV。（第 4 刀做了）</text>
 <text x="132.0" y="585.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图 = 一样东西（asset 类型 images；第 4 刀由 textures 改名，老名字在改名表里），</text>
 <text x="132.0" y="603.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">带一个 blob；图上的 pixel_format 说像素是哪种数。</text>
-<rect x="681.6" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="681.6" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="693.6" y="462.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据：每一格归谁</text>
-<text x="1087.8" y="461.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="693.6" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/texel-owners/</text>
-<text x="693.6" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格属于哪张面的那块多边</text>
-<text x="693.6" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">形、这一格在面上的空间位置。一格可以有几个主人（mirror）。</text>
-<text x="693.6" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
-<rect x="1117.8" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="693.6" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/texel-owners/ · 第 6 刀做了</text>
+<text x="693.6" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格归哪一块多边形（一张</text>
+<text x="693.6" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面的一圈角在这一列上围出来的）、这一格的取样点、平面上一点在一</text>
+<text x="693.6" y="539.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">张面上的空间位置。一块可以有几张面（mirror 的两半并成一块）。</text>
+<text x="693.6" y="562.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">归属按多边形认；取样点取整到 1/1024 格是定义本身（写在文件头）</text>
+<text x="693.6" y="580.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。只挪了点 = 补，格子不重算。</text>
+<text x="693.6" y="603.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
+<rect x="1117.8" y="440.0" width="418.2" height="180.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1129.8" y="462.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">derived query：最后那一份上的落点</text>
-<text x="1524.0" y="461.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">还没有</text>
-<text x="1129.8" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/final-surface-hit/</text>
-<text x="1129.8" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条射线打在这个定义最后那一份的哪张面、哪一点。不存东西，每问</text>
-<text x="1129.8" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一次过一遍三角形。</text>
-<text x="1129.8" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：UV、相机。</text>
+<text x="1129.8" y="482.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/final-surface-hit/ · 第 6 刀做了</text>
+<text x="1129.8" y="503.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条射线打在这个定义最后那一份的哪张面、哪一点、存着的哪张面，</text>
+<text x="1129.8" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打中的三角形的三个角各占多少。不存东西，每问一次过一遍三角形。</text>
+<text x="1129.8" y="544.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：UV、相机、藏没藏。</text>
 <rect x="24" y="440" width="86" height="180" rx="6" fill="#37474f"/>
 <text x="67.0" y="466.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">数据基座</text>
 <rect x="120.0" y="632.0" width="340.5" height="172.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>

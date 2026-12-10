@@ -1,0 +1,53 @@
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
+import type { DerivedAttributes } from "../derived-attributes/index.ts";
+import type { DerivedTriMeshes } from "../tri-mesh/index.ts";
+/** 取样点取整到几分之一格。 */
+export declare const TEXEL_SAMPLE_STEPS = 1024;
+/** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
+export declare const TEXEL_OWNERS_MAX_CELLS: number;
+/** 一个定义的一列的那一份。只读；下一次输入变了之后可能被原地补：拿到就用，不留着。 */
+export interface TexelOwnersOf {
+    /** 这一列占着的范围（从这一列的数算的；不是画布多大）。 */
+    readonly width: number;
+    readonly height: number;
+    /** 平面上的多边形：每张面在这一列上的那一块（u、v 两个一组）；数完全一样的面并成一块（mirror 的两半）。 */
+    readonly polygons: readonly Float64Array[];
+    /** 每一块的主人：最后那一份的面的行号，从小到大。可以有几个。 */
+    readonly polygonFaces: readonly (readonly number[])[];
+    /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
+    readonly owner: Int32Array;
+    /** 这一格的取样点（平面上的位置）；没人、不在范围里 = null。 */
+    samplePoint(x: number, y: number): readonly [number, number] | null;
+    /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
+    positionOn(face: number, u: number, v: number): readonly [number, number, number] | null;
+}
+/** 一种几何交的做法：递进来的表上，角上的那一列（照角的行号排，两个一组）；不在、不是宽 2 的小数 = null。
+ *  touched：账上这样东西写过的这些地方，这一列的那一份的格子还对不对（true = 得从头算）。只挪了点不用报（三角形的缓存会报，这里只补）。可以多报，不许漏。 */
+export interface TexelOwnersKind {
+    column(tables: AttributeTables, name: string): ArrayLike<number> | null;
+    touched(a: AssetTouched, name: string): boolean;
+}
+type Src = {
+    readonly reader: AssetReader;
+    readonly derived: DerivedDataList;
+};
+/** 一份的键是哪个定义的（「照问法放」的问法收的是基类的键；of-document 拿它翻成定义）。 */
+export declare const texelOwnersKeyAsset: (key: string) => Guid;
+/** 一份文档上的「每一格归谁」= 一样派生数据（名单上叫 TexelOwners）。一个定义的一列一份（键 = 定义 + 列名）。
+ *  值的三种：一份；一句话（算不了的原因：三角形读不懂、范围太大）；null（这样东西不是登记了的种类、这一列不在、不是角上宽 2 的小数）。 */
+export declare class TexelOwners extends DerivedData<string, TexelOwnersOf | string | null> {
+    #private;
+    constructor(src: Src, attributes: DerivedAttributes, kinds: Readonly<Record<string, {
+        readonly tris: DerivedTriMeshes;
+        readonly kind: TexelOwnersKind;
+    }>>);
+    /** 这个定义的这一列现在的那一份；不是形状、列不在、算不了 = null。 */
+    of(asset: Guid, column: string): TexelOwnersOf | null;
+    protected compute(key: string, read: DerivedDataRead): TexelOwnersOf | string | null;
+    protected patch(key: string, value: TexelOwnersOf | string | null, read: DerivedDataRead): boolean;
+    protected photo(v: TexelOwnersOf | string | null): Json;
+}
+export {};

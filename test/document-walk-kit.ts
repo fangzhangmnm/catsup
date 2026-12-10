@@ -18,6 +18,8 @@
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
 //   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
+import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
+import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf } from "./document-file-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
@@ -604,6 +606,13 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   UV_SEEN[key] = (UV_SEEN[key] ?? 0) + 1;
+  // 绘制工单第 6 刀（2026-12-09）：问一句「每一格归谁」才留着一份，每一下之后名单上「留着的 = 从头算的」才比得到它（挪点 = 补，改 UV、长面 = 从头算）；
+  //   顺手打一条射线（derived query 不留东西，这里只看它不抛、交的面在最后那一份里）。
+  if (!x.gestureOpen && x.reader.has(guid)) {
+    texelOwnersOf(x).of(guid, "UVMap");
+    const hit = finalSurfaceHit(x, guid, { origin: [4 * r() - 2, 4 * r() - 2, 6], dir: [r() - 0.5, r() - 0.5, -3] }), tri = finalTriMeshOf(x, guid);
+    if (hit && (tri === null || typeof tri === "string" || hit.face >= tri.faceRows)) throw new Error(`finalSurfaceHit gave face ${hit.face} that the final triangles do not have`);
+  }
 } });
 
 /** 对 Selection 的指令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */

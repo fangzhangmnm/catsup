@@ -113,10 +113,11 @@ DATA = [dict(title="元婴里的三样", where="数据契约 = ai-docs/20261209-
              body=["UV = mesh 的定义角上的一列：两个小数，单位像素，整数在像素的角上；NaN = 这个角没有位置。普通的一列，元婴、自由建模、修改器照声明带。（列的声明多的两处第 3 刀做）",
                    "image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列就是 UV。（第 4 刀做了）",
                    "图 = 一样东西（asset 类型 images；第 4 刀由 textures 改名，老名字在改名表里），带一个 blob；图上的 pixel_format 说像素是哪种数。"], span=1.3),
-        dict(none=True, title="派生数据：每一格归谁", where="src/derived-data/texel-owners/",
-             body=["一个定义的一列一份，读最后那一份表：每一格属于哪张面的那块多边形、这一格在面上的空间位置。一格可以有几个主人（mirror）。", "不知道：这一列是 UV、图、像素。"]),
-        dict(none=True, title="derived query：最后那一份上的落点", where="src/derived-data/final-surface-hit/",
-             body=["一条射线打在这个定义最后那一份的哪张面、哪一点。不存东西，每问一次过一遍三角形。", "不知道：UV、相机。"])]
+        dict(title="派生数据：每一格归谁", where="src/derived-data/texel-owners/ · 第 6 刀做了",
+             body=["一个定义的一列一份，读最后那一份表：每一格归哪一块多边形（一张面的一圈角在这一列上围出来的）、这一格的取样点、平面上一点在一张面上的空间位置。一块可以有几张面（mirror 的两半并成一块）。",
+                   "归属按多边形认；取样点取整到 1/1024 格是定义本身（写在文件头）。只挪了点 = 补，格子不重算。", "不知道：这一列是 UV、图、像素。"]),
+        dict(title="derived query：最后那一份上的落点", where="src/derived-data/final-surface-hit/ · 第 6 刀做了",
+             body=["一条射线打在这个定义最后那一份的哪张面、哪一点、存着的哪张面，打中的三角形的三个角各占多少。不存东西，每问一次过一遍三角形。", "不知道：UV、相机、藏没藏。"])]
 INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 写好了，新程序还没有人用",
               body=["一张画 = 元婴里的一个 blob。里面是画画内核的一份作品；内核封的每一步交给三维的撤销；存盘时编成 ORA。", "新程序里 import 画画内核的只有它。（提案里多一个：绘制系统里「一笔的手感」那个文件。）"]),
          dict(title="小库：铺法", where="src/utilities/uv-packing/ · 第 5 刀做了",
