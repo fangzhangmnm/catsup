@@ -22,15 +22,21 @@
 | 4 | 交互范式出机制（user 11-30「这个是用户模型，而不是一个程序里面的机制」，12-11 重申「纯概念不进机制」）：删掉交互范式的类型；快捷工具的两种范式（看起手那一下的设备）搬进立场表；工具能看的只有这一下的设备和用户手上有什么，按设备分的规则只住立场表；手指照现状跟着笔走（user 12-11）。golden 同改 | `central/paradigms.ts`（删）、`stance.ts`、`base.ts`、golden | 做了（12-11） |
 | 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | 做了（12-11，v0.23.55；第六节末尾「做出来的样子」） |
 | 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | 做了（12-11，v0.23.54；验收见第七节） |
-| 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56；第八节） |
-| 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57；第九节） |
-| 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58；第十节） |
-| 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，v0.23.59；第十一节） |
-| 15 | **菜单、小窗归交互内核**（原第 6 刀）：回车不既当键又当确定；菜单开着时点外面，那一下只关菜单、不落到工具 | `kernel.ts`、输入闸 | 先谈「快捷键、小窗、右键」再写细 |
-| 16 | **VR：抓住 / 抓拽 / 放开、球形 query**（原第 7 刀） | — | 接 VR 时 |
+| 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56，5cc1a720；入口守卫 `test/input-module-entry-guard.test.ts`） |
+| 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57，ea2a7349） |
+| 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58，cd813033） |
+| 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，af64d0f6） |
+| 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | **可以发** |
+| 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | **可以发**（和第 15 刀碰同一个接口，排在它后面） |
+| 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件 | 第 15 刀之后 |
+| 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
+| 19 | **上第二层守卫**：从 `src/app/boot.ts` 走得到的文件里，`input-devices/`、`input-abstraction/` 以外不许在 window、document、画布上监听指针、键盘、滚轮、右键事件（在自己的界面元素上监听可以；输入框里的回车、Esc 可以）；现有守卫「键盘只在输入抽象层听」（`interaction-ui-interface.test.ts`，只扫 `boot.ts`、`ui-adapter/`、`interaction/`）并进这一条 | 新守卫测试 | 第 15–18 刀都做完 |
 
 **第一次整理**（2026-12-11，Claude Opus 5.5，照 `ai-docs/20261129-reordering-work-items-rules.md`；user：「应该从十一号开始把没有做的都递增排一下」）：做了的 1、2、3、4、9、10 不动；没做的从 11 起照施工顺序重新给号。对照：新第 11、12 刀是这次新加的；原第 8 刀 → 第 13 刀；原第 5 刀 → 第 14 刀；原第 6 刀 → 第 15 刀；原第 7 刀 → 第 16 刀。旧号 5、6、7、8 不再用。
 先后的原因：第 11 刀先做，后面几刀都写在新目录里，免得刚写完又搬；第 12 刀很小、碰的文件和第 11 刀不重，可以同时发；第 13 刀改驱动层和入口，等第 11 刀定了路径；第 14 刀和第 13 刀不碰同一块；第 15 刀要先谈；第 16 刀等 VR。顺序 user 没点头。
+
+**第二次整理**（2026-12-11，Claude Opus 5.5，照排序规则；user：「重新排一下剩下的刀表，从15开始，要求是最后可以上守卫。然后vr不用管，专门归vr纪元做」）：做了的 1–4、9–14 不动；没做的从 15 起重新给号。对照：原第 15 刀（菜单、小窗归交互内核）拆成新第 15、16、17 刀；新第 18、19 刀是这次新加的（来源：12-11 查「是不是所有东西都从输入抽象拿」，见下面第八节）；原第 16 刀（VR：抓住 / 抓拽 / 放开、球形 query）出这张表，归 VR 纪元，不再用这个号。
+先后的原因：第 15 刀先做，「确定」「取消」成了音位，后面关菜单（Esc）、右键都照它走；第 16 刀和第 15 刀改同一个接口（`InputReceiver`），接在后面免得两刀打架；第 17 刀要用第 15 刀的「取消」关菜单；第 18 刀不碰同一块，可以和 15–17 并行；第 19 刀是收口，前面四刀都做完、绕过的地方都收掉了，守卫才能不带例外地上。顺序 user 没点头。
 
 ## 三、留在原处的（有意的，不是漏的）
 
@@ -136,3 +142,11 @@
 - **跟着改的**：提案头文件（音系那一节下面一句怎么答）、golden《输入模块的定义》第五节「现在」那一句（改 `.gen.py` 重新生成）、`phonology.ts`、`press.ts`、`index.ts`、`press-pulse.ts` 注释里的「立场表 PEN_PRESS」（`press-pulse.ts` 那句第 9 刀之后就过时了：现在所有工具按重了都闪）、三维 `CLAUDE.md` 输入抽象层那一条、`api/` 重打。
 - **验收**：类型检查过；全套 989 过、4 红（照旧那 4 个）。真机没测（行为不变）。
 
+
+## 八、「是不是所有东西都从输入抽象拿」（2026-12-11 查，Claude Opus 5.5；只读代码）
+
+- **模块之间 import**：彻底了。第 11 刀的守卫 `test/input-module-entry-guard.test.ts` 管着：两个目录以外只从 `input-abstraction/index.ts` 取；设备层不 import 抽象层、交互内核、工具。
+- **谁自己听事件**：从 `boot.ts` 走得到的文件里，输入模块以外有 24 个文件挂了监听。
+  - 合定义的：界面元素在自己身上听点击、按下（钮、菜单项、工具栏、拖动手柄、树形列表……）；输入框里的回车、Esc（`field-control`、`sheets` 的输入框、参考窗的 Esc 让焦点回画布）。
+  - 不合定义的 → 第 17、18 刀：「菜单开着时点外面就关」在 document 上挂了四份（`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts`），加上输入闸一共五处；显示按键（`app/ui/key-cast.ts`）在 window 上听 keydown、在画布上听 pointerdown。
+  - 由 user 定、不挡守卫的：`app/ui/field-strip.ts` 在自己的钮上另写了一份长按计时（长按 = 右键菜单），同一个判法有两份。

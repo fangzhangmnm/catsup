@@ -314,7 +314,7 @@
 <text x="602.1" y="2240.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握键（和扳机同时在、意思不同 = 单独一家）；以后的手部追踪（捏、握拳）</text>
 <text x="1172.2" y="2240.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">直接挪</text>
 <text x="24.0" y="2324.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、一下输入走到哪：键、确定、取消、右键、菜单、小窗</text>
-<text x="480.0" y="2324.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">施工单第 15 刀。AI 拟，等 user 看图（user 12-11「先更新svg，关键是我要懂是什么结构」）。三层各管一件：驱动层定这一下落在哪，中心化抽象层定是哪个音位，交互内核定意思。</text>
+<text x="480.0" y="2324.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">施工单第 15–17 刀（第二次整理后）。AI 拟，等 user 看图（user 12-11「先更新svg，关键是我要懂是什么结构」）。三层各管一件：驱动层定这一下落在哪，中心化抽象层定是哪个音位，交互内核定意思。</text>
 <rect x="24" y="2336.0" width="1512" height="46.0" fill="#fff7e0" stroke="#b58900"/>
 <text x="32.0" y="2354.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">一下输入</text>
 <text x="214.2" y="2354.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">硬件驱动层：落在哪</text>
