@@ -26,10 +26,10 @@ export declare class Devices {
     /** 按了一个键（keydown 原样递进来；不是实体键盘的不算）。 */
     noteKey(ev: Parameters<typeof isPhysicalKey>[0]): void;
     get state(): DeviceState;
-    /** 可能的输入范式，最近用的设备对应的排在前面。 */
+    /** 可能的交互范式，最近用的设备对应的排在前面。 */
     possibleParadigms(): Paradigm[];
 }
-/** 从设备推可能的输入范式（纯函数）。 */
+/** 从设备推可能的交互范式（纯函数）。 */
 export declare function paradigmsOf(s: DeviceState): Paradigm[];
 /** 进快捷工具时起手那一下的设备：快捷键 = 键盘；右键菜单、长按菜单里点的 = 打开菜单的那一下的指针设备。 */
 export type EntryDevice = Device | "keyboard";
