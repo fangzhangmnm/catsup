@@ -4,7 +4,7 @@
 // ③ 界面零件库的 workbench-elements.css 里写了光标的选择器，styles.css 都盖了。
 // ④ 拼出来的 CSS 值：两张图、热点照表（加上白边那 1.5 格）。
 import { describe, it, assert } from "./runner.mjs";
-import { UI_CURSORS, cursorCss, cursorSvg } from "../src/user-space/ui-adapter/cursor-images.ts";
+import { UI_CURSORS, badgeLayout, cursorCss, cursorSvg, layoutCss } from "../src/user-space/ui-adapter/cursor-images.ts";
 import { TOOL_FACES } from "../src/controller/tool-faces.ts";
 
 const read = async (p: string): Promise<string> => { const fs = await import("node:fs" as string) as { readFileSync(p: string | URL, e: string): string }; return fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8"); };
@@ -43,5 +43,7 @@ describe("cursor-images: 光标全部自己画", () => {
     assert(cursorCss('<path d="M1 1"/>', { icon: "x", hot: [12, 12] }, "default", false, 0.85).endsWith(" 11 11, default"));   // 缩小的光标热点跟着缩
     assert(cursorCss('<path d="M1 1"/>', { icon: "x", mark: "plus" }, "default", false).endsWith(" 5 5, default"));   // 记号在左上 (3,3) + 白边
     assert(cursorSvg("", 2).includes('width="54"'));
+    assert(layoutCss(badgeLayout('<path d="M1 1"/>', [5, 2.5], '<path d="M2 2" stroke-width="1.1"/>'), "default", false).endsWith(" 7 4, default"));   // 带角标的热点 = 箭头的
+    assert(badgeLayout("", [5, 2.5], '<path stroke-width="1.1"/>').inner.includes('stroke-width="2.00"'));   // 角标缩小、线宽放回去
   });
 });

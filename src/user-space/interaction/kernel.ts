@@ -165,7 +165,7 @@ export interface InteractionKernelDeps {
   readonly pageMenu?: PageMenuPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
 /** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
 const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
@@ -442,6 +442,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       popup: popup ? { ...popup.shown, pin: popup.anchor ? null : pinOf(popup.at, 0), anchor: popup.anchor } : null,
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       pointerIcon: cursorTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 有自己光标的工具拿在手上（或者进着它的快捷工具）= 光标换成它的那一张（按图标名查图标库的热点表）
+      pointerBadge: (() => { const id = st.shortcutTool ?? st.tool, icon = toolFace(id).icon; return cursorTools.has(id) || icon === "select" ? null : icon; })(),   // 带把手的工具：箭头 + 右下角标（选择本身不挂）
       status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
       refused: refused && note === refused.text ? refused : null,
       chrome: chromeHidden ? "hidden" : "shown",

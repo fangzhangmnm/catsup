@@ -28,6 +28,14 @@ const MARKS: Readonly<Record<"dot" | "plus", string>> = {
   plus: `<path d="M${MARK} ${MARK - 2.9}V${MARK + 2.9}M${MARK - 2.9} ${MARK}H${MARK + 2.9}" stroke-width="2"/>`,
 };
 
+/** 角标：箭头照原样，工具图标缩到 BADGE_K 挂在右下（线宽按 1/BADGE_K 放回去，看上去和别的光标一样粗）。 */
+const BADGE_K = 0.5, BADGE_X = 16, BADGE_Y = 15;   // 挂在箭头翅膀尖 (17.8,14.1) 和尾巴的右下，不叠
+const thicken = (inner: string, k: number): string => inner.replace(/stroke-width="([0-9.]+)"/g, (_, w: string) => `stroke-width="${(Number(w) / k).toFixed(2)}"`);
+/** 箭头 + 右下角标（纯函数）：arrow = 箭头图标里面的内容，hot = 箭头的热点，badge = 工具图标里面的内容。 */
+export function badgeLayout(arrow: string, hot: readonly [number, number], badge: string): { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number] } {
+  return { inner: `${arrow}<g transform="translate(${BADGE_X} ${BADGE_Y}) scale(${BADGE_K})" stroke-width="${(LINE / BADGE_K).toFixed(2)}">${thicken(badge, BADGE_K)}</g>`, grid: Math.max(BADGE_X, BADGE_Y) + 24 * BADGE_K, hot };
+}
+
 /** 一张光标要画的东西（纯函数）：画什么、多少格见方、热点在哪（格）。 */
 export function cursorLayout(inner: string, e: CursorEntry): { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number] } {
   if ("mark" in e) return { inner: `${MARKS[e.mark]}<g transform="translate(${SHIFT} ${SHIFT})">${inner}</g>`, grid: 24 + SHIFT, hot: [MARK, MARK] };
@@ -46,7 +54,10 @@ const url = (svg: string): string => `url("data:image/svg+xml,${encodeURICompone
 
 /** 一条 CSS cursor 的值（纯函数）：两张图（image-set，浏览器不认 image-set 就只给 1x）+ 热点 + 认不出图时的关键字。 */
 export function cursorCss(inner: string, e: CursorEntry, fallback: string, imageSet = true, size = 1): string {
-  const L = cursorLayout(inner, e);
+  return layoutCss(cursorLayout(inner, e), fallback, imageSet, size);
+}
+/** 拼好的一张 → CSS 值（纯函数）。 */
+export function layoutCss(L: { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number] }, fallback: string, imageSet = true, size = 1): string {
   const hx = Math.round((L.hot[0] + PAD) * size), hy = Math.round((L.hot[1] + PAD) * size);
   const one = url(cursorSvg(L.inner, 1, size, L.grid));
   return imageSet ? `image-set(${one} 1x, ${url(cursorSvg(L.inner, 2, size, L.grid))} 2x) ${hx} ${hy}, ${fallback}` : `${one} ${hx} ${hy}, ${fallback}`;
@@ -63,6 +74,21 @@ export function cursorFor(name: string): string | null {
   const imageSet = typeof CSS !== "undefined" && CSS.supports("cursor", `image-set(url("data:,x") 1x) 1 1, default`);
   const v = e && sym instanceof SVGSymbolElement ? cursorCss(sym.innerHTML, e, "default", imageSet, SIZE) : null;
   made.set(name, v);
+  return v;
+}
+
+/** 浏览器里：箭头 + 这把工具的图标当角标（带把手的工具拿在手上时；user 12-10「变换的鼠标要不要带一个小变换」→「做」）。拼不出来 = null。 */
+export function badgeCursorFor(icon: string): string | null {
+  const key = `badge:${icon}`;
+  if (made.has(key)) return made.get(key)!;
+  const e = TABLE["arrow"], arrow = e ? document.getElementById(e.icon) : null, sym = document.getElementById(icon);
+  let v: string | null = null;
+  if (e && "hot" in e && arrow instanceof SVGSymbolElement && sym instanceof SVGSymbolElement) {
+    const L = badgeLayout(arrow.innerHTML, e.hot, sym.innerHTML);
+    const imageSet = typeof CSS !== "undefined" && CSS.supports("cursor", `image-set(url("data:,x") 1x) 1 1, default`);
+    v = layoutCss(L, "default", imageSet, SIZE);
+  }
+  made.set(key, v);
   return v;
 }
 
