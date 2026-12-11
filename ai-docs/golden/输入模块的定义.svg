@@ -219,7 +219,7 @@
 <text x="345.8" y="1589.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">悬停 = 手边碰着；点选 = 捏 / 扣扳机</text>
 <text x="802.3" y="1589.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">点选 = 碰到、捏住</text>
 <text x="24.0" y="1673.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、交出去的：音位</text>
-<text x="191.0" y="1673.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">音位没有意思，只用来区分（user 12-11：之前说的音素 = 音位）。下层（交互内核、工具）一共看到这十种，加 VR 一种；每个都可以带来源。</text>
+<text x="191.0" y="1673.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">音位没有意思，只用来区分（user 12-11：音素 = 音位）。每个都可以带来源。归类（AI 拟）：有通用意思 = 已有音位的变体；同一设备上同时在、对立 = 新音位；没有通用意思 = 键。</text>
 <rect x="24" y="1685.0" width="1512" height="28.0" fill="#fff7e0" stroke="#b58900"/>
 <text x="32.0" y="1703.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">#</text>
 <text x="94.0" y="1703.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">音位</text>
@@ -260,13 +260,13 @@
 <text x="32.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6</text>
 <text x="94.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键</text>
 <text x="354.2" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键、修饰键、按下 / 抬起</text>
-<text x="602.1" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘（焦点在能打字的控件上的不交）</text>
+<text x="602.1" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘（焦点在能打字的控件上的不交）；VR 手柄上没有通用意思的按钮（A、X、摇杆按下）</text>
 <text x="1172.2" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">照键表和上下文认成动作；手势里锁轴、打数</text>
 <rect x="24" y="1881.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">7</text>
 <text x="94.0" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc</text>
 <text x="354.2" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">无</text>
-<text x="602.1" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc 键；单指轻点；VR 某颗键</text>
+<text x="602.1" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc 键；单指轻点；VR 的 B / Y（暂定）</text>
 <text x="1172.2" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消、关菜单、退一层</text>
 <rect x="24" y="1909.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">8</text>
@@ -288,9 +288,9 @@
 <text x="1172.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销、重做、藏起所有窗</text>
 <rect x="24" y="1993.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">11</text>
-<text x="94.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓拽（没做）</text>
-<text x="354.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">位姿的 delta</text>
-<text x="602.1" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握着握键时的每一下（握住、放开是另外的事，user 12-11）</text>
+<text x="94.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓住 / 抓拽 / 放开（没做）</text>
+<text x="354.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">query；抓拽带位姿的 delta</text>
+<text x="602.1" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握键（和扳机同时在、意思不同 = 单独一家）；以后的手部追踪（捏、握拳）</text>
 <text x="1172.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">直接挪</text>
 <text x="24.0" y="2095.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、VR 怎么接</text>
 <text x="174.0" y="2095.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。</text>
