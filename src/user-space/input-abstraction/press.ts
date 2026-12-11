@@ -32,7 +32,8 @@ export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 /** hardPress（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔尖碰到就算的工具里（penPress = "contact"），
  *  这一下在分出点还是拖之前判到过重按（判法 hard-press.ts，原样）。只报，意思归用的人（现在只有默认选择行为认它）；要重按才算按下的工具里不带（每一下都是重按）。 */
-export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hardPress?: boolean };
+/** hard = 这一下是笔判到的重按（要重按的工具里的「按下」和「重按」；不报压感的笔、碰到就算的按下没有这一格）。界面拿它在笔尖闪一圈。 */
+export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hard?: true; readonly hardPress?: boolean };
 /** 这一下按下时调用方说的：笔在这把工具里是不是要重按才算按下。 */
 export interface PressEnv { readonly penPress: "contact" | "hard" }
 
@@ -48,7 +49,10 @@ interface Contact<S extends RawSample> {
   hardPress: boolean;
 }
 
-type Emit<S extends RawSample> = (k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean) => void;
+/** hard、hardPress 两格见 Classified。 */
+type Emit<S extends RawSample> = (k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean, hard?: true) => void;
+const sampleOf = <S extends RawSample>(k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean, hard?: true): Classified<S> =>
+  ({ ...at, kind: k, clicks, motion, ...(hard ? { hard } : {}), ...(hardPress ? { hardPress } : {}) });
 /** 不报压感的笔、鼠标报的那几个数。 */
 const blankPressure = (p: number): boolean => !Number.isFinite(p) || p === 0 || p === 0.5 || p === 1;
 
@@ -67,7 +71,7 @@ export class PressClassifier<S extends RawSample> {
 
   feed(kind: RawKind, s: S, env: PressEnv): Classified<S>[] {
     const out: Classified<S>[] = [];
-    const emit: Emit<S> = (k, at, clicks, motion, hardPress) => { out.push({ ...at, kind: k, clicks, motion, ...(hardPress ? { hardPress } : {}) }); };
+    const emit: Emit<S> = (k, at, clicks, motion, hardPress, hard) => { out.push(sampleOf(k, at, clicks, motion, hardPress, hard)); };
     if (kind === "down" && this.grace && s.device === "pen") { this.grace = null; this.moved(s, emit); return out; }   // 宽限里笔又落下 = 当没断过
     this.flush(emit);
     switch (kind) {
@@ -100,7 +104,7 @@ export class PressClassifier<S extends RawSample> {
   /** 抬笔宽限到点了：交出压着的那一下抬起。 */
   wake(now: number): Classified<S>[] {
     const out: Classified<S>[] = [];
-    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion, hardPress) => { out.push({ ...at, kind: k, clicks, motion, ...(hardPress ? { hardPress } : {}) }); });
+    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion, hardPress, hard) => { out.push(sampleOf(k, at, clicks, motion, hardPress, hard)); });
     return out;
   }
 
@@ -114,7 +118,7 @@ export class PressClassifier<S extends RawSample> {
     const c = this.c!, rule = tapRulePx(at.device, at.vp), lt = this.lastTap;
     c.clicks = lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach ? lt.clicks + 1 : 1;
     c.down = at;
-    emit("press", at, c.clicks, null, c.hardPress);
+    emit("press", at, c.clicks, null, c.hardPress, c.hard || undefined);
   }
   private moved(s: S, emit: Emit<S>): void {
     const c = this.c;
@@ -128,7 +132,7 @@ export class PressClassifier<S extends RawSample> {
       else if (c.hard && st.hit) {   // 按住当中又重按了一下：先把挪到猛升之前那一刻的位置交掉，再报「重按」
         const at = { ...s, x: st.hit.x, y: st.hit.y };
         this.dragTo(c, at, emit);
-        emit("repress", at, c.clicks, c.dragging ? "drag" : "tap");
+        emit("repress", at, c.clicks, c.dragging ? "drag" : "tap", false, true);
         return;
       }
     }

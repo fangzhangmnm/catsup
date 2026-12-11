@@ -62,6 +62,7 @@ import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-g
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { Devices, attachInput } from "../user-space/input-abstraction/index.ts";
+import { pressPulse } from "./ui/press-pulse.ts";
 import { inputGate } from "./input-dom.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
@@ -309,7 +310,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
   const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
-  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices() });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   const uiParts = mountUiAdapter({ ui: interaction.ui, places });

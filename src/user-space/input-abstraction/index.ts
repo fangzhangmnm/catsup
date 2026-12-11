@@ -12,7 +12,8 @@
 //   · 下面的 attachInput —— 整个输入抽象层接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔要重按住立场表 src/controller/stance.ts PEN_PRESS。这里不认识任何一把工具。
 // 没做的（UX 表第 2 件那一行写着）：虚拟鼠标（屏幕上的小控件，程序里当鼠标）、VR 手柄——这两样来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；
-//   笔在一下按住当中再重按 = 落定（刀接着切、移动重按落定）；笔重按那一刻笔尖闪一圈。
+//   笔在一下按住当中再重按 = 落定（刀接着切、移动重按落定）。
+// 笔重按那一刻笔尖闪一圈：这里只报（attachInput 的 opts.onHardPress，client 坐标），圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 import { PressClassifier, type Classified, type Device, type PressEnv, type RawKind, type RawSample } from "./press.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./dom.ts";
 import { WheelNotches } from "./wheel.ts";
@@ -112,7 +113,7 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices } = {}): { dispose(): void } {
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void } = {}): { dispose(): void } {
   const sampleOf = (p: ToolPointer): InputSample => ({
     x: p.x, y: p.y, t: p.at ?? performance.now(),
     device: p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", pressure: p.pressure ?? 0.5,
@@ -121,7 +122,10 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   });
   const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
-  const channel = openToolChannel<InputSample>({ env: () => ({ penPress: receiver.penPress() }), sink: (e) => receiver.pointer(e) });
+  const channel = openToolChannel<InputSample>({ env: () => ({ penPress: receiver.penPress() }), sink: (e) => {
+    if (e.hard && opts.onHardPress) { const r = canvas.getBoundingClientRect(); opts.onHardPress(r.left + e.x, r.top + e.y); }
+    receiver.pointer(e);
+  } });
   /** 工具指针最后的一下（取消、移出、手势里的右键照这一点补）。 */
   let last: InputSample | null = null;
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };
