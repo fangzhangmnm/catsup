@@ -76,7 +76,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
   function boxDoc(): Document {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-    d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
     return d;
   }
   const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { guid: G, ...args } as never }]);
@@ -87,7 +87,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
     const d = boxDoc(), v = meshViewOf(d.reader, G)!;
     eq(count(d), "8/12/6", "方块");
     const f = 0, e = v.cornerEdge(v.ringCorners(f)[0]);
-    run(d, "mesh.selectLoop", { edge: e });   // 选上一圈边，点中的那条成为 Active Selection
+    run(d, "mesh.select_loop", { edge: e });   // 选上一圈边，点中的那条成为 Active Selection
     eq(J(activeSelectionOf(d.reader, G)), J({ domain: "edge", row: e }), "Active Selection = 点中的那条边");
     run(d, "mesh.duplicate", { faces: [f] });
     eq(count(d), "12/16/7", "多 4 个点、4 条边、1 张面");
@@ -103,16 +103,16 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
   });
   it("Active Selection 指着的不在给的里面：它不再选中，清空", () => {
     const d = boxDoc(), v = meshViewOf(d.reader, G)!, e = v.cornerEdge(v.ringCorners(0)[0]);
-    run(d, "mesh.selectLoop", { edge: e });
+    run(d, "mesh.select_loop", { edge: e });
     const other = [1, 2, 3, 4, 5].find((f) => !v.ringCorners(f).some((c) => v.cornerEdge(c) === e))!;
     run(d, "mesh.duplicate", { faces: [other] });
     eq(activeSelectionOf(d.reader, G), null, "清空了");
   });
   it("mesh.duplicateMove：抄出来的点挪 value，原来的不动；边上的标记照抄", () => {
     const d = boxDoc(), v = meshViewOf(d.reader, G)!, f = 0, ring = v.ringPoints(f), e = v.cornerEdge(v.ringCorners(f)[0]);
-    run(d, "mesh.setEdgeMarks", { edges: [e], mark: "seam", on: true });
+    run(d, "mesh.set_edge_marks", { edges: [e], mark: "seam", on: true });
     const before = ring.map((p) => v.pointAt(p).slice());
-    run(d, "mesh.duplicateMove", { faces: [f], value: [0.25, 0, 2] });
+    run(d, "mesh.duplicate_move", { faces: [f], value: [0.25, 0, 2] });
     const v2 = meshViewOf(d.reader, G)!, nf = selectedElements(d.reader, G, "face")[0], nr = v2.ringPoints(nf);
     eq(J(ring.map((p) => v2.pointAt(p))), J(before), "原来的点没动");
     nr.forEach((p, i) => { const a = v2.pointAt(p), b = before[i]; eq(J([a[0] - b[0], a[1] - b[1], a[2] - b[2]].map((x) => Math.round(x * 1e6) / 1e6)), J([0.25, 0, 2]), "新点 = 老点 + value"); });
@@ -124,14 +124,14 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
   it("做完选上新长的（照 Blender，2026-12-02）：新建基本体 = 先全不选、再选上新的；造面 = 新面连它的边和点选上", () => {
     const d = boxDoc();
     eq(sel(d), "8/12/6", "新建的方块整只选着");
-    run(d, "mesh.addPrimitive", { kind: "plane", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 0] });
+    run(d, "mesh.add_primitive", { kind: "plane", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 0] });
     eq(count(d), "12/16/7", "多了一张平面"); eq(sel(d), "4/4/1", "选区换成新的那张平面");
     // 删掉平面的面，剩一圈边；全不选之后拿这一圈边造面
     const f = selectedElements(d.reader, G, "face")[0], ring = selectedElements(d.reader, G, "edge");
-    run(d, "mesh.deleteElements", { faces: [f], only: true });
-    for (const k of ["point", "edge", "face"] as const) { const rows = selectedElements(d.reader, G, k); if (rows.length) run(d, "document.asset.setAttributeValues", { domain: k, name: "selected", rows, values: rows.map(() => 0) }); }
+    run(d, "mesh.delete_elements", { faces: [f], only: true });
+    for (const k of ["point", "edge", "face"] as const) { const rows = selectedElements(d.reader, G, k); if (rows.length) run(d, "document.asset.set_attribute_values", { domain: k, attribute: "selected", indices: rows, values: rows.map(() => 0) }); }
     eq(sel(d), "0/0/0", "全不选");
-    run(d, "mesh.fillFaces", { edges: ring });
+    run(d, "mesh.make_edge_face", { edges: ring });
     eq(sel(d), "4/4/1", "造出来的面连它的一圈边和点选上了");
   });
   it("什么都没给 = 说一句 tooFewElements，一格不动", () => {

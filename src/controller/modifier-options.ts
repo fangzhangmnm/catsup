@@ -30,21 +30,21 @@ export const MIRROR_CLEAR: FieldDef = { kind: "bool", label: "清掉另一半", 
 type CallOf = { readonly name: string; readonly args: { readonly [k: string]: unknown } };
 /** 沿镜像面切开、清掉不留的那一半（clear = false：只切）。 */
 const bisectCall = (asset: string, axis: string, keep: "positive" | "negative", clear = true): CallOf =>
-  ({ name: "mesh.bisect", args: { guid: asset, axis, ...(clear ? { clear: keep === "positive" ? "negative" : "positive" } : {}) } });
+  ({ name: "mesh.bisect", args: { asset: asset, axis, ...(clear ? { clear: keep === "positive" ? "negative" : "positive" } : {}) } });
 /** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。
  *  mirror（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第五节第 1 条）：先把存着的几何沿镜像面切开、清掉不留的那一半（mesh.bisect），再加修改器；两条是一步。
  *  keep = 留哪一半，写进条目的参数（2026-12-09）；clear = false 只切不清（马后炮里「清掉另一半」关掉）。别的种类只有 modifier.add。 */
 export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive", clear = true): CallOf[] {
-  if (type !== "mirror") return [{ name: "modifier.add", args: { asset, type, guid, ...(params ? { params } : {}) } }];
+  if (type !== "mirror") return [{ name: "modifier.add", args: { asset, type, new_modifier: guid, ...(params ? { params } : {}) } }];
   const axis = typeof params?.axis === "string" ? params.axis : "x";
-  return [bisectCall(asset, axis, keep, clear), { name: "modifier.add", args: { asset, type, guid, params: { ...(params ?? {}), axis, keep } } }];
+  return [bisectCall(asset, axis, keep, clear), { name: "modifier.add", args: { asset, type, new_modifier: guid, params: { ...(params ?? {}), axis, keep } } }];
 }
 /** 改一个已经在清单里的修改器（物件设置窗口的一格）交哪几条命令（2026-12-09，修改器收尾，试行）。
  *  mirror 改了轴、改了留哪一半、从关着打开（这之后它算着）= 同一步里沿新的镜像面再切一次、清掉不留的那一半，和「加对称」一样；
  *  存着的几何没有跨着面 = 切开那一条什么都不做（说一句「没有要切的」）。别的 = 只有 modifier.set。
  *  now = 条目现在的参数和开没开；change = 这一下改的。 */
 export function setModifierCalls(asset: string, type: string, guid: string, now: { readonly params: { readonly [k: string]: unknown }; readonly enabled: boolean }, change: { readonly params?: { readonly [k: string]: string | number | boolean }; readonly enabled?: boolean }): CallOf[] {
-  const set: CallOf = { name: "modifier.set", args: { asset, guid, ...(change.params ? { params: change.params } : {}), ...(change.enabled !== undefined ? { enabled: change.enabled } : {}) } };
+  const set: CallOf = { name: "modifier.set", args: { asset, modifier: guid, ...(change.params ? { params: change.params } : {}), ...(change.enabled !== undefined ? { enabled: change.enabled } : {}) } };
   if (type !== "mirror") return [set];
   const params = { ...now.params, ...(change.params ?? {}) }, enabled = change.enabled ?? now.enabled;
   const axisChanged = change.params?.axis !== undefined && change.params.axis !== now.params.axis;

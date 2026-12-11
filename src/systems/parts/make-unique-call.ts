@@ -7,10 +7,10 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 /** asset = 这几个部件摆的那个定义；mint = 铸一个新的 GUID。 */
 export function makeUniqueCall(
   dependency: { ownClosure(guid: Guid): readonly Guid[] }, owner: Guid, parts: readonly string[], asset: Guid, mint: () => Guid,
-): { readonly name: "part.makeUnique"; readonly args: { readonly owner: Guid; readonly parts: string[]; readonly guid: Guid; readonly owned?: Record<string, Guid> } } {
+): { readonly name: "part.make_unique"; readonly args: { readonly owner: Guid; readonly parts: string[]; readonly new_asset: Guid; readonly owned?: Record<string, Guid> } } {
   const guid = mint(), closure = dependency.ownClosure(asset);
-  if (!closure.length) return { name: "part.makeUnique", args: { owner, parts: [...parts], guid } };
+  if (!closure.length) return { name: "part.make_unique", args: { owner, parts: [...parts], new_asset: guid } };
   const owned: Record<string, Guid> = {};
   for (const o of closure) owned[o] = mint();
-  return { name: "part.makeUnique", args: { owner, parts: [...parts], guid, owned } };
+  return { name: "part.make_unique", args: { owner, parts: [...parts], new_asset: guid, owned } };
 }

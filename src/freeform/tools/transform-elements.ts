@@ -33,7 +33,7 @@ export const FREEFORM_TRANSFORM_ELEMENTS: TransformElements = {
     return freeformGizmo(c, "normal", "center")?.axes ?? null;
   },
   alignTo: freeformAlignTo,
-  matrixCall: (layer, rows, xform) => ({ name: "mesh.transformPoints", args: { guid: layer, points: [...rows], xform: [...xform] } }),
+  matrixCall: (layer, rows, xform) => ({ name: "mesh.transform_points", args: { asset: layer, points: [...rows], matrix: [...xform] } }),
   soft(ctx, layer, toWorld, rows, viewDir): SoftSelection | null {
     const view = meshViewOf(ctx.reader, layer);
     if (!view) return null;
@@ -59,7 +59,7 @@ export const FREEFORM_TRANSFORM_ELEMENTS: TransformElements = {
           const q = applyM(Minv, applyM([...xf(w)], wld[i]));
           out.push(pts[i]); xyz.push(q.x, q.y, q.z);
         }
-        return { call: out.length ? { name: "mesh.movePoints", args: { guid: layer, points: out, meters: xyz } } : null, count: lo };
+        return { call: out.length ? { name: "mesh.move_points", args: { asset: layer, points: out, new_positions: xyz } } : null, count: lo };
       },
       has: (row) => now.has(row),
     };
@@ -75,7 +75,7 @@ export const FREEFORM_TRANSFORM_ELEMENTS: TransformElements = {
       if (!pick) return null;
       const xyz: number[] = [];
       world.forEach((p, i) => { const o = pick![i], w = o ? add3(p, scale3(sub3(o, p), t)) : p, q = applyM(Minv, w); xyz.push(q.x, q.y, q.z); });
-      return [{ name: "mesh.movePoints", args: { guid: layer, points: [...rows], meters: xyz } }];
+      return [{ name: "mesh.move_points", args: { asset: layer, points: [...rows], new_positions: xyz } }];
     };
     return {
       frame(s, start, typed) {

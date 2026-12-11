@@ -64,12 +64,12 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const calls = (): readonly Call[] | null => {
     why = "";
     const out: Call[] = [];
-    const link = (a: number, b: number): void => { if (!V.edgeRowsOfPair(a, b).length) out.push({ name: "mesh.fillFaces", args: { guid: layer, points: [a, b] } }); };
+    const link = (a: number, b: number): void => { if (!V.edgeRowsOfPair(a, b).length) out.push({ name: "mesh.make_edge_face", args: { asset: layer, points: [a, b] } }); };
     for (let i = 0; i + 1 < pts.length; i++) link(pts[i], pts[i + 1]);
     if (pts.length >= 3) {
       const block = faceBlocker(V, pts);
       if (block) why = block.why;
-      else { link(pts[pts.length - 1], pts[0]); out.push({ name: "mesh.fillFaces", args: { guid: layer, points: [...pts] } }); }
+      else { link(pts[pts.length - 1], pts[0]); out.push({ name: "mesh.make_edge_face", args: { asset: layer, points: [...pts] } }); }
     }
     return out.length ? out : null;
   };

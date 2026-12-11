@@ -37,15 +37,15 @@ type Scene = { d: Document; api: APIRegistry };
 function scene(): Scene {
   const d = withGeometryReadings(productDocument([], graphics)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-    { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never);
   return { d, api };
 }
 const run = (s: Scene, name: string, args: Record<string, unknown>): unknown => (s.api.runGesture([{ name, args }] as never) as unknown[])[0];
 const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
-const start = (s: Scene, more: Record<string, unknown> = {}): unknown => run(s, "paint.addImage", { guid: ROOT, image: IMAGE, density: DENSITY, ...more });
-const stroke = (s: Scene, tips: Float64Array, brush: Record<string, unknown> = BRUSH): number => ((run(s, "paint.stroke", { guid: ROOT, tips, brush }) as { cells: number } | undefined)?.cells ?? -1);
+const start = (s: Scene, more: Record<string, unknown> = {}): unknown => run(s, "paint.add_image", { asset: ROOT, new_image: IMAGE, texel_density: DENSITY, ...more });
+const stroke = (s: Scene, tips: Float64Array, brush: Record<string, unknown> = BRUSH): number => ((run(s, "paint.stroke", { asset: ROOT, tips, brush }) as { cells: number } | undefined)?.cells ?? -1);
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const pictureOf = (d: Document): { width: number; height: number; rgba: Uint8Array } => { const p = paintingOf(d).picture(); if (!p) throw new Error("no picture"); return { width: p.width, height: p.height, rgba: p.rgba.slice() }; };
 const propertyOf = (d: Document, key: string): string => JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>)[key] ?? null);
@@ -113,7 +113,7 @@ describe("绘制工单第 11 刀：开始画", () => {
   it("这一行已经有图 = 不做，说 semanticTaken；方法给 manual = 一张不铺，图 1 × 1", () => {
     const s = scene();
     start(s);
-    eq(run(s, "paint.addImage", { guid: ROOT, image: gid(9), density: DENSITY }), undefined); eq(said(s), "semanticTaken");
+    eq(run(s, "paint.add_image", { asset: ROOT, new_image: gid(9), texel_density: DENSITY }), undefined); eq(said(s), "semanticTaken");
     const m = scene();
     const out = start(m, { method: "manual" }) as { width: number; height: number };
     eq(out.width, 1); eq(out.height, 1);
@@ -164,7 +164,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     stroke(s, tipsAt([pointOn(s.d, 0)], 0.2));
     const kept = pictureOf(s.d);
     // 另一个方块：新长出来的面在这一列上没有位置
-    run(s, "mesh.addPrimitive", { guid: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
+    run(s, "mesh.add_primitive", { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
     eq(owners(s.d).polygons.length, 6, "新面还没有位置");
     const far = tipsAt([[3, 0, 0.5]], 0.6);
     const cells = stroke(s, far);
@@ -179,7 +179,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     eq(owners(s.d).polygons.length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
-    run(s, "uv.layout", { guid: ROOT, column: COL, method: "manual" });
+    run(s, "uv.layout", { asset: ROOT, uv_map: COL, method: "manual" });
     eq(stroke(s, far), 0); eq(said(s), "uvLayoutManual");
     eq(owners(s.d).polygons.length, 6, "手动的列上新面照旧没有位置");
   });

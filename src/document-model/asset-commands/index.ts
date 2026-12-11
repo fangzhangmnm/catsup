@@ -48,8 +48,8 @@ function bad(cmd: string, what: string): never { throw new Error(`${cmd}: ${what
 
 /** 这样东西这种图元的表；没有 = 拒（这样东西不在 = 另一句）。 */
 function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
-  const g = a.guid as Guid, d = a.domain as string;
-  if (!w.has(g)) bad(cmd, `guid: ${g} is not in this file`);
+  const g = a.asset as Guid, d = a.domain as string;
+  if (!w.has(g)) bad(cmd, `asset: ${g} is not in this file`);
   return w.table(g, d) ?? bad(cmd, `${g} has no ${d} table (add an attribute first)`);
 }
 
@@ -64,38 +64,38 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
   readonly blobKinds?: Readonly<Record<string, BlobKind>>;
 }): void {
   reg.define({ name: "document.asset.add", run(w, p, a) {
-      w.add(p, a.guid as Guid, a.type as string, has(a, "properties") ? a.properties as { readonly [k: string]: Json } : undefined);
-      hooks?.afterAdd?.(w, p, a.guid as Guid);
+      w.add(p, a.asset as Guid, a.type as string, has(a, "properties") ? a.properties as { readonly [k: string]: Json } : undefined);
+      hooks?.afterAdd?.(w, p, a.asset as Guid);
     } });
 
-  reg.define({ name: "document.asset.setPropertyValues", run(w, p, a) {
-      const C = "document.asset.setPropertyValues", hv = has(a, "values"), h1 = has(a, "value");
+  reg.define({ name: "document.asset.set_property_values", run(w, p, a) {
+      const C = "document.asset.set_property_values", hv = has(a, "values"), h1 = has(a, "value");
       if (hv === h1) bad(C, hv ? "give values or value, not both" : "give values or value");
       const ids = a.ids as JsonId[], values = hv ? a.values as Json[] : ids.map(() => a.value as Json);
-      w.put(p, a.guid as Guid, a.at as JsonPath, ids, values, opts(a));
+      w.put(p, a.asset as Guid, a.at as JsonPath, ids, values, opts(a));
     } });
 
-  reg.define({ name: "document.asset.insertPropertyItems", run(w, p, a) {
-      w.insert(p, a.guid as Guid, a.at as JsonPath, a.items as Json[], { by: a.by as string, ...(has(a, "before") ? { before: a.before as JsonId } : {}) });
+  reg.define({ name: "document.asset.insert_property_items", run(w, p, a) {
+      w.insert(p, a.asset as Guid, a.at as JsonPath, a.items as Json[], { by: a.by as string, ...(has(a, "before") ? { before: a.before as JsonId } : {}) });
     } });
 
-  reg.define({ name: "document.asset.deletePropertyValues", run(w, p, a) {
-      w.delete(p, a.guid as Guid, a.at as JsonPath, a.ids as JsonId[], opts(a));
+  reg.define({ name: "document.asset.delete_property_values", run(w, p, a) {
+      w.delete(p, a.asset as Guid, a.at as JsonPath, a.ids as JsonId[], opts(a));
     } });
 
-  reg.define({ name: "document.asset.deleteNotReadProperties", run(w, p, a) {
-      w.deleteNotReadProperties(p, a.guid as Guid, a.names as string[]);
+  reg.define({ name: "document.asset.delete_unsupported_version_properties", run(w, p, a) {
+      w.deleteNotReadProperties(p, a.asset as Guid, a.properties as string[]);
     } });
 
   reg.define({ name: "document.asset.delete", run(w, p, a): number {
-      const gs = a.guids as Guid[];
+      const gs = a.assets as Guid[];
       for (const g of gs) if (!w.has(g)) bad("document.asset.delete", `guids: ${g} is not in this file`);
       for (const g of gs) w.remove(p, g);
       return gs.length;
     } });
 
   reg.define({ name: "document.asset.copy", run(w, p, a) {
-      w.copy(p, a.from as Guid, a.to as Guid);
+      w.copy(p, a.from as Guid, a.new_asset as Guid);
     } });
 
   registerGeometryAndBytes(reg, hooks?.defaultInheritance, hooks?.blobKinds);
@@ -103,15 +103,15 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
 
 /** 几何（表、表的说明）和字节的十二条（大刀第二十八刀乙）。 */
 function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inheritance"] | null, kinds?: Readonly<Record<string, BlobKind>>): void {
-  reg.define({ name: "document.asset.addElements", run(w, p, a): number[] {
-      const t = tableOf(w, "document.asset.addElements", a);
+  reg.define({ name: "document.asset.add_elements", run(w, p, a): number[] {
+      const t = tableOf(w, "document.asset.add_elements", a);
       return t.addRows(p, a.count as number, has(a, "values") ? a.values as unknown as Readonly<Record<string, ArrayLike<number>>> : undefined);
     } });
 
-  reg.define({ name: "document.asset.deleteElements", run(w, p, a) { tableOf(w, "document.asset.deleteElements", a).removeRows(p, nums(a.rows)); } });
+  reg.define({ name: "document.asset.delete_elements", run(w, p, a) { tableOf(w, "document.asset.delete_elements", a).removeRows(p, nums(a.indices)); } });
 
-  reg.define({ name: "document.asset.addAttribute", run(w, p, a, comment) {
-      const C = "document.asset.addAttribute", g = a.guid as Guid, d = a.domain as string;
+  reg.define({ name: "document.asset.add_attribute", run(w, p, a, comment) {
+      const C = "document.asset.add_attribute", g = a.asset as Guid, d = a.domain as string;
       let spec = a.spec as unknown as ColumnSpec;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       if (spec.inheritance === undefined) {
@@ -128,41 +128,41 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
       else w.addTable(p, g, d, 0, [{ spec, data: data ?? [] }]);
     } });
 
-  reg.define({ name: "document.asset.deleteAttribute", run(w, p, a) {
-      const C = "document.asset.deleteAttribute", t = tableOf(w, C, a), name = a.name as string, cols = t.columns();
-      if (!cols.some((c) => c.name === name)) bad(C, `${a.guid} ${a.domain} has no attribute ${JSON.stringify(name)}`);
+  reg.define({ name: "document.asset.delete_attribute", run(w, p, a) {
+      const C = "document.asset.delete_attribute", t = tableOf(w, C, a), name = a.attribute as string, cols = t.columns();
+      if (!cols.some((c) => c.name === name)) bad(C, `${a.asset} ${a.domain} has no attribute ${JSON.stringify(name)}`);
       if (cols.length > 1) { t.removeColumn(p, name); return; }
-      if (t.count > 0) bad(C, `${JSON.stringify(name)} is the last attribute of ${a.guid} ${a.domain}, which still has ${t.count} elements (delete them first)`);
-      w.removeTable(p, a.guid as Guid, a.domain as string);
+      if (t.count > 0) bad(C, `${JSON.stringify(name)} is the last attribute of ${a.asset} ${a.domain}, which still has ${t.count} elements (delete them first)`);
+      w.removeTable(p, a.asset as Guid, a.domain as string);
     } });
 
-  reg.define({ name: "document.asset.setAttributeValues", run(w, p, a) { tableOf(w, "document.asset.setAttributeValues", a).set(p, a.name as string, nums(a.rows), nums(a.values)); } });
+  reg.define({ name: "document.asset.set_attribute_values", run(w, p, a) { tableOf(w, "document.asset.set_attribute_values", a).set(p, a.attribute as string, nums(a.indices), nums(a.values)); } });
 
-  reg.define({ name: "document.asset.setGeometryNote", run(w, p, a) { w.setTableNote(p, a.guid as Guid, a.key as string, a.value as string); } });
+  reg.define({ name: "document.asset.set_geometry_metadata", run(w, p, a) { w.setTableNote(p, a.asset as Guid, a.key as string, a.value as string); } });
 
-  reg.define({ name: "document.asset.deleteGeometryNote", run(w, p, a) {
-      const C = "document.asset.deleteGeometryNote", g = a.guid as Guid, k = a.key as string;
+  reg.define({ name: "document.asset.delete_geometry_metadata", run(w, p, a) {
+      const C = "document.asset.delete_geometry_metadata", g = a.asset as Guid, k = a.key as string;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       if (!has(w.tableNotes(g) ?? {}, k)) bad(C, `${g} has no note ${JSON.stringify(k)}`);
       w.setTableNote(p, g, k, undefined);
     } });
 
-  reg.define({ name: "document.asset.setBlob", run(w, p, a) { w.setBlobBytes(p, a.guid as Guid, a.format as string, bytesOf("document.asset.setBlob", a.bytes)); } });
+  reg.define({ name: "document.asset.set_blob", run(w, p, a) { w.setBlobBytes(p, a.asset as Guid, a.format as string, bytesOf("document.asset.set_blob", a.bytes)); } });
 
-  reg.define({ name: "document.asset.deleteBlob", run(w, p, a) {
-      const C = "document.asset.deleteBlob", g = a.guid as Guid;
+  reg.define({ name: "document.asset.delete_blob", run(w, p, a) {
+      const C = "document.asset.delete_blob", g = a.asset as Guid;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       if (w.blob(g) === undefined) bad(C, `${g} has no bytes`);
       w.setBlob(p, g, undefined);
     } });
 
-  reg.define({ name: "document.asset.setBlobRange", run(w, p, a) { w.writeBlobRange(p, a.guid as Guid, a.offset as number, bytesOf("document.asset.setBlobRange", a.bytes)); } });
+  reg.define({ name: "document.asset.set_blob_range", run(w, p, a) { w.writeBlobRange(p, a.asset as Guid, a.offset as number, bytesOf("document.asset.set_blob_range", a.bytes)); } });
 
-  reg.define({ name: "document.asset.setBlobLength", run(w, p, a) { w.setBlobLength(p, a.guid as Guid, a.length as number); } });
+  reg.define({ name: "document.asset.set_blob_length", run(w, p, a) { w.setBlobLength(p, a.asset as Guid, a.length as number); } });
 
   // 里面能改的那一种 blob 的两条（绘制工单第 11 刀，2026-12-10；user 12-09 批）：新建、改里面。spec、edit 原样交给那种 blob 自己，这里不看。
-  reg.define({ name: "document.asset.createBlob", run(w, p, a) {
-      const C = "document.asset.createBlob", g = a.guid as Guid, format = a.format;
+  reg.define({ name: "document.asset.create_blob", run(w, p, a) {
+      const C = "document.asset.create_blob", g = a.asset as Guid, format = a.format;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       if (typeof format !== "string" || !kinds || !has(kinds, format)) bad(C, `no kind of content is registered for the format ${JSON.stringify(format)}`);
       const blob = kinds[format].create(a.spec);
@@ -170,8 +170,8 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
       w.setBlob(p, g, blob);
     } });
 
-  reg.define({ name: "document.asset.editBlob", run(w, p, a) {
-      const C = "document.asset.editBlob", g = a.guid as Guid;
+  reg.define({ name: "document.asset.edit_blob", run(w, p, a) {
+      const C = "document.asset.edit_blob", g = a.asset as Guid;
       if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
       const blob = w.blob(g);
       if (blob === undefined) bad(C, `${g} has no content`);

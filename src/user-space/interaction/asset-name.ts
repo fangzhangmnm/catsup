@@ -21,7 +21,7 @@ export function renameAsset(reader: AssetReader, asset: Guid, to: string, d: { s
   const name = to.trim();
   if (name === "") { d.refuse("改名：名字是空的，没改"); return; }
   if (name === assetName(reader, asset)) return;
-  d.step([{ name: "document.asset.setPropertyValues", args: { guid: asset, at: [], ids: [NAME], value: { value: name } } }], "改名", { done: `改名：「${name}」` });
+  d.step([{ name: "document.asset.set_property_values", args: { asset: asset, at: [], ids: [NAME], value: { value: name } } }], "改名", { done: `改名：「${name}」` });
 }
 
 const KIND_ICON: Readonly<Record<string, string>> = { mesh: "kind-mesh", brep: "kind-brep", empty: "axes" };

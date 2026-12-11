@@ -1,0 +1,3698 @@
+{
+"document.asset.add": {
+"new": "document.asset.add",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"type",
+"type"
+],
+[
+1,
+"properties",
+"properties"
+]
+]
+},
+"document.asset.addAttribute": {
+"new": "document.asset.add_attribute",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"domain",
+"domain"
+],
+[
+1,
+"spec",
+"spec"
+],
+[
+2,
+"name",
+"name"
+],
+[
+2,
+"type",
+"type"
+],
+[
+2,
+"store",
+"store"
+],
+[
+2,
+"tuple_size",
+"tuple_size"
+],
+[
+2,
+"of",
+"of"
+],
+[
+2,
+"unit",
+"unit"
+],
+[
+2,
+"names",
+"names"
+],
+[
+2,
+"inheritance",
+"inheritance"
+],
+[
+3,
+"merge",
+"merge"
+],
+[
+3,
+"grown",
+"grown"
+],
+[
+3,
+"differ",
+"differ"
+],
+[
+3,
+"interpolation",
+"interpolation"
+],
+[
+2,
+"unknown_fields",
+"unknown_fields"
+],
+[
+1,
+"values",
+"values"
+]
+]
+},
+"document.asset.addElements": {
+"new": "document.asset.add_elements",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"domain",
+"domain"
+],
+[
+1,
+"count",
+"count"
+],
+[
+1,
+"values",
+"values"
+]
+]
+},
+"document.asset.copy": {
+"new": "document.asset.copy",
+"params": [
+[
+1,
+"from",
+"from"
+],
+[
+1,
+"to",
+"new_asset"
+]
+]
+},
+"document.asset.createBlob": {
+"new": "document.asset.create_blob",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"format",
+"format"
+],
+[
+1,
+"spec",
+"spec"
+]
+]
+},
+"document.asset.delete": {
+"new": "document.asset.delete",
+"params": [
+[
+1,
+"guids",
+"assets"
+]
+]
+},
+"document.asset.deleteAttribute": {
+"new": "document.asset.delete_attribute",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"domain",
+"domain"
+],
+[
+1,
+"name",
+"attribute"
+]
+]
+},
+"document.asset.deleteBlob": {
+"new": "document.asset.delete_blob",
+"params": [
+[
+1,
+"guid",
+"asset"
+]
+]
+},
+"document.asset.deleteElements": {
+"new": "document.asset.delete_elements",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"domain",
+"domain"
+],
+[
+1,
+"rows",
+"indices"
+]
+]
+},
+"document.asset.deleteGeometryNote": {
+"new": "document.asset.delete_geometry_metadata",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"key",
+"key"
+]
+]
+},
+"document.asset.deleteNotReadProperties": {
+"new": "document.asset.delete_unsupported_version_properties",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"names",
+"properties"
+]
+]
+},
+"document.asset.deletePropertyValues": {
+"new": "document.asset.delete_property_values",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"at",
+"at"
+],
+[
+1,
+"ids",
+"ids"
+],
+[
+1,
+"by",
+"by"
+],
+[
+1,
+"sub",
+"sub"
+]
+]
+},
+"document.asset.editBlob": {
+"new": "document.asset.edit_blob",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edit",
+"edit"
+]
+]
+},
+"document.asset.insertPropertyItems": {
+"new": "document.asset.insert_property_items",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"at",
+"at"
+],
+[
+1,
+"by",
+"by"
+],
+[
+1,
+"items",
+"items"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"document.asset.remapUsers": {
+"new": "document.asset.remap_users",
+"params": [
+[
+1,
+"map",
+"map"
+],
+[
+1,
+"within",
+"within"
+]
+]
+},
+"document.asset.setAttributeValues": {
+"new": "document.asset.set_attribute_values",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"domain",
+"domain"
+],
+[
+1,
+"name",
+"attribute"
+],
+[
+1,
+"rows",
+"indices"
+],
+[
+1,
+"values",
+"values"
+]
+]
+},
+"document.asset.setBlob": {
+"new": "document.asset.set_blob",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"format",
+"format"
+],
+[
+1,
+"bytes",
+"bytes"
+]
+]
+},
+"document.asset.setBlobLength": {
+"new": "document.asset.set_blob_length",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"length",
+"length"
+]
+]
+},
+"document.asset.setBlobRange": {
+"new": "document.asset.set_blob_range",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"offset",
+"offset"
+],
+[
+1,
+"bytes",
+"bytes"
+]
+]
+},
+"document.asset.setGeometryNote": {
+"new": "document.asset.set_geometry_metadata",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"key",
+"key"
+],
+[
+1,
+"value",
+"value"
+]
+]
+},
+"document.asset.setPropertyValues": {
+"new": "document.asset.set_property_values",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"at",
+"at"
+],
+[
+1,
+"ids",
+"ids"
+],
+[
+1,
+"values",
+"values"
+],
+[
+1,
+"value",
+"value"
+],
+[
+1,
+"by",
+"by"
+],
+[
+1,
+"sub",
+"sub"
+]
+]
+},
+"document.asset.shallowCopy": {
+"new": "document.asset.shallow_copy",
+"params": [
+[
+1,
+"pairs",
+"pairs"
+]
+]
+},
+"document.part.add": {
+"new": "document.part.add",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"part",
+"entry"
+],
+[
+2,
+"guid",
+"guid"
+],
+[
+2,
+"asset",
+"asset"
+],
+[
+2,
+"override",
+"override"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"document.part.delete": {
+"new": "document.part.delete",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+]
+]
+},
+"document.part.reorder": {
+"new": "document.part.reorder",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"part",
+"part"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"document.part.revertProperty": {
+"new": "document.part.revert_property_override",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"name",
+"property"
+]
+]
+},
+"document.part.setAsset": {
+"new": "document.part.set_asset",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"asset",
+"asset"
+]
+]
+},
+"document.part.setOwner": {
+"new": "document.part.set_owner",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"part",
+"part"
+],
+[
+1,
+"to",
+"new_owner"
+]
+]
+},
+"document.part.setProperty": {
+"new": "document.part.set_property",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"name",
+"property"
+],
+[
+1,
+"values",
+"values"
+],
+[
+1,
+"value",
+"value"
+]
+]
+},
+"mesh.addPrimitive": {
+"new": "mesh.add_primitive",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"kind",
+"kind"
+],
+[
+1,
+"frame",
+"frame"
+],
+[
+2,
+"o",
+"o"
+],
+[
+2,
+"x",
+"x"
+],
+[
+2,
+"y",
+"y"
+],
+[
+2,
+"z",
+"z"
+],
+[
+1,
+"size",
+"size"
+],
+[
+1,
+"segments",
+"segments"
+]
+]
+},
+"mesh.bevelEdges": {
+"new": "mesh.bevel_edges",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"width",
+"tuple_size"
+],
+[
+1,
+"offsetType",
+"offset_type"
+],
+[
+1,
+"segments",
+"segments"
+],
+[
+1,
+"profile",
+"profile"
+],
+[
+1,
+"customProfile",
+"custom_profile"
+],
+[
+1,
+"clampOverlap",
+"clamp_overlap"
+],
+[
+1,
+"loopSlide",
+"loop_slide"
+],
+[
+1,
+"markSeam",
+"mark_seam"
+],
+[
+1,
+"markSharp",
+"mark_sharp"
+],
+[
+1,
+"miterOuter",
+"miter_outer"
+],
+[
+1,
+"miterInner",
+"miter_inner"
+],
+[
+1,
+"spread",
+"spread"
+],
+[
+1,
+"vmeshMethod",
+"vmesh_method"
+],
+[
+1,
+"material",
+"material_slot"
+]
+]
+},
+"mesh.bevelPoints": {
+"new": "mesh.bevel_points",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"width",
+"tuple_size"
+],
+[
+1,
+"offsetType",
+"offset_type"
+],
+[
+1,
+"segments",
+"segments"
+],
+[
+1,
+"profile",
+"profile"
+],
+[
+1,
+"customProfile",
+"custom_profile"
+],
+[
+1,
+"clampOverlap",
+"clamp_overlap"
+],
+[
+1,
+"loopSlide",
+"loop_slide"
+],
+[
+1,
+"markSeam",
+"mark_seam"
+],
+[
+1,
+"markSharp",
+"mark_sharp"
+],
+[
+1,
+"miterOuter",
+"miter_outer"
+],
+[
+1,
+"miterInner",
+"miter_inner"
+],
+[
+1,
+"spread",
+"spread"
+],
+[
+1,
+"vmeshMethod",
+"vmesh_method"
+],
+[
+1,
+"material",
+"material_slot"
+]
+]
+},
+"mesh.bisect": {
+"new": "mesh.bisect",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"axis",
+"axis"
+],
+[
+1,
+"clear",
+"clear"
+]
+]
+},
+"mesh.bridgeEdgeLoops": {
+"new": "mesh.bridge_edge_loops",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"type",
+"type"
+],
+[
+1,
+"merge",
+"merge"
+],
+[
+1,
+"mergeFactor",
+"merge_factor"
+],
+[
+1,
+"twist",
+"twist"
+],
+[
+1,
+"cuts",
+"cuts"
+],
+[
+1,
+"interpolation",
+"interpolation"
+],
+[
+1,
+"smoothness",
+"smoothness"
+],
+[
+1,
+"profileShape",
+"profile_shape"
+],
+[
+1,
+"profileFactor",
+"profile_factor"
+]
+]
+},
+"mesh.curve": {
+"new": "mesh.curve",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"interpolation",
+"interpolation"
+],
+[
+1,
+"regular",
+"regular"
+],
+[
+1,
+"boundaries",
+"boundaries"
+],
+[
+1,
+"restriction",
+"restriction"
+],
+[
+1,
+"influence",
+"influence"
+]
+]
+},
+"mesh.cutLoop": {
+"new": "mesh.loop_cut",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edge",
+"edge"
+],
+[
+1,
+"cuts",
+"cuts"
+],
+[
+1,
+"smoothness",
+"smoothness"
+],
+[
+1,
+"falloff",
+"falloff"
+],
+[
+1,
+"factor",
+"factor"
+],
+[
+1,
+"correctFaceAttributes",
+"correct_face_attributes"
+]
+]
+},
+"mesh.deleteElements": {
+"new": "mesh.delete_elements",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"only",
+"only"
+]
+]
+},
+"mesh.deleteLoose": {
+"new": "mesh.delete_loose",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+]
+]
+},
+"mesh.dissolve": {
+"new": "mesh.dissolve",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"useVerts",
+"use_points"
+],
+[
+1,
+"faceSplit",
+"face_split"
+],
+[
+1,
+"boundaryTear",
+"boundary_tear"
+],
+[
+1,
+"angleThreshold",
+"angle_threshold"
+]
+]
+},
+"mesh.dissolveDegenerate": {
+"new": "mesh.dissolve_degenerate",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"distance",
+"distance"
+]
+]
+},
+"mesh.dissolveLimited": {
+"new": "mesh.dissolve_limited",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"angleLimit",
+"angle_limit"
+],
+[
+1,
+"dissolveBoundaries",
+"dissolve_boundaries"
+],
+[
+1,
+"delimit",
+"delimit"
+]
+]
+},
+"mesh.duplicate": {
+"new": "mesh.duplicate",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"dest",
+"dest"
+],
+[
+1,
+"route",
+"route"
+],
+[
+2,
+"up",
+"up"
+],
+[
+2,
+"down",
+"down"
+]
+]
+},
+"mesh.duplicateAll": {
+"new": "mesh.duplicate_all",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"dest",
+"dest"
+],
+[
+1,
+"route",
+"route"
+],
+[
+2,
+"up",
+"up"
+],
+[
+2,
+"down",
+"down"
+]
+]
+},
+"mesh.duplicateMove": {
+"new": "mesh.duplicate_move",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"value",
+"value"
+]
+]
+},
+"mesh.extrudeFaces": {
+"new": "mesh.extrude_faces",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"along",
+"along"
+],
+[
+1,
+"steps",
+"steps"
+]
+]
+},
+"mesh.extrudeRegion": {
+"new": "mesh.extrude_region",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"offset",
+"offset"
+],
+[
+1,
+"along",
+"along"
+],
+[
+1,
+"even",
+"even"
+],
+[
+1,
+"normalFlip",
+"normal_flip"
+],
+[
+1,
+"dissolveOrtho",
+"dissolve_ortho"
+],
+[
+1,
+"steps",
+"steps"
+]
+]
+},
+"mesh.fillFaces": {
+"new": "mesh.make_edge_face",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+]
+]
+},
+"mesh.flatten": {
+"new": "mesh.flatten",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"plane",
+"plane"
+],
+[
+1,
+"origin",
+"origin"
+],
+[
+1,
+"groups",
+"groups"
+],
+[
+1,
+"influence",
+"influence"
+]
+]
+},
+"mesh.flipFaces": {
+"new": "mesh.flip_faces",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+]
+]
+},
+"mesh.insetFaces": {
+"new": "mesh.inset_faces",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"distance",
+"distance"
+],
+[
+1,
+"individual",
+"individual"
+],
+[
+1,
+"depth",
+"depth"
+],
+[
+1,
+"even",
+"even"
+],
+[
+1,
+"relative",
+"relative"
+],
+[
+1,
+"boundary",
+"boundary"
+],
+[
+1,
+"edgeRail",
+"edge_rail"
+],
+[
+1,
+"outset",
+"outset"
+],
+[
+1,
+"selectOuter",
+"select_outer"
+],
+[
+1,
+"correctFaceAttributes",
+"correct_face_attributes"
+]
+]
+},
+"mesh.knife": {
+"new": "mesh.knife",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"verts",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+]
+]
+},
+"mesh.loft": {
+"new": "mesh.loft",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"cuts",
+"cuts"
+],
+[
+1,
+"closed",
+"closed"
+],
+[
+1,
+"degree",
+"degree"
+],
+[
+1,
+"method",
+"method"
+],
+[
+1,
+"sections",
+"sections"
+],
+[
+1,
+"sectionsClosed",
+"sections_closed"
+]
+]
+},
+"mesh.makeCircle": {
+"new": "mesh.make_circle",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"fit",
+"fit"
+],
+[
+1,
+"radius",
+"radius"
+],
+[
+1,
+"regular",
+"regular"
+],
+[
+1,
+"angle",
+"angle"
+],
+[
+1,
+"influence",
+"influence"
+]
+]
+},
+"mesh.mergeByDistance": {
+"new": "mesh.merge_by_distance",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"distance",
+"distance"
+],
+[
+1,
+"unselected",
+"unselected"
+]
+]
+},
+"mesh.mergeEach": {
+"new": "mesh.merge_each",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+]
+]
+},
+"mesh.mergePoints": {
+"new": "mesh.merge_points",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"target",
+"target"
+]
+]
+},
+"mesh.movePoints": {
+"new": "mesh.move_points",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"meters",
+"new_positions"
+],
+[
+1,
+"correctFaceAttributes",
+"correct_face_attributes"
+]
+]
+},
+"mesh.randomize": {
+"new": "mesh.randomize",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"offset",
+"offset"
+],
+[
+1,
+"uniform",
+"uniform"
+],
+[
+1,
+"normal",
+"normal"
+],
+[
+1,
+"seed",
+"seed"
+]
+]
+},
+"mesh.relax": {
+"new": "mesh.relax",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"interpolation",
+"interpolation"
+],
+[
+1,
+"iterations",
+"iterations"
+],
+[
+1,
+"regular",
+"regular"
+]
+]
+},
+"mesh.replaceAll": {
+"new": "mesh.replace_all",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"tables",
+"tables"
+]
+]
+},
+"mesh.selectAround": {
+"new": "mesh.select_around",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"point",
+"point"
+],
+[
+1,
+"edge",
+"edge"
+],
+[
+1,
+"face",
+"face"
+],
+[
+1,
+"deselect",
+"deselect"
+]
+]
+},
+"mesh.selectLess": {
+"new": "mesh.select_less",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faceStep",
+"face_step"
+]
+]
+},
+"mesh.selectLinked": {
+"new": "mesh.select_linked",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"point",
+"point"
+],
+[
+1,
+"edge",
+"edge"
+],
+[
+1,
+"face",
+"face"
+],
+[
+1,
+"deselect",
+"deselect"
+]
+]
+},
+"mesh.selectLoop": {
+"new": "mesh.select_loop",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edge",
+"edge"
+],
+[
+1,
+"point",
+"point"
+],
+[
+1,
+"face",
+"face"
+],
+[
+1,
+"ray",
+"ray"
+],
+[
+1,
+"ring",
+"ring"
+],
+[
+1,
+"mode",
+"mode"
+]
+]
+},
+"mesh.selectMirror": {
+"new": "mesh.select_mirror",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"axes",
+"axes"
+],
+[
+1,
+"extend",
+"extend"
+]
+]
+},
+"mesh.selectMore": {
+"new": "mesh.select_more",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faceStep",
+"face_step"
+]
+]
+},
+"mesh.selectNonManifold": {
+"new": "mesh.select_non_manifold",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"extend",
+"extend"
+],
+[
+1,
+"wire",
+"wire"
+],
+[
+1,
+"boundary",
+"boundary"
+],
+[
+1,
+"multiFace",
+"multi_face"
+],
+[
+1,
+"nonContiguous",
+"non_contiguous"
+],
+[
+1,
+"verts",
+"points"
+]
+]
+},
+"mesh.selectNth": {
+"new": "mesh.select_nth",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"point",
+"point"
+],
+[
+1,
+"edge",
+"edge"
+],
+[
+1,
+"face",
+"face"
+],
+[
+1,
+"skip",
+"skip"
+],
+[
+1,
+"nth",
+"nth"
+],
+[
+1,
+"offset",
+"offset"
+]
+]
+},
+"mesh.selectRandom": {
+"new": "mesh.select_random",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"kind",
+"domain"
+],
+[
+1,
+"ratio",
+"ratio"
+],
+[
+1,
+"seed",
+"seed"
+],
+[
+1,
+"deselect",
+"deselect"
+]
+]
+},
+"mesh.selectSharpEdges": {
+"new": "mesh.select_sharp_edges",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"sharpness",
+"sharpness"
+]
+]
+},
+"mesh.selectShortestPath": {
+"new": "mesh.select_shortest_path",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"kind",
+"domain"
+],
+[
+1,
+"from",
+"from"
+],
+[
+1,
+"to",
+"to"
+],
+[
+1,
+"faceStep",
+"face_step"
+],
+[
+1,
+"topologyDistance",
+"topology_distance"
+],
+[
+1,
+"fill",
+"fill"
+],
+[
+1,
+"skip",
+"skip"
+],
+[
+1,
+"nth",
+"nth"
+],
+[
+1,
+"offset",
+"offset"
+]
+]
+},
+"mesh.selectSimilar": {
+"new": "mesh.select_similar",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"type",
+"type"
+],
+[
+1,
+"compare",
+"compare"
+],
+[
+1,
+"threshold",
+"threshold"
+]
+]
+},
+"mesh.separate": {
+"new": "mesh.separate",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"dest",
+"dest"
+],
+[
+1,
+"route",
+"route"
+],
+[
+2,
+"up",
+"up"
+],
+[
+2,
+"down",
+"down"
+]
+]
+},
+"mesh.setEdgeMarks": {
+"new": "mesh.set_edge_marks",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"mark",
+"mark"
+],
+[
+1,
+"on",
+"on"
+]
+]
+},
+"mesh.shrinkFatten": {
+"new": "mesh.shrink_fatten",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"distance",
+"distance"
+],
+[
+1,
+"even",
+"even"
+]
+]
+},
+"mesh.smoothLaplacian": {
+"new": "mesh.smooth_laplacian",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"repeat",
+"repeat"
+],
+[
+1,
+"lambdaFactor",
+"lambda_factor"
+],
+[
+1,
+"lambdaBorder",
+"lambda_border"
+],
+[
+1,
+"axes",
+"axes"
+],
+[
+1,
+"preserveVolume",
+"preserve_volume"
+]
+]
+},
+"mesh.smoothPoints": {
+"new": "mesh.smooth_points",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"factor",
+"factor"
+],
+[
+1,
+"repeat",
+"repeat"
+],
+[
+1,
+"axes",
+"axes"
+]
+]
+},
+"mesh.spaceEvenly": {
+"new": "mesh.space_evenly",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"interpolation",
+"interpolation"
+],
+[
+1,
+"influence",
+"influence"
+]
+]
+},
+"mesh.straighten": {
+"new": "mesh.straighten",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"line",
+"line"
+],
+[
+1,
+"origin",
+"origin"
+],
+[
+1,
+"groups",
+"groups"
+],
+[
+1,
+"influence",
+"influence"
+]
+]
+},
+"mesh.toSphere": {
+"new": "mesh.to_sphere",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"factor",
+"factor"
+],
+[
+1,
+"center",
+"center"
+]
+]
+},
+"mesh.transform": {
+"new": "mesh.transform",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"translation"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"pivot",
+"pivot"
+],
+[
+1,
+"correctFaceAttributes",
+"correct_face_attributes"
+]
+]
+},
+"mesh.transformAll": {
+"new": "mesh.transform_all",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"position"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"pivot",
+"pivot"
+]
+]
+},
+"mesh.transformPoints": {
+"new": "mesh.transform_points",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"xform",
+"matrix"
+],
+[
+1,
+"correctFaceAttributes",
+"correct_face_attributes"
+]
+]
+},
+"mesh.weldOnto": {
+"new": "mesh.weld_onto",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"points",
+"points"
+],
+[
+1,
+"edges",
+"edges"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"distance",
+"distance"
+]
+]
+},
+"modifier.add": {
+"new": "modifier.add",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"type",
+"type"
+],
+[
+1,
+"guid",
+"new_modifier"
+],
+[
+1,
+"params",
+"params"
+],
+[
+1,
+"enabled",
+"enabled"
+]
+]
+},
+"modifier.apply": {
+"new": "modifier.apply",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"guid",
+"modifier"
+]
+]
+},
+"modifier.move": {
+"new": "modifier.move",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"guid",
+"modifier"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"modifier.remove": {
+"new": "modifier.remove",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"guid",
+"modifier"
+]
+]
+},
+"modifier.set": {
+"new": "modifier.set",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"guid",
+"modifier"
+],
+[
+1,
+"params",
+"params"
+],
+[
+1,
+"enabled",
+"enabled"
+]
+]
+},
+"paint.addImage": {
+"new": "paint.add_image",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"image",
+"new_image"
+],
+[
+1,
+"semantic",
+"semantic"
+],
+[
+1,
+"uv",
+"uv_map"
+],
+[
+1,
+"method",
+"method"
+],
+[
+1,
+"density",
+"texel_density"
+]
+]
+},
+"paint.stroke": {
+"new": "paint.stroke",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"semantic",
+"semantic"
+],
+[
+1,
+"tips",
+"tips"
+],
+[
+1,
+"brush",
+"brush"
+],
+[
+2,
+"color",
+"color"
+],
+[
+2,
+"hardness",
+"hardness"
+],
+[
+2,
+"accumulate",
+"accumulate"
+],
+[
+2,
+"erase",
+"erase"
+],
+[
+2,
+"pixel",
+"pixel"
+]
+]
+},
+"part.addChild": {
+"new": "part.add_child",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"geometryType",
+"geometry_type"
+],
+[
+1,
+"asset",
+"new_asset"
+],
+[
+1,
+"part",
+"new_part"
+],
+[
+1,
+"name",
+"name"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"position"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+]
+]
+},
+"part.applyScale": {
+"new": "part.apply_scale",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"part",
+"part"
+]
+]
+},
+"part.createParent": {
+"new": "part.create_parent",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"asset",
+"new_asset"
+],
+[
+1,
+"part",
+"new_part"
+],
+[
+1,
+"name",
+"name"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"position"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"geometryType",
+"geometry_type"
+]
+]
+},
+"part.duplicate": {
+"new": "part.duplicate",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"guids",
+"new_parts"
+],
+[
+1,
+"dest",
+"dest"
+],
+[
+1,
+"route",
+"route"
+],
+[
+2,
+"up",
+"up"
+],
+[
+2,
+"down",
+"down"
+]
+]
+},
+"part.explode": {
+"new": "part.explode",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"guids",
+"new_parts"
+],
+[
+1,
+"childAssets",
+"new_child_assets"
+],
+[
+1,
+"childParts",
+"new_child_parts"
+],
+[
+1,
+"weld",
+"weld"
+]
+]
+},
+"part.makeUnique": {
+"new": "part.make_unique",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"guid",
+"new_asset"
+],
+[
+1,
+"owned",
+"owned"
+]
+]
+},
+"part.mergeInto": {
+"new": "part.join",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"into",
+"into"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"guids",
+"new_parts"
+],
+[
+1,
+"childAssets",
+"new_child_assets"
+],
+[
+1,
+"childParts",
+"new_child_parts"
+],
+[
+1,
+"weld",
+"weld"
+]
+]
+},
+"part.resetOrigin": {
+"new": "part.reset_origin",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"part",
+"part"
+]
+]
+},
+"part.setOrigin": {
+"new": "part.set_origin",
+"params": [
+[
+1,
+"asset",
+"asset"
+],
+[
+1,
+"origin",
+"origin"
+]
+]
+},
+"part.setParent": {
+"new": "part.set_parent",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"to",
+"new_owner"
+],
+[
+1,
+"route",
+"route"
+],
+[
+2,
+"up",
+"up"
+],
+[
+2,
+"down",
+"down"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"part.setPlacement": {
+"new": "part.set_transform",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"placement",
+"placement"
+],
+[
+2,
+"position",
+"position"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+]
+]
+},
+"part.transform": {
+"new": "part.transform",
+"params": [
+[
+1,
+"owner",
+"owner"
+],
+[
+1,
+"parts",
+"parts"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"translation"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"pivot",
+"pivot"
+]
+]
+},
+"selection.createParent": {
+"new": "selection.create_parent",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+],
+[
+1,
+"asset",
+"new_asset"
+],
+[
+1,
+"part",
+"new_part"
+],
+[
+1,
+"name",
+"name"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"position"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"dest",
+"dest_path"
+],
+[
+1,
+"before",
+"before"
+]
+]
+},
+"selection.delete": {
+"new": "selection.delete",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+]
+]
+},
+"selection.duplicate": {
+"new": "selection.duplicate",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+],
+[
+1,
+"partGuids",
+"new_parts"
+],
+[
+1,
+"dest",
+"dest_path"
+],
+[
+1,
+"childAsset",
+"new_child_asset"
+],
+[
+1,
+"childPart",
+"new_child_part"
+]
+]
+},
+"selection.explode": {
+"new": "selection.explode",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+],
+[
+1,
+"partGuids",
+"new_parts"
+],
+[
+1,
+"childAssets",
+"new_child_assets"
+],
+[
+1,
+"childParts",
+"new_child_parts"
+],
+[
+1,
+"weld",
+"weld"
+]
+]
+},
+"selection.hide": {
+"new": "selection.hide",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+]
+]
+},
+"selection.transform": {
+"new": "selection.transform",
+"params": [
+[
+1,
+"scene",
+"scene"
+],
+[
+1,
+"layer",
+"active_path"
+],
+[
+1,
+"transform",
+"transform"
+],
+[
+2,
+"position",
+"translation"
+],
+[
+2,
+"rotation",
+"rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+2,
+"scale",
+"scale"
+],
+[
+2,
+"scaleOrientation",
+"scale_axes_rotation"
+],
+[
+3,
+"axis",
+"axis"
+],
+[
+3,
+"angle",
+"angle"
+],
+[
+1,
+"pivot",
+"pivot"
+]
+]
+},
+"uv.layout": {
+"new": "uv.layout",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"column",
+"uv_map"
+],
+[
+1,
+"faces",
+"faces"
+],
+[
+1,
+"existing",
+"existing"
+],
+[
+1,
+"method",
+"method"
+],
+[
+1,
+"density",
+"texel_density"
+]
+]
+},
+"uv.snap": {
+"new": "uv.snap",
+"params": [
+[
+1,
+"guid",
+"asset"
+],
+[
+1,
+"column",
+"uv_map"
+],
+[
+1,
+"faces",
+"faces"
+]
+]
+},
+"doc.new": {
+"new": "doc.new",
+"params": []
+},
+"doc.open": {
+"new": "doc.open",
+"params": [
+[
+1,
+"library",
+"library"
+]
+]
+},
+"doc.save": {
+"new": "doc.save",
+"params": []
+},
+"doc.exportCopy": {
+"new": "doc.export_copy",
+"params": []
+},
+"doc.rename": {
+"new": "doc.rename",
+"params": [
+[
+1,
+"name",
+"new_name"
+]
+]
+},
+"doc.intoGallery": {
+"new": "doc.into_gallery",
+"params": []
+},
+"doc.lock": {
+"new": "doc.lock",
+"params": []
+},
+"doc.unlock": {
+"new": "doc.unlock",
+"params": []
+},
+"doc.unlockWithVersion": {
+"new": "doc.unlock_with_version",
+"params": []
+},
+"doc.saveVersion": {
+"new": "doc.save_version",
+"params": []
+},
+"doc.revert": {
+"new": "doc.revert",
+"params": []
+},
+"doc.encrypt": {
+"new": "doc.encrypt",
+"params": []
+},
+"doc.decrypt": {
+"new": "doc.decrypt",
+"params": []
+},
+"doc.state": {
+"new": "doc.state",
+"params": []
+},
+"history.undo": {
+"new": "history.undo",
+"params": []
+},
+"history.redo": {
+"new": "history.redo",
+"params": []
+}
+}

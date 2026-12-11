@@ -31,8 +31,8 @@ const WELD: Registration = Object.freeze({
   name: "testkit-weld-between",
   commands(reg: CommandRegistry<AssetWriter>): void {
     defineChecked(reg, {
-      name: "testkit.weldBetween", tier: "high", doc: "Test only: welds two points to a weighted place between them.",
-      params: { guid: { shape: { kind: "guid" }, doc: "the mesh" }, points: { shape: { kind: "numbers" }, doc: "two points" }, weights: { shape: { kind: "numbers" }, doc: "their weights" } },
+      name: "testkit.weld_between", tier: "high", doc: "Test only: welds two points to a weighted place between them.",
+      params: { asset: { shape: { kind: "guid" }, doc: "the mesh" }, points: { shape: { kind: "numbers" }, doc: "two points" }, weights: { shape: { kind: "numbers" }, doc: "their weights" } },
       run(w, p, a) {
         const o = openEditMesh(w, p, a.guid as Guid);
         if (o.kind !== "ok") throw new Error(o.detail);
@@ -58,13 +58,13 @@ function fresh(weld = false) {
     registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
   const api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
   const run = (calls: unknown[]) => { if (api) api.runGesture(calls as Call[]); else doc.runGesture(calls as Call[]); };
-  run([...emptyMeshCalls(G), { name: "mesh.addPrimitive", args: { guid: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
+  run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
   const t = () => attributeTablesOf(doc.reader, G);
   const s = t(), n = s.rows("corner"), cp = s.column("corner", "point"), pos = s.column("point", "position"), uv: number[] = [], tag: number[] = [];
   for (let c = 0; c < n; c++) { const p = cp[c]; uv.push(...uvAt(pos[3 * p], pos[3 * p + 1], pos[3 * p + 2])); tag.push(100 + c); }
-  run([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: UV, values: uv } },
-    { name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: TAG, values: tag } },
-    { name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: UVN, values: uv } }]);
+  run([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: UV, values: uv } },
+    { name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: TAG, values: tag } },
+    { name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: UVN, values: uv } }]);
   return { doc, api, run, t, tags: new Set(tag) };
 }
 /** 每个活着的角：UV 要么两格都是 NaN，要么等于它的点现在的位置的那个函数。交回 [有值的角数, NaN 的角数]。 */
@@ -97,7 +97,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   it("刀：落在边上的点按比例混，落在面里的点到老面上按位置取；离散的列取占得最多的", () => {
     const { run, t, tags } = fresh();
     const r0 = ringOf(t(), 0), before = count(t(), "corner");
-    run([{ name: "mesh.knife", args: { guid: G, verts: [{ edge: r0.edges[0], t: 0.3 }, { edge: r0.edges[2], t: 0.6 }], edges: [{ a: 0, b: 1, face: 0 }] } }]);
+    run([{ name: "mesh.knife", args: { asset: G, points: [{ edge: r0.edges[0], t: 0.3 }, { edge: r0.edges[2], t: 0.6 }], edges: [{ a: 0, b: 1, face: 0 }] } }]);
     const [have, none] = checkAffine(t(), "切在两条边上");
     eq(none, 0, "没有凭空的角");
     assert(have > before, "角多了");
@@ -106,14 +106,14 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     const r1 = ringOf(t(), 1), pos = t().column("point", "position"), mid = [0, 1, 2].map((k) => r1.points.reduce((s, p) => s + pos[3 * p + k], 0) / r1.points.length / 1e6 + (k === 0 ? 0.013 : 0.007));
     // 压回这张面的平面上：方块的面和坐标面平行，三个坐标里不变的那一个照抄
     for (let k = 0; k < 3; k++) if (r1.points.every((p) => pos[3 * p + k] === pos[3 * r1.points[0] + k])) mid[k] = pos[3 * r1.points[0] + k] / 1e6;
-    run([{ name: "mesh.knife", args: { guid: G, verts: [{ point: r1.points[0] }, { face: 1, at: mid }, { point: r1.points[2] }], edges: [{ a: 0, b: 1, face: 1 }, { a: 1, b: 2, face: 1 }] } }]);
+    run([{ name: "mesh.knife", args: { asset: G, points: [{ point: r1.points[0] }, { face: 1, at: mid }, { point: r1.points[2] }], edges: [{ a: 0, b: 1, face: 1 }, { a: 1, b: 2, face: 1 }] } }]);
     eq(checkAffine(t(), "切到面里")[1], 0, "没有凭空的角");
     checkTags(t(), tags, "切到面里");
   });
   it("环切：切出来的一圈点上的角按比例混", () => {
     const { run, t, tags } = fresh();
     const before = count(t(), "corner");
-    run([{ name: "mesh.cutLoop", args: { guid: G, edge: 0, cuts: 2 } }]);
+    run([{ name: "mesh.loop_cut", args: { asset: G, edge: 0, cuts: 2 } }]);
     const [have, none] = checkAffine(t(), "环切");
     eq(none, 0, "没有凭空的角");
     assert(have > before, "角多了");
@@ -121,7 +121,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   });
   it("倒角：缩小的面的新角按位置取；倒角带是凭空的面，角 = NaN", () => {
     const { run, t, tags } = fresh();
-    run([{ name: "mesh.bevelEdges", args: { guid: G, edges: [0], width: 0.3 } }]);
+    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], tuple_size: 0.3 } }]);
     const [have, none] = checkAffine(t(), "倒角");
     assert(have >= 24, `有值的角不少于原来的（${have}）`);
     assert(none > 0, "倒角带的角是 NaN");
@@ -133,7 +133,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     // 同时走这两个点的面：焊完各少一个角，那两个角挤成一个
     const both: number[] = [];
     for (let f = 0; f < t().rows("face"); f++) { const ps = ringOf(t(), f).points; if (ps.includes(pa) && ps.includes(pb)) both.push(f); }
-    doc.runGesture([{ name: "testkit.weldBetween", args: { guid: G, points: [pa, pb], weights: [1, 3] } }] as Call[]);
+    doc.runGesture([{ name: "testkit.weld_between", args: { guid: G, points: [pa, pb], weights: [1, 3] } }] as Call[]);
     eq(count(t(), "corner"), before - both.length, "走这两个点的面各少一个角");
     const now = t(), pos = now.column("point", "position"), uv = now.column("corner", "UVMap");
     for (const f of both) {
@@ -163,7 +163,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   });
   it("NaN：凭空长出来的角是 NaN；存了再开一格不差、声明四栏都在；带着 NaN 应用修改器过得去", async () => {
     const { doc, run, t } = fresh();
-    run([{ name: "mesh.bevelEdges", args: { guid: G, edges: [0], width: 0.3 } }]);
+    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], tuple_size: 0.3 } }]);
     const [, none] = checkAffine(t(), "倒角");
     assert(none > 0, "倒角带的角是 NaN");
     const photo = (x: AttributeTables) => Array.from({ length: 2 * x.rows("corner") }, (_, i) => { const v = x.column("corner", "UVMap")[i]; return v !== v ? "NaN" : String(v); }).join(" ");
@@ -177,7 +177,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     eq(d2.checkRules().length, 0, "规矩都过");
     // 应用：整份表过一遍 JSON（NaN 写成 null）再写回
     run(addModifierCalls(G, "subdivision", SD, { levels: 1 }) as unknown[]);
-    run([{ name: "modifier.apply", args: { asset: G, guid: SD } }]);
+    run([{ name: "modifier.apply", args: { asset: G, modifier: SD } }]);
     const after = t().column("corner", "UVMap");
     let nan = 0;
     for (let c = 0; c < t().rows("corner"); c++) if (t().alive("corner", c) && after[2 * c] !== after[2 * c]) nan++;

@@ -66,7 +66,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
-const CROSS = ["mesh.addPrimitive", "mesh.deleteElements", "mesh.fillFaces", "mesh.flipFaces", "mesh.transformPoints", "mesh.dissolve", "mesh.mergeEach", "mesh.mergeByDistance", "mesh.mergePoints", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.movePoints", "mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformAll", "mesh.shrinkFatten"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+const CROSS = ["mesh.add_primitive", "mesh.delete_elements", "mesh.make_edge_face", "mesh.flip_faces", "mesh.transform_points", "mesh.dissolve", "mesh.merge_each", "mesh.merge_by_distance", "mesh.merge_points", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.move_points", "mesh.duplicate", "mesh.duplicate_move", "mesh.transform", "mesh.transform_all", "mesh.shrink_fatten"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -96,19 +96,19 @@ const rowsArg = (v: unknown): number[] => (v === undefined ? [] : Array.from(v a
 /** 照命令的参数叫那个算法文件（参数的换算和 commands.ts 里的胶水一样；文档那边已经查过参数了）。 */
 function runAlgorithm(c: Call, m: EditMesh): void {
   const a = c.args as Record<string, unknown>;
-  if (c.name === "mesh.addPrimitive") {
+  if (c.name === "mesh.add_primitive") {
     const kind = a.kind as PrimitiveKind, f = a.frame as Record<string, unknown>, sz = a.size as readonly number[];
     addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
-  } else if (c.name === "mesh.deleteElements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points), a.only === true);
-  else if (c.name === "mesh.deleteLoose") deleteLoose(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
-  else if (c.name === "mesh.dissolveLimited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angleLimit as number | undefined, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
-  else if (c.name === "mesh.dissolveDegenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
-  else if (c.name === "mesh.fillFaces") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
-  else if (c.name === "mesh.shrinkFatten") shrinkFatten(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }, a.distance as number, a.even === true);
-  else if (c.name === "mesh.transformPoints") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
-  else if (c.name === "mesh.transform" || c.name === "mesh.transformAll") {   // transformAll（第 8 刀）= 全部的点；对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
+  } else if (c.name === "mesh.delete_elements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points), a.only === true);
+  else if (c.name === "mesh.delete_loose") deleteLoose(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
+  else if (c.name === "mesh.dissolve_limited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angleLimit as number | undefined, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
+  else if (c.name === "mesh.dissolve_degenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
+  else if (c.name === "mesh.make_edge_face") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
+  else if (c.name === "mesh.shrink_fatten") shrinkFatten(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }, a.distance as number, a.even === true);
+  else if (c.name === "mesh.transform_points") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
+  else if (c.name === "mesh.transform" || c.name === "mesh.transform_all") {   // transformAll（第 8 刀）= 全部的点；对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
     const t = a.transform as { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
-    const ps = new Set<number>(c.name === "mesh.transformAll" ? m.allPoints() : rowsArg(a.points));
+    const ps = new Set<number>(c.name === "mesh.transform_all" ? m.allPoints() : rowsArg(a.points));
     for (const e of rowsArg(a.edges)) for (const q of m.edgePoints(e)) ps.add(q);
     for (const f of rowsArg(a.faces)) for (const q of m.ringPoints(f)) ps.add(q);
     const list = [...ps].sort((x, y) => x - y);
@@ -127,7 +127,7 @@ function runAlgorithm(c: Call, m: EditMesh): void {
       m.movePoints(list, out);
     }
   }
-  else if (c.name === "mesh.movePoints") { const ps = rowsArg(a.points); if (ps.length) m.movePoints(ps, Array.from(a.meters as ArrayLike<number>)); }   // 2026-11-28（软选择挪点）
+  else if (c.name === "mesh.move_points") { const ps = rowsArg(a.points); if (ps.length) m.movePoints(ps, Array.from(a.meters as ArrayLike<number>)); }   // 2026-11-28（软选择挪点）
   else if (c.name === "mesh.dissolve") {   // 照 commands.ts 里的先后：点、边、面；前面溶掉了的跳过
     const flag = (k: string): boolean | undefined => (a[k] === undefined ? undefined : a[k] === true);
     const ps = rowsArg(a.points), es = rowsArg(a.edges), fs = rowsArg(a.faces);
@@ -136,22 +136,22 @@ function runAlgorithm(c: Call, m: EditMesh): void {
     if (es2.length) dissolveEdges(m, es2, { useVerts: flag("useVerts"), faceSplit: flag("faceSplit"), angleThreshold: a.angleThreshold as number | undefined });
     const fs2 = fs.filter((f) => m.faceAlive(f));
     if (fs2.length) dissolveFaces(m, fs2, { useVerts: flag("useVerts") });
-  } else if (c.name === "mesh.duplicate" || c.name === "mesh.duplicateMove") {   // 2026-12-02：复制；照 commands.ts 的胶水，抄出来的点再挪 value
+  } else if (c.name === "mesh.duplicate" || c.name === "mesh.duplicate_move") {   // 2026-12-02：复制；照 commands.ts 的胶水，抄出来的点再挪 value
     const r = duplicate(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }), v = rowsArg(a.value), rows = r.points.copies;
     if (v.length === 3 && rows.length && v.some((x) => x !== 0)) { const at = new Float64Array(3 * rows.length); m.pointsAt(rows, at); for (let i = 0; i < rows.length; i++) for (let k = 0; k < 3; k++) at[3 * i + k] += v[k]; m.movePoints(rows, at); }
-  } else if (c.name === "mesh.mergeEach") collapseEdges(m, rowsArg(a.edges));
-  else if (c.name === "mesh.mergeByDistance") {
+  } else if (c.name === "mesh.merge_each") collapseEdges(m, rowsArg(a.edges));
+  else if (c.name === "mesh.merge_by_distance") {
     const ps = rowsArg(a.points), dist = a.distance === undefined ? 0.0001 : (a.distance as number);
     if (a.unselected === true) { const all = m.allPoints(), given = new Set(ps); removeDoubles(m, all, dist, all.filter((x) => !given.has(x))); }
     else removeDoubles(m, ps, dist);
   }
-  else if (c.name === "mesh.mergePoints") {
+  else if (c.name === "mesh.merge_points") {
     const ps = rowsArg(a.points), t = a.target;
     pointMerge(m, ps, t === "center" ? centerOf(m, ps) : t === "first" ? m.pointAt(ps[0]) : t === "last" ? m.pointAt(ps[ps.length - 1]) : (t as [number, number, number]));
   } else if (c.name.startsWith("mesh.") && POSITION_ADJUST.has(c.name)) positionAdjust(c.name, a, m);   // 2026-12-02（UX 表第 47 件）：位置调整十条，默认值照 commands.ts 的胶水
   else flipFaces(m, rowsArg(a.faces));
 }
-const POSITION_ADJUST = new Set(["mesh.flatten", "mesh.straighten", "mesh.makeCircle", "mesh.toSphere", "mesh.spaceEvenly", "mesh.curve", "mesh.relax", "mesh.smoothPoints", "mesh.smoothLaplacian", "mesh.randomize"]);
+const POSITION_ADJUST = new Set(["mesh.flatten", "mesh.straighten", "mesh.make_circle", "mesh.to_sphere", "mesh.space_evenly", "mesh.curve", "mesh.relax", "mesh.smooth_points", "mesh.smooth_laplacian", "mesh.randomize"]);
 function positionAdjust(name: string, a: Record<string, unknown>, m: EditMesh): void {
   const num = (k: string, d: number) => (a[k] === undefined ? d : (a[k] as number)), v3 = (k: string) => (a[k] === undefined ? undefined : ([...(a[k] as number[])] as V3));
   const groups = (a.groups ?? "connected") as "connected" | "together", influence = num("influence", 1), axes = (a.axes ?? [true, true, true]) as [boolean, boolean, boolean];
@@ -159,13 +159,13 @@ function positionAdjust(name: string, a: Record<string, unknown>, m: EditMesh): 
   const opt = (k: string, v: V3 | undefined) => (v ? { [k]: v } : {});
   if (name === "mesh.flatten") flatten(m, rowsArg(a.points), rowsArg(a.edges), { plane: (a.plane ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
   else if (name === "mesh.straighten") straighten(m, rowsArg(a.points), rowsArg(a.edges), { line: (a.line ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
-  else if (name === "mesh.makeCircle") makeCircle(m, rowsArg(a.points), rowsArg(a.edges), rowsArg(a.faces), { fit: pick("fit", "best"), ...(a.radius === undefined ? {} : { radius: a.radius as number }), regular: a.regular !== false, angle: num("angle", 0), influence });
-  else if (name === "mesh.toSphere") toSphere(m, rowsArg(a.points), { factor: num("factor", 1), ...opt("center", v3("center")) });
-  else if (name === "mesh.spaceEvenly") spaceEvenly(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), influence });
+  else if (name === "mesh.make_circle") makeCircle(m, rowsArg(a.points), rowsArg(a.edges), rowsArg(a.faces), { fit: pick("fit", "best"), ...(a.radius === undefined ? {} : { radius: a.radius as number }), regular: a.regular !== false, angle: num("angle", 0), influence });
+  else if (name === "mesh.to_sphere") toSphere(m, rowsArg(a.points), { factor: num("factor", 1), ...opt("center", v3("center")) });
+  else if (name === "mesh.space_evenly") spaceEvenly(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), influence });
   else if (name === "mesh.curve") curve(m, rowsArg(a.points), { interpolation: pick("interpolation", "cubic"), regular: a.regular !== false, boundaries: a.boundaries === true, restriction: pick("restriction", "none"), influence });
   else if (name === "mesh.relax") relax(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), iterations: num("iterations", 1), regular: a.regular !== false });
-  else if (name === "mesh.smoothPoints") smoothPoints(m, rowsArg(a.points), { factor: num("factor", 0.5), repeat: num("repeat", 1), axes });
-  else if (name === "mesh.smoothLaplacian") smoothLaplacian(m, rowsArg(a.points), { repeat: num("repeat", 1), lambdaFactor: num("lambdaFactor", 1), lambdaBorder: num("lambdaBorder", 5e-5), axes, preserveVolume: a.preserveVolume !== false });
+  else if (name === "mesh.smooth_points") smoothPoints(m, rowsArg(a.points), { factor: num("factor", 0.5), repeat: num("repeat", 1), axes });
+  else if (name === "mesh.smooth_laplacian") smoothLaplacian(m, rowsArg(a.points), { repeat: num("repeat", 1), lambdaFactor: num("lambdaFactor", 1), lambdaBorder: num("lambdaBorder", 5e-5), axes, preserveVolume: a.preserveVolume !== false });
   else randomize(m, rowsArg(a.points), { offset: num("offset", 0.1), uniform: num("uniform", 0), normal: num("normal", 0), seed: num("seed", 0) });
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
@@ -277,10 +277,10 @@ function crossCheckInto(d: Document, c: Call): void {
 const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
   if (d.gestureOpen) return;
   let c: Call | null = null;
-  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd, shrinkOn && rnd() < 0.5 ? "mesh.shrinkFatten" : undefined); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
+  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd, shrinkOn && rnd() < 0.5 ? "mesh.shrink_fatten" : undefined); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
   if (!c) return;
   // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，不比（文档那边照样在「不许悄悄什么都没做」那一道里跑到）
-  if (c.name === "mesh.dissolveLimited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
+  if (c.name === "mesh.dissolve_limited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
   const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
   if (!before) return;
   try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
@@ -299,11 +299,11 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
     const meshes = [...d.reader.guids()].filter((x) => meshViewOf(d.reader, x)).sort(), h = Object.values(rowsGiven).flat().reduce((s, v) => s + Math.floor(Math.abs(v)), Object.keys(rowsGiven).length);
     if (Object.keys(rowsGiven).length && meshes.length) {
       const route = [undefined, { up: [{ position: [1, 0, 0.5] }] }, { up: [{ rotation: { axis: [0, 0, 1], angle: 90 }, scale: [2, 2, 2] }], down: [{ position: [0, 1, 0], scale: [1, 2, 1] }] }, { down: [{ rotation: { axis: [1, 1, 0], angle: 30 } }, { position: [0.25, 0, 0] }] }][h % 4];
-      crossCheckInto(d, { name: "mesh.duplicate", args: { guid: g, ...rowsGiven, dest: meshes[(h >> 2) % meshes.length], ...(route ? { route } : {}) } as Call["args"] });
+      crossCheckInto(d, { name: "mesh.duplicate", args: { asset: g, ...rowsGiven, dest: meshes[(h >> 2) % meshes.length], ...(route ? { route } : {}) } as Call["args"] });
     }
   }
 } });
-const INTO_AFTER = new Set(["mesh.duplicate", "mesh.duplicateMove", "mesh.transform", "mesh.transformPoints", "mesh.flipFaces"]);
+const INTO_AFTER = new Set(["mesh.duplicate", "mesh.duplicate_move", "mesh.transform", "mesh.transform_points", "mesh.flip_faces"]);
 /** 只在专门的那一段乱走里开（「mesh.duplicate 带 dest」）：别的几段的随机序列和加它之前一样。 */
 let intoOn = false;
 /** 膨胀 / 收缩那一段乱走开着（2026-12-08）：对拍那一道有一半出 mesh.shrinkFatten。关着 = 不多抽随机数。 */
@@ -314,7 +314,7 @@ let shrinkOn = false;
 //   只管 mesh.*（乱走的命令里还有 asset.* 的，比如把属性设成它原来的值，那不归这里）。
 const MAY_DO_NOTHING: Readonly<Record<string, string>> = Object.freeze({
   // （五十一刀之后：倒角那一行拿掉了——老内核跳过的边现在说一句 edgeNotBetweenTwoFaces { count }。表留着，空的。）
-  "mesh.transformAll": "整份几何：这样东西一个点都没有、或者那块变换里一样都没给时，本来就没有东西可挪（部件引擎的 part.setOrigin 对空的网格也叫它，不该多说一句）",
+  "mesh.transform_all": "整份几何：这样东西一个点都没有、或者那块变换里一样都没给时，本来就没有东西可挪（部件引擎的 part.setOrigin 对空的网格也叫它，不该多说一句）",
 });
 const silentBad: string[] = [], silentSeen = { said: 0, changed: 0, allowed: 0 };
 const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document, rnd: () => number) => {
@@ -445,7 +445,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
@@ -457,25 +457,25 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
-    d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
-    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0], xform: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } as never }]);
+    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [0], mark: "sharp", on: true } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0], matrix: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } as never }]);
     eq(uv(), u0, "uv 原样留着");
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：挤出换到新的底层动作后照来历带着角上的列走（以前老内核带不走只好拒）：新长的角个个有 uv
-    d.runGesture([{ name: "mesh.extrudeRegion", args: { guid: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
     eq(d.reader.table(G, "corner")!.count > n, true, "挤出之后角多了（uv 跟着新角走；每一格永远有值）");
     // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：环切也换到新的底层动作，照来历带着角上的列走（以前老内核带不走只好拒）
-    d.runGesture([{ name: "mesh.cutLoop", args: { guid: G, edge: 0 } as never }]);
+    d.runGesture([{ name: "mesh.loop_cut", args: { asset: G, edge: 0 } as never }]);
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
-    d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
+    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
+    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
-    d.runGesture([{ name: "mesh.extrudeRegion", args: { guid: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
     const ft = d.reader.table(G, "face")!, wt = ft.column("weight");
     for (let f = 0; f < ft.end; f++) if (ft.alive(f)) eq(wt[f], 1, `挤出之后面 ${f} 的 weight`);
   });
@@ -493,37 +493,37 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.addPrimitive", args: { guid: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];
   it("挪同一个变换：重复的点只挪一次，抱怨一句", () => {
     const d = boxDoc(), x0 = xOf(d, 0), x1 = xOf(d, 1);
-    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [1, 0, 1, 1], xform: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [1, 0, 1, 1], matrix: I } as never }]);
     eq(J([xOf(d, 0) - x0, xOf(d, 1) - x1]), J([5, 5]), "两个点各挪了一次 5 米");
     eq(J(d.lastComments().filter((c) => c.code === "rowsGivenTwice").map((c) => [c.kind, c.count])), J([["point", 2]]), "抱怨：点，多给了 2 个");
   });
   it("行号从小到大、没有重复：什么都不说", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0, 1, 2], xform: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 1, 2], matrix: I } as never }]);
     eq(d.lastComments().length, 0, "照做，没有话");
   });
   it("删面：重复的面删一次，抱怨一句", () => {
     const d = boxDoc(), n = () => d.reader.table(G as Guid, "face")!.end;   // 步与步之间表里没有死行：末尾 = 活着的面数
     const before = n();
-    d.runGesture([{ name: "mesh.deleteElements", args: { guid: G, faces: [0, 0] } as never }]);
+    d.runGesture([{ name: "mesh.delete_elements", args: { asset: G, faces: [0, 0] } as never }]);
     eq(J([before, n()]), J([6, 5]), "删掉了一张");
     assert(d.lastComments().some((c) => c.code === "rowsGivenTwice" && c.kind === "face" && c.count === 1), "抱怨：面，多给了 1 个");
   });
   it("每个点给一个新位置：同一个点给两遍 = 说一句 badArgs，一格不动", () => {
     const d = boxDoc(), x0 = xOf(d, 0);
-    d.runGesture([{ name: "mesh.movePoints", args: { guid: G, points: [0, 0], meters: [1, 1, 1, 2, 2, 2] } as never }]);
+    d.runGesture([{ name: "mesh.move_points", args: { asset: G, points: [0, 0], new_positions: [1, 1, 1, 2, 2, 2] } as never }]);
     eq(xOf(d, 0), x0, "没动");
     assert(d.lastComments().some((c) => c.code === "badArgs"), "说了一句 badArgs");
   });
   it("死行：照旧说一句 rowNotAlive，一格不动", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transformPoints", args: { guid: G, points: [0, 999], xform: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 999], matrix: I } as never }]);
     assert(d.lastComments().some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
   });
 });
@@ -549,7 +549,7 @@ describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模�
 //   主名单里加它试过：随机序列一换，撞上吸附那一道两处和这条命令无关的对照（硬表面对齐的点、自由建模吸附的三角形中心），和别的几段「真做成过几回」的数；记在上岸表。
 describe("膨胀 / 收缩：mesh.shrinkFatten 进自由建模的乱走", () => {
   it("3 组 × 150 下全绿；文档和内存版逐格一样", () => {
-    const KEY = "mesh.shrinkFatten", badBefore = crossBad.length, seen0 = crossSeen[KEY] ?? 0;
+    const KEY = "mesh.shrink_fatten", badBefore = crossBad.length, seen0 = crossSeen[KEY] ?? 0;
     shrinkOn = true;
     try {
       const r = walkDocument({ make: userMaker(false, []), seeds: [61, 62, 63], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: (d, rnd) => meshCall(d, rnd, rnd() < 0.3 ? KEY : undefined), opening: userOpening(false) });

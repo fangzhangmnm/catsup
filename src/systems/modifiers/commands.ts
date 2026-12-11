@@ -57,12 +57,12 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
     params: {
       asset: P.asset,
       type: { shape: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
-      guid: { shape: { kind: "guid" }, doc: "The guid of the new item (the caller mints it)." },
+      new_modifier: { shape: { kind: "guid" }, doc: "The guid of the new item (the caller mints it)." },
       params: { shape: { kind: "json" }, optional: true, doc: "The modifier's own params (a dictionary); the ones not given take the modifier's defaults." },
       enabled: { shape: { kind: "boolean" }, optional: true, doc: "Default true." },
     },
     run(ctx, args) {
-      const asset = args.asset as Guid, type = args.type as string, guid = args.guid as string;
+      const asset = args.asset as Guid, type = args.type as string, guid = args.new_modifier as string;
       const { slots, written } = slotsOf("modifier.add", ctx, asset);
       const m = registry.get(type);
       if (!m) cancel("modifier.add", "modifierTypeNotKnown", { type }, `no modifier is called ${type}`);
@@ -76,20 +76,20 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       const item: Dict = { [ITEM.guid]: guid, [ITEM.type]: type, [ITEM.scope]: m.scope, [ITEM.enabled]: args.enabled !== false, [ITEM.version]: formatVersion(m.params.version), [ITEM.params]: params };
       // 排在哪（11-14：对称在细分之前）：每一行都回得到存着的行的那一种，排到清单里头一个「有新造的行」的前面——排在它后面的话，算出来的那一部分点不中、吸不到。
       const before = traceable(m.origin) ? slots.find((x) => "item" in x && registry.get(x.item.type) !== undefined && !traceable(registry.get(x.item.type)!.origin)) : undefined;
-      if (!written) call(ctx, "document.asset.setPropertyValues", { guid: asset, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: [item] }] });
-      else call(ctx, "document.asset.insertPropertyItems", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item], ...(before && "item" in before ? { before: before.item.guid } : {}) });
+      if (!written) call(ctx, "document.asset.set_property_values", { asset, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: [item] }] });
+      else call(ctx, "document.asset.insert_property_items", { asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item], ...(before && "item" in before ? { before: before.item.guid } : {}) });
       return undefined;
     },
   };
   const remove: ApiCommandSpec = {
     name: "modifier.remove",
     doc: "Removes one modifier item from a definition's modifiers (readable or not).",
-    params: { asset: P.asset, guid: P.guid },
+    params: { asset: P.asset, modifier: P.guid },
     run(ctx, args) {
-      const asset = args.asset as Guid, guid = args.guid as string;
+      const asset = args.asset as Guid, guid = args.modifier as string;
       const { slots } = slotsOf("modifier.remove", ctx, asset);
       if (!slots.some((s) => ("item" in s ? s.item.guid : s.guid) === guid)) cancel("modifier.remove", "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
-      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], ids: [guid], by: ITEM.guid });
+      call(ctx, "document.asset.delete_property_values", { asset, at: [MODIFIERS, MODIFIER_ITEMS], ids: [guid], by: ITEM.guid });
       return undefined;
     },
   };
@@ -97,12 +97,12 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
     name: "modifier.set",
     doc: "Changes one modifier item: its params (the given ones replace the written ones, the rest stay) and / or whether it is enabled.",
     params: {
-      asset: P.asset, guid: P.guid,
+      asset: P.asset, modifier: P.guid,
       params: { shape: { kind: "json" }, optional: true, doc: "The params to change (a dictionary)." },
       enabled: { shape: { kind: "boolean" }, optional: true, doc: "Whether the modifier is on." },
     },
     run(ctx, args) {
-      const asset = args.asset as Guid, guid = args.guid as string;
+      const asset = args.asset as Guid, guid = args.modifier as string;
       const { slots } = slotsOf("modifier.set", ctx, asset), it = itemOf("modifier.set", slots, asset, guid);
       if (args.params === undefined && args.enabled === undefined) cancel("modifier.set", "nothingToSet", { asset, modifier: guid }, "give params, enabled or both");
       const at = [MODIFIERS, MODIFIER_ITEMS];
@@ -112,9 +112,9 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
         const params: Dict = { ...it.params, ...(args.params as Dict) };
         const bad = registry.paramsProblem(it.type, params);
         if (bad !== null) cancel("modifier.set", "modifierParamsNotRight", { type: it.type }, bad);
-        call(ctx, "document.asset.setPropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.params], value: params });
+        call(ctx, "document.asset.set_property_values", { asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.params], value: params });
       }
-      if (args.enabled !== undefined) call(ctx, "document.asset.setPropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.enabled], value: args.enabled as boolean });
+      if (args.enabled !== undefined) call(ctx, "document.asset.set_property_values", { asset, at, ids: [guid], by: ITEM.guid, sub: [ITEM.enabled], value: args.enabled as boolean });
       return undefined;
     },
   };
@@ -124,9 +124,9 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
   const apply: ApiCommandSpec = {
     name: "modifier.apply",
     doc: "Applies a modifier: what the definition's modifiers make, from the first item up to and including this one, is written into the stored geometry, and those items are removed from the list, in one step. Only items that run count: switched-off items and items this program does not run stay in the list, so what is seen does not change. The item itself must run. Returns the guids of the items applied.",
-    params: { asset: P.asset, guid: P.guid },
+    params: { asset: P.asset, modifier: P.guid },
     run(ctx, args) {
-      const asset = args.asset as Guid, guid = args.guid as string;
+      const asset = args.asset as Guid, guid = args.modifier as string;
       const { slots } = slotsOf("modifier.apply", ctx, asset), it = itemOf("modifier.apply", slots, asset, guid);
       const st = registry.standing({ item: it }, geometryTypeName(ctx.reader, asset));
       if (st.kind === "off") cancel("modifier.apply", "modifierOff", { asset, modifier: guid }, `modifier ${guid} is switched off; there is nothing of it to apply`);
@@ -134,9 +134,9 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       const geometry = geometryTypeName(ctx.reader, asset), write = geometry === null ? undefined : ctx.geometryCommand(geometry, "replaceAll");
       if (!write) cancel("modifier.apply", "noGeometryCommand", { asset, modifier: guid }, `geometry type ${geometry ?? "(none)"} has no replaceAll`);
       const running = runningItems(registry, ctx.reader, asset), upTo = running.slice(0, running.findIndex((x) => x.guid === guid) + 1);
-      call(ctx, write, { guid: asset, tables: tablesToJson(runSteps(attributeTablesOf(ctx.reader, asset), upTo.map((x) => x.step))) as unknown as Json });
+      call(ctx, write, { asset, tables: tablesToJson(runSteps(attributeTablesOf(ctx.reader, asset), upTo.map((x) => x.step))) as unknown as Json });
       const ids = upTo.map((x) => x.guid);
-      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at: [MODIFIERS, MODIFIER_ITEMS], ids, by: ITEM.guid });
+      call(ctx, "document.asset.delete_property_values", { asset, at: [MODIFIERS, MODIFIER_ITEMS], ids, by: ITEM.guid });
       return ids;
     },
   };
@@ -144,9 +144,9 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
   const move: ApiCommandSpec = {
     name: "modifier.move",
     doc: "Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.",
-    params: { asset: P.asset, guid: P.guid, before: { shape: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
+    params: { asset: P.asset, modifier: P.guid, before: { shape: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
     run(ctx, args) {
-      const asset = args.asset as Guid, guid = args.guid as string, before = args.before as string | undefined;
+      const asset = args.asset as Guid, guid = args.modifier as string, before = args.before as string | undefined;
       const { slots } = slotsOf("modifier.move", ctx, asset), ids = slots.map((s) => ("item" in s ? s.item.guid : s.guid));
       const from = ids.indexOf(guid);
       if (from < 0) cancel("modifier.move", "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
@@ -155,8 +155,8 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       const raw = (ctx.reader.find(asset, [MODIFIERS, MODIFIER_ITEMS]) as readonly Json[])[from];
       const item = copyJson(raw, "modifier.move: item");   // 抄一份：下面一删，读出来的那一格就不作数了
       const at = [MODIFIERS, MODIFIER_ITEMS];
-      call(ctx, "document.asset.deletePropertyValues", { guid: asset, at, ids: [guid], by: ITEM.guid });
-      call(ctx, "document.asset.insertPropertyItems", { guid: asset, at, by: ITEM.guid, items: [item], ...(before !== undefined ? { before } : {}) });
+      call(ctx, "document.asset.delete_property_values", { asset, at, ids: [guid], by: ITEM.guid });
+      call(ctx, "document.asset.insert_property_items", { asset, at, by: ITEM.guid, items: [item], ...(before !== undefined ? { before } : {}) });
       return undefined;
     },
   };

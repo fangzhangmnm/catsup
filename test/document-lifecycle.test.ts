@@ -31,10 +31,10 @@ function options(): DocumentOptions {
 }
 function seed(doc: Document): { activePath: readonly string[] } {
   doc.runGesture([
-    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
-    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never, { label: "新的文档" });
   doc.clearHistory();
   return { activePath: [PART] };
@@ -104,7 +104,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
-const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
+const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
 
 describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫（文档的生命周期是系统层的一家）", () => {
   it("经登记处新建、改、存、解锁、再存 = 和直接叫文档的生命周期一样：字节逐个相同；交回的是文档的生命周期交回的", async () => {
@@ -127,7 +127,7 @@ describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫
     eq(((await api.call("doc.save")) as { k: string }).k, "written");
     eq(await api.call("doc.new"), null); eq(b.life.state().home, "none");
     // 带名字的改名：不问人（壳里的 ask.rename 交回 null = 取消；给了名字就不经过它）
-    eq(await api.call("doc.rename", { name: "cabin" }), null); eq(b.life.state().name, "cabin.catsup");
+    eq(await api.call("doc.rename", { new_name: "cabin" }), null); eq(b.life.state().name, "cabin.catsup");
     eq(await api.call("doc.rename"), null); eq(b.life.state().name, "cabin.catsup", "没给名字 = 问人，人取消了 = 不改");
   });
   it("登记处：没有的名字、参数对不上 = 抛，什么都没做；只有界面才有的两样不在里面；doc 模块对外的样子和登记的一样", async () => {
@@ -658,7 +658,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     await c.carriedList();
     assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
     c.picks.push("/hidden"); await c.carriedList();
-    c.doc().runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
+    c.doc().runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
 
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);

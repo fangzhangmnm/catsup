@@ -102,18 +102,18 @@ const P_GUID = { shape: { kind: "guid" }, doc: "The definition (a mesh)." } as c
 const P_SEMANTIC = { shape: { kind: "string" }, optional: true, doc: `The name of the semantic (a row of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const;
 
 const ADD_IMAGE: ApiCommandSpec = {
-  name: "paint.addImage",
+  name: "paint.add_image",
   doc: "Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.",
   params: {
-    guid: P_GUID,
-    image: { shape: { kind: "guid" }, doc: "The GUID of the new image." },
+    asset: P_GUID,
+    new_image: { shape: { kind: "guid" }, doc: "The GUID of the new image." },
     semantic: P_SEMANTIC,
-    uv: { shape: { kind: "string" }, optional: true, doc: `The corner column to paint along (pixel coordinates of the image; unit ${PIXEL_UNIT}). Default: the column of the first row of image_mapping; if there is no row, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
+    uv_map: { shape: { kind: "string" }, optional: true, doc: `The corner column to paint along (pixel coordinates of the image; unit ${PIXEL_UNIT}). Default: the column of the first row of image_mapping; if there is no row, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
     method: { shape: { kind: "string" }, optional: true, doc: `How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, ${NEW_COLUMN_METHOD}.` },
-    density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's density). Default: the density in the column's uv_layout entry." },
+    texel_density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's density). Default: the density in the column's uv_layout entry." },
   },
   run(ctx, args) {
-    const C = "paint.addImage", r = ctx.reader, guid = args.guid as Guid, image = args.image as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
+    const C = "paint.add_image", r = ctx.reader, guid = args.asset as Guid, image = args.new_image as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
     meshOf(C, r, guid);
     if (r.has(image)) cancel(C, "assetAlreadyThere", { guid: image }, `asset ${image} is already there`);
     const whole = (r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING], rows = readImageMapping(whole);
@@ -123,8 +123,8 @@ const ADD_IMAGE: ApiCommandSpec = {
     if (row?.image) cancel(C, "semanticTaken", { guid, semantic }, `the row ${JSON.stringify(semantic)} already has an image`);
     if (written && !row) cancel(C, "imageMappingUnreadable", { guid, semantic }, `the row ${JSON.stringify(semantic)} of ${IMAGE_MAPPING} can't be read`);
     // 照哪一列：给了的 → 这一行已经写着的 → image_mapping 里的头一行的 → 新建
-    let column = (args.uv as string | undefined) ?? row?.uv ?? rows[0]?.uv, made = false;
-    if (row && args.uv !== undefined && args.uv !== row.uv) cancel(C, "semanticTaken", { guid, semantic }, `the row ${JSON.stringify(semantic)} already reads column ${JSON.stringify(row.uv)}`);
+    let column = (args.uv_map as string | undefined) ?? row?.uv ?? rows[0]?.uv, made = false;
+    if (row && args.uv_map !== undefined && args.uv_map !== row.uv) cancel(C, "semanticTaken", { guid, semantic }, `the row ${JSON.stringify(semantic)} already reads column ${JSON.stringify(row.uv)}`);
     if (column === undefined) {
       const t = attributeTablesOf(r, guid), taken = new Set(t.domains().includes("corner") ? t.columns("corner").map((c) => c.name) : []);
       column = NEW_COLUMN;
@@ -133,22 +133,22 @@ const ADD_IMAGE: ApiCommandSpec = {
     const have = pixelColumn(r, guid, column);
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     if (have === null) {
-      call(ctx, "document.asset.addAttribute", { guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } });
+      call(ctx, "document.asset.add_attribute", { asset: guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } });
       made = true;
     }
     // 铺：方法和密度递给 UV 系统（它记进这一列的 uv_layout 条目）。它说这一列不自动铺 = 转述，图照建
     const method = (args.method as string | undefined) ?? (made ? NEW_COLUMN_METHOD : undefined);
-    const laid = ctx.call("uv.layout", { guid, column, ...(method !== undefined ? { method } : {}), ...(args.density !== undefined ? { density: args.density as number } : {}) });
+    const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density as number } : {}) });
     if (!laid.done) {
       if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
     }
     // 图一开始多大 = 这一列现在占着的范围（至少一格）
     const owners = texelOwners(ctx, guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
-    call(ctx, "document.asset.add", { guid: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [COLOR_SETTINGS]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
-    call(ctx, "document.asset.createBlob", { guid: image, format: PAINTING_FORMAT, spec: { width, height } });
+    call(ctx, "document.asset.add", { asset: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [COLOR_SETTINGS]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
+    call(ctx, "document.asset.create_blob", { asset: image, format: PAINTING_FORMAT, spec: { width, height } });
     const line: Json = { [MAPPING_ROW.image]: { own: image }, [MAPPING_ROW.uv]: column };
-    if (whole === undefined) call(ctx, "document.asset.setPropertyValues", { guid, at: [], ids: [IMAGE_MAPPING], values: [{ [IMAGE_MAPPING_ITEMS]: { [semantic]: line } }] });
-    else call(ctx, "document.asset.setPropertyValues", { guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: [semantic], values: [line] });
+    if (whole === undefined) call(ctx, "document.asset.set_property_values", { asset: guid, at: [], ids: [IMAGE_MAPPING], values: [{ [IMAGE_MAPPING_ITEMS]: { [semantic]: line } }] });
+    else call(ctx, "document.asset.set_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: [semantic], values: [line] });
     return { image, uv: column, width, height };
   },
 };
@@ -269,7 +269,7 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
   for (const b of [...blocks.values()].sort((p, q) => p.by - q.by || p.bx - q.bx)) {
     const width = b.x1 - b.x0 + 1, height = b.y1 - b.y0 + 1, coverage: number[] = new Array<number>(width * height).fill(0);
     for (const i of b.at) coverage[(cells[2 * i + 1] - b.y0) * width + cells[2 * i] - b.x0] = Math.min(1, amount[i]);
-    call(ctx, "document.asset.editBlob", { guid: image, edit: { op: "land", x: b.x0, y: b.y0, width, height, coverage, color: [color[0], color[1], color[2]], erase } });
+    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", x: b.x0, y: b.y0, width, height, coverage, color: [color[0], color[1], color[2]], erase } });
   }
   return landed;
 }
@@ -278,7 +278,7 @@ const STROKE: ApiCommandSpec = {
   name: "paint.stroke",
   doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no place in the UV column are laid out first (uv.layout, by the column's uv_layout entry) and the cells they land on are cleared; the canvas grows if the column's extent outgrows it. Does nothing and says a line if the row has no image, the column is not there, or the image is not unfolded yet. Returns { cells: how many cells got paint }.",
   params: {
-    guid: P_GUID,
+    asset: P_GUID,
     semantic: P_SEMANTIC,
     tips: { shape: { kind: "numbers" }, doc: `The tips in order, ${TIP_STRIDE} numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).` },
     brush: { shape: { kind: "record", fields: {
@@ -290,7 +290,7 @@ const STROKE: ApiCommandSpec = {
     } }, doc: "The brush." },
   },
   run(ctx, args, comment) {
-    const C = "paint.stroke", r = ctx.reader, guid = args.guid as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
+    const C = "paint.stroke", r = ctx.reader, guid = args.asset as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
     const tips = args.tips instanceof Float64Array ? args.tips : Float64Array.from(args.tips as ArrayLike<number>);
     const brush = args.brush as { readonly color: readonly number[]; readonly hardness: number; readonly accumulate: string; readonly erase?: boolean; readonly pixel?: boolean };
     if (tips.length % TIP_STRIDE !== 0) cancel(C, "tipsNotRight", { count: tips.length }, `tips is ${TIP_STRIDE} numbers per tip`);
@@ -317,7 +317,7 @@ const STROKE: ApiCommandSpec = {
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     let fresh: ReadonlySet<number> = new Set();
     if (toLay.size) {
-      const laid = ctx.call("uv.layout", { guid, column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) } as unknown as Json);
+      const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) } as unknown as Json);
       if (!laid.done) {
         if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
       } else {
@@ -331,7 +331,7 @@ const STROKE: ApiCommandSpec = {
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     // ③ 画布长大；新得到位置的面落到的格清成空白
     const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
-    if (width !== now.width || height !== now.height) call(ctx, "document.asset.editBlob", { guid: image, edit: { op: "resize", width, height } });
+    if (width !== now.width || height !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
     const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
     owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
     if (fresh.size) {

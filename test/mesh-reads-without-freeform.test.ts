@@ -53,9 +53,9 @@ function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, BOX_REGISTRATION], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([
-    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "testkit.box", args: { guid: BOX } },
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { parts: { items: [{ guid: pid(1), asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { parts: { items: [{ guid: pid(1), asset: { ref: BOX } }] } } } },
   ] as never, { label: "scene" });
   return d;
 }
@@ -77,13 +77,13 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
     const a = src.geometry(BOX);
     eq(src.geometry(BOX) === a, true, "留着的那一份");
     eq(JSON.stringify(cur.take()), JSON.stringify({ geometry: [], placements: [], textures: [] }));
-    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "position", rows: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: BOX, domain: "point", attribute: "position", indices: [7], values: [2 * POINT_POSITION_PER_METER, POINT_POSITION_PER_METER, POINT_POSITION_PER_METER] } }] as never, { label: "move" });
     eq(JSON.stringify(cur.take()!.geometry), JSON.stringify([BOX]));
     const b = src.geometry(BOX);
     eq(b !== a && b !== null, true, "重算了一份");
     // 上岸表第 99 件：几何类型不能直接改写（原来这里把它改成别的名字、看显示跟不跟；现在这一步落不了定）
     let refused = "";
-    try { d.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: BOX, at: [], ids: ["geometry_type"], values: [{ value: "other" }] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
+    try { d.runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["geometry_type"], values: [{ value: "other" }] } }] as never, { label: "not a shape" }); } catch (e) { refused = String(e); }
     eq(/geometry-type .*geometry_type cannot be rewritten directly/.test(refused), true, refused);
     cur.take();   // 被拒的一步退回去时账上可以多报，不比
     eq(src.geometry(BOX) !== null, true, "被拒之后照样是形状");
@@ -112,7 +112,7 @@ describe("上岸表第 96 件：不登记自由建模的文档里直接摆一个
 //   user 12-04：一列写成带量纲的种类、单位那句话程序没登记过 =「原样带着」。内核的列 point.position 必须是长度照旧由几何类型查。
 describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
   const add = (d: Document, spec: Record<string, unknown>): string => {
-    try { d.runGesture([{ name: "document.asset.addAttribute", args: { guid: BOX, domain: "point", spec: { inheritance: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
+    try { d.runGesture([{ name: "document.asset.add_attribute", args: { asset: BOX, domain: "point", spec: { inheritance: { merge: "same", grown: "empty", differ: "say" }, ...spec }, values: new Array(8).fill(0) } }] as never, { label: "add" }); return "ok"; }
     catch (e) { return String(e instanceof Error ? e.message : e); }
   };
   const col = (d: Document, name: string) => JSON.stringify(d.reader.table(BOX, "point")!.columns().find((c) => c.name === name));
@@ -134,7 +134,7 @@ describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
     eq(add(d, { name: "kind", type: "enum", names: ["soft", "hard"] }), "ok");
     eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"],"inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"nearest"}}');
     let why = "ok";
-    try { d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: BOX, domain: "point", name: "kind", rows: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
+    try { d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: BOX, domain: "point", attribute: "kind", indices: [0], values: [2] } }] as never, { label: "bad enum" }); } catch (e) { why = String(e); }
     assert(/2 is not one of its 2 enum values/.test(why), why);
   });
   it("点的位置的单位在这一列的声明里；表的说明里没有单位的键", () => {

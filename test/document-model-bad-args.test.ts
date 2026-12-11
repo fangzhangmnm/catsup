@@ -13,9 +13,9 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 
 /** 元婴自己的定义收、API 比它严的：命令的名字 + API 说哪里不对。 */
 const ALLOWED: readonly (readonly [string, RegExp])[] = [
-  ["document.asset.setGeometryNote", /^value "" is not a non-empty string$/],
+  ["document.asset.set_geometry_metadata", /^value "" is not a non-empty string$/],
   ["document.part.add", /^part\.(guid|asset) "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
-  ["document.part.setAsset", /^asset "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
+  ["document.part.set_asset", /^asset "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
 ];
 const show = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? `<${(x as object).constructor.name} ${Array.from(x as unknown as ArrayLike<number>)}>` : typeof x === "number" && !Number.isFinite(x) ? String(x) : x));
 
@@ -25,7 +25,7 @@ function attack(seed: number, rounds: number) {
   const GARBAGE: unknown[] = [null, 0, -1, 1.5, NaN, Infinity, 2 ** 40, "", "x", "point", true, false, [], [1, "a"], {}, { ref: gid(1) }, { a: { b: [null] } }, [[]], new Float64Array([1.5, NaN]), new Int32Array([-1, 7]), new Uint8Array([1]), gid(1), gid(99), "name", ["name"], [{ by: "guid", is: 3 }]];
   function make(): Document { let n = 0; const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS });
     d.runGesture(defaultOpening());
-    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: gid(3), domain: "s", spec: { name: "f", type: "generic_float", tuple_size: 2 } } }, { name: "document.asset.addElements", args: { guid: gid(3), domain: "s", count: 3 } }, { name: "document.asset.setBlob", args: { guid: gid(7), format: "walk-bytes", bytes: [1, 2, 3, 4] } }, { name: "document.asset.setGeometryNote", args: { guid: gid(3), key: "k", value: "v" } }]);
+    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: gid(3), domain: "s", spec: { name: "f", type: "generic_float", tuple_size: 2 } } }, { name: "document.asset.add_elements", args: { asset: gid(3), domain: "s", count: 3 } }, { name: "document.asset.set_blob", args: { asset: gid(7), format: "walk-bytes", bytes: [1, 2, 3, 4] } }, { name: "document.asset.set_geometry_metadata", args: { asset: gid(3), key: "k", value: "v" } }]);
     return d; }
   const WORDS = ["point", "s", "f", "name", "parts", "k", "definitions", "layers", "walk-bytes", "guid", "transform", "hidden", "generic_float", "items"];
   function valid(s: Shape): unknown {

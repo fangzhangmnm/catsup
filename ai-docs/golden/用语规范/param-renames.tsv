@@ -10,16 +10,16 @@ document.asset.addAttribute	document.asset.add_attribute	spec	spec
 document.asset.addAttribute	document.asset.add_attribute	name	name		
 document.asset.addAttribute	document.asset.add_attribute	type	type		
 document.asset.addAttribute	document.asset.add_attribute	store	store		
-document.asset.addAttribute	document.asset.add_attribute	width	tuple_size	user定	D13
+document.asset.addAttribute	document.asset.add_attribute	tuple_size	tuple_size		
 document.asset.addAttribute	document.asset.add_attribute	of	of		
 document.asset.addAttribute	document.asset.add_attribute	unit	unit		
 document.asset.addAttribute	document.asset.add_attribute	names	names		
-document.asset.addAttribute	document.asset.add_attribute	inherit	inheritance（候选）	user定	D16
+document.asset.addAttribute	document.asset.add_attribute	inheritance	inheritance		
 document.asset.addAttribute	document.asset.add_attribute	merge	merge		
 document.asset.addAttribute	document.asset.add_attribute	grown	grown		
 document.asset.addAttribute	document.asset.add_attribute	differ	differ		
 document.asset.addAttribute	document.asset.add_attribute	interpolation	interpolation		
-document.asset.addAttribute	document.asset.add_attribute	carried	unknown_fields	user定	D17
+document.asset.addAttribute	document.asset.add_attribute	unknown_fields	unknown_fields		
 document.asset.addAttribute	document.asset.add_attribute	values	values		
 document.asset.addElements	document.asset.add_elements			只改大小写	E38
 document.asset.addElements	document.asset.add_elements	guid	asset	user定	E34
@@ -330,18 +330,18 @@ mesh.makeCircle	mesh.make_circle	radius	radius
 mesh.makeCircle	mesh.make_circle	regular	regular		
 mesh.makeCircle	mesh.make_circle	angle	angle		
 mesh.makeCircle	mesh.make_circle	influence	influence		
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）			user定	E11
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）	guid	asset	user定	E34
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）	points	points		
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）	distance	distance		
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）	unselected	unselected		
-mesh.mergeEach	mesh.merge（分组 = 每个连着的组）			user定	E11
-mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	guid	asset	user定	E34
-mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	edges	edges		
-mesh.mergePoints	mesh.merge（分组 = 全部）			user定	E11
-mesh.mergePoints	mesh.merge（分组 = 全部）	guid	asset	user定	E34
-mesh.mergePoints	mesh.merge（分组 = 全部）	points	points		
-mesh.mergePoints	mesh.merge（分组 = 全部）	target	target		
+mesh.mergeByDistance	mesh.merge_by_distance			只改大小写	E38
+mesh.mergeByDistance	mesh.merge_by_distance	guid	asset	user定	E34
+mesh.mergeByDistance	mesh.merge_by_distance	points	points		
+mesh.mergeByDistance	mesh.merge_by_distance	distance	distance		
+mesh.mergeByDistance	mesh.merge_by_distance	unselected	unselected		
+mesh.mergeEach	mesh.merge_each			只改大小写	E38
+mesh.mergeEach	mesh.merge_each	guid	asset	user定	E34
+mesh.mergeEach	mesh.merge_each	edges	edges		
+mesh.mergePoints	mesh.merge_points			只改大小写	E38
+mesh.mergePoints	mesh.merge_points	guid	asset	user定	E34
+mesh.mergePoints	mesh.merge_points	points	points		
+mesh.mergePoints	mesh.merge_points	target	target		
 mesh.movePoints	mesh.move_points			只改大小写	E38
 mesh.movePoints	mesh.move_points	guid	asset	user定	E34
 mesh.movePoints	mesh.move_points	points	points		
@@ -520,31 +520,31 @@ mesh.transformPoints	mesh.transform_points	guid	asset	user定	E34
 mesh.transformPoints	mesh.transform_points	points	points		
 mesh.transformPoints	mesh.transform_points	xform	matrix	user定	E17
 mesh.transformPoints	mesh.transform_points	correctFaceAttributes	correct_face_attributes	只改大小写	C08
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）			user定	E12
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	guid	asset	user定	E34
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	points	points		
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	edges	edges		
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	faces	faces		
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	distance	distance		
+mesh.weldOnto	mesh.weld_onto			只改大小写	E38
+mesh.weldOnto	mesh.weld_onto	guid	asset	user定	E34
+mesh.weldOnto	mesh.weld_onto	points	points		
+mesh.weldOnto	mesh.weld_onto	edges	edges		
+mesh.weldOnto	mesh.weld_onto	faces	faces		
+mesh.weldOnto	mesh.weld_onto	distance	distance		
 modifier.add	modifier.add				
 modifier.add	modifier.add	asset	asset		
 modifier.add	modifier.add	type	type		
-modifier.add	modifier.add	guid	asset	user定	E34
+modifier.add	modifier.add	guid	new_modifier	user定	E41
 modifier.add	modifier.add	params	params		
 modifier.add	modifier.add	enabled	enabled		
 modifier.apply	modifier.apply				
 modifier.apply	modifier.apply	asset	asset		
-modifier.apply	modifier.apply	guid	asset	user定	E34
+modifier.apply	modifier.apply	guid	modifier	user定	E41
 modifier.move	modifier.move				
 modifier.move	modifier.move	asset	asset		
-modifier.move	modifier.move	guid	asset	user定	E34
+modifier.move	modifier.move	guid	modifier	user定	E41
 modifier.move	modifier.move	before	before		
 modifier.remove	modifier.remove				
 modifier.remove	modifier.remove	asset	asset		
-modifier.remove	modifier.remove	guid	asset	user定	E34
+modifier.remove	modifier.remove	guid	modifier	user定	E41
 modifier.set	modifier.set				
 modifier.set	modifier.set	asset	asset		
-modifier.set	modifier.set	guid	asset	user定	E34
+modifier.set	modifier.set	guid	modifier	user定	E41
 modifier.set	modifier.set	params	params		
 modifier.set	modifier.set	enabled	enabled		
 paint.addImage	paint.add_image			只改大小写	E38
@@ -616,7 +616,7 @@ part.explode	part.explode	weld	weld
 part.makeUnique	part.make_unique			只改大小写	E38
 part.makeUnique	part.make_unique	owner	owner		
 part.makeUnique	part.make_unique	parts	parts		
-part.makeUnique	part.make_unique	guid	asset	user定	E34
+part.makeUnique	part.make_unique	guid	new_asset	user定	E35
 part.makeUnique	part.make_unique	owned	owned		
 part.mergeInto	part.join			user定	E21
 part.mergeInto	part.join	owner	owner		

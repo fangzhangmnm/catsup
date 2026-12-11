@@ -7,6 +7,8 @@ import os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "..", "..", "api", "commands.md")
+import sys
+if len(sys.argv) > 1: SRC = sys.argv[1]   # 2026-12-11：改名施工之后 api/commands.md 里已经是新名字了；要看改名前后的对照，递改名之前的那一份（git show 4e5694b1:api/commands.md）
 
 def snake(s: str) -> str:
     return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", s).lower()
@@ -19,10 +21,10 @@ COMMANDS = {
     "document.part.revertProperty": ("document.part.revert_property_override", "user定", "E07"),
     "mesh.cutLoop": ("mesh.loop_cut", "user定", "E08"),
     "mesh.fillFaces": ("mesh.make_edge_face", "user定", "E10"),
-    "mesh.mergeEach": ("mesh.merge（分组 = 每个连着的组）", "user定", "E11"),
-    "mesh.mergePoints": ("mesh.merge（分组 = 全部）", "user定", "E11"),
-    "mesh.mergeByDistance": ("mesh.merge（分组 = 按距离）", "user定", "E11"),
-    "mesh.weldOnto": ("mesh.merge（按距离 + 只并进没给的点）", "user定", "E12"),
+    # （2026-12-11 改名施工：并成一条 mesh.merge 是重新设计，这一轮只换成 snake_case）"mesh.mergeEach": ("mesh.merge（分组 = 每个连着的组）", "user定", "E11"),
+    # （2026-12-11 改名施工：并成一条 mesh.merge 是重新设计，这一轮只换成 snake_case）"mesh.mergePoints": ("mesh.merge（分组 = 全部）", "user定", "E11"),
+    # （2026-12-11 改名施工：并成一条 mesh.merge 是重新设计，这一轮只换成 snake_case）"mesh.mergeByDistance": ("mesh.merge（分组 = 按距离）", "user定", "E11"),
+    # （2026-12-11 改名施工：并成一条 mesh.merge 是重新设计，这一轮只换成 snake_case）"mesh.weldOnto": ("mesh.merge（按距离 + 只并进没给的点）", "user定", "E12"),
     "part.setPlacement": ("part.set_transform", "user定", "E13"),
     "part.mergeInto": ("part.join", "user定", "E21"),
 }
@@ -31,6 +33,12 @@ PREFIX = []   # 12-11 回执：parts 不改名，前缀照旧
 
 # 参数改名：(命令的匹配, 老参数) → (新参数, 档, 号)；命令的匹配 "*" = 所有命令
 PARAMS = [
+    ("part.makeUnique", "guid", "new_asset", "user定", "E35"),   # 2026-12-11 施工时补：这一条的 guid 是新铸的那个 asset 的 GUID
+    ("modifier.add", "guid", "new_modifier", "user定", "E41"),
+    ("modifier.apply", "guid", "modifier", "user定", "E41"),
+    ("modifier.move", "guid", "modifier", "user定", "E41"),
+    ("modifier.remove", "guid", "modifier", "user定", "E41"),
+    ("modifier.set", "guid", "modifier", "user定", "E41"),
     ("*", "guid", "asset", "user定", "E34"),
     ("*", "rows", "indices", "user定", "E02"),
     ("*", "verts", "points", "user定", "E01"),
@@ -100,7 +108,7 @@ def param_rename(c, p, top):
     s = snake(p)
     return (s, "只改大小写", "C08") if s != p else (p, "", "")
 
-out, cmd = [], None
+out, cmd, TREE = [], None, {}   # TREE：命令 → [(第几层, 老参数, 新参数)]，照命令清单的先后（替换脚本用，见 ai-docs/20261211-renaming-workorder.md）
 for line in open(SRC, encoding="utf-8"):
     m = re.match(r"^### (\S+)", line)
     if m:
@@ -110,10 +118,14 @@ for line in open(SRC, encoding="utf-8"):
     if m and cmd and len(m.group(1)) >= 2:
         p = m.group(2); new, tier, ref = param_rename(cmd, p, len(m.group(1)) == 2)
         out.append((cmd, command_rename(cmd)[0], p, new, tier, ref))
+        TREE.setdefault(cmd, []).append((len(m.group(1)) // 2, p, new))
 
 with open(os.path.join(HERE, "param-renames.tsv"), "w", encoding="utf-8") as f:
     f.write("command\tnew_command\tparam\tnew_param\ttier\tref\n")
     for r in out: f.write("\t".join(r) + "\n")
+import json
+with open(os.path.join(HERE, "param-renames.json"), "w", encoding="utf-8") as f:
+    json.dump({c: {"new": command_rename(c)[0], "params": TREE.get(c, [])} for c in dict.fromkeys(r[0] for r in out)}, f, ensure_ascii=False, indent=0)
 changed = [r for r in out if r[4]]
 count = {}
 for r in changed: count[r[4]] = count.get(r[4], 0) + 1

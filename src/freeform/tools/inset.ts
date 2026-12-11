@@ -105,7 +105,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let done: { thick: number; depth: number; flags: Flags; rep: TypedRepeat | null } | null = null, rep: TypedRepeat | null = null;
   /** th / dp = 打的 / 拖的那个量；份数照 r 拆成每圈多少、几圈（/N = 一共，*N = 每圈）。 */
   const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep, on: { readonly faces: readonly number[]; readonly adopt: readonly Call[] } = { faces, adopt }): readonly Call[] => {
-    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.insetFaces", args: { guid: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
+    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
     return [...on.adopt, ...Array.from({ length: steps }, () => one)];
   };
   const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);

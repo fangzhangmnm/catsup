@@ -100,7 +100,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   /** owner、part（{ guid, asset, override? }）、before?：插一项（没有部件清单 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "document.part.add", run(w, p, a) {
     const C = "document.part.add", owner = a.owner as Guid, own = ownerOf(C, w, owner), { keyed } = own;
-    const pa = a.part as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
+    const pa = a.entry as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
     if (partAt(C, w, owner, guid, keyed)) cancel(C, "partAlreadyInOwner", { part: guid, owner }, `part ${guid} is already in the parts of ${owner}`);
     let before: Guid | undefined;
     if (has(a, "before")) { before = a.before as Guid; needPart(C, w, owner, before, keyed); }
@@ -124,8 +124,8 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   } });
 
   /** owner、part、to：换主人——放到 to 的 parts 的最后；guid 不换，那一项原样。to 就是 owner = 抛（换先后用 document.part.reorder）。 */
-  reg.define({ name: "document.part.setOwner", run(w, p, a) {
-    const C = "document.part.setOwner", owner = a.owner as Guid, to = a.to as Guid, id = a.part as Guid;
+  reg.define({ name: "document.part.set_owner", run(w, p, a) {
+    const C = "document.part.set_owner", owner = a.owner as Guid, to = a.new_owner as Guid, id = a.part as Guid;
     if (to === owner) cancel(C, "targetIsCurrentOwner", { owner }, "to is the current owner (to change the order, use document.part.reorder)");
     const src = ownerOf(C, w, owner), it = needPart(C, w, owner, id, src.keyed);
     const dst = ownerOf(C, w, to, "to");
@@ -152,19 +152,19 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   } });
 
   /** owner、parts、asset：这几项改成摆 asset。 */
-  reg.define({ name: "document.part.setAsset", run(w, p, a) {
-    const C = "document.part.setAsset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
+  reg.define({ name: "document.part.set_asset", run(w, p, a) {
+    const C = "document.part.set_asset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     if (!isRef({ ref: asset })) badArg(C, "asset is a GUID");   // 元婴自己把住写进去的引用（部件引擎工单第 2 刀）
     w.put(p, owner, PARTS_AT, ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
   } });
 
   /** owner、parts、name、values（和 parts 一样长）或者 value（一个值给全部；两个正好给一个，第二十刀）：给这几项各设这一格（整个为单位），盖住它用的那个 asset 的同名 property。值是一个字典（和 asset 自己的那个 property 一个样子）。 */
-  reg.define({ name: "document.part.setProperty", run(w, p, a) {
-    const C = "document.part.setProperty", hv = has(a, "values"), h1 = has(a, "value");
+  reg.define({ name: "document.part.set_property", run(w, p, a) {
+    const C = "document.part.set_property", hv = has(a, "values"), h1 = has(a, "value");
     if (hv === h1) badArg(C, hv ? "give values or value, not both" : "give values or value");
     const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
-    const name = a.name as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
+    const name = a.property as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
     if (typeof name !== "string" || name === "") badArg(C, "name is a non-empty string");   // 元婴自己把住：数字会被悄悄当成字符串的键写进去
     onlyOnDefinition(C, [name]);
     if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
@@ -181,9 +181,9 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   } });
 
   /** owner、parts、name：拿掉这几项自己的这一格，回到它用的那个 asset 自己的值；本来就没有这一格的跳过（不报错、不写）。 */
-  reg.define({ name: "document.part.revertProperty", run(w, p, a) {
-    const C = "document.part.revertProperty", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
-    const name = a.name as string, items = needParts(C, w, owner, ids, keyed);
+  reg.define({ name: "document.part.revert_property_override", run(w, p, a) {
+    const C = "document.part.revert_property_override", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
+    const name = a.property as string, items = needParts(C, w, owner, ids, keyed);
     if (typeof name !== "string" || name === "") badArg(C, "name is a non-empty string");
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
     if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });

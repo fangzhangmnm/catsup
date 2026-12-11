@@ -132,7 +132,7 @@ export function openActions(d: ActionDeps): Actions {
     const layer = layerNow(), label = more ? "扩选" : "缩选";
     if (!layer) { d.say("扩选 / 缩选：现在这一层走不通"); return; }
     // 命令认不出这一层的几何 = 抛（不按表名猜：模块的边）
-    step([{ name: more ? "mesh.selectMore" : "mesh.selectLess", args: { guid: layer } }], label, { done: more ? "扩选了一圈" : "缩选了一圈", unchanged: more ? "扩选：没有能再扩的" : "缩选：没有能再缩的", refused: "扩选 / 缩选：这一层不是自由建模的网格" });
+    step([{ name: more ? "mesh.select_more" : "mesh.select_less", args: { asset: layer } }], label, { done: more ? "扩选了一圈" : "缩选了一圈", unchanged: more ? "扩选：没有能再扩的" : "缩选：没有能再缩的", refused: "扩选 / 缩选：这一层不是自由建模的网格" });
   }
   function selectWhole(op: "all" | "none" | "invert"): void {
     if (base.state.gesture) return;
@@ -166,7 +166,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? "删除：没有选中的" : "溶解：没有选中的点、边、面"); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     // 删除 = 对 Selection 的指令：一条 selection.delete，图元和部件各归谁由 selection-broadcasting 分（部件引擎工单第 5 刀）。溶解只有 mesh 有，直接叫 mesh 的命令。
-    const calls: Call[] = kind === "delete" ? [{ name: "selection.delete", args: { scene, layer: [...s.layerPath] } }] : [{ name: "mesh.dissolve", args: { guid: layer, ...rowsOf(s) } }];
+    const calls: Call[] = kind === "delete" ? [{ name: "selection.delete", args: { scene, active_path: [...s.layerPath] } }] : [{ name: "mesh.dissolve", args: { asset: layer, ...rowsOf(s) } }];
     step(calls, kind === "delete" ? "删除" : "溶解", { done: kind === "delete" ? "删除了选中的" : "溶解了选中的" });
   }
   function deleteMenu(): void {
@@ -185,7 +185,7 @@ export function openActions(d: ActionDeps): Actions {
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     // 做不成时造面的算法自己带了人话原因（make-face.ts 的 why）：照实说那一句，不只报代号（UX 表第 40 件查 F「时灵时不灵」：
     //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
-    const calls: readonly Call[] = [{ name: "mesh.fillFaces", args: { guid: layer, ...rowsOf(s) } }];
+    const calls: readonly Call[] = [{ name: "mesh.make_edge_face", args: { asset: layer, ...rowsOf(s) } }];
     try { doc.runGesture(calls, { label: "造面" }); }
     catch (err) { d.say("造面：做不成"); console.warn("造面 refused:", err); return; }
     const said = doc.lastComments(), why = said.map((c) => (c as { why?: unknown }).why).filter((w): w is string => typeof w === "string");
@@ -200,7 +200,7 @@ export function openActions(d: ActionDeps): Actions {
     const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), xray: wb.view.get(XRAY, scene), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return; }
     const label = off ? "拿掉连着的" : "选连着的";
-    step([{ name: "mesh.selectLinked", args: { guid: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], label, { done: off ? "拿掉了连着的一块" : "选上了连着的一块", refused: `${label}：这一层不是自由建模的网格` });
+    step([{ name: "mesh.select_linked", args: { asset: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], label, { done: off ? "拿掉了连着的一块" : "选上了连着的一块", refused: `${label}：这一层不是自由建模的网格` });
   }
 
   // ---------- 选相似（Shift+G：弹菜单，按选区里有的几种图元分节）、非流形、镜像 ----------
@@ -279,7 +279,7 @@ export function openActions(d: ActionDeps): Actions {
     }
     const guids = chosen.map((p) => p.guid);
     // 藏起选中的 = 对 Selection 的指令（selection.hide）；藏起没选中的、全部显示对的不是选着的东西，留在这里直接叫部件清单的命令。
-    const calls: Call[] = which === "selected" ? [{ name: "selection.hide", args: { scene, layer: [...s.layerPath] } }]
+    const calls: Call[] = which === "selected" ? [{ name: "selection.hide", args: { scene, active_path: [...s.layerPath] } }]
       : [...partFlagCalls(doc.reader, scene, s.layerPath, layer, guids, HIDDEN, which !== "showAll")];
     const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });
@@ -367,8 +367,8 @@ export function openActions(d: ActionDeps): Actions {
         case "create.menu": createMenu(); return true;
         case "merge.menu": case "mesh.connect": engineKey(a); return true;   // M、J（2026-12-02）
         case "component.make": case "component.explode": case "component.mergeInto": case "component.separate": hierarchyKey(a); return true;   // G / Ctrl+G、Ctrl+Shift+G、Ctrl+J（2026-12-06）
-        case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectNonManifold", args: { guid: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
-        case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.selectMirror", args: { guid: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
+        case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.select_non_manifold", args: { asset: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
+        case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.select_mirror", args: { asset: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
         case "hide": hide("selected"); return true;
         case "hide.others": hide("others"); return true;
         case "show.all": hide("showAll"); return true;

@@ -51,7 +51,7 @@ interface MenuDef {
 }
 /** 按距离合并的马后炮：距离（Blender Merge by Distance 的 Merge Distance）、也并到没选中的点上（Unselected）。点 = 跑的时候那一组，不变。 */
 const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastStepEdit | null => {
-  const a = ran.find((c) => c.name === "mesh.mergeByDistance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
+  const a = ran.find((c) => c.name === "mesh.merge_by_distance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
   if (!a) return null;
   const S = "session" as const;
   const fields: { key: string; def: OptionDef }[] = [
@@ -60,20 +60,20 @@ const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastSte
   ];
   return { title: "按距离合并", fields, values: { distance: a.distance ?? MERGE_DISTANCE, unselected: a.unselected === true },
     note: (said) => { const n = said.filter((c) => c.code === "merged").reduce((t, c) => t + Number((c as { count?: unknown }).count ?? 0), 0); return n > 0 ? `并掉了 ${n} 个点` : "一个点都没并"; },
-    changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.mergeByDistance", args: { guid: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
-    repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.mergeByDistance", args: { guid: g, points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
+    changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
+    repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
 };
 /** 按距离合并的出厂距离 = 命令的默认（mesh.mergeByDistance：0.0001 m，同 Blender）。 */
 const MERGE_DISTANCE = 0.0001;
 
 /** 合并那一组（Blender 的 Merge 菜单 M）。 */
 const MERGE: readonly MenuDef[] = [
-  { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.mergePoints", calls: (g, ctx, s) => [{ name: "mesh.mergePoints", args: { guid: g, points: pointsOf(ctx, g, s), target: "center" } }] },
-  { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.mergePoints", needsPointHit: true,
-    calls: (g, ctx, s, h) => [{ name: "mesh.mergePoints", args: { guid: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
-  { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.mergeEach", calls: (g, ctx, s) => [{ name: "mesh.mergeEach", args: { guid: g, edges: edgesOf(ctx, g, s) } }] },
-  { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
-  { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.mergeByDistance", calls: (g, ctx, s) => [{ name: "mesh.mergeByDistance", args: { guid: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
+  { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.merge_points", calls: (g, ctx, s) => [{ name: "mesh.merge_points", args: { asset: g, points: pointsOf(ctx, g, s), target: "center" } }] },
+  { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.merge_points", needsPointHit: true,
+    calls: (g, ctx, s, h) => [{ name: "mesh.merge_points", args: { asset: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
+  { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.merge_each", calls: (g, ctx, s) => [{ name: "mesh.merge_each", args: { asset: g, edges: edgesOf(ctx, g, s) } }] },
+  { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.merge_by_distance", calls: (g, ctx, s) => [{ name: "mesh.merge_by_distance", args: { asset: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
+  { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.merge_by_distance", calls: (g, ctx, s) => [{ name: "mesh.merge_by_distance", args: { asset: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
 ];
 const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
 /** 连线（两点同面 = Blender J；三个以上 = Connect Vertex Pairs 的连法，细节没对齐，见文件头 ②）。 */
@@ -107,24 +107,24 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (anySel) {
     let geo: Record<string, number[]> | null = null;
     const geom = (s: Sel): Record<string, number[]> => ({ ...(s.face.length ? { faces: s.face } : {}), ...(s.edge.length ? { edges: s.edge } : {}), ...(s.point.length ? { points: s.point } : {}) });
-    const call = (along: number): Call => ({ name: "mesh.extrudeRegion", args: { guid: g, ...geo!, along } });
+    const call = (along: number): Call => ({ name: "mesh.extrude_region", args: { asset: g, ...geo!, along } });
     out.push({ id: "extrude", label: "挤出", hint: keyTextOf("modal:pp"), calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
       lastStepEdit: () => (geo ? editOf("挤出", [len("along", "距离", d0)], (v) => [call(Number(v.along))],
-        (v, now) => { const s = now === g ? liveSel(ctx, g) : null; return s && s.point.length + s.edge.length + s.face.length ? [{ name: "mesh.extrudeRegion", args: { guid: g, ...geom(s), along: Number(v.along) } }] : null; }) : null) });   // 再做一次（UX 表第 68 件）：现在的选区
+        (v, now) => { const s = now === g ? liveSel(ctx, g) : null; return s && s.point.length + s.edge.length + s.face.length ? [{ name: "mesh.extrude_region", args: { asset: g, ...geom(s), along: Number(v.along) } }] : null; }) : null) });   // 再做一次（UX 表第 68 件）：现在的选区
   }
   if (sel.face.length) {
     let faces: number[] | null = null;
     const bo = (key: string, label: string, def: boolean) => ({ key, def: { kind: "bool", label, def, scope: S } as OptionDef });
-    out.push({ id: "inset", label: "插入", hint: keyTextOf("modal:offset"), calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.insetFaces", args: { guid: g, faces, distance: d0 } }]; },
+    out.push({ id: "inset", label: "插入", hint: keyTextOf("modal:offset"), calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.inset_faces", args: { asset: g, faces, distance: d0 } }]; },
       lastStepEdit: () => faces && editOf("插入", [len("distance", "厚度", d0), len("depth", "高度", 0), bo("individual", "各自插", false), bo("even", "等宽", true)],
-        (v) => Number(v.distance) >= 0 ? [{ name: "mesh.insetFaces", args: { guid: g, faces: faces!, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null,
-        (v, now) => { const fs = now === g ? liveSel(ctx, g).face : []; return fs.length && Number(v.distance) >= 0 ? [{ name: "mesh.insetFaces", args: { guid: g, faces: fs, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null; }) });
+        (v) => Number(v.distance) >= 0 ? [{ name: "mesh.inset_faces", args: { asset: g, faces: faces!, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null,
+        (v, now) => { const fs = now === g ? liveSel(ctx, g).face : []; return fs.length && Number(v.distance) >= 0 ? [{ name: "mesh.inset_faces", args: { asset: g, faces: fs, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null; }) });
   }
   const bevelEdges = edgesOf(ctx, g, sel);
   if (bevelEdges.length) {
     let edges: number[] | null = null;
     const num = (key: string, label: string, def: number, min: number, max: number, step: number, unit?: string) => ({ key, def: { kind: "number", label, def, min, max, step, ...(unit ? { unit } : {}), scope: S } as OptionDef });
-    const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevelEdges", args: { guid: g, edges: [...edges], width: pct, offsetType: "percent", segments: seg, profile: pf } });
+    const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevel_edges", args: { asset: g, edges: [...edges], tuple_size: pct, offset_type: "percent", segments: seg, profile: pf } });
     out.push({ id: "bevel", label: "倒角", hint: keyTextOf("modal:bevel"), calls: () => { edges = edgesOf(ctx, g, liveSel(ctx, g)); return [call(edges, 10, 1, 0.5)]; },
       lastStepEdit: () => edges && editOf("倒角", [num("percent", "百分比", 10, 0.1, 100, 1, "%"), num("segments", "段数", 1, 1, 100, 1), num("profile", "形状", 0.5, 0, 1, 0.05)],
         (v) => { const pc = Number(v.percent), sg = Math.round(Number(v.segments)), pf = Number(v.profile); return pc > 0 && pc <= 100 && sg >= 1 && pf >= 0 && pf <= 1 ? [call(edges!, pc, sg, pf)] : null; },
@@ -133,7 +133,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   const hitEdge = own && hit.domain === "edge" ? hit.row : null;
   if (hitEdge !== null) {
     const clear = (): readonly Call[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
-    const call = (cuts: number, factor: number): Call => ({ name: "mesh.cutLoop", args: { guid: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
+    const call = (cuts: number, factor: number): Call => ({ name: "mesh.loop_cut", args: { asset: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
     out.push({ id: "loop_cut", label: "环切", hint: keyTextOf("modal:loopCut"), calls: () => [...clear(), call(1, 0)],
       lastStepEdit: () => editOf("环切", [{ key: "cuts", def: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: S } }, { key: "factor", def: { kind: "number", label: "滑到", def: 0, min: -1, max: 1, step: 0.05, scope: S } }],
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
@@ -226,7 +226,7 @@ function connectCalls(ctx: ToolCtx, g: Guid, sel: Sel): Call[] {
       edges.push({ a: vertOf(ring[i]), b: vertOf(ring[j]), face: f });
     }
   }
-  return edges.length ? [{ name: "mesh.knife", args: { guid: g, verts, edges } }] : [];
+  return edges.length ? [{ name: "mesh.knife", args: { asset: g, points: verts, edges } }] : [];
 }
 
 /** 选区 → 边的行号（升序、不重）：选着的边 + 选着的面的一圈边。 */

@@ -61,17 +61,17 @@ describe("参数的样子（API 的；十一种里的十种 + 整份参数）", 
 });
 
 // ---- 一个测试的系统层模块 ----
-const LAYER = (g: string) => ({ guid: g, type: "layers", properties: { name: { value: "x" } } });
+const LAYER = (g: string) => ({ asset: g, type: "layers", properties: { name: { value: "x" } } });
 const GUIDP = { shape: { kind: "guid" } } as const;
 const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: [
-  { name: "test.addTwo", doc: "Adds two layers.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.b as string)); return 2; } },
-  { name: "test.addThenThrow", doc: "Adds a layer, then throws.", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); throw new Error("test.addThenThrow: not now"); } },
-  { name: "test.addThenRefused", doc: "Adds a layer, then adds it again (the document refuses).", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.a as string)); } },
-  { name: "test.addThenCancel", doc: "Adds a layer, then says it cannot go on.", params: { a: GUIDP }, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a as string)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a as string }); } },
-  { name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: { a: GUIDP, b: GUIDP }, run(ctx, x, comment) { ctx.call("test.addTwo", { a: x.a, b: x.b }); ctx.call("document.asset.add", { guid: 3 }); comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a as string); } },
+  { name: "test.add_two", doc: "Adds two layers.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.b as string)); return 2; } },
+  { name: "test.add_then_throw", doc: "Adds a layer, then throws.", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); throw new Error("test.addThenThrow: not now"); } },
+  { name: "test.add_then_refused", doc: "Adds a layer, then adds it again (the document refuses).", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.a as string)); } },
+  { name: "test.add_then_cancel", doc: "Adds a layer, then says it cannot go on.", params: { a: GUIDP }, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a as string)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a as string }); } },
+  { name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: { a: GUIDP, b: GUIDP }, run(ctx, x, comment) { ctx.call("test.add_two", { a: x.a, b: x.b }); ctx.call("document.asset.add", { asset: 3 }); comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a as string); } },
   { name: "test.nothing", doc: "Does nothing.", params: {}, run() { /* 什么都不做 */ } },
   // call 交回做没做成（2026-12-05）：加一样 → 删一个不在的主人的部件（元婴说做不了）→ 样子不对的参数 → 叫一条自己说做不了的系统层的命令；把四次交回的原样交出去
-  { name: "test.results", doc: "Gives back what four calls gave back.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { return [ctx.call("document.asset.add", LAYER(x.a as string)), ctx.call("document.part.delete", { owner: x.b, parts: ["p"] }), ctx.call("document.asset.add", { guid: 3 }), ctx.call("test.addThenCancel", { a: x.b })]; } },
+  { name: "test.results", doc: "Gives back what four calls gave back.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { return [ctx.call("document.asset.add", LAYER(x.a as string)), ctx.call("document.part.delete", { owner: x.b, parts: ["p"] }), ctx.call("document.asset.add", { asset: 3 }), ctx.call("test.add_then_cancel", { a: x.b })]; } },
 ] };
 const A = gid(0xa1), B = gid(0xa2), C = gid(0xa3), D = gid(0xa4);
 function fresh() { const doc = productDocument(); return { doc, api: new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]) }; }
@@ -129,7 +129,7 @@ describe("APIRegistry：系统层的命令", () => {
   it("一条系统层的命令算一条：记号数的是人叫的那一条；退回、撤销整条走", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
-    eq(api.appendCommand("test.addTwo", { a: A, b: B }), 2, "交回程序交回的");
+    eq(api.appendCommand("test.add_two", { a: A, b: B }), 2, "交回程序交回的");
     eq(api.insertMark(), 1, "叫了 1 条（元婴里是 2 条）");
     api.appendCommand("document.asset.add", LAYER(C));
     eq(api.insertMark(), 2); eq(there(doc, A, B, C), "111");
@@ -138,16 +138,16 @@ describe("APIRegistry：系统层的命令", () => {
     api.rollbackToMark(0); eq(there(doc, A, B, C, D), "0000", "退回到开头");
     throwsRe(() => api.rollbackToMark(1), /there is no mark 1/, "没有这个记号");
     eq(api.commitGesture(), "nothing");
-    eq(J(api.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }])), "[2]");
+    eq(J(api.runGesture([{ name: "test.add_two", args: { a: A, b: B } }])), "[2]");
     eq(there(doc, A, B), "11"); api.undo(); eq(there(doc, A, B), "00", "撤销一次整条走"); api.redo(); eq(there(doc, A, B), "11");
   });
   it("程序抛了、它叫的命令被元婴拒了 = 文档回到这一条之前，原样往外抛，这一步照旧开着", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
     api.appendCommand("document.asset.add", LAYER(C));
-    throwsRe(() => api.appendCommand("test.addThenThrow", { a: A }), /^test\.addThenThrow: not now$/, "程序抛了");
+    throwsRe(() => api.appendCommand("test.add_then_throw", { a: A }), /^test\.addThenThrow: not now$/, "程序抛了");
     eq(there(doc, A, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
-    throwsRe(() => api.appendCommand("test.addThenRefused", { a: B }), /./, "元婴拒了里面那一条");
+    throwsRe(() => api.appendCommand("test.add_then_refused", { a: B }), /./, "元婴拒了里面那一条");
     eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
     eq(api.commitGesture(), "committed");
   });
@@ -165,7 +165,7 @@ describe("APIRegistry：系统层的命令", () => {
   it("自己说做不了（CommandCanceled）= 这一条退掉、说那一句、交回 undefined、不抛（试行）", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
-    eq(api.appendCommand("test.addThenCancel", { a: A }), undefined);
+    eq(api.appendCommand("test.add_then_cancel", { a: A }), undefined);
     eq(J(api.lastComments()), J([{ code: "cannotGoOn", guid: A, outcome: "canceled" }]), "只说它带的那一句（退掉的那一段里说的不算），带着「没做」的记号");
     eq(there(doc, A), "0"); eq(api.gestureOpen, true);
     eq(api.commitGesture(), "nothing");
@@ -181,15 +181,15 @@ describe("APIRegistry：系统层的命令", () => {
   });
   it("马后炮（adjustLastGesture）：一字不差 = 原来的号；换一串 = 顶替、历史不多一步；跑出来没变 = null、原来那一步留着；中间抛了 = 原样回来", () => {
     const { doc, api } = fresh();
-    api.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }]);
+    api.runGesture([{ name: "test.add_two", args: { a: A, b: B } }]);
     const s = api.topHistoryStep()!;
-    eq(api.adjustLastGesture(s, [{ name: "test.addTwo", args: { a: A, b: B } }]), s, "一字不差");
+    eq(api.adjustLastGesture(s, [{ name: "test.add_two", args: { a: A, b: B } }]), s, "一字不差");
     eq(there(doc, A, B), "11");
-    const s2 = api.adjustLastGesture(s, [{ name: "test.addTwo", args: { a: C, b: D } }]);
+    const s2 = api.adjustLastGesture(s, [{ name: "test.add_two", args: { a: C, b: D } }]);
     assert(s2 !== null && s2 !== s, "换了一串 = 新的号"); eq(there(doc, A, B, C, D), "0011"); eq(api.topHistoryStep(), s2);
     eq(api.adjustLastGesture(s2!, [{ name: "test.nothing" }]), null, "跑出来什么都没变");
     eq(there(doc, C, D), "11", "原来那一步留着"); eq(api.topHistoryStep(), s2);
-    throwsRe(() => api.adjustLastGesture(s2!, [{ name: "test.addThenThrow", args: { a: A } }]), /not now/, "中间抛了");
+    throwsRe(() => api.adjustLastGesture(s2!, [{ name: "test.add_then_throw", args: { a: A } }]), /not now/, "中间抛了");
     eq(there(doc, A, C, D), "011"); eq(api.topHistoryStep(), s2); eq(api.gestureOpen, false);
     throwsRe(() => api.adjustLastGesture(s, [{ name: "test.nothing" }]), /is not the top of the history/, "不是最上面那一步");
     api.undo(); eq(there(doc, A, B, C, D), "0000", "历史里只有一步"); eq(api.canUndo(), false);
@@ -199,9 +199,9 @@ describe("APIRegistry：系统层的命令", () => {
 describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
   it("手势和历史的口走 APIRegistry；APIRegistry 上没有的叫命令的口碰了就抛；读照旧是文档的", () => {
     const { doc, api } = fresh(), d = commandsThroughApi(doc, api);
-    d.runGesture([{ name: "test.addTwo", args: { a: A, b: B } }] as never);
+    d.runGesture([{ name: "test.add_two", args: { a: A, b: B } }] as never);
     eq(there(d, A, B), "11", "系统层的命令叫得到（直接对着文档叫不到）");
-    throwsRe(() => doc.runGesture([{ name: "test.addTwo", args: { a: C, b: D } }] as never), /./, "对照：文档不认识系统层的命令");
+    throwsRe(() => doc.runGesture([{ name: "test.add_two", args: { a: C, b: D } }] as never), /./, "对照：文档不认识系统层的命令");
     for (const k of ["modifyPreviousCommand", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
     eq(d.canUndo(), true); eq(typeof d.checkRules, "function");
   });
@@ -216,15 +216,15 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
     eq(J(s.api), J(version(1, 5, 0))); eq(s.modules.size, 10); eq(s.commands.size, 125, "111 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
-    eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["guid", false], ["type", false], ["properties", true]]));
-    assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
+    eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
+    assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
   });
   it("一样的两页 = 没问题；上一页还没有号 = 起点，什么都不比", () => {
     eq(J(apiProblems(page, page)), "[]");
-    eq(J(apiProblems("# 命令清单\n\n### a.b\n", without(page, "mesh.flipFaces"))), "[]");
+    eq(J(apiProblems("# 命令清单\n\n### a.b\n", without(page, "mesh.flip_faces"))), "[]");
   });
   it("删了一条命令 = 这个模块要升 major，而且表里要有去向；加了一条 = 升 minor；升够了就过", () => {
-    const less = without(page, "mesh.flipFaces");
+    const less = without(page, "mesh.flip_faces");
     assert(/module mesh needs a major bump \(mesh\.flipFaces is gone\)/.test(apiProblems(page, less).join("\n")), J(apiProblems(page, less)));
     assert(/mesh\.flipFaces need a row in API_NAME_CHANGES/.test(apiProblems(page, bumped(less, "mesh", "2.0.0")).join("\n")), "升了 major 还要表里有去向");
     assert(/module mesh needs a minor bump \(mesh\.flipFaces is new\)/.test(apiProblems(less, page).join("\n")), "加了一条");

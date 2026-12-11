@@ -33,10 +33,10 @@ function make(regs: readonly Registration[] = STANDARD_REGISTRATIONS): Document 
 }
 /** 开头：X = 一样普通的东西；1 摆 2（P1）；2 摆 3（P2）；3 空的。一个手势落定。 */
 const SETUP: readonly Call[] = [
-  { name: "document.asset.add", args: { guid: X, type: "definitions", properties: { name: { value: "x" }, list: { items: [{ id: 1, v: 1 }, { id: 2, v: 2 }] } } } },
-  { name: "document.asset.add", args: { guid: A1, type: "definitions", properties: { parts: { items: [item(1, A2)] } } } },
-  { name: "document.asset.add", args: { guid: A2, type: "definitions", properties: { parts: { items: [item(2, A3)] } } } },
-  { name: "document.asset.add", args: { guid: A3, type: "definitions", properties: { name: { value: "leaf" } } } },
+  { name: "document.asset.add", args: { asset: X, type: "definitions", properties: { name: { value: "x" }, list: { items: [{ id: 1, v: 1 }, { id: 2, v: 2 }] } } } },
+  { name: "document.asset.add", args: { asset: A1, type: "definitions", properties: { parts: { items: [item(1, A2)] } } } },
+  { name: "document.asset.add", args: { asset: A2, type: "definitions", properties: { parts: { items: [item(2, A3)] } } } },
+  { name: "document.asset.add", args: { asset: A3, type: "definitions", properties: { name: { value: "leaf" } } } },
 ];
 function started(regs?: readonly Registration[]): Document { const d = make(regs); d.runGesture(SETUP); return d; }
 /** 文档的样子：经读的面倒出全部东西（含戳）。 */
@@ -46,7 +46,7 @@ function look(d: Document): string {
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 /** 放一个 property 整个的值（property 的值是字典）：parts = { items: 清单 }；别的 = 只有一个值的 { value }。 */
-const set = (guid: string, key: string, value: Json): Call => ({ name: "document.asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [key === "parts" ? { items: value } : { value }] } });
+const set = (guid: string, key: string, value: Json): Call => ({ name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [key], values: [key === "parts" ? { items: value } : { value }] } });
 const LOOP = set(A3, "parts", [item(3, A1)]);          // 3 摆 1：1 → 2 → 3 → 1
 const DUP = set(A1, "parts", [item(9, A3), item(9, A3)]);
 
@@ -76,15 +76,15 @@ function pick(rnd: () => number): Call {
   const k = Math.floor(rnd() * 4), v = Math.floor(rnd() * 5);
   switch (Math.floor(rnd() * 13)) {
     case 0: return set(X, "name", `n${v}`);
-    case 1: return { name: "document.asset.setPropertyValues", args: { guid: X, at: ["list", "items"], ids: [1 + (v % 2)], by: "id", sub: ["v"], value: v } };
-    case 2: return { name: "document.asset.add", args: { guid: gid(0x40 + k), type: "materials", properties: { v } } };
-    case 3: return { name: "document.asset.delete", args: { guids: [gid(0x40 + k)] } };
-    case 4: return { name: "document.asset.copy", args: { from: X, to: gid(0x50 + k) } };
+    case 1: return { name: "document.asset.set_property_values", args: { asset: X, at: ["list", "items"], ids: [1 + (v % 2)], by: "id", sub: ["v"], value: v } };
+    case 2: return { name: "document.asset.add", args: { asset: gid(0x40 + k), type: "materials", properties: { v } } };
+    case 3: return { name: "document.asset.delete", args: { assets: [gid(0x40 + k)] } };
+    case 4: return { name: "document.asset.copy", args: { from: X, new_asset: gid(0x50 + k) } };
     case 5: case 10: case 11: case 12: return LOOP;
     case 6: return set(A3, "parts", []);
     case 7: return set(gid(0x77), "name", "nobody");           // 没这样东西 = 抛
     case 8: return { name: "asset.nope", args: {} };          // 没这条命令 = 抛
-    default: return { name: "document.asset.deletePropertyValues", args: { guid: X, at: [], ids: ["name"] } };   // 第二次就抛
+    default: return { name: "document.asset.delete_property_values", args: { asset: X, at: [], ids: ["name"] } };   // 第二次就抛
   }
 }
 function rng(seed: number): () => number { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -141,17 +141,17 @@ describe("第二十一刀测试第 3、4 条：modifyPreviousCommand、rollbackT
     const d = started();
     d.beginGesture("m");
     assert(threw(() => d.modifyPreviousCommand(set(X, "name", "a").name, set(X, "name", "a").args)) !== null, "清单空 = 抛");
-    d.appendCommand("document.asset.setPropertyValues", set(X, "name", "a").args);
+    d.appendCommand("document.asset.set_property_values", set(X, "name", "a").args);
     const before = look(d), cs = J(d.gestureCommands);
-    assert(threw(() => d.modifyPreviousCommand("document.asset.setPropertyValues", set(gid(0x77), "name", "b").args)) !== null, "新的抛了");
+    assert(threw(() => d.modifyPreviousCommand("document.asset.set_property_values", set(gid(0x77), "name", "b").args)) !== null, "新的抛了");
     eq(J(d.gestureCommands), cs, "原来那一条还在"); eq(look(d), before, "样子没变");
-    d.modifyPreviousCommand("document.asset.setPropertyValues", set(X, "name", "c").args);
+    d.modifyPreviousCommand("document.asset.set_property_values", set(X, "name", "c").args);
     eq(d.gestureCommands!.length, 1, "长度不变");
     eq(d.reader.find(X, ["name", "value"]), "c", "换成了新的");
     d.cancelGesture();
   });
   it("退回去之后再加 = 一开始就这样加；错的记号 = 抛、什么都没动", () => {
-    const a = set(X, "name", "a"), b = { name: "document.asset.add", args: { guid: gid(0x41), type: "materials" } } as Call, c = set(A3, "name", "c"), dd = { name: "document.asset.copy", args: { from: X, to: gid(0x51) } } as Call;
+    const a = set(X, "name", "a"), b = { name: "document.asset.add", args: { asset: gid(0x41), type: "materials" } } as Call, c = set(A3, "name", "c"), dd = { name: "document.asset.copy", args: { from: X, new_asset: gid(0x51) } } as Call;
     const d = started();
     d.beginGesture("r");
     for (const x of [a, b, c]) d.appendCommand(x.name, x.args);
@@ -166,7 +166,7 @@ describe("第二十一刀测试第 3、4 条：modifyPreviousCommand、rollbackT
 });
 
 describe("第二十一刀测试第 5 条：拖动的样子", () => {
-  const drag = (d: Document) => { d.beginGesture("drag"); d.appendCommand("document.asset.setPropertyValues", set(X, "name", "p0").args); for (let i = 1; i <= 10; i++) d.modifyPreviousCommand("document.asset.setPropertyValues", set(X, "name", `p${i}`).args); };
+  const drag = (d: Document) => { d.beginGesture("drag"); d.appendCommand("document.asset.set_property_values", set(X, "name", "p0").args); for (let i = 1; i <= 10; i++) d.modifyPreviousCommand("document.asset.set_property_values", set(X, "name", `p${i}`).args); };
   it("开、加一条、换最后一条 N 次、落定：历史多一条，里面只有最后一次的参数", () => {
     const d = started(), start = look(d);
     drag(d);
@@ -192,7 +192,7 @@ describe("第二十一刀测试第 5 条：拖动的样子", () => {
 describe("第二十一刀测试第 6 条：runGesture", () => {
   it("几条一口气：历史里一条；交回每条的返回值", () => {
     const d = started(), start = look(d);
-    const outs = d.runGesture([set(X, "name", "a"), { name: "document.asset.copy", args: { from: X, to: gid(0x51) } }, set(A3, "name", "z")]);
+    const outs = d.runGesture([set(X, "name", "a"), { name: "document.asset.copy", args: { from: X, new_asset: gid(0x51) } }, set(A3, "name", "z")]);
     eq(outs.length, 3, "三个返回值");
     eq(d.reader.has(gid(0x51)) && d.reader.find(X, ["name", "value"]), "a");
     d.undo(); eq(look(d), start, "撤一下全回去");
@@ -240,7 +240,7 @@ describe("第二十一刀测试第 7 条：历史和修改门", () => {
 describe("上岸表第 116 件：doc.checkpoint 只转手", () => {
   it("转手的成员 = 检查点那个对象对外的成员；从它摸不到工件；建完的那一刻是干净的，改了就不一样", () => {
     const d = make();
-    const want = Object.getOwnPropertyNames(Checkpoint.prototype).filter((k) => k !== "constructor").sort();
+    const want = Object.getOwnPropertyNames(Checkpoint.prototype).filter((k) => k !== "undefined").sort();
     eq(J(Object.keys(d.checkpoint).sort()), J(want), "成员对得上（检查点加了成员、这里没跟上 = 红）");
     eq(d.checkpoint.dirty, false); eq(d.checkpoint.differences().length, 0);
     d.runGesture(SETUP);
@@ -317,7 +317,7 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
 describe("第二十一刀测试第 9 条：历史作废", () => {
   it("对调时作废：onBroken 被叫，名单上每张表都重算过（抛的那张记下、别的照做），听的人抛了不拖累别的", () => {
     const blob = new VoidingBlob(0), counted = { n: 0 }, d = blobDoc(blob, counted);
-    d.runGesture([{ name: "document.asset.add", args: { guid: gid(0x60), type: "images" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
+    d.runGesture([{ name: "document.asset.add", args: { asset: gid(0x60), type: "images" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
     d.runGesture([{ name: "blob.bump", args: {} }]);
     const heard: Broken[] = [];
     d.onBroken(() => { throw new Error("test: listener one throws"); });
@@ -344,7 +344,7 @@ describe("第二十一刀测试第 9 条：历史作废", () => {
   });
   it("规矩从头查自己抛了：onBroken 照样叫，problems 是 null、错带上；这个错也进抛出来的 AggregateError（统筹 11-25）", () => {
     const blob = new VoidingBlob(0), counted = { n: 0 }, bomb = { on: false }, d = blobDoc(blob, counted, bomb);
-    d.runGesture([{ name: "document.asset.add", args: { guid: gid(0x60), type: "images" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
+    d.runGesture([{ name: "document.asset.add", args: { asset: gid(0x60), type: "images" } }, { name: "blob.put", args: { guid: gid(0x60) } }]);   // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容）
     d.runGesture([{ name: "blob.bump", args: {} }]);
     const heard: Broken[] = []; d.onBroken((b) => { heard.push(b); });
     blob.voidOnSwap = true; bomb.on = true;
@@ -375,21 +375,21 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS, unstamped: STANDARD_UNSTAMPED });
     d.runGesture([...SETUP,
-      { name: "document.asset.add", args: { guid: B, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "empty" } } } },   // 上岸表第 99 件：empty 可以挂自己的表（没写类型 = unknown_type，表写不了）
+      { name: "document.asset.add", args: { asset: B, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "empty" } } } },   // 上岸表第 99 件：empty 可以挂自己的表（没写类型 = unknown_type，表写不了）
       ...["point", "edge", "face"].flatMap((dom): Call[] => [
-        { name: "document.asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "w", type: "generic_float" } } },
-        { name: "document.asset.addElements", args: { guid: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },
+        { name: "document.asset.add_attribute", args: { asset: B, domain: dom, spec: { name: "w", type: "generic_float" } } },
+        { name: "document.asset.add_elements", args: { asset: B, domain: dom, count: 3, values: { w: [1, 2, 3] } } },
       ]),
-      { name: "document.asset.add", args: { guid: S, type: "editor_scenes", properties: { root: { value: { ref: A1 } }, view_layer: { selected: [], active: null } } } },
+      { name: "document.asset.add", args: { asset: S, type: "editor_scenes", properties: { root: { value: { ref: A1 } }, view_layer: { selected: [], active: null } } } },
     ]);
     return d;
   }
   const stamps = (d: Document) => J([B, S].map((g) => { const x = d.reader.find(g, []) as AssetDoc; return [x._etag, x._timestamp]; }));
-  const addSel = (dom: string): Call => ({ name: "document.asset.addAttribute", args: { guid: B, domain: dom, spec: { name: "selected", type: "bool" } } });
+  const addSel = (dom: string): Call => ({ name: "document.asset.add_attribute", args: { asset: B, domain: dom, spec: { name: "selected", type: "bool" } } });
   /** 选着的行：select 这一格有值并且是 1（空着 = 没选；第四十刀地基 A：「没选」只有空着这一种写法）。 */
   const selRows = (r: AssetReader, dom: string): string => { const t = r.table(B, dom)!, c = t.column("selected"), out: number[] = []; for (let i = 0; i < t.end; i++) if (c[i] === 1) out.push(i); return J(out); };
-  const writeSel = (dom: string, rows: number[]): Call => ({ name: "document.asset.setAttributeValues", args: { guid: B, domain: dom, name: "selected", rows, values: rows.map(() => 1) } });
-  const view = (path: string[]): Call => ({ name: "document.asset.setPropertyValues", args: { guid: S, at: ["view_layer"], ids: ["selected", "active"], values: [[path], path] } });
+  const writeSel = (dom: string, rows: number[]): Call => ({ name: "document.asset.set_attribute_values", args: { asset: B, domain: dom, attribute: "selected", indices: rows, values: rows.map(() => 1) } });
+  const view = (path: string[]): Call => ({ name: "document.asset.set_property_values", args: { asset: S, at: ["view_layer"], ids: ["selected", "active"], values: [[path], path] } });
   const selectAll: Call[] = ["point", "edge", "face"].flatMap((dom) => [addSel(dom), writeSel(dom, [0, 2])]);
 
   it("一步里只写选区和 view_layer：两样东西的戳都不变；样子变了、进撤销", () => {
@@ -404,7 +404,7 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     const d = scene(), b0 = (d.reader.find(B, []) as AssetDoc)._etag, s0 = (d.reader.find(S, []) as AssetDoc)._etag;
     d.runGesture([...selectAll, set(B, "name", "b2")]);
     assert((d.reader.find(B, []) as AssetDoc)._etag !== b0, "B 换戳");
-    d.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: S, at: ["root", "value"], ids: ["ref"], values: [A2] } }]);
+    d.runGesture([{ name: "document.asset.set_property_values", args: { asset: S, at: ["root", "value"], ids: ["ref"], values: [A2] } }]);
     assert((d.reader.find(S, []) as AssetDoc)._etag !== s0, "换根 = S 换戳");
   });
   it("锁着（门的放行清单 = 选区和现在在哪一层）：加 select 列、写 select、写 view_layer 都落得下来；别的照旧被拒", () => {
@@ -415,15 +415,15 @@ describe("第三十五刀：选区和现在在哪一层不算改过（STANDARD_U
     eq(stamps(d), before, "落得下来、戳不变");
     eq(selRows(d.reader, "point"), "[0,2]");
     // 拿掉 select 列 = 没有选中的（没有这一列 = 那张表里没有选中的）：也是看法，锁着也落得下来
-    d.runGesture([{ name: "document.asset.deleteAttribute", args: { guid: B, domain: "face", name: "selected" } }]);
+    d.runGesture([{ name: "document.asset.delete_attribute", args: { asset: B, domain: "face", attribute: "selected" } }]);
     eq(d.reader.table(B, "face")!.columns().some((c) => c.name === "selected"), false, "拿掉 select 列也落得下来");
     eq(stamps(d), before, "戳还是不变");
     const refused: [string, Call][] = [
-      ["改 w", { name: "document.asset.setAttributeValues", args: { guid: B, domain: "face", name: "w", rows: [0], values: [9] } }],
-      ["加行", { name: "document.asset.addElements", args: { guid: B, domain: "face", count: 1, values: { w: [4] } } }],
-      ["删行", { name: "document.asset.deleteElements", args: { guid: B, domain: "face", rows: [1] } }],
-      ["加别的列", { name: "document.asset.addAttribute", args: { guid: B, domain: "face", spec: { name: "x", type: "generic_int" }, values: [0, 0, 0] } }],
-      ["换根", { name: "document.asset.setPropertyValues", args: { guid: S, at: ["root", "value"], ids: ["ref"], values: [A2] } }],
+      ["改 w", { name: "document.asset.set_attribute_values", args: { asset: B, domain: "face", attribute: "w", indices: [0], values: [9] } }],
+      ["加行", { name: "document.asset.add_elements", args: { asset: B, domain: "face", count: 1, values: { w: [4] } } }],
+      ["删行", { name: "document.asset.delete_elements", args: { asset: B, domain: "face", indices: [1] } }],
+      ["加别的列", { name: "document.asset.add_attribute", args: { asset: B, domain: "face", spec: { name: "x", type: "generic_int" }, values: [0, 0, 0] } }],
+      ["换根", { name: "document.asset.set_property_values", args: { asset: S, at: ["root", "value"], ids: ["ref"], values: [A2] } }],
       ["改名字", set(B, "name", "b2")],
     ];
     for (const [what, c] of refused) {

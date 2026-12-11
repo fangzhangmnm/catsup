@@ -243,7 +243,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       c.hint(h && !(h.key === last.stop.key && sameM(h.M, last.stop.M)) && !w ? `切割：${placed.length} 个刀点；到光标这里走不通（要隔着相连的面，屏幕上的直线能穿过去），点了不算` : `切割：${placed.length} 个刀点`);
       if (!net || !net.edges.length) return null;
       const verts = net.verts.map((v): Record<string, number | number[]> => ("point" in v ? { point: v.point } : "edge" in v ? { edge: v.edge, t: v.t } : { face: v.face, at: [v.at[0], v.at[1], v.at[2]] }));
-      return [{ name: "mesh.knife", args: { guid: layer, verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
+      return [{ name: "mesh.knife", args: { asset: layer, points: verts, edges: net.edges.map((e) => ({ a: e.a, b: e.b, face: e.face })) } }];
     },
     /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
     page() { const l = placed[placed.length - 1]; return { pin: { center: worldOf(l.stop), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
@@ -365,7 +365,7 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   let held: string | null = ctx.grip?.id ?? null, slideBase = 0, slideT0 = t0;
   let waited = false, factor = 0, done: (LoopArgs & { edge: number }) | null = null;
   const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
-  const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.cutLoop", args: { guid: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
+  const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.loop_cut", args: { asset: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
   const emit = (c: ToolCtx, f: number): readonly Call[] => {
     const n = cutsOf(c);
     factor = f;

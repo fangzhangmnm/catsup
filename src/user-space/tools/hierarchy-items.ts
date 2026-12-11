@@ -172,8 +172,8 @@ function placementItems(ctx: ToolCtx, owner: Guid, part: string): SelectionWindo
   const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM], block = placementValue(it.override, own), t = block === undefined ? {} : parseTransform(block);
   if (!t) return [];
   const out: SelectionWindowItem[] = [];
-  if (t.position && t.position.some((x) => x !== 0)) out.push({ id: "resetOrigin", label: "原点复位", calls: () => [{ name: "part.resetOrigin", args: { owner, part } }] });
-  if (t.scale && t.scale.some((x) => x !== 1)) out.push({ id: "applyScale", label: "应用缩放", calls: () => [{ name: "part.applyScale", args: { owner, part } }] });
+  if (t.position && t.position.some((x) => x !== 0)) out.push({ id: "resetOrigin", label: "原点复位", calls: () => [{ name: "part.reset_origin", args: { owner, part } }] });
+  if (t.scale && t.scale.some((x) => x !== 1)) out.push({ id: "applyScale", label: "应用缩放", calls: () => [{ name: "part.apply_scale", args: { owner, part } }] });
   return out;
 }
 
@@ -183,7 +183,7 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
     const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
     return {
       id: `newChild:${t.geometryType}`, label: t.label, ...(t.icon ? { icon: t.icon } : {}),
-      calls: () => [{ name: "part.addChild", args: { owner, geometryType: t.geometryType, asset, part, name: t.label, ...(at ? { transform: at as unknown as Json } : {}) } }],
+      calls: () => [{ name: "part.add_child", args: { owner, geometry_type: t.geometryType, new_asset: asset, new_part: part, name: t.label, ...(at ? { transform: at as unknown as Json } : {}) } }],
       afterDone: () => {
         const L = partsOf(ctx.reader, owner);
         if (L === "unreadable" || !L.some((x) => x.guid === part)) return;   // 命令说了做不了：不进去
@@ -207,7 +207,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
   const callsOf = (t: TransformArg): readonly Call[] => {
     const args: { [k: string]: Json } = { scene, layer: lp, asset, part };
     if (t.position || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
-    return [{ name: "selection.createParent", args }];
+    return [{ name: "selection.create_parent", args }];
   };
   return {
     id: one ? "createParent" : "makeComponent", label, ...(KEY.make ? { hint: KEY.make } : {}),
@@ -242,7 +242,7 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
     const L = partsOf(ctx.reader, up.owner);
     if (L === "unreadable") return [];
     const next = L[L.findIndex((x) => x.guid === lp[lp.length - 1]) + 1]?.guid;
-    return [{ name: "selection.createParent", args: { scene, layer: lp, asset, part, dest, ...(next !== undefined ? { before: next } : {}) } }];
+    return [{ name: "selection.create_parent", args: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}) } }];
   } };
 }
 
@@ -276,7 +276,7 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
   /** 跑的那一刻交的 part.mergeInto 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
   let ran: { [k: string]: Json } | null = null;
   const callsOf = (args: { [k: string]: Json }, weld: number | null): readonly Call[] =>
-    [{ name: "part.mergeInto", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
+    [{ name: "part.join", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
   return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
     if (!rest.length || L === "unreadable") return [];
@@ -352,7 +352,7 @@ function originTargets(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: El
 /** 设置原点：这一层的定义的原点挪到选区中间（没选着 = 底面中间）；马后炮里换挪到哪。几处都在点下去那一刻量好：换一处重做时文档先退回那一刻。 */
 function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: ElementPoints): SelectionWindowItem {
   let ran: { choices: Partial<Record<OriginTo, [number, number, number]>>; to: OriginTo } | null = null;
-  const callsOf = (o: readonly number[]): readonly Call[] => [{ name: "part.setOrigin", args: { asset: owner, origin: [o[0], o[1], o[2]] } }];
+  const callsOf = (o: readonly number[]): readonly Call[] => [{ name: "part.set_origin", args: { asset: owner, origin: [o[0], o[1], o[2]] } }];
   return {
     id: "setOrigin", label: "设置原点",
     calls: () => {
@@ -442,8 +442,8 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
     // 应用：最后一个这一刻算的条目（= 清单里算的全部写进几何；工单第 5 刀）。没有算的 = 不出
     const runs = slots.filter((x) => MODIFIER_REGISTRY.standing(x, type).kind === "run"), lastRun = runs.length ? runs[runs.length - 1] : null;
-    if (lastRun && "item" in lastRun) out.push({ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, guid: lastRun.item.guid } }] });
-    if (guid !== null) out.push({ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, guid } }] });
+    if (lastRun && "item" in lastRun) out.push({ id: "applyModifier", label: "应用修改器", calls: () => [{ name: "modifier.apply", args: { asset, modifier: lastRun.item.guid } }] });
+    if (guid !== null) out.push({ id: "removeModifier", label: "拿掉修改器", calls: () => [{ name: "modifier.remove", args: { asset, modifier: guid } }] });
   }
   return out;
 }

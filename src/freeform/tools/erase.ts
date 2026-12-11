@@ -66,7 +66,7 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
           if (got.point.size) args.points = sorted(got.point);
           if (got.edge.size) args.edges = sorted(got.edge);
           if (got.face.size) args.faces = sorted(got.face);
-          return [{ name: dissolve ? "mesh.dissolve" : "mesh.deleteElements", args } as Call];
+          return [{ name: dissolve ? "mesh.dissolve" : "mesh.delete_elements", args } as Call];
         },
         settled() {
           if (dissolve) return;

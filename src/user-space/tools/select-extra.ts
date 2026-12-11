@@ -11,4 +11,4 @@ export const SIMILAR_MENU: Readonly<Record<Dom, readonly { readonly type: string
   face: [{ type: "faceArea", label: "面积" }, { type: "faceSides", label: "边数" }, { type: "facePerimeter", label: "周长" }, { type: "faceNormal", label: "法线" }, { type: "faceCoplanar", label: "共面" }],
 };
 export const DOM_LABEL: Readonly<Record<Dom, string>> = { point: "点", edge: "边", face: "面" };
-export const similarCall = (guid: string, type: string): Call => ({ name: "mesh.selectSimilar", args: { guid, type } });
+export const similarCall = (guid: string, type: string): Call => ({ name: "mesh.select_similar", args: { asset: guid, type } });

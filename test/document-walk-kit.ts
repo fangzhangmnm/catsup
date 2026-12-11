@@ -87,13 +87,13 @@ const J = (v: unknown) => JSON.stringify(v);
 const rng = (seed: number): (() => number) => seededRandom(seed >>> 0 || 1);   // 随机数只有一个来源（src/utilities/exact-math/random.ts）；种子 0 当 1（同改之前）
 
 /** 底座自己的那一组开头（一笔）：1 摆 2、2 摆 3、3 / 4 是空的 mesh、7 是一张贴图（上岸表第 117 件：字节的命令有地方落）。要在它后面接着加东西的测试拿它拼自己的 opening。 */
-export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "document.asset.add", args: { guid: gid(k), type: "definitions", properties: { geometry_type: { value: "empty" }, parts: { items: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } } })), ...emptyMeshCalls(gid(3), { name: { value: "leaf3" } }), ...emptyMeshCalls(gid(4), { name: { value: "leaf4" } }),
-  { name: "document.asset.add", args: { guid: gid(7), type: "images", properties: { name: { value: "walk texture" } } } }];
+export const defaultOpening = (): Call[] => [...[1, 2].map((k): Call => ({ name: "document.asset.add", args: { asset: gid(k), type: "definitions", properties: { geometry_type: { value: "empty" }, parts: { items: [{ guid: pid(k), asset: { ref: gid(k + 1) } }] } } } })), ...emptyMeshCalls(gid(3), { name: { value: "leaf3" } }), ...emptyMeshCalls(gid(4), { name: { value: "leaf4" } }),
+  { name: "document.asset.add", args: { asset: gid(7), type: "images", properties: { name: { value: "walk texture" } } } }];
 /** 底座自己的登记单：一条写了一半就抛的命令（先加一样东西，再抛）。 */
 const KIT_REG: Registration = {
   name: "walk-kit",
   commands: (reg) => defineChecked(reg, {
-    name: "walkKit.halfWrite", tier: "low", doc: "Test only: adds an asset, then throws halfway.",
+    name: "walk_kit.half_write", tier: "low", doc: "Test only: adds an asset, then throws halfway.",
     params: { guid: { shape: { kind: "guid" }, doc: "The new asset's guid." } },
     run(w, p, a) { w.add(p, a.guid as string, "definitions", { name: { value: "half" } }); throw new Error("walkKit.halfWrite: thrown halfway on purpose"); },
   }),
@@ -124,7 +124,7 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
   ];
   const [label, name, value] = kinds[Math.floor(rnd() * kinds.length)];
   SET_PROPERTY_SEEN[label] = (SET_PROPERTY_SEEN[label] ?? 0) + 1;
-  return { name: "document.part.setProperty", args: { owner, parts: [part], name, value: value() } };
+  return { name: "document.part.set_property", args: { owner, parts: [part], property: name, value: value() } };
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 /** 第五十二刀：一张实例化物体的表和它的一本账。 */
@@ -195,7 +195,7 @@ function ownPropertyCall(rnd: () => number, d: Document): Call {
     ["select_locked", () => ({ value: rnd() < 0.7 })],
   ];
   const [name, value] = kinds[Math.floor(rnd() * kinds.length)];
-  return { name: "document.asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value()] } };
+  return { name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [name], values: [value()] } };
 }
 export const SCENE = gid(0x5c);
 const SEL_DOMAINS = ["point", "edge", "face"] as const;
@@ -206,22 +206,22 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "selected")) out.push({ name: "document.asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "selected", type: "bool", inheritance: { merge: "any", grown: "empty", differ: "quiet" } } } });
+  if (!t.columns().some((c) => c.name === "selected")) out.push({ name: "document.asset.add_attribute", args: { asset: g, domain: dom, spec: { name: "selected", type: "bool", inheritance: { merge: "any", grown: "empty", differ: "quiet" } } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
-  if (on.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "selected", rows: on, values: on.map(() => 1) } });
-  if (off.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "selected", rows: off, values: off.map(() => 0) } });
-  if (r() < 0.05) out.push({ name: "document.asset.deleteAttribute", args: { guid: g, domain: dom, name: "selected" } });   // 拿掉 = 都没选
+  if (on.length) out.push({ name: "document.asset.set_attribute_values", args: { asset: g, domain: dom, attribute: "selected", indices: on, values: on.map(() => 1) } });
+  if (off.length) out.push({ name: "document.asset.set_attribute_values", args: { asset: g, domain: dom, attribute: "selected", indices: off, values: off.map(() => 0) } });
+  if (r() < 0.05) out.push({ name: "document.asset.delete_attribute", args: { asset: g, domain: dom, attribute: "selected" } });   // 拿掉 = 都没选
   return out;
 }
 /** 大刀第三十五刀：没有编辑器场景先加一个（根 = 1），再写 view_layer 的一格：路径多半是真部件拼的，少数乱写。
  *  「现在在哪一层」不在 view_layer 里了（上岸表第 125 件：住工作台的视图）；乱走里问选中的标记时每一步另抽一条路递进去（下面 ① 之前的 ap）。 */
 function viewLayerCalls(d: Document, r: () => number): Call[] {
   const path = (): Json => { const n = Math.floor(r() * 3), out: string[] = []; for (let k = 0; k < n; k++) out.push(pid(1 + Math.floor(r() * 5))); return out; };
-  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1 + Math.floor(r() * 2)) } }, view_layer: { selected: [], active: null } } } }];
+  if (!d.reader.has(SCENE) || r() < 0.03) return [{ name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1 + Math.floor(r() * 2)) } }, view_layer: { selected: [], active: null } } } }];
   const k = Math.floor(r() * 4);
   const [id, value]: [string, Json] = k === 0 ? ["selected", [path()]] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["selected", "nonsense"];
-  return [{ name: "document.asset.setPropertyValues", args: { guid: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
+  return [{ name: "document.asset.set_property_values", args: { asset: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
 }
 const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) x.appendCommand(c.name, c.args); else x.runGesture(cs); };
 
@@ -236,39 +236,39 @@ function baseCommand(rnd: () => number, d?: Document): Call {
     case 0: case 1: case 24: case 25: {
       // 上岸表第 99 件：新的定义出生时带几何类型——三成是 mesh（测试命令一步建好六列）；别的多半 empty，少数不写、乱写（= unknown_type，它的表写不了）
       const kind = rnd();
-      if (kind < 0.3) return { name: "testkit.newMesh", args: { guid: G() } };
+      if (kind < 0.3) return { name: "testkit.new_mesh", args: { guid: G() } };
       const gt: Record<string, Json> = kind < 0.85 ? { geometry_type: { value: "empty" } } : kind < 0.93 ? {} : { geometry_type: { value: "nonsense" } };
-      return { name: "document.asset.add", args: { guid: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { ...gt, parts: { items: list() }, name: { value: "n" } } : { ...gt, name: rnd() < 0.9 ? { value: "m" } : "not a dictionary" } } };   // 少数：值不是字典 = 写的面拒
+      return { name: "document.asset.add", args: { asset: G(), type: rnd() < 0.8 ? "definitions" : pick(["materials", "nonsense-type"]), properties: rnd() < 0.6 ? { ...gt, parts: { items: list() }, name: { value: "n" } } : { ...gt, name: rnd() < 0.9 ? { value: "m" } : "not a dictionary" } } };   // 少数：值不是字典 = 写的面拒
     }
-    case 26: case 27: return { name: "document.part.add", args: { owner: G(), part: { guid: Pd(), asset: G() } } };
-    case 2: return { name: "document.asset.copy", args: { from: G(), to: G() } };
-    case 3: { const g = G(); return { name: "document.asset.delete", args: { guids: rnd() < 0.15 ? [g, g] : [g] } }; }                       // 重号
-    case 4: return { name: "document.asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [rnd() < 0.8 ? { value: v() } : v()] } };   // 少数：值不是字典 = 写的面拒
+    case 26: case 27: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: G() } } };
+    case 2: return { name: "document.asset.copy", args: { from: G(), new_asset: G() } };
+    case 3: { const g = G(); return { name: "document.asset.delete", args: { assets: rnd() < 0.15 ? [g, g] : [g] } }; }                       // 重号
+    case 4: return { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["name"], values: [rnd() < 0.8 ? { value: v() } : v()] } };   // 少数：值不是字典 = 写的面拒
     case 5: { const L: Json[] = rnd() < 0.3 ? [item(), { guid: pid(1), asset: { ref: G() } }, { guid: pid(1), asset: { ref: G() } }] : list();   // 同一张清单里重号
-      return { name: "document.asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [rnd() < 0.9 ? { items: L } : L] } }; }   // 少数：清单直接当 parts 的值（不是字典）= 写的面拒
-    case 6: return { name: "document.asset.setPropertyValues", args: { guid: G(), at: ["parts", "items"], by: "guid", ids: [Pd()], sub: ["asset", "ref"], value: G() } };   // 摆出圈也从这里来
-    case 7: return { name: "document.asset.deletePropertyValues", args: rnd() < 0.5 ? { guid: G(), at: [], ids: ["name"] } : { guid: G(), at: ["parts", "items"], by: "guid", ids: [Pd()] } };
-    case 8: return { name: "document.asset.insertPropertyItems", args: { guid: G(), at: ["parts", "items"], by: "guid", items: [item()], ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
-    case 9: return { name: "document.asset.remapUsers", args: { map: { [G()]: G() } } };
-    case 10: return { name: "document.asset.shallowCopy", args: { pairs: [[G(), G()]] } };
-    case 11: case 12: return { name: "document.part.add", args: { owner: G(), part: { guid: Pd(), asset: rnd() < 0.9 ? G() : NOBODY }, ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
+      return { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["parts"], values: [rnd() < 0.9 ? { items: L } : L] } }; }   // 少数：清单直接当 parts 的值（不是字典）= 写的面拒
+    case 6: return { name: "document.asset.set_property_values", args: { asset: G(), at: ["parts", "items"], by: "guid", ids: [Pd()], sub: ["asset", "ref"], value: G() } };   // 摆出圈也从这里来
+    case 7: return { name: "document.asset.delete_property_values", args: rnd() < 0.5 ? { asset: G(), at: [], ids: ["name"] } : { asset: G(), at: ["parts", "items"], by: "guid", ids: [Pd()] } };
+    case 8: return { name: "document.asset.insert_property_items", args: { asset: G(), at: ["parts", "items"], by: "guid", items: [item()], ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
+    case 9: return { name: "document.asset.remap_users", args: { map: { [G()]: G() } } };
+    case 10: return { name: "document.asset.shallow_copy", args: { pairs: [[G(), G()]] } };
+    case 11: case 12: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: rnd() < 0.9 ? G() : NOBODY }, ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
     case 13: return { name: "document.part.delete", args: { owner: G(), parts: [Pd()] } };
-    case 14: return { name: "document.part.add", args: { owner: G(), part: { guid: Pd(), asset: G() } } };   // 原来是 part.makeUnique：2026-12-05 搬进部件引擎，经 APIRegistry 走（partEngine 那个动作）
+    case 14: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: G() } } };   // 原来是 part.makeUnique：2026-12-05 搬进部件引擎，经 APIRegistry 走（partEngine 那个动作）
     case 15: return { name: "document.part.reorder", args: { owner: G(), part: Pd(), ...(rnd() < 0.5 ? { before: Pd() } : {}) } };
-    case 16: return { name: "document.part.revertProperty", args: { owner: G(), parts: [Pd()], name: "color" } };
-    case 17: return { name: "document.part.setAsset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈
-    case 18: return { name: "document.part.setOwner", args: { owner: G(), part: Pd(), to: G() } };
+    case 16: return { name: "document.part.revert_property_override", args: { owner: G(), parts: [Pd()], property: "color" } };
+    case 17: return { name: "document.part.set_asset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈
+    case 18: return { name: "document.part.set_owner", args: { owner: G(), part: Pd(), new_owner: G() } };
     case 19: return setPropertyCall(rnd, d, G, Pd, v);
-    case 20: return { name: "document.asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"], values: [{ value: NaN as unknown as Json }] } };   // 非数
+    case 20: return { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["name"], values: [{ value: NaN as unknown as Json }] } };   // 非数
     case 21: return pick<Call>([                                                                                                    // 参数的样子不对
       { name: "document.asset.add", args: 42 as unknown as Json },
-      { name: "document.part.add", args: { owner: G(), part: "not a part" } },
-      { name: "document.asset.delete", args: { guids: "x" } },
-      { name: "document.asset.setPropertyValues", args: { guid: G(), at: [], ids: ["name"] } },
+      { name: "document.part.add", args: { owner: G(), entry: "not a part" } },
+      { name: "document.asset.delete", args: { assets: "x" } },
+      { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["name"] } },
       { name: "no.suchCommand", args: {} },
     ]);
-    case 22: return { name: "walkKit.halfWrite", args: { guid: G() } };                                     // 写了一半就抛
-    default: return { name: "document.asset.setPropertyValues", args: { guid: G(), at: [], ids: ["parts"], values: [{ items: [{ guid: pid(7), asset: { ref: G() } }] }] } };
+    case 22: return { name: "walk_kit.half_write", args: { guid: G() } };                                     // 写了一半就抛
+    default: return { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["parts"], values: [{ items: [{ guid: pid(7), asset: { ref: G() } }] }] } };
   }
 }
 
@@ -312,12 +312,12 @@ function badNumbers(report: (why: string) => void): WalkAction {
       if (!free.length) return;
       const g = pick(free);
       d.runGesture([
-        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "generic_float", tuple_size: 2 } } },
-        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "generic_int" } } },
-        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "enum", names: U_NAMES } } },
-        { name: "document.asset.addElements", args: { guid: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
+        { name: "document.asset.add_attribute", args: { asset: g, domain: SAMPLE, spec: { name: "f", type: "generic_float", tuple_size: 2 } } },
+        { name: "document.asset.add_attribute", args: { asset: g, domain: SAMPLE, spec: { name: "k", type: "generic_int" } } },
+        { name: "document.asset.add_attribute", args: { asset: g, domain: SAMPLE, spec: { name: "u", type: "enum", names: U_NAMES } } },
+        { name: "document.asset.add_elements", args: { asset: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
         // 上岸表第 117 件：定义不能带内容，字节放到一张贴图上（场景里没有贴图 = 这一份不放）
-        ...(textures.length ? [{ name: "document.asset.setBlob", args: { guid: textures[0], format: "walk-bytes", bytes: [1, 2, 3, 4] } } as Call] : []),
+        ...(textures.length ? [{ name: "document.asset.set_blob", args: { asset: textures[0], format: "walk-bytes", bytes: [1, 2, 3, 4] } } as Call] : []),
       ]);
       return;
     }
@@ -339,28 +339,28 @@ function badNumbers(report: (why: string) => void): WalkAction {
     const blob = r.blob(bg) as unknown as { length?: number } | undefined;
     let call: Call;
     switch (rows.length ? Math.floor(rnd() * 8) : 4 + Math.floor(rnd() * 2) * 3) {
-      case 0: { const rs = some(); call = { name: "document.asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "f", rows: enc(rs, true), values: enc(spoil(okOf("f", rs.length), BAD.f64), false) } }; break; }
-      case 1: { const rs = some(); call = { name: "document.asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "k", rows: enc(rs, true), values: enc(spoil(okOf("k", rs.length), BAD.i32), true) } }; break; }
-      case 2: { const rs = some(); call = { name: "document.asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "u", rows: enc(rs, true), values: enc(spoil(okOf("u", rs.length), BAD.u8), true) } }; break; }
-      case 3: { const rs = some(), col = pick(["f", "k", "u"] as const); call = { name: "document.asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: col, rows: enc(spoil(rs, BAD.row), true), values: enc(okOf(col, rs.length), col !== "f") } }; break; }
+      case 0: { const rs = some(); call = { name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "f", indices: enc(rs, true), values: enc(spoil(okOf("f", rs.length), BAD.f64), false) } }; break; }
+      case 1: { const rs = some(); call = { name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "k", indices: enc(rs, true), values: enc(spoil(okOf("k", rs.length), BAD.i32), true) } }; break; }
+      case 2: { const rs = some(); call = { name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "u", indices: enc(rs, true), values: enc(spoil(okOf("u", rs.length), BAD.u8), true) } }; break; }
+      case 3: { const rs = some(), col = pick(["f", "k", "u"] as const); call = { name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: col, indices: enc(spoil(rs, BAD.row), true), values: enc(okOf(col, rs.length), col !== "f") } }; break; }
       case 4: {
         const n = 1 + Math.floor(rnd() * 3), col = pick(["f", "k", "u"] as const), bad = { f: BAD.f64, k: BAD.i32, u: BAD.u8 }[col];
         const vals = { f: okOf("f", n), k: okOf("k", n), u: okOf("u", n) };
         vals[col] = spoil(vals[col], bad);
-        call = { name: "document.asset.addElements", args: { guid: g, domain: SAMPLE, count: n, values: { f: enc(vals.f, false), k: enc(vals.k, true), u: enc(vals.u, true) } } };
+        call = { name: "document.asset.add_elements", args: { asset: g, domain: SAMPLE, count: n, values: { f: enc(vals.f, false), k: enc(vals.k, true), u: enc(vals.u, true) } } };
         break;
       }
       case 5: case 6: {
         const type = pick(["f64", "i32", "u8"] as const), n = t.end, spec: Record<string, Json> = { f64: { type: "generic_float" }, i32: { type: "generic_int" }, u8: { type: "enum", names: U_NAMES } }[type], xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
-        if (!n) { call = { name: "document.asset.setBlob", args: { guid: bg, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
-        call = { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, ...spec }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
+        if (!n) { call = { name: "document.asset.set_blob", args: { asset: bg, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
+        call = { name: "document.asset.add_attribute", args: { asset: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, ...spec }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
         break;
       }
       default: {
         const len = blob?.length ?? 0;
         call = len > 0 && rnd() < 0.6
-          ? { name: "document.asset.setBlobRange", args: { guid: bg, offset: 0, bytes: enc(spoil(Array.from({ length: Math.min(len, 3) }, (_, i) => i + 10), BAD.u8), true) } }
-          : { name: "document.asset.setBlob", args: { guid: bg, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
+          ? { name: "document.asset.set_blob_range", args: { asset: bg, offset: 0, bytes: enc(spoil(Array.from({ length: Math.min(len, 3) }, (_, i) => i + 10), BAD.u8), true) } }
+          : { name: "document.asset.set_blob", args: { asset: bg, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
       }
     }
     const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureCommands?.length ?? 0;
@@ -368,7 +368,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
     let refused = false, said = false, way = "run" as "run" | "runPre" | "modify" | "append";
     try {
       if (!d.gestureOpen) {
-        const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "document.asset.setAttributeValues", args: { guid: g, domain: SAMPLE, name: "u", rows: [rows[0]], values: [7] } }] : [];
+        const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "u", indices: [rows[0]], values: [7] } }] : [];
         way = pre.length ? "runPre" : "run";
         d.runGesture([...pre, call]);
       } else if (d.gestureCommands!.length && rnd() < 0.5) { way = "modify"; d.modifyPreviousCommand(call.name, call.args); }
@@ -444,7 +444,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
   switch (Math.floor(rnd() * 10)) {
     case 8: case 9: {   // 原点复位、应用缩放（2026-12-06）：多半挑主人里一个部件，少数乱写的
       const part = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5));
-      return { name: rnd() < 0.5 ? "part.resetOrigin" : "part.applyScale", args: { owner, part } };
+      return { name: rnd() < 0.5 ? "part.reset_origin" : "part.apply_scale", args: { owner, part } };
     }
     case 7: {   // 合并进这一个（2026-12-06）：into 多半是不在 parts 里的另一个，偶尔就是其中一个（该拒）；GUID 个数照炸开
       const into = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5)), others = ids.filter((g) => g !== into);
@@ -457,7 +457,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
         out += Array.isArray(inner) ? inner.length : 0;
       }
       const child = rnd() < 0.8, ps = rest.length ? rest : parts;
-      return { name: "part.mergeInto", args: { owner, into, parts: ps, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: ps.map(() => gid(0x700000 + ++partEngineFresh)), childParts: ps.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
+      return { name: "part.join", args: { owner, into, parts: ps, new_parts: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { new_child_assets: ps.map(() => gid(0x700000 + ++partEngineFresh)), new_child_parts: ps.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
     }
     case 6: {   // 第 10 刀（2026-12-06）：炸开。出来的部件的 GUID 个数多半对；装几何的新子物体的 GUID 多半给
       const items = Array.isArray(L) ? L : [];
@@ -468,13 +468,13 @@ function partEngineCall(rnd: () => number, d: Document): Call {
         out += Array.isArray(inner) ? inner.length : 0;
       }
       const child = rnd() < 0.8;
-      return { name: "part.explode", args: { owner, parts, guids: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { childAssets: parts.map(() => gid(0x700000 + ++partEngineFresh)), childParts: parts.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 同上（2026-12-07）
+      return { name: "part.explode", args: { owner, parts, new_parts: Array.from({ length: rnd() < 0.1 ? out + 1 : out }, freshPart), ...(child ? { new_child_assets: parts.map(() => gid(0x700000 + ++partEngineFresh)), new_child_parts: parts.map(freshPart) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } };   // 同上（2026-12-07）
     }
     case 5: {   // 第 8 刀（2026-12-06）：改原点。多半挑一个被部件摆着的定义，少数挑主人自己（可能是根：没人摆着）、乱写的
       const placedAssets = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && x.asset && typeof x.asset === "object" && !Array.isArray(x.asset) && typeof x.asset.ref === "string" ? [x.asset.ref] : [])) : [];
-      return { name: "part.setOrigin", args: { asset: placedAssets.length && rnd() < 0.8 ? pick(placedAssets) : rnd() < 0.5 ? owner : gid(1 + Math.floor(rnd() * 6)), origin: rnd() < 0.1 ? [0, 0, 0] : v3() } };
+      return { name: "part.set_origin", args: { asset: placedAssets.length && rnd() < 0.8 ? pick(placedAssets) : rnd() < 0.5 ? owner : gid(1 + Math.floor(rnd() * 6)), origin: rnd() < 0.1 ? [0, 0, 0] : v3() } };
     }
-    case 4: return { name: "part.addChild", args: { owner, geometryType: pick(["empty", "mesh", "brep"]), asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
+    case 4: return { name: "part.add_child", args: { owner, geometry_type: pick(["empty", "mesh", "brep"]), new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
     case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
     case 1: {   // 第 9 刀（2026-12-06）：一半的时候带 dest（摆进另一个主人），其中多半带一条路线（往上、往下各 0 到 2 段；transform() 偶尔给转轴是 0、缩放有 0、镜像的）
       const args = { owner, parts, guids: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) };
@@ -483,8 +483,8 @@ function partEngineCall(rnd: () => number, d: Document): Call {
       const some = (): Json[] => Array.from({ length: Math.floor(rnd() * 3) }, transform);
       return { name: "part.duplicate", args: { ...args, dest, ...(rnd() < 0.7 ? { route: { ...(rnd() < 0.7 ? { up: some() } : {}), ...(rnd() < 0.7 ? { down: some() } : {}) } } : {}) } };
     }
-    case 2: return { name: "part.createParent", args: { owner, parts, asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}), ...(rnd() < 0.3 ? { geometryType: pick(["empty", "mesh"]) } : {}) } };
-    default: return { name: "part.makeUnique", args: { owner, parts, guid: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
+    case 2: return { name: "part.create_parent", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}), ...(rnd() < 0.3 ? { geometry_type: pick(["empty", "mesh"]) } : {}) } };
+    default: return { name: "part.make_unique", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
   }
 }
 
@@ -508,7 +508,7 @@ function setParentCall(rnd: () => number, d: Document): Call {
   const route: { [k: string]: Json } = {};
   if (rnd() < 0.5) route.up = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
   if (rnd() < 0.5) route.down = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
-  return { name: "part.setParent", args: { owner, parts, to, ...(Object.keys(route).length ? { route } : {}), ...(rnd() < 0.3 ? { before: tids.length && rnd() < 0.8 ? pick(tids) : pid(3) } : {}) } };
+  return { name: "part.set_parent", args: { owner, parts, new_owner: to, ...(Object.keys(route).length ? { route } : {}), ...(rnd() < 0.3 ? { before: tids.length && rnd() < 0.8 ? pick(tids) : pid(3) } : {}) } };
 }
 /** 把摆放写成给的数（part.setPlacement；2026-12-07，物件设置窗口里的摆放那几格）：单独一个动作，不放进 partEngineCall 那十样里（同 part.setParent：放进去会改掉原来的乱走的随机序列）。
  *  多半挑一个有部件的主人里的一两个部件，少数乱写的；给的值里轴偶尔是零（该拒）、缩放偶尔有 0（照写）。 */
@@ -523,7 +523,7 @@ function setPlacementCall(rnd: () => number, d: Document): Call {
   if (rnd() < 0.6) placement.position = v3();
   if (rnd() < 0.5) placement.rotation = { axis: rnd() < 0.1 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
   if (rnd() < 0.4) placement.scale = rnd() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
-  return { name: "part.setPlacement", args: { owner, parts, placement } };
+  return { name: "part.set_transform", args: { owner, parts, placement } };
 }
 /** part.setPlacement 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
 export const SET_PLACEMENT_SEEN: Record<string, number> = {};
@@ -573,11 +573,11 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const sub = !hasSub && faces < 40 && r() < 0.35, levels = r() < 0.1 ? 0 : 1;
   const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : r() < 0.7 ? { axis } : undefined;
   const c: Call = k < 5 || !ids.length
-    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : "mirror", guid: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
-    : k < 8 ? { name: "modifier.set", args: { asset, guid: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
-    : k < 9 ? { name: "modifier.apply", args: { asset, guid: item } }   // 修改器工单第 5 刀（2026-12-08）
-    : k < 10 ? { name: "modifier.move", args: { asset, guid: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
-    : { name: "modifier.remove", args: { asset, guid: item } };
+    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : "mirror", new_modifier: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
+    : k < 8 ? { name: "modifier.set", args: { asset, modifier: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
+    : k < 9 ? { name: "modifier.apply", args: { asset, modifier: item } }   // 修改器工单第 5 刀（2026-12-08）
+    : k < 10 ? { name: "modifier.move", args: { asset, modifier: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
+    : { name: "modifier.remove", args: { asset, modifier: item } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
@@ -599,9 +599,9 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   const some = (): Int32Array => Int32Array.from(new Set(Array.from({ length: 1 + Math.floor(r() * 4) }, () => (live.length && r() < 0.93 ? pick(live) : faces + Math.floor(r() * 3)))));
   const k = Math.floor(r() * 10);
   const c: Call = corner && !has
-    ? { name: "document.asset.addAttribute", args: { guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
-    : k < 7 ? { name: "uv.layout", args: { guid, column: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
-    : { name: "uv.snap", args: { guid, column: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
+    ? { name: "document.asset.add_attribute", args: { asset: guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
+    : k < 7 ? { name: "uv.layout", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
+    : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
@@ -647,7 +647,7 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
       if (r() < 0.7) t.position = v3();
       if (r() < 0.4) t.rotation = { axis: pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
       if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
-      c = { name: "selection.createParent", args: { ...base, asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
+      c = { name: "selection.create_parent", args: { ...base, new_asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), new_part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest_path: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
     }
     case 5: {   // 第 10 刀：炸开这一层选着的部件
       let out = 0;
@@ -657,7 +657,7 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
         out += inner === "unreadable" ? 0 : inner.length;
       }
       const child = r() < 0.8 && n > 0;
-      c = { name: "selection.explode", args: { ...base, partGuids: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { childAssets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), childParts: Array.from({ length: n }, fresh) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } }; break;   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
+      c = { name: "selection.explode", args: { ...base, new_parts: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { new_child_assets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), new_child_parts: Array.from({ length: n }, fresh) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } }; break;   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
     }
     case 0: {
       const t: { [k: string]: Json } = {};
@@ -755,8 +755,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const tmp = gid(0xad0000);   // 加了又删 = 跑出来什么都没变。（2026-12-05：以前写的不是 GUID 的样子，靠登记那一层查参数说一句 badArgs 才「什么都没变」；现在元婴不查参数的样子，给它真的 GUID，这一路才是真的加了又删）
         const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
           k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
-          : k < 0.55 ? [{ name: "document.asset.add", args: { guid: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "document.asset.delete", args: { guids: [tmp] } }]
-          : k < 0.75 ? [...was, { name: "document.asset.add", args: { guid: gid(0xae0000 + ++adjustExtra), type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
+          : k < 0.55 ? [{ name: "document.asset.add", args: { asset: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "document.asset.delete", args: { assets: [tmp] } }]
+          : k < 0.75 ? [...was, { name: "document.asset.add", args: { asset: gid(0xae0000 + ++adjustExtra), type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
         if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 一字不差 / 抛了三条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;

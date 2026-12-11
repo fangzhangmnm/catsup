@@ -97,7 +97,7 @@ describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegist
   it("8 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
     eq(r.steps, 1600, "8 × 200");
-    for (const n of ["part.transform", "part.duplicate", "part.createParent", "part.makeUnique", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto", "part.resetOrigin", "part.applyScale"]) {   // 后两条：2026-12-06   // part.mergeInto：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
+    for (const n of ["part.transform", "part.duplicate", "part.create_parent", "part.make_unique", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale"]) {   // 后两条：2026-12-06   // part.mergeInto：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }
@@ -113,7 +113,7 @@ describe("部件引擎工单第 5 刀：selection-broadcasting 的四条指令�
     const A = SELECTION_ACTION;
     const r = walkDocument({ make: (x) => maker(x), seeds: [31, 32, 33, 34, 35, 36, 37, 38], steps: 150, actions: [A, A, A, A, A, A, A, A, A, A, A, A] });   // 第 10 刀：六条了，A 从 8 份加到 12 份
     eq(r.steps, 1200, "8 × 150");
-    for (const n of ["selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.createParent", "selection.explode"]) {   // 后两条：第 10 刀
+    for (const n of ["selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.create_parent", "selection.explode"]) {   // 后两条：第 10 刀
       assert((SELECTION_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(SELECTION_SEEN)}`);
       assert(Object.keys(SELECTION_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过话：${J(SELECTION_SEEN)}`);
     }
@@ -126,11 +126,11 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
   it("手势里摆出圈 = 那一条命令被 no-place-loop 拒、手势照旧开着、checkRules() 是空的（上岸表第 112 件：规矩挂在每条指令之后）；取消之后是空的；photos 照名单的先后、每张两份", () => {
     const d = maker([]);
     const A = gid(1), B = gid(2);
-    d.runGesture([{ name: "document.asset.add", args: { guid: A, type: "definitions", properties: {} } }, { name: "document.asset.add", args: { guid: B, type: "definitions", properties: {} } }, { name: "document.part.add", args: { owner: A, part: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: {} } }, { name: "document.asset.add", args: { asset: B, type: "definitions", properties: {} } }, { name: "document.part.add", args: { owner: A, entry: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
     eq(J(d.checkRules()), "[]", "落定的样子合规矩");
     d.beginGesture("loop");
     let why = "";
-    try { d.appendCommand("document.part.add", { owner: B, part: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
+    try { d.appendCommand("document.part.add", { owner: B, entry: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
     assert(/no-place-loop/.test(why), `摆出圈的那一条被拒：${why}`);
     eq(d.gestureOpen, true, "手势照旧开着");
     eq(J(d.gestureCommands), "[]", "那一条没加上");
@@ -145,8 +145,8 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
 
 describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发布的那一下就被报出来；关着不报", () => {
   const X = gid(0x10);
-  const add = { name: "document.asset.add", args: { guid: X, type: "definitions", properties: { name: { value: "x" } } } };
-  const del = { name: "document.asset.delete", args: { guids: [X] } };
+  const add = { name: "document.asset.add", args: { asset: X, type: "definitions", properties: { name: { value: "x" } } } };
+  const del = { name: "document.asset.delete", args: { assets: [X] } };
   it("开着：删的那一下落定就抛，错里有表的名字，落定本身做完了；撤销那一下也抛", () => {
     const d = maker([assetSet("TestAssetSet", true)], true);
     eq(threw(() => d.runGesture([add])), null, "加的时候两张照片一样");
@@ -162,7 +162,7 @@ describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发
     const off = maker([assetSet("TestAssetSet", true)], false);
     eq(threw(() => { off.runGesture([add]); off.runGesture([del]); off.undo(); off.redo(); }), null, "关着不报");
     const ok = maker([assetSet("TestAssetSet", false)], true);
-    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); ok.beginGesture("g"); ok.appendCommand("document.asset.add", { guid: gid(0x11), type: "definitions", properties: {} }); ok.publishFrame(); ok.cancelGesture(); }), null, "写对的表开着也不报");
+    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); ok.beginGesture("g"); ok.appendCommand("document.asset.add", { asset: gid(0x11), type: "definitions", properties: {} }); ok.publishFrame(); ok.cancelGesture(); }), null, "写对的表开着也不报");
   });
 });
 const J = (v: unknown) => JSON.stringify(v);

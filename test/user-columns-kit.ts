@@ -32,7 +32,7 @@ export const USER_COLUMN_NAMES: readonly string[] = COLUMNS.map((c) => c.name);
 
 /** 给一个已经在的 mesh 挂上这五列（四张表各五列），走产品的命令 document.asset.addAttribute：没写继承规则的由程序照默认的继承规则表补。 */
 export function userColumnCalls(guid: string, twin: boolean): Call[] {
-  return USER_DOMAINS.flatMap((domain) => COLUMNS.map((c): Call => ({ name: "document.asset.addAttribute", args: { guid, domain, spec: (twin ? c.twin(domain) : c.given(domain)) as never } })));
+  return USER_DOMAINS.flatMap((domain) => COLUMNS.map((c): Call => ({ name: "document.asset.add_attribute", args: { asset: guid, domain, spec: (twin ? c.twin(domain) : c.given(domain)) as never } })));
 }
 /** 顶替乱走底座的 testkit.newMesh：建 mesh 的定义时就带着这五列。经写的面直接加（不过「进门时补」那一道），所以没写继承规则的在这里明写。 */
 export function newMeshWithUserColumns(twin: boolean): Registration {
@@ -40,7 +40,7 @@ export function newMeshWithUserColumns(twin: boolean): Registration {
     name: "testkit-new-mesh-with-user-columns",
     commands(reg: CommandRegistry<AssetWriter>): void {
       defineChecked(reg, {
-        name: "testkit.newMesh", tier: "high", doc: "Test only: adds a mesh definition that carries user columns on its four tables.",
+        name: "testkit.new_mesh", tier: "high", doc: "Test only: adds a mesh definition that carries user columns on its four tables.",
         params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
         run(w, p, a) {
           const g = a.guid as Guid;
@@ -67,7 +67,7 @@ export const USER_VALUES: WalkAction = Object.freeze({ name: "userColumnValues",
   const rows: number[] = [];
   for (let i = 0; i < t.end; i++) if (t.alive(i) && rnd() < 0.5) rows.push(i);
   if (!rows.length) return;
-  const calls = COLUMNS.map((col): Call => ({ name: "document.asset.setAttributeValues", args: { guid: g, domain, name: col.name, rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.tuple_size ?? 1) }, () => col.value(rnd)) } }));
+  const calls = COLUMNS.map((col): Call => ({ name: "document.asset.set_attribute_values", args: { asset: g, domain, attribute: col.name, indices: rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.tuple_size ?? 1) }, () => col.value(rnd)) } }));
   if (d.gestureOpen) for (const c of calls) d.appendCommand(c.name, c.args); else d.runGesture(calls);
   for (const c of calls) if ((c.args as { values: number[] }).values.some((v) => v !== 0)) { const k = `${domain}.${(c.args as { name: string }).name}`; USER_WRITES[k] = (USER_WRITES[k] ?? 0) + 1; }
 } });

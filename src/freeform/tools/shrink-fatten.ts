@@ -100,7 +100,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   const callsFor = (d: number, on: { readonly t: Target; readonly adopt: readonly Call[] } = { t, adopt }): readonly Call[] => {
     const geom = { ...(on.t.faces.length ? { faces: on.t.faces } : {}), ...(on.t.edges.length ? { edges: on.t.edges } : {}), ...(on.t.points.length ? { points: on.t.points } : {}) };
-    return [...on.adopt, { name: "mesh.shrinkFatten", args: { guid: layer, ...geom, distance: d / alongScale, ...(even ? { even: true } : {}) } }];
+    return [...on.adopt, { name: "mesh.shrink_fatten", args: { asset: layer, ...geom, distance: d / alongScale, ...(even ? { even: true } : {}) } }];
   };
   const say = (c: ToolCtx, s: PointerSample, d: number): void => {
     c.hint(`${d < 0 ? "收缩" : "膨胀"} ${what} ${fmtLen(Math.abs(d))}（每个点沿自己的法向${even ? "、等厚" : ""}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);

@@ -34,7 +34,7 @@ const count = (t: AttributeTables, d: string): number => { let n = 0; for (let r
 
 function fresh(box = true) {
   const doc = withGeometryReadings(productDocument()), api = new APIRegistry(doc, PRODUCT_API_MODULES);
-  api.runGesture([...emptyMeshCalls(G), ...(box ? [{ name: "mesh.addPrimitive", args: { guid: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }] : [])] as Call[]);
+  api.runGesture([...emptyMeshCalls(G), ...(box ? [{ name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }] : [])] as Call[]);
   const attrs = () => { const a = derivedAttributesOf(doc).get(G); if (typeof a === "string") throw new Error(a); return a; };
   const stored = () => attributeTablesOf(doc.reader, G);
   const items = () => (((doc.reader.find(G, []) as Record<string, { [k: string]: { guid: string }[] }>)[MODIFIERS]?.[MODIFIER_ITEMS]) ?? []).map((x) => x.guid);
@@ -110,12 +110,12 @@ describe("细分的修改器", () => {
   it("换先后：挪到最后、挪到谁前面；已经在那里 = 没做；一步能撤销", () => {
     const { api, items, add, attrs } = fresh();
     add("mirror", MX, { axis: "x" }); add("subdivision", SD);
-    api.runGesture([{ name: "modifier.move", args: { asset: G, guid: MX } }] as Call[]);
+    api.runGesture([{ name: "modifier.move", args: { asset: G, modifier: MX } }] as Call[]);
     eq(items().join(), [SD, MX].join(), "对称挪到了最后");
     eq(count(attrs().traceable, "face"), 5, "细分在前：回得到存着的那一份只剩存着的半个"); eq(count(attrs().final, "face"), 40);
     api.undo(); eq(items().join(), [MX, SD].join(), "撤销");
-    api.runGesture([{ name: "modifier.move", args: { asset: G, guid: SD, before: MX } }] as Call[]); eq(items().join(), [SD, MX].join());
-    api.runGesture([{ name: "modifier.move", args: { asset: G, guid: SD, before: MX } }] as Call[]);
+    api.runGesture([{ name: "modifier.move", args: { asset: G, modifier: SD, before: MX } }] as Call[]); eq(items().join(), [SD, MX].join());
+    api.runGesture([{ name: "modifier.move", args: { asset: G, modifier: SD, before: MX } }] as Call[]);
     eq(api.lastComments()[0]?.code, "modifierAlreadyThere"); eq(items().join(), [SD, MX].join());
   });
   it("应用：应用前看到的 = 应用后存着的；两个细分各一级 = 一个细分两级的面数", () => {
@@ -123,9 +123,9 @@ describe("细分的修改器", () => {
     add("mirror", MX, { axis: "x" }); add("subdivision", SD); add("subdivision", S2);
     const seen = photo(attrs().final);
     eq(count(attrs().final, "face"), 160);
-    api.runGesture([{ name: "modifier.apply", args: { asset: G, guid: SD } }] as Call[]);
+    api.runGesture([{ name: "modifier.apply", args: { asset: G, modifier: SD } }] as Call[]);
     eq(items().join(), S2, "只剩第二个细分"); eq(count(stored(), "face"), 40); eq(photo(attrs().final), seen, "看到的没变");
-    api.runGesture([{ name: "modifier.apply", args: { asset: G, guid: S2 } }] as Call[]);
+    api.runGesture([{ name: "modifier.apply", args: { asset: G, modifier: S2 } }] as Call[]);
     eq(photo(stored()), seen, "存着的 = 应用前看到的"); checkTopology(stored());
     api.undo(); api.undo(); eq(count(stored(), "face"), 5, "撤销两次回到半个");
   });

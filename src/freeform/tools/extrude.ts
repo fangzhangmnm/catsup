@@ -149,9 +149,9 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const st: { steps?: number } = steps > 1 ? { steps } : {};
     const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
     const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
-    if (mode === "individual") return [...adopt, { name: "mesh.extrudeFaces", args: { guid: layer, faces: t.faces, ...("along" in how ? how : {}), ...st } }];
+    if (mode === "individual") return [...adopt, { name: "mesh.extrude_faces", args: { asset: layer, faces: t.faces, ...("along" in how ? how : {}), ...st } }];
     const extra = { ...(flipN ? { normalFlip: true } : {}), ...(mode === "manifold" ? { dissolveOrtho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
-    return [...adopt, { name: "mesh.extrudeRegion", args: { guid: layer, ...geom, ...how, ...extra, ...st } }];
+    return [...adopt, { name: "mesh.extrude_region", args: { asset: layer, ...geom, ...how, ...extra, ...st } }];
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
     const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";

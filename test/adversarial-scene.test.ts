@@ -27,9 +27,9 @@ function maker(extra: readonly Registration[]): Document {
   let n = 0;
   return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
-const def = (k: number, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { guid: gid(k), type: "definitions", properties } as never });
+const def = (k: number, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { asset: gid(k), type: "definitions", properties } as never });
 const part = (p: number, asset: number, more: Record<string, unknown> = {}) => ({ guid: pid(p), asset: { ref: gid(asset) }, ...more });
-const prop = (owner: number, p: number, name: string, value: unknown): Call => ({ name: "document.part.setProperty", args: { owner: gid(owner), parts: [pid(p)], name, value } as never });
+const prop = (owner: number, p: number, name: string, value: unknown): Call => ({ name: "document.part.set_property", args: { owner: gid(owner), parts: [pid(p)], property: name, value } as never });
 
 /** 场景（十来样东西，小而全）：
  *  1（根）摆 2；2 摆 3、摆 4（藏着的一枝，pid 4）、摆一样不在的东西 8（pid 7）；3 摆有几何的形状 5 两处（pid 3 在原点、pid 5 盖了摆放在 x = 3），
@@ -45,24 +45,24 @@ const OPENING: readonly (readonly Call[])[] = [
     def(2, { parts: { items: [part(2, 3), part(4, 4), part(7, 8)] } }),
     def(7, { parts: { items: [part(6, 5, { transform: { position: [0, 5, 0] } })] } }),
     // 上岸表第 99 件：mesh 的定义落定时真相六列都在，所以几何和定义同一步建
-    { name: "mesh.addPrimitive", args: { guid: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "mesh.add_primitive", args: { asset: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ],
   [
     prop(2, 4, "hidden", { value: true }),
     prop(3, 8, "locked", { value: true }),
     prop(3, 9, "layer", { value: { ref: gid(4) } }),
-    { name: "document.asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "generic_int" } } },
-    { name: "document.asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
+    { name: "document.asset.add_attribute", args: { asset: gid(6), domain: "sample", spec: { name: "k", type: "generic_int" } } },
+    { name: "document.asset.add_elements", args: { asset: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
-    { name: "document.asset.add", args: { guid: gid(11), type: "images", properties: { name: { value: "bytes11" } } } },
-    { name: "document.asset.setBlob", args: { guid: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
+    { name: "document.asset.add", args: { asset: gid(11), type: "images", properties: { name: { value: "bytes11" } } } },
+    { name: "document.asset.set_blob", args: { asset: gid(11), format: "bin", bytes: [1, 2, 3, 4] } },
   ],
   [
-    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1) } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1) } }, view_layer: { selected: [], active: null } } } },
     // 2026-12-02：新建基本体照 Blender 做完选上新的（选中那三列建出来就在、整只方块选着）；这里要的是只选两张面，先全不选（方块 = 8 点 12 边 6 面）
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "point", name: "selected", rows: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "edge", name: "selected", rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "selected", rows: [0, 1, 2, 3, 4, 5], values: [1, 0, 1, 0, 0, 0] } },
+    { name: "document.asset.set_attribute_values", args: { asset: gid(5), domain: "point", attribute: "selected", indices: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "document.asset.set_attribute_values", args: { asset: gid(5), domain: "edge", attribute: "selected", indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "document.asset.set_attribute_values", args: { asset: gid(5), domain: "face", attribute: "selected", indices: [0, 1, 2, 3, 4, 5], values: [1, 0, 1, 0, 0, 0] } },
   ],
 ];
 
@@ -86,7 +86,7 @@ let last: Document | null = null;   // 第 12 条：走完的那一份（存了�
 const L2 = [pid(2), pid(3)];   // 以 2 为根的第二层（第 6 条之后编辑器站在这里）
 const world11 = (d: Document): number => { const c = openSnapCache(d as never, "Snap11"); try { return c.world(gid(2), L2).find(L2); } finally { c.close(); } };
 let base8 = "", after8 = "", top8: unknown = null, got8: unknown = null, threw8 = "";
-const setK = (v: number): Call => ({ name: "document.asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [v] } });
+const setK = (v: number): Call => ({ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [0], values: [v] } });
 const adjust = (cs: readonly Call[]) => (d: Document) => { base8 = deepLook(d); top8 = d.topHistoryStep(); threw8 = ""; try { got8 = d.adjustLastGesture(d.topHistoryStep()!, cs); } catch (e) { got8 = "threw"; threw8 = String((e as Error).message); } };
 const ATTACKS: readonly ScriptStep[] = [
   // 1. 同一份形状摆两处，只动第二处的摆放——位置表里两份各对各的
@@ -111,7 +111,7 @@ const ATTACKS: readonly ScriptStep[] = [
       return placementsOf5(d).size === 2 ? null : `after showing again the shape is drawn ${placementsOf5(d).size} times`;
     } },
   // 3. 部件改指（甲换成乙）再撤销——旧行整枝死、新行生、撤销回来
-  { name: "3 point part 3 at the empty 4", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [{ name: "document.part.setAsset", args: { owner: gid(3), parts: [pid(3)], asset: gid(4) } }],
+  { name: "3 point part 3 at the empty 4", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [{ name: "document.part.set_asset", args: { owner: gid(3), parts: [pid(3)], asset: gid(4) } }],
     check: (d) => {
       const now = placementsOf5(d);
       if (now.has(P(1, 2, 3)) || now.size !== 1) return `after pointing part 3 elsewhere the shape is still placed at ${J([...now.keys()])}`;
@@ -121,7 +121,7 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "3 undo", run: (d) => { d.undo(); },
     check: (d) => (placementsOf5(d).has(P(1, 2, 3)) && placementsOf5(d).size === 2 ? null : `undo did not bring the first placement back: ${J([...placementsOf5(d).keys()])}`) },
   // 4. 删掉一样摆着的东西再撤销——那一行标着找不到、回来之后根那一行的 id 没变
-  { name: "4 delete the shape", before: (d) => { ((d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); })(d); rootWas = d.instances(gid(1)).root as unknown as number; }, calls: [{ name: "document.asset.delete", args: { guids: [gid(5)] } }],
+  { name: "4 delete the shape", before: (d) => { ((d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); })(d); rootWas = d.instances(gid(1)).root as unknown as number; }, calls: [{ name: "document.asset.delete", args: { assets: [gid(5)] } }],
     check: (d) => {
       const t = d.instances(gid(1)), alive = ids5.filter((id) => t.alive(id as never));
       if (alive.some((id) => !t.missing(id as never))) return `rows placing the deleted shape are not marked as not found: ${J(alive.map((id) => [id, t.missing(id as never)]))}`;
@@ -134,9 +134,9 @@ const ATTACKS: readonly ScriptStep[] = [
       return placementsOf5(d).size === 2 ? null : `after undo the shape is placed ${placementsOf5(d).size} times`;
     } },
   // 5. 试着摆出圈——被规矩拒，什么都没变
-  { name: "5 a cycle 4 → 1", expect: "refused", calls: [{ name: "document.part.add", args: { owner: gid(4), part: { guid: pid(10), asset: gid(1) } } }] },
+  { name: "5 a cycle 4 → 1", expect: "refused", calls: [{ name: "document.part.add", args: { owner: gid(4), entry: { guid: pid(10), asset: gid(1) } } }] },
   // 6. 选中第一处摆放的几个面——选中的标记只落在那一处；换到第二处所在的层再问
-  { name: "6 select one more face", calls: [{ name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "selected", rows: [4], values: [1] } }],
+  { name: "6 select one more face", calls: [{ name: "document.asset.set_attribute_values", args: { asset: gid(5), domain: "face", attribute: "selected", indices: [4], values: [1] } }],
     check: (d) => {
       selWas = selectionPhoto(d, 1, FIRST_PLACEMENT);
       if (selWas === EMPTY_MARKS) return "no selection marks";
@@ -144,7 +144,7 @@ const ATTACKS: readonly ScriptStep[] = [
       return now !== selWas ? null : `the selection marks did not move to the second placement: ${now}`;
     } },
   { name: "6 look from the other root (2), standing in the first placement", calls: [
-    { name: "document.asset.setPropertyValues", args: { guid: SCENE, at: [], ids: ["root"], values: [{ value: { ref: gid(2) } }] } },
+    { name: "document.asset.set_property_values", args: { asset: SCENE, at: [], ids: ["root"], values: [{ value: { ref: gid(2) } }] } },
   ],
     check: (d) => {
       const two = selectionPhoto(d, 2, [pid(2), pid(3)]), one = selectionPhoto(d, 1, [pid(2), pid(3)]);
@@ -153,9 +153,9 @@ const ATTACKS: readonly ScriptStep[] = [
     } },
   // 8. 「55 补」查清的那条红：一笔里加一行再删掉 → 退回开头 → 照原参数再跑 = 行号一模一样（跑法对每一笔都做；这里专门造一笔加了又删的）
   { name: "8 add a row and delete it in one stroke", calls: [
-    { name: "document.asset.addElements", args: { guid: gid(6), domain: "sample", count: 1, values: { k: [1] } } },
-    { name: "document.asset.deleteElements", args: { guid: gid(6), domain: "sample", rows: [3] } },
-    { name: "document.asset.addElements", args: { guid: gid(6), domain: "sample", count: 1, values: { k: [2] } } },
+    { name: "document.asset.add_elements", args: { asset: gid(6), domain: "sample", count: 1, values: { k: [1] } } },
+    { name: "document.asset.delete_elements", args: { asset: gid(6), domain: "sample", indices: [3] } },
+    { name: "document.asset.add_elements", args: { asset: gid(6), domain: "sample", count: 1, values: { k: [2] } } },
   ] },
   // 8（续）换参数重做上一步，四种出口：成了 / 一字不差 / 跑出来什么都没变 / 被拒。每一种之后样子和撤销、重做都对
   { name: "8 set k[0] = 11", before: (d) => { base8 = deepLook(d, false); }, calls: [setK(11)], check: (d) => { after8 = deepLook(d, false); return null; } },
@@ -172,7 +172,7 @@ const ATTACKS: readonly ScriptStep[] = [
     check: (d) => (got8 !== top8 ? `the very same commands should give the same step back, gave ${J(got8)} (top was ${J(top8)}) ${threw8}` : deepLook(d) === base8 ? null : `the very same commands changed something: ${deepLook(d).length}`) },
   { name: "8 redo it with commands that change nothing: the step stays", run: adjust([setK(7)]),
     check: (d) => (got8 !== null ? `commands that change nothing should give null, gave ${J(got8)} ${threw8}` : deepLook(d) === base8 ? null : `commands that change nothing changed the document or its history: ${where(base8, deepLook(d))}`) },
-  { name: "8 redo it with a command that throws: back as it was", run: adjust([{ name: "document.asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }]),
+  { name: "8 redo it with a command that throws: back as it was", run: adjust([{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [99], values: [1] } }]),
     check: (d) => (got8 !== "threw" ? `a command that throws should throw out of the redo, gave ${J(got8)}` : deepLook(d) === base8 ? null : `after the redo threw, the document or its history is not as it was: ${where(base8, deepLook(d))}`) },
   // 7. 一笔里追加、立记号、追加、倒回记号、再追加、发布一帧、取消——回到原样（连撤销历史）
   { name: "7 one stroke: add, mark, add, back to the mark, add, show a frame, cancel",
@@ -190,8 +190,8 @@ const ATTACKS: readonly ScriptStep[] = [
     check: (d) => (deepLook(d) === base7 ? null : `after the cancel the document or its history is not as it was: ${where(base7, deepLook(d))}`) },
   // 9. 自由建模删一个点（留洞）、落定、再加一个点（填洞）、撤销两步——行和内容回到原样
   { name: "9 freeform: delete a point, leaving a hole", before: (d) => { base9 = deepLook(d, false); },
-    calls: [{ name: "mesh.deleteElements", args: { guid: gid(5), points: [0] } }] },
-  { name: "9 add a point (into the hole)", calls: [{ name: "document.asset.addElements", args: { guid: gid(5), domain: "point", count: 1, values: { position: [9, 9, 9] } } }] },
+    calls: [{ name: "mesh.delete_elements", args: { asset: gid(5), points: [0] } }] },
+  { name: "9 add a point (into the hole)", calls: [{ name: "document.asset.add_elements", args: { asset: gid(5), domain: "point", count: 1, values: { position: [9, 9, 9] } } }] },
   { name: "9 undo twice: rows and content as before the delete", run: (d) => { d.undo(); d.undo(); },
     check: (d) => (deepLook(d, false) === base9 ? null : `two undos do not give back the rows and content from before the delete: ${where(base9, deepLook(d, false))}`) },
   // 11. 进到第二层，问吸附的世界；把这一层删掉再问——交「没有」
@@ -200,12 +200,12 @@ const ATTACKS: readonly ScriptStep[] = [
     check: (d) => { const k = world11(d); return k === -1 ? null : `after the layer was deleted the snap world still finds it (at ${k})`; } },
   { name: "12 keep the document for saving and rebuilding", run: (d) => { last = d; } },
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
-  { name: "10 a number out of range", expect: "refused", calls: [{ name: "document.asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [0], values: [2147483648] } }] },
-  { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "document.asset.setAttributeValues", args: { guid: gid(6), domain: "sample", name: "k", rows: [99], values: [1] } }] },
+  { name: "10 a number out of range", expect: "refused", calls: [{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [0], values: [2147483648] } }] },
+  { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [99], values: [1] } }] },
   // 命令自己做不成的（不在的东西、不在的部件、参数的样子不对）照合同不抛、说一句带代号的话、什么都没变（第四十九到五十一刀）
   { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "hidden", { value: true })] },
   { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "hidden", { value: true })] },
-  { name: "10 an argument of the wrong shape", expect: { said: "badArgs" }, calls: [{ name: "document.part.add", args: { owner: gid(4), part: { guid: pid(10), asset: { ref: gid(1) } } } }] },
+  { name: "10 an argument of the wrong shape", expect: { said: "badArgs" }, calls: [{ name: "document.part.add", args: { owner: gid(4), entry: { guid: pid(10), asset: { ref: gid(1) } } } }] },
 ];
 
 describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单，不随机）", () => {

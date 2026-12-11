@@ -275,8 +275,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     } });
   };
 
-  def("mesh.addPrimitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
-    guid: GUID,
+  def("mesh.add_primitive", "Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) to the freeform geometry; lengths in meters.", {
+    asset: GUID,
     kind: { shape: { kind: "string" }, doc: `One of ${KINDS.join(", ")}.` },
     frame: { shape: { kind: "record", fields: { o: { shape: VEC3 }, x: { shape: VEC3 }, y: { shape: VEC3 }, z: { shape: VEC3 } } }, doc: "Where it goes: origin o and the three axes x, y, z, in meters." },
     size: { shape: VEC3, doc: "Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0." },
@@ -291,7 +291,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
     if (!flat) positive(C, "size[2]", sz.z);
     const segments = has(a, "segments") ? intIn(C, "segments", a.segments, 3, 1024) : 16;
-    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     return atomic(C, () => {
       // 选区照 Blender（加基本体走 EDBM_op_call_and_selectf，select_extend = false：先全不选，再选上新的、带冲刷）（2026-12-02，user「三个和blender对齐」）
       const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
@@ -307,13 +307,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
   });
 
-  def("mesh.transformPoints", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
-    guid: GUID, points: ROWS("the points to move"),
-    xform: { shape: { kind: "numbers" }, doc: "12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters." },
-    correctFaceAttributes: CORRECT(false),
+  def("mesh.transform_points", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
+    asset: GUID, points: ROWS("the points to move"),
+    matrix: { shape: { kind: "numbers" }, doc: "12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters." },
+    correct_face_attributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
-    const x = Array.from(a.xform as ArrayLike<number>);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
+    const x = Array.from(a.matrix as ArrayLike<number>);
     if (x.length !== 12) fail(C, `xform: has ${x.length} numbers, not 12`);
     x.forEach((v, i) => finite(C, `xform[${i}]`, v));
     const rows = rowsOf(C, mesh, "point", a.points, "points");   // 同一个变换：重复无害
@@ -325,12 +325,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 2026-12-05（Claude Fable 5.2，部件引擎工单第 5 刀）：和 part.transform 对着的那一条——参数是同一块变换（挪、转、缩加一个中心），收点、边、面三样
   //   （和 mesh.deleteElements、mesh.duplicate 一个样子）。selection.transform 把同一份参数原样交给两家。几何那一段在 ops/transform.ts。
   def("mesh.transform", "Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
-    correctFaceAttributes: CORRECT(false),
+    correct_face_attributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes === true);
     const t = a.transform as TransformArg;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
@@ -344,12 +344,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-12-06（Claude Fable 5.2，部件引擎工单第 8 刀）：整份几何做一块变换——统筹的系统（部件引擎的 part.setOrigin）不认识行号，只说「这样东西的整份几何」。
   //   「整份」有哪些点只有这一家知道。经 API 的登记里这一家的声明（GEOMETRY 里的 transformAll）被找到。
-  def("mesh.transformAll", "Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. Writes point.position; nothing else changes.", {
-    guid: GUID,
+  def("mesh.transform_all", "Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. Writes point.position; nothing else changes.", {
+    asset: GUID,
     transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid, false);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid, false);
     const t = a.transform as TransformArg;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
@@ -365,11 +365,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 整份几何换成给的这一份表（2026-12-08，Claude Opus 5.5；修改器工单第 5 刀「应用」）：经 API 的登记里这一家的声明（GEOMETRY 里的 replaceAll）被找到。
   //   不开编辑网格：照行号一行一行写（加列 → 加行 → 写格子 → 删行，src/utilities/attribute-tables 的 tableEdits），一条命令里写完，真相六列的规矩写完之后查一次。
   //   新出来的列只认这种几何类型的内置列（声明问几何类型的 builtinColumnOf）；别的 = 没做。这一家不知道给的表是谁算的。
-  def("mesh.replaceAll", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. A column the stored tables lack is added only if it is one of the mesh's built-in columns. The mesh rules are checked once, after everything is written.", {
-    guid: GUID,
+  def("mesh.replace_all", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. A column the stored tables lack is added only if it is one of the mesh's built-in columns. The mesh rules are checked once, after everything is written.", {
+    asset: GUID,
     tables: { shape: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): row-number columns already point at rows of these tables." },
   }, (w, p, a, C) => {
-    const g = a.guid as Guid;
+    const g = a.asset as Guid;
     if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
     const to = tablesFromJson(a.tables);
     if (typeof to === "string") fail(C, `tables: ${to}`);
@@ -390,13 +390,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：软选择时每个点挪的不一样（Blender 移动乘位移、旋转乘角度、缩放乘位移），
   //   一个仿射变换说不了，自由建模交给变换这一族工具的那一半（src/freeform/tools/transform-elements.ts）算好每个点的新位置交到这里。点名的点挪到给的位置，别的不动。
-  def("mesh.movePoints", "Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.", {
-    guid: GUID, points: ROWS("the points to move"),
-    meters: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
-    correctFaceAttributes: CORRECT(false),
+  def("mesh.move_points", "Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.", {
+    asset: GUID, points: ROWS("the points to move"),
+    new_positions: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
+    correct_face_attributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);
-    const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.meters as ArrayLike<number>);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes === true);
+    const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.new_positions as ArrayLike<number>);
     if (xyz.length !== 3 * rows.length) fail(C, `meters: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
     xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
     if (!rows.length) return NONE;
@@ -406,13 +406,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-12-08（Claude Opus 5.5；user 12-08「alt s没有做」）：膨胀 / 收缩（Blender 的 Shrink / Fatten）。法向和等厚的倍数怎么取在 ops/shrink-fatten.ts。
   //   和挤出的「沿各自法向」分开：那条先挤再挪，这条只挪；给了面的点只看给的面（Blender 的面选择模式），别的点照点的法向。
-  def("mesh.shrinkFatten", "Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  def("mesh.shrink_fatten", "Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. An edge brings its two points, a face the points around it. Writes point.position; nothing else changes.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     distance: { shape: NUM, doc: "How far each point moves along its normal, meters; > 0 = fatten (outward), < 0 = shrink." },
     even: { shape: { kind: "boolean" }, optional: true, doc: "Offset Even: scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
   }, (w, p, a, C) => {
     const distance = finite(C, "distance", a.distance);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };   // 同一个挪法：重复无害
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     const moved = atomic(C, () => shrinkFatten(mesh, input, distance, a.even === true));
@@ -423,8 +423,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「选成环、扩选」；user 11-28「catsup: 加上选成环、扩选、软选择」）：
   //   照 Blender 4.5.0 editmesh_select.cc 的 mouse_mesh_loop / EDBM_select_more / EDBM_select_less；走法在 src/freeform/ops/select-walk.ts、select-more.ts。
   //   只写选中那一列（点名的列，胶水的事），几何一格不动。离光标最近的那条边由选择工具找（Blender 也是先找最近的边）。
-  def("mesh.selectLoop", "Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.", {
-    guid: GUID,
+  def("mesh.select_loop", "Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.", {
+    asset: GUID,
     edge: { shape: NUM, optional: true, doc: "Row of the clicked edge (start edge)." },
     point: { shape: NUM, optional: true, doc: "Row of the clicked point: select the points of the loop through its edge nearest the ray." },
     face: { shape: NUM, optional: true, doc: "Row of the clicked face: select the face loop across its edge nearest the ray." },
@@ -432,7 +432,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     ring: { shape: { kind: "boolean" }, optional: true, doc: "Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false." },
     mode: { shape: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const given = (["edge", "point", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of edge, point, face");
     const target: Dom = given[0], ring = a.ring === true, mode = has(a, "mode") ? a.mode : "replace";
@@ -475,7 +475,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       if (diff.length) { glue.columns.write(d, MESH_COLUMNS.selected, diff, diff.map(() => (v ? 1 : 0))); changed += diff.length; }
     };
     const wanted = new Set(target === "face" ? faces : target === "edge" ? edges : edges.flatMap((x) => mesh.edgePoints(x)));   // 点模式：选边 = 选它的两头（Blender 冲刷）
-    if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.guid as Guid, d).filter((x) => !(d === target && wanted.has(x))), false);
+    if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.asset as Guid, d).filter((x) => !(d === target && wanted.has(x))), false);
     put(target, [...wanted], select);
     // Blender（mouse_mesh_loop 末尾「Sets as active, useful for other tools」）：选上的时候点中的那一个成为 Active Selection；替换时先全不选，选择清单跟着清
     if (clear) glue.active.set(null);
@@ -486,19 +486,19 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-29（Claude Opus 5.5）：L / Shift+L = 选连着的一块 / 拿掉（Blender Select Linked Pick；走法在 src/freeform/ops/select-linked.ts）。只写选中那一列。
-  def("mesh.selectLinked", "Selects everything linked to the clicked point, edge or face, the way Blender's Select Linked Pick does (L; no delimit): the points reachable along edges, given back as the clicked kind (points, edges or faces). deselect = take them out of the selection instead (Shift+L).", {
-    guid: GUID,
+  def("mesh.select_linked", "Selects everything linked to the clicked point, edge or face, the way Blender's Select Linked Pick does (L; no delimit): the points reachable along edges, given back as the clicked kind (points, edges or faces). deselect = take them out of the selection instead (Shift+L).", {
+    asset: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
     edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
     face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
     deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take the linked part out of the selection instead of adding it (default false)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d);
     const r = selectLinked(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row });
-    const off = a.deselect === true, now = new Set(selectedElements(w, a.guid as Guid, r.domain));
+    const off = a.deselect === true, now = new Set(selectedElements(w, a.asset as Guid, r.domain));
     const diff = r.rows.filter((x) => now.has(x) === off);
     if (diff.length) glue.columns.write(r.domain, MESH_COLUMNS.selected, diff, diff.map(() => (off ? 0 : 1)));
     else mesh.comment({ code: "selectionUnchanged" });
@@ -506,21 +506,21 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
-  def("mesh.selectAround", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).", {
-    guid: GUID,
+  def("mesh.select_around", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).", {
+    asset: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
     edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
     face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
     deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take them out of the selection instead of adding (default false)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d), off = a.deselect === true;
     const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp", e));
     let changed = 0;
     for (const k of ["point", "edge", "face"] as const) {
-      const now = new Set(selectedElements(w, a.guid as Guid, k)), flip = r[k].filter((x) => now.has(x) === off);
+      const now = new Set(selectedElements(w, a.asset as Guid, k)), flip = r[k].filter((x) => now.has(x) === off);
       if (flip.length) { glue.columns.write(k, MESH_COLUMNS.selected, flip, flip.map(() => (off ? 0 : 1))); changed += flip.length; }
     }
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
@@ -528,7 +528,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   for (const more of [true, false]) {
-    def(more ? "mesh.selectMore" : "mesh.selectLess", more
+    def(more ? "mesh.select_more" : "mesh.select_less", more
       ? "Grows the selection by one step the way Blender's Select More does (region_extend). Points, edges and faces are each grown on their own, as in Blender's vertex, edge and face select modes."
       : "Shrinks the selection by one step the way Blender's Select Less does (region_extend, contract). Points, edges and faces are each shrunk on their own, as in Blender's vertex, edge and face select modes. Unlike Blender, a kind that would shrink to nothing is left as it is.", {
       guid: GUID,
@@ -565,23 +565,23 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   };
   const flagArg = (C: string, a: Args, k: string, dflt: boolean): boolean => { if (!has(a, k)) return dflt; if (typeof a[k] !== "boolean") fail(C, `${k}: ${String(a[k])} is not true or false`); return a[k] as boolean; };
 
-  def("mesh.selectShortestPath", "Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.", {
-    guid: GUID, kind: KIND_PARAM,
+  def("mesh.select_shortest_path", "Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.", {
+    asset: GUID, domain: KIND_PARAM,
     from: { shape: NUM, optional: true, doc: "Row of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing." },
     to: { shape: NUM, doc: "Row of the element the path ends at (the clicked one)." },
-    faceStep: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false." },
-    topologyDistance: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Topology Distance: count steps instead of measuring length. Default false." },
+    face_step: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false." },
+    topology_distance: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Topology Distance: count steps instead of measuring length. Default false." },
     fill: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Fill Region: select every element between the two ends (default false)." },
     skip: { shape: NUM, optional: true, doc: "Checker along the path: how many to leave out in each repeat (0 or more; default 0 = none left out). Not used with fill." },
     nth: { shape: NUM, optional: true, doc: "Checker along the path: how many to take in each repeat (1 or more; default 1)." },
     offset: { shape: NUM, optional: true, doc: "Checker along the path: shift of the repeat (whole number; default 0)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid, d = kindOf(C, "kind", a.kind);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), g = a.asset as Guid, d = kindOf(C, "domain", a.domain);
     const [to] = rowsOf(C, mesh, d, [a.to], "to");
     let from: number;
     if (has(a, "from")) [from] = rowsOf(C, mesh, d, [a.from], "from");
     else { const act = glue.active.get(); if (!act || act.domain !== d) { mesh.comment({ code: "noActiveSelection", kind: d }); return NONE; } from = act.row; }
-    const params = { faceStep: flagArg(C, a, "faceStep", false), topologyDistance: flagArg(C, a, "topologyDistance", false) }, fill = flagArg(C, a, "fill", false);
+    const params = { faceStep: flagArg(C, a, "face_step", false), topologyDistance: flagArg(C, a, "topology_distance", false) }, fill = flagArg(C, a, "fill", false);
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 0, 1e6) : 0, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
     let path: number[] | null = null;
     if (from !== to) path = fill ? pathRegion(mesh, d, from, to) : d === "point" ? pathPoints(mesh, from, to, params) : d === "edge" ? pathEdges(mesh, from, to, params) : pathFaces(mesh, from, to, params);
@@ -601,13 +601,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.selectSimilar", "Adds elements similar to the selected ones of the same kind, the way Blender's Select Similar does (Shift+G). The kind comes from type. Never deselects.", {
-    guid: GUID,
+  def("mesh.select_similar", "Adds elements similar to the selected ones of the same kind, the way Blender's Select Similar does (Shift+G). The kind comes from type. Never deselects.", {
+    asset: GUID,
     type: { shape: { kind: "string" }, doc: `One of ${SIMILAR_TYPES.join(", ")}. Lengths and areas in meters; edgeLength compares squared lengths, as Blender does.` },
     compare: { shape: { kind: "string" }, optional: true, doc: "equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edgeFaceAngle always uses equal, as in Blender)." },
     threshold: { shape: NUM, optional: true, doc: "Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), g = a.asset as Guid;
     const type = a.type as SimilarType;
     if (!SIMILAR_TYPES.includes(type)) fail(C, `type: ${String(a.type)} is not one of ${SIMILAR_TYPES.join(", ")}`);
     const compare = (has(a, "compare") ? a.compare : "equal") as SimilarCompare;
@@ -623,17 +623,17 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.selectNonManifold", "Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.", {
-    guid: GUID,
+  def("mesh.select_non_manifold", "Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.", {
+    asset: GUID,
     extend: { shape: { kind: "boolean" }, optional: true, doc: "Keep the current selection (default true); false = clear points, edges and faces first." },
     wire: { shape: { kind: "boolean" }, optional: true, doc: "Wire edges (no faces). Default true." },
     boundary: { shape: { kind: "boolean" }, optional: true, doc: "Boundary edges (one face). Default true." },
-    multiFace: { shape: { kind: "boolean" }, optional: true, doc: "Edges with more than two faces. Default true." },
-    nonContiguous: { shape: { kind: "boolean" }, optional: true, doc: "Edges between two faces with opposite windings. Default true." },
-    verts: { shape: { kind: "boolean" }, optional: true, doc: "Points that are loose, on wire or many-face edges, or where faces around them do not form one fan. Default true." },
+    multi_face: { shape: { kind: "boolean" }, optional: true, doc: "Edges with more than two faces. Default true." },
+    non_contiguous: { shape: { kind: "boolean" }, optional: true, doc: "Edges between two faces with opposite windings. Default true." },
+    points: { shape: { kind: "boolean" }, optional: true, doc: "Points that are loose, on wire or many-face edges, or where faces around them do not form one fan. Default true." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
-    const o = { wire: flagArg(C, a, "wire", true), boundary: flagArg(C, a, "boundary", true), multiFace: flagArg(C, a, "multiFace", true), nonContiguous: flagArg(C, a, "nonContiguous", true), verts: flagArg(C, a, "verts", true) };
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), g = a.asset as Guid;
+    const o = { wire: flagArg(C, a, "wire", true), boundary: flagArg(C, a, "boundary", true), multiFace: flagArg(C, a, "multi_face", true), nonContiguous: flagArg(C, a, "non_contiguous", true), verts: flagArg(C, a, "points", true) };
     const r = selectNonManifold(mesh, o);
     let changed = 0;
     if (!flagArg(C, a, "extend", true)) {
@@ -646,8 +646,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.selectNth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.", {
-    guid: GUID,
+  def("mesh.select_nth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.", {
+    asset: GUID,
     point: { shape: NUM, optional: true, doc: "Row of the start point." },
     edge: { shape: NUM, optional: true, doc: "Row of the start edge." },
     face: { shape: NUM, optional: true, doc: "Row of the start face." },
@@ -655,7 +655,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     nth: { shape: NUM, optional: true, doc: "How many to keep in each repeat (1 or more; default 1). Blender's Selected." },
     offset: { shape: NUM, optional: true, doc: "Shift of the repeat (whole number; default 0)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), g = a.asset as Guid;
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length > 1) fail(C, "give at most one of point, edge, face");
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
@@ -669,37 +669,37 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.selectSharpEdges", "Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.", {
-    guid: GUID,
+  def("mesh.select_sharp_edges", "Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.", {
+    asset: GUID,
     sharpness: { shape: NUM, optional: true, doc: "Radians (0.01 degrees to pi; default 30 degrees, as in Blender)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const sharpness = has(a, "sharpness") ? finite(C, "sharpness", a.sharpness) : (30 * Math.PI) / 180;
     if (!(sharpness >= (0.01 * Math.PI) / 180 - 1e-12 && sharpness <= Math.PI + 1e-9)) fail(C, `sharpness: ${sharpness} must be from 0.01 degrees to pi`);
-    if (!putSel(glue, w, a.guid as Guid, "edge", selectSharpEdges(mesh, sharpness), true)) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, w, a.asset as Guid, "edge", selectSharpEdges(mesh, sharpness), true)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
 
-  def("mesh.selectRandom", "Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.", {
-    guid: GUID, kind: KIND_PARAM,
+  def("mesh.select_random", "Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.", {
+    asset: GUID, domain: KIND_PARAM,
     ratio: { shape: NUM, optional: true, doc: "Share of the elements, 0 to 1 (default 0.5)." },
     seed: { shape: NUM, optional: true, doc: "Whole number 0 or more (default 0)." },
     deselect: { shape: { kind: "boolean" }, optional: true, doc: "Deselect them instead (Blender's Action: Deselect; default false)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), d = kindOf(C, "kind", a.kind);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), d = kindOf(C, "domain", a.domain);
     const ratio = has(a, "ratio") ? finite(C, "ratio", a.ratio) : 0.5;
     if (!(ratio >= 0 && ratio <= 1)) fail(C, `ratio: ${ratio} must be from 0 to 1`);
     const seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 0xffffffff) : 0;
-    if (!putSel(glue, w, a.guid as Guid, d, selectRandom(mesh, d, ratio, seed), !flagArg(C, a, "deselect", false))) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, w, a.asset as Guid, d, selectRandom(mesh, d, ratio, seed), !flagArg(C, a, "deselect", false))) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
 
-  def("mesh.selectMirror", "Selects the mirror image of the selection across one or more axes of this geometry's own space, the way Blender's Select Mirror does (positions within 0.00002 m; no topology mirror). Points, edges and faces are each mirrored on their own. With several axes they are done one after another, x then y then z, as in Blender.", {
-    guid: GUID,
+  def("mesh.select_mirror", "Selects the mirror image of the selection across one or more axes of this geometry's own space, the way Blender's Select Mirror does (positions within 0.00002 m; no topology mirror). Points, edges and faces are each mirrored on their own. With several axes they are done one after another, x then y then z, as in Blender.", {
+    asset: GUID,
     axes: { shape: { kind: "string" }, optional: true, doc: "Letters from x, y, z (default x)." },
     extend: { shape: { kind: "boolean" }, optional: true, doc: "Keep the current selection and add the mirror (default false = the mirror replaces it)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), g = a.guid as Guid;
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), g = a.asset as Guid;
     const axesStr = has(a, "axes") ? String(a.axes) : "x";
     if (!/^[xyz]+$/.test(axesStr) || new Set(axesStr).size !== axesStr.length) fail(C, `axes: ${axesStr} must be letters from x, y, z, each at most once`);
     const extend = flagArg(C, a, "extend", false);
@@ -723,27 +723,27 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.extrudeRegion", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
-    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+  def("mesh.extrude_region", "Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the given faces as one region, edges and points too; then moves the new part by an offset, or each new point along its own normal direction. Lengths in meters.", {
+    asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     offset: { shape: VEC3, optional: true, doc: "How far the extruded part moves, meters (default [0, 0, 0] = leave it in place)." },
     along: { shape: NUM, optional: true, doc: "Instead of offset: each new point moves this far along its own normal direction (faces: as Blender's Extrude Along Normals, the angle-weighted normal of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters." },
     even: { shape: { kind: "boolean" }, optional: true, doc: "With along and faces: Offset Even of Blender's Shrink/Fatten, scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
-    normalFlip: { shape: { kind: "boolean" }, optional: true, doc: "Flip the normals of the new side faces (Blender's Flip Normals; default false)." },
-    dissolveOrtho: { shape: { kind: "boolean" }, optional: true, doc: "Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false)." },
+    normal_flip: { shape: { kind: "boolean" }, optional: true, doc: "Flip the normals of the new side faces (Blender's Flip Normals; default false)." },
+    dissolve_ortho: { shape: { kind: "boolean" }, optional: true, doc: "Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false)." },
     steps: { shape: NUM, optional: true, doc: "Extrude this many times, each time from the part the previous time made, each time moved by offset / along (Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：从老内核换到新的底层动作（src/freeform/ops/extrude.ts，照 Blender）
     // 2026-11-29（Claude Opus 5.5）：加 even / normalFlip / dissolveOrtho；新侧边的接缝、棱照 Blender 的 bm_extrude_region_edge_flag 从新点上两边都有面的边带过来。
     if (has(a, "offset") && has(a, "along")) fail(C, "give offset or along, not both");
     const o = has(a, "offset") ? vec(C, "offset", a.offset) : { x: 0, y: 0, z: 0 }, along = has(a, "along") ? finite(C, "along", a.along) : null;
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     const even = a.even === true, steps = stepsOf(C, a);
     atomic(C, () => { let cur = input; for (let step = 0; step < steps; step++) {   // 2026-12-02（UX 表第 44 件，打数「量 *N」「量 /N」）：照 Blender 的 Extrude Repeat，下一次从这一次长出来的那份接着挤
       const input = cur;
       const dirs = along !== null ? extrudeDirections(mesh, input) : null;
-      const r = extrudeRegion(mesh, input, { normalFlip: a.normalFlip === true, dissolveOrtho: a.dissolveOrtho === true, edgesExclude: onClipPlanes(w, a.guid as Guid, mesh, input.faces) });
+      const r = extrudeRegion(mesh, input, { normalFlip: a.normal_flip === true, dissolveOrtho: a.dissolve_ortho === true, edgesExclude: onClipPlanes(w, a.asset as Guid, mesh, input.faces) });
       const at = new Float64Array(3 * r.copies.length);
       const live = r.copies.map((c) => mesh.pointAlive(c));   // 流形挤出塌掉的点只会是原来的点，新点都还在；照样只挪活着的
       const rows = r.copies.filter((_, i) => live[i]), src = r.sources.filter((_, i) => live[i]);
@@ -771,17 +771,17 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-11-29（Claude Opus 5.5，user「解决一下自由建模的E和I没做彻底的问题，和blender对拍」）：Blender 的 Extrude Individual Faces
   //   = extrude_discrete_faces + 收缩 / 膨胀（每个新点沿它那张面的法向走；一张面的等厚倍数是 1，所以没有 even）。
-  def("mesh.extrudeFaces", "Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.", {
-    guid: GUID, faces: ROWS("the faces to extrude"),
+  def("mesh.extrude_faces", "Extrudes each face on its own the way Blender's Extrude Individual Faces does (bmo_extrude_discrete_faces): every face gets its own copy and a ring of side faces; then each copy moves along its face's normal. Lengths in meters.", {
+    asset: GUID, faces: ROWS("the faces to extrude"),
     along: { shape: NUM, optional: true, doc: "How far each face moves along its own normal, meters (default 0 = leave it in place)." },
     steps: { shape: NUM, optional: true, doc: "Extrude this many times, each time from the faces the previous time made, each time moved by along (as Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
   }, (w, p, a, C) => {
     const along = has(a, "along") ? finite(C, "along", a.along) : 0, steps = stepsOf(C, a);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs0 = rowsOf(C, mesh, "face", a.faces, "faces");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), fs0 = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs0.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => { let fs = fs0; for (let step = 0; step < steps && fs.length; step++) {   // 2026-12-02（UX 表第 44 件）：下一次从这一次复制出来的面接着挤
       const no = new Map(fs.map((f) => { const n = faceNormal(mesh, f); return [f, n] as const; }));
-      const planes = clipSource ? clipSource(w, a.guid as Guid) : [];
+      const planes = clipSource ? clipSource(w, a.asset as Guid) : [];
       const r = extrudeFaces(mesh, fs, planes.length ? (x, y) => { const px = mesh.pointAt(x), py = mesh.pointAt(y); return planes.some(({ axis }) => px[axis] === 0 && py[axis] === 0); } : undefined);
       if (along !== 0) {
         const at = new Float64Array(3 * r.copies.length);
@@ -869,7 +869,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return { points: r.points, edges: r.edges, faces: r.faces };
   };
   def("mesh.duplicate", "Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other column is copied as the numbers it holds; row-number columns follow the copies (a row not copied along = -1); a column dest lacks is added with its declaration, a column declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).", {
-    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+    asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { shape: { kind: "guid" }, optional: true, doc: "The definition whose mesh gets the copies (default: the same geometry)." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
   }, (w, p, a, C) => {
@@ -879,8 +879,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
   // 部件引擎工单第 10 刀（2026-12-06 Claude Fable 5.2）：整份几何抄进另一个定义——统筹的系统（部件引擎的 part.explode）不认识行号，只说「这样东西的整份几何」。
   //   和 mesh.duplicate 带 dest 是同一份程序（上面的 runDuplicateInto），点名的换成全部。经 API 的登记里这一家的声明（GEOMETRY 里的 duplicateAll）被找到。
-  def("mesh.duplicateAll", "Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.", {
-    guid: GUID,
+  def("mesh.duplicate_all", "Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.", {
+    asset: GUID,
     dest: { shape: { kind: "guid" }, doc: "The definition whose mesh gets the copies." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
   }, (w, p, a, C) => runDuplicateInto(w, p, a, C, true));
@@ -890,11 +890,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   //   ③ 原处照 Separate 的删法删（ops/delete.ts 的 separateRemove）：留下来的面还要的边和点不删。
   //   选区：原处这三样里留下来的不再选着（Blender：分完全不选）；dest 里全不选、再选上抄过去的。
   def("mesh.separate", "Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' rows in dest.", {
-    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+    asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { shape: { kind: "guid" }, doc: "The definition whose mesh gets what is separated (not this one)." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
   }, (w, p, a, C) => {
-    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     if (a.dest === g) fail(C, "dest: separating into the same geometry does nothing; give another definition");
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
@@ -916,23 +916,23 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (more.edges > 0) mesh.comment({ code: "edgesCameAlong", count: more.edges });
     return out;
   });
-  def("mesh.duplicateMove", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
-    guid: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
+  def("mesh.duplicate_move", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
+    asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     value: { shape: VEC3, optional: true, doc: "How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place)." },
   }, (w, p, a, C) => runDuplicate(w, p, a, C, has(a, "value") ? vec(C, "value", a.value) : { x: 0, y: 0, z: 0 }));
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：老内核的 mesh.cutFace（只切一张面、一条路）换成 mesh.knife（一张刀网、可以跨面），
   //   新的底层动作 src/freeform/ops/knife.ts，照 Blender 的 knife_make_cuts。刀网怎么从屏幕上来归刀那个工具。
   def("mesh.knife", "Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.", {
-    guid: GUID,
-    verts: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters." },
+    asset: GUID,
+    points: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters." },
     edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it)." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
     const only = (s: Record<string, unknown>, keys: readonly string[]) => Object.keys(s).length === keys.length && keys.every((k) => has(s, k));
     const one = (d: Dom, v: unknown, field: string) => rowsOf(C, mesh, d, [v], field)[0];
-    const verts: KnifeVert[] = (a.verts as readonly unknown[]).map((s, i) => {
+    const verts: KnifeVert[] = (a.points as readonly unknown[]).map((s, i) => {
       const at = `verts[${i}]`;
       if (obj(s) && only(s, ["point"])) return { point: one("point", s.point, `${at}.point`) };
       if (obj(s) && only(s, ["edge", "t"])) {
@@ -977,22 +977,22 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   };
   const BRIDGE_TYPES: readonly BridgeType[] = ["single", "closed", "pairs"];
   const EDGERING_INTERPS: readonly EdgeringInterp[] = ["linear", "path", "surface"];
-  def("mesh.bridgeEdgeLoops", "Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.", {
-    guid: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
+  def("mesh.bridge_edge_loops", "Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.", {
+    asset: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
     type: { shape: { kind: "string" }, optional: true, doc: "How several loops connect: single (default; one after another, Blender's Open Loop) | closed (last back to first, three loops or more) | pairs (two by two)." },
     merge: { shape: { kind: "boolean" }, optional: true, doc: "Merge each pair of loops into one instead of making faces (default false; loops need the same number of points)." },
-    mergeFactor: { shape: NUM, optional: true, doc: "With merge: where the merged loop goes, 0 = first loop, 1 = second (default 0.5)." },
+    merge_factor: { shape: NUM, optional: true, doc: "With merge: where the merged loop goes, 0 = first loop, 1 = second (default 0.5)." },
     twist: { shape: NUM, optional: true, doc: "For closed loops: shift which points connect by this many (-1000 to 1000; default 0)." },
     cuts: { shape: NUM, optional: true, doc: "Cut the bridge this many times (0 to 1000; default 0). Blender's number_cuts." },
     interpolation: { shape: { kind: "string" }, optional: true, doc: "Where the cuts go: path (default; along a curve between the loop centers, Blend Path) | surface (each bridge edge curves with the surfaces at its ends, Blend Surface) | linear." },
     smoothness: { shape: NUM, optional: true, doc: "How much the cuts curve (0 to 1000; default 1)." },
-    profileShape: { shape: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverseSquare | sharp | linear." },
-    profileFactor: { shape: NUM, optional: true, doc: "How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0)." },
+    profile_shape: { shape: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverseSquare | sharp | linear." },
+    profile_factor: { shape: NUM, optional: true, doc: "How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0)." },
   }, (w, p, a, C) => {
     const type = (has(a, "type") ? a.type : "single") as BridgeType;
     if (!BRIDGE_TYPES.includes(type)) fail(C, `type: ${String(a.type)} is not one of ${BRIDGE_TYPES.join(", ")}`);
     const merge = a.merge === true;
-    const mergeFactor = has(a, "mergeFactor") ? finite(C, "mergeFactor", a.mergeFactor) : 0.5;
+    const mergeFactor = has(a, "merge_factor") ? finite(C, "merge_factor", a.merge_factor) : 0.5;
     if (!(mergeFactor >= 0 && mergeFactor <= 1)) fail(C, `mergeFactor: ${mergeFactor} must be from 0 to 1`);
     const twist = has(a, "twist") ? intIn(C, "twist", a.twist, -1000, 1000) : 0;
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 0;
@@ -1000,11 +1000,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!EDGERING_INTERPS.includes(interpolation)) fail(C, `interpolation: ${String(a.interpolation)} is not one of ${EDGERING_INTERPS.join(", ")}`);
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 1;
     if (!(smooth >= 0 && smooth <= 1000)) fail(C, `smoothness: ${smooth} must be from 0 to 1000`);
-    const profileShape = has(a, "profileShape") ? a.profileShape : "smooth";
+    const profileShape = has(a, "profile_shape") ? a.profile_shape : "smooth";
     if (!(FALLOFFS as readonly unknown[]).includes(profileShape)) fail(C, `profileShape: ${String(profileShape)} is not one of ${FALLOFFS.join(", ")}`);
-    const profileFactor = has(a, "profileFactor") ? finite(C, "profileFactor", a.profileFactor) : 0;
+    const profileFactor = has(a, "profile_factor") ? finite(C, "profile_factor", a.profile_factor) : 0;
     if (Math.abs(profileFactor) > 1000) fail(C, `profileFactor: ${profileFactor} must be from -1000 to 1000`);
-    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
     let r: ReturnType<typeof bridgeEdgeLoops>;
@@ -1019,29 +1019,29 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
   def("mesh.loft", "Lofts a smooth NURBS surface through two or more edge loops (sections) and meshes it as quads: the surface goes exactly through every point of every loop (global surface interpolation / skinning, The NURBS Book 9.2.5 and 10.3), cuts rows are added between each two loops. Loops are found, ordered and aligned as Bridge Edge Loops does; every loop needs the same number of points and all open or all closed. With faces given, they are removed and their boundary loops are used.", {
-    guid: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
+    asset: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
     cuts: { shape: NUM, optional: true, doc: "Rows added between each two loops (0 to 1000; default 4)." },
     closed: { shape: { kind: "boolean" }, optional: true, doc: "Connect the last loop back to the first (three loops or more; default false)." },
     degree: { shape: NUM, optional: true, doc: "Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight)." },
     method: { shape: { kind: "string" }, optional: true, doc: "How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns)." },
     // 2026-12-03（Claude Opus 5.5）：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」——选择没记住先后，以后由交互把先后递进来
     sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sectionsClosed." },
-    sectionsClosed: { shape: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
+    sections_closed: { shape: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
     const degree = has(a, "degree") ? intIn(C, "degree", a.degree, 1, 7) : 3;
     const method = has(a, "method") ? a.method : "chord";
     if (method !== "chord" && method !== "centripetal") fail(C, `method: ${String(method)} is not one of chord, centripetal`);
-    const g = a.guid as Guid, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     const given = has(a, "sections");
     if (given && (has(a, "edges") || has(a, "faces"))) fail(C, "sections: give either sections or edges / faces, not both");
-    if (given && !has(a, "sectionsClosed")) fail(C, "sectionsClosed: say whether the given sections are closed");
-    if (!given && has(a, "sectionsClosed")) fail(C, "sectionsClosed: only goes with sections");
+    if (given && !has(a, "sections_closed")) fail(C, "sectionsClosed: say whether the given sections are closed");
+    if (!given && has(a, "sections_closed")) fail(C, "sectionsClosed: only goes with sections");
     const opts = { cuts, closed: a.closed === true, degree, method: method as "chord" | "centripetal" };
     let r: ReturnType<typeof loft>;
     if (given) {
       const secs = (a.sections as readonly ArrayLike<number>[]).map((x, k) => rowsOf(C, mesh, "point", x, `sections[${k}]`, "refuse"));
-      try { r = loftThrough(mesh, secs, a.sectionsClosed === true, opts); }
+      try { r = loftThrough(mesh, secs, a.sections_closed === true, opts); }
       catch (e) {
         if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
         return refuse(C, msg(e));
@@ -1061,13 +1061,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）
-  def("mesh.cutLoop", "Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).", {
-    guid: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
+  def("mesh.loop_cut", "Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).", {
+    asset: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
     cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1). Blender's number_cuts." },
     smoothness: { shape: NUM, optional: true, doc: "Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness." },
     falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear." },
     factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge." },
-    correctFaceAttributes: CORRECT(true),
+    correct_face_attributes: CORRECT(true),
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 0;
@@ -1076,7 +1076,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!(FALLOFFS as readonly unknown[]).includes(falloff)) fail(C, `falloff: ${String(falloff)} is not one of ${FALLOFFS.join(", ")}`);
     const factor = has(a, "factor") ? finite(C, "factor", a.factor) : 0;
     if (!(factor >= -1 && factor <= 1)) fail(C, `factor: ${factor} must be from -1 to 1`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes !== false), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes !== false), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
     atomic(C, () => {
       const r = loopCut(mesh, e, { cuts, smooth, falloff: falloff as SubdivideFalloff, factor });
       // 选区照 Blender（BM_mesh_esubdivide 的 seltype）：环切 = 碰过的先全不选、再选连出来的边（连带两头的点）；起头只有线 = 选切出来的点和边；旁边没有四边形 = 不选。
@@ -1091,12 +1091,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.deleteElements", "Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  def("mesh.delete_elements", "Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     only: { shape: { kind: "boolean" }, optional: true, doc: "Delete just these and leave everything else behind (default false). Faces: Blender's Only Faces (their edges and points stay). Edges: Blender's Only Edges & Faces (the faces along them go, their points stay). Points cannot be given with it." },
   }, (w, p, a, C) => {
     const only = a.only === true;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     if (only && points.length) fail(C, "only: deleting a point always takes its edges and faces; give faces or edges");
@@ -1105,10 +1105,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-28（Claude Fable 5.2；user「删除相关的其他东西做完」）：删松散的（Blender 的 Clean Up › Delete Loose，edbm_delete_loose_exec）
-  def("mesh.deleteLoose", "Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. Faces first, then edges, then points.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  def("mesh.delete_loose", "Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. Faces first, then edges, then points.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => {
@@ -1121,16 +1121,16 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：溶解从 mesh.deleteElements 的开关拆成自己的命令，换到新的底层动作（src/freeform/ops/dissolve.ts，照 Blender 的 bmo_dissolve.cc）
   def("mesh.dissolve", "Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. Points first, then edges, then faces.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
-    useVerts: { shape: { kind: "boolean" }, optional: true, doc: "Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts." },
-    faceSplit: { shape: { kind: "boolean" }, optional: true, doc: "Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split." },
-    boundaryTear: { shape: { kind: "boolean" }, optional: true, doc: "Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear." },
-    angleThreshold: { shape: NUM, optional: true, doc: "Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    use_points: { shape: { kind: "boolean" }, optional: true, doc: "Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts." },
+    face_split: { shape: { kind: "boolean" }, optional: true, doc: "Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split." },
+    boundary_tear: { shape: { kind: "boolean" }, optional: true, doc: "Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear." },
+    angle_threshold: { shape: NUM, optional: true, doc: "Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
   }, (w, p, a, C) => {
     const flag = (k: string): boolean | undefined => (has(a, k) ? a[k] === true : undefined);
-    const angle = has(a, "angleThreshold") ? finite(C, "angleThreshold", a.angleThreshold) : undefined;
+    const angle = has(a, "angle_threshold") ? finite(C, "angle_threshold", a.angle_threshold) : undefined;
     if (angle !== undefined && !(angle >= 0 && angle <= Math.PI + 1e-9)) fail(C, `angleThreshold: ${angle} must be from 0 to pi`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => {
@@ -1152,18 +1152,18 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   // 2026-11-28（Claude Fable 5.2，上岸表第 14 件剩下的；user「有限溶解、溶解退化的面」）：有限溶解（src/freeform/ops/dissolve-limit.ts，照 Blender 的 BM_mesh_decimate_dissolve_ex）
-  def("mesh.dissolveLimited", "Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true),
-    angleLimit: { shape: NUM, optional: true, doc: "Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit." },
-    dissolveBoundaries: { shape: { kind: "boolean" }, optional: true, doc: "Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries." },
+  def("mesh.dissolve_limited", "Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true),
+    angle_limit: { shape: NUM, optional: true, doc: "Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit." },
+    dissolve_boundaries: { shape: { kind: "boolean" }, optional: true, doc: "Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries." },
     delimit: { shape: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"seam\", \"sharp\". Default [\"normal\"], as in Blender." },
   }, (w, p, a, C) => {
-    const angleLimit = has(a, "angleLimit") ? finite(C, "angleLimit", a.angleLimit) : undefined;
+    const angleLimit = has(a, "angle_limit") ? finite(C, "angle_limit", a.angle_limit) : undefined;
     if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angleLimit: ${angleLimit} must be from 0 to pi`);
     const delimit = has(a, "delimit") ? a.delimit : ["normal"];
     if (!Array.isArray(delimit) || delimit.some((d) => !(DELIMITS as readonly unknown[]).includes(d))) fail(C, `delimit: a list of ${DELIMITS.join(", ")}`);
     const by = new Set(delimit as string[]);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
     // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
@@ -1171,19 +1171,19 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       (by.has("seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp", e))
       || (by.has("material") && (glue.columns.read("face", "material_slot", [fa])[0] ?? 0) !== (glue.columns.read("face", "material_slot", [fb])[0] ?? 0)) : undefined;
     atomic(C, () => {
-      const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: by.has("normal"), isDelimiter });
+      const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolve_boundaries === true, delimitNormal: by.has("normal"), isDelimiter });
       if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.selected, r.faces, r.faces.map(() => 1));   // Blender：并成的面选上（region.out）
       if (!r.joined && !r.points) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: 0 });
     });
     return NONE;
   });
   // 溶解退化的（src/freeform/ops/dissolve-degenerate.ts，照 Blender 的 bmo_dissolve_degenerate_exec）
-  def("mesh.dissolveDegenerate", "Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line.", {
-    guid: GUID, edges: ROWS("the edges to look among"),
+  def("mesh.dissolve_degenerate", "Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line.", {
+    asset: GUID, edges: ROWS("the edges to look among"),
     distance: { shape: NUM, optional: true, doc: "Shorter than this counts as zero, meters (more than 0; default 0.0001, as in Blender). Blender's threshold." },
   }, (w, p, a, C) => {
     const dist = has(a, "distance") ? positive(C, "distance", a.distance) : 0.0001;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     atomic(C, () => {
       const r = dissolveDegenerate(mesh, es, dist);
@@ -1192,23 +1192,23 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.insetFaces", "Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the given faces as one region (only its border is inset); individual = each face on its own. Lengths in meters.", {
-    guid: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset thickness, meters (0 or more). Blender's thickness." },
+  def("mesh.inset_faces", "Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the given faces as one region (only its border is inset); individual = each face on its own. Lengths in meters.", {
+    asset: GUID, faces: ROWS("the faces to inset"), distance: { shape: NUM, doc: "Inset thickness, meters (0 or more). Blender's thickness." },
     individual: { shape: { kind: "boolean" }, optional: true, doc: "Each face on its own instead of one region (default false, as in Blender)." },
     depth: { shape: NUM, optional: true, doc: "Raise the inset along the normals, meters (default 0)." },
     even: { shape: { kind: "boolean" }, optional: true, doc: "Offset even: keep the inset width the same at corners (default true)." },
     relative: { shape: { kind: "boolean" }, optional: true, doc: "Offset relative: scale by the lengths of nearby edges (default false)." },
     boundary: { shape: { kind: "boolean" }, optional: true, doc: "Region only: inset open borders too (default true)." },
-    edgeRail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
+    edge_rail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
     outset: { shape: { kind: "boolean" }, optional: true, doc: "Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false)." },
-    selectOuter: { shape: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
-    correctFaceAttributes: CORRECT(true),
+    select_outer: { shape: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
+    correct_face_attributes: CORRECT(true),
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
     const d = finite(C, "distance", a.distance);
     if (d < 0) fail(C, `distance: ${d} must be 0 or more`);
     const depth = has(a, "depth") ? finite(C, "depth", a.depth) : 0;
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
     atomic(C, () => {
@@ -1225,11 +1225,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       //     夹的话内圈贴回坐标面，靠镜像面的那张外圈面躺进坐标面里。
       const rims = a.individual === true
         ? glue.clip.free(() => insetIndividual(mesh, fs, o))
-        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edgeRail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.guid as Guid, mesh, tagged) });
+        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edge_rail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.asset as Guid, mesh, tagged) });
       // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
       const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
       if (all.length) glue.columns.write("face", MESH_COLUMNS.selected, all, all.map(() => 0));
-      const pick = (a.selectOuter === true ? rims : fs).filter((f) => mesh.faceAlive(f));
+      const pick = (a.select_outer === true ? rims : fs).filter((f) => mesh.faceAlive(f));
       if (pick.length) glue.columns.write("face", MESH_COLUMNS.selected, pick, pick.map(() => 1));
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
@@ -1323,12 +1323,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (r.badFaces > 0) mesh.comment({ code: "bevel.badFaces", count: r.badFaces });
     if (!r.faces.length && !r.rebuilt.length) mesh.comment({ code: "bevel.nothing", kind, count: asked });
   };
-  def("mesh.bevelEdges", "Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).", {
-    guid: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+  def("mesh.bevel_edges", "Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).", {
+    asset: GUID, edges: ROWS("the edges to bevel"), tuple_size: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
     ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
-    const wd = positive(C, "width", a.width);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const wd = positive(C, "tuple_size", a.tuple_size);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     const near = [...new Set(es.flatMap((e) => mesh.edgePoints(e)))];
     const o = bevelOptions(C, a, mesh, glue, near, wd);
@@ -1336,12 +1336,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
 
-  def("mesh.bevelPoints", "Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).", {
-    guid: GUID, points: ROWS("the points to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+  def("mesh.bevel_points", "Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).", {
+    asset: GUID, points: ROWS("the points to bevel"), tuple_size: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
     ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
-    const wd = positive(C, "width", a.width);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    const wd = positive(C, "tuple_size", a.tuple_size);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     if (!ps.length) cancel(C, "tooFewElements", { kind: "point", need: 1, got: 0 }, "points: give at least one point");
     const o = bevelOptions(C, a, mesh, glue, ps, wd);
     atomic(C, () => bevelGlue(C, a, mesh, glue, bevelVerts(mesh, ps, o), "point", ps.length));
@@ -1357,11 +1357,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });   // 并掉了几个点（2026-12-07；user：「能预览看见有多少个点被合并」）
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   };
-  def("mesh.mergePoints", "Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.", {
-    guid: GUID, points: ROWS("the points to merge (two or more)"),
+  def("mesh.merge_points", "Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.", {
+    asset: GUID, points: ROWS("the points to merge (two or more)"),
     target: { shape: { kind: "json" }, doc: "\"center\", \"first\", \"last\", or [x, y, z] in meters." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "points: give two or more points");
     const t = a.target;
     const co: readonly [number, number, number] = t === "center" ? centerOf(mesh, ps) : t === "first" ? mesh.pointAt(ps[0]) : t === "last" ? mesh.pointAt(ps[ps.length - 1])
@@ -1369,22 +1369,22 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return atomic(C, () => merged(mesh, glue, pointMerge(mesh, ps, co), true));
   });
   // 2026-12-03 user：「塌缩」改名「分别合并」，英文名一起换（原 mesh.collapseEdges）；旧名留给搜索别名（UX 表）。
-  def("mesh.mergeEach", "Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).", {
-    guid: GUID, edges: ROWS("the edges; each connected group becomes one point"),
+  def("mesh.merge_each", "Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).", {
+    asset: GUID, edges: ROWS("the edges; each connected group becomes one point"),
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     return atomic(C, () => merged(mesh, glue, collapseEdges(mesh, es)));
   });
-  def("mesh.mergeByDistance", "Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.", {
-    guid: GUID, points: ROWS("the points to look among (two or more)"),
+  def("mesh.merge_by_distance", "Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.", {
+    asset: GUID, points: ROWS("the points to look among (two or more)"),
     distance: { shape: NUM, optional: true, doc: "Merge distance, meters (0 or more; default 0.0001, as in Blender)." },
     unselected: { shape: { kind: "boolean" }, optional: true, doc: "Also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough." },
   }, (w, p, a, C) => {
     const unselected = a.unselected === true;
     const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
     if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     const need = unselected ? 1 : 2;
     if (ps.length < need) cancel(C, "tooFewElements", { kind: "point", need, got: ps.length }, `points: give ${need === 1 ? "at least one point" : "two or more points"}`);
     return atomic(C, () => {
@@ -1398,13 +1398,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 焊到别的点上（2026-12-07 Claude Fable 5.2；user：「炸开的时候加一个马后炮就是自动焊接」「就是只焊接两个被合并物体之间的」）：
   //   点名的图元带着的点只并到没点名的点上，点名的点之间不互相并；没点名的点留在原处、不会被并掉。找重合点 = 按距离合并的同一份（removeDoubles，多一个开关）。
   //   参数的样子 = API 的登记里 weldElements 这件事定死的（points / edges / faces 都收），所以是单独一条，不是 mesh.mergeByDistance 的参数。一个都没并上 = 什么都不做、不说话。
-  def("mesh.weldOnto", "Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  def("mesh.weld_onto", "Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     distance: { shape: NUM, optional: true, doc: "Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance)." },
   }, (w, p, a, C) => {
     const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
     if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const given = new Set<number>(rowsOf(C, mesh, "point", a.points, "points"));
     for (const e of rowsOf(C, mesh, "edge", a.edges, "edges")) for (const x of mesh.edgePoints(e)) given.add(x);
     for (const f of rowsOf(C, mesh, "face", a.faces, "faces")) for (const c of mesh.ringCorners(f)) given.add(mesh.cornerPoint(c));
@@ -1416,10 +1416,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
   });
 
-  def("mesh.fillFaces", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
-    guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+  def("mesh.make_edge_face", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
     if (!s.points.length && !s.edges.length && !s.faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     return atomic(C, () => {
@@ -1434,12 +1434,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
   });
 
-  def("mesh.setEdgeMarks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {
-    guid: GUID, edges: ROWS("the edges"), mark: { shape: { kind: "string" }, doc: MARKS.join(" | ") }, on: { shape: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
+  def("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {
+    asset: GUID, edges: ROWS("the edges"), mark: { shape: { kind: "string" }, doc: MARKS.join(" | ") }, on: { shape: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
   }, (w, p, a, C) => {
     const mark = a.mark as (typeof MARKS)[number];
     if (!MARKS.includes(mark)) fail(C, `mark: ${String(a.mark)} is not one of ${MARKS.join(", ")}`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges"), on = a.on === true;
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges"), on = a.on === true;
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     // 没有几何的那一段（不改几何，只写边上的列）：整条是胶水，读写都经胶水的写列的口（第四十六刀）；列名在这里
     const write = (rows: readonly number[], vals: readonly (readonly [MeshColumnName, 1 | 0])[]) => { for (const [col, v] of vals) glue.columns.write("edge", MESH_COLUMNS[col], rows, rows.map(() => v)); };
@@ -1495,29 +1495,29 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   const SEL3 = { points: ROWS("points", true), edges: ROWS("edges (they join the points into pieces / loops)", true), faces: ROWS("faces", true) };
 
   def("mesh.flatten", "Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). The plane is the best fit, the average point normal, or one with a given normal; it goes through each piece's center or a given origin.", {
-    guid: GUID, points: ROWS("the points to flatten"), edges: ROWS("edges joining the points into pieces", true),
+    asset: GUID, points: ROWS("the points to flatten"), edges: ROWS("edges joining the points into pieces", true),
     plane: { shape: { kind: "json" }, optional: true, doc: "\"bestFit\" (default), \"normal\", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View)." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
   }, (w, p, a, C) => {
     const pl = a.plane, plane = pl === undefined || pl === "bestFit" ? "bestFit" as const : pl === "normal" ? "normal" as const : Array.isArray(pl) ? dirOf(C, "plane", pl) : fail(C, "plane: \"bestFit\", \"normal\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, flatten(mesh, ps, es, { plane, ...(origin ? { origin } : {}), groups, influence })));
   });
 
   def("mesh.straighten", "Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best fit, the line through the two ends of a chain of edges, or one along a given direction.", {
-    guid: GUID, points: ROWS("the points to straighten"), edges: ROWS("edges joining the points into pieces (needed for \"ends\")", true),
+    asset: GUID, points: ROWS("the points to straighten"), edges: ROWS("edges joining the points into pieces (needed for \"ends\")", true),
     line: { shape: { kind: "json" }, optional: true, doc: "\"bestFit\" (default), \"ends\" (through the two ends of each open chain; the ends stay), or a direction [x, y, z]." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
   }, (w, p, a, C) => {
     const ln = a.line, line = ln === undefined || ln === "bestFit" ? "bestFit" as const : ln === "ends" ? "ends" as const : Array.isArray(ln) ? dirOf(C, "line", ln) : fail(C, "line: \"bestFit\", \"ends\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, straighten(mesh, ps, es, { line, ...(origin ? { origin } : {}), groups, influence })));
   });
 
-  def("mesh.makeCircle", "Moves loops into circles (LoopTools Circle). Loops come from the given edges (edges inside the given faces do not count); a lone given point makes the ring of faces around it a circle and is flattened onto it.", {
-    guid: GUID, ...SEL3,
+  def("mesh.make_circle", "Moves loops into circles (LoopTools Circle). Loops come from the given edges (edges inside the given faces do not count); a lone given point makes the ring of faces around it a circle and is flattened onto it.", {
+    asset: GUID, ...SEL3,
     fit: { shape: { kind: "string" }, optional: true, doc: "\"best\" (default; least-squares circle) or \"inside\" (points only move toward the center)." },
     radius: { shape: NUM, optional: true, doc: "Radius in meters (default: the fitted one)." },
     regular: { shape: { kind: "boolean" }, optional: true, doc: "Same distance between all points along the circle (default true)." },
@@ -1527,32 +1527,32 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const fit = oneOf(C, a, "fit", ["best", "inside"] as const, "best"), radius = has(a, "radius") ? finite(C, "radius", a.radius) : undefined;
     if (radius !== undefined && radius < 0) fail(C, `radius: ${radius} must be 0 or more`);
     const angle = has(a, "angle") ? finite(C, "angle", a.angle) : 0, regular = a.regular !== false, influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), s = sel3(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), s = sel3(C, mesh, a);
     return atomic(C, () => adjusted(mesh, makeCircle(mesh, s.points, s.edges, s.faces, { fit, ...(radius !== undefined ? { radius } : {}), regular, angle, influence })));
   });
 
-  def("mesh.toSphere", "Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them.", {
-    guid: GUID, points: ROWS("the points"),
+  def("mesh.to_sphere", "Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them.", {
+    asset: GUID, points: ROWS("the points"),
     factor: { shape: NUM, optional: true, doc: "0 = as they are, 1 = on the sphere (default 1)." },
     center: { shape: VEC3, optional: true, doc: "The center in meters (default: the points' median point)." },
   }, (w, p, a, C) => {
     const factor = unitIn(C, a, "factor", 1), center = v3Of(C, a, "center");
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, toSphere(mesh, ps, { factor, ...(center ? { center } : {}) })));
   });
 
-  def("mesh.spaceEvenly", "Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay.", {
-    guid: GUID, edges: ROWS("the edges (chains and loops)"),
+  def("mesh.space_evenly", "Spaces the points of each chain of edges evenly along it (LoopTools Space): the points move along a spline through where they are now; an open chain's ends stay.", {
+    asset: GUID, edges: ROWS("the edges (chains and loops)"),
     interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\" (points stay on the edges as they are)." },
     influence: INFLUENCE,
   }, (w, p, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = needEdges(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), es = needEdges(C, mesh, a);
     return atomic(C, () => adjusted(mesh, spaceEvenly(mesh, es, { interpolation, influence })));
   });
 
   def("mesh.curve", "Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. A fully given loop works on the loops across it instead.", {
-    guid: GUID, points: ROWS("the knots"),
+    asset: GUID, points: ROWS("the knots"),
     interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\"." },
     regular: { shape: { kind: "boolean" }, optional: true, doc: "Space the moved points evenly (default true)." },
     boundaries: { shape: { kind: "boolean" }, optional: true, doc: "Only change the part of each loop between its first and last given point (default false)." },
@@ -1561,43 +1561,43 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   }, (w, p, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), restriction = oneOf(C, a, "restriction", ["none", "extrude", "indent"] as const, "none");
     const regular = a.regular !== false, boundaries = a.boundaries === true, influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, curve(mesh, ps, { interpolation, regular, boundaries, restriction, influence })));
   });
 
   def("mesh.relax", "Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations.", {
-    guid: GUID, edges: ROWS("the edges (chains and loops)"),
+    asset: GUID, edges: ROWS("the edges (chains and loops)"),
     interpolation: { shape: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\"." },
     iterations: { shape: NUM, optional: true, doc: "How many times, 1 to 100 (default 1; LoopTools offers 1, 3, 5, 10, 25)." },
     regular: { shape: { kind: "boolean" }, optional: true, doc: "Also even out the spacing (default true)." },
   }, (w, p, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), iterations = has(a, "iterations") ? intIn(C, "iterations", a.iterations, 1, 100) : 1, regular = a.regular !== false;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), es = needEdges(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), es = needEdges(C, mesh, a);
     return atomic(C, () => adjusted(mesh, relax(mesh, es, { interpolation, iterations, regular })));
   });
 
-  def("mesh.smoothPoints", "Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated.", {
-    guid: GUID, points: ROWS("the points"),
+  def("mesh.smooth_points", "Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated.", {
+    asset: GUID, points: ROWS("the points"),
     factor: { shape: NUM, optional: true, doc: "How far toward the average, -10 to 10 (default 0.5, as Blender's menu gives it)." },
     repeat: { shape: NUM, optional: true, doc: "How many times, 1 to 1000 (default 1)." },
     axes: AXES,
   }, (w, p, a, C) => {
     const factor = unitIn(C, a, "factor", 0.5, -10, 10), repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, axes = axesOf(a);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, smoothPoints(mesh, ps, { factor, repeat, axes })));
   });
 
-  def("mesh.smoothLaplacian", "Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border.", {
-    guid: GUID, points: ROWS("the points"),
+  def("mesh.smooth_laplacian", "Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border.", {
+    asset: GUID, points: ROWS("the points"),
     repeat: { shape: NUM, optional: true, doc: "How many times, 1 to 1000 (default 1)." },
-    lambdaFactor: { shape: NUM, optional: true, doc: "Strength inside, 1e-7 to 1000 (default 1)." },
-    lambdaBorder: { shape: NUM, optional: true, doc: "Strength on borders, 1e-7 to 1000 (default 0.00005)." },
+    lambda_factor: { shape: NUM, optional: true, doc: "Strength inside, 1e-7 to 1000 (default 1)." },
+    lambda_border: { shape: NUM, optional: true, doc: "Strength on borders, 1e-7 to 1000 (default 0.00005)." },
     axes: AXES,
-    preserveVolume: { shape: { kind: "boolean" }, optional: true, doc: "Scale the points about the origin afterwards so the whole mesh keeps its volume (default true)." },
+    preserve_volume: { shape: { kind: "boolean" }, optional: true, doc: "Scale the points about the origin afterwards so the whole mesh keeps its volume (default true)." },
   }, (w, p, a, C) => {
-    const repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, lambdaFactor = unitIn(C, a, "lambdaFactor", 1, 1e-7, 1000), lambdaBorder = unitIn(C, a, "lambdaBorder", 5e-5, 1e-7, 1000);
-    const axes = axesOf(a), preserveVolume = a.preserveVolume !== false;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    const repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, lambdaFactor = unitIn(C, a, "lambda_factor", 1, 1e-7, 1000), lambdaBorder = unitIn(C, a, "lambda_border", 5e-5, 1e-7, 1000);
+    const axes = axesOf(a), preserveVolume = a.preserve_volume !== false;
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a);
     return atomic(C, () => {
       const r = smoothLaplacian(mesh, ps, { repeat, lambdaFactor, lambdaBorder, axes, preserveVolume });
       if (!r.solved) mesh.comment({ code: "solverFailed" });
@@ -1606,26 +1606,26 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   def("mesh.randomize", "Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. The same seed and points give the same result.", {
-    guid: GUID, points: ROWS("the points"),
+    asset: GUID, points: ROWS("the points"),
     offset: { shape: NUM, optional: true, doc: "Distance in meters, -10 to 10 (default 0.1, as Blender's menu gives it)." },
     uniform: { shape: NUM, optional: true, doc: "0 to 1 (default 0): the least share of offset each point moves." },
     normal: { shape: NUM, optional: true, doc: "0 to 1 (default 0): how much the directions follow the point normals." },
     seed: { shape: NUM, optional: true, doc: "Whole number 0 to 10000 (default 0)." },
   }, (w, p, a, C) => {
     const offset = unitIn(C, a, "offset", 0.1, -10, 10), uniform = unitIn(C, a, "uniform", 0), normal = unitIn(C, a, "normal", 0), seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 10000) : 0;
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, randomize(mesh, ps, { offset, uniform, normal, seed })));
   });
 
   def("mesh.bisect", "Cuts the whole geometry along one coordinate plane of its own frame (Blender Bisect): edges and faces that cross the plane are split there, the new points lie exactly on it. clear removes everything on one side (what lies on the plane stays); the cut is left open, no cap. Nothing is selected or deselected.", {
-    guid: GUID,
+    asset: GUID,
     axis: { shape: { kind: "string" }, doc: "x | y | z: the plane is where this coordinate is 0." },
     clear: { shape: { kind: "string" }, optional: true, doc: "positive | negative: also delete the faces, edges and points on that side of the plane. Left out: only cut." },
   }, (w, p, a, C) => {
     const axis = ["x", "y", "z"].indexOf(a.axis as string);
     if (axis < 0) fail(C, `axis: ${String(a.axis)} is not x, y or z`);
     if (has(a, "clear") && a.clear !== "positive" && a.clear !== "negative") fail(C, `clear: ${String(a.clear)} is not positive or negative`);
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.asset as Guid);
     return atomic(C, () => {
       const r = bisectPlane(mesh, axis as BisectAxis, !has(a, "clear") ? null : a.clear === "positive" ? 1 : -1);
       const gone = r.gone.faces + r.gone.edges + r.gone.points;
@@ -1635,8 +1635,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
   });
 
-  def("mesh.flipFaces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { guid: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+  def("mesh.flip_faces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { asset: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
+    const { mesh } = meshOf(C, w, p, a.asset as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => flipFaces(mesh, fs));
     return NONE;
@@ -1652,7 +1652,7 @@ export const freeformRegistration = (clip: ClipSource): { readonly name: "freefo
 /** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
-const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.deleteElements", weldElements: "mesh.weldOnto", transformAll: "mesh.transformAll", duplicateAll: "mesh.duplicateAll", replaceAll: "mesh.replaceAll" }) })]);
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.weld_onto", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);

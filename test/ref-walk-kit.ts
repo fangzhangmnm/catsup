@@ -193,25 +193,25 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
     return n;
   };
   const call = (): U.Call => {
-    const n = pick(["document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty", "document.asset.shallowCopy", "document.asset.delete", "document.asset.remapUsers", "setProp", "remove", "add", "junk"]);
+    const n = pick(["document.part.add", "document.part.delete", "document.part.set_owner", "document.part.reorder", "document.part.set_asset", "document.part.set_property", "document.part.revert_property_override", "document.asset.shallow_copy", "document.asset.delete", "document.asset.remap_users", "setProp", "remove", "add", "junk"]);
     const X = someGuid(), ps = partGuids(X), I = ps.length ? pick(ps) : P(999);
     const some = (): Guid[] => (ps.length ? [...new Set([pick(ps), pick(ps)])] : [P(999)]);
     const there = [...r.guids()];
     switch (n) {
       case "document.part.add": return { name: n, args: { owner: X, part: { guid: P(++pn), asset: someGuid(), ...(R0() < 0.5 ? { override: { material: ref(someGuid()) } } : {}) } } };
       case "document.part.delete": return { name: n, args: { owner: X, parts: some() } };
-      case "document.part.setOwner": return { name: n, args: { owner: X, part: I, to: R0() < 0.15 ? X : someGuid() } };
+      case "document.part.set_owner": return { name: n, args: { owner: X, part: I, to: R0() < 0.15 ? X : someGuid() } };
       case "document.part.reorder": return { name: n, args: { owner: X, part: I, ...(ps.length && R0() < 0.5 ? { before: pick(ps) } : {}) } };
-      case "document.part.setAsset": return { name: n, args: { owner: X, parts: some(), asset: someGuid() } };
-      case "document.part.setProperty": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
-      case "document.part.revertProperty": return { name: n, args: { owner: X, parts: some(), name: pick(["transform", "material", "look"]) } };
-      case "document.asset.shallowCopy": return { name: n, args: { pairs: [[X, gid(++an)]] } };
+      case "document.part.set_asset": return { name: n, args: { owner: X, parts: some(), asset: someGuid() } };
+      case "document.part.set_property": { const S = some(); return { name: n, args: { owner: X, parts: S, name: pick(["transform", "material", "look"]), values: S.map((): Json => (pick<Json>([{ position: [1, 2, 3] }, ref(someGuid()), { deep: [ref(someGuid())] }]))) } }; }
+      case "document.part.revert_property_override": return { name: n, args: { owner: X, parts: some(), name: pick(["transform", "material", "look"]) } };
+      case "document.asset.shallow_copy": return { name: n, args: { pairs: [[X, gid(++an)]] } };
       case "document.asset.delete": return { name: n, args: { guids: there.length ? [pick(there)] : [gid(0xfe)] } };
-      case "document.asset.remapUsers": return { name: n, args: { map: { [someGuid()]: pick(there.length ? there : [gid(1)]) }, ...(R0() < 0.3 && there.length ? { within: [pick(there)] } : {}) } };
+      case "document.asset.remap_users": return { name: n, args: { map: { [someGuid()]: pick(there.length ? there : [gid(1)]) }, ...(R0() < 0.3 && there.length ? { within: [pick(there)] } : {}) } };
       case "setProp": return { name: "setProp", args: { guid: X, name: pick(["parts", "link", "m"]), value: pick<Json>([[item(someGuid()), item(someGuid())], ref(someGuid()), { x: ref(someGuid()) }]) } };
       case "remove": return { name: "remove", args: { guid: X } };
       case "add": return { name: "add", args: { guid: gid(++an), type: "plain", props: { parts: [item(someGuid())], link: ref(someGuid()) } } };
-      default: return { name: pick(["document.part.add", "document.asset.delete", "document.asset.remapUsers"]), args: pick<Json>([null, {}, { guids: [gid(0xfe)] }, { map: {} }]) };
+      default: return { name: pick(["document.part.add", "document.asset.delete", "document.asset.remap_users"]), args: pick<Json>([null, {}, { guids: [gid(0xfe)] }, { map: {} }]) };
     }
   };
   let mode: "command" | null = null;
@@ -236,10 +236,10 @@ export function refWalk(seed: number, steps: number, hooks: WalkHooks): Record<s
           o!.run({ name: "setProp", args: { guid: Y, name: "m", value: ref(someGuid()) } });
           o!.run({ name: "remove", args: { guid: Y } });
           count("跑成三条");
-          o!.run({ name: "document.asset.delete", args: { guids: [gid(0xfe)] } });
+          o!.run({ name: "document.asset.delete", args: { assets: [gid(0xfe)] } });
           break;
         }
-        case "failRun": o!.run({ name: "document.asset.delete", args: { guids: [gid(0xfe)] } }); break;
+        case "failRun": o!.run({ name: "document.asset.delete", args: { assets: [gid(0xfe)] } }); break;
         case "flush": o!.flush(); break;
         case "commit": o!.commit(); break;
         case "cancel": o!.cancel(); break;
@@ -292,7 +292,7 @@ function revOf(m: Map<Guid, Map<Guid, number>>): Map<Guid, Map<Guid, number>> {
 /** 依赖图的四个读法逐样对笨办法：names = 现有的东西 + extra。 */
 export function compareDep(v: DepReads, r: AssetReader, extra: readonly Guid[], what: string): void {
   const fwd = bruteUses(r), rev = revOf(fwd), names = [...new Set([...r.guids(), ...extra])];
-  const rows = (m: ReadonlyMap<Guid, number> | undefined) => J(sortedKeys(m).map((g) => ({ guid: g, count: m!.get(g) })));
+  const rows = (m: ReadonlyMap<Guid, number> | undefined) => J(sortedKeys(m).map((g) => ({ asset: g, count: m!.get(g) })));
   for (const g of names) {
     eq(J(v.uses(g)), rows(fwd.get(g)), `${what}: dep uses(${g})`);
     eq(J(v.usedBy(g)), rows(rev.get(g)), `${what}: dep usedBy(${g})`);

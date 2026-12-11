@@ -118,23 +118,23 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       s.cancel();
       return x;
     };
-    let e = refused("删一个点（边还指着它）", [["document.asset.deleteElements", { guid: gid(1), domain: "pt", rows: [1] }]]);
+    let e = refused("删一个点（边还指着它）", [["document.asset.delete_elements", { asset: gid(1), domain: "pt", indices: [1] }]]);
     assert(/refused by rules: index/.test(String(e)) && /1 is not a live row of pt/.test(String(e)) && String(e).includes(gid(1)), String(e));
-    e = refused("越界", [["document.asset.setAttributeValues", { guid: gid(1), domain: "ed", name: "v", rows: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
-    e = refused("说的种类没有", [["document.asset.addAttribute", { guid: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope" } }]]);   // 同上：这一条当条被 index 拒
+    e = refused("越界", [["document.asset.set_attribute_values", { asset: gid(1), domain: "ed", attribute: "v", indices: [0], values: [99, 1] }]]); assert(/99 is not a live row/.test(String(e)), String(e));
+    e = refused("说的种类没有", [["document.asset.add_attribute", { asset: gid(1), domain: "ed", spec: { name: "x", type: "index", of: "nope" } }]]);   // 同上：这一条当条被 index 拒
     assert(/refused by rules: index/.test(String(e)) && /ed\.x: of "nope" is not a domain it has/.test(String(e)), String(e));
     // 说明的键叫 attributes：写的面当场就拒（工件那一层，第二十四刀统筹审后）；这里是第二层，只有放进来的路（load 不查）摆得出这种样子
     const k2 = fresh(); k2.aw.load.asset(gid(1), { _type: "geo", _etag: null, _timestamp: null }); k2.aw.load.tableNotes(gid(1), { attributes: '{"ed.v":{"type":"index","of":"pt"}}' });
     e = null; try { writeGeometry(sourceOf(k2.aw.reader), gid(1)); } catch (x) { e = x; }
     assert(e instanceof CannotWriteError && /a table note is keyed attributes/.test(String(e)), String(e));
-    cmds(k, "说明不是 JSON", [["document.asset.setGeometryNote", { guid: gid(1), key: "ed.v", value: "{" }]]);
+    cmds(k, "说明不是 JSON", [["document.asset.set_geometry_metadata", { asset: gid(1), key: "ed.v", value: "{" }]]);
     const g = readGeometry(writeGeometry(sourceOf(r), gid(1)));
     assert(typeof g !== "string" && g.notes!["ed.v"] === "{", "说明不解：原样写、原样读回");
   });
   it("不算改过的列也照写（大刀第三十五刀；pt.sel 在这一套的清单里）；删列之后那条备注还在、原样写", () => {
     const k = loadInto(boxGeometry().bytes), r = k.aw.reader;
-    cmds(k, "加一列、删一列", [["document.asset.addAttribute", { guid: gid(1), domain: "pt", spec: { name: "sel", type: "generic_float" }, values: [0, 0, 0, 0] }],   // 第二十六刀：表里有行，加列带数据
-      ["document.asset.deleteAttribute", { guid: gid(1), domain: "ed", name: "v" }]]);
+    cmds(k, "加一列、删一列", [["document.asset.add_attribute", { asset: gid(1), domain: "pt", spec: { name: "sel", type: "generic_float" }, values: [0, 0, 0, 0] }],   // 第二十六刀：表里有行，加列带数据
+      ["document.asset.delete_attribute", { asset: gid(1), domain: "ed", attribute: "v" }]]);
     const g = readGeometry(writeGeometry(sourceOf(r), gid(1)));
     if (typeof g === "string") throw new Error(g);
     eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "sel 照写");
@@ -205,7 +205,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       eq(Array.from(b.data, String).join(), Array.from(c.data, String).join(), `${c.spec.name} 的数`);
     }
     // 不认识的种类照常维护行：加一行，没给值的格是 0
-    cmds(k, "加一行", [["document.asset.addElements", { guid: gid(1), domain: "pt", count: 1 }]]);
+    cmds(k, "加一行", [["document.asset.add_elements", { asset: gid(1), domain: "pt", count: 1 }]]);
     const t = k.aw.reader.table(gid(1), "pt")!;
     eq([8, 9, 10, 11].map((i) => t.column("q")[i]).join(), "0,0,0,0", "新行填 0");
     eq(t.column("m")[2], 0);
@@ -223,7 +223,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '[{"domain":"a","name":"x","type":"index","of":"b","array":"0"},{"domain":"b","name":"y","type":"index","of":"a","array":"1"},{"domain":"b","name":"z","type":"float_with_unit","unit":"1","array":"2"}]', "照图元种类、列名排；种类、of、unit 原样；数在哪个数组写明");
     eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：先删行再删列
-    cmds(k, "拿掉全部的列", [["document.asset.deleteAttribute", { guid: gid(1), domain: "b", name: "y" }], ["document.asset.deleteElements", { guid: gid(1), domain: "a", rows: [0] }], ["document.asset.deleteAttribute", { guid: gid(1), domain: "a", name: "x" }], ["document.asset.deleteElements", { guid: gid(1), domain: "b", rows: [0] }], ["document.asset.deleteAttribute", { guid: gid(1), domain: "b", name: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）
+    cmds(k, "拿掉全部的列", [["document.asset.delete_attribute", { asset: gid(1), domain: "b", attribute: "y" }], ["document.asset.delete_elements", { asset: gid(1), domain: "a", indices: [0] }], ["document.asset.delete_attribute", { asset: gid(1), domain: "a", attribute: "x" }], ["document.asset.delete_elements", { asset: gid(1), domain: "b", indices: [0] }], ["document.asset.delete_attribute", { asset: gid(1), domain: "b", attribute: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）
     eq(hasGeometry(sourceOf(k.aw.reader), gid(1)), false, "一列都没有、也没有说明 = 不写几何");
   });
 });

@@ -44,8 +44,8 @@ function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
 
 /** 经登记册登记。 */
 export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
-  reg.define({ name: "document.asset.remapUsers", run(w: AssetWriter, p: WritePass, a): number {
-      const cmd = "document.asset.remapUsers", m = a.map as { readonly [k: string]: Guid };
+  reg.define({ name: "document.asset.remap_users", run(w: AssetWriter, p: WritePass, a): number {
+      const cmd = "document.asset.remap_users", m = a.map as { readonly [k: string]: Guid };
       const map = new Map<Guid, Guid>();
       for (const from of Object.keys(m) as Guid[]) {
         const to = m[from];
@@ -60,8 +60,8 @@ export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): v
 
   /** pairs（[[旧 guid, 新 guid], …]）：每样抄一份；这一组里互相指着的改指新的（引用的两种写法都改，写法不变），指着外面的不动；里面部件的 guid 照抄。
    *  这一组里每样东西用归属的引用指着的、在的东西也得在这一组里（一层一层都是）：不全 = 不做，说缺哪几样。 */
-  reg.define({ name: "document.asset.shallowCopy", run(w: AssetWriter, p: WritePass, a) {
-    const C = "document.asset.shallowCopy";
+  reg.define({ name: "document.asset.shallow_copy", run(w: AssetWriter, p: WritePass, a) {
+    const C = "document.asset.shallow_copy";
     const map = new Map<Guid, Guid>(), news = new Set<Guid>();
     (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
       if (!w.has(o)) cancel(C, "assetNotFound", { guid: o }, `pairs[${i}] old ${o} is not there`);

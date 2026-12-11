@@ -109,7 +109,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
       arg = { rotation: { axis, angle } }; did = `改了「${name}」的旋转`;
     } else if (c >= 0) { if (pl.scale[c] === value) return; pl.scale[c] = value; arg = { scale: pl.scale }; did = `改了「${name}」的缩放`; }
     else return;
-    d.step([{ name: "part.setPlacement", args: { owner: s.owner, parts: [s.part], placement: arg } }], "改摆放", { done: did });
+    d.step([{ name: "part.set_transform", args: { owner: s.owner, parts: [s.part], placement: arg } }], "改摆放", { done: did });
   }
 
 

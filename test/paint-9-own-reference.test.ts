@@ -19,21 +19,21 @@ const ROOT = gid(1) as Guid, DEF = gid(2) as Guid, IMAGE = gid(3) as Guid, OTHER
 const P1 = gid(11), P2 = gid(12);
 const BYTES = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
 const mapping = (image: unknown) => ({ items: { color: { image, uv: "UVMap" } } });
-const setProp = (guid: Guid, name: string, value: unknown) => ({ name: "document.asset.setPropertyValues", args: { guid, at: [], ids: [name], values: [value] } });
+const setProp = (guid: Guid, name: string, value: unknown) => ({ name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [name], values: [value] } });
 const J = (v: unknown) => JSON.stringify(v);
 
 /** 根摆着同一个定义两份；定义的 image_mapping 归属一张带着字节的图；另有一个没人摆的定义 OTHER。 */
 function scene(): { d: Document; api: APIRegistry } {
   const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" } } } },
-    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    { name: "document.asset.add", args: { guid: DEF, type: "definitions", properties: { name: { value: "def" }, geometry_type: { value: "empty" } } } },
-    { name: "document.asset.add", args: { guid: OTHER, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "empty" } } } },
-    { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" } } } },
-    { name: "document.asset.setBlob", args: { guid: IMAGE, format: "bin", bytes: BYTES } },
-    { name: "document.part.add", args: { owner: ROOT, part: { guid: P1, asset: DEF } } },
-    { name: "document.part.add", args: { owner: ROOT, part: { guid: P2, asset: DEF } } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "document.asset.add", args: { asset: DEF, type: "definitions", properties: { name: { value: "def" }, geometry_type: { value: "empty" } } } },
+    { name: "document.asset.add", args: { asset: OTHER, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "empty" } } } },
+    { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" } } } },
+    { name: "document.asset.set_blob", args: { asset: IMAGE, format: "bin", bytes: BYTES } },
+    { name: "document.part.add", args: { owner: ROOT, entry: { guid: P1, asset: DEF } } },
+    { name: "document.part.add", args: { owner: ROOT, entry: { guid: P2, asset: DEF } } },
     setProp(DEF, "image_mapping", mapping({ own: IMAGE })),
   ] as never);
   return { d, api };
@@ -81,28 +81,28 @@ describe("绘制工单第 9 刀：归属的引用", () => {
     api.runGesture([setProp(OTHER, "uses", { value: { ref: IMAGE } })] as never);
     sameAsScan(d, "另一个定义用普通的引用指着图");
     // 改归属：先从一边拿掉，再写到另一边
-    api.runGesture([{ name: "document.asset.deletePropertyValues", args: { guid: DEF, at: [], ids: ["image_mapping"] } }, setProp(OTHER, "image_mapping", mapping({ own: IMAGE }))] as never);
+    api.runGesture([{ name: "document.asset.delete_property_values", args: { asset: DEF, at: [], ids: ["image_mapping"] } }, setProp(OTHER, "image_mapping", mapping({ own: IMAGE }))] as never);
     eq(J(d.dependency.ownedBy(IMAGE).map((x) => x.guid)), J([OTHER]), "归属换到了另一个定义");
     sameAsScan(d, "改归属之后");
     d.undo();
     eq(J(d.dependency.ownedBy(IMAGE).map((x) => x.guid)), J([DEF]), "撤销回来");
     // 改指：写法不变
     const I2 = gid(6) as Guid;
-    api.runGesture([{ name: "document.asset.add", args: { guid: I2, type: "images" } }, { name: "document.asset.remapUsers", args: { map: { [IMAGE]: I2 }, within: [DEF] } }] as never);
+    api.runGesture([{ name: "document.asset.add", args: { asset: I2, type: "images" } }, { name: "document.asset.remap_users", args: { map: { [IMAGE]: I2 }, within: [DEF] } }] as never);
     eq(J(readImageMapping((d.reader.find(DEF, []) as Record<string, unknown>).image_mapping)), J([{ name: "color", uv: "UVMap", image: I2 }]), "改指之后还是归属的引用");
     sameAsScan(d, "改指之后");
   });
 
   it("抄：底层的抄一样被规矩拒；抄一组没带全 = 说缺哪几样；带全 = 新的归属新的", () => {
     const { d, api } = scene(), D2 = gid(7) as Guid, I2 = gid(8) as Guid;
-    assert(/one-owner/.test(refused(() => api.runGesture([{ name: "document.asset.copy", args: { from: DEF, to: D2 } }] as never))), "底层的抄一样：抄出来图有两个主人 = 拒");
+    assert(/one-owner/.test(refused(() => api.runGesture([{ name: "document.asset.copy", args: { from: DEF, new_asset: D2 } }] as never))), "底层的抄一样：抄出来图有两个主人 = 拒");
     assert(!d.reader.has(D2), "什么都没抄");
-    api.runGesture([{ name: "document.asset.shallowCopy", args: { pairs: [[DEF, D2]] } }] as never);
+    api.runGesture([{ name: "document.asset.shallow_copy", args: { pairs: [[DEF, D2]] } }] as never);
     const why = said(api);
     assert(/ownedNotCopied/.test(why) && why.includes(IMAGE), `抄一组没带上图 = 不做、说缺哪一样（${why}）`);
     assert(!d.reader.has(D2), "什么都没抄");
-    api.runGesture([{ name: "document.asset.copy", args: { from: IMAGE, to: gid(9) } }] as never);   // 单抄一张图不碍事：抄出来的没有主人
-    api.runGesture([{ name: "document.asset.shallowCopy", args: { pairs: [[DEF, D2], [IMAGE, I2]] } }] as never);
+    api.runGesture([{ name: "document.asset.copy", args: { from: IMAGE, new_asset: gid(9) } }] as never);   // 单抄一张图不碍事：抄出来的没有主人
+    api.runGesture([{ name: "document.asset.shallow_copy", args: { pairs: [[DEF, D2], [IMAGE, I2]] } }] as never);
     eq(J(readImageMapping((d.reader.find(D2, []) as Record<string, unknown>).image_mapping)), J([{ name: "color", uv: "UVMap", image: I2 }]), "新的定义归属新的图");
     eq(J(readImageMapping((d.reader.find(DEF, []) as Record<string, unknown>).image_mapping)), J([{ name: "color", uv: "UVMap", image: IMAGE }]), "原来的不动");
     eq(J(bytesOf(d, I2)), J([...BYTES]), "字节跟着抄了");
@@ -111,7 +111,7 @@ describe("绘制工单第 9 刀：归属的引用", () => {
 
   it("做成唯一：不给归属的新 GUID = 不做；照 makeUniqueCall 拼的 = 成，新图上写字节原图不变，撤销回到之前", () => {
     const { d, api } = scene(), D2 = gid(7) as Guid;
-    api.runGesture([{ name: "part.makeUnique", args: { owner: ROOT, parts: [P2], guid: D2 } }] as never);
+    api.runGesture([{ name: "part.make_unique", args: { owner: ROOT, parts: [P2], new_asset: D2 } }] as never);
     const why = said(api);
     assert(/ownedNotCopied/.test(why) && why.includes(IMAGE), `不给 = 不做、说缺哪一样（${why}）`);
     assert(!d.reader.has(D2), "什么都没做");
@@ -120,10 +120,10 @@ describe("绘制工单第 9 刀：归属的引用", () => {
     const call = makeUniqueCall(d.dependency, ROOT, [P2], DEF, () => gid(++n) as Guid);
     eq(Object.keys(call.args.owned ?? {}).join(), IMAGE, "要给新 GUID 的 = 那张图");
     api.runGesture([call] as never);
-    const newDef = call.args.guid, newImage = call.args.owned![IMAGE];
+    const newDef = call.args.new_asset, newImage = call.args.owned![IMAGE];
     eq(J(readImageMapping((d.reader.find(newDef, []) as Record<string, unknown>).image_mapping)), J([{ name: "color", uv: "UVMap", image: newImage }]), "新的定义归属新的图");
     eq(J(d.dependency.ownedBy(IMAGE).map((x) => x.guid)), J([DEF]), "原来的图还是原来的定义的");
-    api.runGesture([{ name: "document.asset.setBlobRange", args: { guid: newImage, offset: 0, bytes: [99, 98] } }] as never);
+    api.runGesture([{ name: "document.asset.set_blob_range", args: { asset: newImage, offset: 0, bytes: [99, 98] } }] as never);
     eq(J(bytesOf(d, IMAGE)), J([...BYTES]), "在新的图上写，原来的图一个字节不变");
     eq(J(bytesOf(d, newImage).slice(0, 3)), J([99, 98, 3]), "新的图变了");
     sameAsScan(d, "做成唯一之后");

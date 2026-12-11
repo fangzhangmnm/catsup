@@ -103,7 +103,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     const args: Record<string, unknown> = { guid: layer, width: pct ? Number(ex.percent) : wd / scale };
     for (const k of ["offsetType", "segments", "profile", "clampOverlap", "loopSlide", "miterOuter", "miterInner", "vmeshMethod", "markSeam", "markSharp"]) if (ex[k] !== undefined) args[k] = ex[k];
     if (ex.spread !== undefined) args.spread = Number(ex.spread) / scale;
-    return [...(rows === rows0 ? adopt : []), kind === "edges" ? { name: "mesh.bevelEdges", args: { ...args, edges: rows } } : { name: "mesh.bevelPoints", args: { ...args, points: rows } }];
+    return [...(rows === rows0 ? adopt : []), kind === "edges" ? { name: "mesh.bevel_edges", args: { ...args, edges: rows } } : { name: "mesh.bevel_points", args: { ...args, points: rows } }];
   };
   const run = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
     last = s;

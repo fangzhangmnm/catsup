@@ -47,10 +47,10 @@ function makeDoc(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
-    { name: "document.asset.add", args: { guid: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
-    { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    { name: "mesh.addPrimitive", args: { guid: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never);
   // 变换这一族交的是 selection.*（系统层的命令，登记在 APIRegistry）：文档照总接线那样包一层，叫命令经 APIRegistry（部件引擎工单第 6 刀）
   return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
@@ -686,9 +686,9 @@ describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，�
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
     d.runGesture([
-      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     ] as never);
     return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
   }
@@ -720,8 +720,8 @@ describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，�
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
   const prim = (g: string): Call[] => [
-    { name: "document.asset.add", args: { guid: g, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "mesh" } } } },
-    { name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "mesh" } } } },
+    { name: "mesh.add_primitive", args: { asset: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never;
   it("没有壳：命令问过的那样东西，反查建了就留着；有壳：落定之后不是当前这一层的被放掉，撤销重做之后也一样；放了再改照样对", () => {
     const B = makeDoc();
@@ -733,9 +733,9 @@ describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 
     A.runGesture(prim(OTHER));
     eq(others(), "[]", "落定之后：不是当前这一层（BOX）的被放掉");
     A.undo(); eq(others(), "[]", "撤销之后"); A.redo(); eq(others(), "[]", "重做之后");
-    A.runGesture([{ name: "mesh.deleteElements", args: { guid: OTHER, faces: [0] } }] as never);   // 放了之后再改它的拓扑：命令和填洞重新问，照样对
+    A.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }] as never);   // 放了之后再改它的拓扑：命令和填洞重新问，照样对
     eq(others(), "[]", "再落定之后又放掉");
-    eq(look(A), (() => { B.runGesture([{ name: "mesh.deleteElements", args: { guid: OTHER, faces: [0] } }] as never); return look(B); })(), "放过反查的那一份和没放过的那一份，文档逐格一样");
+    eq(look(A), (() => { B.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }] as never); return look(B); })(), "放过反查的那一份和没放过的那一份，文档逐格一样");
     r.base.close();
   });
 });
@@ -790,10 +790,10 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const x = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     x.runGesture([
-      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [2, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-      { name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: MIRROR, params: { axis: "x" } } },
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [2, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+      { name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: MIRROR, params: { axis: "x" } } },
     ] as never);
     return x;
   }
@@ -860,10 +860,10 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
-      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "plane", frame: { o: [0.6, 0, 0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.8, 0.8, 0] } },
-      { name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: MIRROR, params: { axis: "x" } } },
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.add_primitive", args: { asset: ROOT, kind: "plane", frame: { o: [0.6, 0, 0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.8, 0.8, 0] } },
+      { name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: MIRROR, params: { axis: "x" } } },
     ] as never);
     const cam = camera(), w = openSnapCache(d, "Snap").world(ROOT, []);
     const planes = [{ origin: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 } }];
@@ -913,9 +913,9 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
-      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-      { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "plane", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 0] } },
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      { name: "mesh.add_primitive", args: { asset: ROOT, kind: "plane", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 0] } },
       ...(addModifierCalls(ROOT, "mirror", MIRROR, { axis: "x" }, "positive") as never[]),
     ] as never);
     const cam = camera(), snap = openSnapCache(d, "Snap");

@@ -24,14 +24,14 @@ const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2,
 function scene(): { d: Document; api: APIRegistry } {
   const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-    { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
   ] as never);
   return { d, api };
 }
 const layout = (api: APIRegistry, more: Record<string, unknown> = {}): number[] => {
-  const out = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, ...more } }] as never) as [{ placed: number[] } | undefined];
+  const out = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, ...more } }] as never) as [{ placed: number[] } | undefined];
   return out[0]?.placed ?? [];
 };
 const said = (api: APIRegistry): string => api.lastComments().map((c) => c.code).join(" ");
@@ -73,7 +73,7 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     assert(api.redo(), "重做得了");
     eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", density: 16 }));
     // 长出没有位置的面，不给方法和密度再叫
-    api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.25 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
     const grown = [...facesOf(d)].filter(([, f]) => !placed(f)).map(([k]) => k), was = property(d);
     assert(grown.length >= 1, "倒角长出了没有位置的面");
     eq(JSON.stringify(layout(api).sort((a, b) => a - b)), JSON.stringify(grown)); eq(said(api), "");
@@ -108,7 +108,7 @@ describe("绘制工单第 10 刀：uv_layout", () => {
 
   it("读不懂的条目、不认识的方法：一格不写、说一句、条目原样；不认识的键留在原处", () => {
     const { d, api } = scene(), col = column(d);
-    const put = (value: unknown): void => { api.runGesture([{ name: "document.asset.setPropertyValues", args: { guid: ROOT, at: [], ids: [UV_LAYOUT], values: [value] } }] as never); };
+    const put = (value: unknown): void => { api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: [UV_LAYOUT], values: [value] } }] as never); };
     for (const [value, code] of [
       [{ items: { [COL]: { method: "spiral", density: 16 } } }, "uvLayoutMethodNotKnown"],
       [{ items: { [COL]: { method: 3 } } }, "uvLayoutUnreadable"],

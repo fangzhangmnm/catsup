@@ -26,13 +26,13 @@ function paintedBox(): { d: Document; api: APIRegistry } {
   try { texelOwnersOf(d); } catch { d = withGeometryReadings(d); }   // 建文档的地方递过读法就不再递
   const api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-    { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
-    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
   ] as never);
   const corners = d.reader.table(ROOT, "corner")!.end;
-  d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
-  api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: DENSITY } }] as never);
+  d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
+  api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: DENSITY } }] as never);
   return { d, api };
 }
 const ownersOf = (d: Document): TexelOwnersOf => { const o = texelOwnersOf(d).of(ROOT as Guid, COL); assert(o !== null, "有一份"); return o!; };
@@ -134,7 +134,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
   it("带小数的 UV：边上的格归离得最近的那一块，取样点落在多边形的边上", () => {
     const { d } = paintedBox(), uv = storedUv(d), rows = Int32Array.from({ length: uv.length / 2 }, (_, i) => i);
     // 整列挪 (0.3, 0.6) 再放大 1.37 倍：角不在整数上
-    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows, values: Float64Array.from(uv, (v, i) => (v + (i % 2 ? 0.6 : 0.3)) * 1.37) } }] as never, { label: "fractional" });
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: rows, values: Float64Array.from(uv, (v, i) => (v + (i % 2 ? 0.6 : 0.3)) * 1.37) } }] as never, { label: "fractional" });
     const o = ownersOf(d), owned = checkOwners(o, "带小数"), total = o.polygons.reduce((s, P) => s + area(P), 0);
     assert(owned > total, `边上的格也有人：${owned} 格 > 面积 ${total}`);
     checkHits(d, o, storedUv(d), "带小数");
@@ -142,7 +142,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
   });
   it("对称：镜出来的面和存着的面并成一块；镜出来的那一半打中，回得到存着的面", () => {
     const { d, api } = paintedBox();
-    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: gid(7), params: { axis: "x" } } }] as never);
+    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(7), params: { axis: "x" } } }] as never);
     const o = ownersOf(d), tri = finalTriMeshOf(d, ROOT as Guid) as Exclude<ReturnType<typeof finalTriMeshOf>, string | null>;
     eq(o.polygons.length, 6, "还是六块");
     eq(J(o.polygonFaces.map((x) => x.length)), J([2, 2, 2, 2, 2, 2]), "每块两张面（存着的、镜出来的）");
@@ -160,7 +160,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
   });
   it("细分：最后那一份的每张面一块，格数不变；打中的面回得到存着的面", () => {
     const { d, api } = paintedBox(), before = ownersOf(d), ownedBefore = Array.from(before.owner).filter((x) => x >= 0).length;
-    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", guid: gid(8), params: { levels: 1 } } }] as never);
+    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: gid(8), params: { levels: 1 } } }] as never);
     const o = ownersOf(d);
     eq(o.polygons.length, 24, "每张面分成四张");
     eq(checkOwners(o, "细分"), ownedBefore, "有人的格数和细分之前一样");
@@ -179,16 +179,16 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
   it("只挪了点 = 补：格子是同一个对象，位置跟着走；改了 UV、长了面 = 从头算", () => {
     const { d, api } = paintedBox(), o1 = ownersOf(d), f = o1.polygonFaces[0][0], P = o1.polygons[0], u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3, p1 = o1.positionOn(f, u, v)!;
     const points = Array.from({ length: d.reader.table(ROOT, "point")!.end }, (_, i) => i);
-    api.runGesture([{ name: "mesh.transformPoints", args: { guid: ROOT, points, xform: [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0] } }] as never);
+    api.runGesture([{ name: "mesh.transform_points", args: { asset: ROOT, points, matrix: [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0] } }] as never);
     const o2 = ownersOf(d), p2 = o2.positionOn(f, u, v)!;
     assert(o2 === o1 && o2.owner === o1.owner, "补的：还是那一份");
     assert(Math.abs(p2[0] - p1[0] - 5) < 1e-12 && p2[1] === p1[1] && p2[2] === p1[2], `位置跟着挪了 5 米（${p1} → ${p2}）`);
     photosAgree(d);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never);
     const o3 = ownersOf(d);
-    api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL } }] as never);
+    api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }] as never);
     photosAgree(d);
-    api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.2 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.2 } }] as never);
     const o4 = ownersOf(d);
     assert(o4 !== o3, "长了面：换了一份");
     checkOwners(o4, "倒角之后");
@@ -214,7 +214,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     eq(J(hit.at), J([1.25, 0.125, top]), "从上面打下来落在顶面上（方向不用归一）");
     eq(hit.storedFace, hit.face, "没有修改器：最后那一份的面就是存着的面");
     photosAgree(d);
-    api.runGesture([{ name: "document.asset.delete", args: { guids: [ROOT] } }] as never);
+    api.runGesture([{ name: "document.asset.delete", args: { assets: [ROOT] } }] as never);
     eq(J(api.lastComments()), "[]", "删得了");
     eq(texelOwnersOf(d).of(ROOT as Guid, COL), null, "删了");
     photosAgree(d);

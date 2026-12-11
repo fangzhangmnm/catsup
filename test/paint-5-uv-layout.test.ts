@@ -76,13 +76,13 @@ interface Scene { readonly d: Document; readonly api: APIRegistry }
 function scene(size: readonly [number, number, number] = [1, 1, 1]): Scene {
   const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
-    { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-    { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [...size] } },
-    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [...size] } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
   ] as never);
   const n = d.reader.table(ROOT, "corner")!.end;
   // NaN 直接对着文档写（API 的参数的样子只收有限的数；容器对声明了 grown: "nan" 的列放开 NaN）
-  d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n).fill(NaN) } }] as never, { label: "no place" });
+  d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n).fill(NaN) } }] as never, { label: "no place" });
   return { d, api };
 }
 /** 每张活着的面：角的行号（照圈）、点的位置（米）、UV。 */
@@ -118,7 +118,7 @@ describe("uv.layout", () => {
   it("方块（1 米见方，一米 16 格）：六张面各占一块 16 × 16，角都在整数上，不叠；摊平不拉伸；从外面看不是镜着的", () => {
     const { d, api } = scene();
     eq(said(api), "");
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never) as [{ placed: number[] }];
     const F = facesOf(d);
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify([...F.keys()]), "交回的 = 写了位置的面");
     eq(F.size, 6);
@@ -140,7 +140,7 @@ describe("uv.layout", () => {
   });
   it("不是整格数的面：允许小数，块的包围盒往外取整；长方体的面各照自己的长宽", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }] as never);
     const F = facesOf(d);
     for (const [f, face] of F) assert(placed(face) && isometric(face, 10), `面 ${f} 没拉伸`);
     eq(crowded([...F.values()].map(flatUv), GAP), "");
@@ -150,17 +150,17 @@ describe("uv.layout", () => {
   });
   it("这一列在 uv_layout 里没有条目、没给方法 = 不做，说 uvLayoutNotAssigned；列一格没动（第 10 刀）", () => {
     const { d, api } = scene(), before = column(d);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never);
     eq(said(api), "uvLayoutNotAssigned"); eq(column(d), before);
   });
   it("keep（增量）：倒角长出来的面没有位置；不给密度再铺 = 只写新面，老面一格不差，新面躲开老面、密度照条目里记着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
-    api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.25 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
     const mid = facesOf(d), old = new Map([...mid].filter(([, f]) => placed(f)).map(([k, f]) => [k, JSON.stringify(f.uv)]));
     const grown = [...mid].filter(([, f]) => !placed(f)).map(([k]) => k);
     assert(grown.length >= 1 && old.size >= 4, `长出来 ${grown.length} 张没有位置的面，${old.size} 张老面还有位置`);
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never) as [{ placed: number[] }];
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(grown), "只写了没有位置的面");
     const F = facesOf(d);
     for (const [k, was] of old) eq(JSON.stringify(F.get(k)!.uv), was, `老面 ${k} 一格不差`);
@@ -168,14 +168,14 @@ describe("uv.layout", () => {
     eq(crowded([...F.values()].map(flatUv), GAP), "", "新面躲开老面");
     // 再叫一次：没有没位置的面了 = 什么都不写
     const again = column(d);
-    const [none] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+    const [none] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never) as [{ placed: number[] }];
     eq(none.placed.length, 0); eq(column(d), again);
   });
   it("点名的面（keep）：只有点名的重新摊、换地方，别的一格不差；点名的原来占着的地方不算占着", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
     const was = facesOf(d), keys = [...was.keys()], pick = [keys[1], keys[4]];
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, faces: Int32Array.from(pick), method: "per_face", density: 8 } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick), method: "per_face", texel_density: 8 } }] as never) as [{ placed: number[] }];
     eq(JSON.stringify(out.placed), JSON.stringify(pick));
     const F = facesOf(d);
     for (const k of keys) if (pick.includes(k)) assert(isometric(F.get(k)!, 8), `点名的面 ${k} 照新给的密度`); else eq(JSON.stringify(F.get(k)!.uv), JSON.stringify(was.get(k)!.uv), `没点名的面 ${k} 一格不差`);
@@ -183,13 +183,13 @@ describe("uv.layout", () => {
   });
   it("move（重排）：有位置的面也挪，形状不变、只平移整数格；没有位置的面一起铺上", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
     // 把一张面挪到很远、带小数的地方，再倒角长出没有位置的面
     const k0 = [...facesOf(d).keys()][2], f0 = facesOf(d).get(k0)!;
-    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }] as never, { label: "far" });
-    api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.25 } }] as never);
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }] as never, { label: "far" });
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
     const was = facesOf(d);
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never) as [{ placed: number[] }];
     const F = facesOf(d);
     eq(out.placed.length, F.size, "每张面都写了");
     for (const [k, face] of F) {
@@ -206,12 +206,12 @@ describe("uv.layout", () => {
   });
   it("move 照样重排有位置的面；在画布上挤成一条线的面算要铺的，密度照条目里记着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
     // 两张面挪开、其中一张在画布上挤成一条线（有位置、没有面积）
     const keys = [...facesOf(d).keys()], a = facesOf(d).get(keys[0])!, b = facesOf(d).get(keys[3])!;
-    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 300, v + 7]), ...b.uv.flatMap(([u]) => [u, 900])]) } }] as never, { label: "moved" });
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 300, v + 7]), ...b.uv.flatMap(([u]) => [u, 900])]) } }] as never, { label: "moved" });
     const was = facesOf(d);
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never) as [{ placed: number[] }];
     eq(said(api), "", "没给密度：照样做");
     eq(out.placed.length, 6);
     const F = facesOf(d);
@@ -225,42 +225,42 @@ describe("uv.layout", () => {
     assert(w < 100 && h < 100, `挪开的回来了：${w} × ${h}`);
     // 没有要摊的面时 move 照样做、不用密度
     const again = facesOf(d);
-    const [out2] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, existing: "move" } }] as never) as [{ placed: number[] }];
+    const [out2] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never) as [{ placed: number[] }];
     eq(said(api), ""); eq(out2.placed.length, 6);
     for (const [k, face] of facesOf(d)) assert(isometric(face, 16) && face.uv.length === again.get(k)!.uv.length, `面 ${k}`);
   });
   it("甲：画布上没有面积的面（没写「凭空 = NaN」的列刚加出来全是 0、被写成挤在一点上的）读成没有位置——给了密度就整份铺上；它们不占地方（第 8 刀：判法在小库 place-on-canvas）", () => {
     const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
     api.runGesture([
-      { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-      { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: UV_SPEC } },
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
     ] as never);
     // 第 8 刀：声明了 grown: "nan" 的列一加出来每一格就是 NaN（元婴照声明的「凭空」填）
     { const c = d.reader.table(ROOT, "corner")!.column(COL); assert(c.length > 0 && Array.from(c).every((x) => Number.isNaN(x)), "刚加的列全是 NaN"); }
     // 第二层：把每个角写成 0（命令的参数收 0、不收 NaN）——挤在 (0, 0) 的面照样读成没有位置
-    { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }] as never); }
+    { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }] as never); }
     assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => x === 0), "对照：这一列现在全是 0");
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never);
     eq(said(api), "uvLayoutNotAssigned", "这一列没有条目");
     // 只点名两张：别的四张还挤在 (0, 0)，不占地方（点名的可以落在 (0, 0) 那一块上）
     const keys = [...facesOf(d).keys()];
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }] as never);
     assert(box(flatUv(facesOf(d).get(keys[0])!))[0] === 0 || box(flatUv(facesOf(d).get(keys[1])!))[0] === 0, "点名的落在最左边：挤在 (0, 0) 的面没有占着那里");
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never) as [{ placed: number[] }];
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(keys.slice(2)), "剩下的四张是默认要铺的；密度照已经铺的两张");
     const F = facesOf(d);
     for (const [k, face] of F) assert(isometric(face, 16), `面 ${k}`);
     eq(crowded([...F.values()].map(flatUv), GAP), "");
   });
   it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；没写「凭空 = NaN」的列照旧照抄", () => {
-    for (const op of [{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.insetFaces", args: { guid: ROOT, faces: [1], distance: 0.15, correctFaceAttributes: false } }]) {   // 内插默认开着 correctFaceAttributes（第 12 刀）：那一圈有值；这一条核的是关着的样子
+    for (const op of [{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.inset_faces", args: { asset: ROOT, faces: [1], distance: 0.15, correct_face_attributes: false } }]) {   // 内插默认开着 correctFaceAttributes（第 12 刀）：那一圈有值；这一条核的是关着的样子
       const { d, api } = scene();
-      api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
+      api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
       // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
-      api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
+      api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
       const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
-      api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: "twin", rows: Int32Array.from({ length: n0 }, (_, i) => i), values: Float64Array.from({ length: 2 * n0 }, (_, i) => uv0[i]) } }] as never);
+      api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "twin", indices: Int32Array.from({ length: n0 }, (_, i) => i), values: Float64Array.from({ length: 2 * n0 }, (_, i) => uv0[i]) } }] as never);
       const before = facesOf(d).size;
       api.runGesture([op] as never);
       eq(said(api), "", op.name);
@@ -275,7 +275,7 @@ describe("uv.layout", () => {
         assert(new Set(face.corners.map((c) => `${twin[2 * c]},${twin[2 * c + 1]}`)).size <= 2, `${op.name}: 另一列在面 ${k} 上抄的是一条边两头的值`);
       }
       // 接着不给密度铺：长出来的四张铺上，密度照老面
-      const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }];
+      const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never) as [{ placed: number[] }];
       eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(grown.map(([k]) => k)), `${op.name}: 只铺长出来的`);
       for (const [k] of grown) assert(isometric(facesOf(d).get(k)!, 16), `${op.name}: 面 ${k} 照 16 摊平`);
     }
@@ -283,22 +283,22 @@ describe("uv.layout", () => {
   it("拒（一格不写，说一句）：东西不在、不是 mesh、列不在、列不是两个小数、面不在、面给了两次、existing 写错、密度不是正数", () => {
     const { d, api } = scene(), before = column(d), E = gid(9);
     api.runGesture([
-      { name: "document.asset.add", args: { guid: E, type: "definitions", properties: { name: { value: "empty" }, geometry_type: { value: "empty" } } } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
+      { name: "document.asset.add", args: { asset: E, type: "definitions", properties: { name: { value: "empty" }, geometry_type: { value: "empty" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
     ] as never);
     eq(said(api), "", "对照：两列加上了");
     const tries: [unknown, string][] = [
-      [{ guid: gid(8), column: COL, density: 16 }, "assetNotFound"],
-      [{ guid: E, column: COL, density: 16 }, "uvNotForGeometry"],
-      [{ guid: ROOT, column: "nope", density: 16 }, "uvColumnNotRight"],
-      [{ guid: ROOT, column: "one", density: 16 }, "uvColumnNotRight"],
-      [{ guid: ROOT, column: "ints", density: 16 }, "uvColumnNotRight"],
-      [{ guid: ROOT, column: COL, density: 16, faces: Int32Array.from([999]) }, "faceNotFound"],
-      [{ guid: ROOT, column: COL, density: 16, faces: Int32Array.from([0, 0]) }, "faceGivenTwice"],
-      [{ guid: ROOT, column: COL, density: 16, existing: "sideways" }, "existingNotRight"],
-      [{ guid: ROOT, column: COL, density: 0 }, "densityNotRight"],
-      [{ guid: ROOT, column: COL, density: -3 }, "densityNotRight"],
+      [{ asset: gid(8), uv_map: COL, texel_density: 16 }, "assetNotFound"],
+      [{ asset: E, uv_map: COL, texel_density: 16 }, "uvNotForGeometry"],
+      [{ asset: ROOT, uv_map: "nope", texel_density: 16 }, "uvColumnNotRight"],
+      [{ asset: ROOT, uv_map: "one", texel_density: 16 }, "uvColumnNotRight"],
+      [{ asset: ROOT, uv_map: "ints", texel_density: 16 }, "uvColumnNotRight"],
+      [{ asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([999]) }, "faceNotFound"],
+      [{ asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([0, 0]) }, "faceGivenTwice"],
+      [{ asset: ROOT, uv_map: COL, texel_density: 16, existing: "sideways" }, "existingNotRight"],
+      [{ asset: ROOT, uv_map: COL, texel_density: 0 }, "densityNotRight"],
+      [{ asset: ROOT, uv_map: COL, texel_density: -3 }, "densityNotRight"],
     ];
     for (const [args, code] of tries) { api.runGesture([{ name: "uv.layout", args }] as never); eq(said(api), code, JSON.stringify(args)); eq(column(d), before, `${code}: 一格没写`); }
   });
@@ -307,8 +307,8 @@ describe("uv.layout", () => {
     // 把一张面的四个点挤到一条线上：这张面没有面积（挨着它的面变成三角形，还有面积）
     const F0 = facesOf(d), [k0, f0] = [...F0][0], Pt = d.reader.table(ROOT, "point")!, cp = d.reader.table(ROOT, "corner")!.column("point");
     const pts = f0.corners.map((c) => cp[c]), a = pts[0], pos = Pt.column("position");
-    d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "point", name: "position", rows: Int32Array.from(pts), values: Float64Array.from(pts.flatMap((_, i) => [pos[3 * a] + 0 * i, pos[3 * a + 1], pos[3 * a + 2] + 100000 * i])) } }] as never, { label: "squash" });
-    const [out] = api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }];
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "point", attribute: "position", indices: Int32Array.from(pts), values: Float64Array.from(pts.flatMap((_, i) => [pos[3 * a] + 0 * i, pos[3 * a + 1], pos[3 * a + 2] + 100000 * i])) } }] as never, { label: "squash" });
+    const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never) as [{ placed: number[] }];
     eq(said(api), "facesWithoutArea");
     assert(!out.placed.includes(k0), "没有面积的那张不在交回的里面");
     const F = facesOf(d);
@@ -320,10 +320,10 @@ describe("uv.layout", () => {
 describe("uv.snap", () => {
   it("有位置的面的每个角取整到最近的格点；没有位置的面不动；已经在格点上的不写", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
-    api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0], width: 0.1 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.1 } }] as never);
     const was = facesOf(d);
-    const [out] = api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL } }] as never) as [{ snapped: number[] }];
+    const [out] = api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }] as never) as [{ snapped: number[] }];
     const F = facesOf(d);
     for (const [k, face] of F) {
       const w = was.get(k)!;
@@ -333,15 +333,15 @@ describe("uv.snap", () => {
     }
     assert(out.snapped.length > 0, "真取整过");
     const after = column(d);
-    const [again] = api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL } }] as never) as [{ snapped: number[] }];
+    const [again] = api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }] as never) as [{ snapped: number[] }];
     eq(again.snapped.length, 0, "再叫一次没有要动的"); eq(column(d), after);
   });
   it("点名的面：只动点名的", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 10 } }] as never);
+    api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }] as never);
     const was = facesOf(d), frac = [...was].filter(([, f]) => !flatUv(f).every(Number.isInteger)).map(([k]) => k);
     assert(frac.length >= 2, "对照：有两张以上带小数的面");
-    api.runGesture([{ name: "uv.snap", args: { guid: ROOT, column: COL, faces: Int32Array.from([frac[0]]) } }] as never);
+    api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from([frac[0]]) } }] as never);
     const F = facesOf(d);
     assert(flatUv(F.get(frac[0])!).every(Number.isInteger), "点名的取整了");
     eq(JSON.stringify(F.get(frac[1])!.uv), JSON.stringify(was.get(frac[1])!.uv), "没点名的没动");

@@ -24,7 +24,7 @@ export interface ApiOutsideSpec extends ApiOutsideInfo { run(args: Args): Promis
 export interface ApiOutsideSurface { readonly prefix: string; readonly version: Version; readonly entries: readonly ApiOutsideInfo[] }
 export interface ApiOutsideModule extends ApiOutsideSurface { readonly entries: readonly ApiOutsideSpec[] }
 
-const NAME_RE = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
+const NAME_RE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;   // 2026-12-11 改名施工：命令名一律 snake_case（用语规范 E38）
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 interface Entry { readonly info: ApiOutsideInfo & { readonly module: string }; mismatch(args: unknown): string | null; run(args: Args): Promise<unknown> }

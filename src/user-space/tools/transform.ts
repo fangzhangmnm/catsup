@@ -189,7 +189,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     const minted: string[][] = [];
     const dupCall = (i: number): Call => {
       while (minted.length <= i) minted.push(tgt.parts.map(() => crypto.randomUUID()));
-      return { name: "selection.duplicate", args: { scene, layer: [...lp], ...(tgt.parts.length ? { partGuids: minted[i] } : {}) } };
+      return { name: "selection.duplicate", args: { scene, active_path: [...lp], ...(tgt.parts.length ? { new_parts: minted[i] } : {}) } };
     };
     if (duplicate && !keyboard && ctx.grip?.id === "mc" && at.motion === "tap") {   // 点一下复制把手中心的圆圈加号 = 原地复制一份（user 2026-12-03：圆圈加号点一下 = 照默认的量做一次）
       return { label: "复制", frame(c) { c.hint(`原地复制 ${what}`); return [dupCall(0)]; }, said: (_c, cm) => sayRefused(cm), settled: () => `原地复制了 ${what}（叠在原来的位置上，新的一份在选区里）：拖把手挪开` };
@@ -284,7 +284,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
         if ("why" in b) return { blocked: `没做：${b.why}，部件的摆放存不了切变` };
         return [E.matrixCall(layer, H.el!.rows, mul(Minv, mul(matrixOf(x), M))), { name: "part.transform", args: { owner: layer, parts: H.parts.map((q) => q.guid), transform: b.transform, ...(b.pivot ? { pivot: b.pivot } : {}) } }];
       }
-      if (!direct) return [{ name: "selection.transform", args: { scene, layer: [...lp], ...more } }];
+      if (!direct) return [{ name: "selection.transform", args: { scene, active_path: [...lp], ...more } }];
       return own ? [E.matrixCall(layer, H.el!.rows, mul(Minv, mul(matrixOf(x), M)))] : [{ name: "part.transform", args: { owner: layer, parts: [child!], ...more } }];
     };
     // ---- 软选择（只对图元；那一家备好，交的是那一家自己的命令）----
@@ -423,8 +423,8 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       if (!x) return null;
       const a = argOf(x);
       if ("why" in a) return live.parts.length || !LH.el ? null : [E.matrixCall(layer, LH.el.rows, mul(Minv, mul(matrixOf(x), M)))];
-      const xform: Call = { name: "selection.transform", args: { scene, layer: [...lp], transform: a.transform, ...(a.pivot ? { pivot: a.pivot } : {}) } };
-      return duplicate ? [{ name: "selection.duplicate", args: { scene, layer: [...lp], ...(live.parts.length ? { partGuids: live.parts.map(() => crypto.randomUUID()) } : {}) } }, xform] : [xform];
+      const xform: Call = { name: "selection.transform", args: { scene, active_path: [...lp], transform: a.transform, ...(a.pivot ? { pivot: a.pivot } : {}) } };
+      return duplicate ? [{ name: "selection.duplicate", args: { scene, active_path: [...lp], ...(live.parts.length ? { new_parts: live.parts.map(() => crypto.randomUUID()) } : {}) } }, xform] : [xform];
     };
     const lastStepEdit = (c: ToolCtx): LastStepEdit | null => {
       if (!done) return null;

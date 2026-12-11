@@ -278,7 +278,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const route = routeBetween(doc.reader, root, from, q);
     if ("unreadable" in route) { d.refuse("换父亲：路上有一层的摆放读不懂"); return; }
     const np = [...q, g];
-    const calls: Call[] = [{ name: "part.setParent", args: { owner: O, parts: [g], to: D, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(before !== null ? { before } : {}) } },
+    const calls: Call[] = [{ name: "part.set_parent", args: { owner: O, parts: [g], new_owner: D, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(before !== null ? { before } : {}) } },
       ...movedPartCalls(doc.reader, scene, p, np)];
     if (!d.step(calls, "换父亲", { done: `把「${name}」挪到了「${labelOf(D)}」底下（位置不动）` })) return;
     if (doc.instances(root).instance(np) === undefined) return;   // 命令自己说了做不了：什么都没变

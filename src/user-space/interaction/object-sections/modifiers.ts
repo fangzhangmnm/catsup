@@ -134,20 +134,20 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       if (id.startsWith(REMOVE)) {
         const guid = id.slice(REMOVE.length), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot) { d.refuse("这个修改器不在了，没拿"); return true; }
-        d.step([{ name: "modifier.remove", args: { asset: s.asset, guid } }], "拿掉修改器", { done: `拿掉了「${"item" in slot ? labelOf(slot.item.type) : "读不懂的条目"}」` });
+        d.step([{ name: "modifier.remove", args: { asset: s.asset, modifier: guid } }], "拿掉修改器", { done: `拿掉了「${"item" in slot ? labelOf(slot.item.type) : "读不懂的条目"}」` });
         return true;
       }
       if (id.startsWith(APPLY)) {
         const guid = id.slice(APPLY.length), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot || !("item" in slot)) { d.refuse("这个修改器不在了，没应用"); return true; }
-        d.step([{ name: "modifier.apply", args: { asset: s.asset, guid } }], "应用修改器", { done: `应用了「${labelOf(slot.item.type)}」：算出来的写进了几何` });
+        d.step([{ name: "modifier.apply", args: { asset: s.asset, modifier: guid } }], "应用修改器", { done: `应用了「${labelOf(slot.item.type)}」：算出来的写进了几何` });
         return true;
       }
       if (id.startsWith(MOVE)) {   // 上移 / 下移：object.modifier.move/<挪的条目>/<挪到它前面的条目；空 = 最后>
         const [guid, before] = id.slice(MOVE.length).split("/"), L = slotsOf(s.asset), slot = L === "unreadable" ? undefined : L.find((x) => guidOf(x) === guid);
         if (!slot) { d.refuse("这个修改器不在了，没挪"); return true; }
         const title = "item" in slot ? labelOf(slot.item.type) : "读不懂的条目";
-        d.step([{ name: "modifier.move", args: { asset: s.asset, guid, ...(before ? { before } : {}) } }], "挪修改器", { done: `「${title}」挪了位置：修改器照清单的先后算` });
+        d.step([{ name: "modifier.move", args: { asset: s.asset, modifier: guid, ...(before ? { before } : {}) } }], "挪修改器", { done: `「${title}」挪了位置：修改器照清单的先后算` });
         return true;
       }
       if (id.startsWith(ADD)) {

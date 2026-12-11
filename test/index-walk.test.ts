@@ -33,13 +33,13 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);
     d.runGesture([
-      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
-      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
-      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
-      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
+      { name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "pt", rows: 4 } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "ed", rows: 2 } },
+      { name: "test_cols.add_index", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
     ]);
     const before = tablesLook(d);
-    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);   // 后来的一步里删行加行、改行号：直接过
+    d.runGesture([{ name: "test_cols.delete_then_add", args: { guid: G, kind: "pt", row: 0, point: ["ed", "x", 0, false] } }]);   // 后来的一步里删行加行、改行号：直接过
     assert(tablesLook(d) !== before, "后来的一步里改得动拓扑");
     eq(d.checkRules().length, 0);
     eq(J(d.thingsWithRowReferrers()), J([G]), "落定时填洞问过「谁指着搬走的那一行」：这样东西的行号反查建着");
@@ -47,7 +47,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(d.thingsWithRowReferrers()), "[]", "说放就放");
     d.releaseRowReferrers(G);   // 没建着 = 什么都不做
     const mid = tablesLook(d);
-    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);   // 放了之后再删行：填洞重新问，照样把指着它的格改对
+    d.runGesture([{ name: "test_cols.delete_then_add", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);   // 放了之后再删行：填洞重新问，照样把指着它的格改对
     assert(tablesLook(d) !== mid, "放了之后照样改得动");
     eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[1,2]", "新行搬进 1 那个洞，指着它的格跟着改成 1");
     eq(d.checkRules().length, 0, "放了之后填洞照样把行号改对");
@@ -60,13 +60,13 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   });
   it("上岸表第 99 件（原来的「内置列删不掉」）：mesh 的真相列删掉、整张表拿掉 = 落定时被几何类型的规矩拒，什么都没变；自己加的列照删", () => {
     const d = maker([columnSums()]), G = gid(1);
-    d.runGesture([...emptyMeshCalls(G, { name: { value: "x" } }), { name: "testCols.addColumn", args: { guid: G, kind: "point", column: "mine" } }]);
-    const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "testCols.removeColumn", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
+    d.runGesture([...emptyMeshCalls(G, { name: { value: "x" } }), { name: "test_cols.add_column", args: { guid: G, kind: "point", column: "mine" } }]);
+    const rm = (column: string) => { let e: unknown = null; try { d.runGesture([{ name: "test_cols.remove_column", args: { guid: G, kind: "point", column } }]); } catch (x) { e = x; } return String(e); };
     const before = tablesLook(d);
     assert(/geometry-type .*mesh: no point\.position/.test(rm("position")), rm("position"));
     eq(tablesLook(d), before, "拒了什么都没变");
     let e: unknown = null;
-    try { d.runGesture([{ name: "testCols.removeTable", args: { guid: G, kind: "face" } }]); } catch (x) { e = x; }
+    try { d.runGesture([{ name: "test_cols.remove_table", args: { guid: G, kind: "face" } }]); } catch (x) { e = x; }
     assert(/geometry-type .*mesh: no face\.corner/.test(String(e)), String(e));
     eq(tablesLook(d), before, "整张表也拿不掉");
     eq(rm("mine"), "null", "自己加的列删得掉");
@@ -74,18 +74,18 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("同一步删第 r 行再加一行（文档的口）：新行不是 r；还指着 r 的落定时被拒、什么都没变；指着新行的过", () => {
     const d = maker([columnSums()]), G = gid(1), live = () => { const t = d.reader.table(G, "pt")!, o: number[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) o.push(r); return o; };
     d.runGesture([
-      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
-      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 4 } },
-      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 2 } },
-      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
+      { name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "pt", rows: 4 } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "ed", rows: 2 } },
+      { name: "test_cols.add_index", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [1, 2] } },
     ]);
     const before = tablesLook(d);
     let e: unknown = null;
-    try { d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, true] } }]); } catch (x) { e = x; }
+    try { d.runGesture([{ name: "test_cols.delete_then_add", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, true] } }]); } catch (x) { e = x; }
     const ps = (e as { problems?: readonly { rule: string; detail: string }[] } | null)?.problems;
     eq(J(ps?.map((p) => [p.rule, p.detail])), J([["index", "ed.x row 0: 1 is not a live row of pt"]]), "还指着死掉的 1 = 拒");
     eq(tablesLook(d), before, "拒了什么都没变");
-    d.runGesture([{ name: "testCols.deleteThenAdd", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);
+    d.runGesture([{ name: "test_cols.delete_then_add", args: { guid: G, kind: "pt", row: 1, point: ["ed", "x", 0, false] } }]);
     // 落定时填洞（2026-11-28）：新行在这一步里是 4，落定时搬进 1 那个洞，指着它的格跟着改成 1
     eq(J(live()), "[0,1,2,3]", "落定之后没有死行");
     eq(J(Array.from(d.reader.table(G, "ed")!.column("x"))), "[1,2]", "指着新行的格跟着搬家改了号");
@@ -99,18 +99,18 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : null; }));
     d.runGesture([
-      { name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
-      { name: "testCols.addTable", args: { guid: G, kind: "pt", rows: 5 } },
-      { name: "testCols.addTable", args: { guid: G, kind: "ed", rows: 3 } },
-      { name: "testCols.addColumn", args: { guid: G, kind: "pt", column: "tag" } },
-      { name: "document.asset.setAttributeValues", args: { guid: G, domain: "pt", name: "tag", rows: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
-      { name: "testCols.addIndex", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [0, 4, 3] } },
+      { name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "x" }, geometry_type: { value: "empty" } } } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "pt", rows: 5 } },
+      { name: "test_cols.add_table", args: { guid: G, kind: "ed", rows: 3 } },
+      { name: "test_cols.add_column", args: { guid: G, kind: "pt", column: "tag" } },
+      { name: "document.asset.set_attribute_values", args: { asset: G, domain: "pt", attribute: "tag", indices: [0, 1, 2, 3, 4], values: [10, 11, 12, 13, 14] } },
+      { name: "test_cols.add_index", args: { guid: G, kind: "ed", column: "x", of: "pt", values: [0, 4, 3] } },
     ]);
     const before = look(G);
     // 删 1 号、2 号（没人指着），同一步里拷贝：这时源表里 1、2 是洞
     d.runGesture([
-      { name: "document.asset.deleteElements", args: { guid: G, domain: "pt", rows: [1, 2] } },
-      { name: "document.asset.copy", args: { from: G, to: H } },
+      { name: "document.asset.delete_elements", args: { asset: G, domain: "pt", indices: [1, 2] } },
+      { name: "document.asset.copy", args: { from: G, new_asset: H } },
     ]);
     const after = look(G);
     eq(look(H), after, "新的那一份和原来那一份逐格一样");

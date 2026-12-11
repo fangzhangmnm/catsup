@@ -31,15 +31,15 @@ function fresh(kind: "box" | "plane") {
     registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION] }));
   const api = new APIRegistry(doc, PRODUCT_API_MODULES);
   const run = (calls: unknown[]) => { api.runGesture(calls as Call[]); };
-  run([...emptyMeshCalls(G), { name: "mesh.addPrimitive", args: { guid: G, kind, frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, kind === "box" ? 2 : 0] } }]);
+  run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind, frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, kind === "box" ? 2 : 0] } }]);
   const t = () => attributeTablesOf(doc.reader, G);
   return { doc, run, t, paint };
   /** 现在每个 corner 写上它的 point 的位置的那个函数（加 attribute）。几刀之后再叫 = 先切好拓扑、再上值。 */
   function paint(): void {
     const s = t(), n = s.rows("corner"), cp = s.column("corner", "point"), pos = s.column("point", "position"), uv: number[] = [], tag: number[] = [];
     for (let c = 0; c < n; c++) { const p = cp[c]; uv.push(...uvAt(pos[3 * p], pos[3 * p + 1], pos[3 * p + 2])); tag.push(100 + c); }
-    run([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: UV, values: uv } },
-      { name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: TAG, values: tag } }]);
+    run([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: UV, values: uv } },
+      { name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: TAG, values: tag } }]);
   }
 }
 const alive = (t: AttributeTables, d: string): number[] => { const out: number[] = []; for (let r = 0; r < t.rows(d); r++) if (t.alive(d, r)) out.push(r); return out; };
@@ -71,15 +71,15 @@ const M = 1e-6;
 describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   it("环切带滑动：默认开 = 每个 corner 还等于它的 point 的位置的那个函数；关掉 = 值留在 corner 上", () => {
     const on = fresh("box"); on.paint();
-    on.run([{ name: "mesh.cutLoop", args: { guid: G, edge: 0, cuts: 2, factor: 0.4 } }]);
+    on.run([{ name: "mesh.loop_cut", args: { asset: G, edge: 0, cuts: 2, factor: 0.4 } }]);
     const [ok, off, nan] = tally(on.t());
     eq(JSON.stringify([off, nan]), "[0,0]", `开着：没有对不上的、没有 NaN（对得上 ${ok} 个）`);
     assert(ok > 24, "corner 多了");
 
     const offRun = fresh("box"); offRun.paint();
-    offRun.run([{ name: "mesh.cutLoop", args: { guid: G, edge: 0, cuts: 2, factor: 0.4, correctFaceAttributes: false } }]);
+    offRun.run([{ name: "mesh.loop_cut", args: { asset: G, edge: 0, cuts: 2, factor: 0.4, correct_face_attributes: false } }]);
     const still = fresh("box"); still.paint();
-    still.run([{ name: "mesh.cutLoop", args: { guid: G, edge: 0, cuts: 2 } }]);
+    still.run([{ name: "mesh.loop_cut", args: { asset: G, edge: 0, cuts: 2 } }]);
     assert(tally(offRun.t())[1] > 0, "关着：滑过的 point 上的 corner 对不上位置");
     eq(Array.from(offRun.t().column("corner", "UVMap")).join(" "), Array.from(still.t().column("corner", "UVMap")).join(" "), "关着：值和不滑的那一次一格不差（值留在 corner 上）");
     eq(Array.from(on.t().column("corner", "tag")).join(" "), Array.from(still.t().column("corner", "tag")).join(" "), "nearest 的 attribute 开着关着一样");
@@ -88,12 +88,12 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   it("内插：默认开 = 内插的那一圈 face 有值、每个 corner 对得上位置；关掉 = 那一圈是 NaN", () => {
     for (const individual of [false, true]) {
       const on = fresh("box"); on.paint();
-      on.run([{ name: "mesh.insetFaces", args: { guid: G, faces: [0], distance: 0.3, individual } }]);
+      on.run([{ name: "mesh.inset_faces", args: { asset: G, faces: [0], distance: 0.3, individual } }]);
       const [ok, off, nan] = tally(on.t());
       eq(JSON.stringify([off, nan]), "[0,0]", `开着（individual = ${individual}）：没有对不上的、没有 NaN（对得上 ${ok} 个）`);
       eq(ok, 24 + 16, "多了四张 face 的 corner");
       const offRun = fresh("box"); offRun.paint();
-      offRun.run([{ name: "mesh.insetFaces", args: { guid: G, faces: [0], distance: 0.3, individual, correctFaceAttributes: false } }]);
+      offRun.run([{ name: "mesh.inset_faces", args: { asset: G, faces: [0], distance: 0.3, individual, correct_face_attributes: false } }]);
       eq(tally(offRun.t())[2], 16, `关着（individual = ${individual}）：内插的那一圈 face 的 corner 是 NaN`);
     }
   });
@@ -101,7 +101,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   it("内插带深度：抬起来的 point 沿法向投回原来那张 face 再取；厚度是 0 只抬高 = 有限的数", () => {
     const a = fresh("box"); a.paint();
     const before = a.t(), ring = ringPoints(before, 0), k = [0, 1, 2].find((i) => ring.every((p) => posOf(before, p)[i] === posOf(before, ring[0])[i]))!, plane = posOf(before, ring[0])[k];
-    a.run([{ name: "mesh.insetFaces", args: { guid: G, faces: [0], distance: 0.3, depth: 0.2 } }]);
+    a.run([{ name: "mesh.inset_faces", args: { asset: G, faces: [0], distance: 0.3, depth: 0.2 } }]);
     const t = a.t(), cp = t.column("corner", "point");
     let lifted = 0;
     for (const c of alive(t, "corner")) {
@@ -114,7 +114,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
     }
     assert(lifted > 0, "有抬起来的 point");
     const b = fresh("box"); b.paint();
-    b.run([{ name: "mesh.insetFaces", args: { guid: G, faces: [0], distance: 0, depth: 0.2 } }]);
+    b.run([{ name: "mesh.inset_faces", args: { asset: G, faces: [0], distance: 0, depth: 0.2 } }]);
     eq(tally(b.t())[2], 0, "厚度是 0 只抬高：没有 NaN");
   });
 
@@ -124,10 +124,10 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
     // 沿着这个 point 上的一条 edge 往邻居走 0.3 米
     const ep = t0.column("edge", "point"), e = alive(t0, "edge").find((x) => ep[2 * x] === p || ep[2 * x + 1] === p)!, q = ep[2 * e] === p ? ep[2 * e + 1] : ep[2 * e], to = posOf(t0, q);
     const len = Math.hypot(to[0] - was[0], to[1] - was[1], to[2] - was[2]), step = [0, 1, 2].map((i) => ((to[i] - was[i]) / len) * 0.3);
-    a.run([{ name: "mesh.transform", args: { guid: G, points: [p], transform: { position: step } } }]);
+    a.run([{ name: "mesh.transform", args: { asset: G, points: [p], transform: { translation: step } } }]);
     eq(Array.from(a.t().column("corner", "UVMap")).join(" "), photo, "默认关：值一格不动");
     const b = fresh("box"); b.paint();
-    b.run([{ name: "mesh.transform", args: { guid: G, points: [p], transform: { position: step }, correctFaceAttributes: true } }]);
+    b.run([{ name: "mesh.transform", args: { asset: G, points: [p], transform: { translation: step }, correct_face_attributes: true } }]);
     const t = b.t(), now = posOf(t, p);
     let moved = 0, kept = 0;
     for (const c of cornersOf(t, p)) {
@@ -150,11 +150,11 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   function grid() {
     const g = fresh("plane");
     const e0 = alive(g.t(), "edge")[0];
-    g.run([{ name: "mesh.cutLoop", args: { guid: G, edge: e0 } }]);
+    g.run([{ name: "mesh.loop_cut", args: { asset: G, edge: e0 } }]);
     // 第二刀切和第一刀垂直的那一圈：找一条和第一刀起头的那条 edge 垂直的 edge
     const t1 = g.t(), ep = t1.column("edge", "point"), dir = (e: number) => { const a = posOf(t1, ep[2 * e]), b = posOf(t1, ep[2 * e + 1]); return [b[0] - a[0], b[1] - a[1]]; };
     const d0 = dir(e0), cross = alive(t1, "edge").find((e) => { const d = dir(e); return Math.abs(d[0] * d0[0] + d[1] * d0[1]) < 1; })!;
-    g.run([{ name: "mesh.cutLoop", args: { guid: G, edge: cross } }]);
+    g.run([{ name: "mesh.loop_cut", args: { asset: G, edge: cross } }]);
     const t = g.t();
     eq(alive(t, "face").length, 4, "切成了四张 face");
     const mid = alive(t, "point").find((p) => cornersOf(t, p).length === 4)!;
@@ -168,7 +168,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
     const g = grid(), t0 = g.t(), m0 = posOf(t0, g.mid), n0 = posOf(t0, g.nb);
     // 往邻居那边走四分之一：正中间的 point 上四个 corner，两张 face 包含新位置（在它们共着的 edge 上），另两张不包含
     const to = [0, 1, 2].map((i) => m0[i] + 0.25 * (n0[i] - m0[i]));
-    g.run([{ name: "mesh.movePoints", args: { guid: G, points: [g.mid], meters: meters(to), correctFaceAttributes: true } }]);
+    g.run([{ name: "mesh.move_points", args: { asset: G, points: [g.mid], new_positions: meters(to), correct_face_attributes: true } }]);
     const [ok, off, nan] = tally(g.t());
     eq(JSON.stringify([off, nan]), "[0,0]", `四个 corner 都等于新位置的那个函数（对得上 ${ok} 个）`);
   });
@@ -181,7 +181,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
     const unit = (to: readonly number[]) => { const d = [0, 1, 2].map((k) => to[k] - was[k]), l = Math.hypot(d[0], d[1], d[2]); return d.map((x) => x / l); };
     const out = unit(prev).map((x) => -x), along = unit(next);
     const to = [0, 1, 2].map((k) => was[k] + (0.5 * out[k] + 0.5 * along[k]) / M), nearest = [0, 1, 2].map((k) => was[k] + (0.5 * along[k]) / M) as [number, number, number];
-    a.run([{ name: "mesh.movePoints", args: { guid: G, points: [p], meters: meters(to), correctFaceAttributes: true } }]);
+    a.run([{ name: "mesh.move_points", args: { asset: G, points: [p], new_positions: meters(to), correct_face_attributes: true } }]);
     const t = a.t(), [c] = cornersOf(t, p);
     assert(isAt(uvOf(t, c), nearest), "值 = face 上离新位置最近的那一点的那个函数");
   });
@@ -189,10 +189,10 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   it("拖到退化再拖回来：另起一条命令、开着修正 = 回得来；关着 = 回不来", () => {
     for (const second of [true, false]) {
       const g = grid(), t0 = g.t(), m0 = posOf(t0, g.mid), n0 = posOf(t0, g.nb);
-      g.run([{ name: "mesh.movePoints", args: { guid: G, points: [g.mid], meters: meters(n0), correctFaceAttributes: true } }]);   // 正中间的 point 拖到邻居上：两张 face 塌成三角形
+      g.run([{ name: "mesh.move_points", args: { asset: G, points: [g.mid], new_positions: meters(n0), correct_face_attributes: true } }]);   // 正中间的 point 拖到邻居上：两张 face 塌成三角形
       const t1 = g.t();
       for (const c of cornersOf(t1, g.mid)) assert(isAt(uvOf(t1, c), n0), `拖到邻居上：corner ${c} 的值 = 邻居的位置的那个函数`);
-      g.run([{ name: "mesh.movePoints", args: { guid: G, points: [g.mid], meters: meters(m0), correctFaceAttributes: second } }]);
+      g.run([{ name: "mesh.move_points", args: { asset: G, points: [g.mid], new_positions: meters(m0), correct_face_attributes: second } }]);
       const [, off, nan] = tally(g.t());
       eq(nan, 0, "没有 NaN");
       if (second) eq(off, 0, "开着修正拖回来：四个 corner 都回到原来的值");
@@ -203,7 +203,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
   it("撤销：修正写的值跟着这一步一起撤", () => {
     const a = fresh("box"); a.paint();
     const photo = Array.from(a.t().column("corner", "UVMap")).join(" ");
-    a.run([{ name: "mesh.insetFaces", args: { guid: G, faces: [0], distance: 0.3 } }]);
+    a.run([{ name: "mesh.inset_faces", args: { asset: G, faces: [0], distance: 0.3 } }]);
     a.doc.undo();
     eq(Array.from(a.t().column("corner", "UVMap")).filter((_, i) => a.t().alive("corner", i >> 1)).join(" "), photo, "撤销之后和开头一样");
     eq(a.doc.checkRules().length, 0, "规矩都过");

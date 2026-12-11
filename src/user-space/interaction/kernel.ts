@@ -130,8 +130,8 @@ export interface DocumentPort {
   carriedToggle(id: string): void;
 }
 /** 文档的动作：界面点的和键表认出的都原样交给文档的口。 */
-const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.unlock", "doc.lock", "doc.gallery", "doc.intoGallery",
-  "doc.revert", "doc.encrypt", "doc.decrypt", "doc.saveVersion", "doc.unlockWithVersion"]);
+const DOCUMENT_ACTIONS: ReadonlySet<string> = new Set(["doc.new", "doc.open", "doc.save", "doc.export_copy", "doc.rename", "doc.unlock", "doc.lock", "doc.gallery", "doc.into_gallery",
+  "doc.revert", "doc.encrypt", "doc.decrypt", "doc.save_version", "doc.unlock_with_version"]);
 /** 页面这一级的动作（☰ 里文档那几项之外的：导入导出、设置、口令、开发者、帮助；2026-12-09 加的）：壳递，原样交回。 */
 export interface PageMenuPort {
   /** ☰ 里的项（id 交回 act；在哪一页照 tab = 放置表 MENU_TABS 的 id，分段照 sectionBefore；灰着的写 disabled）。 */
@@ -410,12 +410,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "doc.new", label: "新建", ...(s.library === "off" ? { sectionBefore: s.name } : {}) },
         { id: "doc.open", label: "打开…", ...key("doc.open") },
         // 保存不在 ☰ 里：左上角的保存钮、Ctrl+S（照 WeebPaint、写歌；2026-12-10 user「文件菜单太乱」）
-        ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.intoGallery", label: "存进图库" }] : []),
-        { id: EXPORT_MENU, label: "导出…", icon: "export", children: [{ id: "doc.exportCopy", label: "一份副本（.catsup）", tip: "整份文件另存一份下载下来；开着的这一份不换家" }, ...pageInto(EXPORT_MENU)] },
+        ...(s.library === "attached" && s.home !== "library" && !s.blank ? [{ id: "doc.into_gallery", label: "存进图库" }] : []),
+        { id: EXPORT_MENU, label: "导出…", icon: "export", children: [{ id: "doc.export_copy", label: "一份副本（.catsup）", tip: "整份文件另存一份下载下来；开着的这一份不换家" }, ...pageInto(EXPORT_MENU)] },
         { id: "doc.rename", label: "改名…" },
-        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock", sectionBefore: "" }, ...(s.versions ? [{ id: "doc.unlockWithVersion", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock", sectionBefore: "" }] : []),
+        ...(s.lock === "locked" ? [{ id: "doc.unlock", label: "接着改", icon: "unlock", sectionBefore: "" }, ...(s.versions ? [{ id: "doc.unlock_with_version", label: "存一版再改" }] : [])] : s.lock === "unlocked" ? [{ id: "doc.lock", label: "锁上（先不改了）", icon: "lock", sectionBefore: "" }] : []),
         ...(s.revertable ? [{ id: "doc.revert", label: "回到文件的样子…", tip: "重读文件，内存里改的丢掉" }] : []),
-        ...(s.versions ? [{ id: "doc.saveVersion", label: "存一版", tip: "同一个夹里复制一份，锁着" }] : []),
+        ...(s.versions ? [{ id: "doc.save_version", label: "存一版", tip: "同一个夹里复制一份，锁着" }] : []),
         ...(s.crypt === "sealed" ? [{ id: "doc.decrypt", label: "解除加密…", icon: "unlock", tip: "变回明文" }] : s.crypt === "plain" && !s.blank ? [{ id: "doc.encrypt", label: "加密保护…", icon: "lock", tip: "整个图库一个口令；7-Zip 也能开" }] : []),
         ] as InteractionActionItem[]).map((x) => ({ ...x, tab: "file" })),
         ...(deps.pageMenu?.items() ?? []).filter((x) => !x.into),

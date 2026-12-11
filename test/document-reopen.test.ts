@@ -19,8 +19,8 @@ function look(d: Document): string {
   const r = d.reader;
   return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
-const add = (guid: string, name: string): Call => ({ name: "document.asset.add", args: { guid, type: "definitions", properties: { name: { value: name } } } });
-const set = (guid: string, key: string, value: Json): Call => ({ name: "document.asset.setPropertyValues", args: { guid, at: [], ids: [key], values: [{ value }] } });   // 只有一个值的 property = { value }
+const add = (guid: string, name: string): Call => ({ name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { name: { value: name } } } });
+const set = (guid: string, key: string, value: Json): Call => ({ name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [key], values: [{ value }] } });   // 只有一个值的 property = { value }
 /** 能撤几条、能重做几条（撤到头再重做回来，样子不动）。 */
 function counts(d: Document): [number, number] {
   let u = 0, r = 0;
@@ -45,7 +45,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     eq(d.gestureOpen, true);
     eq(J(d.gestureCommands), J([add(B, "b"), set(B, "name", "b1")]), "gestureCommands 就是那几条");
     eq(d.reader.find(B, ["name", "value"]), "b1", "重跑完的样子 = 原来那一条做完的样子（戳是落定时才盖的，手势里没有）");
-    d.modifyPreviousCommand("document.asset.setPropertyValues", set(B, "name", "b2").args);
+    d.modifyPreviousCommand("document.asset.set_property_values", set(B, "name", "b2").args);
     eq(d.commitGesture(), "committed");
     eq(d.reader.find(B, ["name", "value"]), "b2", "样子是新的");
     eq(J(counts(d)), J([u0, r0]), "能撤能重做的条数不变");
@@ -56,7 +56,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
   it("打开 → 取消：和打开之前一样，能撤能重做的条数不变；重做照样到不了（没有可以重做的）", () => {
     const d = started(), start = look(d), [u0, r0] = counts(d);
     eq(d.reopenGesture(), true);
-    d.appendCommand("document.asset.setPropertyValues", set(A, "name", "zz").args);
+    d.appendCommand("document.asset.set_property_values", set(A, "name", "zz").args);
     d.cancelGesture();
     eq(d.gestureOpen, false); eq(look(d), start, "原来那一条回来");
     eq(J(counts(d)), J([u0, r0]), "条数不变"); eq(d.canRedo(), false);
@@ -90,7 +90,7 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
     for (let k = 0; k < 3; k++) { eq(d.reopenGesture(), true, `第 ${k + 1} 次`); eq(d.commitGesture(), "nothing", "没改 = 没有新的一条"); }
     eq(look(d), start, "原来那一条回来，戳也是原来的");
     eq(J(counts(d)), J([2, 0]));
-    eq(d.reopenGesture(), true); d.modifyPreviousCommand("document.asset.setPropertyValues", set(B, "name", "b9").args);
+    eq(d.reopenGesture(), true); d.modifyPreviousCommand("document.asset.set_property_values", set(B, "name", "b9").args);
     eq(d.commitGesture(), "committed", "改了 = 落定新的一条"); eq(d.reader.find(B, ["name", "value"]), "b9");
   });
 });

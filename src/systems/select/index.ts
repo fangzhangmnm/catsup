@@ -38,9 +38,9 @@ function need(reader: AssetReader, scene: Guid, layerPath: readonly string[], wh
   return { sc, layer };
 }
 const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
-  ({ name: "document.asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
+  ({ name: "document.asset.set_property_values", args: { asset: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
 const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
-  ({ name: "document.asset.setAttributeValues", args: { guid: asset, domain, name: "selected", rows: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
+  ({ name: "document.asset.set_attribute_values", args: { asset: asset, domain, attribute: "selected", indices: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
 const GEOMETRY_TYPES = standardGeometryTypes();
 /** 那张表还没有 select 列 = 先加一列（不给值 = 都是 0 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
@@ -48,7 +48,7 @@ function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Cal
   if (t.columns().some((c) => c.name === "selected")) return;
   const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "selected") : null;
   if (!spec) throw new Error(`select: ${asset} ${domain} has no built-in select column in its geometry type`);
-  out.push({ name: "document.asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inheritance: { ...spec.inheritance! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
+  out.push({ name: "document.asset.add_attribute", args: { asset: asset, domain, spec: { ...spec, inheritance: { ...spec.inheritance! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
 }
 const ACTIVE = "active";
 /** 清 Active Selection 那一格（有才清；清 = 写 −1）。排在取消选中的前面。 */
@@ -57,7 +57,7 @@ function clearActive(reader: AssetReader, asset: Guid, out: Call[]): void {
   if (!now || !t) return;
   let row = 0;
   while (row < t.end && !t.alive(row)) row++;
-  out.push({ name: "document.asset.setAttributeValues", args: { guid: asset, domain: ACTIVE, name: now.domain, rows: [row], values: [-1] } });
+  out.push({ name: "document.asset.set_attribute_values", args: { asset: asset, domain: ACTIVE, attribute: now.domain, indices: [row], values: [-1] } });
 }
 /** 设 Active Selection（排在选中的后面）。cleared = 这一串里前面已经清过那一格。这种几何类型没有 active 这张内置的表 = 不设。
  *  表和那一行在建定义时就有；定义上没有的（别处来的文件）这里补建（声明问几何类型）。 */
@@ -67,11 +67,11 @@ function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleare
   const now = cleared ? null : activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
   if (now && now.domain === to.domain && now.row === to.row) return;
   if (now && now.domain !== to.domain) clearActive(reader, asset, out);
-  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "document.asset.addAttribute", args: { guid: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of! } } });
+  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "document.asset.add_attribute", args: { asset: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of! } } });
   let row = 0;
   if (t) while (row < t.end && !t.alive(row)) row++;
-  if (!t || row >= t.end) { row = t ? t.end : 0; out.push({ name: "document.asset.addElements", args: { guid: asset, domain: ACTIVE, count: 1 } }); }
-  out.push({ name: "document.asset.setAttributeValues", args: { guid: asset, domain: ACTIVE, name: to.domain, rows: [row], values: [to.row] } });
+  if (!t || row >= t.end) { row = t ? t.end : 0; out.push({ name: "document.asset.add_elements", args: { asset: asset, domain: ACTIVE, count: 1 } }); }
+  out.push({ name: "document.asset.set_attribute_values", args: { asset: asset, domain: ACTIVE, attribute: to.domain, indices: [row], values: [to.row] } });
 }
 const isActive = (reader: AssetReader, asset: Guid, domain: string, row: number): boolean => { const a = activeSelectionOf(reader, asset); return !!a && a.domain === domain && a.row === row; };
 
@@ -286,7 +286,7 @@ export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: read
  *  flag = 那个 property 的名字（文件模型交出来的常量）。 */
 export function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly Call[] {
   const drops = on && (flag === HIDDEN || flag === SELECT_LOCKED) ? dropPartsCalls(reader, scene, layerPath, guids) : [];
-  return [...drops, { name: "document.part.setProperty", args: { owner, parts: [...guids], name: flag, value: { value: on } } }];
+  return [...drops, { name: "document.part.set_property", args: { owner, parts: [...guids], property: flag, value: { value: on } } }];
 }
 
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */

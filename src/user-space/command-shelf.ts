@@ -29,43 +29,43 @@ const SEL = "src/user-space/tools/default-selection.ts";
 
 /** 现有界面上已经有的入口（2026-11-30 照代码盘的；工具栏的格子见 src/controller/placement.ts RAIL_GROUPED 的 freeform 那一行）。 */
 export const SHELF_ENTRIES: readonly ShelfEntry[] = [
-  T("mesh.addPrimitive", "创建", "src/freeform/tools/create.ts"),
-  T("mesh.extrudeRegion", "挤出", "src/freeform/tools/extrude.ts"),
-  { command: "mesh.extrudeFaces", surface: "工具条", path: "工具栏 › 挤出 › 工具条的挤法「各自的面」", file: "src/freeform/tools/extrude.ts" },
+  T("mesh.add_primitive", "创建", "src/freeform/tools/create.ts"),
+  T("mesh.extrude_region", "挤出", "src/freeform/tools/extrude.ts"),
+  { command: "mesh.extrude_faces", surface: "工具条", path: "工具栏 › 挤出 › 工具条的挤法「各自的面」", file: "src/freeform/tools/extrude.ts" },
   T("selection.transform", "变换", "src/user-space/tools/transform.ts"),
   T("selection.duplicate", "复制", "src/user-space/tools/transform.ts"),
-  { command: "mesh.transformPoints", surface: "工具栏", path: "工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换", file: "src/freeform/tools/transform-elements.ts" },
+  { command: "mesh.transform_points", surface: "工具栏", path: "工具栏 › 挪（按在没选着的点、边、面上拖）；这一层被不均匀地缩过时的变换", file: "src/freeform/tools/transform-elements.ts" },
   { command: "part.transform", surface: "工具栏", path: "工具栏 › 挪（按在没选着的部件上拖）", file: "src/user-space/tools/transform.ts" },
   // 右键「层次编辑」一栏（部件引擎工单第 7、8 刀；项在 src/user-space/tools/hierarchy-items.ts）
-  { command: "part.addChild", surface: "右键菜单", path: "右键点在空处、点在点边面上 › 层次编辑 › 新建子物体", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "selection.createParent", surface: "右键菜单", path: "右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件", file: "src/user-space/tools/hierarchy-items.ts" },   // 第 10 刀：原来这一行是 part.createParent，现在经 selection.createParent 叫它
-  { command: "selection.createParent", surface: "右键菜单", path: "右键点在点边面上（不在最外面一层）› 层次编辑 › 分离成同级（P）", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-07：同一条命令给 dest
+  { command: "part.add_child", surface: "右键菜单", path: "右键点在空处、点在点边面上 › 层次编辑 › 新建子物体", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "selection.create_parent", surface: "右键菜单", path: "右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件", file: "src/user-space/tools/hierarchy-items.ts" },   // 第 10 刀：原来这一行是 part.createParent，现在经 selection.createParent 叫它
+  { command: "selection.create_parent", surface: "右键菜单", path: "右键点在点边面上（不在最外面一层）› 层次编辑 › 分离成同级（P）", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-07：同一条命令给 dest
   { command: "selection.explode", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 炸开", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "part.mergeInto", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "part.makeUnique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.join", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.make_unique", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 做成唯一", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "modifier.add", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改）", file: "src/user-space/tools/hierarchy-items.ts" },   // 修改器工单第 2 刀
   { command: "modifier.set", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子", file: "src/user-space/interaction/object-sections/modifiers.ts" },
   { command: "modifier.apply", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「应用」；右键 › 层次编辑 › 应用修改器", file: "src/user-space/interaction/object-sections/modifiers.ts" },
   { command: "modifier.move", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」", file: "src/user-space/interaction/object-sections/modifiers.ts" },   // 修改器工单第 6 刀
   { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "part.setOrigin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "part.resetOrigin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
-  { command: "part.applyScale", surface: "右键菜单", path: "只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
+  { command: "part.set_origin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
+  { command: "part.reset_origin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
+  { command: "part.apply_scale", surface: "右键菜单", path: "只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06
   // 层级窗口（2026-12-06；行上的动作落成命令的地方 = src/user-space/interaction/lists/hierarchy.ts）
-  { command: "part.setParent", surface: "层级窗口", path: "左上「层级」› 把一行拖到别的行上（换父亲，世界里不动）", file: "src/user-space/interaction/lists/hierarchy.ts" },
+  { command: "part.set_parent", surface: "层级窗口", path: "左上「层级」› 把一行拖到别的行上（换父亲，世界里不动）", file: "src/user-space/interaction/lists/hierarchy.ts" },
   { command: "document.part.reorder", surface: "层级窗口", path: "左上「层级」› 在同一个父亲底下把一行拖到两行之间（排序）", file: "src/user-space/interaction/lists/hierarchy.ts" },
-  { command: "mesh.movePoints", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform-elements.ts" },
+  { command: "mesh.move_points", surface: "工具条", path: "工具栏 › 变换 › 工具条的「软选择」", file: "src/freeform/tools/transform-elements.ts" },
   T("mesh.knife", "刀", "src/freeform/tools/knife.ts"),
-  T("mesh.deleteElements", "橡皮", "src/freeform/tools/erase.ts"),
-  T("mesh.insetFaces", "插入", "src/freeform/tools/inset.ts"),
-  { command: "mesh.selectLess", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 −", file: SEL },
-  { command: "mesh.selectMore", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 +", file: SEL },
-  { command: "mesh.selectLinked", surface: "右键胶囊", path: "「选」里右键点在图元上 › 连着的一整块", file: SEL },
-  { command: "mesh.selectLoop", surface: "右键胶囊", path: "「选」里右键点在图元上 › 一圈 / 一环", file: SEL },
-  { command: "mesh.selectSimilar", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 选相似的", file: "src/user-space/tools/select-extra.ts" },
-  { command: "mesh.selectNth", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 隔一个取消", file: SEL },
-  { command: "mesh.selectSharpEdges", surface: "胶囊「…」", path: "「选」里右键 › … › 尖锐边", file: SEL },
-  { command: "mesh.selectNonManifold", surface: "胶囊「…」", path: "「选」里右键 › … › 非流形", file: SEL },
-  { command: "mesh.selectMirror", surface: "胶囊「…」", path: "「选」里右键 › … › 镜像（X）", file: SEL },
-  { command: "mesh.selectRandom", surface: "胶囊「…」", path: "「选」里右键 › … › 随机选一半", file: SEL },
+  T("mesh.delete_elements", "橡皮", "src/freeform/tools/erase.ts"),
+  T("mesh.inset_faces", "插入", "src/freeform/tools/inset.ts"),
+  { command: "mesh.select_less", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 −", file: SEL },
+  { command: "mesh.select_more", surface: "右键胶囊", path: "「选」里右键 › 胶囊的 +", file: SEL },
+  { command: "mesh.select_linked", surface: "右键胶囊", path: "「选」里右键点在图元上 › 连着的一整块", file: SEL },
+  { command: "mesh.select_loop", surface: "右键胶囊", path: "「选」里右键点在图元上 › 一圈 / 一环", file: SEL },
+  { command: "mesh.select_similar", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 选相似的", file: "src/user-space/tools/select-extra.ts" },
+  { command: "mesh.select_nth", surface: "胶囊「…」", path: "「选」里右键点在图元上 › … › 隔一个取消", file: SEL },
+  { command: "mesh.select_sharp_edges", surface: "胶囊「…」", path: "「选」里右键 › … › 尖锐边", file: SEL },
+  { command: "mesh.select_non_manifold", surface: "胶囊「…」", path: "「选」里右键 › … › 非流形", file: SEL },
+  { command: "mesh.select_mirror", surface: "胶囊「…」", path: "「选」里右键 › … › 镜像（X）", file: SEL },
+  { command: "mesh.select_random", surface: "胶囊「…」", path: "「选」里右键 › … › 随机选一半", file: SEL },
 ];

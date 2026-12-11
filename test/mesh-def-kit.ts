@@ -18,7 +18,7 @@ const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
 export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {
   return [
     // 上岸表第 112 件（2026-11-30）：标准的登记单里 document.asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 document.asset.addAttribute
-    { name: "document.asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
   ];
 }
 /** 往写的面上建一个 mesh 的定义（真相六列在、一行都没有）。这样东西已经在 = 什么都不做，交回 false。 */
@@ -36,7 +36,7 @@ export const NEW_MESH_REGISTRATION = Object.freeze({
   name: "testkit-new-mesh",
   commands(reg: CommandRegistry<AssetWriter>): void {
     defineChecked(reg, {
-      name: "testkit.newMesh", tier: "high", doc: "Test only: adds a definition whose geometry type is mesh, with its truth columns and no elements.",
+      name: "testkit.new_mesh", tier: "high", doc: "Test only: adds a definition whose geometry type is mesh, with its truth columns and no elements.",
       params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
       run(w, p, a) { newMeshInto(w, p, a.guid as Guid); return null; },
     });

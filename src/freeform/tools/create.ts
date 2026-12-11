@@ -277,7 +277,7 @@ export const CREATE_TOOL: ToolClass = {
       let seg = SEGMENTS;
       const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
         const { frame, size: sz } = plan(sizeW, sp, asp, align);
-        return { name: "mesh.addPrimitive", args: { guid: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
+        return { name: "mesh.add_primitive", args: { asset: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
       };
       let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
       const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };

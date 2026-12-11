@@ -75,7 +75,7 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
     return { label, frame: () => r.calls };
   }
   const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.selectAround / selectLinked 自己不清）
-  const off = how === "remove", grow: Call = linked ? { name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } } : { name: "mesh.selectAround", args: { guid: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
+  const off = how === "remove", grow: Call = linked ? { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } } : { name: "mesh.select_around", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
   const label = `${verb}${linked ? "连着的一整块" : "它和相邻的点"}`;
   ctx.hint(label);
   return { label, frame: () => [...first, grow] };
@@ -105,7 +105,7 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
 function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] | null {
   const act = activeSelectionOf(ctx.reader, ctx.layer!);
   if (!act || act.domain !== hit.domain) return null;
-  return [{ name: "mesh.selectShortestPath", args: { guid: ctx.layer!, kind: hit.domain, to: hit.row } }];
+  return [{ name: "mesh.select_shortest_path", args: { asset: ctx.layer!, domain: hit.domain, to: hit.row } }];
 }
 /** 点中的是不是已经选着：这一层自己的图元 = 选中那一列有它；这一层的直接部件 = view_layer.selected 里有它。 */
 function alreadySelected(ctx: ToolCtx, hit: PickHit): boolean {
@@ -142,13 +142,13 @@ function fingerprintOf(ctx: ToolCtx, hit: PickHit): ContextFingerprint {
  *  每一项的调用在点它的那一刻才算。 */
 function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): SelectionWindowItem[] {
   const g = ctx.layer!, s = ctx.selection;
-  const less: SelectionWindowItem = { id: "sel.less", label: "缩一圈", hint: keyTextOf("select.less"), keepOpen: true, calls: () => [{ name: "mesh.selectLess", args: { guid: g } }] };
-  const more: SelectionWindowItem = { id: "sel.more", label: "扩一圈", hint: keyTextOf("select.more"), keepOpen: true, calls: () => [{ name: "mesh.selectMore", args: { guid: g } }] };
+  const less: SelectionWindowItem = { id: "sel.less", label: "缩一圈", hint: keyTextOf("select.less"), keepOpen: true, calls: () => [{ name: "mesh.select_less", args: { asset: g } }] };
+  const more: SelectionWindowItem = { id: "sel.more", label: "扩一圈", hint: keyTextOf("select.more"), keepOpen: true, calls: () => [{ name: "mesh.select_more", args: { asset: g } }] };
   if (!hit) return [...(s.point.length + s.edge.length + s.face.length > 0 ? [less, more] : []), ...selectPlain()];
   const loop = loopCalls(ctx, at, hit, "replace", false), ring = loopCalls(ctx, at, hit, "replace", true);
   return [
     less, more,
-    { id: "sel.linked", label: "连着的", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.selectLinked", args: { guid: g, [hit.domain]: hit.row } }] },
+    { id: "sel.linked", label: "连着的", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row } }] },
     ...(typeof loop === "string" ? [] : [{ id: "sel.loop", label: "一圈", hint: mouseKeyText("alt"), calls: () => loop.calls }]),
     ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: mouseKeyText("ctrl+alt"), calls: () => ring.calls }]),
     ...selectPlain(),
@@ -186,15 +186,15 @@ function selectMenu(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {
     out.push(
       { id: "sel.drop", label: "取消这一个", calls: () => clickCalls(reader, sceneGuid, ctx.layerPath, hit, "toggle") },
       { id: "sel.similar", label: `选相似的${DOM_LABEL[d]}`, hint: keyTextOf("select.similar"), children: SIMILAR_MENU[d].map((m) => ({ id: `similar:${m.type}`, label: m.label, calls: () => [similarCall(g, m.type)] })) },
-      { id: "sel.nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.selectNth", args: { guid: g, [d]: hit.row } }] },
+      { id: "sel.nth", label: "隔一个取消（从这一个起）", calls: () => [{ name: "mesh.select_nth", args: { asset: g, [d]: hit.row } }] },
     );
   }
   out.push(
     { id: "sel.none", label: "全不选", hint: keyTextOf("select.none"), action: "select.none" },
-    { id: "sel.sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.selectSharpEdges", args: { guid: g } }] },
-    { id: "sel.nonManifold", label: "非流形", hint: keyTextOf("select.nonManifold"), calls: () => [{ name: "mesh.selectNonManifold", args: { guid: g } }] },
-    { id: "sel.mirror", label: "镜像（X）", hint: keyTextOf("select.mirror"), calls: () => [{ name: "mesh.selectMirror", args: { guid: g } }] },
-    { id: "sel.random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.selectRandom", args: { guid: g, kind: k, seed: seed() } }] })) },
+    { id: "sel.sharp", label: "尖锐边（30°）", calls: () => [{ name: "mesh.select_sharp_edges", args: { asset: g } }] },
+    { id: "sel.nonManifold", label: "非流形", hint: keyTextOf("select.nonManifold"), calls: () => [{ name: "mesh.select_non_manifold", args: { asset: g } }] },
+    { id: "sel.mirror", label: "镜像（X）", hint: keyTextOf("select.mirror"), calls: () => [{ name: "mesh.select_mirror", args: { asset: g } }] },
+    { id: "sel.random", label: "随机选一半", children: (["point", "edge", "face"] as const).map((k) => ({ id: `random:${k}`, label: DOM_LABEL[k], calls: () => [{ name: "mesh.select_random", args: { asset: g, domain: k, seed: seed() } }] })) },
   );
   return out;
 }
@@ -221,7 +221,7 @@ function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "
       inv[0] * d.x + inv[1] * d.y + inv[2] * d.z, inv[4] * d.x + inv[5] * d.y + inv[6] * d.z, inv[8] * d.x + inv[9] * d.y + inv[10] * d.z];
   }
   // 替换时这一层直接选着的部件也清（clickCalls 空处 replace 的部件那一半；网格自己的选区由命令清，清之前它要数「已经选着没有」）
-  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "document.asset.setPropertyValues") : [];
+  const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "document.asset.set_property_values") : [];
   const what = hit.domain === "face" ? "面环" : ring ? "边圈" : "边环";
-  return { label: `选${what}`, calls: [...parts, { name: "mesh.selectLoop", args: args as Call["args"] }] };
+  return { label: `选${what}`, calls: [...parts, { name: "mesh.select_loop", args: args as Call["args"] }] };
 }
