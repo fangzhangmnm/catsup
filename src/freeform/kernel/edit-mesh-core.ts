@@ -15,10 +15,16 @@
 //       （到老面上按这个点的位置取：权重 = 几何小库的 ringWeights；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
 //       每一列照自己的声明取：interpolation 是 linear = 按权重混，nearest = 取占得最多的那一个（一样多 = 先写的）。这里照旧不认识任何列名。
 //   · 从老面的一条边上长出来的面（照着一张面建、每个角都照抄老角、抄来的老角不超过两个：挤出的侧面、内插的那一圈；2026-12-09）：声明了 grown 是 nan 的列在它的角上填 NaN，别的列照抄。
+//   · correctFaceAttributes（绘制工单第 12 刀，2026-12-10 Claude Fable 5.2；Blender 的 Correct Face Attributes；讨论 ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md）：
+//       开这一份时递的选项。开着 = 命令做完那一下（finish，命令层的 def 叫），每个被挪过的 point 上的 corner 在声明了 linear 的 attribute 上照三句规矩重新取值（finish 的注释）。
+//       关着 = 值留在 corner 上（这一刀之前的样子）。操作的代码不知道这个选项；这里照旧不认识任何 attribute 的名字。
+//       新记的一样 = 这条命令里新建的 face 照着哪张老 face 建的（bornFrom）。
+//       开着时，上一条「从一条 edge 上长出来的 face 填 NaN」判的时刻从建 face 那一下挪到命令做完那一下：有 corner 被按位置重新取了值的 face 不算（它的 corner 不都是照抄的）。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
 import { ringWeights } from "../../utilities/geometry/index.ts";
+import { closestOnRing, type ClosestOnRing } from "./closest-on-ring.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
 interface Was { readonly c: number; readonly p: number }
@@ -29,8 +35,17 @@ type Source = number | Blend;
 const pk = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
 const asc = (a: number[]): number[] => { a.sort((x, y) => x - y); let w = 0; for (let i = 0; i < a.length; i++) if (i === 0 || a[i] !== a[i - 1]) a[w++] = a[i]; a.length = w; return a; };
 
-/** 包一份底座。comments = 这一条命令里算法记下的抱怨。 */
-export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: EditMesh; readonly comments: readonly MeshComment[] } {
+/** 开这一份时递的选项。 */
+export interface EditMeshOptions {
+  /** 命令做完那一下，被挪过的 point 上的 corner 在声明了 linear 的 attribute 上照位置重新取值（Blender 的 Correct Face Attributes）。没给 = 不做。 */
+  readonly correctFaceAttributes?: boolean;
+}
+
+/** 包一份底座。comments = 这一条命令里算法记下的抱怨。finish = 命令做完那一下叫一次（命令层叫；没开 correctFaceAttributes = 什么都不做）。 */
+export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptions = {}): { readonly mesh: EditMesh; readonly comments: readonly MeshComment[]; finish(): void } {
+  const correcting = options.correctFaceAttributes === true;
+  const bornFrom = new Map<number, number>();        // 这条命令里新建的 face → 它照着的那张老 face（照着的也是新建的 = 接着往回找；只在 correcting 时记）
+  const grownFromEdge = new Set<number>();           // correcting 时：从老 face 的一条 edge 上长出来的 face，填不填 NaN 留到 finish 判
   const copyOf = new Map<number, number>();          // 新点 → 它接替的老点（这一条命令里）
   // 这一条命令里换过圈、翻过、删掉的老面：开始时那一圈——每个角连同它当时指着的点（角后来可能删了、改指了，所以点要当时记下，不回头问）
   const startRing = new Map<number, readonly Was[]>();
@@ -137,6 +152,11 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       return { rows, weights };
     });
   };
+  /** 新建的 face 照着哪张老 face 建的：照着的那一张也是这条命令里新建的 = 记它照着的那一张（没有 = 不记）。 */
+  const noteBornFrom = (f: number, from: number): void => {
+    const root = bornFaces.has(from) ? bornFrom.get(from) : from;
+    if (root !== undefined) bornFrom.set(f, root);
+  };
   /** 边的来历（设计第二节第 4 条）：两头各换回「它是谁的拷贝」；换完不一样、那一对点上有边 = 照着那条边；否则凭空。 */
   const edgeSource = (x: number, y: number): number => {
     const x0 = copyOf.get(x) ?? x, y0 = copyOf.get(y) ?? y;
@@ -210,7 +230,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const fFrom = rings.map((_, i) => { const h = hw(i); return h && "from" in h ? h.from : -1; });
     const fNear = rings.map((_, i) => { const h = hw(i); return h && "near" in h ? h.near : -1; });
     const faceCells = cellsFor("face", fFrom, fNear);
-    const cSrc: Source[] = [], fromEdge = new Set<number>();
+    const cSrc: Source[] = [], fromEdge = new Set<number>(), deferred: number[] = [];
     rings.forEach((ring, i) => {
       if (fFrom[i] < 0) { for (const _ of ring) cSrc.push(-1); return; }
       const f0 = fFrom[i], oldRing = oldRings?.get(f0) ?? startRing.get(f0) ?? ringWas(f0);
@@ -218,7 +238,8 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       // 从老面的一条边上长出来的面（挤出的侧面、内插的那一圈；绘制工单第 5 刀之后，2026-12-09 Claude Fable 5.2；user 12-09「甲乙都要」）：
       //   每个角都是照抄老面的角、抄来的老角不超过两个 = 这张面在老面上没有地方（它的角全落在老面的一条边上）。
       //   说「这个角在哪」的列（声明了凭空 = 填 NaN 的）在这张面上照凭空办：填 NaN，不抄出一张没有面积的面；别的列照抄。
-      if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k);
+      //   correcting 时这里先照抄，记下这张 face，填不填 NaN 留到命令做完那一下判（finish）。
+      if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) { if (correcting) deferred.push(i); else for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k); }
       cSrc.push(...byPlace(f0, oldRing, ring, copied));
     });
     const cornerCells = cellsFor("corner", cSrc, cSrc.map(() => -1), fromEdge);
@@ -226,6 +247,10 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     const edgeSrc = want.map(([x, y]) => edgeSource(x, y)), edgeCells = cellsFor("edge", edgeSrc, edgeSrc.map(() => -1));
     const edges = want.length ? b.addEdges(want, edgeCells) : [];   // 第 65 刀：缺的边先补上，再连边一起建面
     const built = b.addFaces(rings, rings.map((r) => ringEdges(r)), faceCells, cornerCells);
+    if (correcting) {
+      built.faces.forEach((f, i) => { if (fFrom[i] >= 0) noteBornFrom(f, fFrom[i]); });
+      for (const i of deferred) grownFromEdge.add(built.faces[i]);
+    }
     for (const f of built.faces) bornFaces.add(f);
     return { faces: built.faces, edges, corners: built.corners };
   };
@@ -363,6 +388,100 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
       if (!((before === n1 && after === n2) || (before === n2 && after === n1))) return { block: "faceOffEdges" };
     }
     return { block: "", p, e1, e2, n1, n2, e3: edgeRowsOfPair(n1, n2)[0] ?? -1, corners };
+  };
+
+  // ---- 命令做完那一下：correctFaceAttributes（绘制工单第 12 刀）
+  // 三句规矩（user 2026-12-10 看过）：
+  //   1. 每个被挪过的 point 上的 corner，在声明了 linear 的 attribute 上，到命令开始时自己那张 face 上按 point 最后的位置取值。point 不在平面上就沿法向投回去。
+  //   2. 新位置不在自己那张 face 里面时：同一个 point 上、值一样的 corner 里，有一张 face 包含新位置，就取那张 face 上的值（Blender 的 Keep Connected）。
+  //   3. 一张都不包含时：在这几张 face 里找离新位置最近的那一点，取那一点的值。取不出有限的数，值不动。
+  // 读法：
+  //   · 被挪过的 point = 这条命令里经 movePoints 挪过、现在活着、最后的位置和头一回被挪之前不一样的（这条命令里新加的 point 的「之前」= 它被加上时的位置）。
+  //   · 自己那张 face = corner 现在所在的 face；这张 face 是这条命令里新建的 = 它照着建的那张老 face（bornFrom；没有照着谁 = 这个 corner 不动）。
+  //     命令开始时的那张 face = 开始时那一圈 corner（startRing；没换过圈 = 现在这一圈）、圈上的 point 开始时的位置。
+  //   · 值一样（第 2 句）= 这一个 attribute 上、重新取值之前的值一样（没有拓扑改动的命令里就是开始时的值；这条命令里新加的 point 没有「开始时」）。
+  //   · 权重 = 小库 ringWeights（mean value coordinates：值是位置的线性函数时结果精确）。
+  //   · 值先全算好再写：圈上的 corner 自己也可能要重新取值，读到的都是重新取值之前的。
+  //   · 从老 face 的一条 edge 上长出来的 face（grownFromEdge）：声明了 grown 是 nan 的 attribute 上，没有一个 corner 被按位置重新取值的 = 整张填 NaN；有的 = 照抄的留着、重新取的写上。
+  const finish = (): void => {
+    if (!correcting || !hasCornerColumns()) return;
+    const cols = b.columnsOf("corner");
+    const moved: number[] = [];
+    for (const [p, was] of startAt) {
+      if (!b.pointAlive(p)) continue;
+      const at = b.pointAt(p);
+      if (at[0] !== was[0] || at[1] !== was[1] || at[2] !== was[2]) moved.push(p);
+    }
+    moved.sort((x, y) => x - y);
+    // 命令开始时的一张 face：那一圈 corner 的行、圈上的 point 开始时的位置
+    interface StartFace { readonly rows: readonly number[]; readonly P: Float64Array; readonly m: number }
+    const startFaces = new Map<number, StartFace | null>();
+    const startFace = (f: number): StartFace | null => {
+      let s = startFaces.get(f);
+      if (s !== undefined) return s;
+      const ring = startRing.get(f) ?? (b.faceAlive(f) ? ringWas(f) : null);
+      if (!ring || ring.length < 3) s = null;
+      else {
+        const P = new Float64Array(3 * ring.length);
+        ring.forEach((w, i) => { const at = startAt.get(w.p) ?? b.pointAt(w.p); P[3 * i] = at[0]; P[3 * i + 1] = at[1]; P[3 * i + 2] = at[2]; });
+        s = { rows: ring.map((w) => w.c), P, m: ring.length };
+      }
+      startFaces.set(f, s);
+      return s;
+    };
+    // 每个被挪过的 point 上的每个 corner：自己那张 face；这个 point 的新位置在每张有关的 face 上最近的那一点
+    interface Place { readonly on: StartFace; readonly hit: ClosestOnRing; weights: number[] | null | undefined }
+    interface Target { readonly c: number; readonly own: number; readonly peers: readonly number[]; readonly places: ReadonlyMap<number, Place | null> }
+    const targets: Target[] = [];
+    for (const p of moved) {
+      const cs = [...b.cornersOfPoint(p)].sort((x, y) => x - y), at = b.pointAt(p);
+      const places = new Map<number, Place | null>();
+      const own = cs.map((c) => { const f = b.cornerFace(c); return bornFaces.has(f) ? bornFrom.get(f) ?? -1 : f; });
+      for (const f of own) {
+        if (f < 0 || places.has(f)) continue;
+        const on = startFace(f), hit = on ? closestOnRing(on.P, on.m, at) : null;
+        places.set(f, on && hit ? { on, hit, weights: undefined } : null);
+      }
+      cs.forEach((c, i) => targets.push({ c, own: own[i], peers: cs, places }));
+    }
+    const ownOf = new Map(targets.map((t) => [t.c, t.own] as const));
+    const writes: Write[] = [], corrected = new Map<string, Set<number>>();   // attribute → 被按位置重新取了值的 corner
+    for (const col of cols) {
+      if (col.inherit.interpolation !== "linear") continue;
+      const got = new Map<number, Cell>();
+      const cell = (r: number): Cell => { let v = got.get(r); if (!v) { v = b.readCells("corner", col.name, [r])[0]; got.set(r, v); } return v; };
+      const done = new Set<number>();
+      corrected.set(col.name, done);
+      for (const t of targets) {
+        const now = cell(t.c);
+        // 候选的 face：自己那张在前，再是同一个 point 上值一样的 corner 的（照 corner 的行号）
+        const faces: number[] = [];
+        if (t.own >= 0) faces.push(t.own);
+        for (const c of t.peers) { const f = ownOf.get(c)!; if (c !== t.c && f >= 0 && !faces.includes(f) && sameCell(cell(c), now)) faces.push(f); }
+        let pick: Place | null = null;
+        for (const f of faces) { const pl = t.places.get(f); if (pl && pl.hit.inside) { pick = pl; break; } }                                  // 第 1、2 句
+        if (!pick) for (const f of faces) { const pl = t.places.get(f); if (pl && (!pick || pl.hit.distance < pick.hit.distance)) pick = pl; }   // 第 3 句
+        if (!pick) continue;
+        if (pick.weights === undefined) pick.weights = ringWeights(pick.on.P, pick.on.m, pick.hit.point);
+        if (!pick.weights) continue;
+        const v = mixed({ rows: pick.on.rows, weights: pick.weights }, cell, col.width);
+        if (!v || !v.every((x) => Number.isFinite(x))) continue;   // 取不出有限的数，值不动
+        done.add(t.c);
+        if (!sameCell(now, v)) writes.push({ d: "corner", row: t.c, col: col.name, cell: v });
+      }
+    }
+    // 从老 face 的一条 edge 上长出来的 face：现在判
+    for (const col of cols) {
+      if (col.inherit.grown !== "nan") continue;
+      const done = corrected.get(col.name), nan: Cell = new Array<number>(col.width).fill(NaN);
+      for (const f of grownFromEdge) {
+        if (!b.faceAlive(f)) continue;
+        const ring = ringCorners(f);
+        if (done && ring.some((c) => done.has(c))) continue;
+        for (const c of ring) writes.push({ d: "corner", row: c, col: col.name, cell: nan });
+      }
+    }
+    apply(writes);
   };
 
   const mesh: EditMesh = {
@@ -763,6 +882,7 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
         b.setRing(x.f, loop.map((y): RingSlot => (b.cornerPoint(y.c) === y.p ? { keep: y.c } : { move: y.c, to: y.p })), ringEdges(loop.map((y) => y.p), pickKeep));
       });
       const born = newRings.length ? b.addFaces(newRings, newRings.map((r) => ringEdges(r, pickKeep)), faceCells, newCornerCells).faces : [];
+      if (correcting) born.forEach((f, i) => noteBornFrom(f, newFrom[i]));
       for (const f of born) bornFaces.add(f);
       for (const { e, keep } of dupE) b.spliceEdges(e, keep);   // ④ 焊成同一对点的几行并成留下的那行（BM_edge_splice）
       if (collapse.size) b.deleteEdges(asc([...collapse]));   // ⑤ 塌掉的边：换完圈没有角走它了
@@ -793,5 +913,5 @@ export function editMeshOver(b: MeshBase, prefix: string): { readonly mesh: Edit
     whyNotJoinFaces: (edge) => planJoinFaces(edge).block,
     whyNotJoinEdges: (point) => planJoinEdges(point).block,
   };
-  return { mesh, comments };
+  return { mesh, comments, finish };
 }

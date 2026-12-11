@@ -20,7 +20,7 @@
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defaultOf, type ArrayTable, type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
-import { editMeshOver } from "./edit-mesh-core.ts";
+import { editMeshOver, type EditMeshOptions } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 
 import { MESH_ACTIVE_TABLE, MESH_GEOMETRY_TYPE, activeSelectionOf, geometryTypeName, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
@@ -74,6 +74,8 @@ export interface MeshGlue {
   /** 开引擎时递的夹住的面；free = 这一段里挪点不夹（命令收尾时把整块新几何翻到留的那一侧用：翻过去要穿过面）。 */
   readonly clip: { readonly planes: readonly ClipPlane[]; free<T>(fn: () => T): T };
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
+  /** 命令做完那一下叫一次（commands.ts 的 def 叫，命令里不各写一遍）：开引擎时递了 correctFaceAttributes = 被挪过的 point 上的 corner 照位置重新取值（./edit-mesh-core.ts 的 finish）；没递 = 什么都不做。 */
+  readonly faceAttributes: { correct(): void };
   readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */ clipped(): number };
 }
 
@@ -403,14 +405,14 @@ function clipping(b: MeshBase, planes: readonly ClipPlane[], count: { n: number;
   return Object.assign(Object.create(b) as MeshBase, { movePoints });
 }
 
-export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: readonly ClipPlane[] = []): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
+export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: readonly ClipPlane[] = [], options: EditMeshOptions = {}): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
   // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown-type = 不开
   const type = geometryTypeName(w, g);
   if (type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
   const o = openTableBase(w, g, { w, pass });
   const clipped = { n: 0, off: false };
-  const { mesh, comments } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms");
+  const { mesh, comments, finish } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms", options);
   const t = (d: BaseDomain) => w.table(g, d);
   // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
   const write: MeshGlue["columns"]["write"] = (domain, declared, rows, values) => {
@@ -462,6 +464,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
     columns: { read, write },
     active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
     book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n },
+    faceAttributes: { correct: finish },
     clip: { planes: clip, free<T>(fn: () => T): T { const was = clipped.off; clipped.off = true; try { return fn(); } finally { clipped.off = was; } } },
   };
   return { kind: "ok", mesh, glue };

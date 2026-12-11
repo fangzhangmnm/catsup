@@ -35,6 +35,7 @@ import "./paint-9-own-reference.test.ts";   // 归属的引用 { own }：规矩 
 import "./paint-10-uv-layout-property.test.ts";   // uv_layout：一列一个条目（method、density），uv.layout 照它办、给了的记进去；没有条目 = 不做（绘制工单第 10 刀，2026-12-10）
 import "./tip-coverage.test.ts";   // 笔尖的标准答案（小库 tip-coverage；绘制工单第 7 刀，2026-12-09）
 import "./paint-11-paint-system.test.ts";   // 绘制工单第 11 刀：paint.addImage、paint.stroke（脚本里开始画、画一笔、撤销、存了再开；mirror、细分开着）；替掉第 7 刀探路的 paint-7-stall（2026-12-10 Fable）
+import "./paint-12-correct-face-attributes.test.ts";   // 绘制工单第 12 刀：correctFaceAttributes（环切带滑动、内插、挪 point；拖到退化再拖回来）（2026-12-10 Fable）
 import "./paint-14-shared-graphics.test.ts";   // 绘制工单第 14 刀：画的显卡接口建在别人的显卡画面上时只合成不读回、号照旧换、之后要字节仍然对（Node 里拿软件的显卡接口装；2026-12-10 Fable）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
