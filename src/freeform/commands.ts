@@ -70,7 +70,7 @@ const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
 /** 有限溶解的分界（Blender 的 delimit；贴图坐标那一种没有，网格没有角上的连续的列）。 */
 const DELIMITS = ["normal", "material", "seam", "sharp"] as const;
-const FALLOFFS: readonly SubdivideFalloff[] = ["inverseSquare", "smooth", "sphere", "root", "sharp", "linear"];
+const FALLOFFS: readonly SubdivideFalloff[] = ["inverse_square", "smooth", "sphere", "root", "sharp", "linear"];
 
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
 /** 这一次叫命令开过的新内核（meshOf 记）：命令照常结束后，算法记在账上的话（MeshEdit.comment）由 def 逐条转给文档。 */
@@ -161,7 +161,7 @@ function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) {
 type EdgeMark = "sharp" | "smooth" | "none" | "seam" | "unseam";
 function markValues(mark: EdgeMark): readonly (readonly [MeshColumnName, 1 | 0])[] {
   if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : 0]];
-  return mark === "sharp" ? [["sharp_edge", 1], ["smooth", 0], ["soft", 0]] : mark === "smooth" ? [["sharp_edge", 0], ["smooth", 1], ["soft", 1]] : [["sharp_edge", 0], ["smooth", 0], ["soft", 0]];
+  return mark === "sharp" ? [["sharp", 1], ["smooth", 0], ["soft", 0]] : mark === "smooth" ? [["sharp", 0], ["smooth", 1], ["soft", 1]] : [["sharp", 0], ["smooth", 0], ["soft", 0]];
 }
 /** 这条边上有没有这个标记：这一格是 1。列不在 = 没有。读经胶水的口（第四十六刀：命令里不直接读表）。 */
 const edgeHasMark = (glue: MeshGlue, name: string, e: number): boolean => glue.columns.read("edge", name, [e])[0] === 1;
@@ -299,9 +299,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       // 坐标架是左手的（三根轴的行列式是负的：照一个镜子摆的，比如在修改器镜出来的那一半上起手；2026-12-09）= 面朝里了，翻过来朝外
       if (det < 0 && born.faces.length) mesh.flipFaces(born.faces);
       for (const d of ["point", "edge", "face"] as const) {
-        if (was[d].length) glue.columns.write(d, MESH_COLUMNS.select, was[d], was[d].map(() => 0));
+        if (was[d].length) glue.columns.write(d, MESH_COLUMNS.selected, was[d], was[d].map(() => 0));
         const rows = d === "point" ? born.points : d === "edge" ? born.edges : born.faces;
-        if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1));
+        if (rows.length) glue.columns.write(d, MESH_COLUMNS.selected, [...rows], rows.map(() => 1));
       }
       return born;
     });
@@ -448,7 +448,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       e = nearestToRay(mesh, cands, r);
       if (e < 0) { mesh.comment({ code: "noLoopHere", [target]: row }); return NONE; }
     }
-    const on = (d: Dom, x: number) => glue.columns.read(d, "select", [x])[0] === 1;
+    const on = (d: Dom, x: number) => glue.columns.read(d, "selected", [x])[0] === 1;
     // 「这条边选着没有」照 Blender 那一种选择模式冲刷过的样子：点模式 = 两头都选着；边模式 = 它自己；面模式 = 挨着它的面有一张选着
     const edgeOn = (x: number): boolean => {
       if (target === "edge") return on("edge", x);
@@ -472,7 +472,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     let changed = 0;
     const put = (d: Dom, rows: readonly number[], v: boolean) => {
       const diff = [...new Set(rows)].filter((x) => on(d, x) !== v);
-      if (diff.length) { glue.columns.write(d, MESH_COLUMNS.select, diff, diff.map(() => (v ? 1 : 0))); changed += diff.length; }
+      if (diff.length) { glue.columns.write(d, MESH_COLUMNS.selected, diff, diff.map(() => (v ? 1 : 0))); changed += diff.length; }
     };
     const wanted = new Set(target === "face" ? faces : target === "edge" ? edges : edges.flatMap((x) => mesh.edgePoints(x)));   // 点模式：选边 = 选它的两头（Blender 冲刷）
     if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.guid as Guid, d).filter((x) => !(d === target && wanted.has(x))), false);
@@ -500,7 +500,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const r = selectLinked(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row });
     const off = a.deselect === true, now = new Set(selectedElements(w, a.guid as Guid, r.domain));
     const diff = r.rows.filter((x) => now.has(x) === off);
-    if (diff.length) glue.columns.write(r.domain, MESH_COLUMNS.select, diff, diff.map(() => (off ? 0 : 1)));
+    if (diff.length) glue.columns.write(r.domain, MESH_COLUMNS.selected, diff, diff.map(() => (off ? 0 : 1)));
     else mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
@@ -517,11 +517,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d), off = a.deselect === true;
-    const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp_edge", e));
+    const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp", e));
     let changed = 0;
     for (const k of ["point", "edge", "face"] as const) {
       const now = new Set(selectedElements(w, a.guid as Guid, k)), flip = r[k].filter((x) => now.has(x) === off);
-      if (flip.length) { glue.columns.write(k, MESH_COLUMNS.select, flip, flip.map(() => (off ? 0 : 1))); changed += flip.length; }
+      if (flip.length) { glue.columns.write(k, MESH_COLUMNS.selected, flip, flip.map(() => (off ? 0 : 1))); changed += flip.length; }
     }
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
@@ -543,8 +543,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
         // 缩选：一种图元再缩就空了 = 这一种不动（user 11-30「-不应该缩没吧」；和 Blender 不一样：Blender 一张面再缩会清空）
         const after = !more && after0.length === 0 && before.length > 0 ? before : after0;
         const A = new Set(after), B = new Set(before), add = after.filter((x) => !B.has(x)), off = before.filter((x) => !A.has(x));
-        if (add.length) glue.columns.write(d, MESH_COLUMNS.select, add, add.map(() => 1));
-        if (off.length) glue.columns.write(d, MESH_COLUMNS.select, off, off.map(() => 0));
+        if (add.length) glue.columns.write(d, MESH_COLUMNS.selected, add, add.map(() => 1));
+        if (off.length) glue.columns.write(d, MESH_COLUMNS.selected, off, off.map(() => 0));
         changed += add.length + off.length;
       }
       if (!changed) mesh.comment({ code: "selectionUnchanged" });
@@ -560,7 +560,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   /** 把 rows 这一种的选中设成 on（只写变了的格），交回写了几格。 */
   const putSel = (glue: MeshGlue, w: AssetWriter, g: Guid, d: Dom, rows: readonly number[], on: boolean): number => {
     const now = new Set(selectedElements(w, g, d)), diff = [...new Set(rows)].filter((x) => now.has(x) !== on);
-    if (diff.length) glue.columns.write(d, MESH_COLUMNS.select, diff, diff.map(() => (on ? 1 : 0)));
+    if (diff.length) glue.columns.write(d, MESH_COLUMNS.selected, diff, diff.map(() => (on ? 1 : 0)));
     return diff.length;
   };
   const flagArg = (C: string, a: Args, k: string, dflt: boolean): boolean => { if (!has(a, k)) return dflt; if (typeof a[k] !== "boolean") fail(C, `${k}: ${String(a[k])} is not true or false`); return a[k] as boolean; };
@@ -596,7 +596,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       changed = putSel(glue, w, g, d, [to], !now.has(to));
     }
     // Blender（editmesh_path.cc，track_active）：做完之后终点选着 = 它成为 Active Selection；没选着的由收尾清
-    if (glue.columns.read(d, "select", [to])[0] === 1) glue.active.set({ domain: d, row: to });
+    if (glue.columns.read(d, "selected", [to])[0] === 1) glue.active.set({ domain: d, row: to });
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   });
@@ -617,7 +617,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const d = kindOfSimilar(type), sel = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
     if (!sel.length) { mesh.comment({ code: "nothingSelected", kind: d }); return NONE; }
     const col = (dom: Dom, name: MeshColumnName) => (x: number) => glue.columns.read(dom, name, [x])[0] ?? null;
-    const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp_edge"), mat = col("face", "material_slot");
+    const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp"), mat = col("face", "material_slot");
     const add = selectSimilar(mesh, type, compare, threshold, sel, allOf(mesh, d), { seam: (e) => seam(e) === 1, sharp: (e) => sharp(e) === 1, material: (f) => mat(f) as number | null });
     if (!putSel(glue, w, g, d, add, true)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
@@ -754,12 +754,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       });
       if (rows.length) mesh.movePoints(rows, at.subarray(0, 3 * rows.length));
       // 新侧边：from 里活着的边有接缝 = 带接缝，有棱 = 带棱（Blender：SEAM 有一个就开，SMOOTH 不是都有就关）
-      for (const col of ["uv_seam", "sharp_edge"] as const) {
+      for (const col of ["uv_seam", "sharp"] as const) {
         const on = r.sideEdges.filter((s) => s.from.some((e) => mesh.edgeAlive(e) && glue.columns.read("edge", col, [e])[0] === 1)).map((s) => s.edge);
         if (on.length) glue.columns.write("edge", MESH_COLUMNS[col], on, on.map(() => 1));
       }
       // 选区照 Blender（editmesh_extrude.cc：先全不选、再选复制出来的）：复制出来的照着原来的抄了「选中」；原来的、边界上长出来的四边形（照着例子面也抄了）清掉
-      const off = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = rows.filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.select, live, live.map(() => 0)); };
+      const off = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = rows.filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.selected, live, live.map(() => 0)); };
       off("face", [...input.faces, ...r.sides]); off("edge", input.edges); off("point", r.sources);
       if (input.faces.length) for (const f of input.faces) if (mesh.faceAlive(f)) off("edge", mesh.ringCorners(f).map((c) => mesh.cornerEdge(c)));
       const copyOf = new Map(r.sources.map((s, i) => [s, r.copies[i]!] as const));
@@ -790,9 +790,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
         mesh.movePoints(r.copies, at);
       }
       // 选区照 Blender（edbm_extrude_discrete_faces：先全不选、再选复制出来的面）：侧面照着原面抄了「选中」，清掉；原来那一圈点、边也清掉
-      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.select, live, live.map(() => 0)); };
+      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.selected, live, live.map(() => 0)); };
       clear("face", r.sides); clear("point", r.sources);
-      if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.select, [...r.faces], r.faces.map(() => 1));   // BM_face_select_set(faces.out)
+      if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.selected, [...r.faces], r.faces.map(() => 1));   // BM_face_select_set(faces.out)
       const isCopy = new Set(r.copies);
       clear("edge", r.sources.filter((s) => mesh.pointAlive(s)).flatMap((s) => mesh.edgesOfPoint(s)).filter((e) => { const [x, y] = mesh.edgePoints(e); return !isCopy.has(x) && !isCopy.has(y); }));
       fs = r.faces.filter((f) => mesh.faceAlive(f));
@@ -814,9 +814,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       const r = duplicate(mesh, input);
       for (const d of ["point", "edge", "face"] as const) {
         const off = was[d].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
-        if (off.length) glue.columns.write(d, MESH_COLUMNS.select, off, off.map(() => 0));
+        if (off.length) glue.columns.write(d, MESH_COLUMNS.selected, off, off.map(() => 0));
         const on = d === "point" ? r.points.copies : d === "edge" ? r.edges.copies : r.faces.copies;
-        if (on.length) glue.columns.write(d, MESH_COLUMNS.select, [...on], on.map(() => 1));
+        if (on.length) glue.columns.write(d, MESH_COLUMNS.selected, [...on], on.map(() => 1));
       }
       // Active Selection 跟到抄出来的那一个（use_select_history：BMO_mesh_selected_remap）；指着的不在给的里面 = 它不再选中，收尾时清空（def 里的 settle）
       if (active) {
@@ -861,9 +861,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     atomic(C, () => {
       dst.mesh.movePoints(r.points, at);
       for (const d of ["point", "edge", "face"] as const) {
-        if (was[d].length) dst.glue.columns.write(d, MESH_COLUMNS.select, was[d], was[d].map(() => 0));
+        if (was[d].length) dst.glue.columns.write(d, MESH_COLUMNS.selected, was[d], was[d].map(() => 0));
         const on = d === "point" ? r.points : d === "edge" ? r.edges : r.faces;
-        if (on.length) dst.glue.columns.write(d, MESH_COLUMNS.select, on, on.map(() => 1));
+        if (on.length) dst.glue.columns.write(d, MESH_COLUMNS.selected, on, on.map(() => 1));
       }
     });
     return { points: r.points, edges: r.edges, faces: r.faces };
@@ -909,7 +909,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       separateRemove(mesh, take.faces, take.edges, take.points);
       for (const d of ["point", "edge", "face"] as const) {
         const left = (d === "point" ? take.points : d === "edge" ? take.edges : take.faces).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
-        if (left.length) glue.columns.write(d, MESH_COLUMNS.select, left, left.map(() => 0));
+        if (left.length) glue.columns.write(d, MESH_COLUMNS.selected, left, left.map(() => 0));
       }
     });
     if (more.faces > 0) mesh.comment({ code: "facesCameAlong", count: more.faces });
@@ -952,11 +952,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
     if (!edges.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one knife edge");
     // 选区照 Blender（knife_make_face_cuts）：被切的面选着 = 刀建的线、补的线也选上；切出来的面照着原面（选中跟着抄）
-    const selected = new Set(edges.map((e) => e.face).filter((f) => glue.columns.read("face", "select", [f])[0] === 1));
+    const selected = new Set(edges.map((e) => e.face).filter((f) => glue.columns.read("face", "selected", [f])[0] === 1));
     atomic(C, () => {
       const r = knifeCut(mesh, { verts, edges });
       const on = [...r.cutEdges.filter((x) => selected.has(x.face)).map((x) => x.edge), ...(selected.size ? r.bridges : [])].filter((e) => mesh.edgeAlive(e));
-      if (on.length) glue.columns.write("edge", MESH_COLUMNS.select, [...new Set(on)], [...new Set(on)].map(() => 1));
+      if (on.length) glue.columns.write("edge", MESH_COLUMNS.selected, [...new Set(on)], [...new Set(on)].map(() => 1));
     });
     const born = { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
     // 2026-11-28（Claude Opus 5.5）：刀整条压在已有的边上（两头的点本来就连着）= 什么都没切开，照规矩 ⑥ 说一句（公共乱走撞出来的）
@@ -969,10 +969,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   //   放样 = NURBS 蒙皮（src/utilities/nurbs/），截面的来源、排先后、对齐照桥接，算法在 ops/loft.ts。只有命令，界面没接。
   /** 做完选区照 Blender（edbm_bridge_edge_loops_for_single_editmesh：先全不选，再选新面，带冲刷）。 */
   const selectOnly = (w: AssetWriter, g: Guid, mesh: EditMesh, glue: MeshGlue, faces: readonly number[]) => {
-    for (const d of ["point", "edge", "face"] as const) { const was = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (was.length) glue.columns.write(d, MESH_COLUMNS.select, was, was.map(() => 0)); }
+    for (const d of ["point", "edge", "face"] as const) { const was = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (was.length) glue.columns.write(d, MESH_COLUMNS.selected, was, was.map(() => 0)); }
     const fs = faces.filter((f) => mesh.faceAlive(f)), es = new Set<number>(), ps = new Set<number>();
     for (const f of fs) for (const c of mesh.ringCorners(f)) { const e = mesh.cornerEdge(c); if (e >= 0) es.add(e); ps.add(mesh.cornerPoint(c)); }
-    const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1)); };
+    const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.selected, [...rows], rows.map(() => 1)); };
     on("face", fs); on("edge", [...es]); on("point", [...ps]);
   };
   const BRIDGE_TYPES: readonly BridgeType[] = ["single", "closed", "pairs"];
@@ -1072,7 +1072,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 0;
     if (Math.abs(smooth) > 1000) fail(C, `smoothness: ${smooth} must be from -1000 to 1000`);
-    const falloff = has(a, "falloff") ? a.falloff : "inverseSquare";
+    const falloff = has(a, "falloff") ? a.falloff : "inverse_square";
     if (!(FALLOFFS as readonly unknown[]).includes(falloff)) fail(C, `falloff: ${String(falloff)} is not one of ${FALLOFFS.join(", ")}`);
     const factor = has(a, "factor") ? finite(C, "factor", a.factor) : 0;
     if (!(factor >= -1 && factor <= 1)) fail(C, `factor: ${factor} must be from -1 to 1`);
@@ -1081,8 +1081,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       const r = loopCut(mesh, e, { cuts, smooth, falloff: falloff as SubdivideFalloff, factor });
       // 选区照 Blender（BM_mesh_esubdivide 的 seltype）：环切 = 碰过的先全不选、再选连出来的边（连带两头的点）；起头只有线 = 选切出来的点和边；旁边没有四边形 = 不选。
       //   「全不选」只清这一刀碰过的（环上的边、新长的、环两边的面）：别处的选区由工具在叫命令之前清（命令里没有「所有行」这一问）。
-      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.select, live, live.map(() => 0)); };
-      const set = (d: "point" | "edge", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : mesh.edgeAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.select, live, live.map(() => 1)); };
+      const clear = (d: "point" | "edge" | "face", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.selected, live, live.map(() => 0)); };
+      const set = (d: "point" | "edge", rows: readonly number[]) => { const live = [...new Set(rows)].filter((x) => (d === "point" ? mesh.pointAlive(x) : mesh.edgeAlive(x))); if (live.length) glue.columns.write(d, MESH_COLUMNS.selected, live, live.map(() => 1)); };
       const touchedFaces = r.ring.flatMap((x) => (mesh.edgeAlive(x) ? (() => { const [u, v] = mesh.edgePoints(x); return mesh.facesOnPair(u, v); })() : []));
       clear("face", [...glue.book.born("face"), ...touchedFaces]); clear("edge", [...glue.book.born("edge"), ...r.ring]); clear("point", glue.book.born("point"));
       if (r.wire) { set("edge", r.inner.edges); set("point", r.inner.points); }
@@ -1143,7 +1143,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
         const joined = dissolveFaces(mesh, fs, { useVerts: flag("useVerts") });
         changed = changed || joined.length > 0;
         const live = joined.filter((f) => mesh.faceAlive(f));   // Blender：并成的面选上（region.out）
-        if (live.length) glue.columns.write("face", MESH_COLUMNS.select, live, live.map(() => 1));
+        if (live.length) glue.columns.write("face", MESH_COLUMNS.selected, live, live.map(() => 1));
       }
       // 不许悄悄什么都没做（第四十九刀）：一样都溶不了（边上不是正好两张面、点是孤立的、面不挨着……）= 说一句
       if (!changed) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: faces.length });
@@ -1168,11 +1168,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
     // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
     const isDelimiter = by.has("seam") || by.has("sharp") || by.has("material") ? (e: number, fa: number, fb: number): boolean =>
-      (by.has("seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp_edge", e))
+      (by.has("seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp", e))
       || (by.has("material") && (glue.columns.read("face", "material_slot", [fa])[0] ?? 0) !== (glue.columns.read("face", "material_slot", [fb])[0] ?? 0)) : undefined;
     atomic(C, () => {
       const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: by.has("normal"), isDelimiter });
-      if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.select, r.faces, r.faces.map(() => 1));   // Blender：并成的面选上（region.out）
+      if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.selected, r.faces, r.faces.map(() => 1));   // Blender：并成的面选上（region.out）
       if (!r.joined && !r.points) mesh.comment({ code: "nothingToDissolve", points: points.length, edges: edges.length, faces: 0 });
     });
     return NONE;
@@ -1216,7 +1216,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       const outset = a.individual !== true && a.outset === true;
       const tagged = outset ? (() => {
         const given = new Set(fs), out = new Set<number>();
-        for (const q of mesh.allPoints()) for (const f of mesh.facesOfPoint(q)) if (!given.has(f) && glue.columns.read("face", "hide_poly", [f])[0] !== 1) out.add(f);
+        for (const q of mesh.allPoints()) for (const f of mesh.facesOfPoint(q)) if (!given.has(f) && glue.columns.read("face", "hidden", [f])[0] !== 1) out.add(f);
         return [...out].sort((x, y) => x - y);
       })() : fs;
       // 对称时（2026-12-09，user 截图：镜像面上多出一张夹层面）：
@@ -1228,9 +1228,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
         : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edgeRail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.guid as Guid, mesh, tagged) });
       // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
       const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
-      if (all.length) glue.columns.write("face", MESH_COLUMNS.select, all, all.map(() => 0));
+      if (all.length) glue.columns.write("face", MESH_COLUMNS.selected, all, all.map(() => 0));
       const pick = (a.selectOuter === true ? rims : fs).filter((f) => mesh.faceAlive(f));
-      if (pick.length) glue.columns.write("face", MESH_COLUMNS.select, pick, pick.map(() => 1));
+      if (pick.length) glue.columns.write("face", MESH_COLUMNS.selected, pick, pick.map(() => 1));
     });
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   });
@@ -1238,7 +1238,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。
   // 同日（上岸表第 51 件）：算法换成全量照 Blender 的 bmesh_bevel.cc；参数照 Blender 倒角那个操作的全套（权重、加硬法向、面强度三样网格没有对应的列，不收）。
   // 悄悄的都说一句：跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped）、一样都没倒成（bevel.nothing）、有几张面建不成（bevel.badFaces）。
-  const EDGE_COLS = ["sharp_edge", "smooth", "soft", "hide_edge", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
+  const EDGE_COLS = ["sharp", "smooth", "soft", "hidden", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
   const BEVEL_PARAMS: Readonly<Record<string, Param>> = {
     offsetType: { shape: { kind: "string" }, optional: true, doc: "How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute." },
     segments: { shape: NUM, optional: true, doc: "Segments across the bevel (1 to 1000; default 1)." },
@@ -1285,9 +1285,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       miterOuter: pick<BevelMiter>("miterOuter", ["sharp", "patch", "arc"], "sharp"),
       miterInner: pick<"sharp" | "arc">("miterInner", ["sharp", "arc"], "sharp"),
       vmeshMethod: pick<"adj" | "cutoff">("vmeshMethod", ["adj", "cutoff"], "adj"),
-      edgeMarks: (e) => ({ seam: col(e, "uv_seam") === 1, sharp: col(e, "sharp_edge") === 1 }),
+      edgeMarks: (e) => ({ seam: col(e, "uv_seam") === 1, sharp: col(e, "sharp") === 1 }),
       // 挑代表面：Blender 先比选中（选中的优先）、再比材质号小的
-      faceRank: (f) => [glue.columns.read("face", "select", [f])[0] === 1 ? 0 : 1, glue.columns.read("face", "material_slot", [f])[0] ?? 0],
+      faceRank: (f) => [glue.columns.read("face", "selected", [f])[0] === 1 ? 0 : 1, glue.columns.read("face", "material_slot", [f])[0] ?? 0],
     };
   };
   let edgeSnap = new Map<number, number[]>();
@@ -1306,7 +1306,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       if (!mesh.edgeAlive(fl.edge)) continue;
       if (fl.seam !== undefined) set(fl.edge, "uv_seam", fl.seam ? 1 : 0);
       if (fl.sharp === true) for (const [n, v] of markValues("sharp")) set(fl.edge, n as (typeof EDGE_COLS)[number], v);
-      if (fl.sharp === false) set(fl.edge, "sharp_edge", 0);
+      if (fl.sharp === false) set(fl.edge, "sharp", 0);
     }
     const rows = [...cells.keys()].filter((e) => mesh.edgeAlive(e)).sort((x, y) => x - y);
     if (rows.length) EDGE_COLS.forEach((n, i) => glue.columns.write("edge", MESH_COLUMNS[n], rows, rows.map((e) => cells.get(e)![i])));
@@ -1316,8 +1316,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (mat >= 0 && r.faces.length) glue.columns.write("face", MESH_COLUMNS.material_slot, r.faces, r.faces.map(() => mat));
     // 选区照 Blender（editmesh_bevel.cc：先全不选、再选 faces.out）：重建的面照着原面抄了「选中」，清掉；新长的面选上
     const out = new Set(r.faces), rebuilt = glue.book.born("face").filter((f) => !out.has(f));
-    if (rebuilt.length) glue.columns.write("face", MESH_COLUMNS.select, rebuilt, rebuilt.map(() => 0));
-    if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.select, r.faces, r.faces.map(() => 1));
+    if (rebuilt.length) glue.columns.write("face", MESH_COLUMNS.selected, rebuilt, rebuilt.map(() => 0));
+    if (r.faces.length) glue.columns.write("face", MESH_COLUMNS.selected, r.faces, r.faces.map(() => 1));
     if (r.skipped > 0) mesh.comment({ code: "bevel.skipped", kind, count: r.skipped });
     if (r.clamped && r.faces.length) mesh.comment({ code: "bevel.clamped", width: r.width });
     if (r.badFaces > 0) mesh.comment({ code: "bevel.badFaces", count: r.badFaces });
@@ -1352,7 +1352,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   /** 合并三条共用的收尾：留下的点选上（Blender 合并时把选中并过去）；一个点都没并 = 说一句。 */
   const merged = (mesh: EditMesh, glue: MeshGlue, r: MergeResult, moved = false): AddedRows => {
     const live = r.points.filter((x) => mesh.pointAlive(x));
-    if (r.merged > 0 && live.length) glue.columns.write("point", MESH_COLUMNS.select, live, live.map(() => 1));
+    if (r.merged > 0 && live.length) glue.columns.write("point", MESH_COLUMNS.selected, live, live.map(() => 1));
     if (r.merged === 0 && !moved) mesh.comment({ code: "nothingToMerge" });
     if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });   // 并掉了几个点（2026-12-07；user：「能预览看见有多少个点被合并」）
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
@@ -1428,7 +1428,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       const fs = born.faces.filter((f) => mesh.faceAlive(f)), es = new Set(born.edges.filter((e) => mesh.edgeAlive(e))), ps = new Set<number>();
       for (const f of fs) for (const c of mesh.ringCorners(f)) { const e = mesh.cornerEdge(c); if (e >= 0) es.add(e); ps.add(mesh.cornerPoint(c)); }
       for (const e of es) { const [x, y] = mesh.edgePoints(e); ps.add(x); ps.add(y); }
-      const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.select, [...rows], rows.map(() => 1)); };
+      const on = (d: Dom, rows: readonly number[]) => { if (rows.length) glue.columns.write(d, MESH_COLUMNS.selected, [...rows], rows.map(() => 1)); };
       on("face", fs); on("edge", [...es]); on("point", [...ps]);
       return born;
     });
@@ -1445,7 +1445,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const write = (rows: readonly number[], vals: readonly (readonly [MeshColumnName, 1 | 0])[]) => { for (const [col, v] of vals) glue.columns.write("edge", MESH_COLUMNS[col], rows, rows.map(() => v)); };
     const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(glue, col, e) === (v === 1));
     // 只写本来不是要的样子的边；一条都没有 = 说一句 marksUnchanged，什么都不写（2026-11-29：公共乱走撞到「关 sharp、三条都不是 sharp」悄悄什么都没做）
-    const col: MeshColumnName = mark === "seam" ? "uv_seam" : mark === "soft" ? "soft" : "hide_edge";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    const col: MeshColumnName = mark === "seam" ? "uv_seam" : mark === "soft" ? "soft" : "hidden";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
     const todo = mark === "sharp" || mark === "smooth"
       ? es.filter((e) => isMarked(e, mark) !== on)   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
       : es.filter((e) => edgeHasMark(glue, col, e) !== on);

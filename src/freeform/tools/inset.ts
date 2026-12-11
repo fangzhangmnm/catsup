@@ -40,7 +40,7 @@ const INSET_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "插入它（选着的 = 插入选区）" }],
 };
 export const INSET_TOOL: ToolClass = {
-  id: "offset",
+  id: "inset",
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）

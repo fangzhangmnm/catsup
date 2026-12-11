@@ -263,10 +263,10 @@ function indexCheckOne(r: AssetReader, guid: Guid, a: AssetChange | null): strin
           if (!tc || (!tc.columns.includes(spec.name) && !tc.added.length)) continue;   // 这一列没写过、没加行、目标的死活没动过：不扫
           rows = new Set([...tc.rows, ...tc.added]);
         }
-        if (target && replaced && !colNew && anyLiveValue(t, spec.name, spec.width ?? 1)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
+        if (target && replaced && !colNew && anyLiveValue(t, spec.name, spec.tuple_size ?? 1)) return `${full} still holds row numbers of the ${to} table that this step replaced`;
       }
       if (!target) return `${full}: of ${show(to)} is not a domain it has`;
-      const d = scanIndex(t, spec.name, spec.width ?? 1, target, to, rows);
+      const d = scanIndex(t, spec.name, spec.tuple_size ?? 1, target, to, rows);
       if (d) return `${full} ${d}`;
     }
   }
@@ -661,7 +661,7 @@ class Writer extends Reader implements AssetWriter {
       for (let r = 0; r < end; r++) if (!t.alive(r)) dead.push(r);
       const cols: ColumnInit[] = [];
       for (const spec of t.columns()) {
-        const w = spec.width ?? 1, data = Float64Array.from(t.column(spec.name));
+        const w = spec.tuple_size ?? 1, data = Float64Array.from(t.column(spec.name));
         for (const r of dead) data.fill(0, r * w, r * w + w);
         cols.push({ spec, data });
       }

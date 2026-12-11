@@ -16,14 +16,14 @@ interface STab { uid: number; alive: Set<number>; end: number; cols: SCol[] }
 export interface ArraysH { readonly a: U.Arrays; shadow: Map<string, STab>; readonly tabUid: WeakMap<object, number>; readonly colUid: WeakMap<object, number>; next: number }
 type Snap = [string, number, number, number, number[], [number, U.ColumnSpec, (number[] | string)[]][]][];
 const pick = <T>(xs: readonly T[], rnd: () => number): T => xs[Math.floor(rnd() * xs.length)];
-const W = (s: U.ColumnSpec) => s.width ?? 1;
-const TYPES = ["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt", "unknown"] as const;   // 列的种类：认识的七种（上岸表第 97 件）+ 不认识的种类（文件协议收尾，2026-12-04）
+const W = (s: U.ColumnSpec) => s.tuple_size ?? 1;
+const TYPES = ["bool", "enum", "index", "float_with_unit", "int_with_unit", "generic_float", "generic_int", "unknown"] as const;   // 列的种类：认识的七种（上岸表第 97 件）+ 不认识的种类（文件协议收尾，2026-12-04）
 /** 这一列的数照哪一种存法来（不认识的种类看声明里的 store）。 */
 const storeOf = (s: U.ColumnSpec): "f64" | "i32" | "u8" | "bool" | "enum" | "index" =>
-  s.type === "unknown" ? s.store! : s.type === "floatWithUnit" || s.type === "genericFloat" ? "f64" : s.type === "intWithUnit" || s.type === "genericInt" ? "i32" : s.type;
+  s.type === "unknown" ? s.store! : s.type === "float_with_unit" || s.type === "generic_float" ? "f64" : s.type === "int_with_unit" || s.type === "generic_int" ? "i32" : s.type;
 const isFloat = (s: U.ColumnSpec) => storeOf(s) === "f64";
 const ENUM_NAMES = ["a", "b", "c", "d"];
-const FLOAT_SPEC: U.ColumnSpec = { name: "", type: "genericFloat" };
+const FLOAT_SPEC: U.ColumnSpec = { name: "", type: "generic_float" };
 
 function randVal(s: U.ColumnSpec, rnd: () => number): number {
   switch (storeOf(s)) {
@@ -54,8 +54,8 @@ function randSpec(name: string, rnd: () => number): U.ColumnSpec {
   return {
     name, type,
     ...(type === "unknown" ? { store: pick(["f64", "i32", "u8", "bool"] as const, rnd) } : {}),
-    ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "floatWithUnit" || type === "intWithUnit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { width: w } : {}),
-    ...(Object.keys(carried).length ? { carried } : {}),
+    ...(type === "index" ? { of: pick(["t1", "t2", "t3"], rnd) } : {}), ...(type === "float_with_unit" || type === "int_with_unit" ? { unit: pick(["1e-6 m", "1"], rnd) } : {}), ...(type === "enum" ? { names: ENUM_NAMES } : {}), ...(w !== 1 ? { tuple_size: w } : {}),
+    ...(Object.keys(carried).length ? { unknown_fields: carried } : {}),
   };
 }
 const endOf = (t: STab) => t.end;
@@ -223,7 +223,7 @@ function writeOne(h: ArraysH, pass: U.WritePass, rnd: () => number): "ok" | "thr
   if (q < 0.4) {
     if (st.cols.length >= 4) { const c = pick(st.cols, rnd); t.removeColumn(pass, c.spec.name); st.cols = st.cols.filter((x) => x !== c); return "ok"; }
     const cn = pick(["p", "q", "r", "s"].filter((n) => !st.cols.some((c) => c.spec.name === n)), rnd);
-    if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", width: 2 }), "bool width 2");
+    if (rnd() < 0.1) return expectThrow(() => t.addColumn(pass, { name: cn, type: "bool", tuple_size: 2 }), "bool width 2");
     const spec = randSpec(cn, rnd), w = W(spec), end = t.end;
     const data = rnd() < 0.5 ? Array.from({ length: end * w }, () => randVal(spec, rnd)) : undefined;
     t.addColumn(pass, spec, data);

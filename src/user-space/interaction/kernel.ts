@@ -53,7 +53,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
-import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
+import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import { chordOf, keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
 import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
@@ -503,7 +503,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
       if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档
       if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
-      else if (!base.setOption(group, key, value)) wb.config.set(group, key, value);   // 不合法 = 配置不收，什么都不变
+      else if (!base.setOption(group, key, value)) wb.config.set(group, storedKey(group, key), value);   // 不合法 = 配置不收，什么都不变
       stale = true;
     },
     act(id) {
@@ -561,7 +561,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const st = base.state, tool = st.gesture?.tool ?? st.shortcutTool ?? st.tool, w = wheelOption(tool), G = w ? optionGroup(tool, w.key) : null;
     if (!w || !G) return false;
     if (n === 0) return true;
-    const cur = Number((st.gesture ? st.once?.options[w.key] : undefined) ?? wb.config.get(G, w.key));
+    const cur = Number((st.gesture ? st.once?.options[w.key] : undefined) ?? wb.config.get(G, storedKey(G, w.key)));
     const next = Math.min(w.def.max, Math.max(w.def.min, (Number.isFinite(cur) ? cur : w.def.def) + n * w.def.step));
     ui.set(G, w.key, next);
     if (!st.gesture) { say(`${labelOf(modeNow(), tool)}：${w.def.label} ${next}`); refresh(); }   // 切之前：照光标最后的位置重新悬停，预览跟着画（手势里 ui.set 已经补过一帧）
@@ -570,7 +570,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const softRadiusWheel = (tool: string): boolean => {
     const G = optionGroup(tool, "proportional");
     if (!G) return false;
-    return (base.state.once?.options.proportional ?? wb.config.get(G, "proportional")) === true;
+    return (base.state.once?.options.proportional ?? wb.config.get(G, storedKey(G, "proportional"))) === true;
   };
   const input: InputReceiver = {
     key(e) {

@@ -5,8 +5,8 @@
 // 只 import src/document-model/asset-workpiece、src/document-model/undo 的类型和度量衡小库（src/utilities/units）。
 //
 // 定了的（user 11-29）：
-//   列的种类七种：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt（以后可能有 string）。
-//   只有带量纲的数（floatWithUnit / intWithUnit）要单位；无量纲是明写的一句单位；单位那句话必须是度量衡小库登记过的。
+//   列的种类七种：bool、enum、index、float_with_unit、int_with_unit、generic_float、generic_int（以后可能有 string）。
+//   只有带量纲的数（float_with_unit / int_with_unit）要单位；无量纲是明写的一句单位；单位那句话必须是度量衡小库登记过的。
 //   几何类型的真相列能要求单位，要求的是一类量（比如长度）；文件里写的是哪一句，读的一方就照那一句读。
 //   已经有数的列，单位不能直接改写。
 // 分工：
@@ -21,8 +21,8 @@ import { unitEntry, type Quantity } from "../../utilities/units/index.ts";
 
 export type { ColumnType } from "../undo/index.ts";
 /** 列的种类，照 user 定的先后。 */
-export const COLUMN_TYPES: readonly ColumnType[] = Object.freeze(["bool", "enum", "index", "floatWithUnit", "intWithUnit", "genericFloat", "genericInt"] as const);
+export const COLUMN_TYPES: readonly ColumnType[] = Object.freeze(["bool", "enum", "index", "float_with_unit", "int_with_unit", "generic_float", "generic_int"] as const);
 /** 这一种带不带单位。 */
-export const hasUnit = (type: ColumnType): boolean => type === "floatWithUnit" || type === "intWithUnit";
+export const hasUnit = (type: ColumnType): boolean => type === "float_with_unit" || type === "int_with_unit";
 /** 这一列是哪一类量：带量纲、单位登记过 = 那一类；别的（不带单位的种类、单位没登记）= null。几何类型要求「这一列必须是长度」时问它。 */
 export function quantityOf(spec: ColumnSpec): Quantity | null { return hasUnit(spec.type) ? unitEntry(spec.unit)?.quantity ?? null : null; }

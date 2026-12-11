@@ -43,7 +43,7 @@
 // 带着的键、不认识的种类（文件协议收尾，2026-12-04，Claude Fable 5.2；user 12-04：「元婴开口可以」）：
 //   · ColumnSpec.carried：这一列的声明里程序没读懂的键和值，原样带着、原样交出来；容器不解释（和 of、unit 一样），抄、删、撤销跟着这一列走。
 //   · 第八种列的种类 "unknown"（不认识的种类）：程序不认识文件里写的那个种类的词。照声明里写的存法（store）当成普通的数带着，
-//     加行、删行、并行照常维护（没给值的格填 0）；那个词在 carried.type 里，原样带着。不查数的意思（f64 的不查有限）；装不进存法的数照旧拒。
+//     加行、删行、并行照常维护（没给值的格填 0）；那个词在 unknown_fields.type 里，原样带着。不查数的意思（f64 的不查有限）；装不进存法的数照旧拒。
 // 本文件只 import core.ts、show.ts、json.ts（JSON 的类型和「查一遍、深冻」）。
 
 import type { WorkpieceComponent, Workpiece, WritePass } from "./core.ts";
@@ -53,13 +53,13 @@ import { copyJson, type Json } from "./json.ts";
 /** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
  *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
  *    bool = 一个字节，0 或 1；enum = 一个字节，数是 names 里的第几个；index = 32 位整数，别的表的行号（of）；
- *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
- *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
+ *    float_with_unit / generic_float = 64 位浮点，有限的数；int_with_unit / generic_int = 32 位整数。
+ *  带量纲的数（float_with_unit / int_with_unit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
  *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
  *  声明建了就不改：换单位、换种类没有直接改写的路。
- *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 carried.type 里。
+ *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 unknown_fields.type 里。
  *    容器照存法带着它、照常维护行，不解释它的数。 */
-export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt" | "unknown";
+export type ColumnType = "bool" | "enum" | "index" | "float_with_unit" | "int_with_unit" | "generic_float" | "generic_int" | "unknown";
 /** 认识的七种（"unknown" 之外的）。 */
 export type KnownColumnType = Exclude<ColumnType, "unknown">;
 /** 一格怎么存（文件里那个数组自己写着的那四种）。只有不认识的种类要在声明里写它；认识的种类存法由种类定。 */
@@ -71,17 +71,17 @@ export interface ColumnSpec {
   readonly store?: ColumnStore;
   /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
   readonly of?: string;
-  /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
+  /** 只在 type 是 "float_with_unit" / "int_with_unit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
   readonly unit?: string;
   /** 只在 type 是 "enum" 时有，而且必须有：几号是什么名字（第 i 个 = 数 i 的名字）。1..256 个、非空、不重复。格里的数必须小于它的长度。 */
   readonly names?: readonly string[];
-  readonly width?: number;       // 一行几个数，默认 1
+  readonly tuple_size?: number;       // 一个 element 几个分量，默认 1
   /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
    *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
-  readonly inherit?: ColumnInheritance;
+  readonly inheritance?: ColumnInheritance;
   /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
-   *  type 是 "unknown" 时必须有 carried.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
-  readonly carried?: { readonly [key: string]: Json };
+   *  type 是 "unknown" 时必须有 unknown_fields.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
+  readonly unknown_fields?: { readonly [key: string]: Json };
 }
 /** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
@@ -91,20 +91,20 @@ export interface ColumnSpec {
  *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
 export interface ColumnInheritance { readonly merge: "all" | "any" | "first" | "same"; readonly grown: "empty" | "neighbour" | "nan"; readonly differ: "say" | "quiet"; readonly interpolation: "linear" | "nearest" }
 const INHERIT_VALUES = { merge: ["all", "any", "first", "same"], grown: ["empty", "neighbour", "nan"], differ: ["say", "quiet"], interpolation: ["linear", "nearest"] } as const;
-const isFloatType = (t: unknown): boolean => t === "floatWithUnit" || t === "genericFloat";
+const isFloatType = (t: unknown): boolean => t === "float_with_unit" || t === "generic_float";
 /** 继承规则的样子对不对：对 = null，不对 = 原因。type = 这一列的种类（给了才查「只许写在存小数的两种列上」的两个词）。几何类型整理进门的表时也问它。 */
 export function inheritanceProblem(x: unknown, type?: ColumnType): string | null {
-  if (typeof x !== "object" || x === null || Array.isArray(x)) return "inherit is not a dictionary";
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return "inheritance is not a dictionary";
   const keys = Object.keys(x);
-  for (const k of keys) if (!Object.prototype.hasOwnProperty.call(INHERIT_VALUES, k)) return `inherit has no "${k}" (it has merge, grown, differ, interpolation)`;
+  for (const k of keys) if (!Object.prototype.hasOwnProperty.call(INHERIT_VALUES, k)) return `inheritance has no "${k}" (it has merge, grown, differ, interpolation)`;
   for (const [k, vs] of Object.entries(INHERIT_VALUES)) {
     const v = (x as Record<string, unknown>)[k];
-    if (!(vs as readonly unknown[]).includes(v)) return `inherit.${k} ${show(v as never)} is not one of ${vs.join(", ")}`;
+    if (!(vs as readonly unknown[]).includes(v)) return `inheritance.${k} ${show(v as never)} is not one of ${vs.join(", ")}`;
   }
   if (type !== undefined && !isFloatType(type)) {
     const i = x as { grown?: unknown; interpolation?: unknown };
-    if (i.grown === "nan") return `inherit.grown "nan" is only for floatWithUnit / genericFloat columns (this one is ${type})`;
-    if (i.interpolation === "linear") return `inherit.interpolation "linear" is only for floatWithUnit / genericFloat columns (this one is ${type})`;
+    if (i.grown === "nan") return `inheritance.grown "nan" is only for float_with_unit / generic_float columns (this one is ${type})`;
+    if (i.interpolation === "linear") return `inheritance.interpolation "linear" is only for float_with_unit / generic_float columns (this one is ${type})`;
   }
   return null;
 }
@@ -117,7 +117,7 @@ export function defaultOf(spec: ColumnSpec): number { return spec.type === "inde
 /** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列）填什么：照这一列声明的「凭空」——写了 grown: "nan" = NaN（「没有」），别的 = defaultOf。
  *  绘制工单第 8 刀（2026-12-10；user 12-10：「改元婴加凭空同意」）：一格刚加出来、没有人给值，就是凭空的；声明已经写了凭空是什么，容器照它填，不另填一个 0。
  *  （grown: "neighbour" 的列容器照旧填 defaultOf：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
-function fromNothingOf(spec: ColumnSpec): number { return spec.inherit?.grown === "nan" ? NaN : defaultOf(spec); }
+function fromNothingOf(spec: ColumnSpec): number { return spec.inheritance?.grown === "nan" ? NaN : defaultOf(spec); }
 /** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数。 */
 export interface CellsBefore { readonly rows: Int32Array; readonly values: ReadonlyNumbers; readonly width: number }
 export interface TableChanges {
@@ -166,12 +166,12 @@ const TYPES = {
   index: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -1 && x <= 2147483647 ? null : `${x} is not a row number (0..2147483647, or -1 for none)`) },
 } as const;
 /** 列的种类 → 一格怎么存（TYPES 的键）。种类定了，存法就定了。 */
-const STORE = { bool: "bool", enum: "u8", index: "index", floatWithUnit: "f64", genericFloat: "f64", intWithUnit: "i32", genericInt: "i32" } as const satisfies Record<KnownColumnType, keyof typeof TYPES>;
+const STORE = { bool: "bool", enum: "u8", index: "index", float_with_unit: "f64", generic_float: "f64", int_with_unit: "i32", generic_int: "i32" } as const satisfies Record<KnownColumnType, keyof typeof TYPES>;
 const STORES: readonly ColumnStore[] = ["f64", "i32", "u8", "bool"];
 /** 这一列一格怎么存：认识的种类由种类定；不认识的种类看声明里的 store。 */
 const storeOf = (s: ColumnSpec): keyof typeof TYPES => (s.type === "unknown" ? s.store! : STORE[s.type]);
 /** 这一列放不放开 NaN：只有声明里写了 grown: "nan" 的（绘制工单第 3 刀，user 2026-12-09「可以」）。 */
-const nanAllowed = (s: ColumnSpec): boolean => s.inherit?.grown === "nan";
+const nanAllowed = (s: ColumnSpec): boolean => s.inheritance?.grown === "nan";
 /** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
 const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
@@ -183,33 +183,33 @@ interface Rev { readonly head: Int32Array; readonly at: Int32Array; readonly nex
 function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
   const unknown = s.type === "unknown";
-  if (typeof s.type !== "string" || (!unknown && !Object.prototype.hasOwnProperty.call(STORE, s.type))) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, floatWithUnit, intWithUnit, genericFloat, genericInt; a type this program does not know is "unknown" with store and carried.type)`);
-  if (unknown) { if (!STORES.includes(s.store as ColumnStore)) throw new Error(`${where}: an unknown-type column needs store (one of ${STORES.join(", ")}), got ${show(s.store as never)}`); }
-  else if (s.store !== undefined) throw new Error(`${where}: store is only for unknown-type columns (this one is ${s.type})`);
+  if (typeof s.type !== "string" || (!unknown && !Object.prototype.hasOwnProperty.call(STORE, s.type))) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, float_with_unit, int_with_unit, generic_float, generic_int; a type this program does not know is "unknown" with store and unknown_fields.type)`);
+  if (unknown) { if (!STORES.includes(s.store as ColumnStore)) throw new Error(`${where}: an unknown_type column needs store (one of ${STORES.join(", ")}), got ${show(s.store as never)}`); }
+  else if (s.store !== undefined) throw new Error(`${where}: store is only for unknown_type columns (this one is ${s.type})`);
   let carried: { readonly [key: string]: Json } | undefined;
-  if (s.carried !== undefined) {
-    const c = copyJson(s.carried, `${where}: column ${s.name}: carried`);
-    if (c === null || typeof c !== "object" || Array.isArray(c)) throw new Error(`${where}: column ${s.name}: carried is not a dictionary`);
+  if (s.unknown_fields !== undefined) {
+    const c = copyJson(s.unknown_fields, `${where}: column ${s.name}: unknown_fields`);
+    if (c === null || typeof c !== "object" || Array.isArray(c)) throw new Error(`${where}: column ${s.name}: unknown_fields is not a dictionary`);
     carried = c as { readonly [key: string]: Json };
   }
   // carried 里只放程序没读懂的：声明的骨架（哪张表、叫什么、数在哪）不在里面；程序自己读了的那一栏（认识的种类的 type、of、unit、names）不在里面。
-  //   inherit 可以两边都有：carried.inherit = 文件里那一份这个程序不认识的，inherit = 程序照着办的。
+  //   inheritance 可以两边都有：carried.inheritance = 文件里那一份这个程序不认识的，inheritance = 程序照着办的。
   if (carried) for (const k of Object.keys(carried)) {
-    if (k === "domain" || k === "name" || k === "array") throw new Error(`${where}: column ${s.name}: carried cannot hold ${show(k)} (the declaration keeps it for itself)`);
-    if (k === "type" ? !unknown : (k === "of" && s.type === "index") || (k === "unit" && (s.type === "floatWithUnit" || s.type === "intWithUnit")) || (k === "names" && s.type === "enum")) throw new Error(`${where}: column ${s.name}: carried cannot hold ${show(k)} (a ${s.type} column says it itself)`);
+    if (k === "domain" || k === "name" || k === "array") throw new Error(`${where}: column ${s.name}: unknown_fields cannot hold ${show(k)} (the declaration keeps it for itself)`);
+    if (k === "type" ? !unknown : (k === "of" && s.type === "index") || (k === "unit" && (s.type === "float_with_unit" || s.type === "int_with_unit")) || (k === "names" && s.type === "enum")) throw new Error(`${where}: column ${s.name}: unknown_fields cannot hold ${show(k)} (a ${s.type} column says it itself)`);
   }
   if (unknown) {
     const word = carried?.type;
-    if (typeof word !== "string" || !word || Object.prototype.hasOwnProperty.call(STORE, word)) throw new Error(`${where}: an unknown-type column needs carried.type (the type word as the file says it: a non-empty string that is not one of the known types), got ${show(word as never)}`);
+    if (typeof word !== "string" || !word || Object.prototype.hasOwnProperty.call(STORE, word)) throw new Error(`${where}: an unknown_type column needs unknown_fields.type (the type word as the file says it: a non-empty string that is not one of the known types), got ${show(word as never)}`);
   }
   const maxWidth = unknown ? 64 : TYPES[storeOf(s)].maxWidth;   // 不认识的种类：宽只照骨架（1..64），不照存法另收紧
-  const w = s.width ?? 1;
-  if (!Number.isInteger(w) || w < 1 || w > maxWidth) throw new Error(`${where}: width ${w} is not 1..${maxWidth} for ${s.type}`);
+  const w = s.tuple_size ?? 1;
+  if (!Number.isInteger(w) || w < 1 || w > maxWidth) throw new Error(`${where}: tuple_size ${w} is not 1..${maxWidth} for ${s.type}`);
   if (s.type === "index") { if (typeof s.of !== "string" || !s.of) throw new Error(`${where}: an index column needs of (a non-empty string naming what its numbers are rows of), got ${show(s.of)}`); }
   else if (s.of !== undefined) throw new Error(`${where}: of is only for index columns (this one is ${s.type})`);
-  const withUnit = s.type === "floatWithUnit" || s.type === "intWithUnit";
+  const withUnit = s.type === "float_with_unit" || s.type === "int_with_unit";
   if (withUnit) { if (typeof s.unit !== "string" || !s.unit) throw new Error(`${where}: a ${s.type} column needs unit (a non-empty string; a dimensionless number says so with its unit), got ${show(s.unit)}`); }
-  else if (s.unit !== undefined) throw new Error(`${where}: unit is only for floatWithUnit / intWithUnit columns (this one is ${s.type})`);
+  else if (s.unit !== undefined) throw new Error(`${where}: unit is only for float_with_unit / int_with_unit columns (this one is ${s.type})`);
   let names: readonly string[] | undefined;
   if (s.type === "enum") {
     const ns: unknown = s.names;
@@ -217,13 +217,13 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     names = Object.freeze((ns as string[]).slice());
   }
   else if (s.names !== undefined) throw new Error(`${where}: names is only for enum columns (this one is ${s.type})`);
-  let inherit: ColumnInheritance | undefined;
-  if (s.inherit !== undefined) {
-    const d = inheritanceProblem(s.inherit, s.type);
+  let inheritance: ColumnInheritance | undefined;
+  if (s.inheritance !== undefined) {
+    const d = inheritanceProblem(s.inheritance, s.type);
     if (d) throw new Error(`${where}: column ${s.name}: ${d}`);
-    inherit = Object.freeze({ merge: s.inherit.merge, grown: s.inherit.grown, differ: s.inherit.differ, interpolation: s.inherit.interpolation });
+    inheritance = Object.freeze({ merge: s.inheritance.merge, grown: s.inheritance.grown, differ: s.inheritance.differ, interpolation: s.inheritance.interpolation });
   }
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.width !== undefined ? { width: w } : {}), ...(inherit ? { inherit } : {}), ...(carried ? { carried } : {}) };
+  const out: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.tuple_size !== undefined ? { tuple_size: w } : {}), ...(inheritance ? { inheritance } : {}), ...(carried ? { unknown_fields: carried } : {}) };
   return Object.freeze(out);
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
@@ -744,7 +744,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       const spec = checkSpec(c.spec, where);
       if (seen.has(spec.name)) throw new Error(`${where}: column ${spec.name} twice`);
       seen.add(spec.name);
-      const w = spec.width ?? 1;
+      const w = spec.tuple_size ?? 1;
       checkValues(spec, c.data, rows * w, `${where}.${spec.name}`);
       tab._cols.set(spec.name, tab._makeCol(spec, c.data));
     }
@@ -1326,7 +1326,7 @@ class Tab implements ArrayTable {
     this._live("addColumn");
     const s = checkSpec(spec, `arrays ${this._a.name}.${this.name}`);
     if (this._cols.has(s.name)) throw new Error(`arrays ${this._a.name}.${this.name}: column ${s.name} is already there`);
-    const w = s.width ?? 1;
+    const w = s.tuple_size ?? 1;
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
     this._before(pass, Object.freeze({ table: this.name, column: s.name }), `addColumn ${s.name}`);
     this._a._dropViews(this);
@@ -1345,7 +1345,7 @@ class Tab implements ArrayTable {
 
   /** @internal 造一列：data 的长度 = end × width。 */
   _makeCol(spec: ColumnSpec, data: ArrayLike<number>): Col {
-    const w = spec.width ?? 1, arr = TYPES[storeOf(spec)].make(this._cap * w);
+    const w = spec.tuple_size ?? 1, arr = TYPES[storeOf(spec)].make(this._cap * w);
     for (let i = 0; i < data.length; i++) arr[i] = data[i];
     return { spec, w, data: arr, tab: this, site: Object.freeze({ table: this.name, column: spec.name }), stamps: new Stamps(), to: spec.type === "index" ? this._a._target(this.name, spec.of!) : null, rev: null };
   }

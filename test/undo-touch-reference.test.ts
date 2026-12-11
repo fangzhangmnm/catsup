@@ -85,7 +85,7 @@ function lookReal(a: U.Arrays): string {
     const t = a.table(name)!, rows: number[] = [];
     for (let r = 0; r < t.end; r++) if (t.alive(r)) rows.push(r);
     return [name, t.end, rows, [...t.columns()].map((s) => s.name).sort().map((cn) => {
-      const spec = t.columns().find((s) => s.name === cn)!, w = spec.width ?? 1, d = t.column(cn);
+      const spec = t.columns().find((s) => s.name === cn)!, w = spec.tuple_size ?? 1, d = t.column(cn);
       return [cn, rows.map((r) => [1, ...Array.from({ length: w }, (_, j) => d[r * w + j])])];
     })];
   }));
@@ -111,11 +111,11 @@ function walk(seed: number, steps: number, st: Stats): void {
   const o = model.t.cols.o;
   for (let r = 0; r < T0; r++) { o.h.push(rnd() < 0.7 ? 1 : 0); o.d.push(o.h[r] ? quarter(rnd) : 0); }
   a.loadTable("t", T0, [
-    { spec: { name: "p", type: "genericFloat", width: 3 }, data: model.t.cols.p.d },
-    { spec: { name: "o", type: "genericFloat" }, data: o.d },
-    { spec: { name: "q", type: "genericInt", width: 2 }, data: model.t.cols.q.d },
+    { spec: { name: "p", type: "generic_float", tuple_size: 3 }, data: model.t.cols.p.d },
+    { spec: { name: "o", type: "generic_float" }, data: o.d },
+    { spec: { name: "q", type: "generic_int", tuple_size: 2 }, data: model.t.cols.q.d },
   ]);
-  a.loadTable("u", U0, [{ spec: { name: "p", type: "genericFloat" }, data: model.u.cols.p.d }]);
+  a.loadTable("u", U0, [{ spec: { name: "p", type: "generic_float" }, data: model.u.cols.p.d }]);
   let cur = clone(model);
   const hist: MS[] = [clone(cur)];
   let cursor = 0;

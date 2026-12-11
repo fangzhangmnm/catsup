@@ -5,7 +5,7 @@
 //   「收着的画解开好了，怎么通知显示重拿」：解开不是文档里的写（不进元婴的账），所以这一家自己记一本账，显示每帧取。
 // 一张图读得出像素要四样都成立，哪一样不成立 = null（显示照白模画；不替人修、不替人重连）：
 //   · 这样东西在、是图（asset 类型 images）；
-//   · 它的 pixel_format 是这一版读得出的那一种（颜色、sRGB、不预乘）；
+//   · 它的 color_settings 是这一版读得出的那一种（颜色、sRGB、不预乘）；
 //   · 它的字节是一张画（画的包装 Painting，格式 ora）——导入的原图（png、jpg）这一版不读；
 //   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
 // 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 11 刀的事。
@@ -15,9 +15,9 @@
 // 这个文件不碰浏览器，不 import 用户态；认识的只有元婴读的面、画的包装、自己那两个 property。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
-import { IMAGE_ASSET_TYPE, PIXEL_FORMAT, isReadableColor, readPixelFormat } from "./properties.ts";
+import { IMAGE_ASSET_TYPE, COLOR_SETTINGS, isReadableColor, readColorSettings } from "./properties.ts";
 
-/** 一张图合成好的像素：sRGB、不预乘、行从上到下（pixel_format 1.0.0 写的那三样）。rgba 是画的包装手上留着的那一份：下一次问之前有效，不许改。
+/** 一张图合成好的像素：sRGB、不预乘、行从上到下（color_settings 1.0.0 写的那三样）。rgba 是画的包装手上留着的那一份：下一次问之前有效，不许改。
  *  serial = 这一份的号（像素每变一次换一个）。changed = 问的时候给了 have（上一次拿到的那一份的号）才有：从那一份到这一份只有这个矩形里的格变了
  *  （w、h 是 0 = 一格没变）；没有这一栏 = 整张都当变了。绘制工单第 11 刀：显示只重传改到的那一块。 */
 export interface ImagePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number; readonly changed?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
@@ -57,7 +57,7 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
       if (!open) throw new Error("openPaintImagePixels: closed");
       asked.add(image);
       if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
-      if (!isReadableColor(readPixelFormat(r.find(image, [PIXEL_FORMAT])))) return null;
+      if (!isReadableColor(readColorSettings(r.find(image, [COLOR_SETTINGS])))) return null;
       const blob = r.blob(image);
       if (!(blob instanceof Painting)) return null;
       if (blob.state === "folded" && !failed.has(blob)) {

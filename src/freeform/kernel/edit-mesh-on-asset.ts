@@ -153,8 +153,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   };
   // 继承规则读这一列自己的声明（上岸表第 114 件）；没带 = 这一列是这条命令里刚加、还没过规矩的（mesh 的规矩会拒），这里先抛。
   const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => {
-    if (!c.inherit) throw new Error(`atoms: ${d}.${c.name} has no inherit, so nothing says how its values are inherited`);
-    return { name: c.name, width: c.width ?? 1, default: defaultOf(c), inherit: c.inherit };
+    if (!c.inheritance) throw new Error(`atoms: ${d}.${c.name} has no inheritance, so nothing says how its values are inherited`);
+    return { name: c.name, width: c.tuple_size ?? 1, default: defaultOf(c), inheritance: c.inheritance };
   }) : []; };
   /** 加行：六列由底座给（没给的行号列 = −1），别的列照中层给的值，没给的列 = 默认值。先查完再写。 */
   const addRows = (d: BaseDomain, count: number, structural: Record<string, number[]>, cells: Cells | undefined, who: string): number[] => {
@@ -162,7 +162,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     const { pass } = W(who), t = must(d), values: Record<string, number[]> = {};
     for (const c of t.columns()) {
       if (ownCol(d, c.name)) { const v = structural[c.name]; if (v) values[c.name] = v; continue; }
-      const given = cells?.[c.name], w = c.width ?? 1;
+      const given = cells?.[c.name], w = c.tuple_size ?? 1;
       if (!given) continue;
       if (given.length !== count) throw new Error(`atoms.${who}: ${given.length} values of ${d}.${c.name} for ${count} new rows`);
       const flat = new Array<number>(count * w);
@@ -344,7 +344,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     readCells(d, column, rows) {
       const t = tab(d), spec = t?.columns().find((c) => c.name === column);
       if (!t || !spec) throw new Error(`atoms.readCells: ${d} has no column ${column}`);
-      const w = spec.width ?? 1, data = t.column(column), dflt = defaultOf(spec);
+      const w = spec.tuple_size ?? 1, data = t.column(column), dflt = defaultOf(spec);
       return rows.map((r): Cell => Array.from({ length: w }, (_, k) => (Number.isInteger(r) && r >= 0 && r < t.end ? data[r * w + k] : dflt)));
     },
     writeCells(d, column, rows, cells) {
@@ -352,7 +352,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
       if (cells.length !== rows.length) throw new Error(`atoms.writeCells: ${cells.length} values for ${rows.length} rows`);
       const t = must(d), spec = t.columns().find((c) => c.name === column);
       if (!spec) throw new Error(`atoms.writeCells: ${d} has no column ${column}`);
-      const w = spec.width ?? 1, setR: number[] = [], setV: number[] = [];
+      const w = spec.tuple_size ?? 1, setR: number[] = [], setV: number[] = [];
       cells.forEach((v, i) => {
         if (v.length !== w) throw new Error(`atoms.writeCells: ${v.length} numbers for a column ${w} wide`);
         setR.push(rows[i]); setV.push(...v);
@@ -406,7 +406,7 @@ function clipping(b: MeshBase, planes: readonly ClipPlane[], count: { n: number;
 }
 
 export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: readonly ClipPlane[] = [], options: EditMeshOptions = {}): { readonly kind: "ok"; readonly mesh: EditMesh; readonly glue: MeshGlue } | { readonly kind: "unreadable"; readonly detail: string } {
-  // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown-type = 不开
+  // 上岸表第 99 件：只改几何类型是 mesh 的定义（问元婴里的几何类型）；别的类型、unknown_type = 不开
   const type = geometryTypeName(w, g);
   if (type !== MESH_GEOMETRY_TYPE.name) return { kind: "unreadable", detail: `its geometry type is ${JSON.stringify(type)}, not ${MESH_GEOMETRY_TYPE.name}` };
   const startEnd = { point: w.table(g, "point")?.end ?? 0, edge: w.table(g, "edge")?.end ?? 0, face: w.table(g, "face")?.end ?? 0 };
@@ -458,7 +458,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
     const now = activeSelectionOf(w, g);
     if (!now) return;
     const tb = t(now.domain), alive = !!tb && now.row >= 0 && now.row < tb.end && tb.alive(now.row);
-    if (!alive || read(now.domain, "select", [now.row])[0] !== 1) setActive(null);
+    if (!alive || read(now.domain, "selected", [now.row])[0] !== 1) setActive(null);
   };
   const glue: MeshGlue = {
     columns: { read, write },
@@ -480,7 +480,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
 //   · 选区、Active Selection 不在这里管（select 列照数抄过去，叫的人接着改）。
 // 源和目标是同一个定义也行（同一个定义摆了两份，从一份抄到另一份）：先全读、再写。
 const sameColumn = (a: ColumnSpec, b: ColumnSpec, unit: boolean): boolean =>
-  a.type === b.type && (a.width ?? 1) === (b.width ?? 1) && a.store === b.store && a.of === b.of && (!unit || a.unit === b.unit) && JSON.stringify(a.names ?? null) === JSON.stringify(b.names ?? null);
+  a.type === b.type && (a.tuple_size ?? 1) === (b.tuple_size ?? 1) && a.store === b.store && a.of === b.of && (!unit || a.unit === b.unit) && JSON.stringify(a.names ?? null) === JSON.stringify(b.names ?? null);
 export type CopiedAcross = { readonly kind: "ok"; readonly points: number[]; readonly edges: number[]; readonly faces: number[] } | { readonly kind: "columnMismatch"; readonly table: BaseDomain; readonly column: string };
 export function copyRowsAcross(w: AssetWriter, pass: WritePass, src: Guid, dst: Guid, picked: { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }): CopiedAcross {
   const DOMAINS: readonly BaseDomain[] = ["point", "edge", "face", "corner"];
@@ -500,7 +500,7 @@ export function copyRowsAcross(w: AssetWriter, pass: WritePass, src: Guid, dst: 
       const position = d === "point" && spec.name === "position", there = have.get(spec.name);
       if (there && !sameColumn(spec, there, !position)) return { kind: "columnMismatch", table: d, column: spec.name };
       if (position) continue;
-      const wd = spec.width ?? 1, data = S[d].column(spec.name), values = new Array<number>(rows[d].length * wd);
+      const wd = spec.tuple_size ?? 1, data = S[d].column(spec.name), values = new Array<number>(rows[d].length * wd);
       rows[d].forEach((r, i) => { for (let k = 0; k < wd; k++) values[i * wd + k] = data[r * wd + k]; });
       plan.push({ d, spec, add: !there, values });
     }

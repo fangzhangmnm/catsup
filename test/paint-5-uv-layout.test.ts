@@ -14,7 +14,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), COL = "UVMap", GAP = 1;
-const UV_SPEC = { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
 
 /** 包围盒往外取整。 */
 function box(p: ArrayLike<number>): [number, number, number, number] {
@@ -258,7 +258,7 @@ describe("uv.layout", () => {
       const { d, api } = scene();
       api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
       // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
-      api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "twin", type: "genericFloat", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
+      api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
       const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
       api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: "twin", rows: Int32Array.from({ length: n0 }, (_, i) => i), values: Float64Array.from({ length: 2 * n0 }, (_, i) => uv0[i]) } }] as never);
       const before = facesOf(d).size;
@@ -284,8 +284,8 @@ describe("uv.layout", () => {
     const { d, api } = scene(), before = column(d), E = gid(9);
     api.runGesture([
       { name: "document.asset.add", args: { guid: E, type: "definitions", properties: { name: { value: "empty" }, geometry_type: { value: "empty" } } } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "one", type: "genericFloat", width: 1, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "ints", type: "genericInt", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
+      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
     ] as never);
     eq(said(api), "", "对照：两列加上了");
     const tries: [unknown, string][] = [

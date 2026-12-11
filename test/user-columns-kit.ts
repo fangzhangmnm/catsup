@@ -15,18 +15,18 @@ import type { WalkAction } from "./document-walk-kit.ts";
 import { newMeshInto } from "./mesh-def-kit.ts";
 
 export const USER_DOMAINS = ["point", "edge", "face", "corner"] as const;
-type Inherit = NonNullable<ColumnSpec["inherit"]>;
+type Inherit = NonNullable<ColumnSpec["inheritance"]>;
 interface UserColumn { readonly name: string; readonly given: (domain: string) => ColumnSpec; readonly twin: (domain: string) => ColumnSpec; readonly value: (rnd: () => number) => number }
 /** 默认的继承规则表照定义手写：并成一行，布尔 = 有一个就算、别的 = 取第一个；凭空挨着长出来，面上跟旁边（不认识的种类除外）、别的填默认值；值不一样说一声；夹在几个之间，存小数的按各占多少混、别的取占得最多的。 */
 const byDefault = (domain: string, kind: "bool" | "number" | "unknown"): Inherit => ({ merge: kind === "bool" ? "any" : "first", grown: domain === "face" && kind !== "unknown" ? "neighbour" : "empty", differ: "say", interpolation: kind === "number" ? "linear" : "nearest" });
 const KEYS_INHERIT: Inherit = { merge: "same", grown: "empty", differ: "quiet", interpolation: "nearest" };
 const quarter = (rnd: () => number) => Math.floor(rnd() * 9) / 4, small = (rnd: () => number) => Math.floor(rnd() * 4);
 const COLUMNS: readonly UserColumn[] = [
-  { name: "u_plain", given: () => ({ name: "u_plain", type: "genericFloat" }), twin: (d) => ({ name: "u_plain", type: "genericFloat", inherit: byDefault(d, "number") }), value: quarter },
-  { name: "u_flag", given: () => ({ name: "u_flag", type: "bool" }), twin: (d) => ({ name: "u_flag", type: "bool", inherit: byDefault(d, "bool") }), value: (r) => (r() < 0.5 ? 1 : 0) },
-  { name: "u_vec", given: () => ({ name: "u_vec", type: "unknown", store: "f64", width: 2, carried: { type: "vec2ish" } }), twin: (d) => ({ name: "u_vec", type: "genericFloat", width: 2, inherit: byDefault(d, "unknown") }), value: quarter },
-  { name: "u_tag", given: () => ({ name: "u_tag", type: "unknown", store: "i32", carried: { type: "tag", plugin: "somebody" } }), twin: (d) => ({ name: "u_tag", type: "genericInt", inherit: byDefault(d, "unknown") }), value: small },
-  { name: "u_keys", given: () => ({ name: "u_keys", type: "genericInt", inherit: KEYS_INHERIT, carried: { plugin_version: "2.1", ui: { widget: "slider" } } }), twin: () => ({ name: "u_keys", type: "genericInt", inherit: KEYS_INHERIT }), value: small },
+  { name: "u_plain", given: () => ({ name: "u_plain", type: "generic_float" }), twin: (d) => ({ name: "u_plain", type: "generic_float", inheritance: byDefault(d, "number") }), value: quarter },
+  { name: "u_flag", given: () => ({ name: "u_flag", type: "bool" }), twin: (d) => ({ name: "u_flag", type: "bool", inheritance: byDefault(d, "bool") }), value: (r) => (r() < 0.5 ? 1 : 0) },
+  { name: "u_vec", given: () => ({ name: "u_vec", type: "unknown", store: "f64", tuple_size: 2, unknown_fields: { type: "vec2ish" } }), twin: (d) => ({ name: "u_vec", type: "generic_float", tuple_size: 2, inheritance: byDefault(d, "unknown") }), value: quarter },
+  { name: "u_tag", given: () => ({ name: "u_tag", type: "unknown", store: "i32", unknown_fields: { type: "tag", plugin: "somebody" } }), twin: (d) => ({ name: "u_tag", type: "generic_int", inheritance: byDefault(d, "unknown") }), value: small },
+  { name: "u_keys", given: () => ({ name: "u_keys", type: "generic_int", inheritance: KEYS_INHERIT, unknown_fields: { plugin_version: "2.1", ui: { widget: "slider" } } }), twin: () => ({ name: "u_keys", type: "generic_int", inheritance: KEYS_INHERIT }), value: small },
 ];
 export const USER_COLUMN_NAMES: readonly string[] = COLUMNS.map((c) => c.name);
 
@@ -46,7 +46,7 @@ export function newMeshWithUserColumns(twin: boolean): Registration {
           const g = a.guid as Guid;
           if (!newMeshInto(w, p, g)) return null;
           for (const domain of USER_DOMAINS) for (const c of COLUMNS) {
-            const given = c.given(domain), spec = twin ? c.twin(domain) : { ...given, inherit: given.inherit ?? c.twin(domain).inherit };
+            const given = c.given(domain), spec = twin ? c.twin(domain) : { ...given, inheritance: given.inheritance ?? c.twin(domain).inheritance };
             w.table(g, domain)!.addColumn(p, spec as never);
           }
           return null;
@@ -67,7 +67,7 @@ export const USER_VALUES: WalkAction = Object.freeze({ name: "userColumnValues",
   const rows: number[] = [];
   for (let i = 0; i < t.end; i++) if (t.alive(i) && rnd() < 0.5) rows.push(i);
   if (!rows.length) return;
-  const calls = COLUMNS.map((col): Call => ({ name: "document.asset.setAttributeValues", args: { guid: g, domain, name: col.name, rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.width ?? 1) }, () => col.value(rnd)) } }));
+  const calls = COLUMNS.map((col): Call => ({ name: "document.asset.setAttributeValues", args: { guid: g, domain, name: col.name, rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.tuple_size ?? 1) }, () => col.value(rnd)) } }));
   if (d.gestureOpen) for (const c of calls) d.appendCommand(c.name, c.args); else d.runGesture(calls);
   for (const c of calls) if ((c.args as { values: number[] }).values.some((v) => v !== 0)) { const k = `${domain}.${(c.args as { name: string }).name}`; USER_WRITES[k] = (USER_WRITES[k] ?? 0) + 1; }
 } });
@@ -78,7 +78,7 @@ export function userLook(d: Document): string {
   for (const g of [...d.reader.guids()].sort()) for (const domain of [...d.reader.domains(g)].sort()) {
     const t = d.reader.table(g, domain)!, alive: number[] = [];
     for (let i = 0; i < t.end; i++) alive.push(t.alive(i) ? 1 : 0);
-    out.push([g, domain, t.end, alive.join(""), [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c.name, c.width ?? 1, c.inherit ?? null, Array.from(t.column(c.name), String).join()])]);
+    out.push([g, domain, t.end, alive.join(""), [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c.name, c.tuple_size ?? 1, c.inheritance ?? null, Array.from(t.column(c.name), String).join()])]);
   }
   return JSON.stringify(out);
 }

@@ -155,13 +155,13 @@ describe("客户和转租：读进来、写出去", () => {
   it("不认识的租客、不认识的字段原样带着：不读、不提示、在单子上、写回去一个字节不动", () => {
     const f = family(), file = plainFile();
     file.fields.thumbnail = "png…";
-    file.leases.push({ place: ".catsup/references/", who: "reference-window", version: "7.1.0", raw: { cards: [1, 2, 3] } }, { place: "stray.bin", who: "", version: null, raw: "字节" });
+    file.leases.push({ place: ".catsup/references/", who: "reference_window", version: "7.1.0", raw: { cards: [1, 2, 3] } }, { place: "stray.bin", who: "", version: null, raw: "字节" });
     at(file, "workpiece/", "definitions/A/").leases.push(lease("cloth", "cloth-sim", "3.1.0", { stiffness: 2 }));
     const r = opened(open(f.container, { version: v("2.0.0"), raw: copy(file) }));
     same(r.notices, [], "不提示");
     same(listCarried(r.carried).map((e) => [e.where.join("|"), e.kind, e.name, e.who, e.version === null ? null : formatVersion(e.version), e.why, e.bytes]), [
       ["", "field", "thumbnail", null, null, "unknown-field", sizeOf("png…")],
-      ["", "tenant", ".catsup/references/", "reference-window", "7.1.0", "unknown-tenant", sizeOf({ cards: [1, 2, 3] })],
+      ["", "tenant", ".catsup/references/", "reference_window", "7.1.0", "unknown-tenant", sizeOf({ cards: [1, 2, 3] })],
       ["", "tenant", "stray.bin", "", null, "unknown-tenant", sizeOf("字节")],
       ["workpiece/|definitions/A/", "tenant", "cloth", "cloth-sim", "3.1.0", "unknown-tenant", sizeOf({ fields: { stiffness: 2 }, leases: [] })],
     ], "单子");

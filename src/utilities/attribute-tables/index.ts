@@ -18,8 +18,8 @@ export interface AttributeTables {
   alive(domain: string, row: number): boolean;
   /** unit = 带量纲的列写的单位那句话，别的列 = 没有。of = 这一列的数是行号：指着哪一种图元的行（不指着任何一行 = −1）；别的列 = 没有
    *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。
-   *  inherit = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
-  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string; readonly of?: string; readonly inherit?: ColumnInheritance }[];
+   *  inheritance = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
+  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string; readonly of?: string; readonly inheritance?: ColumnInheritance }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): AttributeNumbers;
 }
@@ -33,7 +33,7 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
     domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.width ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inherit !== undefined ? { inherit: c.inherit } : {}) })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.tuple_size ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inheritance !== undefined ? { inheritance: c.inheritance } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`attributeTablesOf: ${g} has no ${k} table`); return t.column(n); },
   };
 }

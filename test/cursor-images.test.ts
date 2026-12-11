@@ -16,7 +16,7 @@ describe("cursor-images: 光标全部自己画", () => {
     for (const [k, e] of Object.entries(table)) assert(new RegExp(`<symbol[^>]* id="${e.icon}"`).test(sprite), `光标 ${k} 用的图标 ${e.icon} 不在 assets/icons.svg（重跑 extract-icons.py）`);
     for (const n of UI_CURSORS) assert(n in table, `界面的光标 ${n} 不在 cursors.json`);
     // 现在有光标的工具（新程序左栏上、G R S）：图标都要在表里
-    for (const id of ["tweak", "copy", "pp", "shrink", "offset", "bevel", "loopCut", "knife", "polyBuild", "erase", "create", "move", "rotate", "scale"]) {
+    for (const id of ["tweak", "copy", "extrude", "shrink", "inset", "bevel", "loop_cut", "knife", "poly_build", "erase", "create", "move", "rotate", "scale"]) {
       const icon = TOOL_FACES[id]?.icon;
       assert(icon && icon in table, `工具 ${id} 的图标 ${icon} 在热点表里没有光标`);
     }

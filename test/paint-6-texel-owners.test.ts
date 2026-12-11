@@ -17,7 +17,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), COL = "UVMap", DENSITY = 16;
-const UV_SPEC = { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
 const J = JSON.stringify;
 
 /** 2 × 1 × 0.5 米的方块，角上一列 UV，全部写成没有位置，再照一米 16 格铺。 */

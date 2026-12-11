@@ -5,7 +5,7 @@
 // 上岸表第 64 件（edited 2026-11-28 by Claude Fable 5.2）：搬出编辑引擎，和样子本身住同一个目录。算法一个字没改。
 //   只读递进来的那份表（2026-12-07 之前：元婴的真相，经网格小库 lib/mesh 的 meshTablesOf）和三角形的缓存；不 import src/freeform，不开编辑引擎的底座。
 //   「某一列标没标」原来向显示借（src/freeform/display-geometry.ts 的 markerOf），现在两边都从网格小库拿。
-// 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hide_poly、edge.hide_edge）。
+// 这里知道的：点、边两张表的活不活、边的两头（edge.point）、藏着的面 / 边那两列（face.hidden、edge.hidden）。
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）；是哪样东西由缓存本身盖上。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -15,7 +15,7 @@ import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { ownFaces, type SnapTarget, type SnapTargetFrom } from "./index.ts";
 
 /** 这份做法自己直接读真相的地方（别的经三角形的缓存读，那边自己报）：点、边两张表的行（活不活）、边的两头、藏着的面 / 边那两列。 */
-const READS: ReadonlySet<string> = new Set(["edge.point", "face.hide_poly", "edge.hide_edge"]);
+const READS: ReadonlySet<string> = new Set(["edge.point", "face.hidden", "edge.hidden"]);
 const DOMAINS: ReadonlySet<string> = new Set(["point", "edge", "face"]);
 /** 账上这样东西写过的地方，这份做法读的有没有被写到（上岸表第 78 件，2026-11-29 Claude Fable 5.2）。表的说明写过、三张表整张换 / 加删行 / 列有增删也算。 */
 function meshTouched(a: AssetTouched): boolean {
@@ -30,7 +30,7 @@ function meshTouched(a: AssetTouched): boolean {
 
 function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "asset" | "motion"> {
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
-  const hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
+  const hf = markerOf(geo, "face", "hidden", nF), he = markerOf(geo, "edge", "hidden", nE);
   // 点：活着的
   const idx = new Int32Array(nP).fill(-1);
   let np = 0;

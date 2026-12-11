@@ -18,7 +18,7 @@ import { gid } from "./document-walk-kit.ts";
 import { savedFiles, inspectDocument } from "./document-file-kit.ts";
 
 const ROOT = gid(1), COL = "UVMap";
-const UV_SPEC = { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
 
 /** 根 = 一个 1 米见方的方块，角上一列 UVMap（加出来就是 NaN：没有位置）。 */
 function scene(): { d: Document; api: APIRegistry } {

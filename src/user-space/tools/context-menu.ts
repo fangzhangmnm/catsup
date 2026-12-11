@@ -43,7 +43,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "extrude", band: "edit", tier: "cell", icon: "extrude", rec: { face: 1 } },
   { id: "inset", band: "edit", tier: "cell", icon: "inset", rec: { face: 2 } },
   { id: "bevel", band: "edit", tier: "cell", icon: "bevel", rec: { face: 3, edge: 1 } },
-  { id: "loopCut", band: "edit", tier: "cell", icon: "loop-cut", rec: { edge: 2 } },
+  { id: "loop_cut", band: "edit", tier: "cell", icon: "loop-cut", rec: { edge: 2 } },
   { id: "connect", band: "edit", tier: "cell", icon: "connect", rec: { point: 1 } },
   { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 2, edge: 3 } },
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },

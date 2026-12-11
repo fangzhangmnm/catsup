@@ -6,7 +6,7 @@
 //   2026-12-03「拍板。不认识的带着。……然后不认识的字段也都带着」。
 // 这个文件是「每个模块叫什么文件名、是谁、现在的号、文件里长什么样」的唯一主人。转租的链：
 //   容器 → 工作台（占 workbench/）→ 配置（config.json）→ 一个配置组
-//                                 → 视图（view.json）、AppState（app-state.json）→ 一个子模块
+//                                 → 视图（view.json）、AppState（app_state.json）→ 一个子模块
 // 存的样子（号归客户自己管，user 2026-12-04：每个客户的号写在自己的内容里；上岸表第 171 件）：
 //   workbench/workbench.json  { "workbench": 工作台自己的号 }
 //   workbench/<模块>.json     { "version": 这个模块自己的号, "content": 模块的内容 }
@@ -142,7 +142,7 @@ class KeysClient extends Client<Uint8Array, Obj> {
 const HEADER = "workbench.json";
 /** 工作台：占 workbench/。它自己的头 workbench.json 里是它自己的号；一个模块一个文件 <模块>.json，原样交给那个模块。 */
 class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchStored> {
-  readonly who = "catsup-workbench";
+  readonly who = "catsup_workbench";
   readonly version = version(1, 0, 0);
   override readonly tenants: readonly AnyClient[];
   constructor(modules: readonly AnyClient[]) { super(); this.tenants = modules; }
@@ -180,7 +180,7 @@ class WorkbenchClient extends Client<ReadonlyMap<string, Uint8Array>, WorkbenchS
   }
 }
 
-const VIEW = "view", APP_STATE = "app-state", CONFIG = "config";
+const VIEW = "view", APP_STATE = "app_state", CONFIG = "config";
 /** 视图这个模块的号。1.1.0（2026-12-07，Claude Opus 5.5）：加了层级窗口展开着哪些、合不合成一行两个键（minor：老程序读得懂别的键、这两个带着）。
  *  1.2.0（2026-12-09，Claude Opus 5.5）：加了浮窗开没开、摆在哪（float_window）。
  *  1.3.0（2026-12-10，Claude Fable 5.2；画风工单第 1 刀）：键分进子模块，每个子模块自己的号（./keys.ts）。从这一版起，加键、改一个键的意思升的是那个子模块的号；

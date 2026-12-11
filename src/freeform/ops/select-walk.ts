@@ -7,7 +7,7 @@
 //   e->l = 挂在这条边上行号最小的角；l->radial_next = 挂在同一条边上的角照行号排的下一个（绕回来）。
 //   BM_loop_other_edge_loop(l, v) = l->v == v ? l->prev : l->next（Blender bmesh_query_inline.hh）。
 // 和 Blender 不一样的地方：
-//   · Blender 每一步查「藏起来的」不走（BMW_FLAG_TEST_HIDDEN）。我们的网格还没有把点线面藏起来的功能（hide_edge 是边的显示标记，不是这个），所以不查。
+//   · Blender 每一步查「藏起来的」不走（BMW_FLAG_TEST_HIDDEN）。我们的网格还没有把点线面藏起来的功能（hidden 是边的显示标记，不是这个），所以不查。
 //   · 走法交回的是走到的元素，照 Blender 走的先后，去掉了重复（Blender 开头那一个会交两遍，选两遍没区别）。
 import type { MeshView } from "../kernel/edit-mesh.ts";
 

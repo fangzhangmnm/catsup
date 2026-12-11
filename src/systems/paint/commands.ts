@@ -35,7 +35,7 @@ import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
-import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, PIXEL_FORMAT, isReadableColor, readImageMapping, readPixelFormat } from "./properties.ts";
+import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 最后那一份的表面。拿到就用，不留着。 */
 interface PaintFinalSurface {
@@ -133,7 +133,7 @@ const ADD_IMAGE: ApiCommandSpec = {
     const have = pixelColumn(r, guid, column);
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     if (have === null) {
-      call(ctx, "document.asset.addAttribute", { guid, domain: "corner", spec: { name: column, type: "floatWithUnit", unit: PIXEL_UNIT, width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } });
+      call(ctx, "document.asset.addAttribute", { guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } });
       made = true;
     }
     // 铺：方法和密度递给 UV 系统（它记进这一列的 uv_layout 条目）。它说这一列不自动铺 = 转述，图照建
@@ -144,7 +144,7 @@ const ADD_IMAGE: ApiCommandSpec = {
     }
     // 图一开始多大 = 这一列现在占着的范围（至少一格）
     const owners = texelOwners(ctx, guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
-    call(ctx, "document.asset.add", { guid: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [PIXEL_FORMAT]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
+    call(ctx, "document.asset.add", { guid: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [COLOR_SETTINGS]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
     call(ctx, "document.asset.createBlob", { guid: image, format: PAINTING_FORMAT, spec: { width, height } });
     const line: Json = { [MAPPING_ROW.image]: { own: image }, [MAPPING_ROW.uv]: column };
     if (whole === undefined) call(ctx, "document.asset.setPropertyValues", { guid, at: [], ids: [IMAGE_MAPPING], values: [{ [IMAGE_MAPPING_ITEMS]: { [semantic]: line } }] });
@@ -246,7 +246,7 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
 /** 这张图现在能不能画：在、是图、像素这一版读得出、字节是一张画、摊开着。交回那张画。 */
 function paintingOf(cmd: string, r: AssetReader, guid: Guid, semantic: string, image: Guid): Painting {
   if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) cancel(cmd, "imageNotFound", { guid, semantic, image }, `the image ${image} of the row ${JSON.stringify(semantic)} is not there`);
-  if (!isReadableColor(readPixelFormat(r.find(image, [PIXEL_FORMAT])))) cancel(cmd, "imageNotPaintable", { guid, semantic, image }, `the pixels of image ${image} are not a kind this program paints on`);
+  if (!isReadableColor(readColorSettings(r.find(image, [COLOR_SETTINGS])))) cancel(cmd, "imageNotPaintable", { guid, semantic, image }, `the pixels of image ${image} are not a kind this program paints on`);
   const blob = r.blob(image);
   if (!(blob instanceof Painting)) cancel(cmd, "imageNotPaintable", { guid, semantic, image }, `the content of image ${image} is not a painting`);
   if (blob.state !== "unfolded") cancel(cmd, "imageNotReady", { guid, semantic, image }, `image ${image} is not unfolded yet (ready it first)`);

@@ -7,7 +7,7 @@
 //   加这些列的人（自由建模的命令、选择系统）都来这里拿，声明只有这一个主人；用户自己挂的列由挂的人写声明。
 // 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
 // 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
-// unknown-type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
+// unknown_type（user 11-29：「没写或者写错了自动变成unknown_type」「unknown_type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
 //   它的 attribute（表、列、表的说明）不能写；不检查，不改；名字、property、被部件摆出来照常。整样东西是这一步新放进来的（新加、抄来的）可以带着表进来。
 // 维护的不变量（规矩 geometry-type；每条命令之后只查这条命令碰过的，不成立 = 拒这一条；打开文件时整份查，不成立 = 读不懂，不自愈。
 //   上岸表第 112 件，user 2026-11-30 定：规矩挂在每条指令之后。不是命令跑出来的一步在落定前照这一步碰过的查）：
@@ -32,7 +32,7 @@ export const GEOMETRY_TYPE_RULE_NAME = "geometry-type";
 /** 一列真相：哪张表（domain）、哪一列、列的种类、宽；行号列指着哪种图元（of）；带量纲的列要求是哪一类量（quantity；要求的是一类量，不是一句死的单位）。 */
 export interface TruthColumn {
   readonly domain: string; readonly column: string;
-  readonly type: ColumnType; readonly width: number;
+  readonly type: ColumnType; readonly tuple_size: number;
   /** 新建定义时这一列写的单位（带 quantity 的列要给；quantity 要求的是一类量，这一句是新建时写的那一个）。上岸表第 112 件。 */
   readonly newUnit?: string;
   readonly of?: string; readonly quantity?: Quantity;
@@ -44,7 +44,7 @@ export interface TruthColumn {
   readonly restore?: (read: (domain: string, column: string) => ArrayLike<number> | null, rows: (domain: string) => number) => number[] | null;
 }
 /** 一列真相列新建时的声明（建定义、进门时恢复共用）。 */
-const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec);
+const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec);
 /** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
 export interface BuiltinColumn { readonly domains: readonly string[]; readonly spec: ColumnSpec }
 /** 一张内置的表（上岸表第 126 件，2026-12-02）：真相四张表之外、软件认得的表——表名（domain）和它每一列完整的声明。
@@ -110,7 +110,7 @@ export class GeometryTypes {
   /** 登记一种。名字重了、样子不对 = 抛。 */
   register(entry: GeometryTypeEntry): this {
     if (!entry || typeof entry.name !== "string" || !entry.name || !entry.version || !Array.isArray(entry.truthColumns)) throw new Error("GeometryTypes.register: an entry is { name: non-empty string, version, truthColumns, check? }");
-    if (entry.name === "unknown") throw new Error("GeometryTypes.register: the name \"unknown\" is taken (it is what of() says for unknown-type)");
+    if (entry.name === "unknown") throw new Error("GeometryTypes.register: the name \"unknown\" is taken (it is what of() says for unknown_type)");
     if (this.#byName.has(entry.name)) throw new Error(`GeometryTypes.register: ${entry.name} is already registered`);
     const seen = new Set<string>();
     for (const c of entry.truthColumns) {
@@ -118,7 +118,7 @@ export class GeometryTypes {
       if (seen.has(full)) throw new Error(`GeometryTypes.register: ${entry.name} lists ${full} twice`);
       seen.add(full);
       if ((c.type === "index") !== (c.of !== undefined)) throw new Error(`GeometryTypes.register: ${entry.name} ${full}: of goes with type index, and only with it`);
-      if (c.quantity !== undefined && c.type !== "floatWithUnit" && c.type !== "intWithUnit") throw new Error(`GeometryTypes.register: ${entry.name} ${full}: quantity goes with floatWithUnit / intWithUnit only`);
+      if (c.quantity !== undefined && c.type !== "float_with_unit" && c.type !== "int_with_unit") throw new Error(`GeometryTypes.register: ${entry.name} ${full}: quantity goes with float_with_unit / int_with_unit only`);
       if ((c.quantity !== undefined) !== (typeof c.newUnit === "string" && c.newUnit.length > 0)) throw new Error(`GeometryTypes.register: ${entry.name} ${full}: newUnit goes with quantity, and only with it`);
     }
     this.#byName.set(entry.name, entry);
@@ -128,7 +128,7 @@ export class GeometryTypes {
   get(name: string): GeometryTypeEntry | undefined { return this.#byName.get(name); }
   /** 登记过的名字，照登记的先后。 */
   names(): string[] { return [...this.#byName.keys()]; }
-  /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
+  /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown_type）；不是定义、不在 = undefined。 */
   of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined {
     if (reader.find(guid, ["_type"]) !== DEFINITION_ASSET_TYPE) return undefined;
     const name = geometryTypeName(reader, guid);
@@ -136,7 +136,7 @@ export class GeometryTypes {
   }
   /** 这种几何类型的定义上，这一列进门时该补的继承规则；不补 = null：这一列已经写了、是真相列、这种类型没登记或者没有默认表、这张表不归它管。 */
   defaultInheritance(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null {
-    if (spec.inherit !== undefined || typeName === null) return null;
+    if (spec.inheritance !== undefined || typeName === null) return null;
     const entry = this.#byName.get(typeName);
     if (!entry?.defaultInheritance || entry.truthColumns.some((c) => c.domain === domain && c.column === spec.name)) return null;
     return entry.defaultInheritance(domain, spec);
@@ -144,14 +144,14 @@ export class GeometryTypes {
   /** 继承规则写了、只缺 interpolation 那一栏（这一栏出来之前写的声明；绘制工单第 3 刀，2026-12-09）：照默认表补上这一栏，交回补齐的四栏。
    *  不补 = null：没写继承规则、这一栏已经在、是真相列、这种类型没登记或者没有默认表、这张表不归它管。别的三栏原样（对不对由叫的人问 inheritanceProblem：补完还不对 = 整本当成不认识的，原样带着，不往里补）。 */
   withInterpolation(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null {
-    const inh: unknown = spec.inherit;
+    const inh: unknown = spec.inheritance;
     if (typeName === null || typeof inh !== "object" || inh === null || Array.isArray(inh) || Object.prototype.hasOwnProperty.call(inh, "interpolation")) return null;
-    const { inherit: _, ...bare } = spec, fill = this.defaultInheritance(typeName, domain, bare);
+    const { inheritance: _, ...bare } = spec, fill = this.defaultInheritance(typeName, domain, bare);
     return fill ? ({ ...(inh as object), interpolation: fill.interpolation } as ColumnInheritance) : null;
   }
   /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。文件里写着的数不动。
    *  · 这种几何类型的一列真相列不在、登记里写了怎么恢复（TruthColumn.restore）、它那张表在：照别的真相列恢复、放进表里，说一声。恢复不了 = 不放（进门之后照旧算缺了这一列）。
-   *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inherit（存的时候原样写回），这一列当成没写。
+   *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inheritance（存的时候原样写回），这一列当成没写。
    *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
    *  · 继承规则只缺 interpolation 那一栏、这种几何类型有默认表：照表补上这一栏，写进声明，说一声（interpolationDefaulted）。
    *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
@@ -164,16 +164,16 @@ export class GeometryTypes {
         if (spec === null || typeof spec !== "object") return c;   // 样子不对的留给容器拒
         const at = { guid, domain, column: String(spec.name) };
         const whole = this.withInterpolation(typeName, domain, spec);
-        if (whole && inheritanceProblem(whole, spec.type) === null) { spec = { ...spec, inherit: whole }; notes.push({ code: "interpolationDefaulted", ...at, interpolation: whole.interpolation }); }
-        if (spec.inherit !== undefined && inheritanceProblem(spec.inherit, spec.type) !== null) {
-          const { inherit, ...rest } = spec;
-          spec = { ...rest, carried: { ...(spec.carried ?? {}), inherit: inherit as unknown as Json } };
+        if (whole && inheritanceProblem(whole, spec.type) === null) { spec = { ...spec, inheritance: whole }; notes.push({ code: "interpolationDefaulted", ...at, interpolation: whole.interpolation }); }
+        if (spec.inheritance !== undefined && inheritanceProblem(spec.inheritance, spec.type) !== null) {
+          const { inheritance: inheritance, ...rest } = spec;
+          spec = { ...rest, unknown_fields: { ...(spec.unknown_fields ?? {}), inheritance: inheritance as unknown as Json } };
           notes.push({ code: "inheritNotRecognized", ...at });
         }
         const fill = this.defaultInheritance(typeName, domain, spec);
-        if (fill) { spec = { ...spec, inherit: fill }; notes.push({ code: "inheritDefaulted", ...at, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
-        if (spec.type === "unknown") notes.push({ code: "columnTypeNotKnown", ...at, type: String(spec.carried?.type ?? "") });
-        const keys = Object.keys(spec.carried ?? {}).filter((k) => k !== "type" && k !== "inherit");
+        if (fill) { spec = { ...spec, inheritance: fill }; notes.push({ code: "inheritDefaulted", ...at, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
+        if (spec.type === "unknown") notes.push({ code: "columnTypeNotKnown", ...at, type: String(spec.unknown_fields?.type ?? "") });
+        const keys = Object.keys(spec.unknown_fields ?? {}).filter((k) => k !== "type" && k !== "inheritance");
         if (keys.length) notes.push({ code: "columnKeysCarried", ...at, keys: keys.join(", ") });
         return spec === c.spec ? c : { spec, data: c.data };
       }) });
@@ -182,13 +182,13 @@ export class GeometryTypes {
       const t = out.get(c.domain);
       if (!c.restore || !t || t.columns.some((x) => x.spec?.name === c.column)) continue;
       const data = c.restore((domain, column) => domains.get(domain)?.columns.find((x) => x.spec?.name === column)?.data ?? null, (domain) => domains.get(domain)?.rows ?? 0);
-      if (!data || data.length !== t.rows * c.width) continue;
+      if (!data || data.length !== t.rows * c.tuple_size) continue;
       out.set(c.domain, { rows: t.rows, columns: [...t.columns, { spec: truthSpec(c), data }] });
       notes.push({ code: "truthColumnRestored", guid, domain: c.domain, column: c.column });
     }
     return notes.length ? { domains: out, notes } : null;
   }
-  /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+  /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown_type、这种类型没有真相列 = 什么都不做。
    *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
    *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——document.asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
   addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void {
@@ -220,7 +220,7 @@ function truthColumnsProblem(r: AssetReader, g: Guid, entry: GeometryTypeEntry):
     const spec = r.table(g, want.domain)?.columns().find((c) => c.name === want.column);
     if (!spec) return `no ${full}`;
     if (spec.type !== want.type) return `${full} is ${spec.type}, not ${want.type}`;
-    if ((spec.width ?? 1) !== want.width) return `${full} is ${spec.width ?? 1} wide, not ${want.width}`;
+    if ((spec.tuple_size ?? 1) !== want.tuple_size) return `${full} is ${spec.tuple_size ?? 1} wide, not ${want.tuple_size}`;
     if (want.of !== undefined && spec.of !== want.of) return `${full} is a row-number column of ${String(spec.of)}, not of ${want.of}`;
     if (want.quantity !== undefined && quantityOf(spec) !== want.quantity) return `${full}: unit ${JSON.stringify(spec.unit)} is not a registered ${want.quantity} unit`;
   }
@@ -244,8 +244,8 @@ function checkOne(types: GeometryTypes, r: AssetReader, g: Guid, a: AssetChange 
   const fresh = a === null || wholeNew(a);
   if (a !== null && !fresh && typeWritten(a)) return `${GEOMETRY_TYPE_KEY} cannot be rewritten directly`;
   if (type === "unknown") {
-    // unknown-type：不检查。已经在的，attribute 不能写。
-    if (a !== null && !fresh && attributesTouched(a)) return `unknown-type (${GEOMETRY_TYPE_KEY} is ${JSON.stringify(r.find(g, [GEOMETRY_TYPE_KEY]) ?? null)}, not a registered geometry type): its attributes cannot be written`;
+    // unknown_type：不检查。已经在的，attribute 不能写。
+    if (a !== null && !fresh && attributesTouched(a)) return `unknown_type (${GEOMETRY_TYPE_KEY} is ${JSON.stringify(r.find(g, [GEOMETRY_TYPE_KEY]) ?? null)}, not a registered geometry type): its attributes cannot be written`;
     return null;
   }
   if (!fresh && !attributesTouched(a!)) return null;         // 表没动过：真相列和规矩都不用看

@@ -52,12 +52,12 @@ function scene(ora: Uint8Array, mapping: unknown): Document {
   d.runGesture([
     { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-    { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" }, pixel_format: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
+    { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "testkit.painting", args: { guid: IMAGE } },
   ] as never, { label: "scene" });
   // 角上的 UV 列（值由 writeUvs 另写）
   d.runGesture([
-    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+    { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
     ...(mapping === undefined ? [] : [setProperty(ROOT, "image_mapping", mapping)]),
   ] as never, { label: "uv" });
   return d;
@@ -108,7 +108,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     eq(src.texture(ROOT), null, "不是图的东西 = null");
     src.dispose(); images.close();
   });
-  it("读到不对劲的不替人修：uv 写的列不在 = 这一行不交；读不懂的行不交、别的行照交；pixel_format 读不了的图 = 没有像素", async () => {
+  it("读到不对劲的不替人修：uv 写的列不在 = 这一行不交；读不懂的行不交、别的行照交；color_settings 读不了的图 = 没有像素", async () => {
     const ora = await oraBytes();
     const d = scene(ora, { items: { color: { image: { own: IMAGE }, uv: "NoSuchColumn" }, a: { uv: "UVMap" }, b: { image: "not a reference", uv: "UVMap" }, c: {}, d: 3 } });
     const images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
@@ -116,7 +116,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     eq(Object.keys(src.geometry(ROOT)!.tris.attributes).filter((k) => k.startsWith("uv:")).join(" "), "uv:UVMap");
     d.runGesture([setProperty(ROOT, "image_mapping", { items: [] })] as never, { label: "bad" });
     eq((src.geometry(ROOT)!.imageMapping ?? []).length, 0, "items 不是字典 = 一行都不交");
-    d.runGesture([setProperty(IMAGE, "pixel_format", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })] as never, { label: "label" });
+    d.runGesture([setProperty(IMAGE, "color_settings", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })] as never, { label: "label" });
     eq(src.texture(IMAGE), null, "不认识的 data：这张图的像素这个程序读不了");
     await settle();
     eq(src.texture(IMAGE), null, "等多久都一样（没有去摊开它）");
@@ -141,9 +141,9 @@ describe("绘制工单第 4 刀：存了再开", () => {
     d.runGesture([
       { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-      { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" }, pixel_format: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
+      { name: "document.asset.add", args: { guid: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
       { name: "testkit.painting", args: { guid: IMAGE } },
-      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
       setProperty(ROOT, "image_mapping", MAPPING),
     ] as never, { label: "scene" });
     let wrote = false;
@@ -166,7 +166,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     const paths = [...files.keys()];
     assert(paths.includes(`workpiece/images/${IMAGE}/image.json`) && paths.includes(`workpiece/images/${IMAGE}/image.ora`), `图在 workpiece/images/ 里：${paths.filter((p) => p.includes(IMAGE)).join(" ")}`);
     const main = JSON.parse(new TextDecoder().decode(files.get(`workpiece/images/${IMAGE}/image.json`)!)) as Record<string, { _version?: string }>;
-    eq(main.pixel_format._version, "1.0.0", "pixel_format 是有定义的 property：号写在它的值里");
+    eq(main.color_settings._version, "1.0.0", "color_settings 是有定义的 property：号写在它的值里");
     const rootJson = JSON.parse(new TextDecoder().decode(files.get(`workpiece/definitions/${ROOT}/properties.json`)!)) as Record<string, { _version?: string }>;
     eq(rootJson.image_mapping._version, "1.1.0", "image_mapping 同样");
     const door = await inspectPackage(memoryFiles(files), { build: build(), blobs });

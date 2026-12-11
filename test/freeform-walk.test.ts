@@ -200,7 +200,7 @@ function tablesLook(d: Document, g: Guid): Record<string, TableLook> | null {
     const t = d.reader.table(g, dom);
     if (!t) return null;
     const cols: TableLook["cols"] = {};
-    for (const c of t.columns()) cols[c.name] = { spec: c, type: c.type, of: c.of, width: c.width ?? 1, data: Array.from(t.column(c.name) as ArrayLike<number>).slice(0, t.end * (c.width ?? 1)) };
+    for (const c of t.columns()) cols[c.name] = { spec: c, type: c.type, of: c.of, width: c.tuple_size ?? 1, data: Array.from(t.column(c.name) as ArrayLike<number>).slice(0, t.end * (c.tuple_size ?? 1)) };
     out[dom] = { end: t.end, alive: Array.from({ length: t.end }, (_, i) => t.alive(i)), cols };
   }
   return out;
@@ -257,7 +257,7 @@ function crossCheckInto(d: Document, c: Call): void {
       from[dom].forEach((r, i) => {
         for (let k = 0; k < col.width; k++) {
           const v = col.data[r * col.width + k];
-          const expect = name === "select" && dom !== "corner" ? 1 : col.type === "index" ? ((DOMS as readonly string[]).includes(col.of!) ? maps[col.of!].get(v) ?? -1 : -1) : v;
+          const expect = name === "selected" && dom !== "corner" ? 1 : col.type === "index" ? ((DOMS as readonly string[]).includes(col.of!) ? maps[col.of!].get(v) ?? -1 : -1) : v;
           const got = now.data[to[dom][i] * col.width + k];
           if (got !== expect) bad(`${dom}.${name}: row ${r} → ${to[dom][i]} holds ${got}, the rule says ${expect}`);
         }
@@ -266,7 +266,7 @@ function crossCheckInto(d: Document, c: Call): void {
     // 目标原来的行：除了 select 逐格没变；源没有的列，新行是默认值；新加的列，原来的行是默认值
     for (const [name, now] of Object.entries(D1[dom].cols)) {
       const was = D0[dom].cols[name], dflt = now.type === "index" ? -1 : 0;
-      if (name === "select") { for (let r = 0; r < D0[dom].end; r++) if (D0[dom].alive[r] && now.data[r] !== 0) bad(`${dom}.select: dest's old row ${r} is still selected`); continue; }
+      if (name === "selected") { for (let r = 0; r < D0[dom].end; r++) if (D0[dom].alive[r] && now.data[r] !== 0) bad(`${dom}.selected: dest's old row ${r} is still selected`); continue; }
       for (let i = 0; i < D0[dom].end * now.width; i++) if (D0[dom].alive[Math.floor(i / now.width)] && now.data[i] !== (was ? was.data[i] : dflt)) { bad(`${dom}.${name}: dest's old row ${Math.floor(i / now.width)} changed`); break; }
       if (!S0[dom].cols[name]) for (const r of to[dom]) for (let k = 0; k < now.width; k++) if (now.data[r * now.width + k] !== dflt) bad(`${dom}.${name}: the source has no such column, yet new row ${r} holds ${now.data[r * now.width + k]}`);
     }
@@ -457,7 +457,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [0], mark: "sharp", on: true } as never }]);
@@ -471,7 +471,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
+    d.runGesture([{ name: "document.asset.addAttribute", args: { guid: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
     d.runGesture([{ name: "mesh.setEdgeMarks", args: { guid: G, edges: [1], mark: "seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）

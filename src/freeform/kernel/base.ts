@@ -17,8 +17,8 @@ import type { ColumnInheritance } from "../../document-model/undo/index.ts";
 export type Cell = readonly number[];
 /** 加行时别的列给什么：列名 → 每一新行一格（和新行一一对上）。不给的列 = 那一列的默认值。 */
 export type Cells = Readonly<Record<string, readonly Cell[]>>;
-/** 六列之外的一列。inherit = 这一列自己声明的继承规则（上岸表第 114 件；中层照它取值，不认识列名）。default = 这一列没给值的格填的数（元婴的 defaultOf：行号列 −1，别的 0）。 */
-export interface OtherColumn { readonly name: string; readonly width: number; readonly default: number; readonly inherit: ColumnInheritance }
+/** 六列之外的一列。inheritance = 这一列自己声明的继承规则（上岸表第 114 件；中层照它取值，不认识列名）。default = 这一列没给值的格填的数（元婴的 defaultOf：行号列 −1，别的 0）。 */
+export interface OtherColumn { readonly name: string; readonly width: number; readonly default: number; readonly inheritance: ColumnInheritance }
 export type BaseDomain = "point" | "edge" | "face" | "corner";
 
 /** 给面换一圈时，新圈每个位置的角从哪来。 */

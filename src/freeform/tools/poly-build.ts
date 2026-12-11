@@ -35,7 +35,7 @@ function pointAt(ctx: ToolCtx, V: View, M: M34, layer: string, s: PointerSample)
 
 const KEYS: ToolKeys = { point: [{ keys: "点", does: "从这个点起" }], any: [{ keys: "点几个点", does: "连成面（两个点 = 一条线）" }] };
 export const POLY_BUILD_TOOL: ToolClass = {
-  id: "polyBuild",
+  id: "poly_build",
   mode: {
     kind: "no-selection-command",
     movedRows: true,   // 交给命令的是存着的点的行号；在修改器算出来的那一半上起手 = 点的先后照那一半看（2026-12-09，试行）；朝向照邻面（make-face.ts）

@@ -79,7 +79,7 @@ describe("第五刀第 4 条：存档点", () => {
   it("writtenBy：给了就写那个，回话之后就是那个；discard 不换", async () => {
     const f = await openClean(boxPack());
     const s = f.freeze({ writtenBy: "catsup 0.20" });
-    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "kernel": "21.1.0", "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" } }', "谁写的在内核的头里");
+    eq(dec((await s.files()).get("workpiece/kernel.json")!), '{ "kernel": "22.0.0", "written_by": "catsup 0.20", "conventions": { "unit": "m", "up": "+z" } }', "谁写的在内核的头里");
     f.discard(s); eq(f.writtenBy, "hand");
     f.confirm(f.freeze({ writtenBy: "catsup 0.20" })); eq(f.writtenBy, "catsup 0.20");
   });
@@ -88,7 +88,7 @@ describe("第五刀第 4 条：存档点", () => {
 describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清单里的 = 不脏，可是钉的时候照样写（另记的一笔）", () => {
   it("清单里的列", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "genericFloat" }, { name: "id", type: "genericInt" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "generic_float" }, { name: "id", type: "generic_int" }] });
     f.confirm(f.freeze()); eq(f.dirty, false);
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] }); eq(f.dirty, false, "清单里的列不脏");
     eq(f.differences().length, 0, "不进 differences");
@@ -100,7 +100,7 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
   });
   it("钉了、回话之前又动了 = 那一笔留着", async () => {
     const f = await openClean(boxPack());
-    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "genericFloat" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "sel", rows: 2, cols: [{ name: "on", type: "generic_float" }] });
     f.confirm(f.freeze());
     doCmd(f, "touch", { guid: gid(1), kind: "sel", column: "on", rows: [0] });
     const s = f.freeze();
@@ -113,7 +113,7 @@ describe("第五刀第 5 条 / 第八刀第 10 条 / 第三十五刀：只动清
 describe("上岸表第 117 件：往不带表 / 不带内容的类型上放 = 做的时候就被拒，文件照旧干净（原来是存盘时才拒：第八刀第 6 节第 10 条）", () => {
   const M = gid(10);
   const cases: [string, (f: CatsupFile) => void, RegExp][] = [
-    ["材质加表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "genericFloat" }] }), /type materials does not carry tables/],
+    ["材质加表", (f) => doCmd(f, "addGeo", { guid: M, kind: "pt", rows: 1, cols: [{ name: "p", type: "generic_float" }] }), /type materials does not carry tables/],
     ["材质加一条表的说明", (f) => doCmd(f, "document.asset.setGeometryNote", { guid: M, key: "a", value: "1" }), /type materials does not carry tables/],
     ["材质放 blob", (f) => doCmd(f, "setBlob", { guid: M, tag: 3 }), /type materials does not carry a blob/],
   ];
@@ -185,7 +185,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
       out[k] = live(t).map((x) => t.column("lab")[x]);
       for (const c of t.columns()) {
         if (c.type !== "index") continue;
-        const to = r.table(gid(1), c.of!)!, w = c.width ?? 1, data = t.column(c.name);
+        const to = r.table(gid(1), c.of!)!, w = c.tuple_size ?? 1, data = t.column(c.name);
         out[`${k}.${c.name}`] = live(t).map((x) => Array.from({ length: w }, (_, j) => (data[x * w + j] === -1 ? null : to.column("lab")[data[x * w + j]])));
       }
     }
@@ -216,7 +216,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           const t = r.table(gid(1), k)!;
           for (const c of t.columns()) {
             if (c.type !== "index" || c.of !== kind) continue;
-            const cw = c.width ?? 1, data = t.column(c.name);
+            const cw = c.tuple_size ?? 1, data = t.column(c.name);
             for (const x of live(t)) for (let j = 0; j < cw; j++) if (data[x * cw + j] === row) o.push([k, c.name, x, j]);
           }
         }
@@ -241,7 +241,7 @@ describe("第二十四刀第 3 节：存了再开，每个行号指着的还是�
           if (rows.length > 2) {
             const dead = rows[int(rows.length)], rest = rows.filter((y) => y !== dead);
             for (const [k, col, y, j] of pointing(kind, dead)) {
-              const c = r.table(gid(1), k)!.columns().find((s) => s.name === col)!, cw = c.width ?? 1;
+              const c = r.table(gid(1), k)!.columns().find((s) => s.name === col)!, cw = c.tuple_size ?? 1;
               const cur = cells(r.table(gid(1), k)!.column(col), y * cw, cw); cur[j] = rest[int(rest.length)];
               setV(x, gid(1), k, col, [y], cur);
             }
@@ -285,7 +285,7 @@ describe("第五刀第 12 条：create → 加东西 → 钉 → zip → 打开"
     const f = create(opts(), { conventions: { unit: "m" }, writtenBy: "test" });
     eq(f.dirty, false);
     doCmd(f, "add", { guid: gid(1), type: "definitions", props: { name: { value: "box" }, list: { items: [1, "二", { deep: true }] } } });
-    doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "genericFloat", width: 3, fill: 1.5 }, { name: "k", type: "genericInt" }] });
+    doCmd(f, "addGeo", { guid: gid(1), kind: "pt", rows: 3, cols: [{ name: "p", type: "generic_float", tuple_size: 3, fill: 1.5 }, { name: "k", type: "generic_int" }] });
     doCmd(f, "add", { guid: gid(2), type: "images", props: { name: { value: "tex" } } });
     doCmd(f, "setBlob", { guid: gid(2), tag: 9 });
     eq(f.dirty, true);
@@ -338,7 +338,7 @@ function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts
   const t = meshTablesOf(rd, g), rings = readMesh(t);
   const pos = t.column("point", "position"), cp = t.column("corner", "point"), ep = t.column("edge", "point");
   const P = (p: number) => `${pos[3 * p]} ${pos[3 * p + 1]} ${pos[3 * p + 2]}`, out: string[] = [JSON.stringify(rd.find(g, []))];
-  for (const d of rd.domains(g).slice().sort()) out.push(`${d}: ${rd.table(g, d)!.columns().map((c) => `${c.name}:${c.type}x${c.width ?? 1}`).sort().join(" ")}`);
+  for (const d of rd.domains(g).slice().sort()) out.push(`${d}: ${rd.table(g, d)!.columns().map((c) => `${c.name}:${c.type}x${c.tuple_size ?? 1}`).sort().join(" ")}`);
   for (let f = 0; f < t.rows("face"); f++) if (t.alive("face", f)) out.push(`face ${Array.from(rings.corners.subarray(rings.start[f], rings.start[f + 1]), (c) => P(cp[c])).join(" | ")}`);
   for (let e = 0; e < t.rows("edge"); e++) if (t.alive("edge", e)) out.push(`edge ${P(ep[2 * e])} | ${P(ep[2 * e + 1])}`);
   for (let p = 0; p < t.rows("point"); p++) if (t.alive("point", p)) out.push(`point ${P(p)}`);

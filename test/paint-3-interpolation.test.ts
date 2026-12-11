@@ -44,9 +44,9 @@ const WELD: Registration = Object.freeze({
 }) as Registration;
 
 const G = "00000000-0000-4000-8000-0000000000a1", SD = "00000000-0000-4000-8000-0000000000b2";
-const UV = { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
-const TAG = { name: "tag", type: "genericInt", inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
-const UVN = { name: "uvn", type: "genericFloat", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
+const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const TAG = { name: "tag", type: "generic_int", inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
+const UVN = { name: "uvn", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
 /** 位置（表里存的数）→ UV：一个仿射的函数。 */
 const uvAt = (x: number, y: number, z: number): [number, number] => [10 * x + 3 * y - 2 * z + 5e6, -4 * x + 7 * y + 6 * z + 1e6];
 
@@ -173,7 +173,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     eq(JSON.stringify([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
     const d2 = door.open(), t2 = attributeTablesOf(d2.reader, G);
     eq(photo(t2), was, "存了再开 UV 一格不差（NaN 还是 NaN）");
-    eq(JSON.stringify(t2.columns("corner").find((c) => c.name === "UVMap")!.inherit), JSON.stringify(UV.inherit), "声明四栏都在");
+    eq(JSON.stringify(t2.columns("corner").find((c) => c.name === "UVMap")!.inheritance), JSON.stringify(UV.inheritance), "声明四栏都在");
     eq(d2.checkRules().length, 0, "规矩都过");
     // 应用：整份表过一遍 JSON（NaN 写成 null）再写回
     run(addModifierCalls(G, "subdivision", SD, { levels: 1 }) as unknown[]);

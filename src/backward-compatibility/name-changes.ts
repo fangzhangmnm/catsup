@@ -30,7 +30,7 @@ export type NameChanges = Readonly<Record<string, readonly NameChange[]>>;
 /** 现在的表。 */
 export const NAME_CHANGES: NameChanges = Object.freeze({
   // 2026-12-09（绘制工单第 4 刀；user：asset 类型 textures 改叫 images，照 Blender）：类型的名字 = 内核里的文件夹名；这种类型的主 JSON 的文件名跟着改。
-  "catsup-kernel": Object.freeze([Object.freeze({ kind: "tenant", from: "textures", to: "images" } as const)]),
+  "catsup_kernel": Object.freeze([Object.freeze({ kind: "tenant", from: "textures", to: "images" } as const)]),
   images: Object.freeze([Object.freeze({ kind: "tenant", from: "texture.json", to: "image.json" } as const)]),
   // 2026-12-10（画风工单第 1 刀）：视图、AppState 的键分进了子模块（成员）。目的地的成员不在的时候这种行不做（文件头「什么时候不换」），
   //   所以分子模块之前存的文件里，这几个键照不认识的字段带着，视图、AppState 照默认。
@@ -41,7 +41,7 @@ export const NAME_CHANGES: NameChanges = Object.freeze({
     Object.freeze({ kind: "field", from: ["hierarchy_merged"], to: ["hierarchy", "hierarchy_merged"] } as const),
     Object.freeze({ kind: "field", from: ["float_window"], to: ["float_windows", "float_window"] } as const),
   ]),
-  "app-state": Object.freeze([
+  "app_state": Object.freeze([
     Object.freeze({ kind: "field", from: ["tool"], to: ["tool", "tool"] } as const),
     Object.freeze({ kind: "field", from: ["mode"], to: ["mode", "mode"] } as const),
   ]),

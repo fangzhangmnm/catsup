@@ -190,10 +190,10 @@ describe("src/document-model/undo 第一刀的账", () => {
   });
   it("④ 每一格永远有值（上岸表第 127 件）：加行、加列没给值 = 默认值（行号列 −1，别的 0）；行号列收 −1、不收 −2；撤销回到原样", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 2, [{ spec: { name: "o", type: "genericFloat", width: 2 }, data: [1, 2, 3, 4] }]);
+    a.loadTable("t", 2, [{ spec: { name: "o", type: "generic_float", tuple_size: 2 }, data: [1, 2, 3, 4] }]);
     const t = a.table("t")!;
     let s = wp.begin();
-    t.addColumn(s.pass, { name: "p", type: "genericInt" });
+    t.addColumn(s.pass, { name: "p", type: "generic_int" });
     t.addColumn(s.pass, { name: "i", type: "index", of: "t" });
     eq([Array.from(t.column("p")).join(","), Array.from(t.column("i")).join(",")].join("|"), "0,0|-1,-1", "加一列不给数 = 默认值");
     const rows = t.addRows(s.pass, 1, { p: [7] });
@@ -206,7 +206,7 @@ describe("src/document-model/undo 第一刀的账", () => {
   });
   it("⑦ 开发检查：强行改读出来的整列，下一次发布抛；表长大时换下来的旧数组填毒值", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 2, [{ spec: { name: "x", type: "genericFloat" }, data: [1, 2] }, { spec: { name: "k", type: "genericInt" }, data: [3, 4] }]);
+    a.loadTable("t", 2, [{ spec: { name: "x", type: "generic_float" }, data: [1, 2] }, { spec: { name: "k", type: "generic_int" }, data: [3, 4] }]);
     const t = a.table("t")!;
     let s = wp.begin(); t.set(s.pass, "x", [0], [5]); s.commit();
     s = wp.begin(); t.set(s.pass, "x", [1], [6]); s.flush();
@@ -215,7 +215,7 @@ describe("src/document-model/undo 第一刀的账", () => {
     throws(() => s.cancel(), /without going through the table/);   // 那一格还是绕过的样子，取消那一份发布照样抛
     eq(s.state, "closed");
     const wp2 = new U.Workpiece(), b = new U.Arrays(wp2, "b", { devChecks: true });
-    b.loadTable("t", 2, [{ spec: { name: "x", type: "genericFloat" }, data: [1, 2] }, { spec: { name: "k", type: "genericInt" }, data: [3, 4] }]);
+    b.loadTable("t", 2, [{ spec: { name: "x", type: "generic_float" }, data: [1, 2] }, { spec: { name: "k", type: "generic_int" }, data: [3, 4] }]);
     const u = b.table("t")!, oldX = u.column("x"), oldK = u.column("k");
     const s2 = wp2.begin(); u.addRows(s2.pass, 100, { x: new Float64Array(100), k: new Int32Array(100) }); s2.commit();
     assert(Number.isNaN(oldX[0]) && oldK[0] === 2147483647, `旧的没填毒值：${oldX[0]} ${oldK[0]}`);
@@ -439,7 +439,7 @@ describe("src/document-model/undo 合同测试：稠密数组（第三小段）"
   });
   it("写之前的口（第八刀第 2 节）：表的八种写都叫到，交的是 { table, column }（不对着某一列 = null；同一列的写交同一个对象）；它抛 = 值、账、记号都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 2, [{ spec: { name: "sel", type: "bool" }, data: [0, 0] }, { spec: { name: "x", type: "genericFloat" }, data: [0, 0] }]);
+    a.loadTable("t", 2, [{ spec: { name: "sel", type: "bool" }, data: [0, 0] }, { spec: { name: "x", type: "generic_float" }, data: [0, 0] }]);
     const t = a.table("t")!;
     const seen: { name: string; where: U.ArraysWriteSite; what: string }[] = [];
     let refuse: ((w: U.ArraysWriteSite) => boolean) | null = null;
@@ -451,7 +451,7 @@ describe("src/document-model/undo 合同测试：稠密数组（第三小段）"
     let s = wp.begin();
     t.set(s.pass, "x", [0], [1]); t.set(s.pass, "x", [1], [2]);
     t.set(s.pass, "sel", [0], [0]); t.touch(s.pass, "x", [0]).data[0] = 3;
-    t.addColumn(s.pass, { name: "y", type: "genericInt" }, [0, 0]); t.removeColumn(s.pass, "y");
+    t.addColumn(s.pass, { name: "y", type: "generic_int" }, [0, 0]); t.removeColumn(s.pass, "y");
     t.addRows(s.pass, 1, { x: [0] }); t.removeRows(s.pass, [2]);
     a.addTable(s.pass, "u", 0, []); a.removeTable(s.pass, "u");
     eq(seen.map((x) => key(x.where)).join(" "), "t.x t.x t.sel t.x t.y t.y t.null t.null u.null u.null", "十下（set 三下）八种都叫到");
@@ -476,16 +476,16 @@ describe("src/document-model/undo 合同测试：稠密数组（第三小段）"
   });
   it("进门查数：浮点有限、整数范围、枚举在名字表里、bool 是 0 或 1、宽度上限、种类带的那几栏；抛 = 什么都没动", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 1, [{ spec: { name: "f", type: "genericFloat" }, data: [0] }, { spec: { name: "i", type: "genericInt" }, data: [0] }, { spec: { name: "u", type: "enum", names: ["a", "b", "c"] }, data: [0] }, { spec: { name: "b", type: "bool" }, data: [0] }]);
+    a.loadTable("t", 1, [{ spec: { name: "f", type: "generic_float" }, data: [0] }, { spec: { name: "i", type: "generic_int" }, data: [0] }, { spec: { name: "u", type: "enum", names: ["a", "b", "c"] }, data: [0] }, { spec: { name: "b", type: "bool" }, data: [0] }]);
     const t = a.table("t")!, s = wp.begin();
     for (const [c, v] of [["f", Number.NaN], ["f", -Infinity], ["i", 2 ** 31], ["i", 0.5], ["u", 3], ["u", -1], ["b", 2]] as [string, number][]) throws(() => t.set(s.pass, c, [0], [v]));
-    throws(() => t.addColumn(s.pass, { name: "w", type: "bool", width: 2 }), /width/);
-    throws(() => t.addColumn(s.pass, { name: "w", type: "genericFloat", width: 65 }), /width/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "bool", tuple_size: 2 }), /tuple_size/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "generic_float", tuple_size: 65 }), /width/);
     throws(() => t.addColumn(s.pass, { name: "w", type: "text" as "bool" }), /unknown column type/);
     // 列的种类带的那几栏（上岸表第 97 件）：带量纲的要 unit、枚举要 names、别的种类不许带
-    throws(() => t.addColumn(s.pass, { name: "w", type: "floatWithUnit" }), /needs unit/);
-    throws(() => t.addColumn(s.pass, { name: "w", type: "intWithUnit", unit: "" }), /needs unit/);
-    throws(() => t.addColumn(s.pass, { name: "w", type: "genericFloat", unit: "1" }), /unit is only for/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "float_with_unit" }), /needs unit/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "int_with_unit", unit: "" }), /needs unit/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "generic_float", unit: "1" }), /unit is only for/);
     throws(() => t.addColumn(s.pass, { name: "w", type: "enum" }), /needs names/);
     throws(() => t.addColumn(s.pass, { name: "w", type: "enum", names: ["a", "a"] }), /needs names/);
     throws(() => t.addColumn(s.pass, { name: "w", type: "bool", names: ["a"] }), /names is only for/);
@@ -802,7 +802,7 @@ describe("第五刀之二第 2 段：额度重新估、show、守卫", () => {
 describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）", () => {
   const arraysOne = () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a");
-    a.loadTable("t", 3, [{ spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    a.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
     return { wp, t: a.table("t")! };
   };
   it("第 18 条：一步里 touch 一千次同样的行再落定 = 能落定；写进去的不是有限的数照旧落定失败", () => {
@@ -1012,7 +1012,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     const LIMIT = 0x7fffffff;
     const run = (bump: boolean) => {
       const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-      a.loadTable("t", 3, [{ spec: { name: "p", type: "genericFloat", width: 1 }, data: [0, 0, 0] }]);
+      a.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 1 }, data: [0, 0, 0] }]);
       if (bump) a._setBookSeqForTest(LIMIT - 1);
       const t = a.table("t")!, out: string[] = [];
       const s = wp.begin();
@@ -1043,14 +1043,14 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
   });
   it("第 22 条 S3：devChecks 开着时 loadTable 放进来就有照片，绕过表改数组在第一次发布就抓到", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 3, [{ spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    a.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
     const t = a.table("t")!;
     (t.column("p") as unknown as Float64Array)[4] = 99;   // 绕过表
     const s = wp.begin(); t.touch(s.pass, "p", [0]).data[0] = 5;
     throws(() => s.flush(), /p: row 2 changed without going through the table/);
     // 关着 devChecks 不查
     const wp2 = new U.Workpiece(), a2 = new U.Arrays(wp2, "a");
-    a2.loadTable("t", 3, [{ spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
+    a2.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 2 }, data: [0, 0, 1, 1, 2, 2] }]);
     (a2.table("t")!.column("p") as unknown as Float64Array)[4] = 99;
     const s2 = wp2.begin(); a2.table("t")!.touch(s2.pass, "p", [0]).data[0] = 5; s2.flush(); s2.cancel();
   });
@@ -1063,7 +1063,7 @@ const UNDO_WORDS = /\bcontent\b|\bgate\b|(?<!this )\bview\??:|\.view\b|看法|�
 describe("第五十八刀甲：一行的数据只有一个住处（活着在表里，不活着在让它不活的那条记录里）", () => {
   const mk = () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
-    a.loadTable("t", 6, [{ spec: { name: "x", type: "genericFloat", width: 2 }, data: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] }, { spec: { name: "o", type: "genericInt" }, data: [10, 20, 30, 40, 50, 60] }]);
+    a.loadTable("t", 6, [{ spec: { name: "x", type: "generic_float", tuple_size: 2 }, data: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6] }, { spec: { name: "o", type: "generic_int" }, data: [10, 20, 30, 40, 50, 60] }]);
     return { wp, a, t: a.table("t")! };
   };
   const cell = (t: U.ArrayTable, r: number, extra?: string) => [t.column("x")[r * 2], t.column("x")[r * 2 + 1], t.column("o")[r], ...(extra ? [t.column(extra)[r]] : [])].join(",");
@@ -1101,7 +1101,7 @@ describe("行号的反查和落定时填洞（src/document-model/undo/arrays.ts�
   // 三张面、六个角：角 r 属于面 floor(r / 2)；next = 同一张面里另一个角
   const mk = (faces = 3) => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true }), n = faces * 2;
-    a.loadTable("face", faces, [{ spec: { name: "tag", type: "genericInt" }, data: Array.from({ length: faces }, (_, i) => 100 + i) }]);
+    a.loadTable("face", faces, [{ spec: { name: "tag", type: "generic_int" }, data: Array.from({ length: faces }, (_, i) => 100 + i) }]);
     a.loadTable("corner", n, [
       { spec: { name: "face", type: "index", of: "face" }, data: Array.from({ length: n }, (_, r) => r >> 1) },
       { spec: { name: "next", type: "index", of: "corner" }, data: Array.from({ length: n }, (_, r) => r ^ 1) },

@@ -129,7 +129,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
     // 删掉平面的面，剩一圈边；全不选之后拿这一圈边造面
     const f = selectedElements(d.reader, G, "face")[0], ring = selectedElements(d.reader, G, "edge");
     run(d, "mesh.deleteElements", { faces: [f], only: true });
-    for (const k of ["point", "edge", "face"] as const) { const rows = selectedElements(d.reader, G, k); if (rows.length) run(d, "document.asset.setAttributeValues", { domain: k, name: "select", rows, values: rows.map(() => 0) }); }
+    for (const k of ["point", "edge", "face"] as const) { const rows = selectedElements(d.reader, G, k); if (rows.length) run(d, "document.asset.setAttributeValues", { domain: k, name: "selected", rows, values: rows.map(() => 0) }); }
     eq(sel(d), "0/0/0", "全不选");
     run(d, "mesh.fillFaces", { edges: ring });
     eq(sel(d), "4/4/1", "造出来的面连它的一圈边和点选上了");

@@ -206,12 +206,12 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "select")) out.push({ name: "document.asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "select", type: "bool", inherit: { merge: "any", grown: "empty", differ: "quiet" } } } });
+  if (!t.columns().some((c) => c.name === "selected")) out.push({ name: "document.asset.addAttribute", args: { guid: g, domain: dom, spec: { name: "selected", type: "bool", inheritance: { merge: "any", grown: "empty", differ: "quiet" } } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
-  if (on.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: on, values: on.map(() => 1) } });
-  if (off.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "select", rows: off, values: off.map(() => 0) } });
-  if (r() < 0.05) out.push({ name: "document.asset.deleteAttribute", args: { guid: g, domain: dom, name: "select" } });   // 拿掉 = 都没选
+  if (on.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "selected", rows: on, values: on.map(() => 1) } });
+  if (off.length) out.push({ name: "document.asset.setAttributeValues", args: { guid: g, domain: dom, name: "selected", rows: off, values: off.map(() => 0) } });
+  if (r() < 0.05) out.push({ name: "document.asset.deleteAttribute", args: { guid: g, domain: dom, name: "selected" } });   // 拿掉 = 都没选
   return out;
 }
 /** 大刀第三十五刀：没有编辑器场景先加一个（根 = 1），再写 view_layer 的一格：路径多半是真部件拼的，少数乱写。
@@ -234,7 +234,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
   const v = (): Json => pick<Json>([1, 2, "a", null, [1, 2], { k: 1 }]);
   switch (Math.floor(rnd() * 28)) {
     case 0: case 1: case 24: case 25: {
-      // 上岸表第 99 件：新的定义出生时带几何类型——三成是 mesh（测试命令一步建好六列）；别的多半 empty，少数不写、乱写（= unknown-type，它的表写不了）
+      // 上岸表第 99 件：新的定义出生时带几何类型——三成是 mesh（测试命令一步建好六列）；别的多半 empty，少数不写、乱写（= unknown_type，它的表写不了）
       const kind = rnd();
       if (kind < 0.3) return { name: "testkit.newMesh", args: { guid: G() } };
       const gt: Record<string, Json> = kind < 0.85 ? { geometry_type: { value: "empty" } } : kind < 0.93 ? {} : { geometry_type: { value: "nonsense" } };
@@ -312,8 +312,8 @@ function badNumbers(report: (why: string) => void): WalkAction {
       if (!free.length) return;
       const g = pick(free);
       d.runGesture([
-        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "genericFloat", width: 2 } } },
-        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "genericInt" } } },
+        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "f", type: "generic_float", tuple_size: 2 } } },
+        { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "k", type: "generic_int" } } },
         { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: "u", type: "enum", names: U_NAMES } } },
         { name: "document.asset.addElements", args: { guid: g, domain: SAMPLE, count: 3, values: { f: [0.5, 1, 2, 3, 4, 5], k: [-7, 0, 9], u: [0, 128, 255] } } },
         // 上岸表第 117 件：定义不能带内容，字节放到一张贴图上（场景里没有贴图 = 这一份不放）
@@ -351,7 +351,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
         break;
       }
       case 5: case 6: {
-        const type = pick(["f64", "i32", "u8"] as const), n = t.end, spec: Record<string, Json> = { f64: { type: "genericFloat" }, i32: { type: "genericInt" }, u8: { type: "enum", names: U_NAMES } }[type], xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
+        const type = pick(["f64", "i32", "u8"] as const), n = t.end, spec: Record<string, Json> = { f64: { type: "generic_float" }, i32: { type: "generic_int" }, u8: { type: "enum", names: U_NAMES } }[type], xs = Array.from({ length: Math.max(1, n) }, (_, i) => i % 200);
         if (!n) { call = { name: "document.asset.setBlob", args: { guid: bg, format: "walk-bytes", bytes: enc(spoil([1, 2, 3], BAD.u8), true) } }; break; }
         call = { name: "document.asset.addAttribute", args: { guid: g, domain: SAMPLE, spec: { name: `x${Math.floor(rnd() * 1e6)}`, ...spec }, values: enc(spoil(xs, BAD[type]), type !== "f64") } };
         break;
@@ -599,7 +599,7 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   const some = (): Int32Array => Int32Array.from(new Set(Array.from({ length: 1 + Math.floor(r() * 4) }, () => (live.length && r() < 0.93 ? pick(live) : faces + Math.floor(r() * 3)))));
   const k = Math.floor(r() * 10);
   const c: Call = corner && !has
-    ? { name: "document.asset.addAttribute", args: { guid, domain: "corner", spec: { name: "UVMap", type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
+    ? { name: "document.asset.addAttribute", args: { guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
     : k < 7 ? { name: "uv.layout", args: { guid, column: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
     : { name: "uv.snap", args: { guid, column: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);

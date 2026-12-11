@@ -42,11 +42,11 @@ D08	mesh 的内置 attribute	hide_edge、hide_poly	隐藏的边、隐藏的面	�
 D09	mesh 的内置 attribute	uv_seam	UV 接缝	seam / cut	UV seam	uv_seam	user定	—	uv 说的是用途，不是 domain。命令 mesh.markEdges 的 mark 取值 seam 跟着改（E27）	12-10：「seam 当然应该叫 uv_seam」
 D10	mesh 的内置 attribute	material_slot	面用第几个材质槽	material id	submesh index	material_index（概念叫 material slot）	保留	—	槽是概念的名字，index 是 Blender 的 attribute 名；家规要求编号是对照表的代号，slot 更贴	
 D11	mesh 的表	active（active.point、active.edge、active.face）	Active Selection	—	—	active element	保留	—	不是 domain：记的是 Active Selection，不是一类几何元素。domain 的定义见 D18；它要不要另起名字没谈	
-D12	attribute 的类型	bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt	attribute 的元素类型	bool、int、float	—	BOOLEAN、INT、FLOAT	user定	—	user 11-29 定的；带不带单位是三维自己的设计，外面没有对应的词	
+D12	attribute 的类型	bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt	attribute 的元素类型	bool、int、float	—	BOOLEAN、INT、FLOAT	user定	bool、enum、index、float_with_unit、int_with_unit、generic_float、generic_int	user 11-29 定的；带不带单位是三维自己的设计，外面没有对应的词；词不变，只换大小写（C08）	12-11：「对」
 D13	attribute 定义的键	width	一个元素有几个分量（position 是 3）	number of components	—	—（Houdini = tuple size）	user定	tuple_size	Houdini 的原词。components 不选：Maya 里点、边、面叫 component，拓扑上还有 connected components	12-10：tuple_size 好
 D14	attribute 定义的键	of	index 类型的 attribute 指向哪个 domain	—	—	—	保留	—	—	
 D15	attribute 定义的键	names	enum 类型的取值名单	enumerators	—	enum items	保留	—	—	
-D16	attribute 定义的键	inherit{merge, grown, differ, interpolation}	拓扑变了之后新元素的值怎么来：合并、凭空长出来、两边不一样、夹在几个之间	attribute interpolation / propagation	—	CustomData 的 merge、interp；Houdini = attribute promotion	user定	attribute inheritance policy（键名没逐字定，候选 inheritance）	merge、grown、differ、interpolation 是给拓扑变化这套机制选做法，是 policy 不是 rule（guidance）。interpolation 只是四种情况之一，不能当整组的名字；propagation 太宽	12-10：rule / policy 的界定同意，这一组用 policy
+D16	attribute 定义的键	inherit{merge, grown, differ, interpolation}	拓扑变了之后新元素的值怎么来：合并、凭空长出来、两边不一样、夹在几个之间	attribute interpolation / propagation	—	CustomData 的 merge、interp；Houdini = attribute promotion	user定	attribute inheritance policy（键名 = inheritance，user 12-11「可以」）	merge、grown、differ、interpolation 是给拓扑变化这套机制选做法，是 policy 不是 rule（guidance）。interpolation 只是四种情况之一，不能当整组的名字；propagation 太宽	12-10：rule / policy 的界定同意，这一组用 policy
 D17	attribute 定义的键	carried	这个程序不认识而原样保留的键	unknown fields	—	—	user定	unknown_fields	protobuf 的原词	12-10：carried 叫 unknown fields
 D18	mesh 的 domain	domain（概念）	一份几何里同一类元素的集合；attribute 住在某个 domain 上，每个元素一个值	attribute domain（Blender 的全称）	—	AttrDomain；Houdini = attribute class；USD = interpolation	user定	domain；缺上下文时写 attribute domain	Houdini 的 class 撞 OOP，USD 的 interpolation 偏到插值；element domain 不是英语里的固定说法	12-10：代码里叫 domain，文档缺上下文写 attribute domain
 D19	mesh 的 domain	element（概念）	domain 里的一个，用 index 指	element	—	element	user定	element	中文的「图元」退役：说类别用 domain，说其中一个用 element	12-10：element = domain 里的一个，用 index 指
@@ -68,7 +68,7 @@ E12	命令	mesh.weldOnto	给的点并到距离以内、没给的点上	weld	weld
 E13	命令	part.setPlacement	写部件的 transform 这个 property	local transform	setLocalPositionAndRotation	—；CAD = placement（FreeCAD、IFC）	user定	part.set_transform	一个概念一个名字：property 叫 transform，命令跟着叫；placement、摆放退役（H09）。part.transform 是动词（再乘一个变换），part.setTransform 是写状态，动词做动作、名词做状态，不冲突（12-10 下半场照新原则重看）	12-10
 E14	命令参数	transform 的 position（mesh.transform、part.transform、selection.transform）	这一次变换里平移多少	translation（glTF、X3D）	translation	translate value	user定	translation	position 是「在哪」，translation 是「挪多少」；B06 的 property 里是位置，留 position；这几条命令里是增量	12-10：「对，量是position，增量是translation」
 E15	命令参数	scaleOrientation、pivot	缩放沿哪个朝向、绕哪个点	X3D Transform 的 scaleOrientation、center	pivot	pivot point	user定	scale_axes_rotation；pivot 保留	12-05 部件引擎工单第 6 刀加的（斜着摆的部件沿自己的轴缩、不带切变），名字原先照 X3D；值是一个旋转，所以不叫 principal axes	12-10：「scaleAxesRotation 用这个」
-E16	命令参数	mesh.movePoints 的 meters	每个点挪多少	translation / offset	—	—	user定	new_positions	new_X = 命令做完之后的 X	12-11：批「newPositions，看一下有没有类似的，也一起改」
+E16	命令参数	mesh.movePoints 的 meters	每个 point 挪到哪（位置，不是增量）	translation / offset	—	—	user定	new_positions	new_X = 命令做完之后的 X	12-11：批「newPositions，看一下有没有类似的，也一起改」
 E17	命令参数	mesh.transformPoints 的 xform	变换矩阵	transform matrix（USD 的 Xform）	matrix	matrix	user定	matrix	xform 是老程序里（Placement { xform }）照 USD、Houdini 的缩写	12-10：「叫matrix」
 E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）	—	—	Select Linked（delimit Sharp）	user定	—	SketchUp 的双击；三种情况各做各的，外面没有现成的名字	12-10：「selectAround selectLinked 好」
 E19	命令	part.explode、part.makeUnique、part.applyScale、part.setOrigin	炸开、做成唯一、应用缩放、设原点	—	Unpack Prefab	Make Instances Real、Make Single User、Apply Scale、Set Origin；SketchUp = Explode、Make Unique	保留	—	前两个是 SketchUp 的原词，后两个是 Blender 的原词。setOrigin 和 import_origins 撞词不用避（user 12-10）；前缀 part. 跟着 B07 走（E31）	12-10：setOrigin 和 import_origins 撞词不用避
@@ -143,3 +143,6 @@ H23	中文说法	路	从根下来的一串部件的 guid	instance path；prim pa
 H24	中文说法	变动清单、上报、听、点名	change set、report、subscribe、enumerate	change set / delta；observer	—	depsgraph update	拿不准	变更集、订阅、枚举	—	
 H25	中文说法	画布、密度、块和块之间隔的格数（UV 这一摊）	atlas、texel density、UV pack margin	atlas、texel density	同左	Pack Islands 的 Margin	user定	—	uv pack margin user 12-10 定了；另外两个在绘制工单第 10 刀的讨论里列过	
 H26	中文说法	辉光、残影、塑料壳、色阶、遮蔽、线稿	bloom、ghosting、bezel、toon shading、ambient occlusion、line art	同左	同左	—	user定	泛光、残影、边框、分阶光照（quantized）、环境光遮蔽、线稿；颜色量化 = 色板（palette）、档数（levels）	第一版把色阶译成卡通着色是错的；代码注释里把分阶光照写成「色阶」（src/look/tree.ts），施工时一起改	12-11：「效果的中文说法可以，但是卡通着色不行…色阶其实最好的词是palette」
+E41	命令参数	modifier.* 的 guid	修改器清单里的那一项	—	—	—	user定	modifier；modifier.add 里新铸的 = new_modifier	按角色起名；asset 在这五条命令里已经指那个定义	12-11：「好，这个确实是按照新的命名规范来的」
+C09	asset 的 JSON 字段	带连字符的名字：app-state、catsup-kernel、catsup-workbench、catsup-container、reference-window、unknown-type；画风的值 crt-tv、crt-pc、reflective-color、reflective-mono、ordered-4x4	存进文件的模块名和值	—	—	—	user定	全部换成下划线：app_state、catsup_kernel……crt_tv、ordered_4x4	published 的名字一律 snake_case（C08）	12-11：「对」
+F08	配置组的字段	proportional.proportional	衰减编辑的开关	—	—	use_proportional_edit	user定	enabled	去掉组名前缀之后要一个名字；和修改器那一项的 enabled 同一个词	12-11：「可以」

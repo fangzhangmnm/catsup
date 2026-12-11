@@ -40,15 +40,15 @@ function need(reader: AssetReader, scene: Guid, layerPath: readonly string[], wh
 const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
   ({ name: "document.asset.setPropertyValues", args: { guid: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
 const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
-  ({ name: "document.asset.setAttributeValues", args: { guid: asset, domain, name: "select", rows: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
+  ({ name: "document.asset.setAttributeValues", args: { guid: asset, domain, name: "selected", rows: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
 const GEOMETRY_TYPES = standardGeometryTypes();
 /** 那张表还没有 select 列 = 先加一列（不给值 = 都是 0 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
 function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
   const t = reader.table(asset, domain)!;
-  if (t.columns().some((c) => c.name === "select")) return;
-  const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "select") : null;
+  if (t.columns().some((c) => c.name === "selected")) return;
+  const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "selected") : null;
   if (!spec) throw new Error(`select: ${asset} ${domain} has no built-in select column in its geometry type`);
-  out.push({ name: "document.asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inherit: { ...spec.inherit! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
+  out.push({ name: "document.asset.addAttribute", args: { guid: asset, domain, spec: { ...spec, inheritance: { ...spec.inheritance! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
 }
 const ACTIVE = "active";
 /** 清 Active Selection 那一格（有才清；清 = 写 −1）。排在取消选中的前面。 */
@@ -78,8 +78,8 @@ const isActive = (reader: AssetReader, asset: Guid, domain: string, row: number)
 /** 这一行选着没有：有 select 列、这一格是 1。 */
 function selectedAt(reader: AssetReader, asset: Guid, domain: string, row: number): boolean {
   const t = reader.table(asset, domain)!;
-  if (!t.columns().some((c) => c.name === "select")) return false;
-  return t.column("select")[row] === 1;
+  if (!t.columns().some((c) => c.name === "selected")) return false;
+  return t.column("selected")[row] === 1;
 }
 
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。

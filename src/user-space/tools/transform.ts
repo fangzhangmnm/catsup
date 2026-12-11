@@ -295,7 +295,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       if (!soft) return;
       const R = Number(c.config.options.proportionalSize), fl = String(c.config.options.proportionalFalloff);
       const r = soft.frame(R, fl, x ? (w) => matrixOf(x, w) : () => IDENT); softCall = r.call;
-      const lab = ({ smooth: "平滑", sphere: "球", root: "根", inverseSquare: "反平方", sharp: "尖", linear: "线性", constant: "常数", random: "随机" } as Record<string, string>)[fl] ?? fl;
+      const lab = ({ smooth: "平滑", sphere: "球", root: "根", inverse_square: "反平方", sharp: "尖", linear: "线性", constant: "常数", random: "随机" } as Record<string, string>)[fl] ?? fl;
       softNote = ` · 软选择 ${R} m（${lab}，带动 ${r.count} 个点）`;
     };
     let blockedSay: string | null = null;

@@ -14,7 +14,7 @@ import type { EditMesh } from "../kernel/edit-mesh.ts";
 import { acos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 /** 平滑的衰减（Blender SUBD_FALLOFF_*）。环切默认 inverseSquare（editmesh_loopcut.cc 的 falloff 默认 PROP_INVSQUARE）。 */
-export type SubdivideFalloff = "smooth" | "sphere" | "root" | "sharp" | "linear" | "inverseSquare";
+export type SubdivideFalloff = "smooth" | "sphere" | "root" | "sharp" | "linear" | "inverse_square";
 /** 四边形上两条挨着的边被选时怎么连（Blender SUBD_CORNER_*）。环切用 path。 */
 export type SubdivideCorner = "innerVert" | "path" | "fan" | "straightCut";
 
@@ -112,7 +112,7 @@ export function falloffCalc(f: SubdivideFalloff, v: number): number {
     case "root": return Math.sqrt(v);
     case "sharp": return v * v;
     case "linear": return v;
-    case "inverseSquare": return v * (2 - v);
+    case "inverse_square": return v * (2 - v);
   }
 }
 

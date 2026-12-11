@@ -43,7 +43,7 @@ PARAMS = [
     ("*", "density", "texel_density", "user定", "E23"),
     ("*", "carried", "unknown_fields", "user定", "D17"),
     ("*", "width", "tuple_size", "user定", "D13"),
-    ("*", "inherit", "inheritance（候选）", "user定", "D16"),
+    ("*", "inherit", "inheritance", "user定", "D16"),
     ("part.duplicate", "guids", "new_parts", "user定", "E35"),
     ("part.explode", "guids", "new_parts", "user定", "E35"),
     ("part.mergeInto", "guids", "new_parts", "user定", "E35"),

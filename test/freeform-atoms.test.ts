@@ -33,7 +33,7 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
 /** 测试自己加的一列（用户以后自己加的那一类）：声明照「一样才留」。 */
-const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inherit: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } };
+const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inheritance: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } };
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
@@ -50,7 +50,7 @@ function indexProblems(r: AssetReader, g: Guid): string[] {
     const t = r.table(g, d); if (!t) continue;
     for (const c of t.columns()) {
       if (c.type !== "index" || !c.of) continue;
-      const to = r.table(g, c.of), col = t.column(c.name), w = c.width ?? 1;
+      const to = r.table(g, c.of), col = t.column(c.name), w = c.tuple_size ?? 1;
       for (let i = 0; i < t.end; i++) {
         if (!t.alive(i)) continue;
         for (let k = 0; k < w; k++) { const v = col[i * w + k]; if (v !== -1 && (!to || !to.alive(v))) out.push(`${d}.${c.name}[${i}] = ${v}: not a live ${c.of}`); }
@@ -180,7 +180,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
       case "deleteEdges": A.deleteEdges(some(es, 2)); return;
       case "deletePoints": A.deletePoints(some(pts, 2)); return;
       case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one] : some(fs, 3)); return; }
-      default: { const rows = some(es, 2); glue.columns.write("edge", pick([MESH_COLUMNS.sharp_edge, MESH_COLUMNS.uv_seam, ATOMTEST_MARK]), rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
+      default: { const rows = some(es, 2); glue.columns.write("edge", pick([MESH_COLUMNS.sharp, MESH_COLUMNS.uv_seam, ATOMTEST_MARK]), rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
   };
   const before = snap(w, g);
@@ -255,7 +255,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flipFaces", args: { guid: g, faces: pickF } as never };
-  d.runGesture([{ name: "document.asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "genericFloat", width: 2, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.runGesture([{ name: "document.asset.addAttribute", args: { guid: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
@@ -329,7 +329,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const e = door.open();
     const truth = ["point", "edge", "corner", "face"].flatMap((k) => e.reader.table(g, k)!.columns().map((c) => `${k}.${c.name}`)).sort();
     // 2026-12-02：新建基本体照 Blender 做完选上新的，所以点、边、面各多一列「选中」
-    eq(J(truth), J([...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`), "point.select", "edge.select", "face.select"].sort()), "reopened: the tables carry the six truth columns (corner.edge came from the file) and the three select columns");
+    eq(J(truth), J([...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`), "point.selected", "edge.selected", "face.selected"].sort()), "reopened: the tables carry the six truth columns (corner.edge came from the file) and the three select columns");
     const look = (x: Document): string => { const v = meshViewOf(x.reader, g); if (!v) return "not a mesh"; return J([liveRows(x.reader, g, "face").map((f) => v.ringPoints(f)), liveRows(x.reader, g, "corner").map((c) => v.cornerEdge(c)), liveRows(x.reader, g, "point").map((p) => [v.edgesOfPoint(p), v.facesOfPoint(p), v.cornersOfPoint(p)])]); };
     eq(look(e), look(d), "reopened reads the same as before saving (rings, each corner's edge, what hangs on each point)");
     // 行号反查的放法：被问到就建、建了就留着；说放就放，放了再问答案不变

@@ -239,7 +239,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
   const enc = (j: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(j));
   const dec = (b: Uint8Array): Json => JSON.parse(new TextDecoder().decode(b)) as Json;
   const outside = async (bytes: Uint8Array): Promise<string> => [...(await unpack(bytes)).keys()].filter((p) => !p.startsWith("workpiece/")).sort().join();
-  const ALL = "manifest.json,workbench/app-state.json,workbench/config.json,workbench/view.json,workbench/workbench.json";
+  const ALL = "manifest.json,workbench/app_state.json,workbench/config.json,workbench/view.json,workbench/workbench.json";
   /** 动工作台的三个顶层对象各一样：相机、手上的工具、吸附锁。 */
   const touch = (w: Workbench): void => {
     w.view.set(EDITOR_CAMERA, { ...w.view.get(EDITOR_CAMERA, SCENE), yaw: 1.25, halfH: 7 }, SCENE);
@@ -272,9 +272,9 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
 
     await c.life.exportCopy();
     const copy = await unpack(d.files.get("house-20261202-2359.catsup")!.bytes);
-    const stored = dec(copy.get("workbench/app-state.json")!) as { version: string; content: { submodules: Record<string, { version: string; values: Record<string, Json> }> } };
+    const stored = dec(copy.get("workbench/app_state.json")!) as { version: string; content: { submodules: Record<string, { version: string; values: Record<string, Json> }> } };
     eq(typeof stored.version, "string", "模块的文件 = { version, content }");
-    eq(JSON.stringify(stored.content.submodules.tool.values.tool), JSON.stringify((exportWorkbench(c.wb())["app-state"] as Record<string, Json>).tool), "导出的副本里也带着");
+    eq(JSON.stringify(stored.content.submodules.tool.values.tool), JSON.stringify((exportWorkbench(c.wb())["app_state"] as Record<string, Json>).tool), "导出的副本里也带着");
     eq(JSON.stringify(stored.content.submodules.mode), '{"version":"1.0.0","values":{"mode":{}}}', "每个子模块一行 { version, values }；登记的键全部明写：没有值 = {}");
   });
 
@@ -305,9 +305,9 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     eq((Object.values(vb.camera.values.editor_camera as Record<string, { yaw: number }>)[0]).yaw, 0.5, "别的子模块照存");
     // ② 分子模块之前存的样子：键直接摆在内容里
     d.files.set("before.catsup", { bytes: await repack(packed, (m) => {
-      const v = dec(m.get("workbench/view.json")!) as Mod, s = dec(m.get("workbench/app-state.json")!) as Mod;
+      const v = dec(m.get("workbench/view.json")!) as Mod, s = dec(m.get("workbench/app_state.json")!) as Mod;
       m.set("workbench/view.json", enc({ version: "1.2.0", content: Object.assign({}, ...Object.values(v.content.submodules).map((x) => x.values)) }));
-      m.set("workbench/app-state.json", enc({ version: "1.0.0", content: Object.assign({}, ...Object.values(s.content.submodules).map((x) => x.values)) }));
+      m.set("workbench/app_state.json", enc({ version: "1.0.0", content: Object.assign({}, ...Object.values(s.content.submodules).map((x) => x.values)) }));
     }), mtime: 1 });
     const c = shell(d, script());
     c.life.start();
@@ -317,7 +317,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     eq(JSON.stringify(c.wb().view.get(EDITOR_CAMERA, SCENE)), JSON.stringify(EDITOR_CAMERA.initial), "视图照默认"); eq(c.wb().appState.get(TOOL, SCENE), "select", "AppState 照默认");
     c.life.unlock(); c.wb().view.set(EDITOR_CAMERA, cam, SCENE); c.wb().appState.set(TOOL, "move", SCENE); edit(c.doc(), "house 3");
     eq((await c.life.save())!.k, "written");
-    const out = await unpack(d.files.get("before.catsup")!.bytes), vc = dec(out.get("workbench/view.json")!) as Mod, sc = dec(out.get("workbench/app-state.json")!) as Mod;
+    const out = await unpack(d.files.get("before.catsup")!.bytes), vc = dec(out.get("workbench/view.json")!) as Mod, sc = dec(out.get("workbench/app_state.json")!) as Mod;
     eq((Object.values(vc.content.submodules.camera.values.editor_camera as Record<string, { yaw: number }>)[0]).yaw, 1.25, "新的视图写进去了");
     eq(Object.values(sc.content.submodules.tool.values.tool as Record<string, Json>)[0], "move", "新的 AppState 写进去了");
     eq((Object.values(vc.content.editor_camera as Record<string, { yaw: number }>)[0]).yaw, 1.25, "老的键带着、原样写回"); eq(Object.values(sc.content.tool as Record<string, Json>)[0], "move");
@@ -366,7 +366,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     c.life.unlock();
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);
-    eq(await outside(d.files.get("odd.catsup")!.bytes), "extras/readme.txt,manifest.json,workbench/app-state.json,workbench/config.json,workbench/panels.json,workbench/view.json,workbench/workbench.json", "带着的原样写回");
+    eq(await outside(d.files.get("odd.catsup")!.bytes), "extras/readme.txt,manifest.json,workbench/app_state.json,workbench/config.json,workbench/panels.json,workbench/view.json,workbench/workbench.json", "带着的原样写回");
     eq(JSON.stringify(dec(back.get("extras/readme.txt")!)), '"hi"'); eq(JSON.stringify(dec(back.get("workbench/panels.json")!)), '{"version":"1.0.0","content":{"left":1}}');
     eq(JSON.stringify(dec(back.get("workbench/view.json")!)), '{"version":"9.0.0","content":{"future":1}}', "封着的模块一个字节不动；这一版的视图不写进去");
     eq(JSON.stringify((dec(back.get("workbench/config.json")!) as { content: { groups: Record<string, Json> } }).content.groups.nosuch), '{"version":"1.0.0","values":{"a":1}}', "不认识的配置组原样");
@@ -393,7 +393,7 @@ describe("上岸表第 171 件：工作台里坏了的和版本不对的分开�
     a.wb().appState.set(TOOL, "move", SCENE_OF(a.doc()));
     await a.life.save();
     d.files.set("broken.catsup", { bytes: await repack(d.files.get("house.catsup")!.bytes, (m) => {
-      m.set("workbench/app-state.json", enc({ version: "1.0.0", content: [1, 2] }));   // 这一版认识的号，内容不是一张键的表：坏了
+      m.set("workbench/app_state.json", enc({ version: "1.0.0", content: [1, 2] }));   // 这一版认识的号，内容不是一张键的表：坏了
       m.set("workbench/view.json", enc({ version: "7.0.0", content: { whatever: 1 } }));   // 更新的大版本：版本不对
     }), mtime: 1 });
     const b = shell(d, script());
@@ -401,14 +401,14 @@ describe("上岸表第 171 件：工作台里坏了的和版本不对的分开�
     const o = (await b.life.openPicked(d.picked("broken.catsup")))!;
     if (o.k !== "opened") throw new Error(JSON.stringify(o));
     assert(!b.log.some((l) => l.startsWith("droppable?")), "工作台里坏了的不问人");
-    assert(o.unread.some((u) => u.startsWith("workbench/app-state.json：读不懂")), `坏了的说一句：${JSON.stringify(o.unread)}`);
+    assert(o.unread.some((u) => u.startsWith("workbench/app_state.json：读不懂")), `坏了的说一句：${JSON.stringify(o.unread)}`);
     assert(o.unread.some((u) => u.startsWith("workbench/view.json：是更新的程序存的")), `版本不对的说一句：${JSON.stringify(o.unread)}`);
     eq(b.wb().appState.get(TOOL, SCENE_OF(b.doc())), "select", "坏了的模块照默认");
     b.life.unlock(); edit(b.doc(), "house 2");
     b.wb().appState.set(TOOL, "move", SCENE_OF(b.doc()));
     eq((await b.life.save())!.k, "written");
     const out = await unpack(d.files.get("broken.catsup")!.bytes);
-    const app = dec(out.get("workbench/app-state.json")!) as { version: string; content: Record<string, Record<string, Json>> };
+    const app = dec(out.get("workbench/app_state.json")!) as { version: string; content: Record<string, Record<string, Json>> };
     eq(Object.values((app.content.submodules as unknown as Record<string, { values: Record<string, Record<string, Json>> }>).tool.values.tool)[0], "move", "坏了的那个文件换成了这一版的");
     eq(JSON.stringify(dec(out.get("workbench/view.json")!)), '{"version":"7.0.0","content":{"whatever":1}}', "版本不对的一个字节不动");
   });

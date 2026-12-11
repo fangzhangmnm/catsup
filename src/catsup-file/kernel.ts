@@ -10,7 +10,7 @@
 //                               = 这样东西的 geometry.safetensors 跟着的那种几何类型的号（是哪一种 = 这个 property 的值里说的那个名字）。
 //                               写的都是「读它最低需要哪一版」。号只在文件里：读的时候取走，写的时候盖上，交出去的值不带。
 //   <类型>/<GUID>/geometry.safetensors   没有自己的号，跟着上面那个 "_geometry_version"。那个 property 的值里没有这一格
-//                               = 这份几何没有跟着哪一种登记过的几何类型（unknown-type：没有号的概念，不编号，照声明读）。
+//                               = 这份几何没有跟着哪一种登记过的几何类型（unknown_type：没有号的概念，不编号，照声明读）。
 //   <类型>/<GUID>/<内容>.<格式>          这种类型带的那一个 blob。
 // 谁是客户：内核、每种 asset 类型。property、几何类型不是客户（太细）：是一样东西里的成员，号写在上面说的地方，
 //   这样东西只保管这些号；判断照成员自己的定义的号（叫的人递进来的 KernelFormat）。没有定义的 property 没有号：值原样交出去、原样写回
@@ -37,7 +37,7 @@ export interface KernelFormat {
   readonly properties: Readonly<Record<string, Version>>;
   readonly geometryTypes: Readonly<Record<string, Version>>;
   /** 说「这样东西的几何是哪一种」的那个 property：名字（得是有定义的），和从它的值里读出几何类型的名字的读法（没说 = null）。
-   *  不给 = 没有哪份几何跟着登记过的几何类型（都照 unknown-type 读写）。 */
+   *  不给 = 没有哪份几何跟着登记过的几何类型（都照 unknown_type 读写）。 */
   readonly geometryTypeProperty?: { readonly name: string; nameIn(value: Json): string | null };
 }
 
@@ -69,7 +69,7 @@ function parseObject(bytes: Uint8Array, what: string): Record<string, Json> {
 /** 几何的值：读出来 = 表（parsed）；写的时候交的 = 钉的那一刻已经排好的字节（bytes）。 */
 export type GeometryValue = { readonly parsed: ReadGeometry } | { readonly bytes: Uint8Array };
 /** 一种几何类型：geometry.safetensors 的内容归它读；号由这样东西保管（说几何是哪一种的那个 property 的值里）。
- *  unknown-type（这份几何没有跟着哪一种登记过的几何类型）没有号的概念：version = null，不判断，读不懂 = 拒读。 */
+ *  unknown_type（这份几何没有跟着哪一种登记过的几何类型）没有号的概念：version = null，不判断，读不懂 = 拒读。 */
 class GeometryTypeClient extends Client<Uint8Array, GeometryValue> {
   readonly who: string;
   readonly version: Version | null;
@@ -103,7 +103,7 @@ export interface AssetValue {
   readonly notRead: readonly NotReadProperty[];
   /** 几何。没有 geometry.safetensors = null。 */
   readonly geometry: GeometryValue | null;
-  /** 写的时候：这份几何跟着哪种几何类型（登记过的名字，或者 unknown-type）。读出来的不看这一格。 */
+  /** 写的时候：这份几何跟着哪种几何类型（登记过的名字，或者 unknown_type）。读出来的不看这一格。 */
   readonly geometryType?: string;
   readonly content: { readonly format: string; readonly bytes: Uint8Array } | null;
 }
@@ -184,7 +184,7 @@ class AssetTypeClient extends Client<Files, AssetValue> {
       if (name === T.main) continue;
       const bytes = raw.get(name)!;
       if (name === GEOMETRY_FILE && hasGeo) {
-        // 跟着哪种几何类型：那个 property 的值里写了几何的号 = 它说的那一种（号读不成三个数 = 拒读）；没写 = 没有跟着哪一种（unknown-type，不编号）
+        // 跟着哪种几何类型：那个 property 的值里写了几何的号 = 它说的那一种（号读不成三个数 = 拒读）；没写 = 没有跟着哪一种（unknown_type，不编号）
         if (geoName === null) leases.push({ place: F + name, who: UNKNOWN_GEOMETRY_TYPE.who, raw: bytes });
         else leases.push({ place: F + name, who: current([geoName])(geoName), version: parseVersion(geoNumber), raw: bytes });
         continue;
@@ -219,7 +219,7 @@ class AssetTypeClient extends Client<Files, AssetValue> {
       if (name === GEOMETRY_FILE && l.who !== "" && l.version != null) geo = { who: l.who, version: l.version };
     }
     // 几何的号盖进说几何是哪一种的那个 property 的值里：只在这一版写了那个 property、它说的名字就是这份几何跟着的那一种的时候
-    //   （那个 property 是原样放回去的 = 它自己的值里本来就写着；它不在、说的是别的名字 = 这个号没有地方住，不写：下次读照 unknown-type）
+    //   （那个 property 是原样放回去的 = 它自己的值里本来就写着；它不在、说的是别的名字 = 这个号没有地方住，不写：下次读照 unknown_type）
     if (geo !== null && gp && stamps.has(gp.name) && gp.nameIn(props.get(gp.name)!) === geo.who) stamps.get(gp.name)!.push([GEOMETRY_VERSION_KEY, formatVersion(geo.version)]);
     for (const [name, value] of Object.entries(u.values)) { if (props.has(name)) throw new Error(`asset ${this.who}: property ${name} is both defined and undefined`); props.set(name, value); }
     for (const [name, marks] of stamps) {

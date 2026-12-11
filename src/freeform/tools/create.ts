@@ -32,10 +32,10 @@ import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
-type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
+type PrimitiveKind = "circle_loop" | "square_loop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
 const PRIMITIVES: Readonly<Record<PrimitiveKind, { label: string; round: boolean; measure: "边长" | "直径" }>> = {
-  circleLoop: { label: "圆圈", round: true, measure: "直径" },
-  squareLoop: { label: "方框", round: false, measure: "边长" },
+  circle_loop: { label: "圆圈", round: true, measure: "直径" },
+  square_loop: { label: "方框", round: false, measure: "边长" },
   box: { label: "立方体", round: false, measure: "边长" },
   cylinder: { label: "圆柱", round: true, measure: "直径" },
   cone: { label: "圆锥", round: true, measure: "直径" },
@@ -43,13 +43,13 @@ const PRIMITIVES: Readonly<Record<PrimitiveKind, { label: string; round: boolean
   plane: { label: "平面", round: false, measure: "边长" },
 };
 /** 平的（能拖出长宽比的）几种。 */
-const isFlatPrimitive = (kind: PrimitiveKind): boolean => kind === "circleLoop" || kind === "squareLoop" || kind === "plane";
+const isFlatPrimitive = (kind: PrimitiveKind): boolean => kind === "circle_loop" || kind === "square_loop" || kind === "plane";
 /** 一个世界长度（边长 / 直径，按 measure）→ mesh.addPrimitive 的三个尺寸；aspect = 深 / 宽（只平的几种认）。 */
 function primitiveDims(kind: PrimitiveKind, sz: number, aspect = 1): [number, number, number] {
   switch (kind) {
     case "box": return [sz, sz, sz];
-    case "plane": case "squareLoop": return [sz, sz * aspect, 0];
-    case "circleLoop": return [sz / 2, sz * aspect / 2, 0];
+    case "plane": case "square_loop": return [sz, sz * aspect, 0];
+    case "circle_loop": return [sz / 2, sz * aspect / 2, 0];
     case "sphere": return [sz / 2, sz / 2, sz / 2];
     default: return [sz / 2, sz / 2, sz];
   }
@@ -202,8 +202,8 @@ function ghostOf(kind: PrimitiveKind, f: Frame, dims: readonly [number, number, 
   const loop = (pts: Pt3[]): void => { for (let i = 0; i < pts.length; i++) seg(pts[i], pts[(i + 1) % pts.length]); };
   const ring = (rx: number, ry: number, z: number): Pt3[] => Array.from({ length: GHOST_SEGMENTS }, (_, i) => P(rx * cos(2 * Math.PI * i / GHOST_SEGMENTS), ry * sin(2 * Math.PI * i / GHOST_SEGMENTS), z));
   const [s0, s1, s2] = dims;
-  if (kind === "circleLoop") loop(ring(s0, s1, 0));
-  else if (kind === "squareLoop" || kind === "plane") { const w = s0 / 2, d = s1 / 2; loop([P(-w, -d, 0), P(w, -d, 0), P(w, d, 0), P(-w, d, 0)]); }
+  if (kind === "circle_loop") loop(ring(s0, s1, 0));
+  else if (kind === "square_loop" || kind === "plane") { const w = s0 / 2, d = s1 / 2; loop([P(-w, -d, 0), P(w, -d, 0), P(w, d, 0), P(-w, d, 0)]); }
   else if (kind === "box") {
     const w = s0 / 2, d = s1 / 2, h = s2, b = [P(-w, -d, 0), P(w, -d, 0), P(w, d, 0), P(-w, d, 0)], t = [P(-w, -d, h), P(w, -d, h), P(w, d, h), P(-w, d, h)];
     loop(b); loop(t); for (let i = 0; i < 4; i++) seg(b[i], t[i]);

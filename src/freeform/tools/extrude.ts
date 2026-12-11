@@ -45,7 +45,7 @@ const EXTRUDE_KEYS: ToolKeys = {
   face: [{ keys: "拖", does: "挤出它（选着的 = 挤出选区）" }], point: [{ keys: "拖", does: "有选区 = 挤它" }], edge: [{ keys: "拖", does: "有选区 = 挤它" }],
 };
 export const EXTRUDE_TOOL: ToolClass = {
-  id: "pp",
+  id: "extrude",
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）

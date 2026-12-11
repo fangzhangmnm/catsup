@@ -8,7 +8,7 @@
 //   一圈的点（上岸表第 113 件，user 2026-11-30「所以照 Blender，这两条加进 mesh 规矩 可以」）：一圈至少三个角；一圈不经过同一个点两次。
 //     出处 = Blender source/blender/blenkernel/intern/mesh_validate.cc（「Face {} has invalid size {}」、find_faces_duplicate_verts「Face {} has duplicate vertex {}」）。
 //     「一张面里同一条边出现两次」不另立：有了「同一个点不出现两次」和「一对点只有一行边」就不可能。
-//   列的继承规则（上岸表第 114 件，user 2026-11-30：「只对自由建模」）：四张表上除了真相六列，每一列的声明都带 inherit（并成一行、凭空长出来时怎么取）；
+//   列的继承规则（上岸表第 114 件，user 2026-11-30：「只对自由建模」）：四张表上除了真相六列，每一列的声明都带 inheritance（并成一行、凭空长出来时怎么取）；
 //     没带 = 毛病。整份查过一遍四张表的列；只查碰过的行时只看这一步新加的列（列的声明建了就不改）。别的几何类型不要求。
 //   Active Selection（上岸表第 126 件，user 2026-12-02 定的住处：「定义上加一张只有一行的表，三列行号列（各指着点、边、面），最多一格有值」）：
 //     表 active，三列 point / edge / face（行号列）。没有这张表、有一行而三格都是 −1 = 没有 Active Selection。
@@ -58,36 +58,36 @@ function restoreCornerEdge(read: (domain: string, column: string) => ArrayLike<n
 }
 // 六列都是内核（在的时候元婴照规矩查）。必须有的是五列；角的 edge 推得回来，不是必须有的（restore）。user 2026-12-04：「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」。
 const TRUTH: readonly TruthColumn[] = Object.freeze([
-  Object.freeze({ domain: "point", column: "position", type: "floatWithUnit", width: 3, quantity: "length", newUnit: POINT_POSITION_UNIT } as const),
-  Object.freeze({ domain: "corner", column: "point", type: "index", width: 1, of: "point" } as const),
-  Object.freeze({ domain: "corner", column: "next", type: "index", width: 1, of: "corner" } as const),
-  Object.freeze({ domain: "corner", column: "edge", type: "index", width: 1, of: "edge", restore: restoreCornerEdge } as const),
-  Object.freeze({ domain: "face", column: "corner", type: "index", width: 1, of: "corner" } as const),
-  Object.freeze({ domain: "edge", column: "point", type: "index", width: 2, of: "point" } as const),
+  Object.freeze({ domain: "point", column: "position", type: "float_with_unit", tuple_size: 3, quantity: "length", newUnit: POINT_POSITION_UNIT } as const),
+  Object.freeze({ domain: "corner", column: "point", type: "index", tuple_size: 1, of: "point" } as const),
+  Object.freeze({ domain: "corner", column: "next", type: "index", tuple_size: 1, of: "corner" } as const),
+  Object.freeze({ domain: "corner", column: "edge", type: "index", tuple_size: 1, of: "edge", restore: restoreCornerEdge } as const),
+  Object.freeze({ domain: "face", column: "corner", type: "index", tuple_size: 1, of: "corner" } as const),
+  Object.freeze({ domain: "edge", column: "point", type: "index", tuple_size: 2, of: "point" } as const),
 ]);
 
 // 内置列（上岸表第 114 件，user 2026-11-30：声明放进几何类型的登记）。继承规则和原来 src/freeform/kernel/provenance.ts 那张表一样
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
 //   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、不画线是本仓自己的列。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
-const builtin = (name: string, type: "bool" | "genericInt", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
-  Object.freeze({ name, type, inherit: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
+const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
+  Object.freeze({ name, type, inheritance: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
-  select: builtin("select", "bool", "any", "empty", "quiet"),                         // 选中（点、边、面）
-  sharp_edge: builtin("sharp_edge", "bool", "all", "empty", "say"),                   // 棱
+  selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
+  sharp: builtin("sharp", "bool", "all", "empty", "say"),                   // 棱
   smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑
   soft: builtin("soft", "bool", "all", "empty", "say"),                               // 不画线
-  hide_edge: builtin("hide_edge", "bool", "all", "empty", "say"),                     // 藏（边）
   uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
-  hide_poly: builtin("hide_poly", "bool", "all", "empty", "say"),                     // 藏（面）
-  material_slot: builtin("material_slot", "genericInt", "first", "neighbour", "say"), // 材质槽
+  hidden: builtin("hidden", "bool", "all", "empty", "say"),                           // 隐藏（边、面；attribute 名不写 domain，2026-12-11 改名施工：原来是 hide_edge、hide_poly）
+  material_slot: builtin("material_slot", "generic_int", "first", "neighbour", "say"), // 材质槽
 } satisfies Record<string, ColumnSpec>);
 export type MeshBuiltinName = keyof typeof MESH_BUILTIN_COLUMNS;
 const B = MESH_BUILTIN_COLUMNS;
 const BUILTIN = Object.freeze([
-  { domains: ["point", "edge", "face"], spec: B.select },
-  ...[B.sharp_edge, B.smooth, B.soft, B.hide_edge, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
-  ...[B.hide_poly, B.material_slot].map((spec) => ({ domains: ["face"], spec })),
+  { domains: ["point", "edge", "face"], spec: B.selected },
+  ...[B.sharp, B.smooth, B.soft, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
+  { domains: ["edge", "face"], spec: B.hidden },
+  { domains: ["face"], spec: B.material_slot },
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));
 
 // 默认的继承规则（文件协议收尾，2026-12-04，Claude Fable 5.2；user 12-04：「我们需要设计不同图元的默认继承规则，定义继承规则的文件里写好。以及可以根据数据类型智能判断」「披露」）。
@@ -99,8 +99,8 @@ const BUILTIN = Object.freeze([
 //     点、边、角填默认值（中层现在只给新面递「挨着谁」）。
 //   · 值不一样（differ）：一律说一声。
 //   · 夹在几个之间（interpolation；绘制工单第 3 刀，2026-12-09，user 批）：只看种类，图元四种都一样——存小数的两种 = 按各占多少混，别的 = 取占得最多的那一个。
-const DEFAULT_MERGE: Readonly<Record<ColumnType, ColumnInheritance["merge"]>> = Object.freeze({ bool: "any", enum: "first", index: "first", floatWithUnit: "first", intWithUnit: "first", genericFloat: "first", genericInt: "first", unknown: "first" });
-const DEFAULT_INTERPOLATION: Readonly<Record<ColumnType, ColumnInheritance["interpolation"]>> = Object.freeze({ bool: "nearest", enum: "nearest", index: "nearest", floatWithUnit: "linear", intWithUnit: "nearest", genericFloat: "linear", genericInt: "nearest", unknown: "nearest" });
+const DEFAULT_MERGE: Readonly<Record<ColumnType, ColumnInheritance["merge"]>> = Object.freeze({ bool: "any", enum: "first", index: "first", float_with_unit: "first", int_with_unit: "first", generic_float: "first", generic_int: "first", unknown: "first" });
+const DEFAULT_INTERPOLATION: Readonly<Record<ColumnType, ColumnInheritance["interpolation"]>> = Object.freeze({ bool: "nearest", enum: "nearest", index: "nearest", float_with_unit: "linear", int_with_unit: "nearest", generic_float: "linear", generic_int: "nearest", unknown: "nearest" });
 const defaultGrown = (domain: MeshDomain, type: ColumnType): ColumnInheritance["grown"] => (domain === "face" && type !== "index" && type !== "unknown" ? "neighbour" : "empty");
 /** mesh 的四张表上一列没写继承规则时补什么；不是这四张表（active、用户自己的表）= null（规矩不要求，不补）。 */
 export function meshDefaultInheritance(domain: string, spec: ColumnSpec): ColumnInheritance | null {
@@ -136,7 +136,7 @@ function activeTouched(a: AssetChange): boolean {
   for (const d of ACTIVE_KINDS) {
     if (a.tablesAdded.includes(d)) return true;
     const tc = a.tables.get(d);
-    if (tc && (tc.columns.includes("select") || tc.columnsAdded.includes("select") || tc.columnsRemoved.includes("select"))) return true;
+    if (tc && (tc.columns.includes("selected") || tc.columnsAdded.includes("selected") || tc.columnsRemoved.includes("selected"))) return true;
   }
   return false;
 }
@@ -146,7 +146,7 @@ function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string |
   if (!t || (a !== null && !activeTouched(a))) return null;
   for (const spec of t.columns()) {
     const d = ACTIVE_KINDS.find((k) => k === spec.name);
-    if (d && (spec.type !== "index" || spec.of !== d || (spec.width ?? 1) !== 1)) return `${ACTIVE}.${d} is not a row-number column of ${d}`;
+    if (d && (spec.type !== "index" || spec.of !== d || (spec.tuple_size ?? 1) !== 1)) return `${ACTIVE}.${d} is not a row-number column of ${d}`;
   }
   if (t.count > 1) return `${ACTIVE} has ${t.count} rows, it holds at most one`;
   let at: string | null = null;
@@ -159,7 +159,7 @@ function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string |
       if (at !== null) return `${ACTIVE} points at ${at} and at a ${d}, it points at one element at most`;
       at = `${d} ${x}`;
       if (!T || !live(T, T.end, x)) continue;   // 指着不在的行归工件自带的规矩 index
-      if (!T.columns().some((c) => c.name === "select") || T.column("select")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
+      if (!T.columns().some((c) => c.name === "selected") || T.column("selected")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
     }
   }
   return null;
@@ -344,7 +344,7 @@ function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string 
     if (!all && !added?.length) continue;
     for (const spec of t.columns()) {
       if (!all && !added!.includes(spec.name)) continue;
-      if (spec.inherit === undefined && !TRUTH.some((c) => c.domain === d && c.column === spec.name)) return `column ${d}.${spec.name} has no inherit (on a mesh every column but the truth columns says how it is inherited)`;
+      if (spec.inheritance === undefined && !TRUTH.some((c) => c.domain === d && c.column === spec.name)) return `column ${d}.${spec.name} has no inheritance (on a mesh every column but the truth columns says how it is inherited)`;
     }
   }
   return null;

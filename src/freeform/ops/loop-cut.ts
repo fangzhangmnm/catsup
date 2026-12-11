@@ -102,7 +102,7 @@ export function ringSides(A: MeshView, ring: readonly number[], start: number): 
 /** 环切（ringsel_finish + 边滑）。start 不是活的边 = 抛。 */
 export function loopCut(A: EditMesh, start: number, o: LoopCutOptions = {}): LoopCutResult {
   const cuts = o.cuts ?? 1, factor = o.factor ?? 0;
-  if (!(factor >= -1 && factor <= 1)) throw new Error(`loopCut: factor ${factor} must be from -1 to 1`);
+  if (!(factor >= -1 && factor <= 1)) throw new Error(`loop_cut: factor ${factor} must be from -1 to 1`);
   const ring = edgeRing(A, start);
   const [sa, sb] = A.edgePoints(start);
   const startFaces = A.facesOnPair(sa, sb);
@@ -110,7 +110,7 @@ export function loopCut(A: EditMesh, start: number, o: LoopCutOptions = {}): Loo
   const single = wire || !startFaces.some((f) => A.ringCorners(f).length === 4);
   const side = ringSides(A, ring, start);
   const ends = new Map(ring.map((e) => [e, A.edgePoints(e)] as const));
-  const r = subdivideEdges(A, ring, { cuts, smooth: o.smooth ?? 0, smoothFalloff: o.falloff ?? "inverseSquare", smoothEven: true, corner: "path", singleEdge: false, gridFill: true, onlyQuads: false });
+  const r = subdivideEdges(A, ring, { cuts, smooth: o.smooth ?? 0, smoothFalloff: o.falloff ?? "inverse_square", smoothEven: true, corner: "path", singleEdge: false, gridFill: true, onlyQuads: false });
   if (factor !== 0) {
     const rows: number[] = [], at: number[] = [];
     for (const e of ring) {

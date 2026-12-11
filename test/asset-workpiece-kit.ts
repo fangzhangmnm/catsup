@@ -29,9 +29,9 @@ export const tagOf = (b: U.WorkpieceBlob | undefined): number | string | null =>
 
 type A = Record<string, U.Json>;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : d);
-interface ColArg { name: string; type: "genericFloat" | "genericInt" | "bool"; width?: number; fill?: number }
+interface ColArg { name: string; type: "generic_float" | "generic_int" | "bool"; width?: number; fill?: number }
 const colsOf = (cols: ColArg[], rows: number): U.ColumnInit[] => cols.map((c) => {
-  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { width: c.width } : {}) };
+  const w = c.width ?? 1, spec: U.ColumnSpec = { name: c.name, type: c.type, ...(c.width ? { tuple_size: c.width } : {}) };
   const data = new Array<number>(rows * w).fill(c.fill ?? 0);
   return { spec, data };
 });
@@ -87,7 +87,7 @@ export function lookOf(r: AssetReader, stamps = true): string {
       const t = r.table(g, k)!, live: number[] = [];
       for (let i = 0; i < t.end; i++) if (t.alive(i)) live.push(i);
       return [k, live, t.columns().map((c) => {
-        const w = c.width ?? 1, col = t.column(c.name);
+        const w = c.tuple_size ?? 1, col = t.column(c.name);
         return [c.name, c.type, w, live.map((i) => Array.from({ length: w }, (_, j) => col[i * w + j]))];
       })];
     });
@@ -114,11 +114,11 @@ export function seeded(opts: Parameters<typeof fresh>[0] = {}): Kit {
   const k = fresh(opts), L = k.aw.load;
   L.asset(gid(1), { _type: "geo", _etag: "e0", _timestamp: "t0", name: "box", mat: { ref: gid(3) }, list: [{ ref: gid(2) }, 5, { deep: { ref: gid(3) } }] });
   L.table(gid(1), "pt", 4, [
-    { spec: { name: "p", type: "genericFloat", width: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
-    { spec: { name: "sel", type: "genericFloat" }, data: [1, 0, 1, 0] },
-    { spec: { name: "o", type: "genericFloat" }, data: [5, 0, 7, 0] },
+    { spec: { name: "p", type: "generic_float", tuple_size: 2 }, data: [0, 0, 1, 1, 2, 2, 3, 3] },
+    { spec: { name: "sel", type: "generic_float" }, data: [1, 0, 1, 0] },
+    { spec: { name: "o", type: "generic_float" }, data: [5, 0, 7, 0] },
   ]);
-  L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "genericInt" }, data: [10, 20] }]);
+  L.table(gid(1), "ed", 2, [{ spec: { name: "i", type: "generic_int" }, data: [10, 20] }]);
   L.asset(gid(2), { _type: "pic", _etag: "e0", _timestamp: "t0", name: "img" });
   L.blob(gid(2), new Tagged(7));
   L.asset(gid(3), { _type: "plain", _etag: null, _timestamp: null, name: "mat", tint: 3 });

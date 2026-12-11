@@ -1,7 +1,7 @@
 // src/catsup-file/container.ts —— zip 容器：最外面的客户，不认识 app（文件协议大局图第一组；上岸表第 165、171 件）。
 // created 2026-12-03 by Claude Fable 5.2。edited 2026-12-04（上岸表第 171 件；user 12-04：号归客户自己管，房东只做两件事）。
 // 包（路径 → 字节）里容器自己的只有一个文件 manifest.json：
-//   { "container": "2.0.0", "tenants": [ { "place": "workpiece/", "who": "catsup-kernel" }, … ] }
+//   { "container": "2.0.0", "tenants": [ { "place": "workpiece/", "who": "catsup_kernel" }, … ] }
 //   container = 容器自己的号（这份内容最低需要的号）：容器自己读、自己写。
 //   tenants = 这块地方给了谁，每个客户一行：占哪里（一个目录，以 "/" 结尾）· 是谁。不写租客的号：号是租客自己的事。
 //   容器对每个租客只做两件事：记下这块地方给了谁；把那个目录下的文件原样交给它。里面是什么不看。

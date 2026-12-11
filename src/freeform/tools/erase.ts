@@ -79,4 +79,4 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
   },
 });
 export const ERASE_TOOL: ToolClass = eraseTool("erase", false);
-export const DISSOLVE_ERASE_TOOL: ToolClass = eraseTool("dissolveErase", true);
+export const DISSOLVE_ERASE_TOOL: ToolClass = eraseTool("dissolve_erase", true);

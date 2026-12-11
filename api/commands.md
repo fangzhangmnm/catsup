@@ -39,26 +39,26 @@ Adds a new asset with the given type and properties. A definition whose geometry
 
 ### document.asset.addAttribute
 
-Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. Every element already in the table gets the value the column declares for an element that comes from nothing: NaN if spec.inherit.grown is nan, otherwise the default (0, false, the first name; -1 for type index).
+Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. Every element already in the table gets the value the column declares for an element that comes from nothing: NaN if spec.inheritance.grown is nan, otherwise the default (0, false, the first name; -1 for type index).
 
 - 模块：document.asset
 - 参数：
   - `guid`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `spec`（必有）：record { name, type, store?, width?, of?, unit?, names?, inherit?, carried? } — The attribute.
+  - `spec`（必有）：record { name, type, store?, tuple_size?, of?, unit?, names?, inheritance?, unknown_fields? } — The attribute.
     - `name`（必有）：string
-    - `type`（必有）：string — bool, enum, index, floatWithUnit, intWithUnit, genericFloat or genericInt; or unknown for a type this program does not know (then give store, and the type word in carried.type).
+    - `type`（必有）：string — bool, enum, index, float_with_unit, int_with_unit, generic_float or generic_int; or unknown for a type this program does not know (then give store, and the type word in unknown_fields.type).
     - `store`（可省）：string — For type unknown: how each number is stored: f64, i32, u8 or bool.
-    - `width`（可省）：number — Numbers per element (default 1).
+    - `tuple_size`（可省）：number — Numbers per element (default 1).
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
-    - `unit`（可省）：string — For type floatWithUnit / intWithUnit: the unit, one of the registered units (a dimensionless number says "1").
+    - `unit`（可省）：string — For type float_with_unit / int_with_unit: the unit, one of the registered units (a dimensionless number says "1").
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
-    - `inherit`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
+    - `inheritance`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
-      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (floatWithUnit / genericFloat only: filled with NaN, meaning none; such a column may hold NaN).
+      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such a column may hold NaN).
       - `differ`（必有）：string — When the merged values differ: say or quiet.
-      - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; floatWithUnit / genericFloat only) or nearest (the one with the most weight). Left out = filled in from the mesh's default table, and said.
-    - `carried`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
+      - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's default table, and said.
+    - `unknown_fields`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 
 ### document.asset.addElements
@@ -345,7 +345,7 @@ Adds a primitive (box, plane, cylinder, cone, sphere, circle loop, square loop) 
 - 模块：mesh
 - 参数：
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `kind`（必有）：string — One of box, plane, cylinder, cone, sphere, circleLoop, squareLoop.
+  - `kind`（必有）：string — One of box, plane, cylinder, cone, sphere, circle_loop, square_loop.
   - `frame`（必有）：record { o, x, y, z } — Where it goes: origin o and the three axes x, y, z, in meters.
     - `o`（必有）：tuple [number, number, number]
     - `x`（必有）：tuple [number, number, number]

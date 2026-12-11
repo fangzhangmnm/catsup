@@ -52,7 +52,7 @@ export function snapshot(source: AssetSource, format: PackageFormat, plan: Write
     const T = TYPES[d._type], b = source.content(g), geo = hasGeometry(source, g);
     if (b && T.content === null) throw new CannotWriteError(`${g}: type ${d._type} does not carry content but it has a blob`);
     if (!T.geometry && geo) throw new CannotWriteError(`${g}: type ${d._type} does not carry tables but it has ${source.domains(g).length ? `domains ${source.domains(g).join(", ")}` : "table notes"}`);
-    // 几何跟着哪种几何类型：说几何是哪一种的那个 property（叫的人递的）的值里说的是登记过的名字 = 那一种；没有那个 property、没说、说的别的 = unknown-type（不编号）
+    // 几何跟着哪种几何类型：说几何是哪一种的那个 property（叫的人递的）的值里说的是登记过的名字 = 那一种；没有那个 property、没说、说的别的 = unknown_type（不编号）
     const gp = format.geometryTypeProperty, said = geo && gp && Object.prototype.hasOwnProperty.call(d, gp.name) ? gp.nameIn(d[gp.name]) : null;
     const gt = said !== null && Object.prototype.hasOwnProperty.call(format.geometryTypes, said) ? said : UNKNOWN_GEOMETRY_TYPE.who;
     // property 的值定在这一下：照内存里的先后，值拷一份

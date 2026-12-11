@@ -29,11 +29,11 @@ describe("出过门的名字：守卫", () => {
   });
   it("故意拿掉一个登记过的字段、一个租客，改一列真相列：守卫说得出是哪一个；表里给了去向就过", () => {
     const recorded = recordedNames(), now = productNames();
-    const kernel = now.declared["catsup-kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
-    const declared = { ...now.declared, "catsup-kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
+    const kernel = now.declared["catsup_kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
+    const declared = { ...now.declared, "catsup_kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
     // 从产品现在的表起（里面已经有真的改名：asset 类型 textures → images，2026-12-09），再故意拿掉两样
-    eq(namesWithoutDestination(recorded, declared, NAME_CHANGES).join("\n"), `catsup-kernel: tenant ${gone.tenant}\ncatsup-kernel: field ${gone.field}`, "没有去向的");
-    const rows: NameChanges = { ...NAME_CHANGES, "catsup-kernel": [...(NAME_CHANGES["catsup-kernel"] ?? []), { kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
+    eq(namesWithoutDestination(recorded, declared, NAME_CHANGES).join("\n"), `catsup_kernel: tenant ${gone.tenant}\ncatsup_kernel: field ${gone.field}`, "没有去向的");
+    const rows: NameChanges = { ...NAME_CHANGES, "catsup_kernel": [...(NAME_CHANGES["catsup_kernel"] ?? []), { kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
     eq(namesWithoutDestination(recorded, declared, rows).join("\n"), "", "表里有去向");
     eq(namesUsedAgain(declared, rows).join("\n"), "", "老名字没被再声明");
     assert(namesUsedAgain(now.declared, rows).length === 2, "老名字、退役的名字又被声明 = 两处都报");
@@ -62,7 +62,7 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     }
     assert([...old.keys()].some((p) => p.startsWith("workpiece/defs_old/")) && [...old.values()].some((b) => dec(b).includes("label_old")), "老名字的包编出来了");
     const names: NameChanges = {
-      "catsup-kernel": [{ kind: "tenant", from: "defs_old", to: "definitions" }, { kind: "field", from: ["author_old"], to: ["written_by"] }],
+      "catsup_kernel": [{ kind: "tenant", from: "defs_old", to: "definitions" }, { kind: "field", from: ["author_old"], to: ["written_by"] }],
       definitions: [{ kind: "tenant", from: "label_old", to: "name" }],
     };
 
@@ -106,7 +106,7 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     const now = save(client, exportWorkbench(openWorkbench(WORKBENCH_KEYS))).raw as Files;
     const config = json(now, "config.json"), groups = (config.content as Obj).groups as Record<string, { version: string; values: Obj }>;
     const [a, b] = Object.keys(groups).filter((g) => Object.keys(groups[g].values).length > 0);
-    const key = Object.keys(groups[a].values)[0], state = json(now, "app-state.json");
+    const key = Object.keys(groups[a].values)[0], state = json(now, "app_state.json");
     // AppState 的键住在子模块里（画风工单第 1 刀）：拿第一个子模块的第一个键
     const subs = (state.content as Obj).submodules as Record<string, { version: string; values: Obj }>, sub = Object.keys(subs)[0], stateKey = Object.keys(subs[sub].values)[0];
 
@@ -119,12 +119,12 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     }
     const old: Files = new Map(now);
     old.set("config.json", enc(JSON.stringify({ ...config, content: { ...(config.content as Obj), groups: oldGroups } })));
-    old.set("app-state.json", enc(JSON.stringify({ ...state, content: { ...(state.content as Obj), submodules: { ...subs, [sub]: { ...subs[sub], values: rekey(subs[sub].values, stateKey, "state_old") } } } })));
+    old.set("app_state.json", enc(JSON.stringify({ ...state, content: { ...(state.content as Obj), submodules: { ...subs, [sub]: { ...subs[sub], values: rekey(subs[sub].values, stateKey, "state_old") } } } })));
     old.set("viewport_old.json", old.get("view.json")!); old.delete("view.json");
     const names: NameChanges = {
-      "catsup-workbench": [{ kind: "tenant", from: "viewport_old", to: "view" }],
+      "catsup_workbench": [{ kind: "tenant", from: "viewport_old", to: "view" }],
       config: [{ kind: "tenant", from: `${b}_old`, to: b }, { kind: "field", from: [b, "moved_old"], to: [a, key] }],
-      "app-state": [{ kind: "field", from: [sub, "state_old"], to: [sub, stateKey] }],
+      "app_state": [{ kind: "field", from: [sub, "state_old"], to: [sub, stateKey] }],
     };
 
     const r = open(client, { raw: old }, { names });

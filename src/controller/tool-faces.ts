@@ -7,13 +7,13 @@ export interface ToolFace { readonly icon: string; readonly label: string }
 const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["select", "select", "选择"], ["line", "line", "画线"], ["rect", "rectangle", "矩形"], ["crect", "rectangle", "中心矩形"], ["rrect", "rotated-rectangle", "旋转矩形"],
   ["circle", "circle", "圆"], ["arc", "arc", "弧"], ["move", "move", "移动"], ["rotate", "rotate", "旋转"], ["scale", "scale-uniform", "缩放"], ["transform", "move", "变换"],
-  ["pp", "extrude", "推拉"], ["offset", "inset", "偏移"], ["followme", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["tweak", "tweak", "挪"], ["erase", "eraser", "橡皮"], ["dissolveErase", "dissolve", "溶解橡皮"],
-  ["weldErase", "eraser-weld", "焊边橡皮"], ["softErase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
+  ["extrude", "extrude", "推拉"], ["inset", "inset", "偏移"], ["follow_me", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["tweak", "tweak", "挪"], ["erase", "eraser", "橡皮"], ["dissolve_erase", "dissolve", "溶解橡皮"],
+  ["weld_erase", "eraser-weld", "焊边橡皮"], ["soft_erase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["protractor", "protractor", "量角器"],
   ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "shrink-fatten", "膨胀"],
-  ["paintPen", "pencil", "笔"], ["paintEraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paintBucket", "paint-bucket", "油漆桶"],
-  ["brushGrab", "liquify", "抓"], ["brushDraw", "brush-inflate", "鼓起"], ["brushSmooth", "blur", "抹平"], ["brushFlatten", "brush-flatten", "压平"],
+  ["paint_pen", "pencil", "笔"], ["paint_eraser", "eraser", "橡皮"], ["eyedrop", "eyedropper", "吸管"], ["paint_bucket", "paint-bucket", "油漆桶"],
+  ["brush_grab", "liquify", "抓"], ["brush_draw", "brush-inflate", "鼓起"], ["brush_smooth", "blur", "抹平"], ["brush_flatten", "brush-flatten", "压平"],
   // 自由建模左栏的占位格（2026-11-30，工具还没做）：图标（duplicate-3d / poly-build / loop-cut / bevel / edge-mark / bridge / loft）在图标库的待过目层，未过目
-  ["copy", "duplicate-3d", "复制"], ["polyBuild", "poly-build", "面"], ["loopCut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edgeMark", "edge-mark", "边标注"], ["bridge", "bridge", "桥接"], ["loft", "loft", "放样"],
+  ["copy", "duplicate-3d", "复制"], ["poly_build", "poly-build", "面"], ["loop_cut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edge_mark", "edge-mark", "边标注"], ["bridge", "bridge", "桥接"], ["loft", "loft", "放样"],
 ];
 export const TOOL_FACES: Readonly<Record<string, ToolFace>> = Object.freeze(Object.fromEntries(ROWS.map(([id, icon, label]) => [id, Object.freeze({ icon, label })])));
 /** 表里没有的工具：图标用图标库的缺图占位、名字用 id（照共享图标库的规矩：先写名字，缺的用占位顶）。 */

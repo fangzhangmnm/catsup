@@ -43,6 +43,9 @@ interface OptionShown {
    *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
    *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
   readonly share?: string;
+  /** 这个选项在配置组里的键名（存进文件的名字；2026-12-11 改名施工，用语规范 F05：配置组的字段不重复组名、一律 snake_case）。不写 = 和表里的键一样。
+   *  表里的键是一把工具平铺的一行里的名字（几组共用的选项和工具自己的选项并排，所以带着组名）；存的时候照这一格。 */
+  readonly stored?: string;
   /** 工具仪表盘上露在条上（UX 表第 43 件，2026-12-02）：不写 = 收进「…」（user 12-02「没上条的选项无脑放」）。马后炮的参数同一个记号：标了 = 折叠时也露（一个都没标 = 露第一个）。 */
   readonly onBar?: true;
   /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
@@ -207,9 +210,9 @@ const BEVEL_SEL: readonly SelectionShape[] = ["edge", "point", "face", "empty"];
  *  点 / 边 / 面各一个开关，关掉的那一级点不中、框不到，下一级顶上（Blender 的 1 / 2 / 3 选择模式，这里是三个独立开关）。全关 = 当全开。
  *  按「点 > 边 > 面」抓东西的工具共用这一组（share）：选择 / 移动 / 旋转 / 缩放 / 挤出。 */
 const PICK = {
-  pickVerts: { kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
-  pickEdges: { kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
-  pickFaces: { kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
+  pickVerts: { stored: "points", kind: "bool", label: "点", def: true, scope: "session", icon: "select-vertex", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
+  pickEdges: { stored: "edges", kind: "bool", label: "边", def: true, scope: "session", icon: "select-edge", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
+  pickFaces: { stored: "faces", kind: "bool", label: "面", def: true, scope: "session", icon: "select-face", share: "pick", modes: ["freeform"], section: "拾取范围", onBar: true },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 锁轴的八档（图标库 axis-lock-*）：**只用来披露**——手势里按了 X / Y / Z、拖了哪个把手，工具仪表盘上只读地亮出这一格（交互内核 toolConfig 拼）。
  *  不是哪把工具的选项、不进配置（2026-12-03 晚 user「gizmos模式的左栏复制不应该带，因为有gizmos」：复制那一行拿掉了；定轴移动、定轴旋转做的时候再有能点的锁轴，UX 表第 48 件）。 */
@@ -229,15 +232,15 @@ export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", values: [
  *  三个开关连着写 = 仪表盘上连成一排（user 12-03「这三个我建议合租一个盒子」）。 */
 const ALIGN = {
   lock: { kind: "bool", label: "吸附", def: false, scope: "session", icon: "snap-master", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
-  snapToGeometry: { kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
-  snapToGrid: { kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
-  snapLength: { kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: fmtStep(m, "metric") })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },   // 下拉（user 12-03「吸附长度应该是下拉，参考一下旧的代码的单位页」：档的写法 = 单位页的 fmtStep）；不进磁铁的盒子，在「…」里
+  snapToGeometry: { stored: "to_geometry", kind: "bool", label: "吸到几何", def: true, scope: "session", icon: "snap-to-geometry", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
+  snapToGrid: { stored: "to_grid", kind: "bool", label: "取整", def: false, scope: "session", icon: "snap-to-grid", share: "snap", modes: ["freeform"], section: "对齐", onBar: true, box: "snap" },
+  snapLength: { stored: "length", kind: "enum", label: "吸附长度", values: unitSystemRow("metric").snaps.map((m) => ({ id: String(m), label: fmtStep(m, "metric") })), def: String(unitSystemRow("metric").defaultSnap), scope: "session", share: "snap", modes: ["freeform"], section: "对齐" },   // 下拉（user 12-03「吸附长度应该是下拉，参考一下旧的代码的单位页」：档的写法 = 单位页的 fmtStep）；不进磁铁的盒子，在「…」里
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 把手那一节：朝向、变换中心（UX 表第 85 件，2026-12-03）。**每把带把手的工具各记各的**（不写 share；user 12-03「我倾向于各记各的,blender反而需要切换」：缩放要底面中间的同时旋转要中间）。
  *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。
  *  朝向四档（user 12-03「axes，世界，物体，法向」）：坐标架那一档等坐标架工具，先灰着。变换中心三档（user 12-03「物体（参考blender），中间，底面中间」）：中间 = 包围盒的中心；包围盒照朝向的轴量。 */
 const FRAME = {
-  orient: { kind: "enum", label: "朝向", values: [
+  orient: { stored: "orientation", kind: "enum", label: "朝向", values: [
     { id: "axes", label: "坐标架", hint: "坐标架工具定的那一套轴", icon: "orient-axes", disabled: "坐标架工具还没做" },
     { id: "object", label: "物体", hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴", icon: "orient-object" },
     { id: "world", label: "世界", hint: "世界的 X / Y / Z", icon: "orient-world" },
@@ -261,18 +264,18 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
   return k.points || k.edges || k.faces ? k : null;
 }
 /** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
-const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }], def: "box", scope: "session", share: "selectDrag" } as const satisfies OptionDef;   // 框 / 套索收进「…」（user 12-02「框 vs 套索这个我觉得可以折叠」）
+const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }], def: "box", scope: "session", share: "select_drag" } as const satisfies OptionDef;   // 框 / 套索收进「…」（user 12-02「框 vs 套索这个我觉得可以折叠」）
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
 const PROPORTIONAL = {
-  proportional: { kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional", section: "软选择" },
-  proportionalSize: { kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
-  proportionalFalloff: { kind: "enum", label: "衰减", values: [
-    { id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "根" }, { id: "inverseSquare", label: "反平方" },
+  proportional: { stored: "enabled", kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional", section: "软选择" },
+  proportionalSize: { stored: "size", kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalFalloff: { stored: "falloff", kind: "enum", label: "衰减", values: [
+    { id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "根" }, { id: "inverse_square", label: "反平方" },
     { id: "sharp", label: "尖" }, { id: "linear", label: "线性" }, { id: "constant", label: "常数" }, { id: "random", label: "随机" },
   ], def: "smooth", scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
-  proportionalConnected: { kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
-  proportionalProjected: { kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalConnected: { stored: "connected", kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  proportionalProjected: { stored: "projected", kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
 } as const satisfies Readonly<Record<string, OptionDef>>;
 
 export const TOOL_OPTIONS = {
@@ -286,39 +289,39 @@ export const TOOL_OPTIONS = {
    *  新建什么 + 点一下时的尺寸（= 马前炮；拖 = 拖多大就多大）。尺寸 = 边长（立方体 / 平面）或直径（圆柱 / 圆锥 / 球），存米、按显示单位显示。马后炮（对齐 / 尺寸 / 段数）照右键新建那一套。 */
   create: {
     // 线圈排前面、默认圆圈（2026-10-28 夜 user「新建其实更常用的是2d的edge loop」）
-    kind: { kind: "enum", label: "形状", values: [{ id: "circleLoop", label: "圆圈（只有边）" }, { id: "squareLoop", label: "方框（只有边）" }, { id: "box", label: "立方体" }, { id: "cylinder", label: "圆柱" }, { id: "cone", label: "圆锥" }, { id: "sphere", label: "球" }, { id: "plane", label: "平面" }], def: "circleLoop", scope: "session" },
+    kind: { kind: "enum", label: "形状", values: [{ id: "circle_loop", label: "圆圈（只有边）" }, { id: "square_loop", label: "方框（只有边）" }, { id: "box", label: "立方体" }, { id: "cylinder", label: "圆柱" }, { id: "cone", label: "圆锥" }, { id: "sphere", label: "球" }, { id: "plane", label: "平面" }], def: "circle_loop", scope: "session" },
     // 平的形状拖的时候锁不锁长宽比（user 10-28 夜「拉出方框能不能拖动选择aspect，所以就是有锁aspect的和可以算aspect的」）：关 = 拖到哪长宽就多少（圆圈 = 椭圆），开 = 正方 / 正圆；按住 Shift 临时反过来
-    lockAspect: { kind: "bool", label: "锁比例", def: false, scope: "session", shownWhen: { key: "kind", in: ["circleLoop", "squareLoop", "plane"] } },
+    lockAspect: { stored: "lock_aspect", kind: "bool", label: "锁比例", def: false, scope: "session", shownWhen: { key: "kind", in: ["circle_loop", "square_loop", "plane"] } },
     size: { kind: "number", label: "点一下的尺寸", def: 1, min: 0.01, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session" },   // 量化以 min 为格点原点：min = step（0.001 / 0.1 会把 0.5 量成 0.501）
   },
   /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
   //   2026-11-28（Claude Opus 5.5，user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：同一格里两件事，按选区的样子露——
   //   有面 / 什么都没选（按在面上拖 = 插入）= 插入那五个；没面有边 = 倒边那一套；只有点 = 倒点那一套（没有沿边滑、斜接：Blender 倒点用不上）。
   //   倒角那一套 = Blender 倒角调整面板的全套、默认值同 Blender；拖之前设好 = 这一下就照它倒，落定后的小窗从这里起头。宽度是拖出来 / 打出来的。
-  offset: {
+  inset: {
     lock: ALIGN.lock, snapToGrid: ALIGN.snapToGrid, snapLength: ALIGN.snapLength,   // 插入的吸附只有取整（宽度一档一档；UX 表第 86 件）
     individual: { kind: "bool", label: "各自", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // 关 = 区域（选的面当一整块，只插外圈；Blender 的默认）
     even: { kind: "bool", label: "等宽", def: true, scope: "session", forSelection: INSET_SEL, section: "插入" },
     relative: { kind: "bool", label: "按边长", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },
     boundary: { kind: "bool", label: "破口也插", def: true, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
-    edgeRail: { kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
+    edgeRail: { stored: "edge_rail", kind: "bool", label: "沿边滑", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },
     outset: { kind: "bool", label: "往外插", def: false, scope: "session", shownWhen: { key: "individual", in: ["false"] }, forSelection: INSET_SEL, section: "插入" },   // Blender 的 Outset（2026-11-29 补）
-    selectOuter: { kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // Blender 的 Select Outer：插完选新长的那一圈
+    selectOuter: { stored: "select_outer", kind: "bool", label: "选外圈", def: false, scope: "session", forSelection: INSET_SEL, section: "插入" },   // Blender 的 Select Outer：插完选新长的那一圈
   },
   /** 倒角（2026-12-03 和插入分家，Claude Opus 5.5；user 11-30「插入和倒角分家」、12-03「把左栏的倒角……按照模式工具的标准……做好」）：原来在插入那一行的 bevel* 那一套原样搬来
    *  （左栏的倒角、Ctrl+B / Ctrl+Shift+B 读的都是这一行）。只对边和点（选着面 = 倒它的边）。 */
   bevel: {
-    bevelOffsetType: { kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelSegments: { kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelProfile: { kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelClamp: { kind: "bool", label: "夹住重叠", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelLoopSlide: { kind: "bool", label: "沿边滑", def: true, scope: "session", forSelection: ["edge"], section: "倒角" },
-    bevelMiterOuter: { kind: "enum", label: "外斜接", values: [{ id: "sharp", label: "尖" }, { id: "patch", label: "补块" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
-    bevelMiterInner: { kind: "enum", label: "内斜接", values: [{ id: "sharp", label: "尖" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
-    bevelSpread: { kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session", shownWhen: { key: "bevelMiterInner", in: ["arc"] }, forSelection: ["edge"], section: "倒角" },
-    bevelVmesh: { kind: "enum", label: "角上", values: [{ id: "adj", label: "网格填充" }, { id: "cutoff", label: "截断" }], def: "adj", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelMarkSeam: { kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
-    bevelMarkSharp: { kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelOffsetType: { stored: "offset_type", kind: "enum", label: "量法", values: [{ id: "offset", label: "偏移" }, { id: "width", label: "宽" }, { id: "depth", label: "深" }, { id: "percent", label: "百分比" }, { id: "absolute", label: "沿边" }], def: "offset", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelSegments: { stored: "segments", kind: "number", label: "段数", def: 1, min: 1, max: 1000, step: 1, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelProfile: { stored: "profile", kind: "number", label: "形状", def: 0.5, min: 0, max: 1, step: 0.05, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelClamp: { stored: "clamp", kind: "bool", label: "夹住重叠", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelLoopSlide: { stored: "loop_slide", kind: "bool", label: "沿边滑", def: true, scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelMiterOuter: { stored: "miter_outer", kind: "enum", label: "外斜接", values: [{ id: "sharp", label: "尖" }, { id: "patch", label: "补块" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelMiterInner: { stored: "miter_inner", kind: "enum", label: "内斜接", values: [{ id: "sharp", label: "尖" }, { id: "arc", label: "圆弧" }], def: "sharp", scope: "session", forSelection: ["edge"], section: "倒角" },
+    bevelSpread: { stored: "spread", kind: "number", label: "内弧摊开", def: 0.1, min: 0, max: 10000, step: 0.01, quantity: { q: "length" }, scope: "session", shownWhen: { key: "bevelMiterInner", in: ["arc"] }, forSelection: ["edge"], section: "倒角" },
+    bevelVmesh: { stored: "vmesh", kind: "enum", label: "角上", values: [{ id: "adj", label: "网格填充" }, { id: "cutoff", label: "截断" }], def: "adj", scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelMarkSeam: { stored: "mark_seam", kind: "bool", label: "标接缝", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
+    bevelMarkSharp: { stored: "mark_sharp", kind: "bool", label: "标硬边", def: false, scope: "session", forSelection: BEVEL_SEL, section: "倒角" },
   },
   /** 环切（2026-12-02 Claude Opus 5.5；user 12-02「环切的时候鼠标滚轮是不是应该可以调整段数」）：切几刀。切之前（悬停、Ctrl+R 借着）滚轮 / PageUp / PageDown 改，
    *  照 Blender 环切的第一步；切完小窗里还能改。范围同小窗。 */
@@ -326,7 +329,7 @@ export const TOOL_OPTIONS = {
   copy: { ...PICK, ...FRAME, ...ALIGN },
   /** 刀：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」），没有「吸到几何」那一格；吸附开着、勾了取整 = 边上的刀点从近的那一头量、取吸附长度的整数倍（UX 表第 86 件）。 */
   knife: { lock: ALIGN.lock, snapToGrid: ALIGN.snapToGrid, snapLength: ALIGN.snapLength },
-  loopCut: {
+  loop_cut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },
   // 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；user 11-28「catsup: 加上选成环、扩选、软选择」）：Blender 的比例编辑那一组工具设置，
@@ -362,17 +365,17 @@ export const TOOL_OPTIONS = {
   scale: { ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG },
   /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
-  pp: {
+  extrude: {
     ...PICK, ...ALIGN,
-    mode: { kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
+    mode: { share: "extrude_hard_surface", kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
     // 自由建模的挤出（2026-11-29 Claude Opus 5.5，user「E和I没做彻底……和blender对拍」）：Blender 的 E 和 Alt+E 菜单里挤面的四样；默认 = E。只有选了面时后三样才不一样。
-    extrudeMode: { kind: "enum", label: "挤法", values: [
+    extrudeMode: { stored: "mode", share: "extrude_freeform", kind: "enum", label: "挤法", values: [
       { id: "region", label: "挤出", hint: "选的当一整块挤出去，沿平均法向拖（Blender E）" },
       { id: "normals", label: "沿各自法向", hint: "一整块挤出去，每个点沿自己的法向走（Blender Extrude Faces Along Normals）" },
       { id: "individual", label: "各自的面", hint: "每张面单独挤出去（Blender Extrude Individual Faces）" },
       { id: "manifold", label: "流形", hint: "和挤出方向垂直的侧面并进旁边的面（Blender Extrude Manifold）" },
     ], def: "region", scope: "session", modes: ["freeform"] },
-    extrudeEven: { kind: "bool", label: "等厚", def: false, scope: "session", modes: ["freeform"], shownWhen: { key: "extrudeMode", in: ["normals"] } },   // Blender 收缩 / 膨胀的 Offset Even（默认关、Alt 切）
+    extrudeEven: { stored: "even", share: "extrude_freeform", kind: "bool", label: "等厚", def: false, scope: "session", modes: ["freeform"], shownWhen: { key: "extrudeMode", in: ["normals"] } },   // Blender 收缩 / 膨胀的 Offset Even（默认关、Alt 切）
   },
   /** 膨胀 / 收缩（自由建模，id = shrink；Blender Shrink / Fatten，2026-12-08）：等厚 = Blender 的 Offset Even（默认关）。吸附只有总开关、吸到几何、取整（没有锁轴：每个点沿自己的法向）。 */
   shrink: {
@@ -411,16 +414,16 @@ export const TOOL_OPTIONS = {
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
   /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */
-  weldErase: {
+  weld_erase: {
     /** 反向（user 10-26「软边橡皮快捷键和马前炮可以变成相反操作（就是标记硬边），焊边也一样」）：拆开 = 刮过的曲线炸回一段段；按住 Shift = 这里选的反面。 */
     action: { kind: "enum", label: "动作", values: [{ id: "weld", label: "焊接" }, { id: "split", label: "拆开", hint: "刮过的曲线拆回一段段（按住 Shift 临时反过来）" }], def: "weld", scope: "session" },
-    maxDeg: { kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session" },
+    maxDeg: { stored: "max_deg", kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session" },
   },
   /** 软边橡皮（「第三个橡皮……原理一样。共面就删边，不共面就改软边」）：两膜二面角 ≤ 这个角才软化（+ 平滑）；共面直接删边并面；更尖的不碰。默认 45°（2026-10-30：20° 挡掉 12 段圆柱）。 */
-  softErase: {
+  soft_erase: {
     /** 反向（同上）：硬化 = 刮过的边去掉软 + 平滑（Blender 的 mark sharp）；按住 Shift = 这里选的反面。 */
     action: { kind: "enum", label: "动作", values: [{ id: "soften", label: "软化" }, { id: "harden", label: "硬化", hint: "刮过的边变硬（= 标记硬边；按住 Shift 临时反过来）" }], def: "soften", scope: "session" },
-    maxDeg: { kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session", modes: ["geometry"] },
+    maxDeg: { stored: "max_deg", kind: "number", label: "最大角度", def: 45, min: 1, max: 90, step: 1, unit: "°", scope: "session", modes: ["geometry"] },
   },
   /** 软编辑笔刷（鼓起 / 抹平 / 压平，2026-10-29 Opus 5.5）：一下刷多少；半径和软选择共用。 */
   brush: {
@@ -428,13 +431,13 @@ export const TOOL_OPTIONS = {
   },
   // 画画工作台（贴图主线 1-7）：笔 / 橡皮各一套；大小 = 屏幕像素、浓度 = 不透明度（这两样在左栏 dial）、硬度 = 笔尖边缘（工具条）；doc = 跟文件走（user 11-11「笔的设置记在哪 学weebpaint」）。
   //   出厂值 = 默认那支笔记录里的初值（src/paint/brush-records.ts：笔 = sketch 草稿笔、橡皮 = eraser；只在笔的记录里说一处，这里的数由 test/tool-base.test.ts 对着它核）。
-  paintPen: {
+  paint_pen: {
     brush: { kind: "enum", label: "笔", values: [{ id: "pen", label: "平涂" }, { id: "sketch", label: "草稿笔" }, { id: "ink", label: "勾线笔" }], def: "sketch", scope: "doc" },
     size: { kind: "number", label: "大小", def: 6, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", elsewhere: true },
     opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", elsewhere: true },
     hardness: { kind: "number", label: "硬度", def: 0.75, min: 0, max: 1, step: 0.05, scope: "doc" },
   },
-  paintEraser: {
+  paint_eraser: {
     size: { kind: "number", label: "大小", def: 24, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", elsewhere: true },
     opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", elsewhere: true },
     hardness: { kind: "number", label: "硬度", def: 0.8, min: 0, max: 1, step: 0.05, scope: "doc" },
@@ -464,23 +467,35 @@ export function optionGroup(tool: string, key: string): string | null {
   const def = rowDefs(tool)?.[key];
   return def ? (def.share ?? tool) : null;
 }
-/** 配置组 → 键 → 声明：每把工具一组（不含共用的选项），每个 share 一组（从各工具的表里收；同名的取第一次见到的，各工具写成一样由测试守）。工具名和 share 名不许重。 */
+/** 这把工具的这个选项在它那个配置组里的键名（存进文件的名字）：声明里写了 stored = 那一个，不然 = 表里的键。表里没有 = null。 */
+export function optionKey(tool: string, key: string): string | null {
+  const def = rowDefs(tool)?.[key];
+  return def ? (def.stored ?? key) : null;
+}
+/** 配置组 → 键（存进文件的名字）→ 声明：每把工具一组（不含共用的选项），每个 share 一组（从各工具的表里收；同名的取第一次见到的，各工具写成一样由测试守）。工具名和 share 名不许重。 */
 export const OPTION_GROUPS: Readonly<Record<string, Readonly<Record<string, OptionDef>>>> = (() => {
   const out: Record<string, Record<string, OptionDef>> = {};
   for (const [tool, opts] of Object.entries(TOOL_OPTIONS as Table)) {
     out[tool] = {};
-    for (const [key, def] of Object.entries(opts)) if (!def.share) out[tool][key] = def;
+    for (const [key, def] of Object.entries(opts)) if (!def.share) out[tool][def.stored ?? key] = def;
   }
   for (const opts of Object.values(TOOL_OPTIONS as Table)) for (const [key, def] of Object.entries(opts)) if (def.share) {
     if (def.share in (TOOL_OPTIONS as Table)) throw new Error(`tool-config: share "${def.share}" collides with a tool name`);
-    (out[def.share] ??= {})[key] ??= def;
+    (out[def.share] ??= {})[def.stored ?? key] ??= def;
   }
   return out;
 })();
+const STORED_KEYS: ReadonlyMap<string, string> = (() => {
+  const m = new Map<string, string>();
+  for (const [tool, opts] of Object.entries(TOOL_OPTIONS as Table)) for (const [key, def] of Object.entries(opts)) m.set(`${def.share ?? tool}\0${key}`, def.stored ?? key);
+  return m;
+})();
+/** 配置组里的一个选项：表里的键 → 存进文件的键名。界面和工具交回来的是（配置组、表里的键），读写配置之前过一遍这里。配置组里没有这个键 = 原样交回。 */
+export const storedKey = (group: string, key: string): string => STORED_KEYS.get(`${group}\0${key}`) ?? key;
 /** 这把工具那一行，照 get 读每个选项（get = 读配置组里的一个键）；表里没有这把工具 = {}。工具拿到的就是这一行，不知道哪个值住哪个组。 */
 export function toolRow(tool: string, get: (group: string, key: string) => OptionValue): Record<string, OptionValue> {
   const defs = rowDefs(tool), out: Record<string, OptionValue> = {};
-  if (defs) for (const [key, def] of Object.entries(defs)) out[key] = get(def.share ?? tool, key);
+  if (defs) for (const [key, def] of Object.entries(defs)) out[key] = get(def.share ?? tool, def.stored ?? key);
   return out;
 }
 /** 这把工具标着 wheel 的那一格（滚轮改它；2026-12-02）：没有 = null。 */

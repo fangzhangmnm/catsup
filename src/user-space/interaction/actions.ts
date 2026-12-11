@@ -20,7 +20,7 @@ import type { Workbench } from "../workbench/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
 import { ACTIVE_PATH, XRAY } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { TOOL_OPTIONS, optionGroup, pickKindsOf, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-options.ts";
+import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-options.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -149,11 +149,11 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 软选择：O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。值 = 移动 / 旋转 / 缩放共用的那一行 ----------
   function softKey(action: string): void {
-    const G = optionGroup("move", "proportional")!, on = wb.config.get(G, "proportional"), R = Number(wb.config.get(G, "proportionalSize"));
-    const ok = action === "soft.toggle" ? wb.config.set(G, "proportional", !on)
-      : wb.config.set(G, "proportionalSize", action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
+    const G = optionGroup("move", "proportional")!, on = wb.config.get(G, storedKey(G, "proportional")), R = Number(wb.config.get(G, storedKey(G, "proportionalSize")));
+    const ok = action === "soft.toggle" ? wb.config.set(G, storedKey(G, "proportional"), !on)
+      : wb.config.set(G, storedKey(G, "proportionalSize"), action === "soft.bigger" ? Math.max(R * 1.1, R + 0.001) : Math.min(R / 1.1, R - 0.001));
     if (!ok) return;
-    const now = { proportional: wb.config.get(G, "proportional"), proportionalSize: wb.config.get(G, "proportionalSize") };
+    const now = { proportional: wb.config.get(G, storedKey(G, "proportional")), proportionalSize: wb.config.get(G, storedKey(G, "proportionalSize")) };
     if (action !== "soft.toggle") d.refresh();   // 手势里：照最后的位置补一帧，新半径马上看得到
     d.say(action === "soft.toggle" ? (now.proportional ? "软选择 开" : "软选择 关") : `软选择半径 ${now.proportionalSize} m`);
   }
@@ -260,9 +260,9 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------
   function pick(kind: PickKind, how: "solo" | "toggle"): void {
-    const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, "pickVerts") === true, edges: wb.config.get(G, "pickEdges") === true, faces: wb.config.get(G, "pickFaces") === true };
+    const G = optionGroup("select", "pickVerts")!, cur = { verts: wb.config.get(G, storedKey(G, "pickVerts")) === true, edges: wb.config.get(G, storedKey(G, "pickEdges")) === true, faces: wb.config.get(G, storedKey(G, "pickFaces")) === true };
     const next = pickAfter(cur, kind, how);
-    for (const [k, v] of [["pickVerts", next.verts], ["pickEdges", next.edges], ["pickFaces", next.faces]] as const) wb.config.set(G, k, v);
+    for (const [k, v] of [["pickVerts", next.verts], ["pickEdges", next.edges], ["pickFaces", next.faces]] as const) wb.config.set(G, storedKey(G, k), v);
     d.say(pickSay(next));
   }
 

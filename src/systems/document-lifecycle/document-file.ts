@@ -130,7 +130,7 @@ function deepFreeze<T>(v: T): T {
   return v;
 }
 /** 包的样子：什么算 GUID 问元婴；每个有定义的 property、每种几何类型现在的号 = 文档的口收的那张表；容器还转租给谁 = 叫的人递的。
- *  说几何是哪一种的那个 property = 几何类型那一层的 geometry_type 和它的读法（各家没有交它的定义 = 不给：都照 unknown-type）。 */
+ *  说几何是哪一种的那个 property = 几何类型那一层的 geometry_type 和它的读法（各家没有交它的定义 = 不给：都照 unknown_type）。 */
 const formatOf = (definitions: Definitions, tenants: readonly ContainerTenant[] = []): PackageFormat => ({
   isGuid, properties: definitions.properties, geometryTypes: definitions.geometryTypes, tenants,
   ...(Object.prototype.hasOwnProperty.call(definitions.properties, GEOMETRY_TYPE_KEY) ? { geometryTypeProperty: { name: GEOMETRY_TYPE_KEY, nameIn: geometryTypeNameIn } } : {}),
@@ -394,9 +394,9 @@ export class DocumentFile<D extends FileSide> {
         const t = r.table(g, domain)!;
         for (const spec of t.columns()) {
           const col = `${domain}.${spec.name}`;
-          if (spec.type === "unknown") out.push({ id: JSON.stringify(["column-type", g, col]), where, name: col, kind: "column-type", why: null, detail: String(spec.carried?.type ?? ""), bytes: t.end * (spec.width ?? 1) * (STORE_BYTES[spec.store ?? ""] ?? 0), cleared: false, clean: [{ name: "document.asset.deleteAttribute", args: { guid: g, domain, name: spec.name } }] });
-          const keys = Object.keys(spec.carried ?? {}).filter((k) => !(k === "type" && spec.type === "unknown"));
-          if (keys.length) out.push({ id: JSON.stringify(["column-keys", g, col]), where, name: col, kind: "column-keys", why: null, detail: keys.join(", "), bytes: jsonBytes(Object.fromEntries(keys.map((k) => [k, spec.carried![k]]))), cleared: false, clean: null });
+          if (spec.type === "unknown") out.push({ id: JSON.stringify(["column-type", g, col]), where, name: col, kind: "column-type", why: null, detail: String(spec.unknown_fields?.type ?? ""), bytes: t.end * (spec.tuple_size ?? 1) * (STORE_BYTES[spec.store ?? ""] ?? 0), cleared: false, clean: [{ name: "document.asset.deleteAttribute", args: { guid: g, domain, name: spec.name } }] });
+          const keys = Object.keys(spec.unknown_fields ?? {}).filter((k) => !(k === "type" && spec.type === "unknown"));
+          if (keys.length) out.push({ id: JSON.stringify(["column-keys", g, col]), where, name: col, kind: "column-keys", why: null, detail: keys.join(", "), bytes: jsonBytes(Object.fromEntries(keys.map((k) => [k, spec.unknown_fields![k]]))), cleared: false, clean: null });
         }
       }
     }

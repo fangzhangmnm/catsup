@@ -58,7 +58,7 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
         const spec = input.columns(d).find((c) => c.name === name);
         if (!spec) throw new Error(`modifiers: ${d} has no column ${name}`);
         const src = input.column(d, name), w = spec.width, out = new (ctorOf(src))(r.rows * w);
-        const rule = spec.inherit, b = r.blend;
+        const rule = spec.inheritance, b = r.blend;
         const mixes = rule ? rule.interpolation === "linear" : !ArrayBuffer.isView(src) || src instanceof Float64Array || src instanceof Float32Array;
         const empty = rule?.grown === "nan" ? NaN : spec.of !== undefined ? -1 : 0;
         for (let i = 0; i < r.rows; i++) {

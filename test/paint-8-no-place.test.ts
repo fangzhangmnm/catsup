@@ -16,7 +16,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1) as Guid, COL = "UVMap";
-const UV_SPEC = { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
 function rng(seed: number): () => number { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 function scene(): { d: Document; api: APIRegistry } {
@@ -125,7 +125,7 @@ describe("三家答的一样", () => {
 describe("元婴：一格是凭空来的，照这一列声明的「凭空」填", () => {
   it("加列：grown: nan 的列每一格 NaN；别的列照旧是默认值；撤销、重做对", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "plain", type: "genericFloat", width: 2, inherit: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
+    api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: "plain", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }] as never);
     const t = d.reader.table(ROOT, "corner")!;
     assert(t.end > 0 && Array.from(t.column(COL)).every((x) => Number.isNaN(x)), "写了 nan 的列");
     assert(Array.from(t.column("plain")).every((x) => x === 0), "没写 nan 的列");
@@ -139,7 +139,7 @@ describe("元婴：一格是凭空来的，照这一列声明的「凭空」填"
   it("加行没给这一列的值（挤出长出新的角；点表上加一列 nan 的再加点）：新的格是 NaN", () => {
     const { d, api } = scene();
     api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 8 } }] as never);
-    api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "point", spec: { name: "weight", type: "genericFloat", inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }] as never);
+    api.runGesture([{ name: "document.asset.addAttribute", args: { guid: ROOT, domain: "point", spec: { name: "weight", type: "generic_float", inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }] as never);
     const before = d.reader.table(ROOT, "point")!.end;
     api.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "point", name: "weight", rows: Int32Array.from({ length: before }, (_, i) => i), values: new Float64Array(before).fill(0.5) } }] as never);
     api.runGesture([{ name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }] as never);

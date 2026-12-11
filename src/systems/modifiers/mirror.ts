@@ -9,10 +9,10 @@
 //   · 点：那个坐标恰好是 0 的两半共用，不照第二份；别的照一份，那个坐标取反。
 //   · 边：两头都共用的边两半共用；别的照一份。没有面的边、没有边的点一样照。
 //   · 面、角：一圈点全在镜像面上的面两半共用（2026-12-08；躺在镜像面上的面照一份就是叠着的两张）；别的每一个照一份。面的绕向翻过来（一圈倒着走），所以角的 next、edge 是这里重算的。
-//   · 中线：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、人没有标成棱（sharp_edge）的 = 写成「不画线」（soft）。人标了的照标的。
+//   · 中线：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、人没有标成棱（sharp）的 = 写成「不画线」（soft）。人标了的照标的。
 //   · 别的列一律照抄（修改器系统照来历带）：UV 照抄 = 两半共用同一块像素。
 // 不按位置找一对，没有容差，不猜哪一半为准（ai-docs/20261123-mirror-data-needs.md 第八节那张表）。
-// 这里知道多边形网格的真相六列和 sharp_edge、soft 两个标记的名字；不知道元婴、谁读结果。
+// 这里知道多边形网格的真相六列和 sharp、soft 两个标记的名字；不知道元婴、谁读结果。
 import { version } from "../../backward-compatibility/index.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { Modifier, type ModifierDomainResult, type ModifierParams, type ModifierResult } from "./modifier.ts";
@@ -127,7 +127,7 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     // ---- 中线：共用的边、存着的一半只有一张面用它、没标成棱 = 不画线
     const edgeColumns: { [name: string]: { width: number; values: AttributeNumbers } } = { point: { width: 2, values: edgePoint } };
     const has = (name: string): boolean => input.columns("edge").some((c) => c.name === name);
-    const sharp = has("sharp_edge") ? input.column("edge", "sharp_edge") : null, softIn = has("soft") ? input.column("edge", "soft") : null;
+    const sharp = has("sharp") ? input.column("edge", "sharp") : null, softIn = has("soft") ? input.column("edge", "soft") : null;
     let soft: Uint8Array | null = null;
     for (let e = 0; e < nE; e++) {
       if (edgeTo[e] !== e || uses[e] !== 1 || (sharp && sharp[e] !== 0)) continue;

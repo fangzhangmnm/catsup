@@ -169,7 +169,7 @@ describe("修改器收尾：重切", () => {
 });
 
 describe("修改器收尾：部件的覆盖里写修改器", () => {
-  it("document.part.add 带着 modifiers 的覆盖、document.part.setProperty 写 modifiers / smooth_default = 拒，说一句，一格没写", () => {
+  it("document.part.add 带着 modifiers 的覆盖、document.part.setProperty 写 modifiers / default_smooth_mode = 拒，说一句，一格没写", () => {
     const { api, doc } = fresh();
     const OWNER = "00000000-0000-4000-8000-0000000000c1", PART = "00000000-0000-4000-8000-0000000000d1", PART2 = "00000000-0000-4000-8000-0000000000d2";
     api.runGesture([{ name: "document.asset.add", args: { guid: OWNER, type: "definitions", properties: { name: { value: "owner" }, geometry_type: { value: "empty" } } } }] as Call[]);
@@ -178,7 +178,7 @@ describe("修改器收尾：部件的覆盖里写修改器", () => {
     const before = JSON.stringify(doc.reader.find(OWNER, []));
     api.runGesture([{ name: "document.part.add", args: { owner: OWNER, part: { guid: PART2, asset: G, override: { modifiers: { items: [] } } } } }] as Call[]);
     assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `说了一句：${api.lastComments().map((c) => c.code).join()}`);
-    for (const name of ["modifiers", "smooth_default"]) {
+    for (const name of ["modifiers", "default_smooth_mode"]) {
       api.runGesture([{ name: "document.part.setProperty", args: { owner: OWNER, parts: [PART], name, value: { value: 1 } } }] as Call[]);
       assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `${name}：说了一句`);
     }

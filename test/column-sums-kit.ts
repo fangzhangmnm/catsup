@@ -17,7 +17,7 @@ interface TabSum { rows: number; cols: Map<string, ColSum> }
 interface Own { tables: Map<string, TabSum>; blob: Json | null }
 
 function colSum(t: ArrayTable, spec: ColumnSpec): ColSum {
-  const w = spec.width ?? 1, data = t.column(spec.name);
+  const w = spec.tuple_size ?? 1, data = t.column(spec.name);
   let sum = 0, n = 0;
   for (let r = 0; r < t.end; r++) {
     if (!t.alive(r)) continue;
@@ -105,21 +105,21 @@ const nums = (v: unknown): number[] => (Array.isArray(v) ? v.map((x) => Number(x
 /** 新表的三列：p（f64 宽 2）、o（f64）、i（i32）。 */
 function initCols(rows: number) {
   return [
-    { spec: { name: "p", type: "genericFloat" as const, width: 2 }, data: new Array<number>(rows * 2).fill(1) },
-    { spec: { name: "o", type: "genericFloat" as const }, data: new Array<number>(rows).fill(2) },
-    { spec: { name: "i", type: "genericInt" as const }, data: new Array<number>(rows).fill(3) },
+    { spec: { name: "p", type: "generic_float" as const, tuple_size: 2 }, data: new Array<number>(rows * 2).fill(1) },
+    { spec: { name: "o", type: "generic_float" as const }, data: new Array<number>(rows).fill(2) },
+    { spec: { name: "i", type: "generic_int" as const }, data: new Array<number>(rows).fill(3) },
   ];
 }
 /** 加 n 行时递的值：行号列不递（= −1，不指着任何一行），别的列递 0。 */
 function mustValues(t: ArrayTable, n: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
-  for (const c of t.columns()) if (c.type !== "index") out[c.name] = new Array<number>(n * (c.width ?? 1)).fill(0);
+  for (const c of t.columns()) if (c.type !== "index") out[c.name] = new Array<number>(n * (c.tuple_size ?? 1)).fill(0);
   return out;
 }
 /** 原来的 setHas 那一格（上岸表第 127 件之后都是普通的写）：off = 那几格写成默认值（行号列 −1，别的 0）；on = 把那几格现在的数照原样 set 回去。列不在 = 底下抛。 */
 function hasOnOff(t: ArrayTable, p: Parameters<ArrayTable["set"]>[0], column: string, rows: number[], on: boolean): void {
   const c = t.columns().find((x) => x.name === column);
-  const w = c?.width ?? 1, d = c ? t.column(column) : [], z = c?.type === "index" ? -1 : 0;
+  const w = c?.tuple_size ?? 1, d = c ? t.column(column) : [], z = c?.type === "index" ? -1 : 0;
   t.set(p, column, rows, rows.flatMap((r) => (r >= 0 && r < t.end ? Array.from({ length: w }, (_, j) => (on ? d[r * w + j] : z)) : [Number.NaN])));
 }
 /** 只在测试里用的底层命令：直接叫写的面。参数乱写 = 底下抛。 */
@@ -156,7 +156,7 @@ function lowCommands(freshNow: () => void) {
         for (const r of v.rows) for (let k = 0; k < v.width; k++) v.data[r * v.width + k] = Number(a.value) + k;   // 再写
       } },
     { name: "testCols.addColumn", tier: "low", doc: "Test only: adds a column.", params: { guid: G_, kind: J_, column: J_ },
-      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
+      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
     { name: "testCols.removeColumn", tier: "low", doc: "Test only: removes a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { tab(w, a as A).removeColumn(p, a.column as string); } },
     { name: "testCols.putBytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { guid: G_, length: J_ },
@@ -192,7 +192,7 @@ function lowCommands(freshNow: () => void) {
           for (const s of t2.columns()) {
             if (s.type !== "index" || s.of !== kind) continue;
             t2.removeColumn(p, s.name);
-            t2.addColumn(p, s, Array.from({ length: t2.end * (s.width ?? 1) }, (_, i) => (n ? Math.floor(i / (s.width ?? 1)) % n : 0)));
+            t2.addColumn(p, s, Array.from({ length: t2.end * (s.tuple_size ?? 1) }, (_, i) => (n ? Math.floor(i / (s.tuple_size ?? 1)) % n : 0)));
           }
         }
       } },
@@ -218,20 +218,20 @@ export function lowCall(d: Document, rnd: () => number): Call {
     const live: number[] = [];
     for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
     const row = () => (live.length ? pick(live) : 0), cols = t.columns().map((c) => c.name);
-    const f64 = t.columns().filter((c) => c.type === "genericFloat" || c.type === "floatWithUnit").map((c) => c.name);
+    const f64 = t.columns().filter((c) => c.type === "generic_float" || c.type === "float_with_unit").map((c) => c.name);
     switch (Math.floor(rnd() * 10)) {
       case 0: return { name: "testCols.removeTable", args: { guid: tg, kind } };
       // 第三十刀：能换成正式的 asset.* 命令的都换了；testCols.* 只留一条命令造不出来的（一下造三列带行的表、删还有行的表、经视图写、同一步删加再指）
       case 1: { const n = 1 + Math.floor(rnd() * 3); return { name: "document.asset.addElements", args: { guid: tg, domain: kind, count: n, values: mustValues(t, n) } }; }
       case 2: return { name: "document.asset.deleteElements", args: { guid: tg, domain: kind, rows: [row()] } };
-      case 3: { const c = pick(cols.length ? cols : ["p"]), w = t.columns().find((x) => x.name === c)?.width ?? 1;
+      case 3: { const c = pick(cols.length ? cols : ["p"]), w = t.columns().find((x) => x.name === c)?.tuple_size ?? 1;
         return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: c, rows: [row()], values: Array.from({ length: w }, () => Math.floor(rnd() * 100)) } }; }
       case 4: { const rs = [row(), row()];
         if (rnd() < 0.5) return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map(() => 0) } };
         const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
         return { name: "document.asset.setAttributeValues", args: { guid: tg, domain: kind, name: "o", rows: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "testCols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
-      case 7: return { name: "document.asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "genericFloat", inherit: { merge: "same", grown: "empty", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
+      case 7: return { name: "document.asset.addAttribute", args: { guid: tg, domain: kind, spec: { name: "q", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
       case 8: return { name: "document.asset.deleteAttribute", args: { guid: tg, domain: kind, name: pick(["q", "o"]) } };
       default: {
         if (rnd() >= 0.3) return { name: "document.asset.copy", args: { from: tg, to: to() } };
@@ -319,7 +319,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
   switch (Math.floor(rnd() * 7)) {
     case 0: case 1: {
       const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
-      return { name: "document.asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inherit: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+      return { name: "document.asset.addAttribute", args: { guid: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
     }
     case 2: {
       const mine = ixHere.filter((x) => x[0] === kind);
@@ -350,7 +350,7 @@ export function tablesLook(d: Document): string {
     for (const k of [...d.reader.domains(g)].sort(byStr)) {
       const t = d.reader.table(g, k)!, live: number[] = [];
       for (let r = 0; r < t.end; r++) if (t.alive(r)) live.push(r);
-      ts.push([k, live, t.columns().map((c) => { const w = c.width ?? 1, data = t.column(c.name); return [c, live.map((r) => Array.from({ length: w }, (_, j) => data[r * w + j]))]; })]);
+      ts.push([k, live, t.columns().map((c) => { const w = c.tuple_size ?? 1, data = t.column(c.name); return [c, live.map((r) => Array.from({ length: w }, (_, j) => data[r * w + j]))]; })]);
     }
     out.push([g, ts, d.reader.tableNotes(g) ?? null]);
   }
@@ -362,7 +362,7 @@ export function deadIndexCell(d: Document): string | null {
     const t = d.reader.table(g, k)!;
     for (const c of t.columns()) {
       if (c.type !== "index") continue;
-      const to = d.reader.table(g, c.of!), w = c.width ?? 1, data = t.column(c.name);
+      const to = d.reader.table(g, c.of!), w = c.tuple_size ?? 1, data = t.column(c.name);
       for (let r = 0; r < t.end; r++) {
         if (!t.alive(r)) continue;
         for (let j = 0; j < w; j++) { const x = data[r * w + j]; if (x !== -1 && (!to || !to.alive(x))) return `${g} ${k}.${c.name} row ${r}: ${x} (${c.of} ${to ? "has no such live row" : "is not there"})`; }

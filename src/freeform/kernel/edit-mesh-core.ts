@@ -3,7 +3,7 @@
 // edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：加「并一片面」（joinFaceRegions，Blender 的 BM_faces_join）；并两张面改成它的两张面的情形——两张面共着一串边时，整串和中间的点一起去掉（以前拒）。
 // 只写一遍，两份底座（base.ts 的 MeshBase：写在表上的、内存里的）共用。上层只认 edit-mesh.ts 那一个接口；这个文件把底座包成那个接口。
 // 规矩：
-//   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照这一列自己声明的继承规则（ColumnSpec.inherit）算。
+//   · 来历只在这里推：写操作的人只说「拷贝」「照着」「挨着」，边和角的来历由这里照设计第二节推；每一列的值照这一列自己声明的继承规则（ColumnSpec.inheritance）算。
 //     这里不认识任何列名（上岸表第 114 件，user 2026-11-30；原来按列名的那张表 provenance.ts 删了，内置列的声明在 lib/mesh/columns.ts）。
 //   · 底座只给结构的读写和「反过来查」；老的问法（一对点上的边、一对点上的面、一个点上的面……）在这里从底座的问法拼出来，不另存。
 //   · 值先算好，再交给底座写：抛之前一格不写。
@@ -106,7 +106,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     if (!cols.length || !from.length) return undefined;
     const out: Record<string, Cell[]> = {};
     for (const col of cols) {
-      const rule = col.inherit, linear = rule.interpolation === "linear";
+      const rule = col.inheritance, linear = rule.interpolation === "linear";
       // 每一新行在这一列上：一行的行号（照抄）/ −1（凭空）/ Blend（要混）
       const src = from.map((s, i): Source => (rule.grown === "nan" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
       const want = new Set<number>();
@@ -265,7 +265,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
   const mergeValues = (d: BaseDomain, into: number, rows: readonly number[]): { writes: Write[]; notes: MeshComment[] } => {
     const writes: Write[] = [], notes: MeshComment[] = [];
     for (const col of b.columnsOf(d)) {
-      const rule = col.inherit, cells = b.readCells(d, col.name, rows);
+      const rule = col.inheritance, cells = b.readCells(d, col.name, rows);
       const differ = cells.some((x) => !sameCell(x, cells[0]));
       const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x))!)
         : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
@@ -281,7 +281,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     const out: Write[] = [], top = most(x);
     if (top < 0) return out;
     for (const col of b.columnsOf(d)) {
-      const v = col.inherit.interpolation === "linear" ? mixed(x, (r) => b.readCells(d, col.name, [r])[0], col.width)! : b.readCells(d, col.name, [top])[0];
+      const v = col.inheritance.interpolation === "linear" ? mixed(x, (r) => b.readCells(d, col.name, [r])[0], col.width)! : b.readCells(d, col.name, [top])[0];
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) out.push({ d, row: into, col: col.name, cell: v });
     }
     return out;
@@ -447,7 +447,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     const ownOf = new Map(targets.map((t) => [t.c, t.own] as const));
     const writes: Write[] = [], corrected = new Map<string, Set<number>>();   // attribute → 被按位置重新取了值的 corner
     for (const col of cols) {
-      if (col.inherit.interpolation !== "linear") continue;
+      if (col.inheritance.interpolation !== "linear") continue;
       const got = new Map<number, Cell>();
       const cell = (r: number): Cell => { let v = got.get(r); if (!v) { v = b.readCells("corner", col.name, [r])[0]; got.set(r, v); } return v; };
       const done = new Set<number>();
@@ -472,7 +472,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     }
     // 从老 face 的一条 edge 上长出来的 face：现在判
     for (const col of cols) {
-      if (col.inherit.grown !== "nan") continue;
+      if (col.inheritance.grown !== "nan") continue;
       const done = corrected.get(col.name), nan: Cell = new Array<number>(col.width).fill(NaN);
       for (const f of grownFromEdge) {
         if (!b.faceAlive(f)) continue;

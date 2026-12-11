@@ -155,13 +155,13 @@ const GEOMETRY: Partial<Record<Tool, Stance>> = {
   rotate: S({ grab: "element", tap: "place", emptyDrag: "none", direction: "frame", snap: "infer", shift: "15° 档反转", ctrl: "复制", alt: "（= 复制）", center: "grab", lock: "plane", grammar: "steps", after: "none", charge: true, intent: true }),   // 三击：圆心 / 参考 / 角度
   scale: S({ grab: "handle", tap: "none", emptyDrag: "none", direction: "frame", snap: "infer", shift: "面心柄 = 等比、锚点仍在对面（UX35）", ctrl: "—", alt: "—", center: "bbox", lock: null, grammar: "direct", after: "keep", charge: false, intent: true }),
   transform: S({ grab: "handle", tap: "none", emptyDrag: "none", direction: "frame", snap: "infer", shift: "格点反转", ctrl: "复制", alt: "（= 复制）", center: "auto", lock: null, grammar: "direct", after: "keep", charge: false, intent: false, todo: "临时变换中心（pick）、xy / yz / xz 面块把手（user 10-26）" }),
-  pp: S({ grab: "face", tap: "place", emptyDrag: "none", direction: "normal", snap: "infer", shift: "整格反转", ctrl: "加边（不自愈）", alt: "—", center: "none", lock: null, grammar: "steps", after: "none", charge: false, intent: true }),   // 充能不用：一维投影（user 10-24）
-  offset: S({ grab: "face", tap: "place", emptyDrag: "none", direction: "inPlane", snap: "infer", shift: "格点反转", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "steps", after: "none", charge: false, intent: true }),
-  followme: S({ grab: "face", tap: "none", emptyDrag: "none", direction: "none", snap: "infer", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  extrude: S({ grab: "face", tap: "place", emptyDrag: "none", direction: "normal", snap: "infer", shift: "整格反转", ctrl: "加边（不自愈）", alt: "—", center: "none", lock: null, grammar: "steps", after: "none", charge: false, intent: true }),   // 充能不用：一维投影（user 10-24）
+  inset: S({ grab: "face", tap: "place", emptyDrag: "none", direction: "inPlane", snap: "infer", shift: "格点反转", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "steps", after: "none", charge: false, intent: true }),
+  follow_me: S({ grab: "face", tap: "none", emptyDrag: "none", direction: "none", snap: "infer", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
   erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "硬化", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  weldErase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（拆）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  softErase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（硬）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  eraseFace: S({ grab: "face", tap: "apply", emptyDrag: "none", direction: "none", snap: "none", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  weld_erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（拆）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  soft_erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（硬）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  erase_face: S({ grab: "face", tap: "apply", emptyDrag: "none", direction: "none", snap: "none", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
   tape: S({ ...RULER, todo: "直尺 / 圆规合租小三角（user 10-25）" }),
   protractor: S({ ...RULER, lock: "plane" }),
   compass: S({ ...RULER, lock: "plane" }),
@@ -182,18 +182,18 @@ const FREEFORM: Partial<Record<Tool, Stance>> = {
   rotate: S({ ...FREEFORM_XFORM, direction: "viewAxis", shift: "微调（× 1/30）", ctrl: "—", alt: "—" }),
   scale: S({ ...FREEFORM_XFORM, direction: "uniform", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),
   shrink: S({ ...FREEFORM_XFORM, direction: "normal", shift: "—", ctrl: "—", alt: "（Alt+S / Alt+W = 这把工具）", lock: null }),   // 沿法线不吃锁（每个点沿自己的方向；锁的一轮第三步）
-  pp: S({ ...FREEFORM_XFORM, grab: "face", direction: "normal", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),   // 面默认沿法向；边 / 点默认屏幕平面（Blender 手感，user 10-28 晚）；另一种拖法 = 手柄中心（v0.17.59，gizmo 设计稿 §3：Shift 只管吸附）
+  extrude: S({ ...FREEFORM_XFORM, grab: "face", direction: "normal", shift: "微调（× 0.1）", ctrl: "—", alt: "—" }),   // 面默认沿法向；边 / 点默认屏幕平面（Blender 手感，user 10-28 晚）；另一种拖法 = 手柄中心（v0.17.59，gizmo 设计稿 §3：Shift 只管吸附）
   transform: S({ ...FREEFORM_XFORM, direction: "viewPlane", shift: "微调", ctrl: "—", alt: "—" }),   // 变换 = 三家把手一起挂着（v0.17.59，gizmo 设计稿 §6）
-  offset: S({ ...FREEFORM_XFORM, grab: "face", direction: "inPlane", shift: "微调（× 0.1）", ctrl: "（Ctrl+B / Ctrl+Shift+B 键盘 = 倒角 / 倒点）", alt: "—", lock: null }),   // 面 = 插入、边 = 倒角、点 = 倒点
+  inset: S({ ...FREEFORM_XFORM, grab: "face", direction: "inPlane", shift: "微调（× 0.1）", ctrl: "（Ctrl+B / Ctrl+Shift+B 键盘 = 倒角 / 倒点）", alt: "—", lock: null }),   // 面 = 插入、边 = 倒角、点 = 倒点
   knife: S({ grab: "pointOrEdge", tap: "drop", emptyDrag: "none", direction: "inPlane", snap: "infer", shift: "—", ctrl: "（Ctrl+R = 环切）", alt: "—", center: "none", lock: null, grammar: "direct", after: "clear", charge: false, intent: false }),   // 每个点按下、滑动、松手才定（W-3 v0.18.50）；同一处再点一下 = 收刀；环切 = Ctrl+R / 右键（W-2）；刀吸点 / 中点 / 边
   erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "溶解", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  softErase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（硬 = 手标棱）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),   // 网格体的软边橡皮（2026-10-29 Opus）
+  soft_erase: S({ grab: "scrub", tap: "apply", emptyDrag: "scrub", direction: "none", snap: "none", shift: "动作反过来（硬 = 手标棱）", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),   // 网格体的软边橡皮（2026-10-29 Opus）
   create: S({ grab: "pick", tap: "place", emptyDrag: "none", direction: "none", snap: "off", shift: "锁 / 放开长宽比（平的形状）· 转朝向时 15° 一档", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "keep", charge: false, intent: false }),   // 新建（FM182）：落点 = 按下那一点打到的点 / 边 / 面 / 地面；点一下 = 马前炮尺寸、拖 = 拖多大、松手出环转朝向（UX57）；做完新的那个留在选区
   // 软编辑笔刷（2026-10-29 Opus 5.5，账本 UX53）：按住刮、不用先选；半径 = 左栏 dial（和软选择共用）；Shift = 临时抹平（Blender 同款）
-  brushGrab: S({ grab: "scrub", tap: "none", emptyDrag: "none", direction: "viewPlane", snap: "none", shift: "临时抹平", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  brushDraw: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "normal", snap: "none", shift: "临时抹平", ctrl: "反过来（压进去）", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  brushSmooth: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "none", snap: "none", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
-  brushFlatten: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "normal", snap: "none", shift: "临时抹平", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  brush_grab: S({ grab: "scrub", tap: "none", emptyDrag: "none", direction: "viewPlane", snap: "none", shift: "临时抹平", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  brush_draw: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "normal", snap: "none", shift: "临时抹平", ctrl: "反过来（压进去）", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  brush_smooth: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "none", snap: "none", shift: "—", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
+  brush_flatten: S({ grab: "scrub", tap: "apply", emptyDrag: "none", direction: "normal", snap: "none", shift: "临时抹平", ctrl: "—", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false }),
 };
 
 /** 验证工作台（步行 + 摆东西 + 尺规）。 */
@@ -205,10 +205,10 @@ const VERIFY: Partial<Record<Tool, Stance>> = {
 /** 画画工作台（贴图主线 1-7）：笔 / 橡皮按住刮 = 一笔（点一下 = 一个点），不选中、不吸附；吸管点一下 = 取色。工具不碰几何（宿主的画画控制器接手）。 */
 const PAINT_STROKE = { grab: "scrub" as const, tap: "apply" as const, emptyDrag: "none" as const, direction: "none" as const, snap: "none" as const, shift: "—", ctrl: "—", alt: "—", center: "none" as const, lock: null, grammar: "direct" as const, after: "none" as const, charge: false, intent: false };
 const PAINT: Partial<Record<Tool, Stance>> = {
-  paintPen: S({ ...PAINT_STROKE }),
-  paintEraser: S({ ...PAINT_STROKE }),
+  paint_pen: S({ ...PAINT_STROKE }),
+  paint_eraser: S({ ...PAINT_STROKE }),
   eyedrop: S({ ...PAINT_STROKE, grab: "none", tap: "apply" }),
-  paintBucket: S({ ...PAINT_STROKE }),   // 油漆桶（2026-11-13）：点一下 = 填一张面，按住拖过去 = 经过的面都填（整个一拖一步）
+  paint_bucket: S({ ...PAINT_STROKE }),   // 油漆桶（2026-11-13）：点一下 = 填一张面，按住拖过去 = 经过的面都填（整个一拖一步）
 };
 
 /** 物体工作台（选物体 / 摆放）：和硬表面同一份选择 / 移动 / 旋转 / 缩放的立场。 */
@@ -232,6 +232,6 @@ export type PenPress = "seek" | "grab";
  * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/user-space/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
  * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
  */
-export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", pp: "grab", offset: "grab", copy: "grab" } };   // 复制 2026-12-02 进表：和挤出同一族（user「也需要和extrude一样有重按的手感」）   // 变换 2026-11-30 出表：点 = 选、拖 = 框选、拖手柄，和「选」一样笔尖碰到就算
+export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", extrude: "grab", inset: "grab", copy: "grab" } };   // 复制 2026-12-02 进表：和挤出同一族（user「也需要和extrude一样有重按的手感」）   // 变换 2026-11-30 出表：点 = 选、拖 = 框选、拖手柄，和「选」一样笔尖碰到就算
 export function penPressOf(mode: ModeId, tool: Tool): PenPress | null { return PEN_PRESS[mode]?.[tool] ?? null; }
 export function deviceOf(pointerType: string): Device { return pointerType === "mouse" ? "mouse" : pointerType === "pen" ? "pen" : "finger"; }

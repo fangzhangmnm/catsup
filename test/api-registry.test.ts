@@ -217,7 +217,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     const s = surfaceOf(page);
     eq(J(s.api), J(version(1, 5, 0))); eq(s.modules.size, 10); eq(s.commands.size, 125, "111 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["guid", false], ["type", false], ["properties", true]]));
-    assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inherit`"), "record 的键算进参数的样子");
+    assert(s.commands.get("document.asset.addAttribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
   });
   it("一样的两页 = 没问题；上一页还没有号 = 起点，什么都不比", () => {
     eq(J(apiProblems(page, page)), "[]");

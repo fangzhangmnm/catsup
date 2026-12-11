@@ -57,7 +57,7 @@ export function productNames(): { readonly declared: DeclaredNames; readonly fro
   if (registered !== defined) throw new Error(`names-out-the-door: the document knows the geometry types ${defined}, the standard register has ${registered} — the truth columns of the others are not looked at here`);
   for (const name of types.names()) {
     const entry = types.get(name)!;
-    frozen.push({ key: `truth columns of geometry type ${name}`, major: entry.version.major, items: entry.truthColumns.map((c) => ({ text: `${c.domain}.${c.column}: ${c.type} x${c.width}${c.of !== undefined ? ` -> ${c.of}` : ""}`, optional: c.restore !== undefined })) });
+    frozen.push({ key: `truth columns of geometry type ${name}`, major: entry.version.major, items: entry.truthColumns.map((c) => ({ text: `${c.domain}.${c.column}: ${c.type} x${c.tuple_size}${c.of !== undefined ? ` -> ${c.of}` : ""}`, optional: c.restore !== undefined })) });
   }
   return { declared: declaredNames(container), frozen };
 }

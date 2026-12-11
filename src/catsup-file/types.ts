@@ -10,14 +10,14 @@
 import { version, type Version } from "../backward-compatibility/index.ts";
 
 /** zip 容器：最外面的客户，不认识 app。2.0.0 之前用一个整数的契约号，不认。 */
-export const CONTAINER = Object.freeze({ who: "catsup-container", version: version(2, 0, 0) });
+export const CONTAINER = Object.freeze({ who: "catsup_container", version: version(3, 0, 0) });
 /** 三维内核：占 workpiece/。管 GUID、asset 怎么存、目录结构。 */
-export const KERNEL = Object.freeze({ who: "catsup-kernel", place: "workpiece/", version: version(21, 1, 0) });   // 21.1.0（2026-12-10，绘制工单第 9 刀）：引用多一种写法 { "own": GUID }（归属的引用）；21.0.0 的程序把它当普通数据、看不到这条引用
+export const KERNEL = Object.freeze({ who: "catsup_kernel", place: "workpiece/", version: version(22, 0, 0) });   // 22.0.0（2026-12-11，改名施工）：存进文件的名字照用语规范全部换过，不留改名表；这之前存的文件整份拒开（user 12-11：「好，升major」）。容器同一天 2 → 3：清单里写的 who 换成了下划线。上一条：   // 21.1.0（2026-12-10，绘制工单第 9 刀）：引用多一种写法 { "own": GUID }（归属的引用）；21.0.0 的程序把它当普通数据、看不到这条引用
 
 /** 一样东西带着表、表的说明，可是没说自己是哪种几何类型（没有那个 property，或者它说的不是登记过的名字）：它的 geometry.safetensors 照声明读。
- *  （元婴的说法：unknown-type。）没有号的概念，不编号（2026-12-04 夜：几何的号住在说几何是哪一种的那个 property 的值里；没有哪一种 = 没有号）。
+ *  （元婴的说法：unknown_type。）没有号的概念，不编号（2026-12-04 夜：几何的号住在说几何是哪一种的那个 property 的值里；没有哪一种 = 没有号）。
  *  每种 property、每种登记过的几何类型的号不在文件库：由叫的人递进来（read.ts 的 PackageFormat）。 */
-export const UNKNOWN_GEOMETRY_TYPE = Object.freeze({ who: "unknown-type" });
+export const UNKNOWN_GEOMETRY_TYPE = Object.freeze({ who: "unknown_type" });
 
 export interface FileType { readonly main: string; readonly geometry: boolean; readonly content: string | null; /** 这种 asset 类型现在的号。 */ readonly version: Version }
 const row = (main: string, geometry = false, content: string | null = null): FileType => Object.freeze({ main, geometry, content, version: version(1, 0, 0) });
@@ -29,8 +29,8 @@ export const TYPES: Readonly<Record<string, FileType>> = Object.freeze({
   audio: row("audio.json", false, "audio"),
   texts: row("text.json", false, "text"),
   layers: row("layer.json"),
-  imports: row("import.json"),
-  origins: row("origin.json"),
+  import_replicas: row("import_replica.json"),
+  import_origins: row("import_origin.json"),
   editor_scenes: row("editor_scene.json"),   // 大刀第三十五刀：现在在哪一层、选了哪些部件（不带几何、不带内容）
 });
 

@@ -26,7 +26,7 @@ export const SHAPES: readonly Tool[] = ["rect", "crect", "rrect", "circle", "arc
 /** 第一组常驻（不吃预算）。 */
 export const RAIL_FIRST: readonly RailSlot[] = [{ tool: "select" }, { tool: "line" }, { flyout: "shapes" }, { flyout: "erasers" }];
 export const RAIL_GROUPS: readonly RailGroup[] = [
-  { id: "edit", pinned: ["pp", "move"], pool: ["offset", "followme", "rotate", "scale", "transform"], budget: 4 },
+  { id: "edit", pinned: ["extrude", "move"], pool: ["inset", "follow_me", "rotate", "scale", "transform"], budget: 4 },
   { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 3 },   // 卷尺 / 轴常驻（v0.15.19 误把 user 10-27「卷尺和座标架相对比较低频，不需要常驻」读成也管硬表面，那句说的是自由建模）
   { id: "paint", pinned: ["paint"], pool: [], budget: 1 },
 ];
@@ -40,7 +40,7 @@ export const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<
 };
 export const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = {
   // 自由建模 2026-11-30 起不走定死一列，走 RAIL_GROUPED（user 定的三组清单）
-  paint: ["paintPen", "paintEraser", "eyedrop", "paintBucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
+  paint: ["paint_pen", "paint_eraser", "eyedrop", "paint_bucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
   object: ["select", "transform", "move", "rotate", "scale"],   // 摆放（空物体，第 1 版第五节第 3 条）：选、变换（主工具）、移动 / 旋转 / 缩放；要几何的工具不在这个工作台里
   verify: ["walk", "select", "transform", "tape"],   // 2026-10-30 user「验证的移动旋转收第一个...量角器 圆规 座标架收第二个...」「然后变换也归验证的tools，常驻，放移动旋转那一家」
 };
@@ -60,7 +60,7 @@ export const RAIL_FIXED_FOLD: Readonly<Partial<Record<ModeId, readonly RailFold[
 };
 /** 同一把工具在某个工作台里另起的名字（user 10-27「要不要在自由建模工作台里显示成「拉」 可以」「或者叫挤出也行，更标准」；插入那一格合租倒角，user 10-28「3插入倒角」）。 */
 // 自由建模 2026-11-30 照 user 的清单改名：挤出、刀、创建（原来叫拉出）、插入（倒角另占一格）；橡皮 = 工具本名（原来这里改叫删除）
-export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { pp: "挤出", knife: "刀", create: "创建", offset: "插入" } };
+export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, string>>>>> = { freeform: { extrude: "挤出", knife: "刀", create: "创建", inset: "插入" } };
 
 /**
  * 分组的左栏（新页面 src/app/boot.ts 画）：一组 = 常驻（pinned）+ 用过才长出来（pool）。pool 照老页面的规矩：这次会话里用过的按最近使用长出来，
@@ -72,14 +72,14 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
 /** 新页面左栏上一格装一组的工具（小三角；2026-12-03）：键 = 放置表里写的那一把，值 = 这一组的成员（含它自己）。格子上显示最近用的那一个。
  *  自由建模的橡皮 = 橡皮（删除）、溶解橡皮（user 12-03「需要两种不同的橡皮……和sketchup对齐，不是仪表盘，而是小三角」）。 */
 export const RAIL_MEMBERS: Readonly<Partial<Record<ModeId, Readonly<Partial<Record<Tool, readonly Tool[]>>>>>> = {
-  freeform: { transform: ["transform", "tweak"], erase: ["erase", "dissolveErase"] },   // 变换和挪合租（user 12-03「变换和tweak合租」）
+  freeform: { transform: ["transform", "tweak"], erase: ["erase", "dissolve_erase"] },   // 变换和挪合租（user 12-03「变换和tweak合租」）
 };
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
     { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
     // 先后 = 优先级（user 12-03：「刀 挤出 环切 倒角 面 插入 桥接 放样 | 边标注 | 量角器 圆规」）：栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）
-    { id: "edit", pinned: ["knife", "pp"], pool: ["loopCut", "bevel", "polyBuild", "offset", "shrink", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）；膨胀（shrink，2026-12-08 user「左栏的那种工具模式也要，叫做膨胀」）排在插入后面
-    { id: "mark", pinned: [], pool: ["edgeMark"], budget: 1 },   // 边标注单独一组（user 12-03 前后各一条「|」）
+    { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "bevel", "poly_build", "inset", "shrink", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）；膨胀（shrink，2026-12-08 user「左栏的那种工具模式也要，叫做膨胀」）排在插入后面
+    { id: "mark", pinned: [], pool: ["edge_mark"], budget: 1 },   // 边标注单独一组（user 12-03 前后各一条「|」）
     { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
   ],
 };

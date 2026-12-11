@@ -35,8 +35,8 @@ export const STANDARD_TYPES: Readonly<Record<string, AssetTypeSpec>> = Object.fr
   audio: carries(false, true),
   texts: carries(false, true),
   layers: carries(false, false),
-  imports: carries(false, false),
-  origins: carries(false, false),
+  import_replicas: carries(false, false),
+  import_origins: carries(false, false),
   editor_scenes: carries(false, false),
 });
 
@@ -47,6 +47,6 @@ export const STANDARD_TYPES: Readonly<Record<string, AssetTypeSpec>> = Object.fr
  *  editor_scenes：整个 view_layer（selected / active）。root 不在里面：换根算改过。
  *  谁开 document 谁把它交给 unstamped（不交 = 这些写都算改过）。 */
 export const STANDARD_UNSTAMPED = Object.freeze({
-  definitions: Object.freeze({ columns: Object.freeze(["point.select", "edge.select", "face.select", "active.point", "active.edge", "active.face"]) }),
+  definitions: Object.freeze({ columns: Object.freeze(["point.selected", "edge.selected", "face.selected", "active.point", "active.edge", "active.face"]) }),
   editor_scenes: Object.freeze({ paths: Object.freeze([Object.freeze(["view_layer"])]) }),
 });

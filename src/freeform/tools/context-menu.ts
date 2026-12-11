@@ -134,7 +134,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (hitEdge !== null) {
     const clear = (): readonly Call[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
     const call = (cuts: number, factor: number): Call => ({ name: "mesh.cutLoop", args: { guid: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
-    out.push({ id: "loopCut", label: "环切", hint: keyTextOf("modal:loopCut"), calls: () => [...clear(), call(1, 0)],
+    out.push({ id: "loop_cut", label: "环切", hint: keyTextOf("modal:loopCut"), calls: () => [...clear(), call(1, 0)],
       lastStepEdit: () => editOf("环切", [{ key: "cuts", def: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: S } }, { key: "factor", def: { kind: "number", label: "滑到", def: 0, min: -1, max: 1, step: 0.05, scope: S } }],
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
   }

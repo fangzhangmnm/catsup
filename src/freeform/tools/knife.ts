@@ -311,7 +311,7 @@ function edgeHandle(ctx: ToolCtx): { edge: number; a: Pt3; b: Pt3; mid: Pt3; axe
   return { edge, a, b, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, axes: { x, y, z } };
 }
 export const LOOP_CUT_TOOL: ToolClass = {
-  id: "loopCut",
+  id: "loop_cut",
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是边的行号和沿边的比例（修改器工单第 4 刀）

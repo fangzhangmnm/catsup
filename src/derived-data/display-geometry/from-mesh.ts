@@ -3,14 +3,14 @@
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2；user 11-28：「显示用的几何不应该归自由建模引擎管」）：搬出编辑引擎，和样子本身住同一个目录。算法没改。
 //   不再开编辑引擎的底座：「这个角起头的是哪条边」是真相的一列（corner.edge，上岸表第 95 件），直接读。
 // 上岸表第 100 件（edited 2026-11-29 by Claude Opus 5.5；user 11-29：「都拿掉」）：真相那一侧不再查——角起头的边、边的两头是两个不同的点，由几何类型在落定前和打开文件时查过。
-//   只读递进来的那份表（2026-12-07 之前：元婴的真相，经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property smooth_default、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
+//   只读递进来的那份表（2026-12-07 之前：元婴的真相，经网格小库 lib/mesh 的 meshTablesOf）、这样东西的 property default_smooth_mode、三角形的缓存。不 import src/freeform、画的引擎、任何一家系统。
 // 这里只剩显示自己的事：藏没藏、扇内法向（平滑）、照材质分段、线。点在哪、每张面的一圈、面法向、三角形读三角形的缓存（和吸附对象同一份；绕向由切面的函数保证）。
 // 每条边被哪几个圈上位置走过（同一张面走两次算两次，藏着的面也算）：这一趟里沿每张面的圈数出来的局部变量（两趟，CSR），算完就丢。
 //   user 11-29（上岸表第 96 件开工时问过三个问题）：留着当局部变量，不问元婴的反查、不进三角形的缓存——它只是 corner.edge 这一列照边重新分一下组，
 //   活不过这一次计算；问反查 = 每份画着的几何都常驻一份，比沿圈数一遍贵（「我倾向局部变量，省内存」）。
 // 上岸表第 104 件（edited 2026-11-29 by Claude Opus 5.5）：加上点——每个活着的点一格，位置直接抄三角形的缓存里照点表的行号排的那一份，不另算。
 //   网格没有「藏点」的列（藏面、藏边有）：活着的点都交；藏着的面、边上的点照样交。
-// 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；smooth_default 的样子不对；太大。
+// 什么算读不懂（交回原因，不抛）：三角形的缓存交回了原因（只会是程序的毛病）；default_smooth_mode 的样子不对；太大。
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -25,14 +25,14 @@ import type { DisplayAttribute, DisplayGeometryFrom, DisplayGeometryShape } from
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
   ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`),
-  "edge.sharp_edge", "edge.smooth", "edge.soft", "edge.hide_edge", "edge.uv_seam", "face.hide_poly", "face.material_slot",
+  "edge.sharp", "edge.smooth", "edge.soft", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
 ]);
 
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
 /** 这份做法读的 property。 */
-export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["smooth_default"]);
-/** smooth_default 的意思是这份做法定的：它的定义（名字 → 现在的号）。总接线把这张登记单递给文档的口。 */
-export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ smooth_default: version(1, 0, 0) }), definitionOnly: Object.freeze(["smooth_default"]) });   // definitionOnly（2026-12-09）：这份做法只读定义上的 smooth_default，部件的覆盖里写了不起作用，写覆盖的命令拒
+export const MESH_DISPLAY_GEOMETRY_KEYS: ReadonlySet<string> = new Set(["default_smooth_mode"]);
+/** default_smooth_mode 的意思是这份做法定的：它的定义（名字 → 现在的号）。总接线把这张登记单递给文档的口。 */
+export const MESH_DISPLAY_REGISTRATION = Object.freeze({ name: "mesh-display", properties: Object.freeze({ default_smooth_mode: version(1, 0, 0) }), definitionOnly: Object.freeze(["default_smooth_mode"]) });   // definitionOnly（2026-12-09）：这份做法只读定义上的 default_smooth_mode，部件的覆盖里写了不起作用，写覆盖的命令拒
 /** 账上这样东西的表和说明写过的地方，这份做法读的有没有被写到：四张表整张换 / 加删行 / 列有增删、读的那几列、表的说明。
  *  角上的列（绘制工单第 4 刀，2026-12-09）：叫的人点名要带的 UV 列是角上的任意一列，这里不知道是哪几列，所以角那张表上任何一列被写过都算（多报，不漏）。 */
 function meshTouched(a: AssetTouched): boolean {
@@ -46,7 +46,7 @@ function meshTouched(a: AssetTouched): boolean {
   return false;
 }
 
-/** 没写 smooth_default = 老的默认：全部是棱（src/mesh/mesh-kernel.ts SMOOTH_DEFAULT_NEW = { hard, 30 }；读的门口 format/migrate/mesh.ts「老文件 = 全是棱」）。 */
+/** 没写 default_smooth_mode = 老的默认：全部是棱（src/mesh/mesh-kernel.ts SMOOTH_DEFAULT_NEW = { hard, 30 }；读的门口 format/migrate/mesh.ts「老文件 = 全是棱」）。 */
 const DEFAULT_SMOOTH = { mode: "hard" as const, angle: 30 };
 /** 安静的线在旗上加的数（老的 src/editor/profile-edges.ts CONTOUR_ONLY 同值）。 */
 const QUIET = 10;
@@ -58,7 +58,7 @@ const isObj = (v: unknown): v is { readonly [k: string]: unknown } => !!v && typ
 
 /** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
 function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[]): DisplayGeometryShape | string {
-  try { return compute(tables, properties.smooth_default, tris, uvColumns); } catch (e) {
+  try { return compute(tables, properties.default_smooth_mode, tris, uvColumns); } catch (e) {
     // 程序的毛病才走到这里；不往外抛，交回读不懂、说是什么
     return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
@@ -69,14 +69,14 @@ export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshT
 
 const bad = (detail: string): string => detail;
 function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMesh | string, uvColumns: readonly string[]): DisplayGeometryShape | string {
-  // ---- 三角形的缓存交回原因 = 照样交回；smooth_default
+  // ---- 三角形的缓存交回原因 = 照样交回；default_smooth_mode
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   let mode: "hard" | "smooth" | "angle" = DEFAULT_SMOOTH.mode, deg = DEFAULT_SMOOTH.angle;
   if (smoothDefault !== undefined) {
     const s = smoothDefault;
-    if (!isObj(s) || (s.mode !== "hard" && s.mode !== "smooth" && s.mode !== "angle") || typeof s.angle !== "number" || !Number.isFinite(s.angle)) return bad("smooth_default is not { mode: hard | smooth | angle, angle: degrees }");
+    if (!isObj(s) || (s.mode !== "hard" && s.mode !== "smooth" && s.mode !== "angle") || typeof s.angle !== "number" || !Number.isFinite(s.angle)) return bad("default_smooth_mode is not { mode: hard | smooth | angle, angle: degrees }");
     mode = s.mode; deg = s.angle;
   }
   const cosMin = cos((deg * Math.PI) / 180) - 1e-12;
@@ -90,7 +90,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   for (let k = 0; k < nR; k++) ringEdge[k] = ce[rc[k]];
   const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
   // ---- 藏着的面不出三角形（法向照样参加平滑）；藏不藏是显示自己读的列，缓存不认识
-  const hideE = new Uint8Array(nE), hf = markerOf(geo, "face", "hide_poly", nF), he = markerOf(geo, "edge", "hide_edge", nE);
+  const hideE = new Uint8Array(nE), hf = markerOf(geo, "face", "hidden", nF), he = markerOf(geo, "edge", "hidden", nE);
   for (let e = 0; e < nE; e++) if (he(e)) hideE[e] = 1;
   const drawn = new Uint8Array(nF);
   let triCount = 0;
@@ -107,7 +107,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
-  const sharp = markerOf(geo, "edge", "sharp_edge", nE), smoothM = markerOf(geo, "edge", "smooth", nE), soft = markerOf(geo, "edge", "soft", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
+  const sharp = markerOf(geo, "edge", "sharp", nE), smoothM = markerOf(geo, "edge", "smooth", nE), soft = markerOf(geo, "edge", "soft", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   const auto = (e: number): boolean => {
     if (mode === "hard") return false;
     if (fCount(e) !== 2 || fAt(e, 0) === fAt(e, 1)) return false;

@@ -51,7 +51,7 @@ const OPENING: readonly (readonly Call[])[] = [
     prop(2, 4, "hidden", { value: true }),
     prop(3, 8, "locked", { value: true }),
     prop(3, 9, "layer", { value: { ref: gid(4) } }),
-    { name: "document.asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "genericInt" } } },
+    { name: "document.asset.addAttribute", args: { guid: gid(6), domain: "sample", spec: { name: "k", type: "generic_int" } } },
     { name: "document.asset.addElements", args: { guid: gid(6), domain: "sample", count: 3, values: { k: [7, 8, 9] } } },
     // 上岸表第 117 件：内容放在一张贴图上（定义不能带内容；原来放在 gid 6 这个定义上，活的文档收下、存盘拒收）
     { name: "document.asset.add", args: { guid: gid(11), type: "images", properties: { name: { value: "bytes11" } } } },
@@ -60,9 +60,9 @@ const OPENING: readonly (readonly Call[])[] = [
   [
     { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: gid(1) } }, view_layer: { selected: [], active: null } } } },
     // 2026-12-02：新建基本体照 Blender 做完选上新的（选中那三列建出来就在、整只方块选着）；这里要的是只选两张面，先全不选（方块 = 8 点 12 边 6 面）
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "point", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "edge", name: "select", rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
-    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [0, 1, 2, 3, 4, 5], values: [1, 0, 1, 0, 0, 0] } },
+    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "point", name: "selected", rows: [0, 1, 2, 3, 4, 5, 6, 7], values: [0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "edge", name: "selected", rows: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], values: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
+    { name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "selected", rows: [0, 1, 2, 3, 4, 5], values: [1, 0, 1, 0, 0, 0] } },
   ],
 ];
 
@@ -136,7 +136,7 @@ const ATTACKS: readonly ScriptStep[] = [
   // 5. 试着摆出圈——被规矩拒，什么都没变
   { name: "5 a cycle 4 → 1", expect: "refused", calls: [{ name: "document.part.add", args: { owner: gid(4), part: { guid: pid(10), asset: gid(1) } } }] },
   // 6. 选中第一处摆放的几个面——选中的标记只落在那一处；换到第二处所在的层再问
-  { name: "6 select one more face", calls: [{ name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "select", rows: [4], values: [1] } }],
+  { name: "6 select one more face", calls: [{ name: "document.asset.setAttributeValues", args: { guid: gid(5), domain: "face", name: "selected", rows: [4], values: [1] } }],
     check: (d) => {
       selWas = selectionPhoto(d, 1, FIRST_PLACEMENT);
       if (selWas === EMPTY_MARKS) return "no selection marks";

@@ -25,7 +25,7 @@ const rejects = async (f: () => unknown, re: RegExp, what: string): Promise<unkn
 };
 const cols = (r: ReturnType<typeof openClean> extends Promise<infer F> ? F : never, g: string, kind: string) => {
   const t = r.workpiece.reader.table(g, kind)!;
-  return t.columns().map((c) => `${c.name}:${c.type}${c.type === "index" ? `>${c.of}` : ""}${c.width === undefined ? "" : `x${c.width}`}=${Array.from(t.column(c.name)).join(",")}`).join(" ");
+  return t.columns().map((c) => `${c.name}:${c.type}${c.type === "index" ? `>${c.of}` : ""}${c.tuple_size === undefined ? "" : `x${c.tuple_size}`}=${Array.from(t.column(c.name)).join(",")}`).join(" ");
 };
 
 describe("第五刀第 1 条：手写的包——打开、读的面、整份钉出来逐字节一样", () => {
@@ -46,7 +46,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     eq(JSON.stringify([d.name, d.geometry_type, d.size]), '[{"value":"box"},{"value":"mesh"},{"value":[1,1,1]}]', "property 的值是字典；文件里的号不进内存");
     eq(`${d._type} ${d._etag} ${d._timestamp}`, "definitions e-box 2026-11-22T10:00:00Z");
     eq(r.domains(g).slice().sort().join(","), "fc,pt");
-    eq(cols(f, g, "pt"), "p:genericFloatx3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:genericFloatx1=1,1,1,1,0.5,0.5,0.5,0.5");
+    eq(cols(f, g, "pt"), "p:generic_floatx3=0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1 w:generic_floatx1=1,1,1,1,0.5,0.5,0.5,0.5");
     eq(cols(f, g, "fc"), "v:index>ptx4=0,3,2,1,4,5,6,7,0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7", "文件头的 attributes 里声明是 index 的列 = 行号列");
     eq(JSON.stringify(r.tableNotes(g)), '{"about":"a unit box"}', "说明原样；attributes 不进说明");
     eq(JSON.stringify(f.conventions), '{"unit":"m","up":"+z"}'); eq(f.writtenBy, "hand");
@@ -60,7 +60,7 @@ describe("第五刀第 1 条：手写的包——打开、读的面、整份钉�
     const f = await roundTrip("房子", housePack()), r = f.workpiece.reader;
     eq([...r.guids()].sort().join(","), [3, 4, 5, 7, 8].map(gid).join(","));
     eq(JSON.stringify(((r.find(gid(5), []) as AssetDoc | undefined) as Record<string, unknown>).note), '{"value":"a property nobody defined"}');
-    eq((r.find(gid(7), []) as AssetDoc | undefined)!._type, "layers"); eq((r.find(gid(8), []) as AssetDoc | undefined)!._type, "origins");
+    eq((r.find(gid(7), []) as AssetDoc | undefined)!._type, "layers"); eq((r.find(gid(8), []) as AssetDoc | undefined)!._type, "import_origins");
   });
   it("带 PNG 贴图的材质：没写戳的读进来是 null；中文的键和值；blob 的字节和格式名", async () => {
     const f = await roundTrip("材质", materialPack()), r = f.workpiece.reader, g = gid(11);
@@ -94,18 +94,18 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
 
   // ── 整份不开：容器、内核的号对不上、读不出来、坏了 ──
   const cannot: [string, Map<string, Uint8Array>, RegExp][] = [
-    ["没有 manifest.json", raw("manifest.json", null), /catsup-container: unreadable-content \(no manifest\.json\)/],
-    ["manifest 不是 JSON", raw("manifest.json", "{"), /catsup-container: unreadable-content/],
-    ["以前的整数契约号（20）", raw("manifest.json", '{"contract":20,"written_by":"x","conventions":{}}'), /catsup-container: unreadable-version/],
-    ["容器的号比这一版新一个 major", json("manifest.json", (j) => { j.container = "3.0.0"; }), /catsup-container: newer-major/],
-    ["容器的号比这一版老一个 major", json("manifest.json", (j) => { j.container = "1.9.0"; }), /catsup-container: older-major/],
-    ["清单坏了：tenants 不是一张清单", json("manifest.json", (j) => { j.tenants = {}; }), /catsup-container: unreadable-content \(manifest\.json: tenants is not a list\)/],
+    ["没有 manifest.json", raw("manifest.json", null), /catsup_container: unreadable-content \(no manifest\.json\)/],
+    ["manifest 不是 JSON", raw("manifest.json", "{"), /catsup_container: unreadable-content/],
+    ["以前的整数契约号（20）", raw("manifest.json", '{"contract":20,"written_by":"x","conventions":{}}'), /catsup_container: unreadable-version/],
+    ["容器的号比这一版新一个 major", json("manifest.json", (j) => { j.container = "4.0.0"; }), /catsup_container: newer-major/],
+    ["容器的号比这一版老一个 major", json("manifest.json", (j) => { j.container = "1.9.0"; }), /catsup_container: older-major/],
+    ["清单坏了：tenants 不是一张清单", json("manifest.json", (j) => { j.tenants = {}; }), /catsup_container: unreadable-content \(manifest\.json: tenants is not a list\)/],
     ["清单坏了：一行里多一栏（房东的格子里不写租客的号）", json("manifest.json", (j) => { j.tenants[0].version = "21.0.0"; }), /tenants\[0\] is not \{ place, who \}/],
-    ["清单里没有内核那一行", json("manifest.json", (j) => { j.tenants = []; }), /no tenant catsup-kernel/],
-    ["内核的号（在内核自己的头里）比这一版新一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "22.0.0"; }), /catsup-kernel at workpiece\/: newer-major/],
-    ["内核的号比这一版老一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "20.0.0"; }), /catsup-kernel at workpiece\/: older-major/],
-    ["内核的头里没有读得出来的号", json("workpiece/kernel.json", (j) => { j.kernel = 21; }), /catsup-kernel at workpiece\/: unreadable-version/],
-    ["没有内核的头", raw("workpiece/kernel.json", null), /catsup-kernel at workpiece\/: unreadable-content \(no workpiece\/kernel\.json\)/],
+    ["清单里没有内核那一行", json("manifest.json", (j) => { j.tenants = []; }), /no tenant catsup_kernel/],
+    ["内核的号（在内核自己的头里）比这一版新一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "23.0.0"; }), /catsup_kernel at workpiece\/: newer-major/],
+    ["内核的号比这一版老一个 major", json("workpiece/kernel.json", (j) => { j.kernel = "21.0.0"; }), /catsup_kernel at workpiece\/: older-major/],
+    ["内核的头里没有读得出来的号", json("workpiece/kernel.json", (j) => { j.kernel = 21; }), /catsup_kernel at workpiece\/: unreadable-version/],
+    ["没有内核的头", raw("workpiece/kernel.json", null), /catsup_kernel at workpiece\/: unreadable-content \(no workpiece\/kernel\.json\)/],
     ["内核的头坏了：缺 written_by", json("workpiece/kernel.json", (j) => { delete j.written_by; }), /written_by is missing or not a string/],
     ["内核的头坏了：conventions 不是对象", json("workpiece/kernel.json", (j) => { j.conventions = []; }), /conventions is missing or not an object/],
   ];
@@ -191,7 +191,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     const f = (await inspect(memoryFiles(files), opts())).open(), aw = f.workpiece, r = aw.reader;
     eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read", "只有类型的名字和保留的键");
     eq(r.domains(G).length, 0, "没有表");
-    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "genericFloat" }] }], ["document.asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
+    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "generic_float" }] }], ["document.asset.setGeometryNote", { guid: G, key: "a", value: "1" }]] as const)
       await rejects(() => doCall(aw.gestures, { name, args: args as never }), /content this program does not read/, `${name}：写不了`);
     doCall(aw.gestures, { name: "document.asset.copy", args: { from: G, to: gid(78) } as never });
     eq(isNotReadAsset(r, gid(78)), true, "抄出来的也是整样拒读的");
@@ -219,7 +219,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     eq(JSON.stringify(plain.geometry_type), '{"_version":"1.0.0","_geometry_version":"1.0.0","value":"mesh"}', "几何类型的号住在 geometry_type 的值里");
     eq(Object.keys(plain).join(","), "_version,_etag,_timestamp,name,geometry_type,size", "没有小表：这样东西的类型的号在最上面");
   });
-  it("没说几何类型的几何（unknown-type）没有号：照声明读，存了再开一样；读不懂 = 这样东西整样拒读、带着", async () => {
+  it("没说几何类型的几何（unknown_type）没有号：照声明读，存了再开一样；读不懂 = 这样东西整样拒读、带着", async () => {
     const untyped = () => made((e) => { e[MAIN] = `{ "_etag": "e-box", "_timestamp": "2026-11-22T10:00:00Z", "name": { "value": "box" } }`; });
     const f = await openClean(untyped());
     eq(f.workpiece.reader.domains(G).slice().sort().join(","), "fc,pt", "表照样读进来");
@@ -267,7 +267,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     const d = await inspect(memoryFiles(files), opts());
     eq(d.blocking.length + d.droppable.length, 0, JSON.stringify(d));
     const f = d.open(), t = f.workpiece.reader.table(gid(1), "fc")!;
-    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"genericInt"}]');
+    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"generic_int"}]');
     eq(f.workpiece.reader.tableNotes(gid(1))!["fc.v"], '{"index_of":"pt"}');
   });
   it("好的包没有问题；读盘本身失败 = inspect rejected", async () => {
