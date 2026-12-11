@@ -247,7 +247,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     },
     /** 等下一个刀点的时候，最后那个刀点旁边挂一个「完成」（= 回车 / 再点一下最后那个刀点；没有键盘的人用）。 */
     page() { const l = placed[placed.length - 1]; return { pin: { center: worldOf(l.stop), radius: 0 }, side: "right-below", items: [{ id: "finish", label: "完成", icon: "check", hint: "↵", action: GESTURE_FINISH }, { id: "cancel", label: "取消", icon: "x", hint: "Esc", action: GESTURE_CANCEL }] }; },
-    more: () => true,   // 刀点下完才算完：按住当中的重按不落刀（下一个刀点是笔的语法的下一步，没做）
+    more: () => true,   // 刀点下完才算完：按住当中的重按 = 在这一点落一个刀点、接着下一个（底座 repress，2026-12-11）；抬笔 = 落刀
     lift() { return true; },   // 等下一下（笔抬起 = 落刀，底座管）
     press(c, s) {
       const V = view(c);

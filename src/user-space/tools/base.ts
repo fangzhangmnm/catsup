@@ -696,13 +696,20 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     endGesture("commit");
   };
 
-  /** 笔按住当中又重按了一下：最后一步 = 在这一点落定（和抬笔一样不问 lift），之后这一笔余下的都不算。 */
+  /** 笔按住当中又重按了一下：最后一步 = 在这一点落定（和抬笔一样不问 lift），之后这一笔余下的都不算；
+   *  不是最后一步 = 这一步在这一点完、下一步从这一点起（= 鼠标在这里松开、再在同一点按下：问 lift，交 true 就接着 pressAgain）。
+   *  2026-12-11 user「刀为什么没法重按下点 应该是重按下点，抬起commit」：原来不是最后一步时什么都不做，刀的重按下不了点。 */
   const repress = (at: PointerSample): void => {
     if (!g) return;
     const gs = g.gesture;
     let more = false;
     if (gs.more && !atMark(() => { more = gs.more!(ctxOf(), at); })) return;
-    if (more) return;
+    if (more) {
+      let wait = false;
+      g.last = at;
+      if (gs.lift && !atMark(() => { wait = gs.lift!(ctxOf(), at); })) return;
+      if (wait) { g.waiting = true; pressAgain(at); return; }   // 下一步从这一点起；抬笔照旧 = 全部落定（lift 里的全局规则）
+    }
     g.last = at;
     rerun();
     if (g) endGesture("commit");

@@ -943,6 +943,29 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
   });
 });
 
+describe("笔在要重按的工具里：重按 = 下一步，抬笔 = 落定（2026-12-11，user「刀为什么没法重按下点 应该是重按下点，抬起commit」）", () => {
+  it("刀：重按落第一个刀点、轻贴着挪、再重按落第二个、抬笔落刀；中途的重按不落定", () => {
+    const d = makeDoc(), r = rig(d), s0 = steps(d), pts0 = d.reader.table(BOX, "point")!.end;
+    const A = r.cam.project({ x: -0.3, y: -0.2, z: 1 }, VP)!, B = r.cam.project({ x: 0.3, y: 0.2, z: 1 }, VP)!, C = r.cam.project({ x: 0, y: 0.4, z: 1 }, VP)!;   // 方块以原点为中心、顶面 z = 1
+    let t = 0;
+    const E = (kind: string, at: { x: number; y: number }, motion: "tap" | "drag" | null = null) =>
+      r.base.pointer({ x: at.x, y: at.y, pf: r.cam, vp: VP, device: "pen", pressure: 0.8, t: (t += 16), mods: { shift: false, ctrl: false, alt: false }, kind, clicks: 1, motion } as never);
+    r.base.setTool("knife");
+    E("hover", A); E("press", A); E("dragStart", A, "drag"); E("drag", B, "drag");   // 重按落笔（输入抽象层这时发「按下」），轻贴着挪出容差 = 开始拖
+    assert(r.base.state.gesture !== null, `刀起了手（${r.base.state.hint}）`);
+    E("repress", B, "drag");
+    eq(r.base.state.hint, "切割：2 个刀点", "重按落了第二个刀点");
+    assert(r.base.state.gesture !== null, "中途的重按不落定（刀还开着）");
+    eq(r.base.state.gesture?.phase, "drag", "重按之后接着下一个刀点（不是等着）");
+    E("drag", C, "drag");
+    E("release", C, "drag");
+    eq(r.base.state.gesture, null, "抬笔 = 落刀");
+    eq(steps(d), s0 + 1, "一步");
+    assert(d.reader.table(BOX, "point")!.end > pts0, `顶面被切开了（${r.base.state.hint}）`);
+    r.base.close(); r.snap.close();
+  });
+});
+
 // 2026-12-11（改名施工复查，Claude Fable 5.2）：键表里进快捷工具的每个动作 modal:<工具的 id> 指着一把登记过的工具。
 //   起因：工具的 id 改名（pp → extrude、offset → inset、loopCut → loop_cut）之后键表没跟上，E、I、Ctrl+R 按下去什么都不做，测试是绿的（测试直接叫 enterShortcutTool，没经过键表）。
 describe("键表和工具的 id 对得上", () => {
