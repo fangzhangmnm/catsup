@@ -11,8 +11,7 @@ import { type HandleFrame } from "./handles.ts";
 import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
-/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
- *  不在手势里 = 什么都不做（菜单归壳）。 */
+/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
 export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput {
     readonly kind: "down" | "up";
@@ -141,7 +140,10 @@ export interface ToolBase {
     setSnap(on: boolean): boolean;
     /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
     snapNow(): boolean;
-    /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
+    /** 手势里按了右键（第四十一刀；输入模块施工单第 16 刀由 pointer 的 secondary 改成这一个口）：问这个手势的 secondary，交回调用 = 照它落定，没有口 / 交回 null = 取消这一下；
+     *  给上一步打数时 = 原来那一步原样回来。没有手势 = 什么都不做。 */
+    secondary(at: PointerSample): void;
+    /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键是 secondary()）。 */
     context(at: PointerSample, pick?: {
         readonly hit: PickHit | null;
     }): void;

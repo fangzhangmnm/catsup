@@ -520,7 +520,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         it.go(); stale = true; return;
       }
       if (id.startsWith(PAGE_ITEM)) { const it = base.state.page?.items.find((x) => x.id === id.slice(PAGE_ITEM.length)); if (!it) return;   // 跟着选区的小页上的一个钮：动作的名字 = 和键表、右键进同一个门；一串调用 = 落定成一步（带马后炮）
-        if (it.action === GESTURE_SECONDARY) { if (last) base.pointer({ ...raw(last), kind: "secondary", clicks: 1, motion: null }); stale = true; return; }   // 照手势的 secondary 落定（创建的「不转了」= 手势里按右键）
+        if (it.action === GESTURE_SECONDARY) { if (last) base.secondary(still(last)); stale = true; return; }   // 照手势的 secondary 落定（创建的「不转了」= 手势里按右键）
         if (it.action === GESTURE_FINISH) { confirm({}); stale = true; return; }   // 多步手势的小页：「完成」=「确定」音位、「取消」=「取消」音位，和回车、Esc 同一条路（施工单第 15 刀；以前是假装按了键）
         if (it.action === GESTURE_CANCEL) { cancel({}); stale = true; return; }
         if (it.action) { runAction(it.action, it.label, "mouse"); return; }
@@ -623,7 +623,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
     cursor(at) { last = at; },
-    context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
+    rightClick(at) {   // 「右键」音位只这一个口（输入模块施工单第 16 刀）：手势开着 = 问工具（原地留下、取消）；没有 = 弹菜单
+      if (!open) return;
+      last = at;
+      if (base.state.gesture) { base.secondary(still(at)); return; }
+      contextDevice = at.device; base.context(still(at));
+    },
     look(e) { if (!open) return; camera.look(e); },   // 视角音位：交不交给摄像机模块在这里定（现在一律交）
     wheel(e) {
       if (!open) return;

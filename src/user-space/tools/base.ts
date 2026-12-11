@@ -42,7 +42,8 @@
 //     改的口只有 setOption / setSnap，「这一下算哪一种」只在这里判；不收成空心 = 交回 false，常驻的值由交互内核写配置（UX 表第 35 件）；手势中按住 Ctrl = 这一下吸附反过来，松开复原（键鼠快捷那一行）。G G（这一次沿边滑）走 setOption。
 // 提示行（UX 表第 6 件，2026-11-30）：state.keys = 「按什么做什么」那一排，照这一刻的工具、光标下是什么（工具亮了预选照预选，不然照拾取）、手势的阶段、设备拼（key-hints.ts）；
 //   锁轴、Ctrl 反吸附那两格只在这一下工具真读过锁、问过吸不吸时写（ctx.lock / ctx.snaps 记下来）。state.snap.on = 这一下吸到 / 拾到的图元（拾取高亮）。
-// 手势里的右键（第四十一刀）：pointer({ kind: "secondary" }) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。
+// 手势里的右键（第四十一刀）：secondary(at) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。右键这个音位只有一个口（交互内核的 rightClick），
+//   手势里叫 secondary、手势外叫 context，由交互内核分（输入模块施工单第 16 刀，2026-12-11；以前手势里的右键是 pointer 的一种 kind）。
 // 配置：ToolCtx.config.options = 这把工具那一行现在的值。值住工作台的配置（每把工具一个配置组、共用的各一组；UX 表第 35 件）：装配的那一处递 deps.options 进来（照 toolRow 拼）；
 //   不递 = 配置表里的默认值（小刀「改工具选项的那一条界面」，edited 2026-11-26 by Claude Opus 5.5）。底座只在要用时问一次，不存。
 // 操纵手柄（大刀第四十二刀，规矩 = 施工单第四十一刀「一、操纵手柄」，接口统筹 11-26 定；handles.ts）：工具写了 handles = 挂哪一家。底座管
@@ -86,8 +87,7 @@ import { DEFAULT_PHONOLOGY, type Device, type EntryDevice, type Phonology } from
 import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
 
-/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
- *  不在手势里 = 什么都不做（菜单归壳）。 */
+/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
 export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
@@ -166,7 +166,10 @@ export interface ToolBase {
   setSnap(on: boolean): boolean;
   /** 这一刻吸不吸：有空心的照空心，不然照锁钮（锁钮的显示读它）。 */
   snapNow(): boolean;
-  /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键走 pointer secondary）。 */
+  /** 手势里按了右键（第四十一刀；输入模块施工单第 16 刀由 pointer 的 secondary 改成这一个口）：问这个手势的 secondary，交回调用 = 照它落定，没有口 / 交回 null = 取消这一下；
+   *  给上一步打数时 = 原来那一步原样回来。没有手势 = 什么都不做。 */
+  secondary(at: PointerSample): void;
+  /** 不在手势里按了右键（2026-11-30）：问手上的工具（没有 context 口 = 装配时递的默认那一份）要弹什么，放进 state.selectionWindow；手势里 = 什么都不做（手势里的右键是 secondary()）。 */
   context(at: PointerSample, pick?: { readonly hit: PickHit | null }): void;
   /** 键表认出的动作里归引擎的那几个（自由建模的 M 合并、J 连线；2026-12-02）：问装配时递的 keyItems，交回那几项（项里的调用点的那一刻才算）。
    *  手势里、没递、引擎不认 = null。at = 光标（不在画布上 = null：层次编辑的键 G、Ctrl+G、Ctrl+Shift+G 不要光标，2026-12-06）。 */
@@ -851,13 +854,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       device = e.device;
       if (g && g.again !== undefined) {   // 给上一步打数：光标冻在落定那一刻，挪鼠标不重算；按下 = 确定（同手势里「点一下 = 定」，user 12-07），右键 = 不改
         if (e.kind === "press") { endGesture("commit"); spent = true; }
-        else if (e.kind === "secondary") endGesture("cancel");
         return;
       }
       switch (e.kind) {
         case "cancel": spent = false; endGesture("cancel"); under = "none"; set({ preselect: null }); set({ keys: keysNow() }); return;
         case "leave": if (g) { if (!g.waiting) lift(e); return; } endGesture("cancel"); under = "none"; set({ preselect: null }); set({ keys: keysNow() }); return;   // 等着的时候移出画布 = 接着等
-        case "secondary": secondary(e); return;
         case "hover": if (g) { if (g.waiting) { g.last = e; rerun(); } return; } hover(); return;   // 等着的时候不按着挪（笔轻按着找）= 照样递 frame
         case "press": spent = false; if (g?.keyed && g.waiting) { pressAgain(e); spent = true; } return;   // 键盘起手：按下 = 在按下那一点落定（不等抬起）
         case "tap": if (spent) return; if (g) { if (g.waiting) { if (onLastPress(e)) { endGesture("commit"); return; } pressAgain(e); liftIfHeld(e); } return; } begin(e); liftIfHeld(e); return;   // 点 = 在按下那一点按下再抬起；等着的时候再点最后那个点 = 完成
@@ -912,6 +913,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (axisEditing) { setAxisEditing(false); set({ hint: "不改轴了" }); return; }
       if (custom && !st.shortcutTool) { setCustom(null); set({ hint: "改过的轴丢掉了：朝向、变换中心回到右下角选的那一档" }); return; }
       exitShortcut("退出了快捷工具");
+    },
+    secondary(at) {
+      if (!open) throw new Error("ToolBase: closed");
+      device = at.device;
+      if (g && g.again !== undefined) { endGesture("cancel"); return; }   // 给上一步打数时的右键 = 不改
+      secondary(at);
     },
     context(at, pick) {
       if (!open) throw new Error("ToolBase: closed");
