@@ -2,7 +2,7 @@
 
 > created 2026-12-10 by Claude Fable 5.2。as-of 2026-12-10（主仓 7f9098c0，v0.23.39）。
 > 用语照 `ai-docs/golden/terminology/` 第一轮定的（point、corner、face、attribute、domain、element、uv）；代码里的名字没有改。
-> 状态：第 12 刀的规矩 user 说「听起来不错」，没有说开工；remap 是 Claude Fable 5.2 的设计，user 没回。施工没有开始。
+> 状态（收束时）：第 12 刀的设计定了，等 user 说开工；remap 单立成第 13 刀（设计是 Claude Fable 5.2 提的，那一刀开工时再谈）；合并改成第 18 刀；slide 工具记在 UX 表第 109 件。施工没有开始。
 
 ## 一、第 12、13 刀合不合
 
@@ -48,9 +48,9 @@ user：「首先这两刀可以合租吗 应该一起设计还是分开来设计
 
 「取值用的位置共线才填 NaN」的几何判法；「落在老 face 外面值不动」（换成第 3 句）；给十六条命令加参数。
 
-### 没定的
+### 移动默认关（user 定）
 
-移动在命令上默认关还是开（AI 取照 Blender 默认关）。
+user：「关，然后我们能开对吧，其实GG是开的，这个应该叫slide. nudge也关，然后开一个slide的开关？」→ `mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 带参数、默认关。参数名还是 `correctFaceAttributes`，不叫 slide（slide 是沿 edge 滑的那个工具）；移动工具的仪表盘上露不露开关归第 15 刀。
 
 ## 三、「重新投影」的名字；remap 原子
 
@@ -69,3 +69,10 @@ user：「关键是你考古一下，我们的设计是绑着贴图的uv, unwrap
 - 原子二 = 绘制系统的 remap（新的，命令名照 user 的倾向 `paint.remap`；Blender 里同一件事叫 bake）：把一批 face 的画从（一张图，一个 uv attribute）搬到（一张图，另一个 uv attribute）。每张 face 自己判断：新位置只是老位置平移整数个 texel = 原样拷贝；否则重采样，取样方式是参数。每个图层各做一遍。源和目的可以是同一张图或者两张图。
 - 默认的入口 = 绘制系统的一条命令：新加一个 uv attribute → `uv.layout` 铺进去 → remap → `image_mapping` 改指新的、删掉老的。不带画的做法 = 直接叫 `uv.layout`，不另加布尔参数。入口的命令名第 15 刀定。
 - 和各刀的关系：第 12 刀不包含它；第 13 刀的核心是 remap 的跨图用法。AI 取 remap 单立一刀、排在第 13 刀前面；user 没定。
+
+## 四、收束（2026-12-10）
+
+user：「remap可以单立，如果我说的旧13刀让ai记得提醒我」「edge ring可以gg slide吗，也许再加一个工单，专门做一种slide工具，也包括左栏，最好slide shrink expand可以合租」「讨论快收束了吗」
+
+- remap = 绘制工单第 13 刀；合并 = 第 18 刀。user 说「第 13 刀」指合并时提醒。
+- slide 工具 = UX 表第 109 件（只记账）。选 edge ring 时 Blender 的边滑动怎么反应，Claude Fable 5.2 拿不准，那张工单开工时查。
