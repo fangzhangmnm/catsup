@@ -33,6 +33,7 @@ import "./paint-6-texel-owners.test.ts";   // 每一格归谁、最后那一份�
 import "./paint-8-no-place.test.ts";   // 「没有位置」只有一处读法：小库 place-on-canvas、三家答的一样、元婴照声明的凭空填（绘制工单第 8 刀，2026-12-10 Fable）
 import "./paint-9-own-reference.test.ts";   // 归属的引用 { own }：规矩 one-owner、抄一组带着归属的东西、做成唯一（绘制工单第 9 刀，2026-12-10）
 import "./paint-10-uv-layout-property.test.ts";   // uv_layout：一列一个条目（method、density），uv.layout 照它办、给了的记进去；没有条目 = 不做（绘制工单第 10 刀，2026-12-10）
+import "./pick-circle-select.test.ts";   // 刷选：实体显示下刷到面、边上看得见的任何一处就算，X 光下面照面心（输入模块工单第 10 刀，2026-12-11 Opus）
 import "./tip-coverage.test.ts";   // 笔尖的标准答案（小库 tip-coverage；绘制工单第 7 刀，2026-12-09）
 import "./paint-11-paint-system.test.ts";   // 绘制工单第 11 刀：paint.addImage、paint.stroke（脚本里开始画、画一笔、撤销、存了再开；mirror、细分开着）；替掉第 7 刀探路的 paint-7-stall（2026-12-10 Fable）
 import "./paint-12-correct-face-attributes.test.ts";   // 绘制工单第 12 刀：correctFaceAttributes（环切带滑动、内插、挪 point；拖到退化再拖回来）（2026-12-10 Fable）

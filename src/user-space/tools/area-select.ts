@@ -3,7 +3,8 @@
 // 框 / 套索 / 刷选 = 这把工具那一行的 drag（配置表 SELECT_DRAG，几把工具共用）；怎么合进已有选区 = 立场表 areaModeNow（选区方式 × Shift / Ctrl）。
 // 点（at.motion = "tap"，输入抽象层分的）= 点空处：清掉这一层的选区（和选择工具点空处一样）。拖 = 每一帧照框里的样子重算选区（预演就是真的选上），松手落定 = 一步。
 // 刷选（2026-12-11，Claude Opus 5.5；user：「选择模式除了框，套索之外，还有一个画，blender里面也有这个，和blender的名字对齐」= Blender 的 Select Circle，中文版叫刷选）：
-//   按住拖过去，一个圆刷过的地方（每两下之间连成一条胶囊）都算，刷到就算（拾取的 rule = touch：点在圈里、边的一端或中点在圈里、面心在圈里）；刷过的越攒越多，一笔一步。
+//   按住拖过去，一个圆刷过的地方（每两下之间连成一条胶囊）都算，刷到就算（拾取的 rule = touch：点在圈里；实体显示下边、面上看得见的任何一处在圈里，X 光下边上任何一处、面心在圈里；
+//   判法在 src/systems/pick/index.ts 的 pickArea，输入模块工单第 10 刀 2026-12-11 改）；刷过的越攒越多，一笔一步。
 //   圆的半径 = 手感表 CIRCLE_SELECT_PX（照 800 px 高的视口折）。笔重按拖 = 刷选，不看这一格（default-selection.ts，试行）。
 import { areaCalls, clickCalls } from "../../systems/select/index.ts";
 import { areaModeNow } from "../../controller/stance.ts";
