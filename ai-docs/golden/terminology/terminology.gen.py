@@ -10,7 +10,8 @@ rows = list(csv.DictReader(open(os.path.join(HERE, "terminology.tsv"), encoding=
 COLS = [("id", "号", 44), ("name", "现在的名字", 230), ("what", "它是什么", 250), ("graphics", "图形学", 170), ("gamedev", "gamedev", 140),
         ("blender", "Blender 和别的软件", 200), ("verdict", "建议", 64), ("proposal", "改成", 170), ("why", "理由", 330), ("user", "user 定", 110)]
 FONT, LINE, PAD = 12, 16, 6
-TINT = {"建议改": "#fde7c8", "拿不准": "#e6e6f5", "user定过": "#dcefdc", "保留": "#ffffff"}
+# 三档（user 12-10）：user 定的（绿）、tentative（黄，user 先这么定 / 等别的决定）、AI 建议（没定：建议改 橙、拿不准 紫、保留 白）
+TINT = {"user定": "#cdeccd", "tentative": "#fff3b0", "建议改": "#fde7c8", "拿不准": "#e6e6f5", "保留": "#ffffff"}
 
 def width_of(ch):   # 一个字大概多宽
     return FONT if ord(ch) > 0x2E7F else FONT * 0.56
@@ -33,10 +34,10 @@ def text(x, yy, s, weight="normal", size=FONT, fill="#1a1a1a"):
 text(10, y + 18, "三维：出过门的名字和口头说法，对照图形学、gamedev、Blender 的叫法", "bold", 20); y += 34
 count = {}
 for r in rows: count[r["verdict"]] = count.get(r["verdict"], 0) + 1
-text(10, y + 12, f"一共 {len(rows)} 条：" + "，".join(f"{k} {v}" for k, v in count.items()) + "。先后照专业的叫法取：图形学 > gamedev > Blender > 其他软件；user 定过的词在前。「user 定」一栏空着 = 还没定。", size=13); y += 22
+text(10, y + 12, f"一共 {len(rows)} 条：" + "，".join(f"{k} {count.get(k, 0)}" for k in TINT) + "。先后照专业的叫法取：图形学 > gamedev > Blender > 其他软件；user 定过的词在前。「user 定」一栏空着 = 还没定。", size=13); y += 22
 x = 10
 for k, v in TINT.items():
-    parts.append(f'<rect x="{x}" y="{y}" width="14" height="14" fill="{v}" stroke="#888"/>'); text(x + 20, y + 12, k); x += 90
+    parts.append(f'<rect x="{x}" y="{y}" width="14" height="14" fill="{v}" stroke="#888"/>'); text(x + 20, y + 12, {"user定": "user 定的", "tentative": "tentative", "建议改": "AI 建议改", "拿不准": "AI 拿不准", "保留": "AI 建议保留"}[k]); x += 120
 y += 30
 
 # 命名规范的指导意见（guidance.txt）
@@ -46,7 +47,7 @@ for line in open(os.path.join(HERE, "guidance.txt"), encoding="utf-8"):
     tag, body = line.rstrip("\n").split("\t", 1)
     lines = wrap(body, W - 90)
     h = len(lines) * LINE + 2 * PAD - 2
-    parts.append(f'<rect x="10" y="{y}" width="{W - 20}" height="{h}" fill="{"#dcefdc" if tag == "定" else "#e6e6f5"}" stroke="#bbb"/>')
+    parts.append(f'<rect x="10" y="{y}" width="{W - 20}" height="{h}" fill="{"#cdeccd" if tag == "定" else "#e6e6f5"}" stroke="#bbb"/>')
     text(10 + PAD, y + PAD + 10, "user 定的" if tag == "定" else "建议，没定", "bold")
     for i, ln in enumerate(lines): text(80 + PAD, y + PAD + 10 + i * LINE, ln)
     y += h

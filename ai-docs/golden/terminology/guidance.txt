@@ -6,10 +6,18 @@
 定	重点整治的说法：「行」「块」「带着的」「……的东西」。（user 12-10）对应的名字在下面「中文说法」一组。
 定	渲染引擎那一侧用 gamedev 的标准叫法（texture、UV）；元婴里那种 asset 叫 images，照 Blender。（user 12-09）
 定	名字可以改；改名走改名表：读的时候认老名字，写的时候只写新名字。删掉、改名、参数的样子变了 = 那个 API 模块升 major，升 major 先得 user 批准。（user 12-03、12-10）
-议	一个概念只有一个名字。这次看到的反例：「不认识而原样保留的数据」有 unlisted、carried、notRead 三个名字；同一样数据叫 transform、placement、摆放。
-议	一个词只有一个意思。这次看到的反例：origin（别的文件的地址、几何原点），layer（layers 这种 asset、正在编辑的嵌套层），glow（发光的线、画面的辉光），中文的「格」「块」。
+议	一个概念只有一个名字。反例：同一样数据叫 transform、placement、摆放。（第一版把 unlisted、carried、notRead 列成反例是错的：它们是 unlisted、unknown、unsupported_version 三个概念，user 12-10 定）
+定	同一个命名空间里一个词只有一个意思；跨命名空间、意思不相干的撞词不用避（例：import_origins 和 part.setOrigin）。（user 12-10：「这两个origin显然没关系，不用太担心撞词」）
+议	同一个命名空间里的反例：layer（layers 这种 asset、正在编辑的嵌套层），glow（画风里发光的线、屏幕的辉光），中文的「格」「块」。
 议	不缩写。这次看到的反例：pp、xform、orient、rough、spec、coat。
 议	状态和增量分开叫：在哪 = position，挪多少 = translation。参数名写它是什么，不写它的单位（反例：meters）。
+定	照抄 Blender 的原名，Blender 的历史遗留不抄（例：.hide_poly 是 MPoly 时代留下的，.select、.hide 是动词当状态）。（user 12-10）
 议	照搬别的软件的参数名之前，先把里面的词换成这边定了的词（反例：domain 定的是 point，照抄 Blender 留下了 verts）。
 议	大小写现在有两种都出过门：内核里的名字（asset 类型、property、attribute）是 snake_case，工作台的配置组、字段和命令是 camelCase。新名字照所在那一侧现有的写法；要不要统一 user 没定。
 议	加一个出过门的名字（asset 类型、property、property 里的键、attribute、命令、参数、配置组）的时候，在 terminology.tsv 里加一行，写上三个圈子各叫什么。
+定	动词做动作，形容词或分词做状态：存着的状态叫 selected、hidden、sharp、locked，命令叫 hide、select。（user 12-10：「按照这个来，不学blender历史遗留」）
+定	attribute 名不写 domain：一个 attribute 由 domain + 名字一起认，同一个名字可以住几个 domain（hidden 住 edge、face）。（user 12-10）
+定	rule = 必须成立的条件，不成立就拒（不变量、约束；元婴的规矩）；policy = 一套机制在几种做法里选哪一种（部署的开关表、撤销的做法、attribute 的继承）。（user 12-10：「可以…那几个就用policy」）
+定	domain = 一份几何里同一类元素的集合；element = domain 里的一个，用 index 指。代码里叫 domain，文档缺上下文时写 attribute domain。（user 12-10）
+议	「表」「行」「列」只留在元婴存法的内部，API、命令参数、对 user 说的话里用 domain、element、attribute、index。（user 定的只有 rows 改 indices）
+定	统一写 uv，不写 texture coordinate。（user 12-10）

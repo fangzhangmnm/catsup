@@ -1,0 +1,89 @@
+# 用语整改第一轮（上半场）：讨论和决定
+
+> created 2026-12-10 by Claude Opus 5.5。as-of 2026-12-10（主仓 f70b83e9 之后）。
+> 范围（user 开场）：「catsup 用语整改轮…这个session只管取名，不管backward compatibility，最后是填定下来的建议表，就是建议改成替换，然后不同颜色放建议和人类定的，以及tentative一共三档」。
+> 结果落在 `ai-docs/golden/terminology/`：`terminology.tsv` 的 verdict 一栏分三档（user定 / tentative / AI 建议：建议改、拿不准、保留），`guidance.txt` 加了五条「定」，`terminology.svg` 重画。**只定名字，代码一个字没改。**
+> 带引号的是 user 原话（语音转写，错字照原样）；没带引号的是 AI 的说法。
+
+## 定了的（按话题）
+
+### 1. 别的文件里的 asset：`import_replicas`、`import_origins`
+- user：「import叫import的话，origin不应该叫library，因为这相当于你import的from是"工业品出口国"而不是"国家和地区"。而且我一直不喜欢library这个范式。」「origin就叫origin对吧」
+- AI 查到：`imports/` 里装的是 replica（只读代理，词典第 7 条）+ 入关记录 `import.json`；`origins/` 是一份别的文件的地址。origin 是 user 11 月定的名（总账 1.260）。
+- AI 提 `replicas` / `linked_assets` / `imported_assets`。user：「linked asset不对，我们的范式就是replica+import册子」「replica体现不出foreign. 叫import replica, import origin?」「imported asset replica最好…但是是不是太长了」
+- AI 科普：`import_` 是名词作定语（import license），`imported_` 是过去分词（配不上 origins：来源没有被导入），`importation` 是报关文书的词；asset 不用写（workpiece 里都是 asset）。
+- **定**：`import_replicas`、`import_origins`，`import.json` 不改。user：「好，所以本体就是replica对吧，可以」。
+
+### 2. 撞词：跨命名空间不用避
+- AI 先提 `origins` 和 `part.setOrigin`（几何原点）撞词。user：「part.setOrigin 这两个origin显然没关系，不用太担心撞词，为什么要避免撞词。」
+- AI 认错：Fable 的指导意见「一个词只有一个意思」太严。**定**：同一个命名空间里一个词一个意思，跨命名空间、意思不相干的撞词不用避。
+
+### 3. parts → instances，展开的那一次 → occurrence（tentative）
+- user：「parts好还是instance occurnace好」
+- AI 考古：user 11-26 把 instance 定给了展开出来的那一层（「instance是内存里的物化的东西」→ instanced object，词典第 138 行），part 是定义里的一项（第 101 行）。所以 parts → instances 会和 instanced object 撞。CAD 正好分这两层：装配定义里的一项 = instance，从根沿一条路展开的那一次 = occurrence，地址 = occurrence path。
+- user：「这个是伪命题，用children自然代表用parent。我是觉得我元婴那个月过度设计，太中二了」（回 AI 说 children 会请回 parent）；「但是游戏引擎里面我还是希望叫instance，还是其实那时候就叫entity了…occurence其实是一个比较窄的词，只是指经过这个机制来的身份。反正先这么定」
+- AI 说 children 放错了层（别家的 children 是展开后场景树里的父子），程序员对 instance 的 OOP 联想在三维这一行是少数（SketchUp ComponentInstance、USD、Blender 的 instance 都存在文件里）。
+- **tentative**（「反正先这么定」）：定义里的一项 = `instances`，展开的那一次 = occurrence，路 = occurrence path。界面上的中文叫法另定。跟着走的一串（前缀 `part.`、`document.part.*`、部件引擎、owner）标成 tentative（表 E31、E32、H17）。
+
+### 4. `smooth_default` → `default_smooth_mode`
+- user：「smooth default缺了上下文完全读不懂…它是做什么的」
+- AI 查到：`{ mode: hard | smooth | angle, angle }`，没手动标的边照什么着色（Blender Auto Smooth、SketchUp 柔化角度）。
+- user：「default_smooth_mode可以,叫default还是auto」。AI：default，三种 mode 里只有 angle 是自动的。**定**。
+
+### 5. `image_mapping`：考古
+- user：「image_mapping应该是我钦点的吧，考古」。查到 user 12-09「image_mapping 好」（数据契约第 66 行）。**定**，Fable 的 texture_slots 作废。
+
+### 6. `pixel_format` → `color_settings`
+- AI 查到：装的是 data、colorspace、alpha_mode（像素怎么解读），不是位深和通道排布；data 和 colorspace 重叠（Blender 的 Non-Color 是一种色彩空间）；alpha 方式不属于色彩空间（Blender 分两格）。
+- user：「colorspace_settings 还是color setting?嗯应该是colorspace」→ 看了 alpha 那一条之后：「color_settings 可以，虽然我觉得alpha也可以算colorspace。」**定**，去掉 data。
+
+### 7. 三个官方词：unlisted、unknown、unsupported_version；carried → unknown_fields
+- user：「unlisted可以，unknown应该也是一个关键词，这两个有区别的」「carried叫做unknown fields」
+- AI 查到：unlisted = 没有定义的 property（正常的自定义数据）；unknown = 读不懂的（声明里不认识的键、列种类、几何类型）；notRead = 有定义但版本不对拒读，是第三样。Fable 表里「三个名字并成一个」是错的。
+- user：「有定义但版本不对、拒读 叫illegal? 或者更精确一点，就是________-version?」→ AI 提 unsupported_version（数据本身合法，不是 illegal）→ user：「unsupported_version 非常正」。**定**。
+
+### 8. `width` → `tuple_size`
+- user：「width也是一个非常糟糕的名字，n_components?numpy之类的一般会怎么说」
+- AI pushback components（Maya 的 component = 点边面；connected components）。user：「tuple_size好」。**定**。
+
+### 9. 继承那一组：attribute inheritance policy；rule / policy 的界定
+- user：「inherit只要界定清楚其实可以，比如叫attribute_inheritance_rule. 但是如果attribute_interpolation_rule 这个更窄的界定是准确的话，用更窄的。propagation太generic了」
+- AI：interpolation 只是四种情况之一，不准确。user：「attribute-inheritance-rule可以，说起来rule 和policy的区别是什么，我们最好全部统一一下」
+- AI 界定：rule = 必须成立的条件，不成立就拒；policy = 一套机制在几种做法里选哪一种。继承那一组是 policy。user：「可以，我就是希望你帮我科普英语，那么那几个就用policy，我语感也是policy」。**定**。键名没逐字定（候选 `inheritance`）。
+
+### 10. domain、element、index；vert → point；rows → indices
+- user：「vert改成point合理…point corner edge face」「rows是什么，为什么它会是indice，如果这个的语义就是indices的话那么这确实是一个恶性命名灾难」
+- AI 查到：rows 就是 element 在 domain 里的 index；根子是元婴存法的表、行、列漏到了 API 上。user：「row改indices」。**定**。
+- user：「能不能都统一用domain…domain是什么？好好界定一下」。AI 给定义，user：「domain = 一份几何里同一类元素的集合…可以」「element = domain 里的一个，用 index 指。 对」「然后domain的名字好好理一下」。
+- AI：英语里没有 element domain 的固定说法；Blender 全称 attribute domain。**定**：代码里叫 `domain`，文档缺上下文写 attribute domain（user：「同意」）。
+- brep：user「point edge face loop plane corner。curve比较难理解…如果以后加入样条线对象的话，它才是真正的curve」。AI 查到勘探报告里的「曲线」是一串有序的边（SketchUp 的 Curve）。user：「edge_chain 和我想的最naive的一样，可以」「plane算不算domain还是看到时候brep的施工决策，保留这个可能性」。**tentative**：point、edge、face、loop、edge_chain；corner、plane 待 brep 施工。
+- user：「uv vs texture coordinate? 其实我比较倾向于uv」。**定**：统一写 uv。
+
+### 11. attribute 名：不写 domain；状态用形容词，动作用动词
+- user：「hide_poly还是hide_face? blender的不一致我们不应该学，系统性的普查一下」
+- AI：一个 attribute 由 domain + 名字一起认（select 住三个 domain 是先例），后缀多余。user：「attribute 名不写 domain 这个是什么意思？？？attribute不就是point edge吗」→ AI 解释 attribute 是挂在 domain 上的数据，Blender 要后缀是因为它的名字跨 domain 不许重名 → user：「非常好，不过这样command方便吗」「我还是需要知道问什么hide_face vs hide_poly需要纠结，你之前在纠结什么？我不生气，我需要搞清楚」。
+- AI：纠结的是「照抄 Blender 原名好对上」和「自己的 domain 词」两条打架；`.hide_poly` 是 Blender MPoly 时代的遗留。命令层本来就用短名字（`mark: hide`），合一之后翻译表能拿掉。
+- user：「hide合一」「seam当然应该叫uv_seam」「hide_*可以，但是如果只是一个单独的hide叫hidden?好好想一下blender和unity」「照抄 Blender 的原名，但是blender的历史遗留问题不要照抄，这个原则要」。
+- AI 查 Blender（C 的 BM_ELEM_SELECT / BM_ELEM_HIDDEN、Python 的 .select / .hide、物体的 hide_viewport）和 Unity（SceneVisibilityManager.Hide / IsHidden、activeSelf）：动词做动作，形容词或分词做状态。user：「规律很清楚：动词做动作，形容词或分词做状态。按照这个来，不学blender历史遗留」。
+- **定**：`selected`、`hidden`（住 edge、face）、`sharp`、`uv_seam`；property 的 `hidden` 和 attribute 是同一个词。
+
+## 写进 guidance.txt 的「定」
+1. 同一个命名空间里一个词一个意思；跨命名空间撞词不用避。
+2. 照抄 Blender 的原名，Blender 的历史遗留不抄。
+3. 动词做动作，形容词或分词做状态。
+4. attribute 名不写 domain。
+5. rule / policy 的界定。
+6. domain / element 的定义；代码 `domain`，文档缺上下文写 attribute domain。
+7. 统一写 uv。
+
+## 下半场的预备（AI 照上面的原则重看了表里没谈的那一半，全是 AI 建议，没定）
+user：「关键是用这个原则把下半场也更新一下」。表里带「（12-10 下半场照新原则重看）」的行：
+- 一个概念一个名字：`part.setPlacement` → `part.setTransform`，placement、摆放退役（E13、H09）。
+- 不缩写、不写单位：`xform` → `matrix`、`orient` → `orientation`、`sizePx` → `pixelScale`（E17、F04、G16）。
+- 表、行、列只在元婴存法内部：`uv.layout` 的 `column` → `uvMap`；命令说明里的 Row、tables 改成 index、domain（E23、E29、H02）。
+- domain 当参数名：`selectRandom` 等的 `kind` → `domain`（E28）。
+- 「带着的」不能并成一个词，照是 unlisted、unknown、unsupported_version 哪一种说（H06）。
+- 跟着 instance 走的一串：前缀、引擎、参数（E31、E32、H10、H17）。
+- `deleteNotReadProperties` → `deleteUnsupportedVersionProperties`（E05）。
+
+没动的：画风的键（G 组）、配置组（F 组）、中文说法（H 组大部分）、大小写两种写法（snake_case / camelCase）——原则对它们没给新答案，照第一版的建议留着等下半场。
