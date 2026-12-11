@@ -10,6 +10,8 @@
 //   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
 // 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 11 刀的事。
 // 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了。可以多报，不许漏。
+// 绘制工单第 14 刀（2026-12-10，Claude Fable 5.2）：画的显卡接口和渲染引擎共用一块显卡画面时（浏览器里），交的是合成好的那张图在显卡上的贴图（onGraphics），
+//   不读回、不交字节；不共用时（Node 里）照旧交字节。哪一种由画的包装答（pictureOnGraphics() 有没有），这个文件不解释那张贴图。
 // 这个文件不碰浏览器，不 import 用户态；认识的只有元婴读的面、画的包装、自己那两个 property。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
@@ -19,9 +21,13 @@ import { IMAGE_ASSET_TYPE, PIXEL_FORMAT, isReadableColor, readPixelFormat } from
  *  serial = 这一份的号（像素每变一次换一个）。changed = 问的时候给了 have（上一次拿到的那一份的号）才有：从那一份到这一份只有这个矩形里的格变了
  *  （w、h 是 0 = 一格没变）；没有这一栏 = 整张都当变了。绘制工单第 11 刀：显示只重传改到的那一块。 */
 export interface ImagePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number; readonly changed?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
+/** 一张图合成好的样子，已经在显卡上（画的显卡接口和渲染引擎共用一块显卡画面时）：内容的约定和 ImagePixels 一样（sRGB、不预乘、贴图的第 0 行 = 图最上面一行）。
+ *  onGraphics = 那块画面上的贴图对象，归画画内核；下一次问这张图之前有效。serial = 这一份的号。 */
+export interface ImageOnGraphics { readonly width: number; readonly height: number; readonly onGraphics: unknown; readonly serial: number }
 export interface PaintImagePixels {
-  /** 这张图现在的像素；读不了、还收着 = null（见文件头）。have = 问的人上一次拿到的那一份的号（没有就不给）。 */
-  pixels(image: Guid, have?: number): ImagePixels | null;
+  /** 这张图现在的像素；读不了、还收着 = null（见文件头）。have = 问的人上一次拿到的那一份的号（没有就不给）。
+   *  画的显卡接口和渲染引擎共用一块显卡画面 = 交 ImageOnGraphics（不读回）。 */
+  pixels(image: Guid, have?: number): ImagePixels | ImageOnGraphics | null;
   /** 开一本账：从开账（或者上一次取）到现在，问过的图里哪几张的像素要重拿。不用了 close。 */
   subscribe(): { take(): readonly Guid[]; close(): void };
   /** 不再听文档。 */
@@ -47,7 +53,7 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
     if (touched) for (const g of touched.keys()) if (asked.has(g)) mark(g);
   };
   return Object.freeze({
-    pixels(image: Guid, have?: number): ImagePixels | null {
+    pixels(image: Guid, have?: number): ImagePixels | ImageOnGraphics | null {
       if (!open) throw new Error("openPaintImagePixels: closed");
       asked.add(image);
       if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
@@ -58,6 +64,8 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
         blob.unfold().then(() => { if (open) mark(image); }, (e: unknown) => { failed.add(blob); warn(`paint: image ${image} cannot be shown (${e instanceof Error ? e.message : String(e)})`); });
         return null;
       }
+      const shared = blob.pictureOnGraphics();
+      if (shared) return shared;
       const pic = blob.picture();
       if (!pic) return null;
       const changed = have === undefined ? null : blob.pictureChangedSince(have);

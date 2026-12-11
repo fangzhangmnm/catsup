@@ -98,6 +98,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     await settle();
     eq(JSON.stringify(cur.take()!.textures), JSON.stringify([IMAGE]), "摊开好了：这张图记进账");
     const px = src.texture(IMAGE)!;
+    if ("onGraphics" in px) throw new Error("expected pixels as bytes (Node: the paint kernel does not share a graphics context)");
     eq(`${px.width}x${px.height}`, `${W}x${H}`);
     // 交出来的是画画内核合成的那一份（绘制工单第 11 刀）：完全透明的格合成出来是 0 0 0 0（造画时写在那一格上的颜色看不见，合成不带着）
     const composed = Array.from(PIXELS); for (let i = 0; i < W * H; i++) if (composed[4 * i + 3] === 0) composed[4 * i] = composed[4 * i + 1] = composed[4 * i + 2] = 0;
@@ -151,6 +152,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
       if (doc === d && !wrote) { writeUvs(doc, src); wrote = true; }
       src.texture(IMAGE); await settle();
       const g = src.geometry(ROOT)!, px = src.texture(IMAGE)!;
+      if ("onGraphics" in px) throw new Error("expected pixels as bytes");
       const out = JSON.stringify({ rows: g.imageMapping, uv: Array.from(g.tris.attributes["uv:UVMap"].array), px: [px.width, px.height, Array.from(px.rgba)] });
       src.dispose(); images.close();
       return out;

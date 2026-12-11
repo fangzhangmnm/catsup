@@ -26,6 +26,10 @@
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
 //   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
 //       pictureChangedSince(serial) 答「从那一份到现在画面上变了的矩形」（给显示：只重传改到的那一块）。撤销、重做、画布长大 = 整张。
+//   · 和渲染引擎共用一块显卡画面（绘制工单第 14 刀，2026-12-10，Claude Fable 5.2）：递进来的显卡接口带着 textureOf = 它建在别人的显卡画面上。
+//       pictureOnGraphics() 交合成好的那张图在那块画面上的贴图：只合成，不读回，手上不留字节。没带 textureOf（Node 里软件的那一个）= null，照旧用 picture()。
+//       合成和读回分开记：合成好的那一份的号（serial）两个口共用；字节那一份只在有人叫 picture() 时才重读。
+//       显卡画面丢了又恢复：内核的显卡接口广播（onInvalidated），这里把合成好的那一份记成整张要重合成；内核自己从内存里的图块重建。
 
 import type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, WritePass } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece, type PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
@@ -40,9 +44,15 @@ import type { DocNode } from "../paint/kernel/src/backend/gl/gl-doc-bridge.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
 
-/** 在一块画面（canvas）上建画画内核的显卡接口。画面由叫的人给（app 壳建：这个文件不碰浏览器的全局）；新的线里别的文件不 import 内核，所以经这里拿。
- *  交回的接口的 wrapExternal 收的是这块画面的 WebGL2 上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。拿不到 WebGL2 = 抛。 */
-export function browserPaintingPort(canvas: HTMLCanvasElement | OffscreenCanvas): Gl2Port { return new BrowserGl2Port(canvas); }
+/** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
+ *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
+ *  textureOf = 内核合成好的一张图背后的贴图对象（宿主直接拿它取样，不读回）。内核每次碰显卡之前自己把依赖的状态设好；宿主那边自己作废它记着的状态。 */
+export function sharedPaintingPort(gl: WebGL2RenderingContext): { readonly port: Gl2Port; readonly textureOf: (composited: Composited) => unknown } {
+  const port = BrowserGl2Port.fromContext(gl);
+  return { port, textureOf: (composited) => port.glTextureOf(composited) };
+}
+/** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
+type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -52,6 +62,8 @@ export interface PaintingGraphics {
   /** 把一张薄层包成这个显卡接口上的一张和画布一样大的图。pixels = 矩形 rect 里的像素（预乘 RGBA、每通道 8 位、照行排、第 0 行在上），矩形外面是透明的。
    *  交回的图只在 free() 之前有效；一次只包一张。 */
   wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): { readonly tex: ExternalTexture; free(): void };
+  /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
+  readonly textureOf?: (composited: Composited) => unknown;
 }
 
 export interface PaintingOpts {
@@ -143,10 +155,15 @@ export class Painting implements WorkpieceBlob {
   /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
   private _board: GLBoard | null = null;
   private _graphics: PaintingGraphics | null = null;
-  /** 合成好的像素留的那一份（不预乘、行从上到下）和它的号；画面上还没重读的那一块（"all" = 整张）。 */
-  private _pic: { width: number; height: number; rgba: Uint8Array } | null = null;
+  /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
+  private _frame: { readonly f: Composited; readonly width: number; readonly height: number } | null = null;
   private _picSerial = 0;
   private _picDirty: PaintingRect | "all" | null = "all";
+  /** 读回来的字节留的那一份（不预乘、行从上到下）；合成好的那一份里还没读回来的那一块。只有 picture() 用。 */
+  private _pic: { width: number; height: number; rgba: Uint8Array } | null = null;
+  private _readDirty: PaintingRect | "all" | null = "all";
+  /** 摘掉挂在显卡接口上的「画面丢了又恢复」的回调。 */
+  private _unInvalidated: (() => void) | null = null;
   /** 每重读一次记一条：这一次之后是第几份、重读的是哪一块（null = 整张）。 */
   private _picLog: { readonly serial: number; readonly rect: PaintingRect | null }[] = [];
   readonly inside: BlobInside<Bundle>;
@@ -192,24 +209,51 @@ export class Painting implements WorkpieceBlob {
    *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
    *  合成是画画内核的事（只合成、不上屏的 GLBoard；绘制工单第 11 刀接上）。serial = 这一份的号：像素每变一次换一个。 */
   picture(): { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number } | null {
+    const frame = this._composited();
+    if (!frame) return null;
+    const { f, width, height } = frame;
+    if (!this._pic || this._pic.width !== width || this._pic.height !== height) { this._pic = { width, height, rgba: new Uint8Array(4 * width * height) }; this._readDirty = "all"; }
+    const stale = this._readDirty;
+    if (stale !== null) {
+      const r = stale === "all" ? { x: 0, y: 0, w: width, h: height } : stale;
+      const got = this._graphics!.port.readPixels(f, r.x, r.y, r.w, r.h), rgba = this._pic.rgba;
+      for (let y = 0; y < r.h; y++) rgba.set(got.subarray(4 * y * r.w, 4 * (y + 1) * r.w), 4 * ((r.y + y) * width + r.x));
+      this._readDirty = null;
+    }
+    return { width, height, rgba: this._pic.rgba, serial: this._picSerial };
+  }
+  /** 这张画现在合成好的样子，已经在显卡上（绘制工单第 14 刀）：内容的约定和 picture() 一样（整张画布、sRGB、不预乘、贴图的第 0 行 = 画布最上面一行），不读回。
+   *  onGraphics = 显卡接口所在的那块显卡画面上的贴图对象；归内核，下一次问（picture / pictureOnGraphics）之前有效，拿的人只许取样。serial 和 picture() 的是同一个号。
+   *  显卡接口不是建在别人的显卡画面上（没带 textureOf）、没摊开、显卡画面丢了 = null。 */
+  pictureOnGraphics(): { readonly width: number; readonly height: number; readonly onGraphics: unknown; readonly serial: number } | null {
+    if (this._state !== "unfolded") return null;
+    if (!this._graphics) this._graphics = this._opts.graphics?.() ?? null;
+    const textureOf = this._graphics?.textureOf;
+    if (!textureOf) return null;
+    const frame = this._composited();
+    if (!frame) return null;
+    return { width: frame.width, height: frame.height, onGraphics: textureOf(frame.f), serial: this._picSerial };
+  }
+  /** 合成好的那一份：有没重新合成的那一块 = 现在合成，换一个号、记进账。没摊开、没有显卡接口、显卡画面丢了 = null。 */
+  private _composited(): { readonly f: Composited; readonly width: number; readonly height: number } | null {
     if (this._state !== "unfolded") return null;
     const board = this._boardOf();
-    if (!board) return null;
-    const k = this._kernel!, v = k.layerTree!.view(), width = v.width, height = v.height;
-    if (!this._pic || this._pic.width !== width || this._pic.height !== height) { this._pic = { width, height, rgba: new Uint8Array(4 * width * height) }; this._picDirty = "all"; }
+    if (!board || this._graphics!.port.isLost) return null;
+    const v = this._kernel!.layerTree!.view(), width = v.width, height = v.height;
+    if (this._frame && (this._frame.width !== width || this._frame.height !== height)) this._picDirty = "all";
     const dirty = this._picDirty;
-    if (dirty !== null) {
-      const r = dirty === "all" ? { x: 0, y: 0, w: width, h: height } : dirty;
+    if (dirty !== null || !this._frame) {
       board.markContentDirty();
       const f = board.composite({ layers: this._docNodes(), width, height }, null);
       if (!f) return null;
-      const got = this._graphics!.port.readPixels(f, r.x, r.y, r.w, r.h), rgba = this._pic.rgba;
-      for (let y = 0; y < r.h; y++) rgba.set(got.subarray(4 * y * r.w, 4 * (y + 1) * r.w), 4 * ((r.y + y) * width + r.x));
+      this._frame = { f, width, height };
       this._picDirty = null;
-      this._picLog.push({ serial: ++this._picSerial, rect: dirty === "all" ? null : r });
+      const rect = dirty === "all" || dirty === null ? null : dirty;
+      this._readDirty = rect === null || this._readDirty === "all" ? "all" : this._readDirty ? unionRect(this._readDirty, rect) : rect;
+      this._picLog.push({ serial: ++this._picSerial, rect });
       if (this._picLog.length > PICTURE_LOG_MAX) this._picLog.shift();
     }
-    return { width, height, rgba: this._pic.rgba, serial: this._picSerial };
+    return this._frame;
   }
   /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
   pictureChangedSince(serial: number): PaintingRect | null {
@@ -360,7 +404,10 @@ export class Painting implements WorkpieceBlob {
     if (this._board) return this._board;
     if (!this._graphics) this._graphics = this._opts.graphics?.() ?? null;
     if (!this._graphics || this._graphics.port.isLost) return null;
-    return (this._board = new GLBoard(this._graphics.port, BOARD_MAX_TILES));
+    this._board = new GLBoard(this._graphics.port, BOARD_MAX_TILES);
+    // 显卡画面丢了又恢复：合成好的那张图没了（内核的画板自己从内存里的图块重建）。记成整张要重新合成；显示那一头由渲染引擎全部重拿时再问到这里。
+    this._unInvalidated = this._graphics.port.onInvalidated(() => { this._frame = null; this._picDirty = "all"; });
+    return this._board;
   }
   /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
   private _docNodes(): DocNode[] {
@@ -471,7 +518,7 @@ export class Painting implements WorkpieceBlob {
     this._pos = this._pubPos = steps.cursorStepId();
     this._meta = new Map(); this._open = []; this._marks = [];
     this._epoch++;
-    this._pic = null; this._picDirty = "all"; this._picLog = [];
+    this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._state = "unfolded";
   }
 
@@ -483,8 +530,9 @@ export class Painting implements WorkpieceBlob {
     this._allow = true; this._loading = true;
     try { k.load(BLANK_1x1); } finally { this._allow = false; this._loading = false; }
     k.layerTiles.dispose();
+    this._unInvalidated?.(); this._unInvalidated = null;
     if (this._board) { if (!this._board.disposed) this._board.dispose(); this._board = null; }
-    this._pic = null; this._picDirty = "all"; this._picLog = [];
+    this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._kernel = null; this._steps = null;
     this._meta = new Map(); this._open = []; this._marks = [];
     this._epoch++;

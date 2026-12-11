@@ -239,7 +239,7 @@ const FACE_FRAG = /* glsl */`
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
-    if (vUv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, vUv.xy / uMapSize); c = mix(c, t.rgb, t.a); }   // 名字是 color 的那一行的贴图：没画到的地方（透明）露出面的颜色
+    if (vUv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, (floor(vUv.xy) + 0.5) / uMapSize); c = mix(c, t.rgb, t.a); }   // 取那一格的正中：放大缩小都是最近的那一格，不靠贴图自己的取样设置（上游交来的那一种引擎不许改）   // 名字是 color 的那一行的贴图：没画到的地方（透明）露出面的颜色
     #ifdef SEL
     c = uMark;   // 标记（选中 / 悬停）：换成状态色（刀 b；白模的材质表 = 替换）
     #endif
@@ -316,7 +316,10 @@ export class Renderer3 implements RenderProvider {
   /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
   private source: SceneSource | null = null;
   /** 贴图（绘制工单第 4 刀）：问过上游的每一张；null = 上游这一刻没有（等它记进账再拿）。只留有几何用着的。 */
-  private textures = new Map<TextureId, { tex: any; w: number; h: number } | null>();
+  /** 手上的贴图。own = 引擎自己上传的那一张（引擎建、引擎删）；不是 own = 上游在共用的显卡画面上交来的（TextureOnGraphics：只取样，不删）。 */
+  private textures = new Map<TextureId, { tex: any; w: number; h: number; own: boolean } | null>();
+  /** 显卡画面交出去过没有（sharedGraphics）。交出去过 = 别人会在这块画面上画，引擎每次自己碰显卡之前把 three 记着的状态作废。 */
+  private graphicsShared = false;
   private readonly noMap = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
   private readonly mapU: { value: any } = { value: this.noMap };
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
@@ -494,7 +497,16 @@ export class Renderer3 implements RenderProvider {
     const gl = this.renderer.getContext();
     return { webgl2: typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext, floatRenderTargets: !!this.renderer.extensions?.has?.("EXT_color_buffer_float"), maxTextureSize: this.renderer.capabilities?.maxTextureSize ?? 0, xr: !!this.renderer.xr };
   }
-  dispose(): void { this.renderer.setAnimationLoop(null); this.renderer.dispose(); }
+  dispose(): void { this.renderer.setAnimationLoop(null); this.dropTextures(); this.renderer.dispose(); }
+  /** 共用显卡画面（绘制工单第 14 刀）：交出 three 画画用的那一个 WebGL2 上下文。不是 WebGL2 = null。 */
+  sharedGraphics(): unknown {
+    const gl = this.renderer.getContext();
+    if (typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return null;
+    this.graphicsShared = true;
+    return gl;
+  }
+  /** 引擎要碰显卡了：画面交出去过 = 别人可能动过显卡的状态，three 记着的那一份不作数，作废（three 把状态设回它的缺省、之后照常设）。 */
+  private ownGraphics(): void { if (this.graphicsShared) this.renderer.resetState(); }
   /** XR 画质（会话开始前设才生效；dev A/B 用）。foveation 0=全分辨率…1=周边最低；framebufferScale 相对设备推荐值。 */
   setXRQuality(q: { foveation?: number; framebufferScale?: number }): void {
     if (q.foveation !== undefined) this.renderer.xr.setFoveation(Math.max(0, Math.min(1, q.foveation)));
@@ -596,6 +608,7 @@ export class Renderer3 implements RenderProvider {
 
   resize(vp: ViewportSize, dpr: number): void {
     if (this.renderer.xr.isPresenting) return;   // XR 会话中尺寸归 XR layer
+    this.ownGraphics();
     this.dpr = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(vp.w, vp.h, false);
@@ -684,6 +697,7 @@ export class Renderer3 implements RenderProvider {
   }
 
   render(input: FrameInput): void {
+    this.ownGraphics();
     const cam = input.camera, vp = input.viewport;
     const presenting = !!this.renderer.xr.isPresenting;
     let cam3: any;
@@ -940,6 +954,7 @@ export class Renderer3 implements RenderProvider {
    */
   captureRgba(input: FrameInput, dpr = 1): Uint8Array {
     if (this.renderer.xr.isPresenting) throw new Error("captureRgba: not available during an XR session");
+    this.ownGraphics();
     const vp = input.viewport, d = Math.max(1, Math.round(dpr));
     const styled = planFrame(this.passes(), ["frame"]).order.includes("upscale");
     const down = styled && d > 1 && vp.w % d === 0 && vp.h % d === 0;   // 屏幕那条路：小一号画、再原样放大
@@ -1022,6 +1037,7 @@ export class Renderer3 implements RenderProvider {
   sceneBounds(): { c: Vec3; r: number } | null { this.syncSource(); return this.sceneSphere(); }
   /** 取账：null = 全部重拿；不然只重拿账上那几份（摆放先，新出现的那份顺手拿几何）。线稿设定换了 = 线全部重拿（这里跟几何一起拿）。 */
   private syncSource(): void {
+    this.ownGraphics();
     const src = this.source;
     if (!src) { if (this.gpus.size) { for (const p of [...this.gpus.keys()]) this.dropPool(p); this.contentGen++; } return; }
     if (!this.cursor) { this.cursor = src.cursor(); this.refetchAll = true; }
@@ -1043,17 +1059,29 @@ export class Renderer3 implements RenderProvider {
     if (this.textures.size) {   // 没有几何用着的贴图放掉
       const used = new Set<TextureId>();
       for (const g of this.gpus.values()) if (g.map !== null) used.add(g.map);
-      for (const [id, t] of [...this.textures]) if (!used.has(id)) { t?.tex.dispose(); this.textures.delete(id); }
+      for (const [id, t] of [...this.textures]) if (!used.has(id)) { this.freeTexture(t); this.textures.delete(id); }
     }
     if (d === null || d.geometry.length || d.placements.length || geo.size || texChanged) this.contentGen++;
   }
   /** 向上游要一张贴图的像素，传给显卡（换掉手上的那一张）。上游这一刻没有 = 记成 null。放大、缩小都取最近的那一格（像素画看得清；以后归材质 / 画风）。 */
   private fetchTexture(id: TextureId): void {
     const had = this.textures.get(id), px = this.source!.texture(id);
-    if (!px || px.width <= 0 || px.height <= 0 || px.rgba.length !== 4 * px.width * px.height) { had?.tex.dispose(); this.textures.set(id, null); return; }
+    this.ownGraphics();   // 上游可以在 texture() 里用共用的显卡画面（合成）
+    if (!px || !(px.width > 0) || !(px.height > 0)) { this.freeTexture(had); this.textures.set(id, null); return; }
+    // 已经在显卡上的那一种（绘制工单第 14 刀）：不上传。three 的贴图对象只是一个壳，背后指着上游的那一张；上游每次交的可能不是同一张，所以每次都重新指。
+    if ("onGraphics" in px) {
+      if (!px.onGraphics) { this.freeTexture(had); this.textures.set(id, null); return; }
+      let t = had && !had.own ? had : null;
+      if (!t) { this.freeTexture(had); const tex = new THREE.Texture(); tex.generateMipmaps = false; t = { tex, w: 0, h: 0, own: false }; this.textures.set(id, t); }
+      const props = this.renderer.properties.get(t.tex);
+      props.__webglTexture = px.onGraphics; props.__webglInit = true;   // three 照「已经传过」办：version 是 0，绑的时候不上传、不改取样设置
+      t.w = px.width; t.h = px.height;
+      return;
+    }
+    if (px.rgba.length !== 4 * px.width * px.height) { this.freeTexture(had); this.textures.set(id, null); return; }
     // 上游说只有一个矩形变了、手上那一张大小没变 = 只重传那一块（绘制工单第 11 刀）
     const c = px.changed;
-    if (had && c && had.w === px.width && had.h === px.height && c.x >= 0 && c.y >= 0 && c.x + c.w <= px.width && c.y + c.h <= px.height) {
+    if (had && had.own && c && had.w === px.width && had.h === px.height && c.x >= 0 && c.y >= 0 && c.x + c.w <= px.width && c.y + c.h <= px.height) {
       had.tex.image.data = px.rgba;   // 显卡画面丢了又恢复时 three 整张重传用的那一份
       if (c.w > 0 && c.h > 0) {
         const part = new Uint8Array(4 * c.w * c.h);
@@ -1065,12 +1093,17 @@ export class Renderer3 implements RenderProvider {
       }
       return;
     }
-    had?.tex.dispose();
+    this.freeTexture(had);
     const tex = new THREE.DataTexture(px.rgba, px.width, px.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;   // 行从上到下、不翻、不预乘、不解码（取样拿到存着的 sRGB 的数）
-    this.textures.set(id, { tex, w: px.width, h: px.height });
+    this.textures.set(id, { tex, w: px.width, h: px.height, own: true });
   }
-  private dropTextures(): void { for (const t of this.textures.values()) t?.tex.dispose(); this.textures.clear(); }
+  /** 放掉手上的一张：自己上传的 = 删；上游交来的 = 只让 three 忘掉它背后指着谁（那一张归上游，引擎不删）。 */
+  private freeTexture(t: { tex: any; own: boolean } | null | undefined): void {
+    if (!t) return;
+    if (t.own) t.tex.dispose(); else this.renderer.properties.remove(t.tex);
+  }
+  private dropTextures(): void { for (const t of this.textures.values()) this.freeTexture(t); this.textures.clear(); }
   /** 画一个槽的面之前：把这份几何的贴图换进面材质的 uniform（几份几何共用同一个材质，所以每次都换；不是带贴图口的材质 = 不管）。 */
   private bindMap(id: TextureId | null, material: any): void {
     const u = material?.uniforms;

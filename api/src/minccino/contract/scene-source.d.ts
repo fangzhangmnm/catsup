@@ -14,6 +14,17 @@ export interface TexturePixels {
         readonly h: number;
     };
 }
+/** 一张已经在显卡上的贴图（绘制工单第 14 刀）：上游在引擎交出来的那块显卡画面（RenderProvider.sharedGraphics()）上自己画好的，引擎直接取样，不上传、不留第二份。
+ *  onGraphics = 那块画面上的贴图对象（three 那一家 = WebGLTexture；引擎之外没有人解释它）。内容的约定和 TexturePixels 一样：RGBA 各 8 位、sRGB、不预乘、
+ *  贴图的第 0 行 = 图最上面一行、和 width × height 一样大。
+ *  这张贴图归上游：引擎只取样，不删、不改它的取样设置（引擎自己取每一格的正中，放大缩小都是最近的那一格）。
+ *  有效到下一次 texture(同一个 id)：上游换了一张、或者同一张里的内容变了，都记进账（SceneDelta.textures），引擎再问一次。
+ *  显卡画面丢了又恢复 = 引擎全部重拿，上游那时交新的。上游可以在 texture() 里用那块画面（合成）：引擎问完之后自己把记着的显卡状态作废。 */
+export interface TextureOnGraphics {
+    readonly width: number;
+    readonly height: number;
+    readonly onGraphics: unknown;
+}
 /** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
 export interface SceneSource {
     /** 开一本账：从开账起哪几份几何、哪几份放置要重拿，记在这本账上。可以开好几本，各记各的；不用了 close。 */
@@ -30,7 +41,7 @@ export interface SceneSource {
         readonly id: number;
     } | null;
     /** 一张贴图现在的像素。现在拿不到（还没准备好、读不了、不在了）= null：用到它的面照没有贴图画；准备好了上游把它记进账（SceneDelta.textures）。 */
-    texture(id: TextureId): TexturePixels | null;
+    texture(id: TextureId): TexturePixels | TextureOnGraphics | null;
 }
 export interface SceneCursor {
     /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。

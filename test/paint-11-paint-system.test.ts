@@ -12,7 +12,7 @@ import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
-import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage } from "../src/systems/paint/index.ts";
+import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
 import { UV_LAYOUT } from "../src/systems/uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
@@ -238,19 +238,21 @@ describe("绘制工单第 11 刀：存了再开；显示只重拿改到的那一
     const s = scene();
     start(s);
     const images = openPaintImagePixels(s.d, (m) => { throw new Error(m); });
-    const first = images.pixels(IMAGE as Guid)!;
+    /** Node 里显卡接口不和渲染引擎共用：交的是字节的那一种。 */
+    const bytesOf = (have?: number): ImagePixels => { const p = images.pixels(IMAGE as Guid, have); if (!p || "onGraphics" in p) throw new Error("expected pixels as bytes"); return p; };
+    const first = bytesOf();
     eq(first.changed, undefined, "第一次：整张");
     const blank = first.rgba.slice();
     stroke(s, tipsAt([pointOn(s.d, 0)], 0.1));
-    const second = images.pixels(IMAGE as Guid, first.serial)!, r = second.changed!;
+    const second = bytesOf(first.serial), r = second.changed!;
     assert(!!r && r.w > 0 && r.h > 0 && r.w * r.h < second.width * second.height / 4, `变了的矩形比整张小（${r?.w} x ${r?.h} / ${second.width} x ${second.height}）`);
     for (let y = 0; y < second.height; y++) for (let x = 0; x < second.width; x++) {
       const inside = x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h, i = 4 * (y * second.width + x);
       if (!inside && (second.rgba[i + 3] !== blank[i + 3])) { assert(false, `矩形外面的格 (${x}, ${y}) 变了`); return; }
     }
-    eq(JSON.stringify(images.pixels(IMAGE as Guid, second.serial)!.changed), JSON.stringify({ x: 0, y: 0, w: 0, h: 0 }), "没变 = 空的矩形");
+    eq(JSON.stringify(bytesOf(second.serial).changed), JSON.stringify({ x: 0, y: 0, w: 0, h: 0 }), "没变 = 空的矩形");
     s.d.undo();
-    eq(images.pixels(IMAGE as Guid, second.serial)!.changed, undefined, "撤销 = 整张");
+    eq(bytesOf(second.serial).changed, undefined, "撤销 = 整张");
     images.close();
   });
 });

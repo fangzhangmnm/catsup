@@ -2,11 +2,12 @@ import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-
 import type { InstancedObjects } from "../document-model/expansion/index.ts";
 import { placementsOf } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
-import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource, type TextureId, type TexturePixels } from "../minccino/contract/scene-source.ts";
+import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource, type TextureId, type TextureOnGraphics, type TexturePixels } from "../minccino/contract/scene-source.ts";
 /** 图的像素的口（总接线递；显示不 import 交它的那一家）：一张图现在的像素（拿不到 = null）、开一本账记哪几张图的像素要重拿。 */
 export interface DisplayImages {
-    /** have = 这个显示入口上一次从这个口拿到的那一份的号（没有就不给）；交回的 serial = 这一份的号，changed = 从 have 那一份到这一份只有这个矩形变了（不给 = 整张）。 */
-    pixels(image: Guid, have?: number): (TexturePixels & {
+    /** have = 这个显示入口上一次从这个口拿到的那一份的号（没有就不给）；交回的 serial = 这一份的号，changed = 从 have 那一份到这一份只有这个矩形变了（不给 = 整张）。
+     *  交回的可以是像素（TexturePixels），也可以是一张已经在显卡上的贴图（TextureOnGraphics；绘制工单第 14 刀）：哪一种由交的那一家定，显示原样转给渲染引擎。 */
+    pixels(image: Guid, have?: number): ((TexturePixels | TextureOnGraphics) & {
         readonly serial?: number;
     }) | null;
     subscribe(): {
@@ -42,7 +43,7 @@ export declare class AssetSceneSource implements SceneSource {
     cursor(): SceneCursor;
     pools(): readonly PoolId[];
     geometry(pool: PoolId): PoolGeometry | null;
-    texture(id: TextureId): TexturePixels | null;
+    texture(id: TextureId): TexturePixels | TextureOnGraphics | null;
     placements(pool: PoolId): PoolPlacements;
     placementOf(path: readonly string[]): {
         readonly pool: PoolId;

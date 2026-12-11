@@ -11,7 +11,7 @@
 // 一笔的手感（提案第 2.4 节 openStrokeFeel）不在这一刀里：它是给画笔工具用的，和工具一起做（第 16、17 刀）。接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, PIXEL_FORMAT, PIXEL_FORMAT_VERSION, isReadableColor, readImageMapping, readPixelFormat, type ImageMappingRow, type PixelFormat } from "./properties.ts";
-export { openPaintImagePixels, type ImagePixels, type PaintImagePixels } from "./image-pixels.ts";
+export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 import { version } from "../../backward-compatibility/index.ts";

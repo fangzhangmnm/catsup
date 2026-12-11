@@ -14,9 +14,18 @@ export interface ImagePixels {
         readonly h: number;
     };
 }
+/** 一张图合成好的样子，已经在显卡上（画的显卡接口和渲染引擎共用一块显卡画面时）：内容的约定和 ImagePixels 一样（sRGB、不预乘、贴图的第 0 行 = 图最上面一行）。
+ *  onGraphics = 那块画面上的贴图对象，归画画内核；下一次问这张图之前有效。serial = 这一份的号。 */
+export interface ImageOnGraphics {
+    readonly width: number;
+    readonly height: number;
+    readonly onGraphics: unknown;
+    readonly serial: number;
+}
 export interface PaintImagePixels {
-    /** 这张图现在的像素；读不了、还收着 = null（见文件头）。have = 问的人上一次拿到的那一份的号（没有就不给）。 */
-    pixels(image: Guid, have?: number): ImagePixels | null;
+    /** 这张图现在的像素；读不了、还收着 = null（见文件头）。have = 问的人上一次拿到的那一份的号（没有就不给）。
+     *  画的显卡接口和渲染引擎共用一块显卡画面 = 交 ImageOnGraphics（不读回）。 */
+    pixels(image: Guid, have?: number): ImagePixels | ImageOnGraphics | null;
     /** 开一本账：从开账（或者上一次取）到现在，问过的图里哪几张的像素要重拿。不用了 close。 */
     subscribe(): {
         take(): readonly Guid[];
