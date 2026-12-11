@@ -122,7 +122,16 @@ h, pp = row([
     P("VR 直接触碰交互范式", ["〔另一回事〕挥笔、挥刀、直接碰、直接捏：探针是手边的一块空间。和 VR 射线按空间分、同时在：同一把刀近处碰、远处指（user 12-11）。"], none=True),
 ], y)
 y_par = y + h
-y = y_par + 30
+def brace(x1, x2, y, label, color="#444"):
+    """朝下的横花括号：x1..x2，顶在 y，尖在 y + 16；尖下面写 label。"""
+    m, d = (x1 + x2) / 2, 8
+    out.append(f'<path d="M{x1:.1f} {y:.1f} q0 {d} {d} {d} L{m - d:.1f} {y + d:.1f} q{d} 0 {d} {d} q0 {-d} {d} {-d} L{x2 - d:.1f} {y + d:.1f} q{d} 0 {d} {-d}" fill="none" stroke="{color}" stroke-width="1.8"/>')
+    text(m, y + 2 * d + 16, label, 13, color, "bold", "middle")
+yb = y_par + 8
+brace(pp[1][0], pp[4][0] + pp[4][1], yb, "第一族：共用一份（杨过是中心）")
+for i in (0, 5):
+    brace(pp[i][0], pp[i][0] + pp[i][1], yb, "另一回事", GRAY)
+y = yb + 60
 
 # ── 二、吃进来的：设备
 y_dev_label = y
