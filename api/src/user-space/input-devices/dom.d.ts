@@ -27,17 +27,8 @@ export interface RouteTarget {
     fingerTap(x: number, y: number): boolean;
     hierarchyTapAt(x: number, y: number): void;
     draw(): void;
-    readonly cam: {
-        orbit(dx: number, dy: number): void;
-        pan(dx: number, dy: number, vp: {
-            w: number;
-            h: number;
-        }): void;
-        zoomAt(f: number, sx: number, sy: number, vp: {
-            w: number;
-            h: number;
-        }): void;
-    };
+    /** 视角手势挪了一下（施工单第 13 刀）：原样交出去，转 / 平移 / 缩放不归这里。 */
+    look(l: LookPointer): void;
     vp(): {
         w: number;
         h: number;
@@ -55,6 +46,27 @@ export interface WheelPointer {
     readonly ctrlKey: boolean;
     readonly altKey: boolean;
 }
+/**
+ * 视角手势的一下（施工单第 13 刀）。哪一下是视角手势由这里归类：鼠标左键以外的键按着拖；没见过笔的设备上单指拖、见过笔以后的单指拖；两指（手掌、幽灵指针、
+ * 笔按着时凑成的双指没动够 UNLOCK_PX 之前都不算）。
+ *   · how：mouse = 鼠标（button = 按着的那颗，ev.button：1 中键、2 右键……）；finger = 一根手指；twoFingers = 两根手指（dx / dy = 质心挪的）。手指的 button = -1。
+ *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（原样，不含键名芯片锁住的；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
+ *   · dx / dy：这一下挪了多少（画布 CSS px）。pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；指距太小量不准、或者不是两指 = null。
+ *   · x / y：那一点（画布本地；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
+ */
+export interface LookPointer {
+    readonly how: "mouse" | "finger" | "twoFingers";
+    readonly button: number;
+    readonly shiftKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly altKey: boolean;
+    readonly dx: number;
+    readonly dy: number;
+    readonly pinch: number | null;
+    readonly x: number;
+    readonly y: number;
+    readonly toolHeld: boolean;
+}
 export interface GestureOpts {
     /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */
     admits?(source: "pointer" | "touch" | "wheel"): boolean;
@@ -63,12 +75,6 @@ export interface GestureOpts {
     onRedo(): void;
     /** 四指轻点（Procreate 同款 = 全屏 / 藏界面；CatsUp = 一键藏起所有窗，user 10-30）。缺 = 当重做。 */
     onFourTap?(): void;
-    /** 步行模式：环绕/平移手势改成视角（返回 true = 已消费）。2026-09-07 VR 纪元 */
-    look?(dxPx: number, dyPx: number): boolean;
-    /** 步行模式中滚轮无意义（相机每帧由 player 写）。 */
-    walking?(): boolean;
-    /** 这一下工具手势进行当中相机不许动（画画工作台的一笔：贴图主线 1-7「一笔进行当中视角不动」）。true = 工具指针活着时，环绕 / 平移 / 双指都不碰相机（平时「画到一半转视角」照旧）。 */
-    cameraLocked?(): boolean;
     /** 工具停摆（teleport 充能中）：不喂工具指针事件、悬停预告清掉（VR 同款，vr.ts）。 */
     toolBlocked?(): boolean;
     /** 上下文菜单（#19，2026-10-21）：桌面右键（没拖成环绕）/ 触屏长按（没动）→ 在该点弹菜单。坐标 = 画布本地 + client。 */

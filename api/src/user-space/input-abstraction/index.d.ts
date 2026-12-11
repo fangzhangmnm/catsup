@@ -6,7 +6,7 @@ import type { Devices } from "../input-devices/devices.ts";
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { attachGestures, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
@@ -71,6 +71,29 @@ export interface WheelInput {
     readonly notches: number;
 }
 /**
+ * 视角手势挪了一下（「视角」音位，英文对 Unity 的 Look；施工单第 13 刀，2026-12-11）。哪一下算视角手势由设备层归类（鼠标左键以外的键拖、手指拖、两指；手掌、幽灵指针不算）。
+ *   · how：mouse（button = 按着的那颗：1 中键、2 右键）/ finger（一根手指）/ twoFingers（两根，dxPx / dyPx = 质心挪的）。手指的 button = -1。
+ *   · mods：这根指针按下那一刻的修饰键（这一下拖的意思从按下起不变）。
+ *   · pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；不是两指、或者指距太小量不准 = null。
+ *   · x / y：那一点（画布本地 CSS px；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
+ * 转、平移还是缩放不在这里定（摄像机模块 src/user-space/camera/）。
+ */
+export interface LookInput {
+    readonly how: "mouse" | "finger" | "twoFingers";
+    readonly button: number;
+    readonly mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+    };
+    readonly dxPx: number;
+    readonly dyPx: number;
+    readonly pinch: number | null;
+    readonly x: number;
+    readonly y: number;
+    readonly toolHeld: boolean;
+}
+/**
  * 输入抽象层交出去的全部，和它要问收的那一方的三件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
@@ -83,12 +106,8 @@ export interface InputReceiver {
     cursor(at: InputSample): void;
     /** 右键（没拖成转视角）或者长按：在这一点要弹什么。 */
     context(at: InputSample): void;
-    /** 相机手势：转、平移（CSS px）、朝一点缩放（倍数、画布本地 CSS px）。 */
-    readonly camera: {
-        orbit(dxPx: number, dyPx: number): void;
-        pan(dxPx: number, dyPx: number): void;
-        zoomAt(factor: number, x: number, y: number): void;
-    };
+    /** 视角手势挪了一下（LookInput）：转、平移、缩放归摄像机模块，交不交给它归收的那一方（2026-12-11 施工单第 13 刀由 camera 的 orbit / pan / zoomAt 换成这一个）。 */
+    look(e: LookInput): void;
     /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
     wheel(e: WheelInput): void;
     /** 几根手指一起轻点了一下（2 或者 3）。 */

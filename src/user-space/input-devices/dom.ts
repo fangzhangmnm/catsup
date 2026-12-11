@@ -5,6 +5,10 @@
 //   · 每一下指针记进认设备的那一份（devices.ts；opts.devices）。
 //   · 递给工具的那一下（ToolPointer）去掉了没人读的几栏（armable、press、lift、intent、travel）；RouteTarget 去掉了抓东西要问的两个口。
 // 相机那一半（多指、掌触、幽灵指针、长按、右键）照旧，没改。滚轮 2026-12-02 改成交出去（RouteTarget.wheel），不在这里缩放。
+// 2026-12-11（Claude Opus 5.5，输入模块施工单第 13 刀；user 12-11「摄像机：照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」）：
+//   相机手势也改成交出去——这里只交「视角」音位（RouteTarget.look：怎么按的、按下那一刻的修饰键、挪了多少、捏、那一点、这一刻有没有工具指针按着），
+//   转 / 平移 / 缩放由摄像机模块 src/user-space/camera/ 定；交不交给它由交互内核定。原来问交互内核的三个口（look 步行、walking、cameraLocked 画画的一笔）拿掉了：
+//   新程序没有递，要的时候在交互内核里认领视角音位。下面老文件原文里「Shift+中/右=平移」「双指=平移+捏合缩放」这些是摄像机模块现在的翻法，不再是这里做的事。
 // 下面从「// gestures.ts ——」起是老文件的原文（改过的地方各自标了）。
 // gestures.ts —— 指针路由：mouse / pen / touch 谁是「工具指针」、谁是「相机手势」。
 // created 2026-09-06 by Claude Fable 5.1（user：「iPad as first class citizen」）；同日按 WeebPaint input.ts 的坑重写多指 tap（user：「undo redo 的手势，这个参考 weebpaint 的坑」）
@@ -55,7 +59,8 @@ export interface RouteTarget {
   fingerTap(x: number, y: number): boolean;
   hierarchyTapAt(x: number, y: number): void;
   draw(): void;
-  readonly cam: { orbit(dx: number, dy: number): void; pan(dx: number, dy: number, vp: { w: number; h: number }): void; zoomAt(f: number, sx: number, sy: number, vp: { w: number; h: number }): void };
+  /** 视角手势挪了一下（施工单第 13 刀）：原样交出去，转 / 平移 / 缩放不归这里。 */
+  look(l: LookPointer): void;
   vp(): { w: number; h: number };
   /** 滚了一下滚轮（2026-12-02，Claude Opus 5.5）：dyPx = 往下滚为正、折成 CSS px（按行、按页报的在这里折好）；x / y = 画布本地。
    *  滚轮做什么（缩放、手势里改几刀）不归这里：原来这里直接缩放，现在交出去由收的那一方定。 */
@@ -63,9 +68,27 @@ export interface RouteTarget {
 }
 /** 滚轮的一下（原样，只把单位折成 CSS px）。 */
 export interface WheelPointer { readonly dyPx: number; readonly x: number; readonly y: number; readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly altKey: boolean }
+/**
+ * 视角手势的一下（施工单第 13 刀）。哪一下是视角手势由这里归类：鼠标左键以外的键按着拖；没见过笔的设备上单指拖、见过笔以后的单指拖；两指（手掌、幽灵指针、
+ * 笔按着时凑成的双指没动够 UNLOCK_PX 之前都不算）。
+ *   · how：mouse = 鼠标（button = 按着的那颗，ev.button：1 中键、2 右键……）；finger = 一根手指；twoFingers = 两根手指（dx / dy = 质心挪的）。手指的 button = -1。
+ *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（原样，不含键名芯片锁住的；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
+ *   · dx / dy：这一下挪了多少（画布 CSS px）。pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；指距太小量不准、或者不是两指 = null。
+ *   · x / y：那一点（画布本地；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
+ */
+export interface LookPointer {
+  readonly how: "mouse" | "finger" | "twoFingers";
+  readonly button: number;
+  readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly altKey: boolean;
+  readonly dx: number; readonly dy: number;
+  readonly pinch: number | null;
+  readonly x: number; readonly y: number;
+  readonly toolHeld: boolean;
+}
 
-type Role = "tool" | "orbit" | "pan" | "hold" | "multi";
-interface Tracked { type: string; role: Role; x: number; y: number; downX: number; downY: number; downAt: number; lastAt: number; }
+/** look = 视角手势（原来分 orbit / pan 两种，2026-12-11 施工单第 13 刀并成一种：转还是平移归摄像机模块）。 */
+type Role = "tool" | "look" | "hold" | "multi";
+interface Tracked { type: string; role: Role; button: number; mods: { shift: boolean; ctrl: boolean; alt: boolean }; x: number; y: number; downX: number; downY: number; downAt: number; lastAt: number; }
 interface GestureTap { firstDownTime: number; isTap: boolean; maxCount: number; start: Map<number, { x: number; y: number }>; }
 
 export interface GestureOpts {
@@ -76,12 +99,6 @@ export interface GestureOpts {
   onRedo(): void;
   /** 四指轻点（Procreate 同款 = 全屏 / 藏界面；CatsUp = 一键藏起所有窗，user 10-30）。缺 = 当重做。 */
   onFourTap?(): void;
-  /** 步行模式：环绕/平移手势改成视角（返回 true = 已消费）。2026-09-07 VR 纪元 */
-  look?(dxPx: number, dyPx: number): boolean;
-  /** 步行模式中滚轮无意义（相机每帧由 player 写）。 */
-  walking?(): boolean;
-  /** 这一下工具手势进行当中相机不许动（画画工作台的一笔：贴图主线 1-7「一笔进行当中视角不动」）。true = 工具指针活着时，环绕 / 平移 / 双指都不碰相机（平时「画到一半转视角」照旧）。 */
-  cameraLocked?(): boolean;
   /** 工具停摆（teleport 充能中）：不喂工具指针事件、悬停预告清掉（VR 同款，vr.ts）。 */
   toolBlocked?(): boolean;
   /** 上下文菜单（#19，2026-10-21）：桌面右键（没拖成环绕）/ 触屏长按（没动）→ 在该点弹菜单。坐标 = 画布本地 + client。 */
@@ -150,7 +167,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     clearLongPress();
     if (!opts.onContext || !(opts.longPressEnabled?.() ?? false)) return;
     if (ev.pointerType === "mouse") return;
-    if (!(t.role === "tool" || (ev.pointerType === "touch" && t.role === "orbit" && touches().length === 1))) return;
+    if (!(t.role === "tool" || (ev.pointerType === "touch" && t.role === "look" && touches().length === 1))) return;
     const id = ev.pointerId, x = t.x, y = t.y, cx = ev.clientX, cy = ev.clientY;
     const timer = window.setTimeout(() => {
       longPress = null;
@@ -172,10 +189,10 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* 合成事件/已释放的指针会抛 InvalidState，不许把 down 整个打断 */ }
     const now = performance.now();
     purgeTouches(ev.pointerType === "pen");   // ④ 幽灵清理：pen 落下清全部 touch；否则只清 stale
-    const base: Tracked = { type: ev.pointerType, role: "hold", x: s.x, y: s.y, downX: s.x, downY: s.y, downAt: now, lastAt: now };
+    const base: Tracked = { type: ev.pointerType, role: "hold", button: ev.pointerType === "mouse" ? ev.button : -1, mods: { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey }, x: s.x, y: s.y, downX: s.x, downY: s.y, downAt: now, lastAt: now };
     if (ev.pointerType === "mouse") {
       if (ev.button === 0) base.role = toolPointerActive() ? "hold" : "tool";
-      else base.role = ev.shiftKey ? "pan" : "orbit";
+      else base.role = "look";   // 转还是平移（原来 Shift = 平移）归摄像机模块，按下那一刻的修饰键记在 mods
       ev.preventDefault();
     } else if (ev.pointerType === "pen") {
       penEverSeen = true;
@@ -188,7 +205,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       //   时间门恢复、改短成单独的一个数（150 ms）；轻点的掌触门 ③（下面 onUp 两处）照旧按 PALM_PEN_GUARD_MS。
       if ([...pointers.values()].some((p) => p.type === "pen") || now - lastPenActivity < PALM_DRAG_GUARD_MS) base.role = "hold";
       else if (!penEverSeen && opts.fingerDraws() && touches().length === 0 && !toolPointerActive()) base.role = "tool";
-      else base.role = "orbit";
+      else base.role = "look";
     }
     pointers.set(ev.pointerId, base);
     if (ev.pointerType === "mouse" && ev.button === 2) rightDown = { x: s.x, y: s.y, moved: false };
@@ -224,8 +241,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     if (ev.pointerType === "pen") lastPenActivity = t.lastAt;
     switch (t.role) {
       case "tool": lastTool = tp(ev); editor.pointerMove(lastTool); return;
-      case "orbit": if (opts.look?.(dx, dy)) { editor.draw(); return; } if (toolPointerActive() && opts.cameraLocked?.()) return; editor.cam.orbit(dx, dy); retrack(); editor.draw(); return;
-      case "pan": if (opts.look?.(dx, dy)) { editor.draw(); return; } if (toolPointerActive() && opts.cameraLocked?.()) return; editor.cam.pan(dx, dy, editor.vp()); retrack(); editor.draw(); return;
+      case "look":
+        editor.look({ how: t.type === "mouse" ? "mouse" : "finger", button: t.button, shiftKey: t.mods.shift, ctrlKey: t.mods.ctrl, altKey: t.mods.alt, dx, dy, pinch: null, x: s.x, y: s.y, toolHeld: toolPointerActive() });
+        retrack(); editor.draw(); return;
       case "multi": {
         // ② 位移门：每根手指离自己的起点
         if (tap?.isTap) {
@@ -238,7 +256,6 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
         if (ts.length < 2 || !multi) return;
         const [[, a], [, b]] = ts;
         const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = hypot(a.x - b.x, a.y - b.y);
-        if (opts.walking?.()) { multi.cx = cx; multi.cy = cy; multi.d = d; return; }
         if (multi.locked) {   // 大动作解锁：没动够 UNLOCK_PX 之前当手掌，不碰相机；解锁时从当前位置起算，不把积累的位移一下子甩出去
           multi.travel += hypot(cx - multi.cx, cy - multi.cy) + Math.abs(d - multi.d);
           multi.cx = cx; multi.cy = cy; multi.d = d;
@@ -246,10 +263,8 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
           multi.locked = false;
           return;
         }
-        if (toolPointerActive() && opts.cameraLocked?.()) { multi.cx = cx; multi.cy = cy; multi.d = d; return; }   // 画画的一笔当中：相机不动（1-7）
-        // 笔按住拖的中途（工具指针活着）：双指质心 = 环绕（单指被当手掌，转不了）；平时 = 平移
-        if (toolPointerActive()) editor.cam.orbit(cx - multi.cx, cy - multi.cy); else editor.cam.pan(cx - multi.cx, cy - multi.cy, editor.vp());
-        if (d > 1 && multi.d > 1) editor.cam.zoomAt(multi.d / d, cx, cy, editor.vp());
+        // 笔按住拖的中途（工具指针活着）双指转、平时平移，捏 = 缩放：归摄像机模块（toolHeld、pinch 原样交出去）
+        editor.look({ how: "twoFingers", button: -1, shiftKey: t.mods.shift, ctrlKey: t.mods.ctrl, altKey: t.mods.alt, dx: cx - multi.cx, dy: cy - multi.cy, pinch: d > 1 && multi.d > 1 ? multi.d / d : null, x: cx, y: cy, toolHeld: toolPointerActive() });
         multi.cx = cx; multi.cy = cy; multi.d = d;
         retrack();
         editor.draw();
@@ -290,7 +305,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       }
       // 单指轻点（从未凑成多指、没动、不在掌触门内）：当作「取消/收笔」——iPad 上 Esc 的替身；
       // 同一处很快点第二下 = 双击：点在子组件 / 组上进去、点在空处退一层（user 10-28 夜「手指双击能不能也能进出hierarchy」；鼠标双击同语义）
-      if (t.role === "orbit" && !cancelled && now - t.downAt < SINGLE_TAP_MS && hypot(t.x - t.downX, t.y - t.downY) < GESTURE_TAP_MAX_MOVE && now - lastPenActivity >= PALM_PEN_GUARD_MS) {
+      if (t.role === "look" && !cancelled && now - t.downAt < SINGLE_TAP_MS && hypot(t.x - t.downX, t.y - t.downY) < GESTURE_TAP_MAX_MOVE && now - lastPenActivity >= PALM_PEN_GUARD_MS) {
         const prev = lastFingerTap;
         if (prev && now - prev.at < FINGER_DOUBLE_TAP_MS && hypot(t.x - prev.x, t.y - prev.y) < FINGER_DOUBLE_TAP_PX) { lastFingerTap = null; editor.hierarchyTapAt(t.x, t.y); }
         else { lastFingerTap = { at: now, x: t.x, y: t.y }; if (!editor.fingerTap(t.x, t.y)) editor.cancel(); }   // 当前工具认手指轻点（步行放人）就交给它，不认 = 取消
@@ -305,7 +320,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
 
   const onWheel = (ev: WheelEvent): void => {
     ev.preventDefault();
-    if (opts.walking?.() || (opts.admits && !opts.admits("wheel"))) return;
+    if (opts.admits && !opts.admits("wheel")) return;
     const r = canvas.getBoundingClientRect();
     // 2026-12-02（Claude Opus 5.5）：原来在这里直接缩放（滚一下 × 1.1）；改成交出去，缩放还是手势里的几刀由收的那一方定（缩放的倍数搬进手感表 WHEEL_ZOOM_STEP）
     const dyPx = ev.deltaMode === 1 ? ev.deltaY * WHEEL_LINE_PX : ev.deltaMode === 2 ? ev.deltaY * editor.vp().h : ev.deltaY;

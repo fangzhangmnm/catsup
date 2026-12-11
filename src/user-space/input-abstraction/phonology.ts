@@ -6,7 +6,7 @@
 // 交出去的音位（golden 第六节）和代码里的名字：
 //   悬停 = pointer kind "hover"；点选 = "press"（没拖成的那一下另报 "tap"）；拖 = "dragStart" / "drag"；松开 = "release"；
 //   按住当中的又一下点选（笔的重按）= "repress"；右键 = 手势外 context()、手势里 pointer kind "secondary"；
-//   取消（Esc）、确定（Enter）、键 = key()；视角 = camera；滚轮 = wheel()；多指轻点 = multiFingerTap()。
+//   取消（Esc）、确定（Enter）、键 = key()；视角 = look()（LookInput）；滚轮 = wheel()；多指轻点 = multiFingerTap()。
 //   pointer kind "cancel" / "leave" 是这一下指针丢了、移出画布，不是音位「取消」。
 
 export interface Phonology {

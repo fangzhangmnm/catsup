@@ -11,7 +11,9 @@
 //     input-abstraction/、input-devices/ 以外的代码只从 input-abstraction/index.ts 取（设备层要给外面用的东西在下面转出）。守卫 test/input-module-entry-guard.test.ts。
 //   交互范式是纯概念、不进机制（user 11-30、12-11）：这里不推、不交。交出去的每一下带这一下是哪种设备；按设备分的规则只住立场表 src/controller/stance.ts。
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
-//   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
+//   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、视角手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
+//   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
+//     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停眼下住立场表 src/controller/stance.ts PEN_PRESS（交互内核照它答音系）。这里不认识任何一把工具。
 // 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
 //   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
@@ -20,7 +22,7 @@ import { PressClassifier, type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import { PenDriver } from "../input-devices/pen.ts";
-import { attachGestures, type RouteTarget, type ToolPointer } from "../input-devices/dom.ts";
+import { attachGestures, type LookPointer, type RouteTarget, type ToolPointer } from "../input-devices/dom.ts";
 import { WheelNotches } from "../input-devices/wheel.ts";
 import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
@@ -31,7 +33,7 @@ export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "..
 // 硬件驱动层
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { attachGestures, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
@@ -108,6 +110,23 @@ export interface WheelInput {
   readonly notches: number;
 }
 /**
+ * 视角手势挪了一下（「视角」音位，英文对 Unity 的 Look；施工单第 13 刀，2026-12-11）。哪一下算视角手势由设备层归类（鼠标左键以外的键拖、手指拖、两指；手掌、幽灵指针不算）。
+ *   · how：mouse（button = 按着的那颗：1 中键、2 右键）/ finger（一根手指）/ twoFingers（两根，dxPx / dyPx = 质心挪的）。手指的 button = -1。
+ *   · mods：这根指针按下那一刻的修饰键（这一下拖的意思从按下起不变）。
+ *   · pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；不是两指、或者指距太小量不准 = null。
+ *   · x / y：那一点（画布本地 CSS px；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
+ * 转、平移还是缩放不在这里定（摄像机模块 src/user-space/camera/）。
+ */
+export interface LookInput {
+  readonly how: "mouse" | "finger" | "twoFingers";
+  readonly button: number;
+  readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
+  readonly dxPx: number; readonly dyPx: number;
+  readonly pinch: number | null;
+  readonly x: number; readonly y: number;
+  readonly toolHeld: boolean;
+}
+/**
  * 输入抽象层交出去的全部，和它要问收的那一方的三件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
@@ -120,8 +139,8 @@ export interface InputReceiver {
   cursor(at: InputSample): void;
   /** 右键（没拖成转视角）或者长按：在这一点要弹什么。 */
   context(at: InputSample): void;
-  /** 相机手势：转、平移（CSS px）、朝一点缩放（倍数、画布本地 CSS px）。 */
-  readonly camera: { orbit(dxPx: number, dyPx: number): void; pan(dxPx: number, dyPx: number): void; zoomAt(factor: number, x: number, y: number): void };
+  /** 视角手势挪了一下（LookInput）：转、平移、缩放归摄像机模块，交不交给它归收的那一方（2026-12-11 施工单第 13 刀由 camera 的 orbit / pan / zoomAt 换成这一个）。 */
+  look(e: LookInput): void;
   /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
   wheel(e: WheelInput): void;
   /** 几根手指一起轻点了一下（2 或者 3）。 */
@@ -171,7 +190,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     fingerTap: () => false,       // 单指轻点 = 取消（没有工具认手指轻点）
     hierarchyTapAt: () => {},     // 手指双击进出一层：没接
     draw: () => {},               // 画不画由读相机和底座状态的那一方自己看账
-    cam: { orbit: (dx, dy) => receiver.camera.orbit(dx, dy), pan: (dx, dy) => receiver.camera.pan(dx, dy), zoomAt: (f, x, y) => receiver.camera.zoomAt(f, x, y) },
+    look: (l: LookPointer) => receiver.look({ how: l.how, button: l.button, mods: { shift: l.shiftKey, ctrl: l.ctrlKey, alt: l.altKey }, dxPx: l.dx, dyPx: l.dy, pinch: l.pinch, x: l.x, y: l.y, toolHeld: l.toolHeld }),
     vp: () => receiver.viewport(),
     wheel: (w) => receiver.wheel({ x: w.x, y: w.y, mods: { shift: w.shiftKey, ctrl: w.ctrlKey, alt: w.altKey }, dyPx: w.dyPx, notches: notches.feed(w.dyPx) }),
   };

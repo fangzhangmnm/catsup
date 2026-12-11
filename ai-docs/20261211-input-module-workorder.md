@@ -24,7 +24,7 @@
 | 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | 做了（12-11，v0.23.54；验收见第七节） |
 | 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56；第八节） |
 | 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57；第九节） |
-| 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 11 刀之后：路径先定下来） |
+| 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58；第十节） |
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | **可以发**（两个并行会话已经合进来；和第 13 刀不碰同一块，可以并行） |
 | 15 | **菜单、小窗归交互内核**（原第 6 刀）：回车不既当键又当确定；菜单开着时点外面，那一下只关菜单、不落到工具 | `kernel.ts`、输入闸 | 先谈「快捷键、小窗、右键」再写细 |
 | 16 | **VR：抓住 / 抓拽 / 放开、球形 query**（原第 7 刀） | — | 接 VR 时 |
@@ -36,7 +36,7 @@
 
 - **抬笔宽限留在中心化抽象层**：只在「轻按 = 悬停」的音系里、报压感的笔才等。要等不等由音系定，驱动层不认识音系，所以放中心化抽象层。宽限里笔又落下 = 接着这一下，接线那一处（`index.ts` 的通道）把这一下落笔照「按着在动」交给笔的硬件模型，重按判定不重来。
 - **`gestureInProgress()` 留着**：驱动层要用它定「右键按下就是右键，还是拖成视角」、相机动了要不要补一帧、取消要不要发。它说的是交互内核的状态，不是音系；收不收进音系，等第 6 刀谈右键时一起定。
-- **摄像机（user 12-11 问「摄像机操作怎么办，归谁」）**：硬件驱动层判这一下是不是摄像机操作（鼠标右键 / 中键拖、Shift 拖；触屏见过笔之后的单指、双指，笔按着时双指改转；手掌不算），交出动了多少；中心化抽象层交「视角」音位（现在是原样转手：`dom.ts` 直接叫 `InputReceiver.camera`）；交互内核定意思、交给相机（`kernel.ts` 的 `camAct`）。滚轮是另一个音位，手势里工具认就给工具、不认才缩放，也由交互内核定。VR 头显 = 摄像机这个设备本身，头的位姿直接写视图，不经音系。「画画的一笔当中视角不动」「步行模式」现在是驱动层问交互内核（`cameraLocked`、`look`）。这几刀不改这一路。
+- **摄像机（user 12-11 问「摄像机操作怎么办，归谁」）**：硬件驱动层判这一下是不是摄像机操作（鼠标右键 / 中键拖、Shift 拖；触屏见过笔之后的单指、双指，笔按着时双指改转；手掌不算），交出动了多少；中心化抽象层交「视角」音位（现在是原样转手：`dom.ts` 直接叫 `InputReceiver.camera`）；交互内核定意思、交给相机（`kernel.ts` 的 `camAct`）。滚轮是另一个音位，手势里工具认就给工具、不认才缩放，也由交互内核定。VR 头显 = 摄像机这个设备本身，头的位姿直接写视图，不经音系。「画画的一笔当中视角不动」「步行模式」现在是驱动层问交互内核（`cameraLocked`、`look`）。这几刀不改这一路。〔第 13 刀改了这一路（2026-12-11）：驱动层只交视角音位、不问交互内核，`cameraLocked` / `look` 拿掉，转 / 平移 / 缩放归摄像机模块；见第十节。〕
 - **从设备推交互范式（原 `paradigmsOf` / `possibleParadigms`）拿掉了**：没有哪一处读，而且把虚拟鼠标当成了交互范式。`Devices` 照旧记见过哪些设备（硬件驱动层）；交互范式的类型换成 user 定的五种（`central/paradigms.ts`）。要用时照五种重写，手指算哪一种先问 user（第四节）。
 - **`hard-press.ts` 不搬**：老程序（`src/editor`、`src/app/gestures.ts`、`controller/grab-relay.ts`）也用它。
 
@@ -114,3 +114,14 @@
 - `src/user-space/tools/base.ts` 文件头「两种进法」那一段：user 11-30 的原话改回「快捷工具的两种范式由起手那一下的设备定 对的」（第 9 刀之前的原文）；说明文字照旧用「两种进法」。
 - `src/systems/pick/index.ts`：局部变量 `touch` → `crossing`，常数 `TOUCH_SAMPLE_PX` → `CROSSING_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` → `CROSSING_EDGE_SAMPLES_MAX`，同一个概念的函数 `edgeTouched` → `edgeCrossed`（工单没点名，一起改了）。`AreaRule` 注释里「由 "inside" / "touch" 改名」是历史，留着旧名字。刷选面的工单（`ai-docs/20261211-workorder-circle-select-faces.md`）里的常数名跟着改。
 - 只改名字和注释，行为不变。类型检查过；全套 978 过、4 红（照旧那 4 个）。
+
+## 十、第 13 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-13`，v0.23.58）
+
+- **设备层只交「视角」音位**：`input-devices/dom.ts` 原来按下时就定了转还是平移（角色 `orbit` / `pan`），挪的时候直接叫相机；现在两个角色并成 `look`，挪一下交一个 `LookPointer`（怎么按的：鼠标 / 一根手指 / 两根手指；鼠标按着的那颗；这根指针按下那一刻的修饰键；dx / dy；两指的捏 = 上一下指距 / 这一下指距，量不准 = null；那一点；这一刻有没有工具指针按着）。哪一下算视角手势、手掌、幽灵指针、笔按着时双指没动够之前不算——这些归类照旧在这里。
+- **入口**：`input-abstraction/index.ts` 把它原样转成 `LookInput` 交 `InputReceiver.look`。`InputReceiver` 的 `camera`（orbit / pan / zoomAt 三个口）换成 `look`，成员数不变（还是 10 个；守卫 `test/interaction-ui-interface.test.ts` 的名单跟着改）。
+- **摄像机模块** `src/user-space/camera/index.ts`（`openCamera({ camAct, vp })`）：视角音位 → 转 / 平移 / 缩放（鼠标按下时 Shift = 平移、不然转；一根手指 = 转；两根手指 = 有工具指针按着时转、平时平移，有捏就朝质心缩放）；没人认领的滚轮 → 朝光标缩放；右上角三个拖柄 → 转 / 平移 / 缩放。相机经 `camAct` 读改写（工作台的视图），模块不认识工作台、不认识输入模块的设备层。原来在交互内核的 `ZOOM_PER_PX` 跟着搬来。
+- **交互内核**：`input.look` 只定交不交（现在一律交），滚轮的最后一档和 `drag` 的三个拖柄都叫摄像机模块。
+- **拿掉的**：设备层原来问交互内核的三个口 `look`（步行）、`walking`、`cameraLocked`（画画的一笔当中相机不动）。新程序没有递过；要的时候在交互内核的 `input.look` 里认领。老程序用的是自己那份 `src/app/gestures.ts`，没动。
+- **跟着改的**：提案头文件（`InputReceiver.look`、`LookInput`）、golden《输入模块的定义》第六节第 9 行、`phonology.ts` 头上的对应表、三维 `CLAUDE.md` 输入模块那一条下面加一行、守卫名单加 `src/user-space/camera`、`api/` 重打。
+- **验收**：类型检查过；全套 986 过、4 红（照旧那 4 个）；新测试 `test/camera-module.test.ts` 8 条（每种翻法和原来直接叫相机的那几下对拍，结果一样）。无头浏览器里拿真的指针事件跑同一串手势（右键拖、Shift + 右键拖、中键拖、滚轮、两指平移加捏、单指），和 main 上的 v0.23.57 逐张截图比：三维画面一个像素不差，差的只有版本号和显示按键的小牌子。真机没测。
+- **没做的**：右上角那排拖柄之外，交互内核的「看全部」「标准视图」「切透视」（`actions.ts` 经 `camAct`）还是直接改相机，不经摄像机模块——它们是动作、不是视角音位，要不要也收进来没定。

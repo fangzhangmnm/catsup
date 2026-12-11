@@ -33,7 +33,7 @@ export interface Phonology {
 // 名字照 golden 第六节；代码里的 kind 和音位的对应：
 //   悬停 = "hover"；点选 = "press"（+ 没拖成的 "tap"）；拖 = "dragStart" / "drag"；松开 = "release"；
 //   按住当中的又一下点选（笔的重按）= "repress"；右键 = 手势外 context()、手势里 kind "secondary"；
-//   取消（Esc）、确定（Enter）、键 = key()；视角 = camera；滚轮 = wheel()；多指轻点 = multiFingerTap()。
+//   取消（Esc）、确定（Enter）、键 = key()；视角 = look()（第 13 刀回写）；滚轮 = wheel()；多指轻点 = multiFingerTap()。
 //   "cancel" / "leave" 是这一下指针丢了、移出画布，不是音位「取消」。
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 export type Motion = "tap" | "drag" | null;
@@ -43,6 +43,9 @@ export type Classified<S extends DeviceSample> = S & { readonly kind: InputKind;
 
 export interface InputSample extends DeviceSample { readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface WheelInput { readonly x: number; readonly y: number; readonly mods: InputSample["mods"]; readonly dyPx: number; readonly notches: number }
+/** 视角手势的一下（第 13 刀回写）：how = 鼠标（button 1 中键、2 右键）/ 一根手指 / 两根手指；mods = 按下那一刻的；pinch = 两指的上一下指距 / 这一下指距，没有 = null；
+ *  x / y = 那一点（两指 = 质心）；toolHeld = 这一刻有工具指针按着。 */
+export interface LookInput { readonly how: "mouse" | "finger" | "twoFingers"; readonly button: number; readonly mods: InputSample["mods"]; readonly dxPx: number; readonly dyPx: number; readonly pinch: number | null; readonly x: number; readonly y: number; readonly toolHeld: boolean }
 export interface KeyEvent { /* 照 keyboard-input-router.ts，不变 */ }
 
 /** 交互内核实现它；输入模块不认识交互内核、不认识工具。 */
@@ -51,7 +54,9 @@ export interface InputReceiver {
   pointer(e: Classified<InputSample>): void;
   cursor(at: InputSample): void;
   context(at: InputSample): void;
-  readonly camera: { orbit(dxPx: number, dyPx: number): void; pan(dxPx: number, dyPx: number): void; zoomAt(factor: number, x: number, y: number): void };
+  /** 视角音位（第 13 刀回写，2026-12-11 Claude Opus 5.5）：原来是 camera 的 orbit / pan / zoomAt 三个口，设备层自己定了转还是平移；现在原样交，
+   *  转 / 平移 / 缩放归摄像机模块 src/user-space/camera/（不归输入模块），交不交给它归交互内核。 */
+  look(e: LookInput): void;
   wheel(e: WheelInput): void;
   multiFingerTap(fingers: 2 | 3): void;
   /** 问：手势开着没有（驱动层定右键归手势还是拖成视角、相机动了补不补一帧）。 */

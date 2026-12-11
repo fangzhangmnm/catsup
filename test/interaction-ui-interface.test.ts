@@ -63,7 +63,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack|gestureWheel)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
     assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboardInputRouter/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
     const members = [...body(await read("src/user-space/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
-    assert(members.join(",") === "key,pointer,cursor,context,camera,wheel,multiFingerTap,gestureInProgress,phonology,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
+    assert(members.join(",") === "key,pointer,cursor,context,look,wheel,multiFingerTap,gestureInProgress,phonology,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
   });
   // UX 表第 38 件（2026-12-02 Claude Fable 5.2）：默认选择行为只有一份，一下按下归不归它只由底座照工具声明的「和选区的关系」判。
   it("各把工具不 import 默认选择行为、「选」那把工具、框选的手势；src 里 import 默认选择行为的只有底座和交互的组装", async () => {

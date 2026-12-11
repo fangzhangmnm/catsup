@@ -22,12 +22,15 @@
 //     菜单里进快捷工具的那几行（动作名 modal:…，UX 表第 42 件的「快捷工具」一节）：起手那一下的设备 = 打开这个菜单的那一下的设备（鼠标右键 = 「在光标处马上起手」，
 //     笔 / 手指长按 = 「出把手」；UX 表第 41 件，user 11-30「长按的右键也有快捷工具，但是如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
-// 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
+// 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、视角手势、右键都从这里进，app 壳不直接叫底座。
+//   · 视角（输入模块施工单第 13 刀，2026-12-11）：输入模块交「视角」音位（input.look），这里只定交不交给摄像机模块（src/user-space/camera/），转 / 平移 / 缩放归它。
+//     现在一律交；画画的一笔当中不动相机、步行模式要认领视角，到时候在 input.look 里认（原来是设备层问 cameraLocked / look，新程序没接）。
+//     没被认领的滚轮缩放、右上角的拖柄也经摄像机模块。
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
 //     键表的上下文在这里拼。排在这之前的三样（输入法、文本框、开着的面）归输入抽象层和输入闸，到不了这里。
 //   · 滚轮（2026-12-02）：一下滚轮归谁，先后：手势里的工具（ToolGesture.wheel：倒角和创建圆的段数）→ 手上那把工具（手势的、快捷工具、模式工具）在配置表里标着 wheel 的那一格
 //     （环切的几刀：切之前悬停、Ctrl+R 进着快捷工具时也改得到；照 ui.set 的规矩，手势外 = 常驻、手势里 = 只管这一下；PageUp / PageDown 同，排在键表前面）→ 软选择的半径（手势那把工具读软选择、软选择开着、
-//     没按 Ctrl / Alt；照 Blender，user 12-02「要」；一格 = 一下 ] / [，和键表的动作进同一个门）→ 朝光标缩放（滚一下 × WHEEL_ZOOM_STEP）。
+//     没按 Ctrl / Alt；照 Blender，user 12-02「要」；一格 = 一下 ] / [，和键表的动作进同一个门）→ 交给摄像机模块朝光标缩放。
 //   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
 // 工具仪表盘和马后炮（UX 表第 43 件，2026-12-02）：
 //   · display.toolConfig：主人 = 手势的那把 / 进着的快捷工具 / 手上的模式工具（同键表的上下文）；露哪几格照声明（optionEntries：工作台、shownWhen、选区的样子），
@@ -56,10 +59,9 @@ import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import { chordOf, keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { penPressOf } from "../../controller/stance.ts";
-import { WHEEL_ZOOM_STEP } from "../../controller/feel.ts";
+import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import { pow } from "../../utilities/exact-math/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
@@ -166,8 +168,6 @@ export interface InteractionKernelDeps {
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
-/** 缩放拖柄：上下拖一个 CSS 像素，视野乘多少（老的 src/app/view-gizmo.ts 原样）。 */
-const ZOOM_PER_PX = 1.01;
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -258,6 +258,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!g) { base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); return; }
     if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
   };
+  /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
+  const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
@@ -542,9 +544,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     drag(id, dxPx, dyPx) {
       if (!open) throw new Error("InteractionKernel: closed");
-      if (id === "view.orbit") deps.camAct((c) => c.orbit(dxPx, dyPx));
-      else if (id === "view.pan") deps.camAct((c) => c.pan(dxPx, dyPx, deps.vp));
-      else if (id === "view.zoom") deps.camAct((c) => c.zoomBy(pow(ZOOM_PER_PX, dyPx)));
+      if (id === "view.orbit") camera.drag("orbit", dxPx, dyPx);
+      else if (id === "view.pan") camera.drag("pan", dxPx, dyPx);
+      else if (id === "view.zoom") camera.drag("zoom", dxPx, dyPx);
       else throw new Error(`drag: no drag control "${id}"`);
     },
   };
@@ -604,11 +606,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
     cursor(at) { last = at; },
     context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
-    camera: {
-      orbit: (dx, dy) => deps.camAct((c) => c.orbit(dx, dy)),
-      pan: (dx, dy) => deps.camAct((c) => c.pan(dx, dy, deps.vp)),
-      zoomAt: (f, x, y) => deps.camAct((c) => c.zoomAt(f, x, y, deps.vp)),
-    },
+    look(e) { if (!open) return; camera.look(e); },   // 视角音位：交不交给摄像机模块在这里定（现在一律交）
     wheel(e) {
       if (!open) return;
       const gst = base.state.gesture;
@@ -618,7 +616,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         for (let i = 0; i < Math.abs(e.notches); i++) runAction(e.notches > 0 ? "soft.bigger" : "soft.smaller", "软选择半径");
         return;
       }
-      deps.camAct((c) => c.zoomAt(e.dyPx > 0 ? WHEEL_ZOOM_STEP : 1 / WHEEL_ZOOM_STEP, e.x, e.y, deps.vp));
+      camera.wheel(e.dyPx, e.x, e.y);
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
