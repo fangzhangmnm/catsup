@@ -1135,12 +1135,12 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => {
       let changed = false;
-      if (points.length) changed = dissolveVerts(mesh, points, { faceSplit: flag("faceSplit"), boundaryTear: flag("boundaryTear") }) || changed;
+      if (points.length) changed = dissolveVerts(mesh, points, { faceSplit: flag("face_split"), boundaryTear: flag("boundary_tear") }) || changed;
       const es = edges.filter((e) => mesh.edgeAlive(e));
-      if (es.length) changed = dissolveEdges(mesh, es, { useVerts: flag("useVerts"), faceSplit: flag("faceSplit"), angleThreshold: angle }) || changed;
+      if (es.length) changed = dissolveEdges(mesh, es, { useVerts: flag("use_points"), faceSplit: flag("face_split"), angleThreshold: angle }) || changed;
       const fs = faces.filter((f) => mesh.faceAlive(f));
       if (fs.length) {
-        const joined = dissolveFaces(mesh, fs, { useVerts: flag("useVerts") });
+        const joined = dissolveFaces(mesh, fs, { useVerts: flag("use_points") });
         changed = changed || joined.length > 0;
         const live = joined.filter((f) => mesh.faceAlive(f));   // Blender：并成的面选上（region.out）
         if (live.length) glue.columns.write("face", MESH_COLUMNS.selected, live, live.map(() => 1));

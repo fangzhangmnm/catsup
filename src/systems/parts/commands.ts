@@ -182,7 +182,7 @@ const SET_PARENT_CMD: ApiCommandSpec = {
   run(ctx, a) {
     const C = "part.set_parent", owner = a.owner as Guid, ids = a.parts as string[], to = a.new_owner as Guid, route = a.route as RouteArg | undefined, before = a.before as string | undefined;
     if (to === owner) cancel(C, "badArgs", {}, "to is the current owner (to change the order, use document.part.reorder)");
-    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), into = listOf(C, ctx, to, "to"), there = new Set(into.map((x) => x.guid));
+    const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), into = listOf(C, ctx, to, "new_owner"), there = new Set(into.map((x) => x.guid));
     for (const it of items) if (there.has(it.guid)) cancel(C, "partAlreadyInOwner", { part: it.guid, owner: to }, `part ${it.guid} is already in the parts of ${to}`);
     if (before !== undefined && !there.has(before)) cancel(C, "partNotInOwner", { part: before, owner: to }, `before ${before} is not in the parts of ${to}`);
     for (const it of items) if (it.asset.ref === to || ctx.parts.reaches(it.asset.ref, to)) cancel(C, "wouldLoop", { part: it.guid, dest: to }, `part ${it.guid} places ${it.asset.ref}, and ${to} is that asset or inside it`);
@@ -373,7 +373,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
   },
   run(ctx, a, comment) {
     const C = "part.explode", weld = weldOf(C, a), owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], childAssets = a.new_child_assets as Guid[] | undefined, childParts = a.new_child_parts as string[] | undefined;
-    for (const [k, v] of [["childAssets", childAssets], ["childParts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
+    for (const [k, v] of [["new_child_assets", childAssets], ["new_child_parts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), ownerType = geometryTypeName(ctx.reader, owner);
     // 先全读全查
     let at = 0;

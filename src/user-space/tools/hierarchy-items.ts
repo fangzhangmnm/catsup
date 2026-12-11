@@ -205,7 +205,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
   let ran: { choices: Partial<Record<Origin, TransformArg>>; origin: Origin } | null = null;
   const callsOf = (t: TransformArg): readonly Call[] => {
-    const args: { [k: string]: Json } = { scene, layer: lp, asset, part };
+    const args: { [k: string]: Json } = { scene, active_path: lp, new_asset: asset, new_part: part };
     if (t.translation || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
     return [{ name: "selection.create_parent", args }];
   };
@@ -262,7 +262,7 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
       out += inner.length;
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
-    ran = { scene, layer: lp, partGuids: ids(out), childAssets: ids(parts.length), childParts: ids(parts.length) };
+    ran = { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) };
     return callsOf(ran, null);
   },
   // 马后炮：自动焊接（共用的那一份 auto-weld.ts；焊在 part.explode 里）
@@ -287,7 +287,7 @@ function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): Se
       out += inner.length;
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
-    ran = { owner, into, parts: rest, guids: ids(out), childAssets: ids(rest.length), childParts: ids(rest.length) };
+    ran = { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) };
     return callsOf(ran, null);
   },
   // 马后炮：自动焊接（2026-12-07；和炸开同一份 auto-weld.ts）——并进来的几何焊到留下的那一份的几何上

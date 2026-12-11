@@ -128,12 +128,12 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
     const C = "document.part.set_owner", owner = a.owner as Guid, to = a.new_owner as Guid, id = a.part as Guid;
     if (to === owner) cancel(C, "targetIsCurrentOwner", { owner }, "to is the current owner (to change the order, use document.part.reorder)");
     const src = ownerOf(C, w, owner), it = needPart(C, w, owner, id, src.keyed);
-    const dst = ownerOf(C, w, to, "to");
-    if (partAt(C, w, to, id, dst.keyed, "to")) cancel(C, "partAlreadyInOwner", { part: id, owner: to }, `part ${id} is already in the parts of ${to}`);
+    const dst = ownerOf(C, w, to, "new_owner");
+    if (partAt(C, w, to, id, dst.keyed, "new_owner")) cancel(C, "partAlreadyInOwner", { part: id, owner: to }, `part ${id} is already in the parts of ${to}`);
     const item = clone(it as unknown as Json);
     w.delete(p, owner, PARTS_AT, [id], { by: "guid" });
     ensureParts(w, p, to, dst);
-    insertPart(C, w, p, to, item, undefined, "to");
+    insertPart(C, w, p, to, item, undefined, "new_owner");
   } });
 
   /** owner、part、before?：同一个主人里换先后（给了 before = 插到它前面；不给 = 最后）；guid 不换，那一项原样。 */
