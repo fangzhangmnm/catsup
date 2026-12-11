@@ -93,7 +93,11 @@ if (proc?.argv[1]) {
     if (fs.readFileSync(OUT, "utf8") !== now) { console.error(`[api-out-the-door] ${OUT} is stale: run node scripts/gen-commands.mts`); proc.exit(1); }
     let before = "";
     try {
-      const commit = cp.execFileSync("git", ["log", "-1", "--format=%H", "--", "src/version.ts"], { encoding: "utf8" }).trim();
+      // 一轮 major 还没收口（api/open-major-round.txt 在）：对着那一轮开工之前的清单比，这一轮里的更正不再另升 major。
+      //   user 2026-12-11：「整个改名只允许用一次major」。文件里第一行 = 开工之前的那个提交；这一轮收口 = 删掉这个文件。
+      let round = ""; try { round = fs.readFileSync("api/open-major-round.txt", "utf8").split("\n")[0].trim(); } catch { /* 没有开着的一轮 */ }
+      const commit = round || cp.execFileSync("git", ["log", "-1", "--format=%H", "--", "src/version.ts"], { encoding: "utf8" }).trim();
+      if (round) console.log(`[api-out-the-door] a major round is open: comparing with ${round}`);
       before = cp.execFileSync("git", ["show", `${commit}:${OUT}`], { encoding: "utf8" });
     } catch { /* 没有上一次：起点 */ }
     const problems = apiProblems(before, now);
