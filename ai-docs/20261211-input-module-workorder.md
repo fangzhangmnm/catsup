@@ -25,7 +25,7 @@
 | 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56；第八节） |
 | 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57；第九节） |
 | 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58；第十节） |
-| 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | **可以发**（两个并行会话已经合进来；和第 13 刀不碰同一块，可以并行） |
+| 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，v0.23.59；第十一节） |
 | 15 | **菜单、小窗归交互内核**（原第 6 刀）：回车不既当键又当确定；菜单开着时点外面，那一下只关菜单、不落到工具 | `kernel.ts`、输入闸 | 先谈「快捷键、小窗、右键」再写细 |
 | 16 | **VR：抓住 / 抓拽 / 放开、球形 query**（原第 7 刀） | — | 接 VR 时 |
 
@@ -125,3 +125,14 @@
 - **跟着改的**：提案头文件（`InputReceiver.look`、`LookInput`）、golden《输入模块的定义》第六节第 9 行、`phonology.ts` 头上的对应表、三维 `CLAUDE.md` 输入模块那一条下面加一行、守卫名单加 `src/user-space/camera`、`api/` 重打。
 - **验收**：类型检查过；全套 986 过、4 红（照旧那 4 个）；新测试 `test/camera-module.test.ts` 8 条（每种翻法和原来直接叫相机的那几下对拍，结果一样）。无头浏览器里拿真的指针事件跑同一串手势（右键拖、Shift + 右键拖、中键拖、滚轮、两指平移加捏、单指），和 main 上的 v0.23.57 逐张截图比：三维画面一个像素不差，差的只有版本号和显示按键的小牌子。真机没测。
 - **没做的**：右上角那排拖柄之外，交互内核的「看全部」「标准视图」「切透视」（`actions.ts` 经 `camAct`）还是直接改相机，不经摄像机模块——它们是动作、不是视角音位，要不要也收进来没定。
+
+## 十一、第 14 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-14`，v0.23.59）
+
+- **工具的类型多一格**：`ToolClass.phonology?: Partial<Phonology>`（`src/user-space/tools/tool.ts`），只写和默认音系不一样的格子，不写 = 默认。底座多一个口 `ToolBase.phonologyOf(id)` = 默认音系盖上那把工具的声明（没登记的工具 = 默认）。
+- **声明了的**：刀、环切（`freeform/tools/knife.ts`）、面（`poly-build.ts`）、拉出（`create.ts`）、移动、旋转、缩放、复制（`user-space/tools/transform.ts`，一个 `PEN_HOVER`）写 `{ penLight: "hover" }`；选择工具写 `{ longPress: "rightClick" }`。变换、挪、挤出、插入、倒角、膨胀、删除不写。出处（user 的原话）跟着搬到各自那一行。
+- **交互内核**（`kernel.ts` 的 `input.phonology`）：照手上那把工具（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具）的 `phonologyOf` 答；长按在手势里、快捷工具里照旧一律不认。不再 import 立场表。
+- **立场表 `PEN_PRESS` 留着**：老程序（`src/app/main.ts`）还在读（`seek` / `grab` 两族只有老程序分）；注释写明新程序不读。
+- **行为不变**：新测试 `test/tool-phonology.test.ts` 3 条——新程序登记的每把工具，声明盖上默认之后的 `penLight` 和改之前立场表答的一样（悬停的正好是 copy create knife loop_cut move poly_build rotate scale），长按 = 右键只有 select，没写的照默认。
+- **跟着改的**：提案头文件（音系那一节下面一句怎么答）、golden《输入模块的定义》第五节「现在」那一句（改 `.gen.py` 重新生成）、`phonology.ts`、`press.ts`、`index.ts`、`press-pulse.ts` 注释里的「立场表 PEN_PRESS」（`press-pulse.ts` 那句第 9 刀之后就过时了：现在所有工具按重了都闪）、三维 `CLAUDE.md` 输入抽象层那一条、`api/` 重打。
+- **验收**：类型检查过；全套 989 过、4 红（照旧那 4 个）。真机没测（行为不变）。
+

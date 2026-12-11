@@ -194,6 +194,7 @@ const LOOP_CUTS_MIN = 1, LOOP_CUTS_MAX = 64;
 const cutsOf = (c: ToolCtx): number => { const n = Math.round(Number(c.config.options.cuts)); return n >= LOOP_CUTS_MIN && n <= LOOP_CUTS_MAX ? n : LOOP_CUTS_MIN; };
 export const KNIFE_TOOL: ToolClass = {
   id: "knife",
+  phonology: { penLight: "hover" },   // 笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS）。user 2026-12-11：「刀需要，因为容易点歪，insert extrude bevel不容易点歪」
   mode: {
     kind: "no-selection-command",
     movedRows: true,   // 刀点各自换（stopOfHit 问 ctx.occurrenceMatrix）：刀可以在修改器算出来的那一半上起手、从一半切到另一半（2026-12-09，试行）
@@ -312,6 +313,7 @@ function edgeHandle(ctx: ToolCtx): { edge: number; a: Pt3; b: Pt3; mid: Pt3; axe
 }
 export const LOOP_CUT_TOOL: ToolClass = {
   id: "loop_cut",
+  phonology: { penLight: "hover" },   // 笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS）。user 2026-12-11：刀、环切、面需要悬停
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是边的行号和沿边的比例（修改器工单第 4 刀）

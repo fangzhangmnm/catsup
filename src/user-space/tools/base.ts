@@ -82,7 +82,7 @@ import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool
 import { FIXED_ORIENT, TAP_ACTS, type CustomFrame, type Grip, type HandleFamily, type HandleFrame, type Orient, type Pivot, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
-import type { Device, EntryDevice } from "../input-abstraction/index.ts";
+import { DEFAULT_PHONOLOGY, type Device, type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
 
@@ -134,6 +134,8 @@ export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
 export interface ToolBase {
   setTool(id: string): void;
+  /** 这把工具的音系 = 默认音系盖上它自己声明的那几格（ToolClass.phonology；输入模块施工单第 14 刀）。没登记的工具 = 默认。 */
+  phonologyOf(id: string): Phonology;
   pointer(e: PointerInput): void;
   /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
    *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
@@ -743,6 +745,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
 
   return {
+    phonologyOf: (id) => ({ ...DEFAULT_PHONOLOGY, ...tools.get(id)?.phonology }),
     get state() { pullHandles(); return st; },
     get marks() { pullHandles(); return st; },
     setTool(id) {

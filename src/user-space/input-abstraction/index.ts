@@ -14,7 +14,7 @@
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、视角手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
 //     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
-// 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停眼下住立场表 src/controller/stance.ts PEN_PRESS（交互内核照它答音系）。这里不认识任何一把工具。
+// 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停由每把工具自己声明（ToolClass.phonology，交互内核照手上那把工具答音系；施工单第 14 刀）。这里不认识任何一把工具。
 // 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
 //   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。

@@ -2,6 +2,7 @@
 // created 2026-12-11 by Claude Opus 5.5（施工单 ai-docs/20261211-input-module-workorder.md 第 3 刀；图 = golden《输入模块的定义》第五节）。
 // 原来是两个口（penPress()、longPressMenu()），说的都是这一件事，并成一个。
 // 默认音系把笔的轻按、重按并成一个（user 12-11 tentative「给一张默认的音系（杨过默认把轻按、重按并成一个），要区分的工具自己声明」）。
+// 工具自己声明 = ToolClass.phonology（src/user-space/tools/tool.ts），只写和默认不一样的格子；交互内核照手上那把工具答（施工单第 14 刀，2026-12-11）。
 //
 // 交出去的音位（golden 第六节）和代码里的名字：
 //   悬停 = pointer kind "hover"；点选 = "press"（没拖成的那一下另报 "tap"）；拖 = "dragStart" / "drag"；松开 = "release"；

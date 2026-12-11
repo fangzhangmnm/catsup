@@ -10,7 +10,7 @@ import { type OptionValue } from "../../controller/tool-options.ts";
 import { type HandleFrame } from "./handles.ts";
 import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
-import type { EntryDevice } from "../input-abstraction/index.ts";
+import { type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
 export type PointerInput = Classified<RawPointerSample>;
@@ -109,6 +109,8 @@ export interface ToolCursor {
 }
 export interface ToolBase {
     setTool(id: string): void;
+    /** 这把工具的音系 = 默认音系盖上它自己声明的那几格（ToolClass.phonology；输入模块施工单第 14 刀）。没登记的工具 = 默认。 */
+    phonologyOf(id: string): Phonology;
     pointer(e: PointerInput): void;
     /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
      *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。

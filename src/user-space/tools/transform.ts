@@ -536,8 +536,10 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   }
 
   // ---- 六个工具类型 ----
+  /** 移动、旋转、缩放、复制的音系：笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS = grab；复制 2026-12-02 进的，user「也需要和extrude一样有重按的手感」）。变换、挪不写 = 默认（2026-11-30 出表：和「选」一样笔尖碰到就算）。 */
+  const PEN_HOVER = { penLight: "hover" } as const;
   /** 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S，基于选区的快捷工具）。笔、手指进的出各自那一家把手。 */
-  const makeTool = (kind: Kind): ToolClass => ({ id: kind, shortcut: { kind: "selection-based", movedRows: true, handles: handles(kind), start(ctx, at) { return startXform(kind, ctx, at, true); } } });
+  const makeTool = (kind: Kind): ToolClass => ({ id: kind, phonology: PEN_HOVER, shortcut: { kind: "selection-based", movedRows: true, handles: handles(kind), start(ctx, at) { return startXform(kind, ctx, at, true); } } });
   const hover = (ctx: ToolCtx, at: PointerSample): void => { ctx.preselect(preselectHit(ctx, at)); };
   /** 变换：①a 选择和 Gizmos——只认按在把手上的（把手的 op）；别的每一下底座交给默认选择行为。 */
   const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪 / 转 / 缩" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
@@ -555,6 +557,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   const COPY_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "复制它（选着的 = 复制选区）" }]; return { point: h, edge: h, face: h, part: h }; })();
   const COPY_TOOL: ToolClass = {
     id: "copy",
+    phonology: PEN_HOVER,
     mode: { kind: "immediate-selection-command", actsOnParts: true, movedRows: true, keys: COPY_KEYS, hover, handles: handles("transform", "copy"), begin(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, false, true); } },
     shortcut: { kind: "selection-based", movedRows: true, handles: handles("transform", "copy"), start(ctx, at) { return startXform(ctx.grip?.op ?? "move", ctx, at, true, true); } },
   };

@@ -227,6 +227,7 @@ const ANCHOR_MARK: Readonly<Record<string, string>> = { "点": "endpoint", "边"
 const CREATE_KEYS: ToolKeys = { any: [{ keys: "拖", does: "拉出大小" }, { keys: "点", does: "用工具条上的尺寸" }] };
 export const CREATE_TOOL: ToolClass = {
   id: "create",
+  phonology: { penLight: "hover" },   // 笔轻按是悬停、重按才算点选（输入模块施工单第 14 刀；之前在立场表 PEN_PRESS）。拉出照笔的设计稿第三节「轻按找位置，重按定位置」
   mode: {
     kind: "no-selection-command",
     movedRows: true,   // 在修改器算出来的那一半上起手：坐标架照那一半换回存着的坐标（左手的），mesh.add_primitive 把面翻回朝外（2026-12-09，试行）；在空处起手、落在不留的那一半 = 命令收尾时整块翻过来（ops/keep-side.ts）

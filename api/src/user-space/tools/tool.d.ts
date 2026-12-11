@@ -11,7 +11,7 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
-import type { Device, Motion } from "../input-abstraction/index.ts";
+import type { Device, Motion, Phonology } from "../input-abstraction/index.ts";
 export type { Device, Motion } from "../input-abstraction/index.ts";
 export interface Mods {
     readonly shift: boolean;
@@ -302,6 +302,10 @@ export interface ToolClass {
     readonly id: string;
     readonly mode?: ModeToolVariant;
     readonly shortcut?: ShortcutToolVariant;
+    /** 这把工具的音系（输入模块 input-abstraction/phonology.ts）：只写和默认音系（DEFAULT_PHONOLOGY）不一样的那几格，不写 = 默认。
+     *  手上是这把工具时（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具），交互内核照它答输入模块的 phonology()（ToolBase.phonologyOf）。
+     *  每把工具自己声明（输入模块施工单第 14 刀，2026-12-11；之前住立场表 controller/stance.ts 的 PEN_PRESS，按工具名查）。 */
+    readonly phonology?: Partial<Phonology>;
 }
 export interface ToolGesture {
     readonly label: string;

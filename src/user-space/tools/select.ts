@@ -5,6 +5,7 @@ import type { ToolClass } from "./tool.ts";
 
 export const SELECT_TOOL: ToolClass = {
   id: "select",
+  phonology: { longPress: "rightClick" },   // 笔、手指长按 = 右键，只在选择工具里（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回；输入模块施工单第 14 刀起由工具自己声明）
   mode: {
     kind: "select-and-gizmos",
     /** 预选（2026-11-30）：光标下这一下按下去会作用在谁。这一层自己的图元 = 那个图元；这一层下面的部件 = 那个直接部件（画外框）；锁了选择的 = 没有。 */

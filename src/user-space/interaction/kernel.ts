@@ -58,7 +58,6 @@ import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import { chordOf, keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
-import { penPressOf } from "../../controller/stance.ts";
 import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -620,10 +619,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
-    phonology: () => ({   // 音系（输入模块 input-abstraction/phonology.ts；2026-12-11 由 penPress、longPressMenu 两个口并成一个）
-      penLight: penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.shortcutTool ?? base.state.tool) as ToolId) ? "hover" : "press",   // 立场表 PEN_PRESS 里的工具：笔轻按是悬停、重按才算点选
-      longPress: base.state.gesture === null && !base.state.shortcutTool && base.state.tool === "select" ? "rightClick" : "none",   // 长按 = 右键只在选择工具里（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）
-    }),
+    phonology: () => {   // 音系（输入模块 input-abstraction/phonology.ts；2026-12-11 由 penPress、longPressMenu 两个口并成一个；第 14 刀起照手上那把工具自己的声明 ToolClass.phonology，不再查立场表）
+      const st = base.state, ph = base.phonologyOf(st.gesture?.tool ?? st.shortcutTool ?? st.tool);
+      return {
+        penLight: ph.penLight,   // 刀、环切、面、拉出、移动、旋转、缩放、复制声明了「hover」：笔轻按是悬停、重按才算点选
+        longPress: st.gesture === null && !st.shortcutTool ? ph.longPress : "none",   // 长按 = 右键只有选择工具声明（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）；手势里、快捷工具里不认
+      };
+    },
     viewport: () => deps.vp,
   };
   return {

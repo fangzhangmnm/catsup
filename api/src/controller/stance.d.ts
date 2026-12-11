@@ -117,7 +117,8 @@ export declare function stanceOf(mode: ModeId, tool: Tool): Stance | undefined;
  */
 export type PenPress = "seek" | "grab";
 /**
- * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/user-space/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
+ * **新程序不再读这张表**（输入模块施工单第 14 刀，2026-12-11）：每把工具自己声明音系（ToolClass.phonology，src/user-space/tools/tool.ts），交互内核照手上那把工具答；这张表只剩老程序（src/app/main.ts）在读。
+ * 以前（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/user-space/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
  * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
  */
 export declare const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>>;

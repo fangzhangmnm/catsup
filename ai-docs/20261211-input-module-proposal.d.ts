@@ -28,6 +28,8 @@ export interface Phonology {
   /** 笔、手指长按：「rightClick」= 认成右键（只在选择工具里）；「none」= 不认（别的工具里停住是在瞄准）。 */
   readonly longPress: "rightClick" | "none";
 }
+/** 交互内核怎么答（第 14 刀，2026-12-11）：手上那把工具（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具）自己声明的音系盖在默认上——
+ *  工具的类型那一边 `ToolClass.phonology?: Partial<Phonology>`（src/user-space/tools/tool.ts），只写和默认不一样的格子；长按在手势里、快捷工具里一律不认。 */
 
 // ───────── 三、音位（中心化抽象层 → 交互内核）─────────
 // 名字照 golden 第六节；代码里的 kind 和音位的对应：

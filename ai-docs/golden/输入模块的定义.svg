@@ -193,8 +193,8 @@
 <text x="36.0" y="1474.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">复制。</text>
 <text x="36.0" y="1497.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">碰到就算的工具并成一个 = 点选（user 11-13：「很多操作不需要微调的轻按也算click」）：选、套索、框选、点钮、拖把手、橡皮、画画的一笔。</text>
 <text x="36.0" y="1520.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这是工具的性质，不是笔的：鼠标只有一档，从来不用区分。</text>
-<text x="36.0" y="1543.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：交互内核答音系（InputReceiver.phonology：笔的轻按是点选还是悬停、长按算不算右键），照立场表按工具名答（controller/stance.ts PEN_PRESS，过渡</text>
-<text x="36.0" y="1561.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">）。另外还问「有没有手势开着」。</text>
+<text x="36.0" y="1543.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：交互内核答音系（InputReceiver.phonology：笔的轻按是点选还是悬停、长按算不算右键），照手上那把工具自己的声明答（ToolClass.phonology，只写和默</text>
+<text x="36.0" y="1561.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">认不一样的格子；第 14 刀）。另外还问「有没有手势开着」。</text>
 <rect x="1013.1" y="1393.0" width="522.9" height="185.0" rx="8" fill="#fff7e0" stroke="#b58900" stroke-width="1.5"/>
 <text x="1025.1" y="1415.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">别的都不问</text>
 <text x="1025.1" y="1437.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视口大小（折容差）也算一个，但那是事实不是读法。</text>
