@@ -55,7 +55,6 @@ export interface RouteTarget {
   cancel(): void;
   abortGesture(): void;
   gestureInProgress(): boolean;
-  rightClickInGesture(): boolean;
   fingerTap(x: number, y: number): boolean;
   hierarchyTapAt(x: number, y: number): void;
   draw(): void;
@@ -101,8 +100,8 @@ export interface GestureOpts {
   onFourTap?(): void;
   /** 工具停摆（teleport 充能中）：不喂工具指针事件、悬停预告清掉（VR 同款，vr.ts）。 */
   toolBlocked?(): boolean;
-  /** 上下文菜单（#19，2026-10-21）：桌面右键（没拖成环绕）/ 触屏长按（没动）→ 在该点弹菜单。坐标 = 画布本地 + client。 */
-  onContext?(x: number, y: number, clientX: number, clientY: number): void;
+  /** 右键（施工单第 16 刀，2026-12-11 由 onContext 改名）：鼠标右键（没拖成视角）/ 笔、手指长按（没动）→ 在这一点交一下右键，不分手势里外；弹菜单还是问工具不归这里。坐标 = 画布本地 + client。 */
+  onRightClick?(x: number, y: number, clientX: number, clientY: number): void;
   /** 没键盘时点键名芯片锁住的修饰键（= 一直按着；app/mfd.ts）。 */
   latched?(): { shift: boolean; ctrl: boolean; alt: boolean };
   /** 长按是否可用（main：只在选择工具里）。 */
@@ -159,13 +158,13 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     for (const [id, t] of ts) { if (!tap.start.has(id)) tap.start.set(id, { x: t.downX, y: t.downY }); t.role = "multi"; }
   }
 
-  // 右键 / 长按 → 上下文菜单
+  // 右键 / 长按 → 右键（交一次，意思不归这里）
   let rightDown: { x: number; y: number; moved: boolean } | null = null;
   let longPress: { id: number; timer: number; x: number; y: number; cx: number; cy: number } | null = null;
   const clearLongPress = (): void => { if (longPress) { clearTimeout(longPress.timer); longPress = null; } };
   const armLongPress = (ev: PointerEvent, t: Tracked): void => {
     clearLongPress();
-    if (!opts.onContext || !(opts.longPressEnabled?.() ?? false)) return;
+    if (!opts.onRightClick || !(opts.longPressEnabled?.() ?? false)) return;
     if (ev.pointerType === "mouse") return;
     if (!(t.role === "tool" || (ev.pointerType === "touch" && t.role === "look" && touches().length === 1))) return;
     const id = ev.pointerId, x = t.x, y = t.y, cx = ev.clientX, cy = ev.clientY;
@@ -175,7 +174,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       if (!cur || hypot(cur.x - x, cur.y - y) > GESTURE_TAP_MAX_MOVE) return;
       if (cur.role === "tool") editor.abortGesture();   // 选择工具的框选起手作废，选区保留
       cur.role = "hold";
-      opts.onContext!(x, y, cx, cy);
+      opts.onRightClick!(x, y, cx, cy);
     }, LONG_PRESS_MS);
     longPress = { id, timer, x, y, cx, cy };
   };
@@ -332,14 +331,15 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const onCtx = (e: Event): void => {
     e.preventDefault();
     const me = e as MouseEvent;
-    // 右键拖成了环绕就不弹；触屏长按走自家计时器（系统 contextmenu 事件在 iOS 上不来）
+    // 右键拖成了视角就不交；触屏的右键只认自家的长按计时器（系统 contextmenu 事件在 iOS 上不来，安卓上和计时器各来一次）
     if (rightDown?.moved) { rightDown = null; return; }
     rightDown = null;
-    if (editor.rightClickInGesture()) return;
-    if (!opts.onContext) return;   // 2026-11-28（Claude Opus 5.5）：挪到问完手势之后——新页面不给菜单（没有 onContext），以前在这里先返回，手势里的右键（挤出的原地留下）递不到底座   // 手势中右键的含义归编辑器（T102：以前 app 层按工作台 if、只认自由建模，硬表面推拉时右键弹出了菜单）；不在手势里才是菜单区留着（Blender G / R / S / E 同款），不弹菜单
     if ((me as PointerEvent).pointerType === "touch") return;
+    // 施工单第 16 刀（2026-12-11）：右键只交这一次，不再先问手势开着没有。手势里问工具（原地留下、取消）、手势外弹菜单，归交互内核分
+    //   （以前这里先问 editor.rightClickInGesture()，手势里经工具指针的通道交 secondary，手势外才交 onContext）。
+    if (!opts.onRightClick) return;
     const r = canvas.getBoundingClientRect();
-    opts.onContext(me.clientX - r.left, me.clientY - r.top, me.clientX, me.clientY);
+    opts.onRightClick(me.clientX - r.left, me.clientY - r.top, me.clientX, me.clientY);
   };
   const up = (ev: PointerEvent): void => onUp(ev, false);
   const cancel = (ev: PointerEvent): void => onUp(ev, true);

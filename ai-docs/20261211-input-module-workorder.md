@@ -27,7 +27,7 @@
 | 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58，cd813033） |
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，af64d0f6） |
 | 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | 做了（12-11，v0.23.60；第十二节） |
-| 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | **可以发**（和第 15 刀碰同一个接口，排在它后面） |
+| 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | 做了（12-11，v0.23.61；第十三节） |
 | 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件 | 第 15 刀之后 |
 | 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
 | 19 | **上第二层守卫**：从 `src/app/boot.ts` 走得到的文件里，`input-devices/`、`input-abstraction/` 以外不许在 window、document、画布上监听指针、键盘、滚轮、右键事件（在自己的界面元素上监听可以；输入框里的回车、Esc 可以）；现有守卫「键盘只在输入抽象层听」（`interaction-ui-interface.test.ts`，只扫 `boot.ts`、`ui-adapter/`、`interaction/`）并进这一条 | 新守卫测试 | 第 15–18 刀都做完 |
@@ -165,3 +165,16 @@ user 12-11：「catsup 输入15 确定和取消变成音位，各交一次……
 - **测试**：类型检查过；全套 989 过、4 红，红的四条（随机乱走的吸附数、`scripts/probe-paint-display.mts` 撞 import 守卫）在 main 上一样红，和这一刀无关。`keymap.test.ts`、`chips.test.ts` 不在全套里，点名跑：6 红，在 main 上一样 6 红（老程序键表的几条）；改出来的「镜像会话：确认 = Enter」修好了。底座测试的 `key("Enter")` / `key("Escape")` 改成叫 `confirm()` / `cancel()`。没在浏览器里按过。
 - **没做的**：golden 第七节的图文字没改（还写着「AI 拟，等 user 看」，user 这次照它做了，是否算看过没问）；单指轻点 = 取消（golden 第六节第 7 行）还没接（`dom.ts` 的 `fingerTap` 照旧交 false）；老程序 `main.ts` 里认 `escape` 动作的那段跟着失效（老程序不进编译）。
 
+## 十三、第 16 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-16`，v0.23.61）
+
+user 12-11：「catsup 输入 16 右键只走一个口。现在手势外和手势里各走一个口，改成只交一次，弹菜单还是问工具由交互内核分 开worktree做，做好合」。
+
+- **接口**：`InputReceiver.context(at)` → `rightClick(at)`（名字照用语规范 H32：右键 = RightClick），成员数不变（十二个）。`RawKind`、`InputKind` 里去掉 `secondary`：右键不是工具指针的一下，不再经工具指针的通道、不进 `press.ts`。
+- **设备层**（`dom.ts`）：`RouteTarget.rightClickInGesture` 拿掉；`GestureOpts.onContext` 改名 `onRightClick`。鼠标右键没拖成视角 = 交一次 `onRightClick`，不先问手势开着没有；笔、手指长按照旧走自家的计时器、交同一个口。触屏的系统 contextmenu 事件一律不认（触屏的右键只认长按计时器）。
+- **抽象层**（`index.ts`）：`onRightClick` 照旧把工具指针最后的一下换上右键那一点，交 `receiver.rightClick`。
+- **交互内核**（`kernel.ts` 的 `rightClick`）：手势开着 = `base.secondary(at)`；没有 = 记下打开菜单的设备、`base.context(at)`。小页上「照手势的 secondary 落定」那颗钮（`GESTURE_SECONDARY`）也叫 `base.secondary`，不再造一下 pointer 的 secondary。
+- **底座**（`tools/base.ts`）：`ToolBase` 多 `secondary(at)`（给上一步打数时 = 原来那一步原样回来；不然问 `ToolGesture.secondary`，内容和以前 pointer 里那一段一样）；`pointer` 里 `secondary` 那两处拿掉。
+- **设备层还问 `gestureInProgress()` 的地方**：光标在画布外挪时照不照样递（`onWindowMove`）、相机动了补一帧（`retrack`）、取消要不要发（抽象层的 `cancel`）。右键按下就是视角拖（鼠标左键以外的键按下一律是视角，动够了就不交右键），本来就不问它；表里「定右键还是拖成视角时照旧问」那句和代码对不上，照代码。
+- **和以前不一样的两处**（有意的）：① 手势里的右键带的是右键那一点，以前带的是工具指针最后的一下（鼠标在画布上时两者就是同一点）。② 触屏的系统 contextmenu 事件以前在手势里会当成手势里的右键（安卓上手势里按住一根手指转视角，到时间会把手势原地留下或者取消），现在不认。还有一处细节：以前手势里的右键经通道会先交出笔的抬笔宽限里压着的那一下抬起，现在右键不经通道，压着的那一下照宽限到点再交。
+- **测试**：类型检查过；全套 989 过、4 红，红的四条和第 15 刀记的一样（随机乱走的吸附数、`scripts/probe-paint-display.mts` 撞 import 守卫），和这一刀无关。底座测试的右键改成叫 `base.secondary`；`interaction-ui-interface.test.ts` 的成员名单 `context` → `rightClick`。没在浏览器里按过。
+- **顺手**：golden 第七节表里「现在」那一栏，第 15 刀做完的两行（一下键、「完成」「取消」钮）和这一刀的右键一行改成「做了」；节头「AI 拟，等 user 看」没动。

@@ -110,15 +110,16 @@ export interface InputReceiver {
     pointer(e: Classified<InputSample>): void;
     /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */
     cursor(at: InputSample): void;
-    /** 右键（没拖成转视角）或者长按：在这一点要弹什么。 */
-    context(at: InputSample): void;
+    /** 「右键」音位（鼠标右键没拖成视角、笔或手指长按）：一下只交一次，手势里外都是这一个口。手势外弹菜单、手势里问工具，由收的那一方分（施工单第 16 刀，2026-12-11；
+     *  以前手势外交 context()、手势里经工具指针的通道交 pointer 的 secondary）。 */
+    rightClick(at: InputSample): void;
     /** 视角手势挪了一下（LookInput）：转、平移、缩放归摄像机模块，交不交给它归收的那一方（2026-12-11 施工单第 13 刀由 camera 的 orbit / pan / zoomAt 换成这一个）。 */
     look(e: LookInput): void;
     /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
     wheel(e: WheelInput): void;
     /** 几根手指一起轻点了一下（2 或者 3）。 */
     multiFingerTap(fingers: 2 | 3): void;
-    /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
+    /** 问：手势开着没有（开着时相机动了要补一帧、取消要不要发、光标在画布外面也照样递）。 */
     gestureInProgress(): boolean;
     /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
      *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */

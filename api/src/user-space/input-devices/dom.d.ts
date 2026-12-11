@@ -23,7 +23,6 @@ export interface RouteTarget {
     cancel(): void;
     abortGesture(): void;
     gestureInProgress(): boolean;
-    rightClickInGesture(): boolean;
     fingerTap(x: number, y: number): boolean;
     hierarchyTapAt(x: number, y: number): void;
     draw(): void;
@@ -77,8 +76,8 @@ export interface GestureOpts {
     onFourTap?(): void;
     /** 工具停摆（teleport 充能中）：不喂工具指针事件、悬停预告清掉（VR 同款，vr.ts）。 */
     toolBlocked?(): boolean;
-    /** 上下文菜单（#19，2026-10-21）：桌面右键（没拖成环绕）/ 触屏长按（没动）→ 在该点弹菜单。坐标 = 画布本地 + client。 */
-    onContext?(x: number, y: number, clientX: number, clientY: number): void;
+    /** 右键（施工单第 16 刀，2026-12-11 由 onContext 改名）：鼠标右键（没拖成视角）/ 笔、手指长按（没动）→ 在这一点交一下右键，不分手势里外；弹菜单还是问工具不归这里。坐标 = 画布本地 + client。 */
+    onRightClick?(x: number, y: number, clientX: number, clientY: number): void;
     /** 没键盘时点键名芯片锁住的修饰键（= 一直按着；app/mfd.ts）。 */
     latched?(): {
         shift: boolean;

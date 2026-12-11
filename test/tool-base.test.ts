@@ -109,10 +109,11 @@ const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7ff
 const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 /** 指针的原样一下（鼠标）：经输入抽象层（UX 表第 2 件）分成点 / 拖再递给底座，和页面上一样。 */
-interface Evt { readonly kind: RawKind; readonly s: RawPointerSample }
+interface Evt { readonly kind: RawKind | "secondary"; readonly s: RawPointerSample }
+/** "secondary" = 手势里按了右键：右键不经工具指针的通道，交互内核在手势里交底座的 secondary（输入模块施工单第 16 刀）。 */
 function feeder(base: ToolBase): (e: Evt) => void {
   const ch = openToolChannel<RawPointerSample>({ phonology: () => ({ penLight: "press" }), sink: (e) => base.pointer(e) });
-  return (e) => ch.feed(e.kind, e.s);
+  return (e) => { if (e.kind === "secondary") base.secondary({ ...e.s, clicks: 1, motion: null }); else ch.feed(e.kind, e.s); };
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */
 const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath: () => p, setLayerPath: (q: readonly string[]) => { p = q; } }; };
@@ -120,7 +121,7 @@ function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?
   const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: log ? recordingDoc(d, log) : d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   let t = 0;
-  const P = (kind: RawKind, x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
+  const P = (kind: Evt["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
     ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods } });
   const pointer = feeder(base);
   const key = (k: string, shift = false) => k === "Enter" ? base.confirm() : k === "Escape" ? base.cancel() : base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });   // 回车、Esc = 确定、取消两个音位（输入模块施工单第 15 刀）

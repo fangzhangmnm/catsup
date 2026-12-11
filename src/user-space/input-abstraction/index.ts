@@ -12,6 +12,7 @@
 //   交互范式是纯概念、不进机制（user 11-30、12-11）：这里不推、不交。交出去的每一下带这一下是哪种设备；按设备分的规则只住立场表 src/controller/stance.ts。
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、视角手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
+//     右键（施工单第 16 刀）：鼠标右键没拖成视角、笔或手指长按 = 交一次 rightClick，不分手势里外；不经工具指针的通道。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
 //     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停由每把工具自己声明（ToolClass.phonology，交互内核照手上那把工具答音系；施工单第 14 刀）。这里不认识任何一把工具。
@@ -143,15 +144,16 @@ export interface InputReceiver {
   pointer(e: Classified<InputSample>): void;
   /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */
   cursor(at: InputSample): void;
-  /** 右键（没拖成转视角）或者长按：在这一点要弹什么。 */
-  context(at: InputSample): void;
+  /** 「右键」音位（鼠标右键没拖成视角、笔或手指长按）：一下只交一次，手势里外都是这一个口。手势外弹菜单、手势里问工具，由收的那一方分（施工单第 16 刀，2026-12-11；
+   *  以前手势外交 context()、手势里经工具指针的通道交 pointer 的 secondary）。 */
+  rightClick(at: InputSample): void;
   /** 视角手势挪了一下（LookInput）：转、平移、缩放归摄像机模块，交不交给它归收的那一方（2026-12-11 施工单第 13 刀由 camera 的 orbit / pan / zoomAt 换成这一个）。 */
   look(e: LookInput): void;
   /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
   wheel(e: WheelInput): void;
   /** 几根手指一起轻点了一下（2 或者 3）。 */
   multiFingerTap(fingers: 2 | 3): void;
-  /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
+  /** 问：手势开着没有（开着时相机动了要补一帧、取消要不要发、光标在画布外面也照样递）。 */
   gestureInProgress(): boolean;
   /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
    *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
@@ -184,7 +186,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     phonology: () => receiver.phonology(), sink: (e) => receiver.pointer(e),
     ...(onHardPress ? { onHard: (at: { readonly x: number; readonly y: number }) => { const r = canvas.getBoundingClientRect(); onHardPress(r.left + at.x, r.top + at.y); } } : {}),
   });
-  /** 工具指针最后的一下（取消、移出、手势里的右键照这一点补）。 */
+  /** 工具指针最后的一下（取消、移出照这一点补；右键照这一点换上右键那一下的位置）。 */
   let last: InputSample | null = null;
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };
   const cancel = (): void => { if (last && (receiver.gestureInProgress() || channel.contact)) channel.feed("cancel", last); };
@@ -196,7 +198,6 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     pointerLeave: () => { if (last) channel.feed("leave", last); },
     cancel, abortGesture: cancel,
     gestureInProgress: () => receiver.gestureInProgress(),
-    rightClickInGesture: () => { if (!receiver.gestureInProgress() || !last) return false; channel.feed("secondary", last); return true; },   // 手势中右键归手势：工具有 secondary 就照它落定，没有 = 取消这一下
     fingerTap: () => false,       // 单指轻点 = 取消（没有工具认手指轻点）
     hierarchyTapAt: () => {},     // 手指双击进出一层：没接
     draw: () => {},               // 画不画由读相机和底座状态的那一方自己看账
@@ -211,7 +212,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
-    onContext: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.context(last); },
+    onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); } };
 }

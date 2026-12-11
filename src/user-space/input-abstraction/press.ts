@@ -25,7 +25,7 @@ import type { Phonology } from "./phonology.ts";
 
 /** 这一下是点还是拖；悬停、移出、键盘起手 = null。 */
 export type Motion = "tap" | "drag" | null;
-export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
+export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave";
 /** hard（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔的轻按算点选的音系里（penLight = "press"），
  *  这一下在分出点还是拖之前判到过重按（特征 hardAt）；按下、点、开始拖、拖、松开都带。只报，意思归用的人（现在只有默认选择行为认它）。
  *  轻按是悬停的音系里不带：那里每一下点选本来就是重按，轻重已经用在「悬停 / 点选」上；带了的话环切里双击会被默认选择行为当成加选。
@@ -86,7 +86,6 @@ export class PressClassifier<S extends DeviceSample> {
       }
       case "cancel": this.c = null; this.grace = null; emit("cancel", s, 1, null); return out;
       case "leave": if (!this.c) emit("leave", s, 1, null); return out;   // 按着的时候移出画布不算（指针捕获着；原来的路由也是这样）
-      case "secondary": emit("secondary", s, 1, null); return out;
     }
   }
   /** 抬笔宽限到点了：交出压着的那一下抬起。 */

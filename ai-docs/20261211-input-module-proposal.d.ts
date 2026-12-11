@@ -18,8 +18,8 @@ export interface PenFeatures {
   /** 这支笔报压感（之前学到的，或者落笔那个数不是 0 / 0.5 / 1）。只在落笔那一下有意义。 */
   readonly reportsPressure: boolean;
 }
-/** 原样的一下：按下、移动、抬起、丢了（取消）、移出画布、手势里的右键。 */
-export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
+/** 原样的一下：按下、移动、抬起、丢了（取消）、移出画布。右键不在这里（第 16 刀回写：它不是工具指针的一下，交 rightClick()）。 */
+export type RawKind = "down" | "move" | "up" | "cancel" | "leave";
 
 // ───────── 二、音系（交互内核这一刻答；默认 = 轻按重按并成一个）─────────
 export interface Phonology {
@@ -34,10 +34,10 @@ export interface Phonology {
 // ───────── 三、音位（中心化抽象层 → 交互内核）─────────
 // 名字照 golden 第六节；代码里的 kind 和音位的对应：
 //   悬停 = "hover"；点选 = "press"（+ 没拖成的 "tap"）；拖 = "dragStart" / "drag"；松开 = "release"；
-//   按住当中的又一下点选（笔的重按）= "repress"；右键 = 手势外 context()、手势里 kind "secondary"；
+//   按住当中的又一下点选（笔的重按）= "repress"；右键 = rightClick()（第 16 刀回写：手势里外一个口，弹菜单还是问工具归交互内核）；
 //   取消（Esc）= cancel()、确定（回车）= confirm()（第 15 刀回写）；键 = key()；视角 = look()（第 13 刀回写）；滚轮 = wheel()；多指轻点 = multiFingerTap()。
 //   "cancel" / "leave" 是这一下指针丢了、移出画布，不是音位「取消」。
-export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
+export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave";
 export type Motion = "tap" | "drag" | null;
 /** hard（第 9 刀回写，2026-12-11 Claude Opus 5.5）：笔的轻按算点选的音系里（penLight = "press"），这一下在分出点还是拖之前判到过重按；按下、点、开始拖、拖、松开都带。
  *  轻按是悬停的音系里不带（那里每一下点选本来就是重按）。原来叫 hardPress，另有一格只给闪一圈用的 hard，并成了这一格。 */
@@ -59,13 +59,13 @@ export interface InputReceiver {
   cancel(e: ConfirmCancelInput): void;    // 「取消」音位（Esc）；面不接的才到这里
   pointer(e: Classified<InputSample>): void;
   cursor(at: InputSample): void;
-  context(at: InputSample): void;
+  rightClick(at: InputSample): void;   // 「右键」音位（第 16 刀回写，原来手势外 context()、手势里 pointer 的 secondary）；一下只交一次
   /** 视角音位（第 13 刀回写，2026-12-11 Claude Opus 5.5）：原来是 camera 的 orbit / pan / zoomAt 三个口，设备层自己定了转还是平移；现在原样交，
    *  转 / 平移 / 缩放归摄像机模块 src/user-space/camera/（不归输入模块），交不交给它归交互内核。 */
   look(e: LookInput): void;
   wheel(e: WheelInput): void;
   multiFingerTap(fingers: 2 | 3): void;
-  /** 问：手势开着没有（驱动层定右键归手势还是拖成视角、相机动了补不补一帧）。 */
+  /** 问：手势开着没有（相机动了补不补一帧、取消要不要发；第 16 刀起右键不再问它）。 */
   gestureInProgress(): boolean;
   /** 问：这一刻的音系（原 penPress() + longPressMenu() 两个口并成一个）。 */
   phonology(): Phonology;
