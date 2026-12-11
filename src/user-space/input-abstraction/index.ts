@@ -2,20 +2,21 @@
 // 图 = golden《输入模块的定义》（ai-docs/golden/输入模块的定义.svg）：进来的是鼠标 / 笔 / 手指 / 键盘的事件，交出去的是音位
 //   （悬停、点选、拖、松开、右键、键、取消、确定、视角、滚轮、多指轻点；名字和代码里的对应见 central/phonology.ts 头上）。
 //   · hardware-driver/ —— 【输入模块的硬件驱动层】：接线、归类（这一下触摸是工具指针、视角还是手掌、幽灵指针）、长按、笔的轻重和报不报压感、滚轮折格、键盘路由。
-//       dom.ts（画布的指针）、pen.ts（笔的硬件模型）、wheel.ts、keyboard-input-router.ts、text-control.ts、context-menu.ts、devices.ts（这次打开见过哪些设备）。
+//       dom.ts（画布的指针）、pen.ts（笔的驱动）、wheel.ts、keyboard-input-router.ts、text-control.ts、context-menu.ts、devices.ts（这次打开见过哪些设备）。
 //   · hardware-driver/device-model.ts —— 两层的分界：【输入设备模型】（设备、一下指针、笔的两样区别特征）。
 //   · central/ —— 【输入模块的中心化抽象层】：只归类、不做事。press.ts（点和拖、连击、照音系挑笔的轻按算不算按下、抬笔宽限）、
 //       phonology.ts（音系：交互内核这一刻答）。
 //   交互范式是纯概念、不进机制（user 11-30、12-11）：这里不推、不交。交出去的每一下带这一下是哪种设备；按设备分的规则只住立场表 src/controller/stance.ts。
-//   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的硬件模型，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
+//   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停眼下住立场表 src/controller/stance.ts PEN_PRESS（交互内核照它答音系）。这里不认识任何一把工具。
-// 笔重按那一刻笔尖闪一圈：这里只报（attachInput 的 opts.onHardPress，client 坐标），圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
+// 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
+//   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。
 import { PressClassifier, type Classified } from "./central/press.ts";
 import type { Phonology } from "./central/phonology.ts";
-import type { Device, RawKind, RawSample } from "./hardware-driver/device-model.ts";
-import { PenModel } from "./hardware-driver/pen.ts";
+import type { Device, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
+import { PenDriver } from "./hardware-driver/pen.ts";
 import { attachGestures, type RouteTarget, type ToolPointer } from "./hardware-driver/dom.ts";
 import { WheelNotches } from "./hardware-driver/wheel.ts";
 import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
@@ -23,9 +24,9 @@ import type { Devices } from "./hardware-driver/devices.ts";
 import { attachContextMenu } from "./hardware-driver/context-menu.ts";
 
 // 输入设备模型（两层的分界）
-export type { Device, EntryDevice, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
 // 硬件驱动层
-export { PenModel } from "./hardware-driver/pen.ts";
+export { PenDriver } from "./hardware-driver/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
 export { WheelNotches } from "./hardware-driver/wheel.ts";
@@ -35,7 +36,7 @@ export { isTextControl } from "./hardware-driver/text-control.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
 
-export interface ToolChannel<S extends RawSample> {
+export interface ToolChannel<S extends DeviceSample> {
   /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
   feed(kind: RawKind, s: S): void;
   /** 有一下按住着。 */
@@ -44,26 +45,28 @@ export interface ToolChannel<S extends RawSample> {
 }
 
 /**
- * 工具指针的通道 = 一个工具指针从硬件驱动层到中心化抽象层的接线：笔的样本先过笔的硬件模型（pen.ts）判出区别特征，再和样本一起交给分点和拖的那一份（press.ts）。
+ * 工具指针的通道 = 一个工具指针从硬件驱动层到中心化抽象层的接线：笔的样本先过笔的驱动（pen.ts）判出区别特征，再和样本一起交给分点和拖的那一份（press.ts）。
  * phonology = 这一刻的音系（调用方照现在手上的工具答；只读 penLight）；sink = 收分好的事件的那一方（底座的 pointer）。
  * timer = 抬笔宽限的闹钟（测试里递假的；不递 = setTimeout，到点时用 performance.now() 当事件时间）。
  */
-export function openToolChannel<S extends RawSample>(opts: {
+export function openToolChannel<S extends DeviceSample>(opts: {
   readonly phonology: () => Pick<Phonology, "penLight">;
   readonly sink: (e: Classified<S>) => void;
+  /** 笔的驱动判到一下重按（这支笔报压感）：那一点（和样本同一个坐标系）。不问音系、不问工具。 */
+  readonly onHard?: (at: { readonly x: number; readonly y: number }) => void;
   readonly timer?: { set(ms: number, fn: () => void): unknown; clear(h: unknown): void; now(): number };
 }): ToolChannel<S> {
   const core = new PressClassifier<S>();
-  const pen = new PenModel();
-  /** 笔的这一下在中心化抽象层那边结束了（真的抬起、宽限到点、取消、换了别的设备按下）= 笔的硬件模型丢掉这一下。 */
-  const settle = (): void => { if (core.contactDevice !== "pen") pen.end(); };
+  const pen = new PenDriver();
+  /** 笔的这一下在中心化抽象层那边结束了（真的抬起、宽限到点、取消、换了别的设备按下）= 笔的驱动丢掉这一下。 */
+  const endPenStrokeIfOver = (): void => { if (core.contactDevice !== "pen") pen.end(); };
   const timer = opts.timer ?? { set: (ms: number, fn: () => void) => setTimeout(fn, ms), clear: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>), now: () => performance.now() };
   let alarm: unknown = null;
   const arm = (): void => {
     if (alarm !== null) { timer.clear(alarm); alarm = null; }
     const at = core.wakeAt;
     if (at === null) return;
-    alarm = timer.set(Math.max(0, at - timer.now()), () => { alarm = null; const out = core.wake(Math.max(timer.now(), at)); settle(); for (const e of out) opts.sink(e); arm(); });
+    alarm = timer.set(Math.max(0, at - timer.now()), () => { alarm = null; const out = core.wake(Math.max(timer.now(), at)); endPenStrokeIfOver(); for (const e of out) opts.sink(e); arm(); });
   };
   return {
     feed(kind, s) {
@@ -73,8 +76,9 @@ export function openToolChannel<S extends RawSample>(opts: {
         else if (kind === "move") features = pen.move(s);
         else if (kind === "up") pen.up();
       }
+      if (features?.hardAt && features.reportsPressure) opts.onHard?.(features.hardAt);
       const out = core.feed(kind, s, opts.phonology(), features);
-      settle();
+      endPenStrokeIfOver();
       for (const e of out) opts.sink(e);
       arm();
     },
@@ -143,10 +147,11 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   });
   const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
-  const channel = openToolChannel<InputSample>({ phonology: () => receiver.phonology(), sink: (e) => {
-    if (e.hard && opts.onHardPress) { const r = canvas.getBoundingClientRect(); opts.onHardPress(r.left + e.x, r.top + e.y); }
-    receiver.pointer(e);
-  } });
+  const onHardPress = opts.onHardPress;
+  const channel = openToolChannel<InputSample>({
+    phonology: () => receiver.phonology(), sink: (e) => receiver.pointer(e),
+    ...(onHardPress ? { onHard: (at: { readonly x: number; readonly y: number }) => { const r = canvas.getBoundingClientRect(); onHardPress(r.left + at.x, r.top + at.y); } } : {}),
+  });
   /** 工具指针最后的一下（取消、移出、手势里的右键照这一点补）。 */
   let last: InputSample | null = null;
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };

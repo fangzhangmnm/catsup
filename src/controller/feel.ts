@@ -78,6 +78,10 @@ export const RAIL_FLYOUT_PRESS_MS = 260;
 export const GESTURE_TAP_MAX_MS = 250, GESTURE_TAP_MAX_MOVE = 16;
 /** 掌触门：笔尖活动后这么久内的多指轻点当手掌闪灭吞掉（ms）。 */
 export const PALM_PEN_GUARD_MS = 600;
+/** 掌触门（单指拖）：笔在屏上、或者笔最后一次活动（落、移、抬）到这一刻不到这么久，落下的手指当手掌（ms）。和轻点的 PALM_PEN_GUARD_MS 分开：
+ *  三维里常常拖好之后马上用手指转视角，所以门要短（user 2026-12-11「首先是恢复那个防触的时间，但是改短一点，比如说三百或者一百五……先默认开了，把时间改短点试试看」；
+ *  输入模块施工单第 9 刀第 3 项）。 */
+export const PALM_DRAG_GUARD_MS = 150;
 /** 幽灵指针：这么久没动静的触点在下一次按下前清掉（ms；iOS 偶尔丢 pointerup）。 */
 export const STALE_TOUCH_MS = 8000;
 /** 单指轻点（ms）。 */

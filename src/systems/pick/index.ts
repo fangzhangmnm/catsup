@@ -222,16 +222,17 @@ export function areaTest(a: ScreenArea): (p: { x: number; y: number }) => boolea
 }
 /** 一份几何上框进来的行（那份几何自己表里的行号，升序）。 */
 export interface AreaHit { readonly path: readonly string[]; readonly asset: Guid; /** 这一份是不是锁定了选择（选的那一步拒）。 */ readonly selectLocked: boolean; readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }
-/** 区域里怎么算选上（2026-12-11）：inside = 整个进区域才算（框选、套索）；touch = 刷到就算（刷选，Blender 的 Select Circle）。 */
-export type AreaRule = "inside" | "touch";
+/** 区域里怎么算选上（2026-12-11）：window = 整个进区域才算（框选、套索）；crossing = 碰到就算（刷选，Blender 的 Select Circle）。
+ *  CAD 通用的叫法（AutoCAD 的 window / crossing selection）；同日输入模块施工单第 9 刀由 "inside" / "touch" 改名。 */
+export type AreaRule = "window" | "crossing";
 /** 刷选在屏幕上取样的间距，CSS px（输入模块工单第 10 刀，2026-12-11，Claude Opus 5.5）：面 = 区域里每隔这么远问一次「这里最前面的是哪张面」，边 = 沿边投到屏幕上每隔这么远取一点。
  *  1 px = Blender 实体模式下刷选读选择缓冲区（一像素一格）的意思；比一格还窄的面、边可能刷不到，和 Blender 一样。 */
 const TOUCH_SAMPLE_PX = 1;
 /** 一条边最多取这么多样（投到屏幕上特别长、或者一头投不上的边）；超过的照这个数均匀取。 */
 const TOUCH_EDGE_SAMPLES_MAX = 4096;
 /**
- * 框选 / 套索（rule = inside，window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
- * 刷选（rule = touch，照 Blender 的 Select Circle；输入模块工单第 10 刀 2026-12-11 改，user：「不是刷中心，而是要刷到面上任意看得见的地方」）：
+ * 框选 / 套索（rule = window：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 刷选（rule = crossing，照 Blender 的 Select Circle；输入模块工单第 10 刀 2026-12-11 改，user：「不是刷中心，而是要刷到面上任意看得见的地方」）：
  *   实体显示（不开 X 光）= 刷到看得见的任何一处就算。点同上；边 = 边上任何一处投进区域、又没被挡住（沿边在屏幕上每 TOUCH_SAMPLE_PX 取一点，两头也算）；
  *   面 = 区域里有一个像素上沿视线最前面的是这张面（每 TOUCH_SAMPLE_PX 一格，在 CPU 上逐格打射线，判法和单击拾面同一个：沿射线最近的三角形）。
  *   这就是 Blender 实体模式下读选择缓冲区（backbuffer）的意思，只是在 CPU 上算。别的物体（only 不认的那几份）照样挡，只是它们的面不交。
@@ -241,7 +242,7 @@ const TOUCH_EDGE_SAMPLES_MAX = 4096;
  */
 export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule }): AreaHit[] {
   if (!pf.project) return [];
-  const touch = opts.rule === "touch";
+  const touch = opts.rule === "crossing";
   const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
   const xray = !!opts.xray;
   const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, xray);

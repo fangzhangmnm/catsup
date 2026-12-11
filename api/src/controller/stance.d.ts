@@ -93,14 +93,16 @@ export declare function selectsFirst(device: Device, notGrabbable: boolean, mods
     readonly ctrl: boolean;
 }): boolean;
 /**
- * 快捷工具的两种范式（UX 表第 41 件；user 11-30「我在想的是快捷工具就做键鼠快捷范式和gizmos模式范式两种，看你怎么进」「快捷工具的两种范式由起手那一下的设备定 对的」）：
- *   · "keyMouseShortcut" 键鼠快捷范式：在光标处马上起手，挪鼠标定量（键盘、鼠标进的）。
- *   · "gizmo"            gizmo 范式：出这把工具那一家把手（助残 gizmo），拖把手定量（笔、手指、以后的 VR 手柄进的）。
- * 只看起手那一下的设备，不看这台机器（同一台 iPad 接了键盘，按 G 就是键鼠快捷范式）。手指跟着笔走（user 12-11：程序判断不了，键鼠的人也会摸触屏）。
+ * 快捷工具的两种进法（UX 表第 41 件；user 11-30「我在想的是快捷工具就做键鼠快捷范式和gizmos模式范式两种，看你怎么进」「快捷工具的两种范式由起手那一下的设备定 对的」）：
+ *   · "atCursor" 在光标处马上起手：挪鼠标定量（键盘、鼠标进的）。
+ *   · "gizmo"    出把手：出这把工具那一家把手（助残 gizmo），拖把手定量（笔、手指、以后的 VR 手柄进的）。
+ * 只看起手那一下的设备，不看这台机器（同一台 iPad 接了键盘，按 G 就是在光标处马上起手）。手指跟着笔走（user 12-11：程序判断不了，键鼠的人也会摸触屏）。
  * 2026-12-11 从输入模块（原 devices.ts）搬来：交互范式是纯概念、不进机制（user 11-30、12-11），按设备分的规则都住立场表（Claude Opus 5.5）。
+ * 同日施工单第 9 刀改名（user「几个名字都按照你的提议改一下」）：ShortcutParadigm / shortcutParadigmOf → ShortcutEntry / shortcutEntryOf，"keyMouseShortcut" → "atCursor"；
+ *   这里说的是快捷工具从哪一下进、进来先做什么，不是交互范式。user 11-30 的叫法是「键鼠快捷范式」「gizmos 模式范式」。
  */
-export type ShortcutParadigm = "keyMouseShortcut" | "gizmo";
-export declare function shortcutParadigmOf(entry: "keyboard" | "mouse" | "pen" | "touch"): ShortcutParadigm;
+export type ShortcutEntry = "atCursor" | "gizmo";
+export declare function shortcutEntryOf(entry: "keyboard" | "mouse" | "pen" | "touch"): ShortcutEntry;
 export declare const STANCE: Readonly<Record<ModeId, Partial<Record<Tool, Stance>>>>;
 /** 这把工具在这个工作台的立场（没有 = 守卫测试会红；运行时返回 undefined 让调用方自己兜底）。 */
 export declare function stanceOf(mode: ModeId, tool: Tool): Stance | undefined;

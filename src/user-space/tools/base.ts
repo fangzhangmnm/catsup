@@ -27,11 +27,11 @@
 //     ④ "direct-command"：进来不起手；悬停问同一个工具类型的模式工具的变体的 hover，下一下按下只问它的 begin（不归默认选择行为），
 //        和左栏拿着它一模一样；那一下它不认 = 接着等、提示行照它说的。
 //   · ④ 的工具类型就是手上的模式工具 = 什么都不变。手势里进不了快捷工具；等着 ④ 时又进一把 = 换成新的那把。
-//   · 两种范式（UX 表第 41 件，2026-12-02，Claude Opus 5.5；user 11-30「快捷工具的两种范式由起手那一下的设备定 对的」「如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）：
-//     进的那一刻问立场表 shortcutParadigmOf(起手那一下的设备)。键盘、鼠标 = 键鼠快捷范式，照上面走。笔、手指 = gizmo 范式，只改 ③：
+//   · 两种进法（UX 表第 41 件，2026-12-02，Claude Opus 5.5；user 11-30「快捷工具的两种进法由起手那一下的设备定 对的」「如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）：
+//     进的那一刻问立场表 shortcutEntryOf(起手那一下的设备)。键盘、鼠标 = 「在光标处马上起手」，照上面走。笔、手指 = 「出把手」，只改 ③：
 //     进来不起手，出这把工具那一家把手（助残 gizmo；ShortcutToolVariant.handles，不写用模式工具的变体挂的那一家），不看手柄开没开；等下一下按下——
 //     拖把手 = 照 start 起手、ctx.grip 带着那根轴 / 那个面，松手落定、退出；点把手 = 换朝向、接着等；点 / 拖在把手以外 = 退出快捷工具（不往下当选）。
-//     这把工具没有把手（插入、倒角）= 下一下拖 = 在按下那一点照 start 起手，松手落定；点 = 退出。④ 两种范式一样（本来就等下一下按下）。
+//     这把工具没有把手（插入、倒角）= 下一下拖 = 在按下那一点照 start 起手，松手落定；点 = 退出。④ 两种进法一样（本来就等下一下按下）。
 // 全局规则（UX 表第 3 件，2026-11-30，Claude Opus 5.5；手势基座图第三节，user 11-30「尽量有一个比较统一的规则而不是每个工具各自而政」）：各把工具不写自己的落定、取消。
 //   · 拖的手势：松手 / 抬笔落定；Esc 取消。多步手势（lift 交 true）：回车完成（空格不是确认）；Esc 取消；
 //     再点一下最后那个点（等着的时候点在上一下按下那一点的点按容差以内）= 完成，不再问工具的 press（user 11-30「再点一下最后那个点，就完成 可以」）；
@@ -74,7 +74,7 @@ import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { add3, cross3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import type { Classified } from "../input-abstraction/index.ts";
-import { deviceOf, selectsFirst, shortcutParadigmOf, snapsNow } from "../../controller/stance.ts";
+import { deviceOf, selectsFirst, shortcutEntryOf, snapsNow } from "../../controller/stance.ts";
 import { defaultSelectionKeys, defaultSelectionGesture } from "./default-selection.ts";
 import { openSelectionOrigin } from "./selection-origin.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
@@ -92,7 +92,7 @@ export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
-  /** keyed = 键盘起手的（键鼠快捷范式：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
+  /** keyed = 键盘起手的（「在光标处马上起手」：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
   readonly gesture: null | { readonly tool: string; readonly phase: string; readonly keyed: boolean; readonly usesLock: boolean; /** 这是重新打开的上一步（给上一步打数，UX 表第 103 件）。 */ readonly again?: true };
   readonly locks: { readonly axis: "x" | "y" | "z" | null; readonly plane: "xy" | "yz" | "xz" | null };
   readonly typing: string | null;
@@ -136,7 +136,7 @@ export interface ToolBase {
   setTool(id: string): void;
   pointer(e: PointerInput): void;
   /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
-   *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种范式（文件头「两种范式」）。
+   *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
    *  怎么进照它快捷工具的变体的 kind（文件头「模式工具和快捷工具」）。手势里进不了；这个工具类型没有快捷工具的变体 = 提示行说一句。 */
   enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
   /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
@@ -145,8 +145,8 @@ export interface ToolBase {
   axisEdit(on?: boolean): void;
   /** 丢掉改过的朝向 / 变换中心那一样（仪表盘上在「自定义」时点了任何一档）。没改过 = 什么都不做。 */
   dropCustomFrame(which: "orient" | "pivot"): void;
-  /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
-  shortcutParadigm(): "keyboard" | "gizmo" | null;
+  /** 进着的快捷工具是哪一种进法（立场表 ShortcutEntry）（没进着 = null）：atCursor = 在光标处马上起手（键盘、鼠标进的），gizmo = 出把手（笔、手指进的，助残 gizmo）。 */
+  shortcutEntry(): "atCursor" | "gizmo" | null;
   /** 给上一步打数（反引号；UX 表第 103 件，user 2026-12-07：「马后炮就是先随便拖一下，然后精确数字更新」）：把刚落定的那一下手势重新打开，光标停在落定那一刻，
    *  之后的打数、X / Y / Z、退格、回车、Esc 走的就是手势里的那一段；回车 / 点一下 = 照新的换掉那一步，Esc / 右键 / 再叫一次 = 原来那一步原样回来。
    *  正在给上一步打数时叫 = 退出。没有刚落定的手势（上一步是即时命令、历史最上面换了、换了一层、那把工具不收打数）= 什么都不做，提示行说一句。 */
@@ -237,7 +237,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
   let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, page: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null, customFrame: null, axisEdit: false };
   let windowN = 0;
-  /** gizmo 范式进的 ③（UX 表第 41 件）：从进到退出（手势里也留着，手柄照它出）；how = 起法。键鼠快捷范式 / 没进着 = null。 */
+  /** 「出把手」进的 ③（UX 表第 41 件）：从进到退出（手势里也留着，手柄照它出）；how = 起法。「在光标处马上起手」 / 没进着 = null。 */
   let assist: { readonly how: string | undefined } | null = null;
   /** 助残 gizmo 挂哪一家：快捷工具的变体写的，不写用模式工具的变体的；都没有 = undefined。 */
   const assistHandlesOf = (id: string): ToolHandles | undefined => { const t = tools.get(id); return t?.shortcut?.kind === "selection-based" ? t.shortcut.handles ?? t.mode?.handles : undefined; };
@@ -461,7 +461,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** ④ 直接指令式快捷工具等下一下按下时提示行查的表：只有它自己的那几行（这一下不归默认选择行为），加上怎么退出（UX 表第 40 件）。 */
   const shortcutKeys = (tool: ModeToolVariant): ToolKeys => ({ ...(tool.keys ?? {}), any: [...(tool.keys?.any ?? []), { keys: "Esc / 右键", does: "退出快捷工具" }] });
-  /** gizmo 范式进的 ③ 等下一下按下时提示行查的表（UX 表第 41 件）。 */
+  /** 「出把手」进的 ③ 等下一下按下时提示行查的表（UX 表第 41 件）。 */
   const assistKeys = (id: string): ToolKeys => ({ any: assistHandlesOf(id)
     ? [{ keys: "拖手柄", does: "定量，松手落定" }, { keys: "点手柄", does: "换朝向" }, { keys: "点别处", does: "退出快捷工具" }]
     : [{ keys: "拖", does: "从按下的那一点起手，松手落定" }, { keys: "点", does: "退出快捷工具" }] });
@@ -531,7 +531,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   };
   /** 上一下点是不是点在把手上（连击里分「连点把手」和「双击、三击图元」）。 */
   let tapsOnGrip = false;
-  /** gizmo 范式进的 ③ 等着时按下了（文件头「两种范式」）。 */
+  /** 「出把手」进的 ③ 等着时按下了（文件头「两种进法」）。 */
   const assistPress = (at: PointerSample): void => {
     const id = st.shortcutTool!, variant = tools.get(id)!.shortcut!, th = assistHandlesOf(id);
     if (variant.kind !== "selection-based") throw new Error(`ToolBase: ${id} is not a selection-based shortcut tool`);
@@ -718,7 +718,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
 
   /** 悬停：问这一刻用的工具类型（④ 等着 = 快捷工具）的模式工具的变体的 hover，再看光标下是什么。 */
   const hoverAt = (at: PointerSample): void => {
-    if (assist) {   // gizmo 范式进的 ③（笔悬停）：只亮光标下的把手
+    if (assist) {   // 「出把手」进的 ③（笔悬停）：只亮光标下的把手
       const th = assistHandlesOf(st.shortcutTool!), ho = frameOpts(st.shortcutTool!), giz = th ? withPicked("shortcut", () => th.gizmo(ctxOf(), ho.orient, ho.pivot)) : null;
       const h = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
       if (h !== hot) { hot = h; hDirty = true; }
@@ -774,7 +774,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const s = ctxOf(undefined, id).selection;
       if (!anySelected(s)) { set({ hint: "这个快捷工具对选区做：先选点、边、面或者部件" }); return; }   // 没有选区 = 进不去（手势基座图第二节 ③）
       hot = null;
-      if (shortcutParadigmOf(entry) === "gizmo") {   // gizmo 范式（UX 表第 41 件）：不起手，出助残 gizmo，等下一下按下
+      if (shortcutEntryOf(entry) === "gizmo") {   // 「出把手」（UX 表第 41 件）：不起手，出助残 gizmo，等下一下按下
         closeAfter();
         if (st.selectionWindow) set({ selectionWindow: null });
         assist = { how }; hDirty = true;
@@ -810,7 +810,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const f = custom.frame;
       setCustom(which === "orient" ? { origin: f.origin, axes: null } : { origin: null, axes: f.axes });
     },
-    shortcutParadigm() { return st.shortcutTool === null ? null : assist ? "gizmo" : "keyboard"; },
+    shortcutEntry() { return st.shortcutTool === null ? null : assist ? "gizmo" : "atCursor"; },
     retypeLast() {
       if (!open) throw new Error("ToolBase: closed");
       if (g) { if (g.again !== undefined) endGesture("cancel"); return; }   // 正在给上一步打数 = 退出；别的手势里不管

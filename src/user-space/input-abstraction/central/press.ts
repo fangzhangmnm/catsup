@@ -17,38 +17,39 @@
 //     等的时候要调用方定个闹钟叫 wake（wakeAt 说什么时候）。等不等由音系定，所以留在这一层（施工单第三节）。
 //   · 按住之后再来的重按（轻按是悬停的那一下、已经按下了、特征里又报了 hardAt）= 发「重按」，位置 = hardAt。
 //     这里只报，算不算落定归底座（是最后一步才落定，2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）。
-// 纯状态机：不认识 DOM、工具、底座；样本形状由调用方定（只要有下面 RawSample 那几栏），原样带出去，只改 x / y 和加 clicks / motion。
+// 纯状态机：不认识 DOM、工具、底座；样本形状由调用方定（只要有下面 DeviceSample 那几栏），原样带出去，只改 x / y 和加 clicks / motion。
 import { LIFT_GRACE_MS, tapRulePx } from "../../../controller/feel.ts";
 import { hypot } from "../../../utilities/exact-math/index.ts";
-import type { Device, PenFeatures, RawKind, RawSample } from "../hardware-driver/device-model.ts";
+import type { Device, PenFeatures, RawKind, DeviceSample } from "../hardware-driver/device-model.ts";
 import type { Phonology } from "./phonology.ts";
 
 /** 这一下是点还是拖；悬停、移出、键盘起手 = null。 */
 export type Motion = "tap" | "drag" | null;
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
-/** hardPress（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔的轻按算点选的音系里（penLight = "press"），
- *  这一下在分出点还是拖之前判到过重按（特征 hardAt）。只报，意思归用的人（现在只有默认选择行为认它）；轻按是悬停的音系里不带（每一下都是重按）。 */
-/** hard = 这一下是笔判到的重按（轻按是悬停的音系里的「按下」和「重按」；不报压感的笔、碰到就算的按下没有这一格）。界面拿它在笔尖闪一圈。 */
-export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hard?: true; readonly hardPress?: boolean };
+/** hard（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔的轻按算点选的音系里（penLight = "press"），
+ *  这一下在分出点还是拖之前判到过重按（特征 hardAt）；按下、点、开始拖、拖、松开都带。只报，意思归用的人（现在只有默认选择行为认它）。
+ *  轻按是悬停的音系里不带：那里每一下点选本来就是重按，轻重已经用在「悬停 / 点选」上；带了的话环切里双击会被默认选择行为当成加选。
+ *  同日施工单第 9 刀第 2 项：原来这一格叫 hardPress，另有一格 hard 只给笔尖闪一圈用；闪一圈搬到硬件驱动层（接线那一处照笔的特征当场报）之后并成这一格。 */
+export type Classified<S extends DeviceSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hard?: true };
 
-interface Contact<S extends RawSample> {
+interface Contact<S extends DeviceSample> {
   readonly device: Device;
   /** 这一下照「轻按 = 悬停、重按才算点选」走（音系说笔轻按是悬停、这支笔报压感）。 */
-  readonly hard: boolean;
+  readonly lightHovers: boolean;
   /** 按下的那一点（null = 要重按的工具里还在轻按着找位置）。 */
   down: S | null;
   clicks: number;
   dragging: boolean;
-  /** 笔的轻按算点选的音系里，分出点还是拖之前判到过重按。 */
-  hardPress: boolean;
+  /** 笔的轻按算点选的音系里，分出点还是拖之前判到过重按（交出去的 hard，见 Classified）。 */
+  hard: boolean;
 }
 
-/** hard、hardPress 两格见 Classified。 */
-type Emit<S extends RawSample> = (k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean, hard?: true) => void;
-const sampleOf = <S extends RawSample>(k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean, hard?: true): Classified<S> =>
-  ({ ...at, kind: k, clicks, motion, ...(hard ? { hard } : {}), ...(hardPress ? { hardPress } : {}) });
+/** hard 见 Classified。 */
+type Emit<S extends DeviceSample> = (k: InputKind, at: S, clicks: number, motion: Motion, hard?: boolean) => void;
+const sampleOf = <S extends DeviceSample>(k: InputKind, at: S, clicks: number, motion: Motion, hard?: boolean): Classified<S> =>
+  ({ ...at, kind: k, clicks, motion, ...(hard ? { hard: true as const } : {}) });
 
-export class PressClassifier<S extends RawSample> {
+export class PressClassifier<S extends DeviceSample> {
   private c: Contact<S> | null = null;
   private lastTap: { t: number; x: number; y: number; device: Device; clicks: number } | null = null;
   /** 抬笔宽限里压着的那一下抬起。 */
@@ -58,20 +59,20 @@ export class PressClassifier<S extends RawSample> {
   get wakeAt(): number | null { return this.grace?.until ?? null; }
   /** 有一下按住着（含要重按的工具里轻按着找位置）。 */
   get contact(): boolean { return this.c !== null; }
-  /** 按住着的这一下是哪种设备（含抬笔宽限里等着的）；没有 = null。接线那一处拿它定笔的硬件模型的这一下什么时候结束。 */
+  /** 按住着的这一下是哪种设备（含抬笔宽限里等着的）；没有 = null。接线那一处拿它定笔的驱动的这一下什么时候结束。 */
   get contactDevice(): Device | null { return this.c?.device ?? null; }
 
-  /** pen = 笔的硬件模型判的区别特征（device 是笔时必须递；别的设备 = null）。 */
+  /** pen = 笔的驱动判的区别特征（device 是笔时必须递；别的设备 = null）。 */
   feed(kind: RawKind, s: S, phonology: Pick<Phonology, "penLight">, pen: PenFeatures | null): Classified<S>[] {
     const out: Classified<S>[] = [];
-    const emit: Emit<S> = (k, at, clicks, motion, hardPress, hard) => { out.push(sampleOf(k, at, clicks, motion, hardPress, hard)); };
+    const emit: Emit<S> = (k, at, clicks, motion, hard) => { out.push(sampleOf(k, at, clicks, motion, hard)); };
     if (kind === "down" && this.grace && s.device === "pen") { this.grace = null; this.moved(s, pen, emit); return out; }   // 宽限里笔又落下 = 当没断过
     this.flush(emit);
     switch (kind) {
       case "down": {
-        const hard = s.device === "pen" && phonology.penLight === "hover" && !!pen?.reportsPressure;
-        this.c = { device: s.device, hard, down: null, clicks: 1, dragging: false, hardPress: !hard && !!pen?.hardAt && pen.reportsPressure };   // 落笔那一下就够重（hard-press ①）
-        if (hard) { if (pen!.hardAt) this.press({ ...s, x: pen!.hardAt.x, y: pen!.hardAt.y }, emit); else emit("hover", s, 1, null); return out; }
+        const lightHovers = s.device === "pen" && phonology.penLight === "hover" && !!pen?.reportsPressure;
+        this.c = { device: s.device, lightHovers, down: null, clicks: 1, dragging: false, hard: !lightHovers && !!pen?.hardAt && pen.reportsPressure };   // 落笔那一下就够重（hard-press ①）
+        if (lightHovers) { if (pen!.hardAt) this.press({ ...s, x: pen!.hardAt.x, y: pen!.hardAt.y }, emit); else emit("hover", s, 1, null); return out; }
         this.press(s, emit);
         return out;
       }
@@ -79,7 +80,7 @@ export class PressClassifier<S extends RawSample> {
       case "up": {
         const c = this.c;
         if (!c) return out;
-        if (c.hard) { this.grace = { at: s, until: s.t + LIFT_GRACE_MS }; return out; }
+        if (c.lightHovers) { this.grace = { at: s, until: s.t + LIFT_GRACE_MS }; return out; }
         this.finish(s, emit);
         return out;
       }
@@ -91,7 +92,7 @@ export class PressClassifier<S extends RawSample> {
   /** 抬笔宽限到点了：交出压着的那一下抬起。 */
   wake(now: number): Classified<S>[] {
     const out: Classified<S>[] = [];
-    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion, hardPress, hard) => { out.push(sampleOf(k, at, clicks, motion, hardPress, hard)); });
+    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion, hard) => { out.push(sampleOf(k, at, clicks, motion, hard)); });
     return out;
   }
 
@@ -105,19 +106,19 @@ export class PressClassifier<S extends RawSample> {
     const c = this.c!, rule = tapRulePx(at.device, at.vp), lt = this.lastTap;
     c.clicks = lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach ? lt.clicks + 1 : 1;
     c.down = at;
-    emit("press", at, c.clicks, null, c.hardPress, c.hard || undefined);
+    emit("press", at, c.clicks, null, c.hard);
   }
   private moved(s: S, pen: PenFeatures | null, emit: Emit<S>): void {
     const c = this.c;
     if (!c) { emit("hover", s, 1, null); return; }
-    if (!c.hard && pen?.hardAt && !c.dragging && pen.reportsPressure) c.hardPress = true;   // 轻按算点选的音系里：还没分出点还是拖时重按了一下 = 这一下带「重按」
-    if (c.hard) {
+    if (!c.lightHovers && pen?.hardAt && !c.dragging && pen.reportsPressure) c.hard = true;   // 轻按算点选的音系里：还没分出点还是拖时重按了一下 = 这一下带「重按」
+    if (c.lightHovers) {
       const hit = pen?.hardAt ?? null;
       if (!c.down) { if (hit) this.press({ ...s, x: hit.x, y: hit.y }, emit); else { emit("hover", s, 1, null); return; } }
       else if (hit) {   // 按住当中又重按了一下：先把挪到猛升之前那一刻的位置交掉，再报「重按」
         const at = { ...s, x: hit.x, y: hit.y };
         this.dragTo(c, at, emit);
-        emit("repress", at, c.clicks, c.dragging ? "drag" : "tap", false, true);
+        emit("repress", at, c.clicks, c.dragging ? "drag" : "tap");
         return;
       }
     }
@@ -128,16 +129,16 @@ export class PressClassifier<S extends RawSample> {
     if (!c.dragging) {
       if (hypot(s.x - d.x, s.y - d.y) <= tapRulePx(s.device, s.vp).slop) return;   // 还在容差里：不发东西
       c.dragging = true;
-      emit("dragStart", d, c.clicks, "drag", c.hardPress);
+      emit("dragStart", d, c.clicks, "drag", c.hard);
     }
-    emit("drag", s, c.clicks, "drag", c.hardPress);
+    emit("drag", s, c.clicks, "drag", c.hard);
   }
   private finish(s: S, emit: Emit<S>): void {
     const c = this.c;
     this.c = null;
     if (!c || !c.down) return;   // 轻按着找位置就抬起了 = 什么都没按下
-    if (c.dragging) { this.lastTap = null; emit("release", s, c.clicks, "drag", c.hardPress); return; }
+    if (c.dragging) { this.lastTap = null; emit("release", s, c.clicks, "drag", c.hard); return; }
     this.lastTap = { t: s.t, x: c.down.x, y: c.down.y, device: c.down.device, clicks: c.clicks };
-    emit("tap", c.down, c.clicks, "tap", c.hardPress);
+    emit("tap", c.down, c.clicks, "tap", c.hard);
   }
 }

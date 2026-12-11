@@ -20,7 +20,7 @@
 | 2 | **笔的硬件模型从 `press.ts` 拆出来**：新 `hardware-driver/pen.ts` 管重按判定（调 `controller/hard-press.ts`，老程序也用它，不搬）和「这支笔报不报压感」；中心化抽象层只收「这一样本判到重按在哪一点」「这支笔报不报压感」两样特征，不再碰压力的数 | `press.ts`、新 `pen.ts`、`index.ts` | 做了（12-11）；拿老 `press.ts` 对拍两万串构造的笔事件，交出的一个不差；新测试 `test/input-pen-channel.test.ts` |
 | 3 | **音系一个口**：`penPress()` + `longPressMenu()` → `phonology()`，交回 `{ penLight, longPress }`；交互内核照立场表答 | `index.ts`、`kernel.ts`、测试 | 做了（12-11）；`InputReceiver` 从 11 个成员变成 10 个 |
 | 4 | 交互范式出机制（user 11-30「这个是用户模型，而不是一个程序里面的机制」，12-11 重申「纯概念不进机制」）：删掉交互范式的类型；快捷工具的两种范式（看起手那一下的设备）搬进立场表；工具能看的只有这一下的设备和用户手上有什么，按设备分的规则只住立场表；手指照现状跟着笔走（user 12-11）。golden 同改 | `central/paradigms.ts`（删）、`stance.ts`、`base.ts`、golden | 做了（12-11） |
-| 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | **可以发**（施工会话做；本会话禁止施工） |
+| 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | 做了（12-11，v0.23.55；第六节末尾「做出来的样子」） |
 | 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | **可以并行发**，不碰输入模块 |
 | 8 | **摄像机模块**：驱动层交「视角」（怎么按的、修饰键、dx / dy、捏、那一点），`src/user-space/camera/` 定转 / 平移 / 缩放并读写相机，交互内核只定交不交 | `dom.ts`、`index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 9 刀之后；也碰 `index.ts`、`dom.ts`） |
 | 5 | 立场表 `PEN_PRESS` 改成每把工具自己声明音系 | `stance.ts`、各工具 | 等另一个会话的「笔重按多选」做完再排（同一块） |
@@ -75,3 +75,14 @@
    - 拾取的 `AreaRule = "inside" | "touch"` → `"window" | "crossing"`（CAD 通用的叫法：整个进来才算 / 碰到就算；`systems/pick/index.ts`、`tools/area-select.ts`、`tools/tool.ts`）。
    - **不改，等 user 定**：目录名 `central/`、`input-abstraction/`；音位名 `repress`。
 5. 版本号：照家规升一个补丁号（user：「版本号其实无所谓，到时候你合一下就行了」）。接口头 `api/` 重打；golden《输入模块的定义》里写到 `hard` / `hardPress` / 闪烁 / 掌触门的地方同改（施工会话可以改 golden 的 `.gen.py` 再生成）。
+
+### 第 9 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-9`，v0.23.55）
+
+- **闪烁**：`openToolChannel` 多一个可以不给的 `onHard(at)`；笔的驱动交回的特征 `hardAt` 不是 null、这支笔报压感，就在交给中心化抽象层之前当场报。`attachInput` 换成 client 坐标叫 `opts.onHardPress`。中心化抽象层不再为闪烁带任何东西。
+- **一格 `hard`**：`Classified.hard?: true` = 原来的 `hardPress`；`Contact.hard` → `lightHovers`，`Contact.hardPress` → `hard`。读的地方：`kernel.ts` 的 `pointer`、`tools/tool.ts` 的 `PointerSample.hard`、`tools/default-selection.ts` 三处。
+- **对拍**：拿 main e4ed6379 的接线 + `central/press.ts` 和改之后的喂同一串构造的事件（两万串、118 万下：轻按、猛升、按住当中再猛升、抬笔宽限里又落下、宽限里换鼠标按下、取消；两种音系各一半），交出的每一下除了这两格以外一个不差；新的 `hard` 和老的 `hardPress` 处处相等；老的闪烁点新的全都闪。对拍脚本不留进仓（开发时用）。
+- **掌触门**：`feel.ts` 加 `PALM_DRAG_GUARD_MS = 150`；`hardware-driver/dom.ts` 手指落下时笔在屏上、或者 `now - lastPenActivity < 150` = 手掌。`lastPenActivity` 记的是笔落下、按着动、抬起（悬空的笔不算），和原来一样。轻点那两处照旧 600。
+- **改名**：`PenModel` → `PenDriver`（注释里「笔的硬件模型」→「笔的驱动」）；`RawSample` → `DeviceSample`；`ShortcutParadigm` / `shortcutParadigmOf` → `ShortcutEntry` / `shortcutEntryOf`（`"keyMouseShortcut"` → `"atCursor"`），底座 `shortcutParadigm()` → `shortcutEntry()`（交 `"atCursor" | "gizmo" | null`），注释里「键鼠快捷范式」「gizmo 范式」「两种范式」→「在光标处马上起手」「出把手」「两种进法」，出处写在 `stance.ts`；`settle` → `endPenStrokeIfOver`；`AreaRule` `"inside" | "touch"` → `"window" | "crossing"`。
+- 测试：`test/press-pulse-flag.test.ts` 改成数 `onHard`（两种音系都闪两次、点和轻按是悬停时的按下 / 重按同一点；一直轻按、不报压感的笔不闪；`hard` 只在轻按算点选时有）。全套 969 过、4 红（照旧那 4 个）。
+- 回写：提案头文件（`Classified.hard`、`onHardPress`）、golden《输入模块的定义》（归类触摸、归类笔、点选那一行）、`api/` 重打。
+- 第 10 刀（刷选的面）先合进了 main（v0.23.54），这一刀接在它上面（v0.23.55）：`pick/index.ts` 的冲突照第 10 刀的代码留、只换名字，`test/pick-circle-select.test.ts` 的 `rule: "touch"` 改成 `"crossing"`。第 10 刀的常数 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 和局部变量 `touch` 没改名。

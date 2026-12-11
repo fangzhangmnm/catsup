@@ -1,7 +1,7 @@
 /** 指针设备（手指 = 触屏；现在当虚拟鼠标，即单键鼠标用）。 */
 export type Device = "mouse" | "pen" | "touch";
-/** 一下指针：画布本地 CSS px、事件时间 ms、设备、压力 0..1、视口高（中心化抽象层换算点按容差用）。 */
-export interface RawSample {
+/** 一下指针（输入设备模型的一下；2026-12-11 施工单第 9 刀由 RawSample 改名，对上提案头文件）：画布本地 CSS px、事件时间 ms、设备、压力 0..1、视口高（中心化抽象层换算点按容差用）。 */
+export interface DeviceSample {
     readonly x: number;
     readonly y: number;
     readonly t: number;

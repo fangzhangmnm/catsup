@@ -25,7 +25,7 @@ export interface KeyInput {
 }
 export interface ToolState {
     readonly tool: string;
-    /** keyed = 键盘起手的（键鼠快捷范式：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
+    /** keyed = 键盘起手的（「在光标处马上起手」：鼠标一挪就是量）；usesLock = 这一下工具读过锁轴（披露用：工具仪表盘上要不要有锁轴那一格）。 */
     readonly gesture: null | {
         readonly tool: string;
         readonly phase: string;
@@ -111,7 +111,7 @@ export interface ToolBase {
     setTool(id: string): void;
     pointer(e: PointerInput): void;
     /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
-     *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种范式（文件头「两种范式」）。
+     *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
      *  怎么进照它快捷工具的变体的 kind（文件头「模式工具和快捷工具」）。手势里进不了；这个工具类型没有快捷工具的变体 = 提示行说一句。 */
     enterShortcutTool(id: string, at: PointerSample, how: string | undefined, entry: EntryDevice): void;
     /** 退出快捷工具（点左栏任何一格）：手势开着 = 取消这一下；没进着 = 什么都不做。 */
@@ -120,8 +120,8 @@ export interface ToolBase {
     axisEdit(on?: boolean): void;
     /** 丢掉改过的朝向 / 变换中心那一样（仪表盘上在「自定义」时点了任何一档）。没改过 = 什么都不做。 */
     dropCustomFrame(which: "orient" | "pivot"): void;
-    /** 进着的快捷工具是哪一种范式进来的（没进着 = null）：keyboard = 键鼠快捷范式，gizmo = 笔、手指进的（出助残 gizmo）。 */
-    shortcutParadigm(): "keyboard" | "gizmo" | null;
+    /** 进着的快捷工具是哪一种进法（立场表 ShortcutEntry）（没进着 = null）：atCursor = 在光标处马上起手（键盘、鼠标进的），gizmo = 出把手（笔、手指进的，助残 gizmo）。 */
+    shortcutEntry(): "atCursor" | "gizmo" | null;
     /** 给上一步打数（反引号；UX 表第 103 件，user 2026-12-07：「马后炮就是先随便拖一下，然后精确数字更新」）：把刚落定的那一下手势重新打开，光标停在落定那一刻，
      *  之后的打数、X / Y / Z、退格、回车、Esc 走的就是手势里的那一段；回车 / 点一下 = 照新的换掉那一步，Esc / 右键 / 再叫一次 = 原来那一步原样回来。
      *  正在给上一步打数时叫 = 退出。没有刚落定的手势（上一步是即时命令、历史最上面换了、换了一层、那把工具不收打数）= 什么都不做，提示行说一句。 */

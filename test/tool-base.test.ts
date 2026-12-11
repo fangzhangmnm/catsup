@@ -150,7 +150,7 @@ describe("工具的底座（第三十八刀）", () => {
         const before = steps(A);
         // 有模式工具的变体 = 拿起来按下；只有快捷工具的变体（移动 / 旋转 / 缩放）= 进快捷工具（有选区才起得了手，手势直接是「等着」，下面等着的那一段收尾）
         if (cls.mode) { r.base.setTool(cls.id); r.pointer(r.P("down", x0, y0, mods)); }
-        else r.base.enterShortcutTool(cls.id, { ...r.P("move", x0, y0, mods).s, clicks: 1, motion: null }, undefined, R() < 0.3 ? "pen" : "keyboard");   // 笔进的 = gizmo 范式：出把手、等下一下按下（UX 表第 41 件）
+        else r.base.enterShortcutTool(cls.id, { ...r.P("move", x0, y0, mods).s, clicks: 1, motion: null }, undefined, R() < 0.3 ? "pen" : "keyboard");   // 笔进的 = 「出把手」：出把手、等下一下按下（UX 表第 41 件）
         let x = x0, y = y0;
         for (let k = 0; k < 4; k++) {
           x += (R() - 0.5) * 60; y += (R() - 0.5) * 60;

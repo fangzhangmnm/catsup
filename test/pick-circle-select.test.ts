@@ -52,7 +52,7 @@ function circleAt(cam: OrbitCamera, p: V, r: number): ScreenArea {
 }
 const facesOf = (hits: readonly AreaHit[], k: number): readonly number[] => hits.find((h) => h.path[0] === `p${k}`)?.face ?? [];
 const edgesOf = (hits: readonly AreaHit[], k: number): readonly number[] => hits.find((h) => h.path[0] === `p${k}`)?.edge ?? [];
-const brush = (w: SnapWorld, cam: OrbitCamera, area: ScreenArea, xray = false): AreaHit[] => pickArea(w, null, cam, VP, area, { rule: "touch", xray });
+const brush = (w: SnapWorld, cam: OrbitCamera, area: ScreenArea, xray = false): AreaHit[] => pickArea(w, null, cam, VP, area, { rule: "crossing", xray });
 
 describe("刷选：刷到看得见的任何一处就算（输入模块工单第 10 刀）", () => {
   it("一张大面，圈只碰到它的一角（没碰到角上的点、离面心很远）= 选上", () => {
@@ -89,7 +89,7 @@ describe("刷选：刷到看得见的任何一处就算（输入模块工单第 
   });
   it("kinds 关掉面 = 不交面", () => {
     const w = worldOf([flat(0, 0, 10, 0)]), cam = camera();
-    const hits = pickArea(w, null, cam, VP, circleAt(cam, [3.5, 3.5, 0], 10), { rule: "touch", kinds: { faces: false } });
+    const hits = pickArea(w, null, cam, VP, circleAt(cam, [3.5, 3.5, 0], 10), { rule: "crossing", kinds: { faces: false } });
     eq(facesOf(hits, 0).length, 0);
   });
 });

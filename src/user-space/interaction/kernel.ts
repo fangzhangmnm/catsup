@@ -19,8 +19,8 @@
 //   · 进着哪把快捷工具明写在项的 state 和 shortcutTool 那一栏里（底座的 state.shortcutTool）；那一格的 id = shortcutTool.exit，点了 = 退出快捷工具。点左栏任何一格也先退出（UX 表第 40 件）。
 //     撤销钮灰不灰 = fixed 里那两项的 disabled。
 //   · 右键弹出：底座问工具交的那一份（项带着函数）留在这里，交出去的项只有数据。点菜单里的一项 = 这一份作废；点上面一排钮里的一项 = 留着（扩一圈可以连按）。
-//     菜单里进快捷工具的那几行（动作名 modal:…，UX 表第 42 件的「快捷工具」一节）：起手那一下的设备 = 打开这个菜单的那一下的设备（鼠标右键 = 键鼠快捷范式，
-//     笔 / 手指长按 = gizmo 范式；UX 表第 41 件，user 11-30「长按的右键也有快捷工具，但是如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）。
+//     菜单里进快捷工具的那几行（动作名 modal:…，UX 表第 42 件的「快捷工具」一节）：起手那一下的设备 = 打开这个菜单的那一下的设备（鼠标右键 = 「在光标处马上起手」，
+//     笔 / 手指长按 = 「出把手」；UX 表第 41 件，user 11-30「长按的右键也有快捷工具，但是如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）。
 //   · 「手上的工具」只有这里写（工作台 AppState 的 tool 键 + 底座的 setTool）。
 // 输入那一侧只有 kernel.input 这一个口（UX 表第 36 件，2026-12-02）：输入抽象层交出来的键、工具指针、相机手势、右键都从这里进，app 壳不直接叫底座。
 //   · 一下键归谁在这里一处定，先后：弹出的东西（只接 Esc）→ 手势里的工具（ToolGesture.key）→ 键表（认出的动作和 act 进同一个门）→ 底座（锁轴、打数、回车、Esc 取消）。
@@ -184,7 +184,7 @@ const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
   const { doc, scene, base, wb, registered, modeTools, cursorTools } = deps;
-  /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定范式（UX 表第 41 件）。 */
+  /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定进法（UX 表第 41 件）。 */
   let contextDevice: EntryDevice = "mouse";
   let open = true;
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), cc = wb.config.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
@@ -364,8 +364,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const once = st.gesture && st.gesture.tool === owner ? st.once?.options ?? {} : {};
     const row = { ...toolRow(owner, (g, k) => wb.config.get(g, k) as OptionValue), ...once };
     const snapOnce = st.gesture && st.gesture.tool === owner ? st.once?.snap ?? null : null;   // 吸附在手势里改过（Ctrl、点了钮）= 空心
-    // 只读（UX 表第 85 件）：键鼠快捷范式里（键盘起手的手势、键盘进的快捷工具）鼠标一挪就是量，仪表盘点不了，只披露这一下生效的是什么。规矩只在这里。
-    const ro = (st.gesture?.keyed ?? false) || base.shortcutParadigm() === "keyboard" ? { readOnly: true as const } : {};
+    // 只读（UX 表第 85 件）：「在光标处马上起手」里（键盘起手的手势、键盘进的快捷工具）鼠标一挪就是量，仪表盘点不了，只披露这一下生效的是什么。规矩只在这里。
+    const ro = (st.gesture?.keyed ?? false) || base.shortcutEntry() === "atCursor" ? { readOnly: true as const } : {};
     const fields = optionEntries(owner, row, mode, actions.selectionShape())
       .map((e): UserConfigField => {
         const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
@@ -601,7 +601,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       // ④ 都不接的交给底座：锁轴、打数、回车、Esc 取消
       base.key(ki);
     },
-    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hardPress ? { hardPress: true } : {}) }); },
+    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
     cursor(at) { last = at; },
     context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
     camera: {

@@ -56,8 +56,9 @@ export interface RawPointerSample {
 export interface PointerSample extends RawPointerSample {
   readonly clicks: number;
   readonly motion: Motion;
-  /** 笔尖碰到就算的工具里，这一下在分出点还是拖之前判到过重按（输入抽象层判好的，press.ts；工具不读压力）。现在只有默认选择行为认它：重按 = 加选，重按拖 = 刷选（2026-12-11）。 */
-  readonly hardPress?: boolean;
+  /** 笔尖碰到就算的工具里，这一下在分出点还是拖之前判到过重按（输入抽象层判好的，press.ts；工具不读压力）。现在只有默认选择行为认它：重按 = 加选，重按拖 = 刷选（2026-12-11）。
+   *  同日施工单第 9 刀由 hardPress 改名（原来那一格 hard 只给闪一圈用，闪一圈搬到硬件驱动层后并成这一格）。 */
+  readonly hard?: boolean;
 }
 /** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark { readonly at: Pt3; readonly kind: string; readonly on?: ElementRef | null }
@@ -238,7 +239,7 @@ export type ShortcutToolVariant =
     /** 在光标处对选区起手（底座查过这一层有选区才问）：不按着键、跟着指针走；按下 = 落定，Esc / 右键 = 取消。
      *  how = 同一个工具类型下的几种起法（插入那一格：inset / bevel / bevelVerts；倒角和插入分家之后没有）。交回 null = 现在起不了，提示里说为什么。 */
     start(ctx: ToolCtx, at: PointerSample, how?: string): ToolGesture | null;
-    /** 助残 gizmo 挂哪一家把手（gizmo 范式进的：笔、手指，UX 表第 41 件）。不写 = 用同一个工具类型的模式工具的变体挂的那一家；都没有 = 不出把手，
+    /** 助残 gizmo 挂哪一家把手（「出把手」进的：笔、手指，UX 表第 41 件）。不写 = 用同一个工具类型的模式工具的变体挂的那一家；都没有 = 不出把手，
      *  下一下按下拖 = 在按下那一点起手（同 start），松手落定。工具不写两遍：拖把手时 start 照常从 ctx.grip 读锁。 */
     readonly handles?: ToolHandles;
     /** 最近一次点选点中的是镜出来的那一半（底座的 picked）、选区还是那时的：这把快捷工具收不收在那一半上起手（2026-12-09）。

@@ -36,7 +36,7 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample, shape?: AreaS
       let rows: Rows;
       if (how === "circle") {
         const r = CIRCLE_SELECT_PX * unitPx(s.vp), from = path[Math.max(0, path.length - 2)];
-        const got = c.pickArea({ pts: capsule(from, s, r) }, s, "touch");
+        const got = c.pickArea({ pts: capsule(from, s, r) }, s, "crossing");
         for (const k of ["point", "edge", "face"] as const) for (const i of got[k]) brushed[k].add(i);
         rows = { point: [...brushed.point].sort((a, b) => a - b), edge: [...brushed.edge].sort((a, b) => a - b), face: [...brushed.face].sort((a, b) => a - b) };
         c.area(capsule(s, s, r));   // 画的是笔尖现在的那个圈

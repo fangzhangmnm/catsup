@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/hardware-driver/dom.ts —— 输入抽象层接到网页上：画布的指针事件 → 谁是「工具指针」、谁是「相机手势」。工具指针交给中心化抽象层（central/press.ts）分点和拖；笔先过笔的硬件模型（pen.ts，在 index.ts 的接线里）。
+// src/user-space/input-abstraction/hardware-driver/dom.ts —— 输入抽象层接到网页上：画布的指针事件 → 谁是「工具指针」、谁是「相机手势」。工具指针交给中心化抽象层（central/press.ts）分点和拖；笔先过笔的驱动（pen.ts，在 index.ts 的接线里）。
 // 2026-11-30（Claude Opus 5.5，UX 表第 2 件）从 src/app/pointer-route.ts 搬来（那份是大刀第三十九刀从老的 src/app/gestures.ts 原样拷的）。这次改的：
 //   · 笔的重按、抓东西的翻译（controller/grab-relay.ts）、抬笔宽限、「这支笔报不报压感」都拿掉了——新页面一直没接抓东西和宽限，重按底座又判了一遍；
 //     现在重按、报不报压感只在 pen.ts，抬笔宽限只在 central/press.ts。这里只递原样的按下 / 移动 / 抬起（带压力），不判。
@@ -27,7 +27,7 @@
 //      任何 down 前清掉 8s 没动静的 touch。
 // Editor 只吃工具指针（pointerDown/Move/Up/Leave）；相机改动直接打 editor.cam 再 draw。
 
-import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
+import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_DRAG_GUARD_MS, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { hypot } from "../../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
@@ -182,10 +182,11 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       lastPenActivity = now;
       base.role = toolPointerActive() ? "hold" : "tool";
     } else {
-      // touch：见过 pen 的设备手指永远=相机；笔还按在屏上时落下的触点先当手掌（hold，仍可凑多指手势）
+      // touch：见过 pen 的设备手指永远=相机；笔在屏上、或者笔刚活动过（PALM_DRAG_GUARD_MS 内）时落下的触点先当手掌（hold，仍可凑多指手势）
       // 2026-12-11（Claude Opus 5.5；user：「框选好之后第一下手指没法转动摄像机」）：原来按「笔尖活动后 600ms 内」判手掌，
-      //   笔抬起后马上落下的手指整个这一下都转不了相机。掌触门 ③ 本来只挡轻点（下面 onUp 两处照旧），单指拖不再按时间挡，只看笔在不在屏上。
-      if ([...pointers.values()].some((p) => p.type === "pen")) base.role = "hold";
+      //   笔抬起后马上落下的手指整个这一下都转不了相机，改成只看笔在不在屏上。同日（施工单第 9 刀第 3 项，user「恢复那个防触的时间，但是改短一点」）
+      //   时间门恢复、改短成单独的一个数（150 ms）；轻点的掌触门 ③（下面 onUp 两处）照旧按 PALM_PEN_GUARD_MS。
+      if ([...pointers.values()].some((p) => p.type === "pen") || now - lastPenActivity < PALM_DRAG_GUARD_MS) base.role = "hold";
       else if (!penEverSeen && opts.fingerDraws() && touches().length === 0 && !toolPointerActive()) base.role = "tool";
       else base.role = "orbit";
     }

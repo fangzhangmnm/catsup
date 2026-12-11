@@ -1,10 +1,10 @@
 import { type Classified } from "./central/press.ts";
 import type { Phonology } from "./central/phonology.ts";
-import type { Device, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+import type { Device, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
 import { type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
 import type { Devices } from "./hardware-driver/devices.ts";
-export type { Device, EntryDevice, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
-export { PenModel } from "./hardware-driver/pen.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
+export { PenDriver } from "./hardware-driver/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
 export { WheelNotches } from "./hardware-driver/wheel.ts";
@@ -12,7 +12,7 @@ export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBro
 export { isTextControl } from "./hardware-driver/text-control.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
-export interface ToolChannel<S extends RawSample> {
+export interface ToolChannel<S extends DeviceSample> {
     /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
     feed(kind: RawKind, s: S): void;
     /** 有一下按住着。 */
@@ -20,13 +20,18 @@ export interface ToolChannel<S extends RawSample> {
     close(): void;
 }
 /**
- * 工具指针的通道 = 一个工具指针从硬件驱动层到中心化抽象层的接线：笔的样本先过笔的硬件模型（pen.ts）判出区别特征，再和样本一起交给分点和拖的那一份（press.ts）。
+ * 工具指针的通道 = 一个工具指针从硬件驱动层到中心化抽象层的接线：笔的样本先过笔的驱动（pen.ts）判出区别特征，再和样本一起交给分点和拖的那一份（press.ts）。
  * phonology = 这一刻的音系（调用方照现在手上的工具答；只读 penLight）；sink = 收分好的事件的那一方（底座的 pointer）。
  * timer = 抬笔宽限的闹钟（测试里递假的；不递 = setTimeout，到点时用 performance.now() 当事件时间）。
  */
-export declare function openToolChannel<S extends RawSample>(opts: {
+export declare function openToolChannel<S extends DeviceSample>(opts: {
     readonly phonology: () => Pick<Phonology, "penLight">;
     readonly sink: (e: Classified<S>) => void;
+    /** 笔的驱动判到一下重按（这支笔报压感）：那一点（和样本同一个坐标系）。不问音系、不问工具。 */
+    readonly onHard?: (at: {
+        readonly x: number;
+        readonly y: number;
+    }) => void;
     readonly timer?: {
         set(ms: number, fn: () => void): unknown;
         clear(h: unknown): void;

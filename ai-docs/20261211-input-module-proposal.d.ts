@@ -37,7 +37,9 @@ export interface Phonology {
 //   "cancel" / "leave" 是这一下指针丢了、移出画布，不是音位「取消」。
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 export type Motion = "tap" | "drag" | null;
-export type Classified<S extends DeviceSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion };
+/** hard（第 9 刀回写，2026-12-11 Claude Opus 5.5）：笔的轻按算点选的音系里（penLight = "press"），这一下在分出点还是拖之前判到过重按；按下、点、开始拖、拖、松开都带。
+ *  轻按是悬停的音系里不带（那里每一下点选本来就是重按）。原来叫 hardPress，另有一格只给闪一圈用的 hard，并成了这一格。 */
+export type Classified<S extends DeviceSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hard?: true };
 
 export interface InputSample extends DeviceSample { readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface WheelInput { readonly x: number; readonly y: number; readonly mods: InputSample["mods"]; readonly dyPx: number; readonly notches: number }
@@ -58,3 +60,5 @@ export interface InputReceiver {
   phonology(): Phonology;
   viewport(): { readonly w: number; readonly h: number };
 }
+/** 笔尖闪一圈（第 9 刀回写）：硬件驱动层的事。接线照笔的驱动交的特征（hardAt，这支笔报压感）当场报，不问音系、不问工具；attachInput 换成 client 坐标交出去，圈由界面画。 */
+export interface AttachInputOpts { readonly onHardPress?: (clientX: number, clientY: number) => void }
