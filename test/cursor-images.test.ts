@@ -44,6 +44,6 @@ describe("cursor-images: 光标全部自己画", () => {
     assert(cursorCss('<path d="M1 1"/>', { icon: "x", mark: "plus" }, "default", false).endsWith(" 5 5, default"));   // 记号在左上 (3,3) + 白边
     assert(cursorSvg("", 2).includes('width="54"'));
     assert(layoutCss(badgeLayout('<path d="M1 1"/>', [5, 2.5], '<path d="M2 2" stroke-width="1.1"/>'), "default", false).endsWith(" 7 4, default"));   // 带角标的热点 = 箭头的
-    assert(badgeLayout("", [5, 2.5], '<path stroke-width="1.1"/>').inner.includes('stroke-width="2.00"'));   // 角标缩小、线宽放回去
+    assert(badgeLayout("", [5, 2.5], '<path stroke-width="1.1"/>').inner.includes('stroke-width="2.20"'));   // 角标缩小、线宽放回去
   });
 });

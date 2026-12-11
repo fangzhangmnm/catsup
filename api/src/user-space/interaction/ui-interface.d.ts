@@ -451,6 +451,8 @@ export interface InteractionDisplay {
     readonly page: InteractionPage | null;
     /** 画布上的光标换成这把工具的那一张（值 = 那把工具的图标名，界面按它查图标库的热点表）；手上的是选择、变换这类带把手的 = null = 箭头。 */
     readonly pointerIcon: string | null;
+    /** 手上的是带把手的工具（选择、变换这类）时箭头右下挂的角标 = 那把工具的图标名；选择本身（图标就是箭头）= null。2026-12-10 加（user「变换的鼠标要不要带一个小变换」→「做」）。 */
+    readonly pointerBadge: string | null;
     readonly status: InteractionTooltipText;
     /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
      *  text = 那一句（和 status.text 一样时界面把提示行换成警告的样子；提示行换了话 = 这一栏变 null）。不是 = null。 */
