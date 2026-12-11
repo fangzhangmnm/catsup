@@ -34,7 +34,7 @@ document.asset.createBlob	document.asset.create_blob	guid	asset	user定	E34
 document.asset.createBlob	document.asset.create_blob	format	format		
 document.asset.createBlob	document.asset.create_blob	spec	spec		
 document.asset.delete	document.asset.delete				
-document.asset.delete	document.asset.delete	guids	assets	tentative	E34
+document.asset.delete	document.asset.delete	guids	assets	user定	E34
 document.asset.deleteAttribute	document.asset.delete_attribute			只改大小写	E38
 document.asset.deleteAttribute	document.asset.delete_attribute	guid	asset	user定	E34
 document.asset.deleteAttribute	document.asset.delete_attribute	domain	domain		
@@ -100,38 +100,38 @@ document.asset.setPropertyValues	document.asset.set_property_values	by	by
 document.asset.setPropertyValues	document.asset.set_property_values	sub	sub		
 document.asset.shallowCopy	document.asset.shallow_copy			只改大小写	E38
 document.asset.shallowCopy	document.asset.shallow_copy	pairs	pairs		
-document.part.add	document.instance.add			tentative	E31
-document.part.add	document.instance.add	owner	owner		
-document.part.add	document.instance.add	part	item	建议改	E40
-document.part.add	document.instance.add	guid	guid		
-document.part.add	document.instance.add	asset	asset		
-document.part.add	document.instance.add	override	override		
-document.part.add	document.instance.add	before	before		
-document.part.delete	document.instance.delete			tentative	E31
-document.part.delete	document.instance.delete	owner	owner		
-document.part.delete	document.instance.delete	parts	instances	tentative	B07
-document.part.reorder	document.instance.reorder			tentative	E31
-document.part.reorder	document.instance.reorder	owner	owner		
-document.part.reorder	document.instance.reorder	part	instance	tentative	B07
-document.part.reorder	document.instance.reorder	before	before		
-document.part.revertProperty	document.instance.revert_property_override			user定	E07
-document.part.revertProperty	document.instance.revert_property_override	owner	owner		
-document.part.revertProperty	document.instance.revert_property_override	parts	instances	tentative	B07
-document.part.revertProperty	document.instance.revert_property_override	name	property	user定	E36
-document.part.setAsset	document.instance.set_asset			tentative	E31
-document.part.setAsset	document.instance.set_asset	owner	owner		
-document.part.setAsset	document.instance.set_asset	parts	instances	tentative	B07
-document.part.setAsset	document.instance.set_asset	asset	asset		
-document.part.setOwner	document.instance.set_owner			tentative	E31
-document.part.setOwner	document.instance.set_owner	owner	owner		
-document.part.setOwner	document.instance.set_owner	part	instance	tentative	B07
-document.part.setOwner	document.instance.set_owner	to	new_owner	user定	E39
-document.part.setProperty	document.instance.set_property			tentative	E31
-document.part.setProperty	document.instance.set_property	owner	owner		
-document.part.setProperty	document.instance.set_property	parts	instances	tentative	B07
-document.part.setProperty	document.instance.set_property	name	property	user定	E36
-document.part.setProperty	document.instance.set_property	values	values		
-document.part.setProperty	document.instance.set_property	value	value		
+document.part.add	document.part.add				
+document.part.add	document.part.add	owner	owner		
+document.part.add	document.part.add	part	entry	user定	E40
+document.part.add	document.part.add	guid	guid		
+document.part.add	document.part.add	asset	asset		
+document.part.add	document.part.add	override	override		
+document.part.add	document.part.add	before	before		
+document.part.delete	document.part.delete				
+document.part.delete	document.part.delete	owner	owner		
+document.part.delete	document.part.delete	parts	parts		
+document.part.reorder	document.part.reorder				
+document.part.reorder	document.part.reorder	owner	owner		
+document.part.reorder	document.part.reorder	part	part		
+document.part.reorder	document.part.reorder	before	before		
+document.part.revertProperty	document.part.revert_property_override			user定	E07
+document.part.revertProperty	document.part.revert_property_override	owner	owner		
+document.part.revertProperty	document.part.revert_property_override	parts	parts		
+document.part.revertProperty	document.part.revert_property_override	name	property	user定	E36
+document.part.setAsset	document.part.set_asset			只改大小写	E38
+document.part.setAsset	document.part.set_asset	owner	owner		
+document.part.setAsset	document.part.set_asset	parts	parts		
+document.part.setAsset	document.part.set_asset	asset	asset		
+document.part.setOwner	document.part.set_owner			只改大小写	E38
+document.part.setOwner	document.part.set_owner	owner	owner		
+document.part.setOwner	document.part.set_owner	part	part		
+document.part.setOwner	document.part.set_owner	to	new_owner	user定	E39
+document.part.setProperty	document.part.set_property			只改大小写	E38
+document.part.setProperty	document.part.set_property	owner	owner		
+document.part.setProperty	document.part.set_property	parts	parts		
+document.part.setProperty	document.part.set_property	name	property	user定	E36
+document.part.setProperty	document.part.set_property	values	values		
+document.part.setProperty	document.part.set_property	value	value		
 mesh.addPrimitive	mesh.add_primitive			只改大小写	E38
 mesh.addPrimitive	mesh.add_primitive	guid	asset	user定	E34
 mesh.addPrimitive	mesh.add_primitive	kind	kind		
@@ -330,15 +330,15 @@ mesh.makeCircle	mesh.make_circle	radius	radius
 mesh.makeCircle	mesh.make_circle	regular	regular		
 mesh.makeCircle	mesh.make_circle	angle	angle		
 mesh.makeCircle	mesh.make_circle	influence	influence		
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）			tentative	E11
+mesh.mergeByDistance	mesh.merge（分组 = 按距离）			user定	E11
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	guid	asset	user定	E34
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	points	points		
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	distance	distance		
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	unselected	unselected		
-mesh.mergeEach	mesh.merge（分组 = 每个连着的组）			tentative	E11
+mesh.mergeEach	mesh.merge（分组 = 每个连着的组）			user定	E11
 mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	guid	asset	user定	E34
 mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	edges	edges		
-mesh.mergePoints	mesh.merge（分组 = 全部）			tentative	E11
+mesh.mergePoints	mesh.merge（分组 = 全部）			user定	E11
 mesh.mergePoints	mesh.merge（分组 = 全部）	guid	asset	user定	E34
 mesh.mergePoints	mesh.merge（分组 = 全部）	points	points		
 mesh.mergePoints	mesh.merge（分组 = 全部）	target	target		
@@ -564,109 +564,109 @@ paint.stroke	paint.stroke	hardness	hardness
 paint.stroke	paint.stroke	accumulate	accumulate		
 paint.stroke	paint.stroke	erase	erase		
 paint.stroke	paint.stroke	pixel	pixel		
-part.addChild	instance.add_child			tentative	E31
-part.addChild	instance.add_child	owner	owner		
-part.addChild	instance.add_child	geometryType	geometry_type	只改大小写	C08
-part.addChild	instance.add_child	asset	new_asset	user定	E35
-part.addChild	instance.add_child	part	new_instance	user定	E35
-part.addChild	instance.add_child	name	name		
-part.addChild	instance.add_child	transform	transform		
-part.addChild	instance.add_child	position	position		
-part.addChild	instance.add_child	rotation	rotation		
-part.addChild	instance.add_child	axis	axis		
-part.addChild	instance.add_child	angle	angle		
-part.addChild	instance.add_child	scale	scale		
-part.addChild	instance.add_child	scaleOrientation	scale_axes_rotation	user定	E15
-part.addChild	instance.add_child	axis	axis		
-part.addChild	instance.add_child	angle	angle		
-part.applyScale	instance.apply_scale			tentative	E31
-part.applyScale	instance.apply_scale	owner	owner		
-part.applyScale	instance.apply_scale	part	instance	tentative	B07
-part.createParent	instance.create_parent			tentative	E31
-part.createParent	instance.create_parent	owner	owner		
-part.createParent	instance.create_parent	parts	instances	tentative	B07
-part.createParent	instance.create_parent	asset	new_asset	user定	E35
-part.createParent	instance.create_parent	part	new_instance	user定	E35
-part.createParent	instance.create_parent	name	name		
-part.createParent	instance.create_parent	transform	transform		
-part.createParent	instance.create_parent	position	position		
-part.createParent	instance.create_parent	rotation	rotation		
-part.createParent	instance.create_parent	axis	axis		
-part.createParent	instance.create_parent	angle	angle		
-part.createParent	instance.create_parent	scale	scale		
-part.createParent	instance.create_parent	scaleOrientation	scale_axes_rotation	user定	E15
-part.createParent	instance.create_parent	axis	axis		
-part.createParent	instance.create_parent	angle	angle		
-part.createParent	instance.create_parent	geometryType	geometry_type	只改大小写	C08
-part.duplicate	instance.duplicate			tentative	E31
-part.duplicate	instance.duplicate	owner	owner		
-part.duplicate	instance.duplicate	parts	instances	tentative	B07
-part.duplicate	instance.duplicate	guids	new_instances	user定	E35
-part.duplicate	instance.duplicate	dest	dest		
-part.duplicate	instance.duplicate	route	route		
-part.duplicate	instance.duplicate	up	up		
-part.duplicate	instance.duplicate	down	down		
-part.explode	instance.explode			tentative	E31
-part.explode	instance.explode	owner	owner		
-part.explode	instance.explode	parts	instances	tentative	B07
-part.explode	instance.explode	guids	new_instances	user定	E35
-part.explode	instance.explode	childAssets	new_child_assets	user定	E35
-part.explode	instance.explode	childParts	new_child_instances	user定	E35
-part.explode	instance.explode	weld	weld		
-part.makeUnique	instance.make_unique			tentative	E31
-part.makeUnique	instance.make_unique	owner	owner		
-part.makeUnique	instance.make_unique	parts	instances	tentative	B07
-part.makeUnique	instance.make_unique	guid	asset	user定	E34
-part.makeUnique	instance.make_unique	owned	owned		
-part.mergeInto	instance.join			user定	E21
-part.mergeInto	instance.join	owner	owner		
-part.mergeInto	instance.join	into	into		
-part.mergeInto	instance.join	parts	instances	tentative	B07
-part.mergeInto	instance.join	guids	new_instances	user定	E35
-part.mergeInto	instance.join	childAssets	new_child_assets	user定	E35
-part.mergeInto	instance.join	childParts	new_child_instances	user定	E35
-part.mergeInto	instance.join	weld	weld		
-part.resetOrigin	instance.reset_origin			tentative	E31
-part.resetOrigin	instance.reset_origin	owner	owner		
-part.resetOrigin	instance.reset_origin	part	instance	tentative	B07
-part.setOrigin	instance.set_origin			tentative	E31
-part.setOrigin	instance.set_origin	asset	asset		
-part.setOrigin	instance.set_origin	origin	origin		
-part.setParent	instance.set_parent			tentative	E31
-part.setParent	instance.set_parent	owner	owner		
-part.setParent	instance.set_parent	parts	instances	tentative	B07
-part.setParent	instance.set_parent	to	new_owner	user定	E39
-part.setParent	instance.set_parent	route	route		
-part.setParent	instance.set_parent	up	up		
-part.setParent	instance.set_parent	down	down		
-part.setParent	instance.set_parent	before	before		
-part.setPlacement	instance.set_transform			user定	E13
-part.setPlacement	instance.set_transform	owner	owner		
-part.setPlacement	instance.set_transform	parts	instances	tentative	B07
-part.setPlacement	instance.set_transform	placement	placement		
-part.setPlacement	instance.set_transform	position	position		
-part.setPlacement	instance.set_transform	rotation	rotation		
-part.setPlacement	instance.set_transform	axis	axis		
-part.setPlacement	instance.set_transform	angle	angle		
-part.setPlacement	instance.set_transform	scale	scale		
-part.transform	instance.transform			tentative	E31
-part.transform	instance.transform	owner	owner		
-part.transform	instance.transform	parts	instances	tentative	B07
-part.transform	instance.transform	transform	transform		
-part.transform	instance.transform	position	translation	user定	E14
-part.transform	instance.transform	rotation	rotation		
-part.transform	instance.transform	axis	axis		
-part.transform	instance.transform	angle	angle		
-part.transform	instance.transform	scale	scale		
-part.transform	instance.transform	scaleOrientation	scale_axes_rotation	user定	E15
-part.transform	instance.transform	axis	axis		
-part.transform	instance.transform	angle	angle		
-part.transform	instance.transform	pivot	pivot		
+part.addChild	part.add_child			只改大小写	E38
+part.addChild	part.add_child	owner	owner		
+part.addChild	part.add_child	geometryType	geometry_type	只改大小写	C08
+part.addChild	part.add_child	asset	new_asset	user定	E35
+part.addChild	part.add_child	part	new_part	user定	E35
+part.addChild	part.add_child	name	name		
+part.addChild	part.add_child	transform	transform		
+part.addChild	part.add_child	position	position		
+part.addChild	part.add_child	rotation	rotation		
+part.addChild	part.add_child	axis	axis		
+part.addChild	part.add_child	angle	angle		
+part.addChild	part.add_child	scale	scale		
+part.addChild	part.add_child	scaleOrientation	scale_axes_rotation	user定	E15
+part.addChild	part.add_child	axis	axis		
+part.addChild	part.add_child	angle	angle		
+part.applyScale	part.apply_scale			只改大小写	E38
+part.applyScale	part.apply_scale	owner	owner		
+part.applyScale	part.apply_scale	part	part		
+part.createParent	part.create_parent			只改大小写	E38
+part.createParent	part.create_parent	owner	owner		
+part.createParent	part.create_parent	parts	parts		
+part.createParent	part.create_parent	asset	new_asset	user定	E35
+part.createParent	part.create_parent	part	new_part	user定	E35
+part.createParent	part.create_parent	name	name		
+part.createParent	part.create_parent	transform	transform		
+part.createParent	part.create_parent	position	position		
+part.createParent	part.create_parent	rotation	rotation		
+part.createParent	part.create_parent	axis	axis		
+part.createParent	part.create_parent	angle	angle		
+part.createParent	part.create_parent	scale	scale		
+part.createParent	part.create_parent	scaleOrientation	scale_axes_rotation	user定	E15
+part.createParent	part.create_parent	axis	axis		
+part.createParent	part.create_parent	angle	angle		
+part.createParent	part.create_parent	geometryType	geometry_type	只改大小写	C08
+part.duplicate	part.duplicate				
+part.duplicate	part.duplicate	owner	owner		
+part.duplicate	part.duplicate	parts	parts		
+part.duplicate	part.duplicate	guids	new_parts	user定	E35
+part.duplicate	part.duplicate	dest	dest		
+part.duplicate	part.duplicate	route	route		
+part.duplicate	part.duplicate	up	up		
+part.duplicate	part.duplicate	down	down		
+part.explode	part.explode				
+part.explode	part.explode	owner	owner		
+part.explode	part.explode	parts	parts		
+part.explode	part.explode	guids	new_parts	user定	E35
+part.explode	part.explode	childAssets	new_child_assets	user定	E35
+part.explode	part.explode	childParts	new_child_parts	user定	E35
+part.explode	part.explode	weld	weld		
+part.makeUnique	part.make_unique			只改大小写	E38
+part.makeUnique	part.make_unique	owner	owner		
+part.makeUnique	part.make_unique	parts	parts		
+part.makeUnique	part.make_unique	guid	asset	user定	E34
+part.makeUnique	part.make_unique	owned	owned		
+part.mergeInto	part.join			user定	E21
+part.mergeInto	part.join	owner	owner		
+part.mergeInto	part.join	into	into		
+part.mergeInto	part.join	parts	parts		
+part.mergeInto	part.join	guids	new_parts	user定	E35
+part.mergeInto	part.join	childAssets	new_child_assets	user定	E35
+part.mergeInto	part.join	childParts	new_child_parts	user定	E35
+part.mergeInto	part.join	weld	weld		
+part.resetOrigin	part.reset_origin			只改大小写	E38
+part.resetOrigin	part.reset_origin	owner	owner		
+part.resetOrigin	part.reset_origin	part	part		
+part.setOrigin	part.set_origin			只改大小写	E38
+part.setOrigin	part.set_origin	asset	asset		
+part.setOrigin	part.set_origin	origin	origin		
+part.setParent	part.set_parent			只改大小写	E38
+part.setParent	part.set_parent	owner	owner		
+part.setParent	part.set_parent	parts	parts		
+part.setParent	part.set_parent	to	new_owner	user定	E39
+part.setParent	part.set_parent	route	route		
+part.setParent	part.set_parent	up	up		
+part.setParent	part.set_parent	down	down		
+part.setParent	part.set_parent	before	before		
+part.setPlacement	part.set_transform			user定	E13
+part.setPlacement	part.set_transform	owner	owner		
+part.setPlacement	part.set_transform	parts	parts		
+part.setPlacement	part.set_transform	placement	placement		
+part.setPlacement	part.set_transform	position	position		
+part.setPlacement	part.set_transform	rotation	rotation		
+part.setPlacement	part.set_transform	axis	axis		
+part.setPlacement	part.set_transform	angle	angle		
+part.setPlacement	part.set_transform	scale	scale		
+part.transform	part.transform				
+part.transform	part.transform	owner	owner		
+part.transform	part.transform	parts	parts		
+part.transform	part.transform	transform	transform		
+part.transform	part.transform	position	translation	user定	E14
+part.transform	part.transform	rotation	rotation		
+part.transform	part.transform	axis	axis		
+part.transform	part.transform	angle	angle		
+part.transform	part.transform	scale	scale		
+part.transform	part.transform	scaleOrientation	scale_axes_rotation	user定	E15
+part.transform	part.transform	axis	axis		
+part.transform	part.transform	angle	angle		
+part.transform	part.transform	pivot	pivot		
 selection.createParent	selection.create_parent			只改大小写	E38
 selection.createParent	selection.create_parent	scene	scene		
 selection.createParent	selection.create_parent	layer	active_path	user定	E20
 selection.createParent	selection.create_parent	asset	new_asset	user定	E35
-selection.createParent	selection.create_parent	part	new_instance	user定	E35
+selection.createParent	selection.create_parent	part	new_part	user定	E35
 selection.createParent	selection.create_parent	name	name		
 selection.createParent	selection.create_parent	transform	transform		
 selection.createParent	selection.create_parent	position	position		
@@ -685,16 +685,16 @@ selection.delete	selection.delete	layer	active_path	user定	E20
 selection.duplicate	selection.duplicate				
 selection.duplicate	selection.duplicate	scene	scene		
 selection.duplicate	selection.duplicate	layer	active_path	user定	E20
-selection.duplicate	selection.duplicate	partGuids	new_instances	user定	E35
+selection.duplicate	selection.duplicate	partGuids	new_parts	user定	E35
 selection.duplicate	selection.duplicate	dest	dest_path	user定	E37
 selection.duplicate	selection.duplicate	childAsset	new_child_asset	user定	E35
-selection.duplicate	selection.duplicate	childPart	new_child_instance	user定	E35
+selection.duplicate	selection.duplicate	childPart	new_child_part	user定	E35
 selection.explode	selection.explode				
 selection.explode	selection.explode	scene	scene		
 selection.explode	selection.explode	layer	active_path	user定	E20
-selection.explode	selection.explode	partGuids	new_instances	user定	E35
+selection.explode	selection.explode	partGuids	new_parts	user定	E35
 selection.explode	selection.explode	childAssets	new_child_assets	user定	E35
-selection.explode	selection.explode	childParts	new_child_instances	user定	E35
+selection.explode	selection.explode	childParts	new_child_parts	user定	E35
 selection.explode	selection.explode	weld	weld		
 selection.hide	selection.hide				
 selection.hide	selection.hide	scene	scene		

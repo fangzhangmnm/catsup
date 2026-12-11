@@ -14,7 +14,7 @@ B03	property	locked	锁住，不能编辑	—	locked（SketchUp）	—	保留	�
 B04	property	select_locked	不能被选中	—	picking disabled（Unity）	hide_select（Disable Selection）	保留	—	比 Blender 的 hide_select 好懂	
 B05	property	layer	部件归哪个 layers asset	—	layer	collection；SketchUp = tag	保留	—	同 A06	
 B06	property	transform	部件相对它所在定义的变换；键 position、rotation{axis, angle}、scale	TRS：translation、rotation、scale（glTF）	position、rotation、scale（Unity）	location、rotation、scale	user定	—（键 position 保留）	量叫 position，增量叫 translation（E14）	12-10：「property 我说过了我偏好position」
-B07	property	parts	定义里实例化别的定义的清单；项的键 guid、asset、override	instance（USD、OpenGL instancing）	prefab instance / child	instance；SketchUp = ComponentInstance；CAD = occurrence	tentative	待定：instances / parts / 别的	考古：user 11-26 把 instance 定给了展开出来的那一层（instanced object），part 是定义里的一项。和 CAD 对齐：定义里的一项 = instance，展开的那一次 = occurrence（D21），路 = occurrence path（H23）。children 放错了层（别家的 children 是展开后场景树里的父子）；part 在 CAD 里是零件的定义，又口语。界面上的中文叫法另定	12-11 先批了 parts 改 instances，后来：「关键是instances还是和实例的概念根深蒂固，而不是蓝图」；交给 Fable（user 12-11 写了交接 ai-docs/talks/20261211-handoff-naming-instance-list.md）
+B07	property	parts	定义里实例化别的定义的清单；项的键 guid、asset、override	instance（USD、OpenGL instancing）	prefab instance / child	instance；SketchUp = ComponentInstance；CAD = occurrence	user定	—（parts 不改；界面上单说的「组件」= definition）	这一项对 owner 是 part of，对它摆的 definition 是 instance of；这边做的是 blueprint / prefab / 类，照第一个关系起名，「是哪个 definition」由 asset 这个键说。UML composite structure、SysML v2 的 part 是出处。component 有三家要（SketchUp、Unreal、Unity / ECS），数据里不给；part 和 property 是同一次退让的两半。CAD 里 part 是零件的 definition，brep 做到零件和装配时再定（Fable 的读法）	12-11 回执（talks/20261211-receipt-naming-instance-list.md）：「好，definition, part, 结案，写回执」
 B08	property	override	部件把它实例化的那个定义的某个 property 整个换掉	override（USD 的 over）	prefab override	library override	保留	—	三个圈子同名	
 B09	property	root	编辑器场景指着的根定义	root prim	scene root	—	保留	—	—	
 B10	property	view_layer	编辑器场景上的选区；键 selected、active	—	—	View Layer（选中和 active 在 Blender 里也是按 view layer 存的）	保留	—	和 Blender 的意思对得上	
@@ -83,17 +83,17 @@ E27	命令参数	mesh.markEdges 的 mark：sharp、smooth、soft、hide、seam	�
 E28	命令参数	selectRandom、另一条 select* 的 kind（point、edge、face）	选哪个 domain 的 element	—	—	Blender = select_mode / domain	user定	domain	值就是 domain 的名字，参数也叫 domain（D18）；kind 在 primitive 命令里另有意思（box、plane……）（12-10 下半场照新原则重看）	12-11：可以
 E29	命令说明里的词	Row of the clicked point、which of the asset's tables、row numbers	命令说明里的英文	element index	—	index	user定	index of the clicked point、which domain、element indices	跟着 E02、D18、D19：说明里也不用 row、table（12-10 下半场照新原则重看）	12-11：可以
 E30	命令参数	mesh.selectAround 的 point、edge、face	点中的那个 element 的 index	—	—	—	保留	—	参数名就是 domain 的名字，值是 index；说明里的 Row 改掉（E29）（12-10 下半场照新原则重看）	
-E31	命令	前缀 part.、document.part.*；部件引擎（src/systems/parts/）	部件那一层的命令和系统	—	—	—	tentative	待定（跟着 B07）	跟着 B07：parts 改 instances 定了，这一串都跟着改。user 12-03 定过前缀用单数 part.、和 Blender 对齐，单数这一条照旧（12-10 下半场照新原则重看）	交给 Fable（user 12-11 写了交接 ai-docs/talks/20261211-handoff-naming-instance-list.md）
-E32	命令参数	document.part.revertProperty 的 owner、parts	哪个定义、哪几个部件	—	—	—	tentative	owner；清单那一格跟着 B07	跟着 B07（12-10 下半场照新原则重看）	交给 Fable（user 12-11 写了交接 ai-docs/talks/20261211-handoff-naming-instance-list.md）
+E31	命令	前缀 part.、document.part.*；部件引擎（src/systems/parts/）	部件那一层的命令和系统	—	—	—	user定	—（part.、document.part.*、部件引擎、src/systems/parts/ 不改）	跟着 B07	12-11 回执（talks/20261211-receipt-naming-instance-list.md）：「好，definition, part, 结案，写回执」
+E32	命令参数	document.part.revertProperty 的 owner、parts	哪个定义、哪几个部件	—	—	—	user定	owner、parts（不改）	跟着 B07	12-11 回执（talks/20261211-receipt-naming-instance-list.md）：「好，definition, part, 结案，写回执」
 E33	命令	硬表面的推拉（以后的 brep 命令）	把面沿法向推，把模型当实心：推穿挖洞、碰上共面合并	—	—	Blender = Extrude Manifold（3.0 起：往里挤时合并、溶解相邻的面）；SketchUp = Push/Pull；Fusion = Press Pull	user定	extrude 加开关 new_starting_face（SketchUp 的 create new starting face），不起新的模式名	推拉不是 Extrude Manifold：manifold 说的是保证结果是 2-流形，SketchUp 不保证；推穿挖洞、共面合并是 SketchUp 对所有几何的清理。推拉和普通挤出只差「旁边顺着方向的面拉长、不长新侧面」，SketchUp 的 Ctrl 就是这个开关。多面推拉插件（Fredo6 的 Joint Push Pull）就是普通的 extrude	12-10：「表里的候选 extrudeManifold 撤」
 E34	命令参数	correctFaceAttributes（mesh.cutLoop、mesh.insetFaces、mesh.transform、mesh.transformPoints、mesh.movePoints）	命令做完那一下，被挪过的 point 上的 corner 在声明了 linear 的 attribute 上照位置重新取值；关着 = 值留在 corner 上	—	—	Correct Face Attributes（工具设置；带 Keep Connected）	user定	—	Blender 的原词；不叫 slide（slide 是沿 edge 滑的那个工具）	12-10：绘制工单第 12 刀的讨论里定的
 E34	命令参数	被操作的 asset：guid（mesh、uv、paint、document.asset 共 84 处）、asset（modifier）、owner（part）	被操作的那个 asset	—	—	—	user定	asset；部件命令里叫 owner	按角色起名，不按类型（guid）起名	12-11：「asset, owner 可以」
-E35	命令参数	要新铸的 GUID：guids、partGuids、part、to、image、childAssets、childParts、asset（part.addChild 里）	命令要建的东西的 GUID	—	—	—	user定	new_ 前缀：new_asset、new_instances、new_image……	asset 在 part.addChild 里是新的、在 modifier.* 里是已有的，同名两种意思	12-10：「好」
+E35	命令参数	要新铸的 GUID：guids、partGuids、part、to、image、childAssets、childParts、asset（part.addChild 里）	命令要建的东西的 GUID	—	—	—	user定	new_ 前缀：new_asset、new_parts、new_image……	asset 在 part.addChild 里是新的、在 modifier.* 里是已有的，同名两种意思	12-10：「好」
 E36	命令参数	按名字指的：column、uv（存 UV 的）、name（attribute、property 的）、names（deleteNotReadProperties）	—	—	—	vertex_group、uv_layer（存的是名字）	user定	uv_map；attribute；property；properties（不加 _name）	指法由「每类东西只有一种指法」那张表提示（guidance）	12-11：「先按你的指导意见来吧」
 E37	命令参数	dest（part.duplicate 是 GUID，selection.* 是路径）；material（bevel 的材质槽编号）	—	—	—	—	user定	dest / dest_path；material_slot	同一个名字两种指法才加后缀；material 其实是槽的编号，和 attribute 同名	12-11：「两种指法加后缀可以」
 E38	命令	全部命令名	—	—	—	bpy.ops（snake_case）	user定	snake_case（mesh.loop_cut、document.asset.add_attribute……）	跟 C08	12-10：snake_case 做彻底
 E39	命令参数	document.part.setOwner、part.setParent 的 to；doc.rename 的 name	命令做完之后的 owner、名字	—	—	—	user定	new_owner；new_name	new_X = 命令做完之后的 X（新铸的 GUID 同一个意思）；set_* 命令不加 new_	12-11：「和 new_positions 同类的参数 同意」
-E40	命令参数	document.part.add 的 part（整条记录 { guid, asset, override }）	要加进清单的那一项	—	—	—	建议改	item	别的命令里单数的那个参数传的是 GUID，这里传的是记录本身：同名两种东西；清单里每一项叫 item，和 insert_property_items 的 items 同词（12-11 批判地过一轮时查出）	
+E40	命令参数	document.part.add 的 part（整条记录 { guid, asset, override }）	要加进清单的那一项	—	—	—	user定	entry	填整条记录的叫 entry（登记在部件清单里的一条，带几栏），指已有那一条的照旧叫 part；item 太泛，而且 insert_property_items 的 items 是任意 JSON 列表的项	12-11：「那么用entry」
 F01	配置组	pp（工具类型和配置组）	推拉 / 挤出：硬表面和自由建模共用的一个工具位、一个键；配置组里两边的字段混在一起（mode: ring 只给硬表面，extrudeMode、extrudeEven 只给自由建模）	extrude	—	Extrude；SketchUp = Push/Pull	user定	extrude（工具位）；配置组 extrude_freeform、extrude_hard_surface	两边字段和默认值不一样（自由建模三种挤法和等厚；硬表面 new_starting_face 默认关），按编辑模式分组；配置是工作台的偏好，以后合成一个编辑模式时合并代价小。字段去掉 extrude 前缀（extrude_mode → mode、extrude_even → even）；硬表面的加边 = new_starting_face	12-10：「统一叫extrude，不用pushpull」「extrudeFreeform、extrudeHardSurface 好，这样以后只有有歧义的才这么分」（后来定了 snake_case）
 F02	配置组	offset	字段全是 inset 的选项（boundary、edgeRail、outset……）	inset / offset	—	Inset Faces；SketchUp = Offset	user定	inset（往外 = 选项 outset）	SketchUp 的偏移 = Blender 的 Inset（I）；它调的就是 insetFaces，字段也全是 inset 的。offset 留给「沿已知方向走多远」。不是因为快捷键：名字取最知名的，Blender 的名字和键同源	12-10：「那么inset extrude好了」
 F03	配置组	proportional	衰减编辑	—	soft selection（Maya、3ds Max）	Proportional Editing	保留	—	Blender 同名	
@@ -123,10 +123,10 @@ H03	中文说法	表	一个 domain 上的全部 attribute	attribute set	—	doma
 H04	中文说法	格	三个意思：一个元素在一个 attribute 上的值；图集上的一个 texel；界面上的一个 field	attribute value；texel	texel	—	建议改	照意思分别说：一个 element 在一个 attribute 上的值 = attribute value；texel；field	一个字三个意思	
 H05	中文说法	块、一块	五个意思：UV 上连着的一片面；画里 256×256 像素；字节里 4096 字节；撤销记账的单位；文件里的一段内容	chart；tile；page / chunk	UV shell、UV island；tile	UV island；tile	建议改	照意思分别说 chart（UV island）、tile、chunk、section	一个字五个意思；chart 在绘制工单第 10 刀的讨论里列过	
 H06	中文说法	带着的、带着的东西、带着的键、带着的单子	这个程序不认识、读的时候原样保留、存的时候原样写回的数据	unknown fields（protobuf）；round-trip preservation	—	—	建议改	照是哪一种说：unlisted（没有定义的 property）、unknown（读不懂的键、种类）、unsupported_version（版本不对拒读）；「原样写回」= round-trip	user 12-10 定了这是三个概念（C03、D17、H08），所以「带着的」不能并成一个词，要说清是哪一种（12-10 下半场照新原则重看）	
-H07	中文说法	……的东西	指代不明的名词	—	—	—	建议改	直接写它是什么：asset、property、attribute、文件、instance	规则页、词典、大局图里一共 170 处	
+H07	中文说法	……的东西	指代不明的名词	—	—	—	建议改	直接写它是什么：asset、property、attribute、文件、part	规则页、词典、大局图里一共 170 处	
 H08	中文说法	版本不对拒读的东西	version 这个程序不认识、整个不读而原样保留的内容	version-incompatible data	—	—	user定	unsupported_version	illegal 不对：数据本身合法，只是这一版程序读不了（major 比自己新，或者号读不出来）	12-10：「unsupported_version 非常正」
-H09	中文说法	摆、摆放、摆出来	把一个定义实例化到另一个定义里；它的变换	instancing；local transform	instantiate	instance；CAD = placement	建议改	实例化；变换（transform）	同 E13：placement 退役，留 transform（12-10 下半场照新原则重看）	
-H10	中文说法	多摆一份	再做一个指着同一个定义的部件	instance	—	Duplicate Linked	建议改	链接复制（Duplicate Linked）；英文 = 再做一个 instance	跟着 B07（12-10 下半场照新原则重看）	
+H09	中文说法	摆、摆放、摆出来	把一个定义实例化到另一个定义里；它的变换	instancing；local transform	instantiate	instance；CAD = placement	建议改	摆进一个 part；变换（transform）	跟着 B07（回执：数据里没有 instance）；placement 退役，留 transform	
+H10	中文说法	多摆一份	再做一个指着同一个定义的部件	instance	—	Duplicate Linked	建议改	链接复制（Duplicate Linked）；英文 = 再做一个 part	跟着 B07	
 H11	中文说法	角	一张面上的一个 corner	face corner；half-edge	—	face corner（loop）	保留	—	和 domain 的名字 corner 是同一个词	
 H12	中文说法	棱	sharp edge	crease	hard edge	sharp edge	建议改	硬边	gamedev 的 hard edge 的直译，Blender 中文版也用「锐边」	
 H13	中文说法	藏	隐藏	hide	—	Hide	user定	隐藏（存着的状态 hidden）	—	12-10：hide 合一

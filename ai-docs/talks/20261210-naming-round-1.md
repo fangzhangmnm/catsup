@@ -134,3 +134,4 @@ user：「关键是用这个原则把下半场也更新一下」（user 12-11：
 - 表面的键：user「如果是shader的键，可以对齐，我批，但是我们自己的数据模型是贴图是color的语义之类的而不是diffuse…考古」→ 考古到 user 10-27「不要给你PBR slots，而是给你语义」。**定**：颜色那一格叫 `color`，数值参数对齐 Blender 4 Principled（metallic、roughness、coat、coat_roughness、specular）。
 - 中文说法那一组：user「中文说法那一列好像有问题…这里应该不是golden，而是历史遗留问题的整理panel」→ AI：官方词直接写英文是有意的，H26 的卡通着色写错了。user「那么可以，然后英文列表里面有一些也有中文名字和昵称对吧。不用全」。要不要搬出 golden 没定。
 - parts / instances：user「instance, document.instance., instance引擎 这么说反而觉得怪怪的……」→ AI 提 assembly，user「assembly更误导和难受了，我有点想回滚回parts，帮我好好想一下」→ AI 建议数据用 instances、系统中文留「部件引擎」。user「关键是instances还是和实例的概念根深蒂固，而不是蓝图」「你写一个handoff我发给fable求助」。**没定**，交接 = `20261211-handoff-naming-instance-list.md`。
+- **结案（12-11，Fable 的会话）**：part 回滚保留，界面上单说的「组件」= definition；instances 撤掉。回执 = `20261211-receipt-naming-instance-list.md`。`document.part.add` 装整条记录的参数：user「entry是不是更窄一点」→ AI：entry = 登记在某张表里、带几栏的一条，item 太泛；user「那么用entry」。**定**。表和改名预览跟着回执改了；指导意见里举例的 instance（指法表、new_instances）等 user 看一眼再改（回执的要求）。
