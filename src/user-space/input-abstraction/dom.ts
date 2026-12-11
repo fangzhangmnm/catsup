@@ -182,8 +182,10 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       lastPenActivity = now;
       base.role = toolPointerActive() ? "hold" : "tool";
     } else {
-      // touch：见过 pen 的设备手指永远=相机；笔尖刚活动过的触点先当手掌（hold，仍可凑多指手势）
-      if (now - lastPenActivity < PALM_PEN_GUARD_MS) base.role = "hold";
+      // touch：见过 pen 的设备手指永远=相机；笔还按在屏上时落下的触点先当手掌（hold，仍可凑多指手势）
+      // 2026-12-11（Claude Opus 5.5；user：「框选好之后第一下手指没法转动摄像机」）：原来按「笔尖活动后 600ms 内」判手掌，
+      //   笔抬起后马上落下的手指整个这一下都转不了相机。掌触门 ③ 本来只挡轻点（下面 onUp 两处照旧），单指拖不再按时间挡，只看笔在不在屏上。
+      if ([...pointers.values()].some((p) => p.type === "pen")) base.role = "hold";
       else if (!penEverSeen && opts.fingerDraws() && touches().length === 0 && !toolPointerActive()) base.role = "tool";
       else base.role = "orbit";
     }
