@@ -28,7 +28,7 @@
 //        和左栏拿着它一模一样；那一下它不认 = 接着等、提示行照它说的。
 //   · ④ 的工具类型就是手上的模式工具 = 什么都不变。手势里进不了快捷工具；等着 ④ 时又进一把 = 换成新的那把。
 //   · 两种范式（UX 表第 41 件，2026-12-02，Claude Opus 5.5；user 11-30「快捷工具的两种范式由起手那一下的设备定 对的」「如果系统判断你不是用鼠标和快捷键进的，快捷工具加一个助残gizmos」）：
-//     进的那一刻问输入抽象层 shortcutParadigmOf(起手那一下的设备)。键盘、鼠标 = 键鼠快捷范式，照上面走。笔、手指 = gizmo 范式，只改 ③：
+//     进的那一刻问立场表 shortcutParadigmOf(起手那一下的设备)。键盘、鼠标 = 键鼠快捷范式，照上面走。笔、手指 = gizmo 范式，只改 ③：
 //     进来不起手，出这把工具那一家把手（助残 gizmo；ShortcutToolVariant.handles，不写用模式工具的变体挂的那一家），不看手柄开没开；等下一下按下——
 //     拖把手 = 照 start 起手、ctx.grip 带着那根轴 / 那个面，松手落定、退出；点把手 = 换朝向、接着等；点 / 拖在把手以外 = 退出快捷工具（不往下当选）。
 //     这把工具没有把手（插入、倒角）= 下一下拖 = 在按下那一点照 start 起手，松手落定；点 = 退出。④ 两种范式一样（本来就等下一下按下）。
@@ -74,7 +74,7 @@ import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { add3, cross3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import type { Classified } from "../input-abstraction/index.ts";
-import { deviceOf, selectsFirst, snapsNow } from "../../controller/stance.ts";
+import { deviceOf, selectsFirst, shortcutParadigmOf, snapsNow } from "../../controller/stance.ts";
 import { defaultSelectionKeys, defaultSelectionGesture } from "./default-selection.ts";
 import { openSelectionOrigin } from "./selection-origin.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
@@ -82,7 +82,7 @@ import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool
 import { FIXED_ORIENT, TAP_ACTS, type CustomFrame, type Grip, type HandleFamily, type HandleFrame, type Orient, type Pivot, type ToolHandles, gripAt, handlesSay, nextOrient } from "./handles.ts";
 import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
-import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abstraction/index.ts";
+import type { Device, EntryDevice } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
 

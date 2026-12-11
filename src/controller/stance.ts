@@ -136,6 +136,15 @@ export const HANDLES_ON_TAP: Readonly<Record<Device, boolean>> = { mouse: true, 
  *  会选的工具（移动 / 旋转 / 缩放 / 沿法线 / 挤出 / 插入）里：鼠标按在这把工具抓不到的地方（空白、别的部件），或者按着 Shift / Ctrl 按下 = 这一下交给「选」（点 = 选 / Shift 加减，拖 = 框选 / 套索，Shift 加、Ctrl 减）；
  *  按在把手上、键盘起手不走这里。拖起来以后 Shift 是微调（这一问只在按下那一刻问；2026-11-30 前是吸附）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
 export function selectsFirst(device: Device, notGrabbable: boolean, mods: { readonly shift: boolean; readonly ctrl: boolean }): boolean { return device === "mouse" && (notGrabbable || mods.shift || mods.ctrl); }
+/**
+ * 快捷工具的两种范式（UX 表第 41 件；user 11-30「我在想的是快捷工具就做键鼠快捷范式和gizmos模式范式两种，看你怎么进」「快捷工具的两种范式由起手那一下的设备定 对的」）：
+ *   · "keyMouseShortcut" 键鼠快捷范式：在光标处马上起手，挪鼠标定量（键盘、鼠标进的）。
+ *   · "gizmo"            gizmo 范式：出这把工具那一家把手（助残 gizmo），拖把手定量（笔、手指、以后的 VR 手柄进的）。
+ * 只看起手那一下的设备，不看这台机器（同一台 iPad 接了键盘，按 G 就是键鼠快捷范式）。手指跟着笔走（user 12-11：程序判断不了，键鼠的人也会摸触屏）。
+ * 2026-12-11 从输入模块（原 devices.ts）搬来：交互范式是纯概念、不进机制（user 11-30、12-11），按设备分的规则都住立场表（Claude Opus 5.5）。
+ */
+export type ShortcutParadigm = "keyMouseShortcut" | "gizmo";
+export function shortcutParadigmOf(entry: "keyboard" | "mouse" | "pen" | "touch"): ShortcutParadigm { return entry === "keyboard" || entry === "mouse" ? "keyMouseShortcut" : "gizmo"; }
 
 const S = (s: Stance): Stance => s;
 /** 硬表面取量工具的公共立场（SketchUp 语义）。 */

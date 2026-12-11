@@ -5,7 +5,8 @@
 //       dom.ts（画布的指针）、pen.ts（笔的硬件模型）、wheel.ts、keyboard-input-router.ts、text-control.ts、context-menu.ts、devices.ts（这次打开见过哪些设备）。
 //   · hardware-driver/device-model.ts —— 两层的分界：【输入设备模型】（设备、一下指针、笔的两样区别特征）。
 //   · central/ —— 【输入模块的中心化抽象层】：只归类、不做事。press.ts（点和拖、连击、照音系挑笔的轻按算不算按下、抬笔宽限）、
-//       phonology.ts（音系：交互内核这一刻答）、paradigms.ts（交互范式的名字、快捷工具的两种范式）。
+//       phonology.ts（音系：交互内核这一刻答）。
+//   交互范式是纯概念、不进机制（user 11-30、12-11）：这里不推、不交。交出去的每一下带这一下是哪种设备；按设备分的规则只住立场表 src/controller/stance.ts。
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的硬件模型，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停眼下住立场表 src/controller/stance.ts PEN_PRESS（交互内核照它答音系）。这里不认识任何一把工具。
@@ -22,7 +23,7 @@ import type { Devices } from "./hardware-driver/devices.ts";
 import { attachContextMenu } from "./hardware-driver/context-menu.ts";
 
 // 输入设备模型（两层的分界）
-export type { Device, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
 // 硬件驱动层
 export { PenModel } from "./hardware-driver/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
@@ -33,7 +34,6 @@ export { isTextControl } from "./hardware-driver/text-control.ts";
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
-export { PARADIGM_NAME, shortcutParadigmOf, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./central/paradigms.ts";
 
 export interface ToolChannel<S extends RawSample> {
   /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */

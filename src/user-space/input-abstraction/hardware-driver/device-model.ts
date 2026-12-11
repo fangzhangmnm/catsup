@@ -7,6 +7,8 @@
 export type Device = "mouse" | "pen" | "touch";
 /** 一下指针：画布本地 CSS px、事件时间 ms、设备、压力 0..1、视口高（中心化抽象层换算点按容差用）。 */
 export interface RawSample { readonly x: number; readonly y: number; readonly t: number; readonly device: Device; readonly pressure: number; readonly vp: { readonly h: number } }
+/** 起手那一下的设备：快捷键 = 键盘；右键菜单、长按菜单里点的 = 打开菜单的那一下的指针设备。 */
+export type EntryDevice = Device | "keyboard";
 /** 原样的一下：按下、移动、抬起、丢了、移出画布、手势里的右键。 */
 export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
 /**
