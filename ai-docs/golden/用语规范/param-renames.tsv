@@ -1,10 +1,10 @@
 command	new_command	param	new_param	tier	ref
 document.asset.add	document.asset.add				
-document.asset.add	document.asset.add	guid	asset	tentative	E34
+document.asset.add	document.asset.add	guid	asset	user定	E34
 document.asset.add	document.asset.add	type	type		
 document.asset.add	document.asset.add	properties	properties		
 document.asset.addAttribute	document.asset.add_attribute			只改大小写	E38
-document.asset.addAttribute	document.asset.add_attribute	guid	asset	tentative	E34
+document.asset.addAttribute	document.asset.add_attribute	guid	asset	user定	E34
 document.asset.addAttribute	document.asset.add_attribute	domain	domain		
 document.asset.addAttribute	document.asset.add_attribute	spec	spec		
 document.asset.addAttribute	document.asset.add_attribute	name	name		
@@ -22,7 +22,7 @@ document.asset.addAttribute	document.asset.add_attribute	interpolation	interpola
 document.asset.addAttribute	document.asset.add_attribute	carried	unknown_fields	user定	D17
 document.asset.addAttribute	document.asset.add_attribute	values	values		
 document.asset.addElements	document.asset.add_elements			只改大小写	E38
-document.asset.addElements	document.asset.add_elements	guid	asset	tentative	E34
+document.asset.addElements	document.asset.add_elements	guid	asset	user定	E34
 document.asset.addElements	document.asset.add_elements	domain	domain		
 document.asset.addElements	document.asset.add_elements	count	count		
 document.asset.addElements	document.asset.add_elements	values	values		
@@ -30,38 +30,38 @@ document.asset.copy	document.asset.copy
 document.asset.copy	document.asset.copy	from	from		
 document.asset.copy	document.asset.copy	to	new_asset	user定	E35
 document.asset.createBlob	document.asset.create_blob			只改大小写	E38
-document.asset.createBlob	document.asset.create_blob	guid	asset	tentative	E34
+document.asset.createBlob	document.asset.create_blob	guid	asset	user定	E34
 document.asset.createBlob	document.asset.create_blob	format	format		
 document.asset.createBlob	document.asset.create_blob	spec	spec		
 document.asset.delete	document.asset.delete				
 document.asset.delete	document.asset.delete	guids	assets	tentative	E34
 document.asset.deleteAttribute	document.asset.delete_attribute			只改大小写	E38
-document.asset.deleteAttribute	document.asset.delete_attribute	guid	asset	tentative	E34
+document.asset.deleteAttribute	document.asset.delete_attribute	guid	asset	user定	E34
 document.asset.deleteAttribute	document.asset.delete_attribute	domain	domain		
-document.asset.deleteAttribute	document.asset.delete_attribute	name	attribute	建议改	E36
+document.asset.deleteAttribute	document.asset.delete_attribute	name	attribute	user定	E36
 document.asset.deleteBlob	document.asset.delete_blob			只改大小写	E38
-document.asset.deleteBlob	document.asset.delete_blob	guid	asset	tentative	E34
+document.asset.deleteBlob	document.asset.delete_blob	guid	asset	user定	E34
 document.asset.deleteElements	document.asset.delete_elements			只改大小写	E38
-document.asset.deleteElements	document.asset.delete_elements	guid	asset	tentative	E34
+document.asset.deleteElements	document.asset.delete_elements	guid	asset	user定	E34
 document.asset.deleteElements	document.asset.delete_elements	domain	domain		
 document.asset.deleteElements	document.asset.delete_elements	rows	indices	user定	E02
 document.asset.deleteGeometryNote	document.asset.delete_geometry_metadata			user定	E06
-document.asset.deleteGeometryNote	document.asset.delete_geometry_metadata	guid	asset	tentative	E34
+document.asset.deleteGeometryNote	document.asset.delete_geometry_metadata	guid	asset	user定	E34
 document.asset.deleteGeometryNote	document.asset.delete_geometry_metadata	key	key		
 document.asset.deleteNotReadProperties	document.asset.delete_unsupported_version_properties			user定	E05
-document.asset.deleteNotReadProperties	document.asset.delete_unsupported_version_properties	guid	asset	tentative	E34
-document.asset.deleteNotReadProperties	document.asset.delete_unsupported_version_properties	names	properties	建议改	E36
+document.asset.deleteNotReadProperties	document.asset.delete_unsupported_version_properties	guid	asset	user定	E34
+document.asset.deleteNotReadProperties	document.asset.delete_unsupported_version_properties	names	properties	user定	E36
 document.asset.deletePropertyValues	document.asset.delete_property_values			只改大小写	E38
-document.asset.deletePropertyValues	document.asset.delete_property_values	guid	asset	tentative	E34
+document.asset.deletePropertyValues	document.asset.delete_property_values	guid	asset	user定	E34
 document.asset.deletePropertyValues	document.asset.delete_property_values	at	at		
 document.asset.deletePropertyValues	document.asset.delete_property_values	ids	ids		
 document.asset.deletePropertyValues	document.asset.delete_property_values	by	by		
 document.asset.deletePropertyValues	document.asset.delete_property_values	sub	sub		
 document.asset.editBlob	document.asset.edit_blob			只改大小写	E38
-document.asset.editBlob	document.asset.edit_blob	guid	asset	tentative	E34
+document.asset.editBlob	document.asset.edit_blob	guid	asset	user定	E34
 document.asset.editBlob	document.asset.edit_blob	edit	edit		
 document.asset.insertPropertyItems	document.asset.insert_property_items			只改大小写	E38
-document.asset.insertPropertyItems	document.asset.insert_property_items	guid	asset	tentative	E34
+document.asset.insertPropertyItems	document.asset.insert_property_items	guid	asset	user定	E34
 document.asset.insertPropertyItems	document.asset.insert_property_items	at	at		
 document.asset.insertPropertyItems	document.asset.insert_property_items	by	by		
 document.asset.insertPropertyItems	document.asset.insert_property_items	items	items		
@@ -70,28 +70,28 @@ document.asset.remapUsers	document.asset.remap_users			只改大小写	E38
 document.asset.remapUsers	document.asset.remap_users	map	map		
 document.asset.remapUsers	document.asset.remap_users	within	within		
 document.asset.setAttributeValues	document.asset.set_attribute_values			只改大小写	E38
-document.asset.setAttributeValues	document.asset.set_attribute_values	guid	asset	tentative	E34
+document.asset.setAttributeValues	document.asset.set_attribute_values	guid	asset	user定	E34
 document.asset.setAttributeValues	document.asset.set_attribute_values	domain	domain		
-document.asset.setAttributeValues	document.asset.set_attribute_values	name	attribute	建议改	E36
+document.asset.setAttributeValues	document.asset.set_attribute_values	name	attribute	user定	E36
 document.asset.setAttributeValues	document.asset.set_attribute_values	rows	indices	user定	E02
 document.asset.setAttributeValues	document.asset.set_attribute_values	values	values		
 document.asset.setBlob	document.asset.set_blob			只改大小写	E38
-document.asset.setBlob	document.asset.set_blob	guid	asset	tentative	E34
+document.asset.setBlob	document.asset.set_blob	guid	asset	user定	E34
 document.asset.setBlob	document.asset.set_blob	format	format		
 document.asset.setBlob	document.asset.set_blob	bytes	bytes		
 document.asset.setBlobLength	document.asset.set_blob_length			只改大小写	E38
-document.asset.setBlobLength	document.asset.set_blob_length	guid	asset	tentative	E34
+document.asset.setBlobLength	document.asset.set_blob_length	guid	asset	user定	E34
 document.asset.setBlobLength	document.asset.set_blob_length	length	length		
 document.asset.setBlobRange	document.asset.set_blob_range			只改大小写	E38
-document.asset.setBlobRange	document.asset.set_blob_range	guid	asset	tentative	E34
+document.asset.setBlobRange	document.asset.set_blob_range	guid	asset	user定	E34
 document.asset.setBlobRange	document.asset.set_blob_range	offset	offset		
 document.asset.setBlobRange	document.asset.set_blob_range	bytes	bytes		
 document.asset.setGeometryNote	document.asset.set_geometry_metadata			user定	E06
-document.asset.setGeometryNote	document.asset.set_geometry_metadata	guid	asset	tentative	E34
+document.asset.setGeometryNote	document.asset.set_geometry_metadata	guid	asset	user定	E34
 document.asset.setGeometryNote	document.asset.set_geometry_metadata	key	key		
 document.asset.setGeometryNote	document.asset.set_geometry_metadata	value	value		
 document.asset.setPropertyValues	document.asset.set_property_values			只改大小写	E38
-document.asset.setPropertyValues	document.asset.set_property_values	guid	asset	tentative	E34
+document.asset.setPropertyValues	document.asset.set_property_values	guid	asset	user定	E34
 document.asset.setPropertyValues	document.asset.set_property_values	at	at		
 document.asset.setPropertyValues	document.asset.set_property_values	ids	ids		
 document.asset.setPropertyValues	document.asset.set_property_values	values	values		
@@ -102,7 +102,7 @@ document.asset.shallowCopy	document.asset.shallow_copy			只改大小写	E38
 document.asset.shallowCopy	document.asset.shallow_copy	pairs	pairs		
 document.part.add	document.instance.add			tentative	E31
 document.part.add	document.instance.add	owner	owner		
-document.part.add	document.instance.add	part	instance	tentative	B07
+document.part.add	document.instance.add	part	item	建议改	E40
 document.part.add	document.instance.add	guid	guid		
 document.part.add	document.instance.add	asset	asset		
 document.part.add	document.instance.add	override	override		
@@ -117,7 +117,7 @@ document.part.reorder	document.instance.reorder	before	before
 document.part.revertProperty	document.instance.revert_property_override			user定	E07
 document.part.revertProperty	document.instance.revert_property_override	owner	owner		
 document.part.revertProperty	document.instance.revert_property_override	parts	instances	tentative	B07
-document.part.revertProperty	document.instance.revert_property_override	name	property	建议改	E36
+document.part.revertProperty	document.instance.revert_property_override	name	property	user定	E36
 document.part.setAsset	document.instance.set_asset			tentative	E31
 document.part.setAsset	document.instance.set_asset	owner	owner		
 document.part.setAsset	document.instance.set_asset	parts	instances	tentative	B07
@@ -125,15 +125,15 @@ document.part.setAsset	document.instance.set_asset	asset	asset
 document.part.setOwner	document.instance.set_owner			tentative	E31
 document.part.setOwner	document.instance.set_owner	owner	owner		
 document.part.setOwner	document.instance.set_owner	part	instance	tentative	B07
-document.part.setOwner	document.instance.set_owner	to	to		
+document.part.setOwner	document.instance.set_owner	to	new_owner	user定	E39
 document.part.setProperty	document.instance.set_property			tentative	E31
 document.part.setProperty	document.instance.set_property	owner	owner		
 document.part.setProperty	document.instance.set_property	parts	instances	tentative	B07
-document.part.setProperty	document.instance.set_property	name	property	建议改	E36
+document.part.setProperty	document.instance.set_property	name	property	user定	E36
 document.part.setProperty	document.instance.set_property	values	values		
 document.part.setProperty	document.instance.set_property	value	value		
 mesh.addPrimitive	mesh.add_primitive			只改大小写	E38
-mesh.addPrimitive	mesh.add_primitive	guid	asset	tentative	E34
+mesh.addPrimitive	mesh.add_primitive	guid	asset	user定	E34
 mesh.addPrimitive	mesh.add_primitive	kind	kind		
 mesh.addPrimitive	mesh.add_primitive	frame	frame		
 mesh.addPrimitive	mesh.add_primitive	o	o		
@@ -143,7 +143,7 @@ mesh.addPrimitive	mesh.add_primitive	z	z
 mesh.addPrimitive	mesh.add_primitive	size	size		
 mesh.addPrimitive	mesh.add_primitive	segments	segments		
 mesh.bevelEdges	mesh.bevel_edges			只改大小写	E38
-mesh.bevelEdges	mesh.bevel_edges	guid	asset	tentative	E34
+mesh.bevelEdges	mesh.bevel_edges	guid	asset	user定	E34
 mesh.bevelEdges	mesh.bevel_edges	edges	edges		
 mesh.bevelEdges	mesh.bevel_edges	width	tuple_size	user定	D13
 mesh.bevelEdges	mesh.bevel_edges	offsetType	offset_type	只改大小写	C08
@@ -158,9 +158,9 @@ mesh.bevelEdges	mesh.bevel_edges	miterOuter	miter_outer	只改大小写	C08
 mesh.bevelEdges	mesh.bevel_edges	miterInner	miter_inner	只改大小写	C08
 mesh.bevelEdges	mesh.bevel_edges	spread	spread		
 mesh.bevelEdges	mesh.bevel_edges	vmeshMethod	vmesh_method	只改大小写	C08
-mesh.bevelEdges	mesh.bevel_edges	material	material_slot	建议改	E37
+mesh.bevelEdges	mesh.bevel_edges	material	material_slot	user定	E37
 mesh.bevelPoints	mesh.bevel_points			只改大小写	E38
-mesh.bevelPoints	mesh.bevel_points	guid	asset	tentative	E34
+mesh.bevelPoints	mesh.bevel_points	guid	asset	user定	E34
 mesh.bevelPoints	mesh.bevel_points	points	points		
 mesh.bevelPoints	mesh.bevel_points	width	tuple_size	user定	D13
 mesh.bevelPoints	mesh.bevel_points	offsetType	offset_type	只改大小写	C08
@@ -175,13 +175,13 @@ mesh.bevelPoints	mesh.bevel_points	miterOuter	miter_outer	只改大小写	C08
 mesh.bevelPoints	mesh.bevel_points	miterInner	miter_inner	只改大小写	C08
 mesh.bevelPoints	mesh.bevel_points	spread	spread		
 mesh.bevelPoints	mesh.bevel_points	vmeshMethod	vmesh_method	只改大小写	C08
-mesh.bevelPoints	mesh.bevel_points	material	material_slot	建议改	E37
+mesh.bevelPoints	mesh.bevel_points	material	material_slot	user定	E37
 mesh.bisect	mesh.bisect				
-mesh.bisect	mesh.bisect	guid	asset	tentative	E34
+mesh.bisect	mesh.bisect	guid	asset	user定	E34
 mesh.bisect	mesh.bisect	axis	axis		
 mesh.bisect	mesh.bisect	clear	clear		
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops			只改大小写	E38
-mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	guid	asset	tentative	E34
+mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	guid	asset	user定	E34
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	edges	edges		
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	faces	faces		
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	type	type		
@@ -194,7 +194,7 @@ mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	smoothness	smoothness
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	profileShape	profile_shape	只改大小写	C08
 mesh.bridgeEdgeLoops	mesh.bridge_edge_loops	profileFactor	profile_factor	只改大小写	C08
 mesh.curve	mesh.curve				
-mesh.curve	mesh.curve	guid	asset	tentative	E34
+mesh.curve	mesh.curve	guid	asset	user定	E34
 mesh.curve	mesh.curve	points	points		
 mesh.curve	mesh.curve	interpolation	interpolation		
 mesh.curve	mesh.curve	regular	regular		
@@ -202,7 +202,7 @@ mesh.curve	mesh.curve	boundaries	boundaries
 mesh.curve	mesh.curve	restriction	restriction		
 mesh.curve	mesh.curve	influence	influence		
 mesh.cutLoop	mesh.loop_cut			user定	E08
-mesh.cutLoop	mesh.loop_cut	guid	asset	tentative	E34
+mesh.cutLoop	mesh.loop_cut	guid	asset	user定	E34
 mesh.cutLoop	mesh.loop_cut	edge	edge		
 mesh.cutLoop	mesh.loop_cut	cuts	cuts		
 mesh.cutLoop	mesh.loop_cut	smoothness	smoothness		
@@ -210,18 +210,18 @@ mesh.cutLoop	mesh.loop_cut	falloff	falloff
 mesh.cutLoop	mesh.loop_cut	factor	factor		
 mesh.cutLoop	mesh.loop_cut	correctFaceAttributes	correct_face_attributes	只改大小写	C08
 mesh.deleteElements	mesh.delete_elements			只改大小写	E38
-mesh.deleteElements	mesh.delete_elements	guid	asset	tentative	E34
+mesh.deleteElements	mesh.delete_elements	guid	asset	user定	E34
 mesh.deleteElements	mesh.delete_elements	points	points		
 mesh.deleteElements	mesh.delete_elements	edges	edges		
 mesh.deleteElements	mesh.delete_elements	faces	faces		
 mesh.deleteElements	mesh.delete_elements	only	only		
 mesh.deleteLoose	mesh.delete_loose			只改大小写	E38
-mesh.deleteLoose	mesh.delete_loose	guid	asset	tentative	E34
+mesh.deleteLoose	mesh.delete_loose	guid	asset	user定	E34
 mesh.deleteLoose	mesh.delete_loose	points	points		
 mesh.deleteLoose	mesh.delete_loose	edges	edges		
 mesh.deleteLoose	mesh.delete_loose	faces	faces		
 mesh.dissolve	mesh.dissolve				
-mesh.dissolve	mesh.dissolve	guid	asset	tentative	E34
+mesh.dissolve	mesh.dissolve	guid	asset	user定	E34
 mesh.dissolve	mesh.dissolve	points	points		
 mesh.dissolve	mesh.dissolve	edges	edges		
 mesh.dissolve	mesh.dissolve	faces	faces		
@@ -230,18 +230,18 @@ mesh.dissolve	mesh.dissolve	faceSplit	face_split	只改大小写	C08
 mesh.dissolve	mesh.dissolve	boundaryTear	boundary_tear	只改大小写	C08
 mesh.dissolve	mesh.dissolve	angleThreshold	angle_threshold	只改大小写	C08
 mesh.dissolveDegenerate	mesh.dissolve_degenerate			只改大小写	E38
-mesh.dissolveDegenerate	mesh.dissolve_degenerate	guid	asset	tentative	E34
+mesh.dissolveDegenerate	mesh.dissolve_degenerate	guid	asset	user定	E34
 mesh.dissolveDegenerate	mesh.dissolve_degenerate	edges	edges		
 mesh.dissolveDegenerate	mesh.dissolve_degenerate	distance	distance		
 mesh.dissolveLimited	mesh.dissolve_limited			只改大小写	E38
-mesh.dissolveLimited	mesh.dissolve_limited	guid	asset	tentative	E34
+mesh.dissolveLimited	mesh.dissolve_limited	guid	asset	user定	E34
 mesh.dissolveLimited	mesh.dissolve_limited	points	points		
 mesh.dissolveLimited	mesh.dissolve_limited	edges	edges		
 mesh.dissolveLimited	mesh.dissolve_limited	angleLimit	angle_limit	只改大小写	C08
 mesh.dissolveLimited	mesh.dissolve_limited	dissolveBoundaries	dissolve_boundaries	只改大小写	C08
 mesh.dissolveLimited	mesh.dissolve_limited	delimit	delimit		
 mesh.duplicate	mesh.duplicate				
-mesh.duplicate	mesh.duplicate	guid	asset	tentative	E34
+mesh.duplicate	mesh.duplicate	guid	asset	user定	E34
 mesh.duplicate	mesh.duplicate	faces	faces		
 mesh.duplicate	mesh.duplicate	edges	edges		
 mesh.duplicate	mesh.duplicate	points	points		
@@ -250,24 +250,24 @@ mesh.duplicate	mesh.duplicate	route	route
 mesh.duplicate	mesh.duplicate	up	up		
 mesh.duplicate	mesh.duplicate	down	down		
 mesh.duplicateAll	mesh.duplicate_all			只改大小写	E38
-mesh.duplicateAll	mesh.duplicate_all	guid	asset	tentative	E34
+mesh.duplicateAll	mesh.duplicate_all	guid	asset	user定	E34
 mesh.duplicateAll	mesh.duplicate_all	dest	dest		
 mesh.duplicateAll	mesh.duplicate_all	route	route		
 mesh.duplicateAll	mesh.duplicate_all	up	up		
 mesh.duplicateAll	mesh.duplicate_all	down	down		
 mesh.duplicateMove	mesh.duplicate_move			只改大小写	E38
-mesh.duplicateMove	mesh.duplicate_move	guid	asset	tentative	E34
+mesh.duplicateMove	mesh.duplicate_move	guid	asset	user定	E34
 mesh.duplicateMove	mesh.duplicate_move	faces	faces		
 mesh.duplicateMove	mesh.duplicate_move	edges	edges		
 mesh.duplicateMove	mesh.duplicate_move	points	points		
 mesh.duplicateMove	mesh.duplicate_move	value	value		
 mesh.extrudeFaces	mesh.extrude_faces			只改大小写	E38
-mesh.extrudeFaces	mesh.extrude_faces	guid	asset	tentative	E34
+mesh.extrudeFaces	mesh.extrude_faces	guid	asset	user定	E34
 mesh.extrudeFaces	mesh.extrude_faces	faces	faces		
 mesh.extrudeFaces	mesh.extrude_faces	along	along		
 mesh.extrudeFaces	mesh.extrude_faces	steps	steps		
 mesh.extrudeRegion	mesh.extrude_region			只改大小写	E38
-mesh.extrudeRegion	mesh.extrude_region	guid	asset	tentative	E34
+mesh.extrudeRegion	mesh.extrude_region	guid	asset	user定	E34
 mesh.extrudeRegion	mesh.extrude_region	faces	faces		
 mesh.extrudeRegion	mesh.extrude_region	edges	edges		
 mesh.extrudeRegion	mesh.extrude_region	points	points		
@@ -278,12 +278,12 @@ mesh.extrudeRegion	mesh.extrude_region	normalFlip	normal_flip	只改大小写	C0
 mesh.extrudeRegion	mesh.extrude_region	dissolveOrtho	dissolve_ortho	只改大小写	C08
 mesh.extrudeRegion	mesh.extrude_region	steps	steps		
 mesh.fillFaces	mesh.make_edge_face			user定	E10
-mesh.fillFaces	mesh.make_edge_face	guid	asset	tentative	E34
+mesh.fillFaces	mesh.make_edge_face	guid	asset	user定	E34
 mesh.fillFaces	mesh.make_edge_face	points	points		
 mesh.fillFaces	mesh.make_edge_face	edges	edges		
 mesh.fillFaces	mesh.make_edge_face	faces	faces		
 mesh.flatten	mesh.flatten				
-mesh.flatten	mesh.flatten	guid	asset	tentative	E34
+mesh.flatten	mesh.flatten	guid	asset	user定	E34
 mesh.flatten	mesh.flatten	points	points		
 mesh.flatten	mesh.flatten	edges	edges		
 mesh.flatten	mesh.flatten	plane	plane		
@@ -291,10 +291,10 @@ mesh.flatten	mesh.flatten	origin	origin
 mesh.flatten	mesh.flatten	groups	groups		
 mesh.flatten	mesh.flatten	influence	influence		
 mesh.flipFaces	mesh.flip_faces			只改大小写	E38
-mesh.flipFaces	mesh.flip_faces	guid	asset	tentative	E34
+mesh.flipFaces	mesh.flip_faces	guid	asset	user定	E34
 mesh.flipFaces	mesh.flip_faces	faces	faces		
 mesh.insetFaces	mesh.inset_faces			只改大小写	E38
-mesh.insetFaces	mesh.inset_faces	guid	asset	tentative	E34
+mesh.insetFaces	mesh.inset_faces	guid	asset	user定	E34
 mesh.insetFaces	mesh.inset_faces	faces	faces		
 mesh.insetFaces	mesh.inset_faces	distance	distance		
 mesh.insetFaces	mesh.inset_faces	individual	individual		
@@ -307,11 +307,11 @@ mesh.insetFaces	mesh.inset_faces	outset	outset
 mesh.insetFaces	mesh.inset_faces	selectOuter	select_outer	只改大小写	C08
 mesh.insetFaces	mesh.inset_faces	correctFaceAttributes	correct_face_attributes	只改大小写	C08
 mesh.knife	mesh.knife				
-mesh.knife	mesh.knife	guid	asset	tentative	E34
+mesh.knife	mesh.knife	guid	asset	user定	E34
 mesh.knife	mesh.knife	verts	points	user定	E01
 mesh.knife	mesh.knife	edges	edges		
 mesh.loft	mesh.loft				
-mesh.loft	mesh.loft	guid	asset	tentative	E34
+mesh.loft	mesh.loft	guid	asset	user定	E34
 mesh.loft	mesh.loft	edges	edges		
 mesh.loft	mesh.loft	faces	faces		
 mesh.loft	mesh.loft	cuts	cuts		
@@ -321,7 +321,7 @@ mesh.loft	mesh.loft	method	method
 mesh.loft	mesh.loft	sections	sections		
 mesh.loft	mesh.loft	sectionsClosed	sections_closed	只改大小写	C08
 mesh.makeCircle	mesh.make_circle			只改大小写	E38
-mesh.makeCircle	mesh.make_circle	guid	asset	tentative	E34
+mesh.makeCircle	mesh.make_circle	guid	asset	user定	E34
 mesh.makeCircle	mesh.make_circle	points	points		
 mesh.makeCircle	mesh.make_circle	edges	edges		
 mesh.makeCircle	mesh.make_circle	faces	faces		
@@ -331,55 +331,55 @@ mesh.makeCircle	mesh.make_circle	regular	regular
 mesh.makeCircle	mesh.make_circle	angle	angle		
 mesh.makeCircle	mesh.make_circle	influence	influence		
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）			tentative	E11
-mesh.mergeByDistance	mesh.merge（分组 = 按距离）	guid	asset	tentative	E34
+mesh.mergeByDistance	mesh.merge（分组 = 按距离）	guid	asset	user定	E34
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	points	points		
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	distance	distance		
 mesh.mergeByDistance	mesh.merge（分组 = 按距离）	unselected	unselected		
 mesh.mergeEach	mesh.merge（分组 = 每个连着的组）			tentative	E11
-mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	guid	asset	tentative	E34
+mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	guid	asset	user定	E34
 mesh.mergeEach	mesh.merge（分组 = 每个连着的组）	edges	edges		
 mesh.mergePoints	mesh.merge（分组 = 全部）			tentative	E11
-mesh.mergePoints	mesh.merge（分组 = 全部）	guid	asset	tentative	E34
+mesh.mergePoints	mesh.merge（分组 = 全部）	guid	asset	user定	E34
 mesh.mergePoints	mesh.merge（分组 = 全部）	points	points		
 mesh.mergePoints	mesh.merge（分组 = 全部）	target	target		
 mesh.movePoints	mesh.move_points			只改大小写	E38
-mesh.movePoints	mesh.move_points	guid	asset	tentative	E34
+mesh.movePoints	mesh.move_points	guid	asset	user定	E34
 mesh.movePoints	mesh.move_points	points	points		
-mesh.movePoints	mesh.move_points	meters	positions	建议改	E16
+mesh.movePoints	mesh.move_points	meters	new_positions	user定	E16
 mesh.movePoints	mesh.move_points	correctFaceAttributes	correct_face_attributes	只改大小写	C08
 mesh.randomize	mesh.randomize				
-mesh.randomize	mesh.randomize	guid	asset	tentative	E34
+mesh.randomize	mesh.randomize	guid	asset	user定	E34
 mesh.randomize	mesh.randomize	points	points		
 mesh.randomize	mesh.randomize	offset	offset		
 mesh.randomize	mesh.randomize	uniform	uniform		
 mesh.randomize	mesh.randomize	normal	normal		
 mesh.randomize	mesh.randomize	seed	seed		
 mesh.relax	mesh.relax				
-mesh.relax	mesh.relax	guid	asset	tentative	E34
+mesh.relax	mesh.relax	guid	asset	user定	E34
 mesh.relax	mesh.relax	edges	edges		
 mesh.relax	mesh.relax	interpolation	interpolation		
 mesh.relax	mesh.relax	iterations	iterations		
 mesh.relax	mesh.relax	regular	regular		
 mesh.replaceAll	mesh.replace_all			只改大小写	E38
-mesh.replaceAll	mesh.replace_all	guid	asset	tentative	E34
+mesh.replaceAll	mesh.replace_all	guid	asset	user定	E34
 mesh.replaceAll	mesh.replace_all	tables	tables		
 mesh.selectAround	mesh.select_around			只改大小写	E38
-mesh.selectAround	mesh.select_around	guid	asset	tentative	E34
+mesh.selectAround	mesh.select_around	guid	asset	user定	E34
 mesh.selectAround	mesh.select_around	point	point		
 mesh.selectAround	mesh.select_around	edge	edge		
 mesh.selectAround	mesh.select_around	face	face		
 mesh.selectAround	mesh.select_around	deselect	deselect		
 mesh.selectLess	mesh.select_less			只改大小写	E38
-mesh.selectLess	mesh.select_less	guid	asset	tentative	E34
+mesh.selectLess	mesh.select_less	guid	asset	user定	E34
 mesh.selectLess	mesh.select_less	faceStep	face_step	只改大小写	C08
 mesh.selectLinked	mesh.select_linked			只改大小写	E38
-mesh.selectLinked	mesh.select_linked	guid	asset	tentative	E34
+mesh.selectLinked	mesh.select_linked	guid	asset	user定	E34
 mesh.selectLinked	mesh.select_linked	point	point		
 mesh.selectLinked	mesh.select_linked	edge	edge		
 mesh.selectLinked	mesh.select_linked	face	face		
 mesh.selectLinked	mesh.select_linked	deselect	deselect		
 mesh.selectLoop	mesh.select_loop			只改大小写	E38
-mesh.selectLoop	mesh.select_loop	guid	asset	tentative	E34
+mesh.selectLoop	mesh.select_loop	guid	asset	user定	E34
 mesh.selectLoop	mesh.select_loop	edge	edge		
 mesh.selectLoop	mesh.select_loop	point	point		
 mesh.selectLoop	mesh.select_loop	face	face		
@@ -387,14 +387,14 @@ mesh.selectLoop	mesh.select_loop	ray	ray
 mesh.selectLoop	mesh.select_loop	ring	ring		
 mesh.selectLoop	mesh.select_loop	mode	mode		
 mesh.selectMirror	mesh.select_mirror			只改大小写	E38
-mesh.selectMirror	mesh.select_mirror	guid	asset	tentative	E34
+mesh.selectMirror	mesh.select_mirror	guid	asset	user定	E34
 mesh.selectMirror	mesh.select_mirror	axes	axes		
 mesh.selectMirror	mesh.select_mirror	extend	extend		
 mesh.selectMore	mesh.select_more			只改大小写	E38
-mesh.selectMore	mesh.select_more	guid	asset	tentative	E34
+mesh.selectMore	mesh.select_more	guid	asset	user定	E34
 mesh.selectMore	mesh.select_more	faceStep	face_step	只改大小写	C08
 mesh.selectNonManifold	mesh.select_non_manifold			只改大小写	E38
-mesh.selectNonManifold	mesh.select_non_manifold	guid	asset	tentative	E34
+mesh.selectNonManifold	mesh.select_non_manifold	guid	asset	user定	E34
 mesh.selectNonManifold	mesh.select_non_manifold	extend	extend		
 mesh.selectNonManifold	mesh.select_non_manifold	wire	wire		
 mesh.selectNonManifold	mesh.select_non_manifold	boundary	boundary		
@@ -402,7 +402,7 @@ mesh.selectNonManifold	mesh.select_non_manifold	multiFace	multi_face	只改大�
 mesh.selectNonManifold	mesh.select_non_manifold	nonContiguous	non_contiguous	只改大小写	C08
 mesh.selectNonManifold	mesh.select_non_manifold	verts	points	user定	E01
 mesh.selectNth	mesh.select_nth			只改大小写	E38
-mesh.selectNth	mesh.select_nth	guid	asset	tentative	E34
+mesh.selectNth	mesh.select_nth	guid	asset	user定	E34
 mesh.selectNth	mesh.select_nth	point	point		
 mesh.selectNth	mesh.select_nth	edge	edge		
 mesh.selectNth	mesh.select_nth	face	face		
@@ -410,17 +410,17 @@ mesh.selectNth	mesh.select_nth	skip	skip
 mesh.selectNth	mesh.select_nth	nth	nth		
 mesh.selectNth	mesh.select_nth	offset	offset		
 mesh.selectRandom	mesh.select_random			只改大小写	E38
-mesh.selectRandom	mesh.select_random	guid	asset	tentative	E34
-mesh.selectRandom	mesh.select_random	kind	domain	建议改	E28
+mesh.selectRandom	mesh.select_random	guid	asset	user定	E34
+mesh.selectRandom	mesh.select_random	kind	domain	user定	E28
 mesh.selectRandom	mesh.select_random	ratio	ratio		
 mesh.selectRandom	mesh.select_random	seed	seed		
 mesh.selectRandom	mesh.select_random	deselect	deselect		
 mesh.selectSharpEdges	mesh.select_sharp_edges			只改大小写	E38
-mesh.selectSharpEdges	mesh.select_sharp_edges	guid	asset	tentative	E34
+mesh.selectSharpEdges	mesh.select_sharp_edges	guid	asset	user定	E34
 mesh.selectSharpEdges	mesh.select_sharp_edges	sharpness	sharpness		
 mesh.selectShortestPath	mesh.select_shortest_path			只改大小写	E38
-mesh.selectShortestPath	mesh.select_shortest_path	guid	asset	tentative	E34
-mesh.selectShortestPath	mesh.select_shortest_path	kind	domain	建议改	E28
+mesh.selectShortestPath	mesh.select_shortest_path	guid	asset	user定	E34
+mesh.selectShortestPath	mesh.select_shortest_path	kind	domain	user定	E28
 mesh.selectShortestPath	mesh.select_shortest_path	from	from		
 mesh.selectShortestPath	mesh.select_shortest_path	to	to		
 mesh.selectShortestPath	mesh.select_shortest_path	faceStep	face_step	只改大小写	C08
@@ -430,12 +430,12 @@ mesh.selectShortestPath	mesh.select_shortest_path	skip	skip
 mesh.selectShortestPath	mesh.select_shortest_path	nth	nth		
 mesh.selectShortestPath	mesh.select_shortest_path	offset	offset		
 mesh.selectSimilar	mesh.select_similar			只改大小写	E38
-mesh.selectSimilar	mesh.select_similar	guid	asset	tentative	E34
+mesh.selectSimilar	mesh.select_similar	guid	asset	user定	E34
 mesh.selectSimilar	mesh.select_similar	type	type		
 mesh.selectSimilar	mesh.select_similar	compare	compare		
 mesh.selectSimilar	mesh.select_similar	threshold	threshold		
 mesh.separate	mesh.separate				
-mesh.separate	mesh.separate	guid	asset	tentative	E34
+mesh.separate	mesh.separate	guid	asset	user定	E34
 mesh.separate	mesh.separate	faces	faces		
 mesh.separate	mesh.separate	edges	edges		
 mesh.separate	mesh.separate	points	points		
@@ -444,19 +444,19 @@ mesh.separate	mesh.separate	route	route
 mesh.separate	mesh.separate	up	up		
 mesh.separate	mesh.separate	down	down		
 mesh.setEdgeMarks	mesh.set_edge_marks			只改大小写	E38
-mesh.setEdgeMarks	mesh.set_edge_marks	guid	asset	tentative	E34
+mesh.setEdgeMarks	mesh.set_edge_marks	guid	asset	user定	E34
 mesh.setEdgeMarks	mesh.set_edge_marks	edges	edges		
 mesh.setEdgeMarks	mesh.set_edge_marks	mark	mark		
 mesh.setEdgeMarks	mesh.set_edge_marks	on	on		
 mesh.shrinkFatten	mesh.shrink_fatten			只改大小写	E38
-mesh.shrinkFatten	mesh.shrink_fatten	guid	asset	tentative	E34
+mesh.shrinkFatten	mesh.shrink_fatten	guid	asset	user定	E34
 mesh.shrinkFatten	mesh.shrink_fatten	points	points		
 mesh.shrinkFatten	mesh.shrink_fatten	edges	edges		
 mesh.shrinkFatten	mesh.shrink_fatten	faces	faces		
 mesh.shrinkFatten	mesh.shrink_fatten	distance	distance		
 mesh.shrinkFatten	mesh.shrink_fatten	even	even		
 mesh.smoothLaplacian	mesh.smooth_laplacian			只改大小写	E38
-mesh.smoothLaplacian	mesh.smooth_laplacian	guid	asset	tentative	E34
+mesh.smoothLaplacian	mesh.smooth_laplacian	guid	asset	user定	E34
 mesh.smoothLaplacian	mesh.smooth_laplacian	points	points		
 mesh.smoothLaplacian	mesh.smooth_laplacian	repeat	repeat		
 mesh.smoothLaplacian	mesh.smooth_laplacian	lambdaFactor	lambda_factor	只改大小写	C08
@@ -464,18 +464,18 @@ mesh.smoothLaplacian	mesh.smooth_laplacian	lambdaBorder	lambda_border	只改大�
 mesh.smoothLaplacian	mesh.smooth_laplacian	axes	axes		
 mesh.smoothLaplacian	mesh.smooth_laplacian	preserveVolume	preserve_volume	只改大小写	C08
 mesh.smoothPoints	mesh.smooth_points			只改大小写	E38
-mesh.smoothPoints	mesh.smooth_points	guid	asset	tentative	E34
+mesh.smoothPoints	mesh.smooth_points	guid	asset	user定	E34
 mesh.smoothPoints	mesh.smooth_points	points	points		
 mesh.smoothPoints	mesh.smooth_points	factor	factor		
 mesh.smoothPoints	mesh.smooth_points	repeat	repeat		
 mesh.smoothPoints	mesh.smooth_points	axes	axes		
 mesh.spaceEvenly	mesh.space_evenly			只改大小写	E38
-mesh.spaceEvenly	mesh.space_evenly	guid	asset	tentative	E34
+mesh.spaceEvenly	mesh.space_evenly	guid	asset	user定	E34
 mesh.spaceEvenly	mesh.space_evenly	edges	edges		
 mesh.spaceEvenly	mesh.space_evenly	interpolation	interpolation		
 mesh.spaceEvenly	mesh.space_evenly	influence	influence		
 mesh.straighten	mesh.straighten				
-mesh.straighten	mesh.straighten	guid	asset	tentative	E34
+mesh.straighten	mesh.straighten	guid	asset	user定	E34
 mesh.straighten	mesh.straighten	points	points		
 mesh.straighten	mesh.straighten	edges	edges		
 mesh.straighten	mesh.straighten	line	line		
@@ -483,12 +483,12 @@ mesh.straighten	mesh.straighten	origin	origin
 mesh.straighten	mesh.straighten	groups	groups		
 mesh.straighten	mesh.straighten	influence	influence		
 mesh.toSphere	mesh.to_sphere			只改大小写	E38
-mesh.toSphere	mesh.to_sphere	guid	asset	tentative	E34
+mesh.toSphere	mesh.to_sphere	guid	asset	user定	E34
 mesh.toSphere	mesh.to_sphere	points	points		
 mesh.toSphere	mesh.to_sphere	factor	factor		
 mesh.toSphere	mesh.to_sphere	center	center		
 mesh.transform	mesh.transform				
-mesh.transform	mesh.transform	guid	asset	tentative	E34
+mesh.transform	mesh.transform	guid	asset	user定	E34
 mesh.transform	mesh.transform	points	points		
 mesh.transform	mesh.transform	edges	edges		
 mesh.transform	mesh.transform	faces	faces		
@@ -504,7 +504,7 @@ mesh.transform	mesh.transform	angle	angle
 mesh.transform	mesh.transform	pivot	pivot		
 mesh.transform	mesh.transform	correctFaceAttributes	correct_face_attributes	只改大小写	C08
 mesh.transformAll	mesh.transform_all			只改大小写	E38
-mesh.transformAll	mesh.transform_all	guid	asset	tentative	E34
+mesh.transformAll	mesh.transform_all	guid	asset	user定	E34
 mesh.transformAll	mesh.transform_all	transform	transform		
 mesh.transformAll	mesh.transform_all	position	position		
 mesh.transformAll	mesh.transform_all	rotation	rotation		
@@ -516,12 +516,12 @@ mesh.transformAll	mesh.transform_all	axis	axis
 mesh.transformAll	mesh.transform_all	angle	angle		
 mesh.transformAll	mesh.transform_all	pivot	pivot		
 mesh.transformPoints	mesh.transform_points			只改大小写	E38
-mesh.transformPoints	mesh.transform_points	guid	asset	tentative	E34
+mesh.transformPoints	mesh.transform_points	guid	asset	user定	E34
 mesh.transformPoints	mesh.transform_points	points	points		
 mesh.transformPoints	mesh.transform_points	xform	matrix	user定	E17
 mesh.transformPoints	mesh.transform_points	correctFaceAttributes	correct_face_attributes	只改大小写	C08
 mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）			user定	E12
-mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	guid	asset	tentative	E34
+mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	guid	asset	user定	E34
 mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	points	points		
 mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	edges	edges		
 mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	faces	faces		
@@ -529,33 +529,33 @@ mesh.weldOnto	mesh.merge（按距离 + 只并进没给的点）	distance	distanc
 modifier.add	modifier.add				
 modifier.add	modifier.add	asset	asset		
 modifier.add	modifier.add	type	type		
-modifier.add	modifier.add	guid	asset	tentative	E34
+modifier.add	modifier.add	guid	asset	user定	E34
 modifier.add	modifier.add	params	params		
 modifier.add	modifier.add	enabled	enabled		
 modifier.apply	modifier.apply				
 modifier.apply	modifier.apply	asset	asset		
-modifier.apply	modifier.apply	guid	asset	tentative	E34
+modifier.apply	modifier.apply	guid	asset	user定	E34
 modifier.move	modifier.move				
 modifier.move	modifier.move	asset	asset		
-modifier.move	modifier.move	guid	asset	tentative	E34
+modifier.move	modifier.move	guid	asset	user定	E34
 modifier.move	modifier.move	before	before		
 modifier.remove	modifier.remove				
 modifier.remove	modifier.remove	asset	asset		
-modifier.remove	modifier.remove	guid	asset	tentative	E34
+modifier.remove	modifier.remove	guid	asset	user定	E34
 modifier.set	modifier.set				
 modifier.set	modifier.set	asset	asset		
-modifier.set	modifier.set	guid	asset	tentative	E34
+modifier.set	modifier.set	guid	asset	user定	E34
 modifier.set	modifier.set	params	params		
 modifier.set	modifier.set	enabled	enabled		
 paint.addImage	paint.add_image			只改大小写	E38
-paint.addImage	paint.add_image	guid	asset	tentative	E34
+paint.addImage	paint.add_image	guid	asset	user定	E34
 paint.addImage	paint.add_image	image	new_image	user定	E35
 paint.addImage	paint.add_image	semantic	semantic		
 paint.addImage	paint.add_image	uv	uv_map	user定	E23
 paint.addImage	paint.add_image	method	method		
 paint.addImage	paint.add_image	density	texel_density	user定	E23
 paint.stroke	paint.stroke				
-paint.stroke	paint.stroke	guid	asset	tentative	E34
+paint.stroke	paint.stroke	guid	asset	user定	E34
 paint.stroke	paint.stroke	semantic	semantic		
 paint.stroke	paint.stroke	tips	tips		
 paint.stroke	paint.stroke	brush	brush		
@@ -616,7 +616,7 @@ part.explode	instance.explode	weld	weld
 part.makeUnique	instance.make_unique			tentative	E31
 part.makeUnique	instance.make_unique	owner	owner		
 part.makeUnique	instance.make_unique	parts	instances	tentative	B07
-part.makeUnique	instance.make_unique	guid	asset	tentative	E34
+part.makeUnique	instance.make_unique	guid	asset	user定	E34
 part.makeUnique	instance.make_unique	owned	owned		
 part.mergeInto	instance.join			user定	E21
 part.mergeInto	instance.join	owner	owner		
@@ -635,7 +635,7 @@ part.setOrigin	instance.set_origin	origin	origin
 part.setParent	instance.set_parent			tentative	E31
 part.setParent	instance.set_parent	owner	owner		
 part.setParent	instance.set_parent	parts	instances	tentative	B07
-part.setParent	instance.set_parent	to	to		
+part.setParent	instance.set_parent	to	new_owner	user定	E39
 part.setParent	instance.set_parent	route	route		
 part.setParent	instance.set_parent	up	up		
 part.setParent	instance.set_parent	down	down		
@@ -677,7 +677,7 @@ selection.createParent	selection.create_parent	scale	scale
 selection.createParent	selection.create_parent	scaleOrientation	scale_axes_rotation	user定	E15
 selection.createParent	selection.create_parent	axis	axis		
 selection.createParent	selection.create_parent	angle	angle		
-selection.createParent	selection.create_parent	dest	dest_path	建议改	E37
+selection.createParent	selection.create_parent	dest	dest_path	user定	E37
 selection.createParent	selection.create_parent	before	before		
 selection.delete	selection.delete				
 selection.delete	selection.delete	scene	scene		
@@ -686,7 +686,7 @@ selection.duplicate	selection.duplicate
 selection.duplicate	selection.duplicate	scene	scene		
 selection.duplicate	selection.duplicate	layer	active_path	user定	E20
 selection.duplicate	selection.duplicate	partGuids	new_instances	user定	E35
-selection.duplicate	selection.duplicate	dest	dest_path	建议改	E37
+selection.duplicate	selection.duplicate	dest	dest_path	user定	E37
 selection.duplicate	selection.duplicate	childAsset	new_child_asset	user定	E35
 selection.duplicate	selection.duplicate	childPart	new_child_instance	user定	E35
 selection.explode	selection.explode				
@@ -713,14 +713,14 @@ selection.transform	selection.transform	axis	axis
 selection.transform	selection.transform	angle	angle		
 selection.transform	selection.transform	pivot	pivot		
 uv.layout	uv.layout				
-uv.layout	uv.layout	guid	asset	tentative	E34
+uv.layout	uv.layout	guid	asset	user定	E34
 uv.layout	uv.layout	column	uv_map	user定	E23
 uv.layout	uv.layout	faces	faces		
 uv.layout	uv.layout	existing	existing		
 uv.layout	uv.layout	method	method		
 uv.layout	uv.layout	density	texel_density	user定	E23
 uv.snap	uv.snap				
-uv.snap	uv.snap	guid	asset	tentative	E34
+uv.snap	uv.snap	guid	asset	user定	E34
 uv.snap	uv.snap	column	uv_map	user定	E23
 uv.snap	uv.snap	faces	faces		
 doc.new	doc.new				
@@ -729,7 +729,7 @@ doc.open	doc.open	library	library
 doc.save	doc.save				
 doc.exportCopy	doc.export_copy			只改大小写	E38
 doc.rename	doc.rename				
-doc.rename	doc.rename	name	name		
+doc.rename	doc.rename	name	new_name	user定	E39
 doc.intoGallery	doc.into_gallery			只改大小写	E38
 doc.lock	doc.lock				
 doc.unlock	doc.unlock				

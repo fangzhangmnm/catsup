@@ -120,3 +120,17 @@ user：「关键是用这个原则把下半场也更新一下」（user 12-11：
 
 ## 第二场结束时的样子（2026-12-11）
 表：142 条，user 定的 57、tentative 8，其余是 AI 建议。命令和参数的改名预览 742 行，由 `param-renames.gen.py` 从 `api/commands.md` 生成。都只是名字，代码没改；真改名另起施工，改数据契约那部分今天不考虑（user）。
+
+## 第三场（12-11）
+
+- 批：parts 改 instances（后来又不定了，见最后一条）；brep 的 domain point、edge、face、loop、edge_chain（plane、corner 等施工）；occurrence、occurrence path；一个 `mesh.merge`；`new_positions`。
+- `new_X`：user「newPositions，看一下有没有类似的，也一起改」→ AI 定义 new_X = 命令做完之后的 X（新铸的 GUID 也是），扫出 `new_owner`、`new_name`；`set_*` 不加。user「同意」。**定**。
+- 可以：atlas、texel、uv；`mark` 取值和 attribute 同名（「都同名统一」）；`domain`；说明里 index、domain、element indices；`asset`、`owner`；两种指法加后缀；ambient_occlusion、bloom、bezel（「随便吧，可以」）；make local；`pixel_size`（Blender 的 Pixel Size；user 问「pixelScale这个是标准说法吗」）。
+- 后缀：user「uv_map attribute property properties 这个_name的议论以及其他类似的情况我刚才好像没看到你的讨论，抱歉」「后缀的关键是你要填的指法的类型是什么，是hint你类型」→ AI：提示放在「每类东西只有一种指法」那张表里，不放在每个参数名上。user「先按你的指导意见来吧。反正有api，要不你再think critically一轮」→ 过了一轮，查出 `document.part.add` 的参数装整条记录、别处同名参数装 GUID，建议叫 `item`（user：「没听懂」→ AI 解释了；没定）。
+- orientation：AI 先提 transform_orientation；user「但是前面是transform吗，blender是因为大家合租一个，但是我们这里分语境」「orientation 行」。**定**。配置字段不重复组名：**定**（Blender 加前缀是因为 ToolSettings 扁平，Unity 不加）。
+- 光照：user「灯光叫camera这个太屎山了吧哈哈，headlight是专业的说法吗？」→ 是（X3D、VTK）。**定** headlight。user「toon 这个是一个config的名字还是一个概念?」→ 是光照 kind 的一个取值；AI 先提 cel，user「cel还是原神，不接受，你觉得retro的显示叫什么」「等等，这个说的不是屏幕的属性，是光照的属性」「那么我们想一下naive的分阶和全量原神，图形学里面有区分吗」→ AI：朴素的叫 hard / quantized shading，原神那一套叫 anime-style rendering，cel / toon 两边都指。user「quantized 用这个说法」。**定**：`quantized`，参数 `bands` 保留，中文分阶光照。
+- 色阶：user「卡通着色不行…色阶化和卡通着色是两个不同的概念…色阶其实最好的词是palette」「我坚持palette，因为我们的语境是retro! 所以palette是一个enum而不是int,如果这个是int的话可以叫levels」→ 查代码：palette 是一组颜色，levels 是整数几档，已经是这样；中文色板、档数。代码注释里把分阶光照写成「色阶」，施工时改。
+- full：user「我们不用pbr，我们的standard shader不是pbr…我们不承诺物理准确，我们是游戏引擎的做法，不是守能量的光线追踪」→ `standard`，user「standard可以」。**定**。
+- 表面的键：user「如果是shader的键，可以对齐，我批，但是我们自己的数据模型是贴图是color的语义之类的而不是diffuse…考古」→ 考古到 user 10-27「不要给你PBR slots，而是给你语义」。**定**：颜色那一格叫 `color`，数值参数对齐 Blender 4 Principled（metallic、roughness、coat、coat_roughness、specular）。
+- 中文说法那一组：user「中文说法那一列好像有问题…这里应该不是golden，而是历史遗留问题的整理panel」→ AI：官方词直接写英文是有意的，H26 的卡通着色写错了。user「那么可以，然后英文列表里面有一些也有中文名字和昵称对吧。不用全」。要不要搬出 golden 没定。
+- parts / instances：user「instance, document.instance., instance引擎 这么说反而觉得怪怪的……」→ AI 提 assembly，user「assembly更误导和难受了，我有点想回滚回parts，帮我好好想一下」→ AI 建议数据用 instances、系统中文留「部件引擎」。user「关键是instances还是和实例的概念根深蒂固，而不是蓝图」「你写一个handoff我发给fable求助」。**没定**，交接 = `20261211-handoff-naming-instance-list.md`。

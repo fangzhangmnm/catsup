@@ -21,10 +21,12 @@
 定	Unity 的历史遗留和 Blender 的一样不抄。（user 12-10）
 定	不给 Blender 的旧名做代理：碰到这边没有、但认得出是 Blender 的名字，直接报错，写明「这边叫 X，和 Blender 的差别是……」；对人和对 AI 是同一个答案。（user 12-10）
 定	指东西有四种：guid、name、index、path。name = 人起的字符串；在 property、attribute、semantic、配置组这些地方，名字在它所在的容器里唯一，按名字指它；asset 的 name 只是标签，可以重名，身份是 GUID，不另加 display_name。（user 12-10）
+定	参数按角色起名（asset、owner、uv_map），不加 _guid、_name、_index。该填哪种指法由这张表提示：asset、instance、修改器的项 = guid；property、attribute、semantic、配置组 = name；element、材质槽 = index；occurrence = path。同一个名字有两种指法（或者一边是东西本身、一边是指它的值）才加后缀或换名（dest / dest_path）。（user 12-11：「先按你的指导意见来吧」「两种指法加后缀可以」）
+定	new_X = 命令做完之后的 X：新铸的 GUID（new_instances）、目标值（new_positions、new_owner、new_name）都是；set_* 命令不加 new_。（user 12-11）
+定	配置组的字段总带着组的路径读，不重复组名（bevel.clamp，不写 bevel_clamp）；会被拿出组单独看的才加。（user 12-11）
 议	一个概念只有一个名字。反例：同一样数据叫 transform、placement、摆放。（第一版把 unlisted、carried、notRead 列成反例是错的：它们是 unlisted、unknown、unsupported_version 三个概念，user 12-10 定）
 议	同一个命名空间里的反例：layer（layers 这种 asset、正在编辑的嵌套层），glow（画风里发光的线、屏幕的辉光），中文的「格」「块」。
 议	照搬别的软件的参数名之前，先把里面的词换成这边定了的词（反例：domain 定的是 point，照抄 Blender 留下了 verts）。
 议	加一个出过门的名字（asset 类型、property、property 里的键、attribute、命令、参数、配置组）的时候，在 terminology.tsv 里加一行，写上三个圈子各叫什么。
 议	「表」「行」「列」只留在元婴存法的内部，API、命令参数、对 user 说的话里用 domain、element、attribute、index。（user 定的只有 rows 改 indices）
-议	参数按角色起名（asset、owner、uv_map），是 guid、name 还是 index 由 API 的类型声明说，不加 _guid、_name、_index；同一个名字有两种指法时才加后缀（dest / dest_path）。照 glTF：node.mesh、primitive.material 都不加。（user 没定）
 议	名字不跟着快捷键走：名字取同一个生态位里最知名的那一个，Blender 的名字和 Blender 的键同源，所以常常对得上；键是另一层。
