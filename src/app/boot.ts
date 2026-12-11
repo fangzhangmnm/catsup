@@ -170,7 +170,7 @@ const pageWindows = {
   state: (id: string): FloatWindowState => {
     if (id !== REFERENCE_WINDOW_ACTION) throw new Error(`pageWindows: no window ${id}`);
     const l = referenceHost.look();
-    return { open: l.open, ...(l.rect ?? {}), own: { minimized: l.minimized, lowRes: l.lowRes, lowResMode: l.lowResMode } };
+    return { open: l.open, ...(l.rect ?? {}), own: { minimized: l.minimized, low_res: l.lowRes, low_res_mode: l.lowResMode } };
   },
   restore: (id: string, s: FloatWindowState) => {
     if (id !== REFERENCE_WINDOW_ACTION) return;
@@ -179,8 +179,8 @@ const pageWindows = {
       open: s.open,
       rect: s.left !== undefined && s.top !== undefined ? { left: s.left, top: s.top, ...(s.width !== undefined ? { width: s.width } : {}), ...(s.height !== undefined ? { height: s.height } : {}) } : null,
       minimized: o.minimized === true,
-      lowRes: typeof o.lowRes === "number" && o.lowRes >= 0 ? o.lowRes : 0,
-      lowResMode: o.lowResMode,
+      lowRes: typeof o.low_res === "number" && o.low_res >= 0 ? o.low_res : 0,
+      lowResMode: o.low_res_mode,
     });
   },
 };
@@ -189,10 +189,10 @@ inputGate.face({ kind: "refwin", label: "参考窗", rank: 20, up: () => referen
 
 // ---------- 相机：工作台的值 ↔ OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
-  c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.halfH; c.projection = v.projection; c.fovY = v.fovY;
+  c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.half_h; c.projection = v.projection; c.fovY = v.fov_y;
   return c;
 };
-const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, halfH: c.halfH, projection: c.projection, fovY: c.fovY });
+const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, half_h: c.halfH, projection: c.projection, fov_y: c.fovY });
 
 // ---------- 新建：一份新文档里有什么（一个编辑器场景、一个根、根里一个方块） ----------
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
@@ -234,7 +234,7 @@ function accentFor(id: string): Parameters<Renderer3["setAccent"]>[0] {
   let a = accents.get(id);
   if (a === undefined) {
     const c = accentOf(id), n = (h: string): number => parseInt(h.slice(1), 16);
-    a = c.marks ? { marks: { faceSelected: n(c.marks.faceSelected), faceActive: n(c.marks.faceActive), faceHover: n(c.marks.faceHover), edgeSelected: n(c.marks.edgeSelected), edgeActive: n(c.marks.edgeActive), pointSelected: n(c.marks.pointSelected), pointActive: n(c.marks.pointActive) },
+    a = c.marks ? { marks: { faceSelected: n(c.marks.face_selected), faceActive: n(c.marks.face_active), faceHover: n(c.marks.face_hover), edgeSelected: n(c.marks.edge_selected), edgeActive: n(c.marks.edge_active), pointSelected: n(c.marks.point_selected), pointActive: n(c.marks.point_active) },
       ...(c.scrub ? { scrub: n(c.scrub) } : {}), ...(c.warn ? { warn: n(c.warn) } : {}) } : null;
     accents.set(id, a);
   }
@@ -378,7 +378,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
       const camera = centerSquare(liveCam(), vp);
       const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.panel.kind !== "none");
       // 不带网格、标记、叠加层；plan.cell = 拍的那一下像素那一格临时换成「铺满 cell」（画 n × n 格、屏效果按 cell 倍画），拍完换回来
-      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", sizePx: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
+      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", pixel_size: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
       finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。

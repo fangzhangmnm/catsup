@@ -14,53 +14,53 @@ import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./chec
 
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
 export interface DeviceFill {
-  readonly tones: { readonly levels: number | null; readonly bitsPerChannel: number | null };
+  readonly tones: { readonly levels: number | null; readonly bits_per_channel: number | null };
   readonly pixel: LookPixel;
   readonly panel: LookPanel;
   readonly cell: LookCell;
-  readonly glow: LookGlow | null;
-  readonly ghostSeconds: number;
+  readonly bloom: LookGlow | null;
+  readonly ghost_seconds: number;
   readonly shell: LookShell | null;
 }
 export interface Device { readonly id: string; readonly name: string; readonly note: string; readonly fill: DeviceFill }
 
 const NO_GAP: LookCell = { shape: "square", gap: 0 };
-const fixed = (width: number, height: number, sizePx: number): LookPixel => ({ mode: "fixed", width, height, sizePx });
+const fixed = (width: number, height: number, pixel_size: number): LookPixel => ({ mode: "fixed", width, height, pixel_size });
 
 /** 「无」：现在的屏，原生像素，什么都不加。 */
-export const NO_DEVICE: DeviceFill = { tones: { levels: null, bitsPerChannel: null }, pixel: { mode: "fill", sizePx: 1 }, panel: { kind: "none" }, cell: NO_GAP, glow: null, ghostSeconds: 0, shell: null };
+export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: null };
 
 /** 设备表（先后 = 下拉里的先后）。 */
 export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
   { id: "brick", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
-    tones: { levels: 2, bitsPerChannel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective-mono", off: "#99a38a", on: "#1f241f" }, cell: { shape: "ring", gap: 0 },
-    glow: null, ghostSeconds: 0.1, shell: { frame: "#262626", body: "#d9b23c", depth: 0.45 } } },
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f" }, cell: { shape: "ring", gap: 0 },
+    bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
   { id: "casio", name: "卡西欧", note: "fx-9750GII：128×64 黑白点阵液晶，没有背光、只有两档、反应很慢，屏嵌得深", fill: {
-    tones: { levels: 2, bitsPerChannel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective-mono", off: "#869791", on: "#152124" }, cell: { shape: "square", gap: 0.06 },
-    glow: null, ghostSeconds: 0.15, shell: { frame: "#dddbc4", body: "#31333a", depth: 1 } } },
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124" }, cell: { shape: "square", gap: 0.06 },
+    bloom: null, ghost_seconds: 0.15, shell: { bezel: "#dddbc4", body: "#31333a", depth: 1 } } },
   { id: "gb", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
-    tones: { levels: 4, bitsPerChannel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective-mono", off: "#808a5e", on: "#212b1f" }, cell: { shape: "square", gap: 0.1 },
-    glow: null, ghostSeconds: 0.06, shell: { frame: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
+    tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f" }, cell: { shape: "square", gap: 0.1 },
+    bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
   { id: "gba", name: "GBA", note: "240×160 彩色反射屏，没有背光、偏暗偏灰，15 位色", fill: {
-    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective-color" }, cell: { shape: "square", gap: 0.12 },
-    glow: null, ghostSeconds: 0.04, shell: { frame: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective_color" }, cell: { shape: "square", gap: 0.12 },
+    bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
   { id: "nds", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
-    tones: { levels: null, bitsPerChannel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
-    glow: null, ghostSeconds: 0.02, shell: { frame: "#232327", body: "#cfd0d6", depth: 0 } } },
+    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+    bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0 } } },
   { id: "psp", name: "PSP", note: "480×272 带背光的液晶，16 位色", fill: {
-    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
-    glow: null, ghostSeconds: 0.02, shell: { frame: "#08080a", body: "#17171b", depth: 0 } } },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+    bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },
   { id: "tv", name: "老电视游戏机", note: "320×240 接 CRT 电视：复合视频的色度横糊、扫描线、荫罩、四角暗，16 位色", fill: {
-    tones: { levels: null, bitsPerChannel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt-tv" }, cell: NO_GAP,
-    glow: null, ghostSeconds: 0.012, shell: { frame: "#0c0c0e", body: "#232326", depth: 0 } } },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,
+    bloom: null, ghost_seconds: 0.012, shell: { bezel: "#0c0c0e", body: "#232326", depth: 0 } } },
   { id: "vga", name: "VGA 显示器", note: "640×480 的 CRT 显示器：细扫描线、栅格、四角暗得少", fill: {
-    tones: { levels: null, bitsPerChannel: null }, pixel: fixed(640, 480, 2), panel: { kind: "crt-pc" }, cell: NO_GAP,
-    glow: null, ghostSeconds: 0.008, shell: { frame: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
+    tones: { levels: null, bits_per_channel: null }, pixel: fixed(640, 480, 2), panel: { kind: "crt_pc" }, cell: NO_GAP,
+    bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
   // Tron 的那台：实验室「青 Tron · 复古」= 320×240 + CRT 电视 + 街机显示器的框；三维用铺满 ×3（user 10 月 T85「tron的分辨率能不能别那么拉跨」），铺满没有地方画壳。
   // 辉光 1.8 / 1.2（2026-12-10 Opus 从 1 / 0.7 调的，待 user 调）。
   { id: "tron", name: "Tron 街机", note: "街机里的 CRT：扫描线、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
-    tones: { levels: null, bitsPerChannel: null }, pixel: { mode: "fill", sizePx: 3 }, panel: { kind: "crt-tv" }, cell: NO_GAP,
-    glow: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghostSeconds: 0.012, shell: null } },
+    tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_tv" }, cell: NO_GAP,
+    bloom: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghost_seconds: 0.012, shell: null } },
 ];
 export const deviceName = (id: string): string => DEVICES.find((d) => d.id === id)?.name ?? id;

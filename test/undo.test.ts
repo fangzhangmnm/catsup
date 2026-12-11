@@ -480,7 +480,7 @@ describe("src/document-model/undo 合同测试：稠密数组（第三小段）"
     const t = a.table("t")!, s = wp.begin();
     for (const [c, v] of [["f", Number.NaN], ["f", -Infinity], ["i", 2 ** 31], ["i", 0.5], ["u", 3], ["u", -1], ["b", 2]] as [string, number][]) throws(() => t.set(s.pass, c, [0], [v]));
     throws(() => t.addColumn(s.pass, { name: "w", type: "bool", tuple_size: 2 }), /tuple_size/);
-    throws(() => t.addColumn(s.pass, { name: "w", type: "generic_float", tuple_size: 65 }), /width/);
+    throws(() => t.addColumn(s.pass, { name: "w", type: "generic_float", tuple_size: 65 }), /tuple_size/);
     throws(() => t.addColumn(s.pass, { name: "w", type: "text" as "bool" }), /unknown column type/);
     // 列的种类带的那几栏（上岸表第 97 件）：带量纲的要 unit、枚举要 names、别的种类不许带
     throws(() => t.addColumn(s.pass, { name: "w", type: "float_with_unit" }), /needs unit/);

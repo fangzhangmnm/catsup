@@ -22,50 +22,50 @@ const orNull = (v: unknown, f: (x: unknown) => boolean): boolean => v === null |
 function lighting(v: unknown): boolean {
   if (!obj(v)) return false;
   switch (v.kind) {
-    case "unlit": case "camera": case "full": return true;
-    case "bands": return nums(v, "bands", "soft", "ramp", "contrast", "azimuthDeg", "elevationDeg") && (v.bands as number) >= 2 && colors(v, "shadowTint");
-    case "rim": return nums(v, "shade", "rim", "rimPower") && colors(v, "rimColor");
+    case "unlit": case "headlight": case "standard": return true;
+    case "quantized": return nums(v, "bands", "soft", "ramp", "contrast", "azimuth_deg", "elevation_deg") && (v.bands as number) >= 2 && colors(v, "shadow_tint");
+    case "rim": return nums(v, "shade", "rim", "rim_power") && colors(v, "rim_color");
     default: return false;
   }
 }
-const surface = (v: unknown): boolean => obj(v) && (v.kind === "model" || v.kind === "part" || v.kind === "override") && color(v.base) && orNull(v.back, color)
-  && nums(v, "metal", "rough", "coat", "coatRough", "spec") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color));
+const surface = (v: unknown): boolean => obj(v) && (v.kind === "model" || v.kind === "part" || v.kind === "override") && color(v.color) && orNull(v.back, color)
+  && nums(v, "metallic", "roughness", "coat", "coat_roughness", "specular") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color));
 function environment(v: unknown): boolean {
   if (!obj(v)) return false;
   if (v.kind === "document") return true;
   return v.kind === "override" && color(v.background)
-    && orNull(v.sky, (s) => obj(s) && typeof s.recipe === "string" && nums(s, "amount", "exposure", "sunAzimuthDeg", "sunElevationDeg"))
+    && orNull(v.sky, (s) => obj(s) && typeof s.recipe === "string" && nums(s, "amount", "exposure", "sun_azimuth_deg", "sun_elevation_deg"))
     && orNull(v.ground, color)
-    && orNull(v.occlusion, (a) => obj(a) && nums(a, "amount", "radius", "groundRadius", "soft"));
+    && orNull(v.ambient_occlusion, (a) => obj(a) && nums(a, "amount", "radius", "ground_radius", "soft"));
 }
-const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered-4x4", "n64"]);
+const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
 /** 颜色轴里画风自己的那一半：色板、抖动。 */
 const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither);
-const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bitsPerChannel, (b) => num(b) && (b as number) >= 1);
-const line = (v: unknown): boolean => obj(v) && bool(v.sketch)
-  && orNull(v.outline, (o) => obj(o) && (o.side === "inside" || o.side === "outside") && color(o.color) && nums(o, "followBase", "shade") && bool(o.darkSide) && bool(o.inner) && (o.widthPx === 1 || o.widthPx === 2))
-  && orNull(v.glow, (g) => obj(g) && color(g.color) && nums(g, "core", "widthPx", "profile", "hidden"));
+const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
+const line = (v: unknown): boolean => obj(v) && orNull(v.edge_style, (e) => obj(e))
+  && orNull(v.outline, (o) => obj(o) && (o.side === "inside" || o.side === "outside") && color(o.color) && nums(o, "follow_base", "shade") && bool(o.dark_side) && bool(o.inner) && (o.width_px === 1 || o.width_px === 2))
+  && orNull(v.glow, (g) => obj(g) && color(g.color) && nums(g, "core", "width_px", "profile", "hidden"));
 const size = (v: unknown): boolean => v === undefined || (num(v) && v >= 1);
 function pixel(v: unknown): boolean {
-  if (!obj(v) || !size(v.sizePx)) return false;
+  if (!obj(v) || !size(v.pixel_size)) return false;
   if (v.mode === "fill") return true;
   return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
 }
-const PANELS: ReadonlySet<unknown> = new Set(["none", "crt-tv", "crt-pc", "backlit", "reflective-color"]);
-const panel = (v: unknown): boolean => obj(v) && (PANELS.has(v.kind) || (v.kind === "reflective-mono" && colors(v, "off", "on")));
+const PANELS: ReadonlySet<unknown> = new Set(["none", "crt_tv", "crt_pc", "backlit", "reflective_color"]);
+const panel = (v: unknown): boolean => obj(v) && (PANELS.has(v.kind) || (v.kind === "reflective_mono" && colors(v, "off", "on")));
 const cell = (v: unknown): boolean => obj(v) && (v.shape === "square" || v.shape === "ring") && num(v.gap) && v.gap >= 0;
 const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
-const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "frame", "body") && num(x.depth));
+const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth));
 /** 设备填的块：不写 = 跟设备；写了就要对。 */
 const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
-const marks = (v: unknown): boolean => obj(v) && colors(v, "faceSelected", "faceActive", "faceHover", "edgeSelected", "edgeActive", "pointSelected", "pointActive", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
+const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
 
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：光照、表面、环境、线、选中的那一套、色板和抖动、设备的名字都在；设备填的七块写了的都对。
  *  设备的名字只要是一个不空的词：这个程序不认识的设备照样合法（填的时候照「无」、说一句）。 */
 export function isStoredLook(v: unknown): v is StoredLook {
   return obj(v) && lighting(v.lighting) && surface(v.surface) && environment(v.environment) && line(v.line) && marks(v.marks) && color2(v.color)
     && typeof v.device === "string" && v.device.length > 0
-    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.glow, glow) && opt(v.ghostSeconds, (g) => num(g) && g >= 0) && opt(v.shell, shell);
+    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell);
 }
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */

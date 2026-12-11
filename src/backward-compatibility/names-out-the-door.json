@@ -5,8 +5,8 @@
       "fields": ["active_path"],
       "tenants": []
     },
-    "app-state": {
-      "fields": ["mode", "tool"],
+    "app_state": {
+      "fields": [],
       "tenants": ["mode", "tool"]
     },
     "arc": {
@@ -15,14 +15,14 @@
     },
     "audio": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
     "axes": {
       "fields": ["mode"],
       "tenants": []
     },
     "bevel": {
-      "fields": ["bevelClamp", "bevelLoopSlide", "bevelMarkSeam", "bevelMarkSharp", "bevelMiterInner", "bevelMiterOuter", "bevelOffsetType", "bevelProfile", "bevelSegments", "bevelSpread", "bevelVmesh"],
+      "fields": ["clamp", "loop_slide", "mark_seam", "mark_sharp", "miter_inner", "miter_outer", "offset_type", "profile", "segments", "spread", "vmesh"],
       "tenants": []
     },
     "brep": {
@@ -37,20 +37,24 @@
       "fields": ["editor_camera"],
       "tenants": []
     },
-    "catsup-container": {
+    "catsup_container": {
       "fields": ["thumbnail"],
-      "tenants": ["catsup-kernel", "catsup-workbench", "reference-window"]
+      "tenants": ["catsup_kernel", "catsup_workbench", "reference_window"]
     },
-    "catsup-kernel": {
+    "catsup_kernel": {
       "fields": ["conventions", "written_by"],
-      "tenants": ["audio", "definitions", "editor_scenes", "images", "imports", "layers", "materials", "origins", "texts", "textures"]
+      "tenants": ["audio", "definitions", "editor_scenes", "images", "import_origins", "import_replicas", "layers", "materials", "texts"]
     },
-    "catsup-workbench": {
+    "catsup_workbench": {
       "fields": [],
-      "tenants": ["app-state", "config", "view"]
+      "tenants": ["app_state", "config", "view"]
     },
     "circle": {
       "fields": ["segments"],
+      "tenants": []
+    },
+    "color_settings": {
+      "fields": ["value"],
       "tenants": []
     },
     "compass": {
@@ -59,26 +63,38 @@
     },
     "config": {
       "fields": [],
-      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "loopCut", "move", "offset", "paintEraser", "paintPen", "pick", "pp", "proportional", "rotate", "scale", "select", "selectDrag", "shrink", "snap", "softErase", "transform", "weldErase"]
+      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_eraser", "paint_pen", "pick", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
     },
     "copy": {
-      "fields": ["orient", "pivot"],
+      "fields": ["orientation", "pivot"],
       "tenants": []
     },
     "create": {
-      "fields": ["kind", "lockAspect", "size"],
+      "fields": ["kind", "lock_aspect", "size"],
+      "tenants": []
+    },
+    "default_smooth_mode": {
+      "fields": ["value"],
       "tenants": []
     },
     "definitions": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["brep", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "unknown-type", "uv_layout", "view_layer"]
+      "tenants": ["brep", "color_settings", "default_smooth_mode", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "root", "select_locked", "transform", "unknown_type", "uv_layout", "view_layer"]
     },
     "editor_scenes": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
     "empty": {
       "fields": ["tables"],
+      "tenants": []
+    },
+    "extrude_freeform": {
+      "fields": ["even", "mode"],
+      "tenants": []
+    },
+    "extrude_hard_surface": {
+      "fields": ["mode"],
       "tenants": []
     },
     "float_windows": {
@@ -103,11 +119,19 @@
     },
     "images": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
-    "imports": {
+    "import_origins": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+    },
+    "import_replicas": {
+      "fields": ["_etag", "_timestamp", "content", "unlisted"],
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+    },
+    "inset": {
+      "fields": ["boundary", "edge_rail", "even", "individual", "outset", "relative", "select_outer"],
+      "tenants": []
     },
     "layer": {
       "fields": ["value"],
@@ -115,7 +139,7 @@
     },
     "layers": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
     "locked": {
       "fields": ["value"],
@@ -125,13 +149,13 @@
       "fields": ["look", "look_presets"],
       "tenants": []
     },
-    "loopCut": {
+    "loop_cut": {
       "fields": ["cuts"],
       "tenants": []
     },
     "materials": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
     "mesh": {
       "fields": ["tables"],
@@ -146,22 +170,14 @@
       "tenants": []
     },
     "move": {
-      "fields": ["copy", "orient", "pivot", "slide"],
+      "fields": ["copy", "orientation", "pivot", "slide"],
       "tenants": []
     },
-    "offset": {
-      "fields": ["boundary", "edgeRail", "even", "individual", "outset", "relative", "selectOuter"],
-      "tenants": []
-    },
-    "origins": {
-      "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
-    },
-    "paintEraser": {
+    "paint_eraser": {
       "fields": ["hardness", "opacity", "size"],
       "tenants": []
     },
-    "paintPen": {
+    "paint_pen": {
       "fields": ["brush", "hardness", "opacity", "size"],
       "tenants": []
     },
@@ -170,22 +186,14 @@
       "tenants": []
     },
     "pick": {
-      "fields": ["pickEdges", "pickFaces", "pickVerts"],
-      "tenants": []
-    },
-    "pixel_format": {
-      "fields": ["value"],
-      "tenants": []
-    },
-    "pp": {
-      "fields": ["extrudeEven", "extrudeMode", "mode"],
+      "fields": ["edges", "faces", "points"],
       "tenants": []
     },
     "proportional": {
-      "fields": ["proportional", "proportionalConnected", "proportionalFalloff", "proportionalProjected", "proportionalSize"],
+      "fields": ["connected", "enabled", "falloff", "projected", "size"],
       "tenants": []
     },
-    "reference-window": {
+    "reference_window": {
       "fields": ["files"],
       "tenants": []
     },
@@ -194,18 +202,18 @@
       "tenants": []
     },
     "rotate": {
-      "fields": ["copy", "orient", "pivot"],
+      "fields": ["copy", "orientation", "pivot"],
       "tenants": []
     },
     "scale": {
-      "fields": ["orient", "pivot"],
+      "fields": ["orientation", "pivot"],
       "tenants": []
     },
     "select": {
       "fields": ["mode"],
       "tenants": []
     },
-    "selectDrag": {
+    "select_drag": {
       "fields": ["drag"],
       "tenants": []
     },
@@ -217,35 +225,27 @@
       "fields": ["even"],
       "tenants": []
     },
-    "smooth_default": {
-      "fields": ["value"],
-      "tenants": []
-    },
     "snap": {
-      "fields": ["lock", "snapLength", "snapToGeometry", "snapToGrid"],
+      "fields": ["length", "lock", "to_geometry", "to_grid"],
       "tenants": []
     },
-    "softErase": {
-      "fields": ["action", "maxDeg"],
+    "soft_erase": {
+      "fields": ["action", "max_deg"],
       "tenants": []
     },
     "texts": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "pixel_format", "root", "select_locked", "smooth_default", "transform", "uv_layout", "view_layer"]
-    },
-    "textures": {
-      "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["geometry_type", "hidden", "layer", "locked", "modifiers", "parts", "root", "select_locked", "smooth_default", "transform", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
     },
     "tool": {
       "fields": ["tool"],
       "tenants": []
     },
     "transform": {
-      "fields": ["copy", "orient", "pivot", "value"],
+      "fields": ["copy", "orientation", "pivot", "value"],
       "tenants": []
     },
-    "unknown-type": {
+    "unknown_type": {
       "fields": ["tables"],
       "tenants": []
     },
@@ -254,15 +254,15 @@
       "tenants": []
     },
     "view": {
-      "fields": ["active_path", "editor_camera", "float_window", "hierarchy_expanded", "hierarchy_merged"],
+      "fields": [],
       "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "xray"]
     },
     "view_layer": {
       "fields": ["value"],
       "tenants": []
     },
-    "weldErase": {
-      "fields": ["action", "maxDeg"],
+    "weld_erase": {
+      "fields": ["action", "max_deg"],
       "tenants": []
     },
     "xray": {
@@ -278,7 +278,7 @@
       "1": []
     },
     "truth columns of geometry type mesh": {
-      "1": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: floatWithUnit x3"]
+      "2": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"]
     }
   }
 }

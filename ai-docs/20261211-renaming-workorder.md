@@ -28,4 +28,12 @@
 
 ## 做到哪
 
-（施工时往下记）
+- **第 1 段（persistence）做完**（2026-12-11，Claude Fable 5.2）。全套 = 开工前的基线（953 过；红的 4 条开工前就红：自由建模随机走 3 条、一条 import 守卫，和改名无关）。
+  - 号：容器 3.0.0（清单里写的 who 换成了下划线，所以容器也升了）、内核 22.0.0、几何类型 mesh 2.0.0、配置 2.0.0、键换过的配置组 2.0.0（pick、snap、proportional、bevel、create、copy、move、rotate、scale、transform）、视图的子模块 camera / float_windows / look 2.0.0、AppState 的子模块 tool 2.0.0。名字也变了的（import_replicas、color_settings、inset、extrude_freeform……）是新的客户，从 1.0.0 起。
+  - 改名表清空；名字的登记从空的重新生成（67 个客户）；新守卫：声明的名字一律 snake_case（`test/name-changes.test.ts` 末尾）。
+  - **工具选项在代码里的键没有改**（披露）：一把工具的选项在代码里是平铺的一行，几组共用的选项和工具自己的并排，所以代码里的键带着组名（`proportionalSize`、`bevelClamp`）。存进文件的键名写在每个选项的声明里（`stored`，`src/controller/tool-options.ts`），读写配置之前过 `storedKey`。要把代码里的键也改掉 = 把平铺的一行改成按组取，是另一件事。
+  - 工具的 id 是存进文件的值，直接改了：extrude、inset、follow_me、loop_cut、poly_build、edge_mark、dissolve_erase、weld_erase、soft_erase、erase_face、brush_*、paint_pen、paint_eraser、paint_bucket。**没有 user 的决定、没动的缩写**：rrect、crect、eyedrop。
+  - 推拉的配置组拆成 extrude_freeform（mode、even）和 extrude_hard_surface（mode）；工具位叫 extrude，它自己的配置组没有键。
+  - 画风：`edge_style` 是 `{}`（画）或者 null（不画）；DeviceFill、DEVICE_BLOCKS 里的 glow 跟着叫 bloom；引擎里面的结构（recipe、overlay）没有动。
+  - 老程序的目录（src/editor、src/kernel、src/scene、src/format、src/mesh、src/attr）没有动。
+- 第 2 段（API）：接着做。

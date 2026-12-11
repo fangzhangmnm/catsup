@@ -80,7 +80,7 @@ function memberTable(leases: readonly Lease[]): Obj {
 /** 配置（一个家的那一份）：一个模块的文件；里面的每个配置组是它的成员。 */
 class ConfigClient extends Client<Uint8Array, ConfigValues> {
   readonly who = "config";
-  readonly version = version(1, 0, 0);
+  readonly version = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工）：配置组的名字照用语规范换过，没有转换
   override readonly tenants: readonly AnyClient[];
   constructor(groups: readonly ConfigGroupDecl[], home: ConfigHome) {
     super();

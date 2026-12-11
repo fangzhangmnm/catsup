@@ -9,7 +9,7 @@
 //   后一半 = 像素图变成画板上的图：面板、像素形状、辉光、残影、塑料壳。
 // 谁填哪几格：
 //   · 画风预设（入口树的叶子 src/look/tree.ts、「我存的」）填整份 StoredLook。
-//   · 设备（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那七块：tones（能显示几档、色深）、pixel、panel、cell、glow、ghostSeconds、shell。
+//   · 设备（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那七块：tones（能显示几档、色深）、pixel、panel、cell、bloom、ghost_seconds、shell。
 //     文件里这七块每一块要么不写（= 跟设备，设备表改了跟着变），要么写自己的值（= 覆盖，之后不跟）。
 //   · 光照、表面、环境、线、选中的那一套、色板、抖动：永远写在文件里，设备不管。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
@@ -17,12 +17,12 @@ import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlo
 import { lookGapsOf } from "./check.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill } from "./devices.ts";
 
-/** 像素那一块在文件里的样子：sizePx（一个画面像素看上去多大）可以不写 = 跟设备的。 */
+/** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel =
-  | { readonly mode: "fill"; readonly sizePx?: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly sizePx?: number };
+  | { readonly mode: "fill"; readonly pixel_size?: number }
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size?: number };
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
-export interface StoredTones { readonly levels: number | null; readonly bitsPerChannel: number | null }
+export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }
 
 /** 文件里的一份画风。 */
 export interface StoredLook {
@@ -40,12 +40,12 @@ export interface StoredLook {
   readonly pixel?: StoredPixel;
   readonly panel?: LookPanel;
   readonly cell?: LookCell;
-  readonly glow?: LookGlow | null;
-  readonly ghostSeconds?: number;
+  readonly bloom?: LookGlow | null;
+  readonly ghost_seconds?: number;
   readonly shell?: LookShell | null;
 }
 /** 设备填的七块的名字（文件里的键）。 */
-export const DEVICE_BLOCKS = ["tones", "pixel", "panel", "cell", "glow", "ghostSeconds", "shell"] as const;
+export const DEVICE_BLOCKS = ["tones", "pixel", "panel", "cell", "bloom", "ghost_seconds", "shell"] as const;
 export type DeviceBlock = typeof DEVICE_BLOCKS[number];
 /** 这一份画风里写了自己的值、不跟设备的是哪几块。 */
 export const overriddenBlocks = (s: StoredLook): DeviceBlock[] => DEVICE_BLOCKS.filter((b) => Object.prototype.hasOwnProperty.call(s, b) && (s as unknown as Record<string, unknown>)[b] !== undefined);
@@ -67,16 +67,16 @@ export function resolveLook(s: StoredLook): { readonly look: Look; readonly note
   const tones = s.tones ?? d.tones;
   const px = s.pixel;
   const pixel: LookPixel = !px ? d.pixel
-    : px.mode === "fill" ? { mode: "fill", sizePx: px.sizePx ?? d.pixel.sizePx }
-    : { mode: "fixed", width: px.width, height: px.height, sizePx: px.sizePx ?? d.pixel.sizePx };
+    : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
+    : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size };
   const look: Look = {
     lighting: s.lighting, surface: s.surface, environment: s.environment, line: s.line, marks: s.marks,
-    color: { palette: s.color.palette, levels: tones.levels, bitsPerChannel: tones.bitsPerChannel, dither: s.color.dither },
+    color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
     pixel,
     screen: {
       panel: s.panel ?? d.panel, cell: s.cell ?? d.cell,
-      glow: s.glow !== undefined ? s.glow : d.glow,
-      ghostSeconds: s.ghostSeconds ?? d.ghostSeconds,
+      bloom: s.bloom !== undefined ? s.bloom : d.bloom,
+      ghost_seconds: s.ghost_seconds ?? d.ghost_seconds,
       shell: s.shell !== undefined ? s.shell : d.shell,
     },
   };

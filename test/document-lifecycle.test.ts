@@ -242,7 +242,7 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
   const ALL = "manifest.json,workbench/app_state.json,workbench/config.json,workbench/view.json,workbench/workbench.json";
   /** 动工作台的三个顶层对象各一样：相机、手上的工具、吸附锁。 */
   const touch = (w: Workbench): void => {
-    w.view.set(EDITOR_CAMERA, { ...w.view.get(EDITOR_CAMERA, SCENE), yaw: 1.25, halfH: 7 }, SCENE);
+    w.view.set(EDITOR_CAMERA, { ...w.view.get(EDITOR_CAMERA, SCENE), yaw: 1.25, half_h: 7 }, SCENE);
     w.appState.set(TOOL, "move", SCENE);
     assert(w.config.set(SNAP_GROUP, SNAP_LOCK, true), "吸附锁收下了");
   };

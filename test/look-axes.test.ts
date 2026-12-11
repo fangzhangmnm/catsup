@@ -70,7 +70,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("Tron 的面和线拆开了：轮廓光的面配线稿、发光的线配跟相机的平光，各自翻得出来", () => {
     const t = leaf("crt-tron");
-    const faceOnly = compileLook({ ...t, line: { sketch: true, outline: null, glow: null } }).recipe;
+    const faceOnly = compileLook({ ...t, line: { edge_style: {}, outline: null, glow: null } }).recipe;
     assert(faceOnly.material.shade === "rim" && faceOnly.material.glow === null && faceOnly.material.edges === "all", "只要轮廓光的面");
     eq(faceOnly.light.gridColor, undefined, "没有发光的线 = 网格照背景算");
     const lineOnly = compileLook({ ...PLAIN, line: t.line }).recipe;
@@ -78,13 +78,13 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
   });
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {
-    const odd: Look = { ...PLAIN, environment: { kind: "document" }, pixel: { mode: "fixed", width: 320, height: 240, sizePx: 3 },
-      color: { palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], levels: null, dither: "n64", bitsPerChannel: 5 } };
+    const odd: Look = { ...PLAIN, environment: { kind: "document" }, pixel: { mode: "fixed", width: 320, height: 240, pixel_size: 3 },
+      color: { palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], levels: null, dither: "n64", bits_per_channel: 5 } };
     const before = JSON.stringify(odd), c = compileLook(odd);
     eq(JSON.stringify(odd), before, "翻的时候不改值");
     for (const w of ["照文档", "色板", "N64"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
     eq(JSON.stringify(c.recipe.screen.fixed), JSON.stringify({ width: 320, height: 240 }), "固定屏照宽高画");
-    const full = compileLook({ ...PLAIN, lighting: { kind: "full" } });
+    const full = compileLook({ ...PLAIN, lighting: { kind: "standard" } });
     assert(full.recipe.material.shade === "camera" && full.gaps.some((g) => g.includes("全量")), "全量没有天 = 照平光画、说一句");
   });
 
@@ -92,20 +92,20 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const casio = stored("casio"), dev = DEVICES.find((d) => d.id === "casio")!.fill;
     eq(overriddenBlocks(casio).join(","), "", "卡西欧这片叶子屏的那一半都不写 = 跟设备");
     const r = resolveLook(casio).look;
-    eq(JSON.stringify(r.pixel), JSON.stringify(dev.pixel)); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghostSeconds, dev.ghostSeconds);
+    eq(JSON.stringify(r.pixel), JSON.stringify(dev.pixel)); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghost_seconds, dev.ghost_seconds);
     eq(r.color.levels, 2, "卡西欧只有两档（user 12-10「卡西欧液晶不应该支持灰度」）");
     eq(JSON.stringify(compileLook(r).recipe.post.quantize), JSON.stringify({ levels: 2, dark: 0, light: 0xffffff, dither: false, bits: null }), "两档、不抖动");
     eq(compileLook(leaf("casio-dither")).recipe.post.quantize!.dither, true, "抖动是颜色轴上画风自己的那一格");
     eq(compileLook(leaf("gb")).recipe.post.quantize!.levels, 4);
     eq(compileLook(leaf("gba")).recipe.post.quantize!.bits, 5, "只收色深");
     // 覆盖一块：别的照旧跟设备
-    const mine: StoredLook = { ...casio, pixel: { mode: "fill" }, ghostSeconds: 0 };
-    eq(overriddenBlocks(mine).join(","), "pixel,ghostSeconds");
+    const mine: StoredLook = { ...casio, pixel: { mode: "fill" }, ghost_seconds: 0 };
+    eq(overriddenBlocks(mine).join(","), "pixel,ghost_seconds");
     const m = resolveLook(mine).look;
-    eq(JSON.stringify(m.pixel), JSON.stringify({ mode: "fill", sizePx: 3 }), "铺满、没写多大 = 照设备的像素大小");
-    eq(m.screen.ghostSeconds, 0); eq(JSON.stringify(m.screen.panel), JSON.stringify(dev.panel));
+    eq(JSON.stringify(m.pixel), JSON.stringify({ mode: "fill", pixel_size: 3 }), "铺满、没写多大 = 照设备的像素大小");
+    eq(m.screen.ghost_seconds, 0); eq(JSON.stringify(m.screen.panel), JSON.stringify(dev.panel));
     eq(JSON.stringify(followDevice(mine)), JSON.stringify(casio), "都跟设备 = 去掉自己的值");
-    eq(JSON.stringify(resolveLook({ ...mine, device: "gb" }).look.pixel), JSON.stringify({ mode: "fill", sizePx: 3 }));
+    eq(JSON.stringify(resolveLook({ ...mine, device: "gb" }).look.pixel), JSON.stringify({ mode: "fill", pixel_size: 3 }));
     const lost = { ...casio, device: "from-the-future" };
     assert(isLook(lost), "不认识的设备照样合法");
     assert(lookGaps(lost).some((g) => g.includes("from-the-future")), "说一句");
@@ -118,10 +118,10 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const t = stored("crt-tron");
     assert(isLook(JSON.parse(JSON.stringify(t))), "叶子过 JSON 来回照样合法");
     assert(!isLook({ ...t, lighting: { kind: "raytrace" } }), "不认识的光照 = 不合法");
-    assert(!isLook({ ...t, surface: { ...t.surface, base: "#FFF" } }), "颜色只认 #rrggbb 小写");
-    assert(!isLook({ ...t, pixel: { mode: "fill", sizePx: 0 } }), "像素至少 1");
+    assert(!isLook({ ...t, surface: { ...t.surface, color: "#FFF" } }), "颜色只认 #rrggbb 小写");
+    assert(!isLook({ ...t, pixel: { mode: "fill", pixel_size: 0 } }), "像素至少 1");
     assert(isLook({ ...t, pixel: { mode: "fill" } }), "铺满可以不写多大（= 跟设备的）");
-    assert(!isLook({ ...t, panel: { kind: "plasma" } }) && !isLook({ ...t, panel: { kind: "reflective-mono" } }), "面板：不认识的种类、单色反射屏少两色 = 不合法");
+    assert(!isLook({ ...t, panel: { kind: "plasma" } }) && !isLook({ ...t, panel: { kind: "reflective_mono" } }), "面板：不认识的种类、单色反射屏少两色 = 不合法");
     const { line: _x, ...noLine } = t; assert(!isLook(noLine), "少一条轴 = 不合法");
     const { device: _d, ...noDevice } = t; assert(!isLook(noDevice), "设备的名字要在");
     assert(!isLook({ ...t, screen: { glow: null, vignette: 0, kind: "gb" } } as unknown) || true, "（12-10 当天早先的 screen.kind 那种不认识的格不拦，但那样的一份没有 device = 上一条已经不合法）");

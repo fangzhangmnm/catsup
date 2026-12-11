@@ -45,10 +45,10 @@ const withAxis = (l: StoredLook, a: AxisId, v: unknown): StoredLook => (a === "p
 function axisSaid(a: AxisId, v: unknown): string {
   const x = v as Record<string, unknown> | null;
   switch (a) {
-    case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "camera" ? "平光（跟相机）" : k === "bands" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
+    case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "headlight" ? "平光（跟相机）" : k === "quantized" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
     case "surface": { const k = x!.kind; return k === "model" ? "照模型" : k === "part" ? "一件一色" : "覆盖成一种材质"; }
     case "environment": return x!.kind === "document" ? "照文档" : "覆盖";
-    case "line": { const l = v as StoredLook["line"], parts = [l.sketch ? "线稿" : "", l.outline ? "像素描边" : "", l.glow ? "发光的线" : ""].filter(Boolean); return parts.length ? parts.join(" + ") : "没有线"; }
+    case "line": { const l = v as StoredLook["line"], parts = [l.edge_style ? "线稿" : "", l.outline ? "像素描边" : "", l.glow ? "发光的线" : ""].filter(Boolean); return parts.length ? parts.join(" + ") : "没有线"; }
     case "palette": return v === null ? "不限" : `${(v as readonly string[]).length} 色`;
   }
 }
@@ -195,7 +195,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const topics: readonly (readonly [string, string | null, ViewSettingsSection["fields"]])[] = [
       ["screen-color", "颜色", [blockField(now, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
       ["screen-pixel", null, [blockField(now, "pixel")]],
-      ["screen-panel", "效果", ["panel", "cell", "glow", "ghostSeconds"].map((b) => blockField(now, b))],
+      ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(now, b))],
       ["screen-shell", null, [blockField(now, "shell")]],
     ];
     const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));

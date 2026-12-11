@@ -24,10 +24,10 @@ export interface AccentChoice {
 /** 选中色的几套（先后 = 下拉里的先后；第一套是默认）。 */
 export const ACCENTS: readonly AccentChoice[] = [
   { id: "look", label: "跟画风", hint: "线稿 / 剪纸蓝，写实 / 铸铜 / 像素描边红；1-bit / Tron 用自己的", marks: null },
-  { id: "blue", label: "蓝", marks: { faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0" }, scrub: "#cc3333", warn: "#d97706" },
-  { id: "red", label: "红", hint: "将删换成橙、检查换成紫", marks: { faceSelected: "#eda3a6", faceActive: "#e67a7f", faceHover: "#f3c2c4", edgeSelected: "#d8323a", edgeActive: "#ea8e93", pointSelected: "#d8323a", pointActive: "#ea8e93" }, scrub: "#f08a00", warn: "#8b5cf6" },
-  { id: "orange", label: "橙", hint: "检查换成紫", marks: { faceSelected: "#f4bb85", faceActive: "#ef9f54", faceHover: "#f8d6b6", edgeSelected: "#e8760a", edgeActive: "#f2b478", pointSelected: "#e8760a", pointActive: "#f2b478" }, warn: "#8b5cf6" },
-  { id: "green", label: "绿", marks: { faceSelected: "#97c5ab", faceActive: "#6dae89", faceHover: "#c0dccd", edgeSelected: "#2e8b57", edgeActive: "#8cbfa3", pointSelected: "#2e8b57", pointActive: "#8cbfa3" } },
+  { id: "blue", label: "蓝", marks: { face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0" }, scrub: "#cc3333", warn: "#d97706" },
+  { id: "red", label: "红", hint: "将删换成橙、检查换成紫", marks: { face_selected: "#eda3a6", face_active: "#e67a7f", face_hover: "#f3c2c4", edge_selected: "#d8323a", edge_active: "#ea8e93", point_selected: "#d8323a", point_active: "#ea8e93" }, scrub: "#f08a00", warn: "#8b5cf6" },
+  { id: "orange", label: "橙", hint: "检查换成紫", marks: { face_selected: "#f4bb85", face_active: "#ef9f54", face_hover: "#f8d6b6", edge_selected: "#e8760a", edge_active: "#f2b478", point_selected: "#e8760a", point_active: "#f2b478" }, warn: "#8b5cf6" },
+  { id: "green", label: "绿", marks: { face_selected: "#97c5ab", face_active: "#6dae89", face_hover: "#c0dccd", edge_selected: "#2e8b57", edge_active: "#8cbfa3", point_selected: "#2e8b57", point_active: "#8cbfa3" } },
 ];
 export const DEFAULT_ACCENT = ACCENTS[0]!.id;
 export const accentOf = (id: string): AccentChoice => ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]!;
@@ -37,11 +37,11 @@ export interface BlockChoice { readonly id: string; readonly label: string; read
 /** 设备填的一块在面板上的一格：名字、几档。下拉里第一档永远是「跟设备」（界面加，不在这张表里）。 */
 export interface BlockField { readonly block: DeviceBlock; readonly label: string; readonly choices: readonly BlockChoice[] }
 
-const fillN = (n: number): BlockChoice => ({ id: `fill-${n}`, label: n === 1 ? "原生" : `像素 ×${n}`, group: "铺满", value: { mode: "fill", sizePx: n } });
+const fillN = (n: number): BlockChoice => ({ id: `fill-${n}`, label: n === 1 ? "原生" : `像素 ×${n}`, group: "铺满", value: { mode: "fill", pixel_size: n } });
 const fixedWH = (id: string, w: number, h: number, who: string): BlockChoice => ({ id, label: `${w}×${h}`, group: "固定屏", hint: who, value: { mode: "fixed", width: w, height: h } });
 const withShell = DEVICES.filter((d) => d.fill.shell);
-const mono = DEVICES.filter((d) => d.fill.panel.kind === "reflective-mono");
-const glowing = DEVICES.find((d) => d.fill.glow);
+const mono = DEVICES.filter((d) => d.fill.panel.kind === "reflective_mono");
+const glowing = DEVICES.find((d) => d.fill.bloom);
 
 /** 设备填的七块各有哪几档（值都是文件里那一块的样子）。两色、壳、辉光的数不在这里另抄一份：取设备表里现成的。
  *  像素：「铺满（设备的像素大小）」「固定屏」不写 sizePx = 一个画面像素看上去多大照设备的（src/look/stored.ts 的 StoredPixel）。 */
@@ -54,18 +54,18 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     fixedWH("md", 320, 224, "MD"), fixedWH("ps1", 320, 240, "PS1 / N64"), fixedWH("psp", 480, 272, "PSP"), fixedWH("vga", 640, 480, "VGA / GameCube"),
   ] },
   { block: "tones", label: "几档", choices: [
-    { id: "any", label: "不限", value: { levels: null, bitsPerChannel: null } },
-    { id: "2", label: "两档（黑白）", group: "灰阶", value: { levels: 2, bitsPerChannel: null } },
-    { id: "4", label: "四档", group: "灰阶", value: { levels: 4, bitsPerChannel: null } },
-    { id: "b5", label: "15 位色", group: "色深", hint: "每通道 5 位", value: { levels: null, bitsPerChannel: 5 } },
-    { id: "b6", label: "18 位色", group: "色深", hint: "每通道 6 位", value: { levels: null, bitsPerChannel: 6 } },
+    { id: "any", label: "不限", value: { levels: null, bits_per_channel: null } },
+    { id: "2", label: "两档（黑白）", group: "灰阶", value: { levels: 2, bits_per_channel: null } },
+    { id: "4", label: "四档", group: "灰阶", value: { levels: 4, bits_per_channel: null } },
+    { id: "b5", label: "15 位色", group: "色深", hint: "每通道 5 位", value: { levels: null, bits_per_channel: 5 } },
+    { id: "b6", label: "18 位色", group: "色深", hint: "每通道 6 位", value: { levels: null, bits_per_channel: 6 } },
   ] },
   { block: "panel", label: "面板", choices: [
     { id: "none", label: "无", hint: "最近邻放大，不加面板的效果", value: { kind: "none" } },
-    { id: "crt-tv", label: "CRT 电视", group: "CRT", hint: "复合视频的色度横糊、扫描线、荫罩、四角暗", value: { kind: "crt-tv" } },
-    { id: "crt-pc", label: "CRT 显示器", group: "CRT", hint: "细扫描线、栅格、四角暗得少", value: { kind: "crt-pc" } },
+    { id: "crt_tv", label: "CRT 电视", group: "CRT", hint: "复合视频的色度横糊、扫描线、荫罩、四角暗", value: { kind: "crt_tv" } },
+    { id: "crt_pc", label: "CRT 显示器", group: "CRT", hint: "细扫描线、栅格、四角暗得少", value: { kind: "crt_pc" } },
     { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成", value: { kind: "backlit" } },
-    { id: "reflective-color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective-color" } },
+    { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color" } },
     ...mono.map((d) => ({ id: `mono-${d.id}`, label: `单色反射屏（${d.name}）`, group: "液晶", hint: "没有背光：画面的亮度 = 透光率，颜色是反光板和通电的液晶", value: d.fill.panel })),
   ] },
   { block: "cell", label: "像素形状", choices: [
@@ -75,11 +75,11 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "g12", label: "方格，缝 12%", value: { shape: "square", gap: 0.12 } },
     { id: "ring", label: "回字格", hint: "外框 + 空一圈 + 实心（俄罗斯方块机）；配大的像素", value: { shape: "ring", gap: 0 } },
   ] },
-  { block: "glow", label: "辉光", choices: [
+  { block: "bloom", label: "辉光", choices: [
     { id: "none", label: "无", value: null },
-    ...(glowing ? [{ id: "glow", label: "辉光 + 暗角", hint: `亮的线发光、四角压暗（${glowing.name}那一份）`, value: glowing.fill.glow }] : []),
+    ...(glowing ? [{ id: "glow", label: "辉光 + 暗角", hint: `亮的线发光、四角压暗（${glowing.name}那一份）`, value: glowing.fill.bloom }] : []),
   ] },
-  { block: "ghostSeconds", label: "残影", choices: [
+  { block: "ghost_seconds", label: "残影", choices: [
     { id: "0", label: "无", value: 0 },
     { id: "crt", label: "CRT 的余辉", hint: "亮的地方慢慢暗下去，约 0.012 秒", value: 0.012 },
     { id: "fast", label: "快的液晶", hint: "约 0.02 秒（背光液晶）", value: 0.02 },
@@ -94,7 +94,7 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
 /** 抖动的两档（颜色轴里画风自己的那一半，不归设备）。 */
 export const DITHER_CHOICES: readonly { readonly id: string; readonly label: string; readonly hint: string }[] = [
   { id: "none", label: "不抖动", hint: "档与档之间按最近的一档硬切" },
-  { id: "ordered-4x4", label: "4×4 有序抖动", hint: "档与档之间用网点过渡（要有色板、档数或者色深）" },
+  { id: "ordered_4x4", label: "4×4 有序抖动", hint: "档与档之间用网点过渡（要有色板、档数或者色深）" },
 ];
 /** 下拉里「文件里的值不是上面哪一档」时的那一档（灰着、选不了）。 */
 export const OTHER_CHOICE = "other";
@@ -111,7 +111,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
 /** 这一块的值落在哪一档（都不是 = OTHER_CHOICE）。像素那一块：设备给的值带着 sizePx，固定屏只比宽高。 */
 export function blockChoiceOf(f: BlockField, value: unknown): string {
   if (f.block === "pixel") {
-    const v = value as { mode?: string; width?: number; height?: number; sizePx?: number };
+    const v = value as { mode?: string; width?: number; height?: number; pixel_size?: number };
     if (v.mode === "fixed") return f.choices.find((c) => { const x = c.value as { mode: string; width?: number; height?: number }; return x.mode === "fixed" && x.width === v.width && x.height === v.height; })?.id ?? OTHER_CHOICE;
   }
   return f.choices.find((c) => sameValue(c.value, value))?.id ?? OTHER_CHOICE;

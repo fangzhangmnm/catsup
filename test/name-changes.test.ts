@@ -31,7 +31,7 @@ describe("出过门的名字：守卫", () => {
     const recorded = recordedNames(), now = productNames();
     const kernel = now.declared["catsup_kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
     const declared = { ...now.declared, "catsup_kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
-    // 从产品现在的表起（里面已经有真的改名：asset 类型 textures → images，2026-12-09），再故意拿掉两样
+    // 从产品现在的表起（2026-12-11 起是空的），再故意拿掉两样
     eq(namesWithoutDestination(recorded, declared, NAME_CHANGES).join("\n"), `catsup_kernel: tenant ${gone.tenant}\ncatsup_kernel: field ${gone.field}`, "没有去向的");
     const rows: NameChanges = { ...NAME_CHANGES, "catsup_kernel": [...(NAME_CHANGES["catsup_kernel"] ?? []), { kind: "tenant", from: gone.tenant, to: "some_new_type" }, { kind: "retired", what: "field", name: gone.field }] };
     eq(namesWithoutDestination(recorded, declared, rows).join("\n"), "", "表里有去向");
@@ -75,7 +75,8 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     eq(mapDiff(save(container, r.value, r.carried).raw as Files, now), null, "存出去 = 现在的名字的那个包，逐字节");
   });
 
-  it("产品现在的表（2026-12-09：asset 类型 textures → images，它的主 JSON texture.json → image.json）：照老名字写的包开得回来，存出去是现在的名字", () => {
+  it("一张真用过的表（2026-12-09：asset 类型 textures → images，它的主 JSON texture.json → image.json；产品的表 2026-12-11 清空了，这里自己带着这两行）：照老名字写的包开得回来，存出去是现在的名字", () => {
+    const ROWS: NameChanges = { catsup_kernel: [{ kind: "tenant", from: "textures", to: "images" }], images: [{ kind: "tenant", from: "texture.json", to: "image.json" }] };
     const container = containerOf({ isGuid, properties: KIT_DEFINITIONS.properties, geometryTypes: KIT_DEFINITIONS.geometryTypes });
     const first = open(container, { raw: mergePacks(housePack(), materialPack()) });
     if (first.kind !== "opened") throw new Error("样本包打得开");
@@ -90,7 +91,7 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
       old.set(`workpiece/textures/${m[1]}/${m[2] === "image.json" ? "texture.json" : m[2]}`, bytes);
     }
     assert(moved >= 2, `样本包里有图（${moved} 个文件）`);
-    const r = open(container, { raw: old });   // 不递表 = 产品现在的表
+    const r = open(container, { raw: old }, { names: ROWS });
     if (r.kind !== "opened") throw new Error(`打得开（${r.kind}）`);
     eq(listCarried(r.carried).length, 0, "没有带着的东西：老名字都认出来了");
     eq(r.notices.length + r.damaged.length, 0, "不出提示，没有坏了的");
@@ -146,5 +147,18 @@ describe("改名和退役的表：老名字的包开得回来，存出去是现�
     if (kept.kind !== "opened") throw new Error("两处都在也打得开");
     eq(listCarried(kept.carried).map((e) => e.name).join(", "), "viewport_old.json", "两处都在：老名字的那一份带着");
     assert((save(client, kept.value, kept.carried).raw as Files).has("viewport_old.json"), "带着的原样写回");
+  });
+});
+
+// 2026-12-11（改名施工，Claude Fable 5.2）：存进文件的名字一律 snake_case（用语规范 C08，user 12-10：「好，这么做，做彻底」）。
+describe("出过门的名字：一律 snake_case", () => {
+  it("产品现在声明的客户、字段、租客的名字里没有大写字母、没有连字符（主 JSON 的文件名带一个 .json）", () => {
+    const now = productNames(), bad: string[] = [], ok = (n: string) => /^_?[a-z][a-z0-9_]*(\.json)?$/.test(n);
+    for (const [who, c] of Object.entries(now.declared)) {
+      if (!ok(who)) bad.push(`client ${who}`);
+      for (const f of c.fields) if (!ok(f)) bad.push(`${who}: field ${f}`);
+      for (const t of c.tenants) if (!ok(t)) bad.push(`${who}: tenant ${t}`);
+    }
+    eq(bad.join("\n"), "", "不是 snake_case 的");
   });
 });

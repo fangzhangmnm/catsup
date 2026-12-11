@@ -25,18 +25,18 @@ const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnPropert
 
 /** 引擎自己的那一份：跟相机的平光 + 线稿，所有旋钮都是「不动」的那一条渲染（截图基线 0 像素差）。VR 里、拍缩略图时照这一份画；setLook 之前也是这一份。 */
 export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
-  lighting: Object.freeze({ kind: "camera" }),
-  surface: Object.freeze({ kind: "model", base: toHex(PALETTE.face), back: null, metal: 0, rough: 0.6, coat: 0, coatRough: 0.05, spec: 1, layers: Object.freeze([]) }),
-  environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, occlusion: null }),
-  color: Object.freeze({ palette: null, levels: null, bitsPerChannel: null, dither: "none" }),
-  marks: Object.freeze({ faceSelected: "#96bde5", faceActive: "#679fda", faceHover: "#b9d3ee", edgeSelected: "#2b6cb0", edgeActive: "#7eaee0", pointSelected: "#2b6cb0", pointActive: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
-  line: Object.freeze({ sketch: true, outline: null, glow: null }),
-  pixel: Object.freeze({ mode: "fill", sizePx: 1 }),
-  screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), glow: null, ghostSeconds: 0, shell: null }),
+  lighting: Object.freeze({ kind: "headlight" }),
+  surface: Object.freeze({ kind: "model", color: toHex(PALETTE.face), back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]) }),
+  environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
+  color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none" }),
+  marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
+  line: Object.freeze({ edge_style: Object.freeze({}), outline: null, glow: null }),
+  pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
+  screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), bloom: null, ghost_seconds: 0, shell: null }),
 }) as Look;
 
 /** 「照文档」的环境还没有来处（根定义上还没有天空盒、光照）时照这个画。 */
-const FALLBACK_ENVIRONMENT = { kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, occlusion: null } as const;
+const FALLBACK_ENVIRONMENT = { kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null } as const;
 
 export function compileLook(look: Look): CompiledLook {
   const gaps: string[] = [];
@@ -48,7 +48,7 @@ export function compileLook(look: Look): CompiledLook {
   else env = look.environment;
   let sky: Recipe["light"]["env"] = null;
   if (env.sky) {
-    if (hasOwn(ENV_RECIPES, env.sky.recipe)) sky = { recipe: env.sky.recipe as EnvRecipeId, amount: env.sky.amount, exposure: env.sky.exposure, sunAz: env.sky.sunAzimuthDeg, sunEl: env.sky.sunElevationDeg };
+    if (hasOwn(ENV_RECIPES, env.sky.recipe)) sky = { recipe: env.sky.recipe as EnvRecipeId, amount: env.sky.amount, exposure: env.sky.exposure, sunAz: env.sky.sun_azimuth_deg, sunEl: env.sky.sun_elevation_deg };
     else gaps.push(`环境的天：引擎里没有「${env.sky.recipe}」这种天，不画天`);
   }
 
@@ -63,36 +63,36 @@ export function compileLook(look: Look): CompiledLook {
   // ---- 光照 ----
   let shade: Recipe["material"]["shade"], flat: Recipe["material"]["flat"] = null, rim: Recipe["material"]["rim"] = null, pbr: Recipe["material"]["pbr"] = null;
   const L = look.lighting;
-  if (L.kind === "full" && !sky) gaps.push("光照「全量」要环境里有天：照跟相机的平光画");
-  const kind = L.kind === "full" && !sky ? "camera" : L.kind;
-  if (kind === "unlit" || kind === "camera") {
+  if (L.kind === "standard" && !sky) gaps.push("光照「全量」要环境里有天：照跟相机的平光画");
+  const kind = L.kind === "standard" && !sky ? "headlight" : L.kind;
+  if (kind === "unlit" || kind === "headlight") {
     shade = kind === "unlit" ? "none" : "camera";
     if (s.kind !== "model") gaps.push("表面：「不打光」「跟相机的平光」现在只照模型的颜色画");
-    if (hex(s.base) !== PALETTE.face) gaps.push("表面的底色：「不打光」「跟相机的平光」时没上色的面照引擎的灰画");
-  } else if (L.kind === "bands") {
+    if (hex(s.color) !== PALETTE.face) gaps.push("表面的底色：「不打光」「跟相机的平光」时没上色的面照引擎的灰画");
+  } else if (L.kind === "quantized") {
     shade = "flat";
-    flat = { base: hex(s.base), shadowTint: hex(L.shadowTint), contrast: L.contrast, ramp: L.ramp, steps: Math.max(1, Math.round(L.bands) - 1), soft: L.soft, lightAz: L.azimuthDeg, lightEl: L.elevationDeg };
+    flat = { base: hex(s.color), shadowTint: hex(L.shadow_tint), contrast: L.contrast, ramp: L.ramp, steps: Math.max(1, Math.round(L.bands) - 1), soft: L.soft, lightAz: L.azimuth_deg, lightEl: L.elevation_deg };
   } else if (L.kind === "rim") {
     shade = "rim";
     if (s.kind !== "override") gaps.push("表面：轮廓光不借模型的颜色，照表面的底色画");
-    rim = { face: hex(s.base), back: hex(s.back ?? s.base), shade: L.shade, rim: L.rim, rimPower: L.rimPower, rimColor: hex(L.rimColor), select: hex(sel.edgeSelected) };
+    rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: L.shade, rim: L.rim, rimPower: L.rim_power, rimColor: hex(L.rim_color), select: hex(sel.edge_selected) };
   } else {
     shade = "pbr";
-    pbr = { base: hex(s.base), metal: s.metal, rough: s.rough, coat: s.coat, coatRough: s.coatRough, spec: s.spec };
+    pbr = { base: hex(s.color), metal: s.metallic, rough: s.roughness, coat: s.coat, coatRough: s.coat_roughness, spec: s.specular };
   }
   if (shade !== "pbr" && layers.length) gaps.push("表面层：只在全量光照下画");
   if (shade !== "rim" && s.back !== null) gaps.push("表面的背面色：只在轮廓光下画");
 
   // ---- 线 ----
-  const glow = line.glow ? { line: hex(line.glow.color), core: line.glow.core, widthPx: line.glow.widthPx, profile: line.glow.profile, hidden: line.glow.hidden } : null;
-  const pixelOutline = line.outline ? { side: line.outline.side, color: hex(line.outline.color), tint: line.outline.followBase, shade: line.outline.shade, darkSide: line.outline.darkSide, inner: line.outline.inner, width: line.outline.widthPx } : null;
+  const glow = line.glow ? { line: hex(line.glow.color), core: line.glow.core, widthPx: line.glow.width_px, profile: line.glow.profile, hidden: line.glow.hidden } : null;
+  const pixelOutline = line.outline ? { side: line.outline.side, color: hex(line.outline.color), tint: line.outline.follow_base, shade: line.outline.shade, darkSide: line.outline.dark_side, inner: line.outline.inner, width: line.outline.width_px } : null;
 
   // ---- 颜色 ----
   const c = look.color;
   let quantize: Recipe["post"]["quantize"] = null;
-  const ordered = c.dither === "ordered-4x4";
+  const ordered = c.dither === "ordered_4x4";
   if (c.dither === "n64") gaps.push("颜色：N64 那种抖动还没有，照不抖动画");
-  const bits = c.bitsPerChannel !== null ? Math.max(1, Math.min(8, Math.round(c.bitsPerChannel))) : null;
+  const bits = c.bits_per_channel !== null ? Math.max(1, Math.min(8, Math.round(c.bits_per_channel))) : null;
   if (c.palette) {
     if (c.palette.length === 2) quantize = { levels: 2, dark: hex(c.palette[0]!), light: hex(c.palette[1]!), dither: ordered, bits: null };
     else gaps.push("颜色：色板现在只画两色");
@@ -106,33 +106,33 @@ export function compileLook(look: Look): CompiledLook {
   // ---- 像素、屏幕 ----
   const P = look.pixel, S = look.screen;
   let pixelate = 1, fixed: ScreenRecipe["fixed"] = null;
-  if (P.mode === "fill") pixelate = Math.max(1, P.sizePx);
+  if (P.mode === "fill") pixelate = Math.max(1, P.pixel_size);
   else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)) };
-  const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt-tv": 1, "crt-pc": 2, backlit: 3, "reflective-mono": 4, "reflective-color": 5 };
+  const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt_tv": 1, "crt_pc": 2, backlit: 3, "reflective_mono": 4, "reflective_color": 5 };
   const panel = PANEL[S.panel.kind], lcd = panel >= 3;
-  if (panel !== 0 && P.mode === "fill" && P.sizePx < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
+  if (panel !== 0 && P.mode === "fill" && P.pixel_size < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
   if (!lcd && (S.cell.shape === "ring" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
-  const G = S.glow;
+  const G = S.bloom;
   const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: G.vignette } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
   if (bloom && quantize) { gaps.push("颜色：有辉光时不收档数、色深，也不抖动"); quantize = null; }
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background), warn: hex(sel.warn) },
-    marks: { faceSelected: hex(sel.faceSelected), faceActive: hex(sel.faceActive), faceHover: hex(sel.faceHover), edgeSelected: hex(sel.edgeSelected), edgeActive: hex(sel.edgeActive), pointSelected: hex(sel.pointSelected), pointActive: hex(sel.pointActive) },
+    marks: { faceSelected: hex(sel.face_selected), faceActive: hex(sel.face_active), faceHover: hex(sel.face_hover), edgeSelected: hex(sel.edge_selected), edgeActive: hex(sel.edge_active), pointSelected: hex(sel.point_selected), pointActive: hex(sel.point_active) },
     ownMarks: sel.keep,
     facesAsEdges: sel.faces === "edges",
-    material: { shade, edges: line.sketch || glow ? "all" : "none", colorize, flat, rim, glow, pbr, surface: layers },
+    material: { shade, edges: line.edge_style || glow ? "all" : "none", colorize, flat, rim, glow, pbr, surface: layers },
     light: {
-      ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.occlusion ? { ...env.occlusion } : null, env: sky,
+      ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),
       ...(glow ? { axisColors: [glow.line, glow.line, glow.line] as const } : {}),
     },
     post: { pixelOutline, bloom, quantize },
     screen: {
-      pixelate, fixed, panel, off: S.panel.kind === "reflective-mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective-mono" ? hex(S.panel.on) : 0x000000,
+      pixelate, fixed, panel, off: S.panel.kind === "reflective_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape === "square" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring",
-      ghost: Math.max(0, S.ghostSeconds), shell: S.shell ? { frame: hex(S.shell.frame), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
+      ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
     },
   };
   return { recipe, gaps };

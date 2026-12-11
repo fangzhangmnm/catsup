@@ -11,27 +11,27 @@ import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
 import { isStoredLook, isLookPreset, type StoredLook, type LookPreset } from "../../look/check.ts";
 import { SKETCH_LOOK } from "../../look/tree.ts";
 
-/** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
+/** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，half_h = 那个深度上视野的半高。 */
 export interface EditorCamera {
   readonly target: readonly [number, number, number];
   readonly yaw: number;
   readonly pitch: number;
-  readonly halfH: number;
+  readonly half_h: number;
   readonly projection: "persp" | "ortho";
-  readonly fovY: number;
+  readonly fov_y: number;
 }
 const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const isCamera = (v: unknown): v is EditorCamera => {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   const c = v as Record<string, unknown>, t = c.target;
-  return Array.isArray(t) && t.length === 3 && t.every(finite) && finite(c.yaw) && finite(c.pitch) && finite(c.halfH) && (c.halfH as number) > 0
-    && (c.projection === "persp" || c.projection === "ortho") && finite(c.fovY) && (c.fovY as number) > 0 && (c.fovY as number) < Math.PI;
+  return Array.isArray(t) && t.length === 3 && t.every(finite) && finite(c.yaw) && finite(c.pitch) && finite(c.half_h) && (c.half_h as number) > 0
+    && (c.projection === "persp" || c.projection === "ortho") && finite(c.fov_y) && (c.fov_y as number) > 0 && (c.fov_y as number) < Math.PI;
 };
 /** 一开始的相机：从 (+x, −y, +z) 那一侧斜看原点（方向、视场角同开发页 scripts/engine-view/main.ts）；Z 朝上。 */
 const DIR = { x: 0.9, y: -1.4, z: 1.0 }, FOV = (45 * Math.PI) / 180;
 export const EDITOR_CAMERA: WorkbenchKey<EditorCamera> = Object.freeze({
   name: "editor_camera", home: "file",
-  initial: Object.freeze({ target: Object.freeze([0, 0, 0]) as readonly [number, number, number], yaw: atan2(DIR.y, DIR.x), pitch: asin(DIR.z / hypot(DIR.x, DIR.y, DIR.z)), halfH: tan(FOV / 2) * 4, projection: "persp", fovY: FOV }),
+  initial: Object.freeze({ target: Object.freeze([0, 0, 0]) as readonly [number, number, number], yaw: atan2(DIR.y, DIR.x), pitch: asin(DIR.z / hypot(DIR.x, DIR.y, DIR.z)), half_h: tan(FOV / 2) * 4, projection: "persp", fov_y: FOV }),
   check: isCamera,
 });
 /** 当前工具（工具的 id；认不认识归底座：底座不认识的 id，装配的那一处不递过去）。 */
@@ -114,16 +114,16 @@ export const XRAY: WorkbenchKey<boolean> = Object.freeze({
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
-  { name: "camera", version: version(1, 0, 0), keys: [EDITOR_CAMERA] },
+  { name: "camera", version: version(2, 0, 0), keys: [EDITOR_CAMERA] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：half_h、fov_y
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
-  { name: "float_windows", version: version(1, 0, 0), keys: [FLOAT_WINDOW] },
-  { name: "look", version: version(1, 2, 0), keys: [LOOK, LOOK_PRESETS] },   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
+  { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
+  { name: "look", version: version(2, 0, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
-  { name: "tool", version: version(1, 0, 0), keys: [TOOL] },
+  { name: "tool", version: version(2, 0, 0), keys: [TOOL] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：工具的 id（extrude、inset、loop_cut……）
   { name: "mode", version: version(1, 0, 0), keys: [MODE] },
 ]);
 /** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */

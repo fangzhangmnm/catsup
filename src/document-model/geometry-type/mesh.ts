@@ -353,7 +353,7 @@ function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string 
 /** 几何类型 mesh 的登记。 */
 export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
-  version: version(1, 0, 0),
+  version: version(2, 0, 0),   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：内置 attribute selected、sharp、hidden；attribute 定义的键 tuple_size、inheritance；类型 float_with_unit……
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
   builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),
