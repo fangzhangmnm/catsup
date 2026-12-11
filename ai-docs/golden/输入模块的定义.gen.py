@@ -1,0 +1,250 @@
+# 生成 ai-docs/golden/输入模块的定义.svg —— 输入模块（输入抽象层）的定义：吃进哪些设备、交出什么、问进来的是什么、VR 怎么接。
+# 改图改这个脚本，再跑 python3 本文件。不手改 svg。
+# created 2026-12-11 by Claude Opus 5.5。user 12-11：「先画一个新的svg，进golden，就是【输入模块的定义图】，仿照其他的架构图画，看一下输入模块吃的什么设备，然后输出的是什么，需要想一下以后vr怎么办」
+#   「其实能不能输入的抽象层输出的不是鼠标对齐的，而是语义？鼠标也换成语义？」「所以是工具告诉你解读方法？」
+# 这张是定义（要成为的样子）：实框 = 现在程序里有的；虚框 = 定义里有、程序里还没有（照《绘制子系统》用虚框的先例）。每格里「现在：」后面写程序现在的样子。
+# 来源：src/user-space/input-abstraction/（index、dom、press、devices、wheel、keyboard-input-router、context-menu）、src/user-space/tools/base.ts、
+#   src/user-space/interaction/kernel.ts、src/controller/stance.ts、src/controller/hard-press.ts；
+#   原话：ai-docs/20261113-freeform-pen-grammar.md 第一节（笔的三条）、ai-docs/talks/20261130-gesture-base.md（六种输入范式、层次）、
+#   ai-docs/20260907-vr-input-reflection.md（VR：一条语义路径、射线 + 度量）；讨论记录 ai-docs/talks/20261211-pen-input-logic-model.md。
+import html, os
+
+W = 1560
+PAD = 24
+BLUE, ORANGE, GREEN, GRAY, RED = "#1f5fbf", "#c8660a", "#2e7d32", "#666", "#b03030"
+out = []
+def esc(s): return html.escape(s, quote=True)
+def text(x, y, s, size=13, fill="#222", weight="normal", anchor="start"):
+    out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}">{esc(s)}</text>')
+def wrap(s, width_px, size):
+    """照宽度折行：中文算 1 个字宽，ASCII 算 0.56。"""
+    lines, cur, w = [], "", 0.0
+    limit = width_px / size
+    for ch in s:
+        cw = 0.56 if ord(ch) < 128 else 1.0
+        if w + cw > limit and cur:
+            lines.append(cur); cur, w = "", 0.0
+        cur += ch; w += cw
+    if cur: lines.append(cur)
+    return lines
+
+TITLE, WHERE, BODY, LH = 15.5, 11.5, 12.5, 18
+def box_h(b, w):
+    h = 30
+    if b.get("where"): h += len(wrap(b["where"], w - 24, WHERE)) * 15 + 4
+    for p in b["body"]: h += len(wrap(p, w - 24, BODY)) * LH + 5
+    if b.get("now"): h += len(wrap("现在：" + b["now"], w - 24, BODY)) * LH + 5
+    return h + 8
+def draw_box(b, x, y, w, h):
+    fill, stroke = b.get("fill", "#fff"), b.get("stroke", "#555")
+    dash = ' stroke-dasharray="7 5"' if b.get("none") else ""
+    out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="{b.get("sw", 1.5)}"{dash}/>')
+    text(x + 12, y + 22, b["title"], TITLE, "#111", "bold")
+    yy = y + 30
+    if b.get("where"):
+        for ln in wrap(b["where"], w - 24, WHERE):
+            yy += 15; text(x + 12, yy - 3, ln, WHERE, "#7a4a00")
+        yy += 4
+    for p in b["body"]:
+        for ln in wrap(p, w - 24, BODY):
+            yy += LH; text(x + 12, yy - 4, ln, BODY, "#333")
+        yy += 5
+    if b.get("now"):
+        for ln in wrap("现在：" + b["now"], w - 24, BODY):
+            yy += LH; text(x + 12, yy - 4, ln, BODY, RED)
+        yy += 5
+GAP = 18
+def row(boxes, y, x0=PAD, width=W - 2 * PAD):
+    total = sum(b.get("span", 1) for b in boxes)
+    unit = (width - GAP * (len(boxes) - 1)) / total
+    ws = [unit * b.get("span", 1) for b in boxes]
+    h = max(box_h(b, w) for b, w in zip(boxes, ws))
+    x, places = x0, []
+    for b, w in zip(boxes, ws):
+        draw_box(b, x, y, w, h); places.append((x, w)); x += w + GAP
+    return h, places
+def band(y, name, note=""):
+    text(PAD, y + 16, name, 17, "#111", "bold")
+    if note: text(PAD + len(name) * 17 + 14, y + 16, note, 12.5, GRAY)
+    return y + 28
+def varrow(x, y1, y2, color, label, side="right"):
+    out.append(f'<line x1="{x:.1f}" y1="{y1:.1f}" x2="{x:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="2.4" marker-end="url(#a{color[1:]})"/>')
+    for i, ln in enumerate(label.split("\n")):
+        text(x + (9 if side == "right" else -9), (y1 + y2) / 2 - (label.count("\n")) * 8 + 4 + i * 16, ln, 12, color, anchor="start" if side == "right" else "end")
+ARROW_GAP = 64
+
+def table(y, cols, rows, widths, head_fill="#fff7e0"):
+    """一张表：cols = 表头，rows = 每行的格子（字串；以 ~ 开头的格 = 还没做，画灰）。交回表的底边。"""
+    x0, total = PAD, sum(widths)
+    ws = [(W - 2 * PAD) * w / total for w in widths]
+    def line_h(cells):
+        return max(len(wrap(c.lstrip("~"), w - 16, BODY)) for c, w in zip(cells, ws)) * LH + 10
+    hh = line_h(cols)
+    out.append(f'<rect x="{x0}" y="{y:.1f}" width="{W - 2 * PAD}" height="{hh:.1f}" fill="{head_fill}" stroke="#b58900"/>')
+    x = x0
+    for c, w in zip(cols, ws):
+        for i, ln in enumerate(wrap(c, w - 16, BODY)): text(x + 8, y + 18 + i * LH, ln, BODY, "#111", "bold")
+        x += w
+    y += hh
+    for r in rows:
+        rh = line_h(r)
+        out.append(f'<rect x="{x0}" y="{y:.1f}" width="{W - 2 * PAD}" height="{rh:.1f}" fill="#fff" stroke="#ccc"/>')
+        x = x0
+        for c, w in zip(r, ws):
+            todo = c.startswith("~")
+            for i, ln in enumerate(wrap(c.lstrip("~"), w - 16, BODY)): text(x + 8, y + 18 + i * LH, ln, BODY, "#999" if todo else "#333")
+            x += w
+        y += rh
+    return y
+
+# ───────── 内容 ─────────
+y = 34
+text(PAD, y, "三维 · 输入模块的定义", 24, "#111", "bold")
+y += 24
+for ln in [
+    "输入模块 = 输入抽象层（src/user-space/input-abstraction/）。吃进设备事件，交出和设备无关的语义；下游（交互内核、工具的底座、工具）不认设备。as-of 2026-12-11（v0.23.45）。",
+    "这张是定义（要成为的样子）：实框 = 现在程序里有的，虚框 = 定义里有、程序里还没有；红字「现在：」= 程序现在和定义不一样的地方。交出去的语义里标〔AI 拟〕的名字没定。",
+    "层次（user 11-30）：输入范式（人）→ 输入抽象层 → 工具 → 手势 → 命令。工具 = 一个状态机，解决对输入的读法（user 11-30「【工具】类似一个状态机，解决对你输入的读法」）。",
+]:
+    text(PAD, y, ln, 13, GRAY); y += 19
+text(PAD, y, "箭头：", 13, GRAY); text(PAD + 44, y, "蓝 = 往下交", 13, BLUE); text(PAD + 140, y, "橙 = 往回问", 13, ORANGE)
+y += 24
+
+# ── 一、人：输入范式
+y = band(y, "一、人：六种输入范式", "用户模型，不是程序里的机制（user 11-30）。名字是 user 11-30 定的官方术语。只许改呈现，不许改规则。")
+P = lambda t, b, **k: dict(title=t, body=b, fill="#f4f4f4", **k)
+h, pp = row([
+    P("键鼠快捷输入范式", ["鼠标 + 键盘。Blender 那一套：选 → 快捷键 → 挪鼠标定量 → 点或回车落定。"]),
+    P("键鼠直观输入范式", ["鼠标 + 键盘。工具栏 → 拖把手或直接拖图元 → 松手落定。"]),
+    P("平板和笔输入范式", ["笔 + 手指。笔 = 工具，手指 = 视角。笔的三条：轻按是找，重按是 commit，抬笔是 commit all（user 11-13）。"]),
+    P("虚拟鼠标输入范式", ["手指拖屏幕上的一个小控件，对程序来说是一只没有键盘的鼠标（user 11-13 的设计，没做）。"], none=True),
+    P("VR 手柄输入范式", ["独立的范式：6DOF 的长处，精度比鼠标差、大范围移动的短处（user 11-30）。"], none=True),
+    P("指令接口输入范式（MCP）", ["不经过输入模块：直接说命令（系统层的 API）。画在这里只为说清它不走这条路。"], none=True),
+], y)
+y_par = y + h
+y = y_par + ARROW_GAP
+
+# ── 二、吃进来的：设备
+y_dev_label = y
+y = band(y - 6, "二、吃进来的：设备", "每种设备一个适配器；适配器之外，模块里面不再认设备。")
+D = lambda t, w, b, **k: dict(title=t, where=w, body=b, fill="#e8f0fb", stroke=BLUE, **k)
+h, pd = row([
+    D("鼠标、触控板", "dom.ts · wheel.ts", ["位置（画布上的像素）、左中右三个键、滚轮（按像素 / 行 / 页报，在这里折成像素和格数）。"]),
+    D("键盘", "keyboard-input-router.ts（键盘输入路由）", ["键、修饰键、输入法组字。整页只在这里听键盘；给不给浏览器只看键盘现在归谁。"]),
+    D("笔", "dom.ts · press.ts · controller/hard-press.ts", ["悬空的位置（有的设备才有）、贴上、压力 0..1（有的笔不报，恒报 0 / 0.5 / 1）、倾角。"]),
+    D("手指", "dom.ts", ["一根到四根、掌触、长按。见过笔的设备，手指永远是视角（手掌和单指物理上分不开）。"]),
+    D("虚拟鼠标", "没做", ["屏幕上的小控件报一只鼠标的位置和按键；适配器之后就是鼠标。"], none=True),
+    D("VR 手柄", "没做（老程序有过，新程序 UX 表第 60 件）", ["位姿（位置 + 朝向）、扳机（模拟量）、握键、摇杆、按钮。"], none=True),
+], y)
+y_dev_top, y_dev = y, y + h
+varrow(W / 2, y_par + 4, y_dev_top - 30, GRAY, "人用设备（一种范式用好几种设备，一种设备也进好几种范式）")
+y = y_dev + ARROW_GAP
+
+# ── 三、模块里面
+y = band(y - 6, "三、模块里面", "深模块：设备的知识、手感的数、判法全在这里；对外只有下面第四、五节两个口。")
+M = lambda t, w, b, **k: dict(title=t, where=w, body=b, fill="#eaf5ea", stroke=GREEN, **k)
+h, pm = row([
+    M("指向", "现在 = 画布上的像素", ["每一下的位置一律交成「指向」= 射线 + 度量（桌面：相机过这个像素的射线，度量是像素；VR：手柄的射线，度量是角度）。下游拿它拾取、吸附，不认像素。"],
+      span=1.15, now="交的是像素（InputSample.x / y），交互内核自己补相机（pf）。框选要屏幕上的矩形，是桌面的特例。"),
+    M("点和拖、连击、抬笔宽限", "press.ts · controller/feel.ts（手感表）", ["点和拖只在这里分（容差按设备、按视口高折）；连着几下在这里数；笔抬起先等一小段（防断触）。"],
+      now="底座「再点最后那个点」又拿手感表的容差自己量了一遍（base.ts onLastPress）。"),
+    M("笔的轻重", "press.ts · controller/hard-press.ts", ["重按 = 压力在很短的时间里猛地变重（user 10-24：机械阈值不行）；点下在猛升之前那一刻；不报压感的笔分不出轻重、碰到就算。"]),
+    M("分路", "dom.ts · context-menu.ts · controller/input-gate.ts（输入闸）", ["这一下归工具、归视角、归浏览器还是归开着的面。掌触门、幽灵指针、长按也在这里。"],
+      now="长按在所有工具里都当右键（笔停半秒就被截走，12-11 查出）。"),
+    M("认范式", "devices.ts", ["由最近用的设备推出可能的输入范式，跟着每一下交出去。只给呈现用（出不出助残 gizmo、提示行怎么写）。"],
+      now="交的是设备名（device），底座自己用设备名分流。"),
+], y)
+y_mod_top, y_mod = y, y + h
+varrow(W / 2, y_dev + 4, y_mod_top - 30, BLUE, "设备事件")
+y = y_mod + ARROW_GAP
+
+# ── 四、问进来的
+y = band(y - 6, "四、问进来的：只有一个问题", "工具只说它此刻要什么，不说怎么解读。")
+ASK = dict(title="此刻要的是「先找位置、再下点」，还是「碰到就算」", where="答的一方 = 手上那把工具的声明（交互内核转交）；名字〔AI 拟〕", span=1.3, fill="#fff7e0", stroke="#b58900", sw=2.2,
+           body=["「是不是工具告诉输入怎么解读？」——不是。工具只说它此刻要什么；每种范式怎么给出来，只有输入模块知道。",
+                 "要先找位置的（user 11-13：「所有需要鼠标滑动找位置的，都禁止用盲戳」）：刀、拉出、移动、旋转、缩放、挤出、插入、复制……落笔会抖，抖了吸附就不准。",
+                 "碰到就算的（user 11-13：「很多操作不需要微调的轻按也算click」）：选、套索、框选、点钮、拖把手、橡皮、画画的一笔——这些要是也得重按，承重的框选和套索会累死。",
+                 "这是工具的性质，不是笔的：鼠标也一样有这两种，只是鼠标两种都靠「悬停 + 按下」给得出来，不用区分。"],
+           now="问的是「笔要不要重按」（InputReceiver.penPress），由立场表按工具名答（controller/stance.ts PEN_PRESS，注释自己写着是过渡）。另外还问「有没有手势开着」（长按、手势里的右键、相机动了补一帧）。")
+OTHER = dict(title="别的都不问", span=0.7, fill="#fff7e0", stroke="#b58900",
+             body=["视口大小（折容差）也算一个，但那是事实不是读法。",
+                   "长按要不要当菜单：照上面那个答案定（要先找位置的工具里，笔停着是在瞄准，不是长按）；笔的菜单另给一颗小按钮、不挡东西（user 12-11 tentative）。",
+                   "手势里的右键、相机动了以后补一帧：语义照常交出去，接不接归交互内核。"])
+h, pa = row([ASK, OTHER], y)
+y_ask_top, y_ask = y, y + h
+varrow(pa[0][0] + pa[0][1] * 0.93, y_ask_top - 6, y_mod + 4, ORANGE, "问", side="left")
+y = y_ask + 18
+y = table(y, ["范式", "「先找位置、再下点」怎么给", "「碰到就算」怎么给", "备注"], [
+    ["键鼠（快捷、直观）", "悬停 = 找位置；按下 = 下点", "按下", "鼠标两种一样，所以鼠标从来不用问"],
+    ["平板和笔（报压感的笔）", "悬空或轻贴着滑 = 找位置；重按 = 下点", "轻贴就是按下", "轻贴着滑只在「要先找位置」时才等于悬停"],
+    ["平板和笔（不报压感的笔）", "悬空（设备有的话）= 找位置；碰到 = 下点", "碰到就是按下", "分不出轻重，退回碰到就算（user 11-13：「这个确实兜不住」）"],
+    ["~虚拟鼠标", "~同鼠标", "~同鼠标", "~适配器之后就是鼠标"],
+    ["~VR 手柄", "~射线指着 = 找位置；扣扳机 = 下点", "~扣扳机", "~射线本来就一直指着，等于一直有悬停"],
+], [1.1, 1.6, 1.0, 1.6])
+y += ARROW_GAP
+
+# ── 五、交出去的：语义
+y = band(y - 6, "五、交出去的：语义（不对齐鼠标，鼠标也翻成语义）", "下游只认这些，不认设备名、不量容差、不读压力。收的一方 = 交互内核（kernel.input）。")
+S = lambda t, b, **k: dict(title=t, body=b, fill="#fff", stroke="#444", **k)
+semantic = [
+    S("悬停", ["指着、还没下手。鼠标挪；笔悬空；要先找位置时笔轻贴着滑；VR 射线。"]),
+    S("按下", ["下手了。鼠标按下；笔重按（要先找位置时）或碰到；VR 扣扳机。"]),
+    S("点 / 开始拖 / 拖", ["按下之后没走出容差就抬 = 点（带连击数）；走出去 = 开始拖、拖。"]),
+    S("松手：这一步完 / 全部落定", ["鼠标松开 = 这一步完；笔抬起 = 全部落定（笔的三条）；VR 待定。〔AI 拟：松手带一格「全部」〕"],
+      now="交的是「松手 + 设备」，底座见了笔就把「还有下一步」改成没有（base.ts lift）。"),
+    S("在这一点落定", ["按住当中要落定：笔重按；是不是最后一步归工具（user 12-02）。〔AI 拟名〕"],
+      now="叫「重按」（repress），只有笔发。"),
+    S("取消", ["Esc；单指轻点；VR 待定。"]),
+]
+h, ps = row(semantic, y)
+y_sem_top = y
+y += h + 14
+semantic2 = [
+    S("要菜单", ["右键；手指长按；笔 = 一颗不挡东西的小按钮（tentative）；VR 菜单键。菜单里装什么、手势里的右键算什么，归交互内核。"],
+      now="笔也靠长按，所有工具里都开。"),
+    S("视角", ["转、平移、朝一点缩放。鼠标中右键拖；滚轮；双指；VR 摇杆或抓住世界。"]),
+    S("滚轮", ["交几格和缩放量两样；这一格是改段数还是缩放，看手势开没开，归交互内核（同「要菜单」：读法看交互的状态，不看工具）。"]),
+    S("键", ["键盘的一下（带修饰键）。认成哪个动作照键表，归交互内核。"]),
+    S("几根手指轻点", ["两根 = 撤销，三根 = 重做。"]),
+    S("每一下都带", ["修饰键（Shift / Ctrl / Alt；iPad 上锁住的修饰键芯片也算）；输入范式（只给呈现用）；笔的压力和倾角（原样，只给画画的一笔）。"],
+      now="带的是设备名；修饰键、压力照样带。"),
+]
+h, ps2 = row(semantic2, y)
+y_sem = y + h
+y = y_sem + ARROW_GAP
+
+# ── 六、VR 怎么接
+y = band(y - 6, "六、VR 怎么接", "一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。")
+VR1 = dict(title="指向 = 射线，不是像素", none=True, fill="#fff", stroke=BLUE,
+           body=["射线从手出发，不从头（09-07 user 纠正：「不要用视口，用射线」）。度量用角度、在球面上算，没有平面投影的 1/z 奇点。",
+                 "所以第三节「指向」交射线 + 度量：桌面的相机射线和 VR 的手柄射线是同一个口，拾取、吸附走同一份。"])
+VR2 = dict(title="拖量：远处用手的平移放大（提案）", none=True, fill="#fff", stroke=BLUE,
+           body=["取点用射线；按下之后拖的量用手的平移乘增益（HOMER：增益 = 目标距离 / 手的距离；PRISM：手慢增益小）。都在 VR 的适配器里，工具看到的还是「拖到这里」。",
+                 "09-08 user：「纯激光笔 almost good enough」，平移手搁置。"])
+VR3 = dict(title="按键分给哪个语义", none=True, fill="#fff", stroke=BLUE,
+           body=["扳机 = 按下；菜单键 = 要菜单；摇杆 = 视角，或者滚轮那样的几格；握键留着（锁还是离合器没拍）。取消、全部落定用哪颗键没定。",
+                 "框选在 VR 里没有（屏幕上的矩形是桌面特例）。"])
+h, _ = row([VR1, VR2, VR3], y)
+y += h + ARROW_GAP - 30
+
+# ── 七、规矩
+y = band(y, "七、规矩")
+RULES = dict(title="谁不许知道什么", fill="#f4f4f4", span=1.4,
+             body=["交互内核、工具的底座、工具：不读设备名，不量点按容差，不读压力（画画的一笔读原样压力除外）。按范式分的只许是呈现。",
+                   "输入模块：不认识工具名、不认识交互内核；只问第四节那一个问题，答案由工具的声明给。",
+                   "键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。"])
+OPEN = dict(title="没定的", fill="#f4f4f4", span=1.0,
+            body=["「先选、再快捷键、再拖」只对鼠标（立场表 selectsFirst）：它改的是规则，和「范式只改呈现」对不上——统一成和设备无关，还是写成有意的例外。",
+                  "移动、挤出这一族的「轻点 = 选、轻按把手 = 拖」（user 10-24 的「笔轻 = 选、重 = 抓」）要不要在第四节单分一种。",
+                  "第五节标〔AI 拟〕的名字；笔的菜单按钮放哪、手指的长按留不留。"])
+h, _ = row([RULES, OPEN], y)
+y += h + 30
+text(PAD, y, "没画的：每种设备的手感数值（手感表 controller/feel.ts）、键位（键表）、交互内核怎么用这些语义（《交互系统的代码架构》《交互的规则》）。生成脚本 = 同名的 .gen.py。2026-12-11 Claude Opus 5.5。", 12.5, GRAY)
+H = int(y + 26)
+
+defs = "".join(f'<marker id="a{c[1:]}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (BLUE, ORANGE, GREEN, GRAY))
+svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="system-ui, \'PingFang SC\', \'Noto Sans CJK SC\', \'Microsoft YaHei\', sans-serif">\n'
+       f'<defs>{defs}</defs>\n<rect width="{W}" height="{H}" fill="#fcfcfa"/>\n' + "\n".join(out) + "\n</svg>\n")
+p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "输入模块的定义.svg")
+open(p, "w", encoding="utf-8").write(svg)
+print(p, W, H)
