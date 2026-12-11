@@ -171,3 +171,26 @@ describe("区域插入（bmo_inset_region_exec）", () => {
     eq(census(m), "4 points, 4 edges, 1 faces", "什么都没动");
   });
 });
+
+describe("插到最小就停住（clampOverlap，2026-12-11）", () => {
+  it("各自：2 × 1 的长方形要插 5 米 = 停在短边一半的 0.98（0.49），说一句停在多宽；关着 = 照给的插过头", () => {
+    const m = empty(), A = m.mesh, p = A.addPoints([0, 0, 0, 2, 0, 0, 2, 1, 0, 0, 1, 0]);
+    const { faces } = A.buildFaces([p]);
+    const rep = { clampedTo: null as number | null };
+    insetIndividual(A, faces, { thickness: 5, clampOverlap: true }, rep);
+    eq(r6(rep.clampedTo ?? -1), 0.49, "停在 0.49");
+    eq(A.ringPoints(faces[0]).map((q) => at(A, q)).join(" | "), "0.49,0.49,0 | 1.51,0.49,0 | 1.51,0.51,0 | 0.49,0.51,0", "里圈缩成一条细长条，没翻过来");
+    const m2 = empty(), B = m2.mesh, p2 = B.addPoints([0, 0, 0, 2, 0, 0, 2, 1, 0, 0, 1, 0]), f2 = B.buildFaces([p2]).faces, rep2 = { clampedTo: null as number | null };
+    insetIndividual(B, f2, { thickness: 0.2, clampOverlap: true }, rep2);
+    eq(rep2.clampedTo, null, "没到最小 = 不停、不说");
+    const m3 = empty(), C = m3.mesh, p3 = C.addPoints([0, 0, 0, 2, 0, 0, 2, 1, 0, 0, 1, 0]), f3 = C.buildFaces([p3]).faces;
+    insetIndividual(C, f3, { thickness: 0.6 });
+    eq(at(C, C.ringPoints(f3[0])[0]), "0.6,0.6,0", "关着 = 照 Blender，插过头");
+  });
+  it("区域：方块顶面要插 3 米 = 停在 0.49；侧面不动", () => {
+    const m = empty(), A = m.mesh, { faces } = cube(A), rep = { clampedTo: null as number | null };
+    insetRegion(A, [faces[1]], { thickness: 3, clampOverlap: true }, rep);
+    eq(r6(rep.clampedTo ?? -1), 0.49, "停在 0.49");
+    eq(A.ringPoints(faces[1]).map((q) => at(A, q)).sort().join(" | "), "0.49,0.49,1 | 0.49,0.51,1 | 0.51,0.49,1 | 0.51,0.51,1", "里圈是一个 2 厘米的小方块");
+  });
+});

@@ -27,13 +27,16 @@ import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from ".
 import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
+type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean; clampOverlap: boolean };
 /** 工具里的这组开关（键 = 工具选项那一行、马后炮那几格的键）→ mesh.inset_faces 的参数（2026-12-11：改名施工把两头的键弄岔过，马后炮和「再做一次」丢过 edge_rail、select_outer）。 */
-const flagArgs = (f: Flags) => ({ individual: f.individual, even: f.even, relative: f.relative, boundary: f.boundary, edge_rail: f.edgeRail, outset: f.outset, select_outer: f.selectOuter });
+const flagArgs = (f: Flags) => ({ individual: f.individual, even: f.even, relative: f.relative, boundary: f.boundary, edge_rail: f.edgeRail, outset: f.outset, select_outer: f.selectOuter, clamp_overlap: f.clampOverlap });
 const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
   individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
   outset: o.outset === true, selectOuter: o.selectOuter === true,
+  clampOverlap: o.clampOverlap !== false,   // 插到最小就停住（2026-12-11 user「insert…都很难缩到最小」）：这把工具默认开；马后炮里能关（关 = 照 Blender，插过头里圈翻过来）
 });
+/** 起手离中心不到这么多像素 = 「往中心的方向」定不下来，照 Blender 的量法。 */
+const ALONG_MIN_PX = 8;
 /** 拖着时按键换的开关（只管这一下）。 */
 const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
 
@@ -94,12 +97,12 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const inward = (anchor: PointerSample, s: PointerSample): number => {
     const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
     if (!cs || !wpp) return 0;
-    if (fromHandle && anchor === at) {   // 抓着环起手（2026-12-03，user「insert的小圈有一个bug，就是缩不到零」）：环在屏幕上固定大小、往往比面小，照 Blender 的量法
-      // 最多只能插到「环的半径」那么宽（拖到中心就到头、再往前反而变窄），大的面插不到底。改成：沿「起手那一点 → 中心」这个方向拖了多少就是多少，过了中心接着变宽
-      const dx = cs.x - anchor.x, dy = cs.y - anchor.y, L = hypot(dx, dy);
-      if (L >= 1) return (((s.x - anchor.x) * dx + (s.y - anchor.y) * dy) / L) * wpp;
-    }
-    return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 照 Blender editmesh_inset.cc：(起手离中心 − 离中心) × 每像素多少，对真的中心量（键盘 I 起手的照这个：起手一般离中心远）
+    // 三条路（抓着环、笔直接在面上拖、键盘 I）一样量：沿「起手那一点 → 中心」这个方向拖了多少就是多少，过了中心接着变宽；宽到最小由命令停住（clamp_overlap）。
+    // 2026-12-03 先只给抓着环的那一路（user「insert的小圈有一个bug，就是缩不到零」）；2026-12-11 三条路都改（user「不管是键鼠快捷，还是gizmos，还是笔直接拖，都很难缩到最小」）：
+    // 照 Blender 的量法（离中心近了多少）最多只能插到「起手离中心多远」那么宽，拖到中心就到头、再往前反而变窄；面斜着看时屏幕上的距离还被压短，常常到不了最小。
+    const dx = cs.x - anchor.x, dy = cs.y - anchor.y, L = hypot(dx, dy);
+    if (L >= ALONG_MIN_PX) return (((s.x - anchor.x) * dx + (s.y - anchor.y) * dy) / L) * wpp;
+    return (hypot(anchor.x - cs.x, anchor.y - cs.y) - hypot(s.x - cs.x, s.y - cs.y)) * wpp;   // 起手贴着中心（方向定不下来）：照 Blender editmesh_inset.cc，(起手离中心 − 离中心) × 每像素多少
   };
   let thick = 0, depth = 0, tBase = 0, dBase = 0, anchorT = at, anchorD = at, ctrlMode = false, typed: number | null = null, last = at;
   const flip: Partial<Record<"individual" | "boundary" | "outset", true>> = {};   // 拖着时按键翻过来的开关
@@ -150,7 +153,10 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       if (flip[t]) delete flip[t]; else flip[t] = true;
       return true;
     },
-    settled() { return `插入了 ${faces.length} 张面${repeatSay(done?.rep ?? null, "圈")}`; },
+    settled(_c, comments) {
+      const k = comments.find((x) => (x as unknown as Record<string, unknown>).code === "inset.clamped") as unknown as { width?: number } | undefined;
+      return `插入了 ${faces.length} 张面${repeatSay(done?.rep ?? null, "圈")}${k ? `——插到最小停住了，宽 ${fmtLen(Number(k.width) * scale)}` : ""}`;
+    },
     lastStepEdit() {
       if (!done) return null;
       const d = done, len = (label: string, def: number, min: number): OptionDef => ({ kind: "number", label, def, min, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
@@ -163,7 +169,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
           { key: "steps", def: { kind: "number", label: d.rep?.op === "/" ? "圈数（平分）" : "圈数", def: d.rep?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef },
           { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
           { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
-          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) },
+          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) }, { key: "clampOverlap", def: bool("插到最小停住", d.flags.clampOverlap) },
         ],
         values: { thickness: d.thick, depth: d.depth, steps: d.rep?.n ?? 1, ...d.flags } as Record<string, OptionValue>,
         changed(v) {

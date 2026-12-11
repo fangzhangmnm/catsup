@@ -16,6 +16,22 @@ export interface InsetOptions {
   readonly even?: boolean;
   /** 收的量乘这个角两边的边的平均长度。Blender 的 use_relative_offset，默认关。 */
   readonly relative?: boolean;
+  /** 插到最小就停住：宽度最多到「里面那一圈有一条边缩到 0.98 × 零长」那一下，再宽里圈会翻过来交叉（2026-12-11 user「insert…都很难缩到最小」）。
+   *  各自 = 每张面停在自己的最小；区域 = 整块一起停。名字借 Blender 倒角的 clamp_overlap；Blender 的内插没有这一格，默认关 = 照 Blender。 */
+  readonly clampOverlap?: boolean;
+}
+/** 停住了的话记下实际插了多宽（各自 = 各面里最小的那个）。 */
+export interface InsetReport { clampedTo: number | null }
+/** 停在最小时留的余量（老内核 src/mesh/ops/inset.ts 的 maxInset 同一个数：正好到零 = 里圈的点叠在一起）。 */
+const CLAMP_MARGIN = 0.98;
+/** 里圈每个点 p(t) = p0 + d·t（对宽度 t 线性）。一条边 e(t) = e0 + Δd·t 在 t = |e0|² / −(e0·Δd) 时转过 90° 以上（平行收缩时正好缩到零）；交回所有边里最早的那个，没有 = Infinity。 */
+function firstCollapse(edges: Iterable<readonly [readonly number[], readonly number[], readonly number[], readonly number[]]>): number {
+  let tMax = Infinity;
+  for (const [pa, da, pb, db] of edges) {
+    const e0 = sub(pb, pa), dd = sub(db, da), k = dot(e0, dd);
+    if (k < 0) tMax = Math.min(tMax, dot(e0, e0) / -k);
+  }
+  return tMax;
 }
 
 type V3 = [number, number, number];
@@ -45,7 +61,7 @@ function faceNormal(A: EditMesh, f: number): V3 {
 }
 
 /** 一张面（bmo_face_inset_individual）。交回长出来的一圈四边形。 */
-function insetOne(A: EditMesh, f: number, thickness: number, depth: number, even: boolean, relative: boolean): number[] {
+function insetOne(A: EditMesh, f: number, thickness: number, depth: number, even: boolean, relative: boolean, clamp: boolean, report?: InsetReport): number[] {
   const corners = A.ringCorners(f), n = corners.length, no = faceNormal(A, f);   // Blender 的 f->no 是做之前就算好的
   const co = corners.map((c) => A.pointAt(A.cornerPoint(c)));   // 剥的时候点的位置不变，先读下来
 
@@ -63,17 +79,26 @@ function insetOne(A: EditMesh, f: number, thickness: number, depth: number, even
 
   // Calculate translation vector for new：每个角沿两条边的内向的平分线走
   const elen = (i: number): number => len(sub(co[(i + 1) % n], co[i]));   // BM_edge_calc_length(l->e)：这个角起头的那条边
-  let eLengthPrev = depth !== 0 ? elen(n - 1) : 0;
-  const coords: number[] = [];
+  // 每个角宽度为 1 时走多远（方向 × 系数）；宽度只在最后乘上（停住时先在这里算出最多多宽）
+  const dirs: V3[] = [];
   for (let i = 0; i < n; i++) {
     const enoPrev = edgeNors[(i ? i : n) - 1], enoNext = edgeNors[i];
     const tvec: V3 = [enoPrev[0] + enoNext[0], enoPrev[1] + enoNext[1], enoPrev[2] + enoNext[2]];
     normalize(tvec);
-    const v = [...co[i]];
-    let s = thickness;
+    let s = 1;
     if (even) s *= shellMid(enoPrev, enoNext);
     if (relative) s *= (elen(i) + elen((i + n - 1) % n)) / 2;
-    for (let k = 0; k < 3; k++) v[k] += tvec[k] * s;
+    s3(tvec, s); dirs.push(tvec);
+  }
+  if (clamp) {
+    const tMax = firstCollapse(co.map((p, i) => [p, dirs[i], co[(i + 1) % n], dirs[(i + 1) % n]] as const)) * CLAMP_MARGIN;
+    if (thickness > tMax) { thickness = tMax; if (report) report.clampedTo = Math.min(report.clampedTo ?? Infinity, tMax); }
+  }
+  let eLengthPrev = depth !== 0 ? elen(n - 1) : 0;
+  const coords: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const v = [...co[i]];
+    for (let k = 0; k < 3; k++) v[k] += dirs[i][k] * thickness;
     if (depth !== 0) {
       const eLength = elen(i), fac = depth * (relative ? (eLengthPrev + eLength) * 0.5 : 1);
       eLengthPrev = eLength;
@@ -92,9 +117,9 @@ function insetOne(A: EditMesh, f: number, thickness: number, depth: number, even
  * 原来那张面留着（行不变）、缩到里面；交回长出来的一圈四边形（Blender 的 faces.out），照面的先后、每张面照它的一圈的先后。
  * 面不是活的、给了两遍 = 命令那一层查（这里不再查）。
  */
-export function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetOptions): number[] {
+export function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetOptions, report?: InsetReport): number[] {
   const depth = o.depth ?? 0, even = o.even ?? true, relative = o.relative ?? false;
-  return faces.flatMap((f) => insetOne(A, f, o.thickness, depth, even, relative));
+  return faces.flatMap((f) => insetOne(A, f, o.thickness, depth, even, relative, o.clampOverlap === true, report));
 }
 
 // ======================================================================================
@@ -134,8 +159,9 @@ interface SplitEdgeInfo { no: V3; length: number; eOld: number; eNew: number; l:
  * 区域插入：给的这些面当一整块，只插它和外面交界的那一圈（还有破口，boundary 开着时）。原来的面都留着（行不变）、往里收；交回长出来的一圈面（Blender 的 faces.out）。
  * 面不是活的、给了两遍 = 命令那一层查。
  */
-export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions): number[] {
-  const thickness = o.thickness, depth = o.depth ?? 0, useEven = o.even ?? true, useRelative = o.relative ?? false;
+export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions, report?: InsetReport): number[] {
+  let thickness = o.thickness;
+  const depth = o.depth ?? 0, useEven = o.even ?? true, useRelative = o.relative ?? false;
   const useBoundary = o.boundary ?? true, useEdgeRail = o.edgeRail ?? false, useEvenBoundary = useEven;
   const tagged = new Set(faces), depthFaces = o.depthFaces ?? faces;
   const faceNo = new Map<number, readonly number[]>();   // 面的法向：Blender 的 f->no 是做之前算好的；新面抄样板面的（BM_face_create 带 example）
@@ -212,7 +238,7 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
           } else tvec = [a.no[0], a.no[1], a.no[2]];
           if (useRelative) s3(tvec, a.length);
         }
-        moved.set(vSplit, [p0[0] + tvec[0] * thickness, p0[1] + tvec[1] * thickness, p0[2] + tvec[2] * thickness]);   // apply the offset
+        moved.set(vSplit, tvec);   // apply the offset：先记宽度为 1 时走多远，宽度在挪点之前乘（停住时要先算出最多多宽）
       }
       if (vout.length > 2 && A.facesOfPoint(vSplit).every((f) => !tagged.has(f))) {   // 没标的几把扇子并回一个点
         if (vGlue < 0) vGlue = vSplit;
@@ -241,7 +267,13 @@ export function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegio
       normalize(n); vNo.set(p, n);
     }
   }
-  if (moved.size) A.movePoints([...moved.keys()], [...moved.values()].flat());
+  if (o.clampOverlap === true && moved.size) {   // 停在最小：标了的面的一圈边里最早缩没的那一下（这时点都已拆好，一圈里的点就是要挪的那些）
+    const zero = [0, 0, 0], at = (p: number) => moved.get(p) ?? zero;
+    const ring = function* () { for (const f of tagged) { const R = A.ringPoints(f); for (let i = 0; i < R.length; i++) { const a = R[i], b = R[(i + 1) % R.length]; if (moved.has(a) || moved.has(b)) yield [co(a), at(a), co(b), at(b)] as const; } } };
+    const tMax = firstCollapse(ring()) * CLAMP_MARGIN;
+    if (thickness > tMax) { thickness = tMax; if (report) report.clampedTo = tMax; }
+  }
+  if (moved.size) A.movePoints([...moved.keys()], [...moved.entries()].flatMap(([p, d]) => { const q = co(p); return [q[0] + d[0] * thickness, q[1] + d[1] * thickness, q[2] + d[2] * thickness]; }));
 
   // create faces：新边两头（照这张面走的反方向）+ 老边上和新边不一样的那一两个点；只剩两个点 = 建不了
   const rings: number[][] = [], how: { from: number }[] = [];

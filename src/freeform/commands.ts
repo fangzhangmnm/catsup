@@ -27,7 +27,7 @@ import { addPrimitive, isFlat, KINDS, type PrimitiveKind } from "./ops/add-primi
 import { deleteElements, deleteLoose, separateRemove } from "./ops/delete.ts";
 import { fillFaces } from "./ops/make-face.ts";
 import { flipFaces } from "./ops/flip-faces.ts";
-import { insetIndividual, insetRegion } from "./ops/inset.ts";
+import { insetIndividual, insetRegion, type InsetReport } from "./ops/inset.ts";
 import { extrudeDirections, extrudeFaces, extrudeRegion } from "./ops/extrude.ts";
 import { keepBornOnSide } from "./ops/keep-side.ts";
 import { shrinkFatten } from "./ops/shrink-fatten.ts";
@@ -1202,6 +1202,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     edge_rail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
     outset: { shape: { kind: "boolean" }, optional: true, doc: "Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false)." },
     select_outer: { shape: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
+    clamp_overlap: { shape: { kind: "boolean" }, optional: true, doc: "Stop at the smallest inner ring (just before an inner edge shrinks to nothing and the ring folds over) instead of overshooting; individual = each face stops on its own (default false, as in Blender, whose Inset has no clamp; name from Bevel's clamp_overlap). Comments inset.clamped with the width used." },
     correct_face_attributes: CORRECT(true),
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
@@ -1210,7 +1211,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const depth = has(a, "depth") ? finite(C, "depth", a.depth) : 0;
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
-    const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
+    const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true, clampOverlap: a.clamp_overlap === true }, report: InsetReport = { clampedTo: null };
     atomic(C, () => {
       // 2026-11-29（Claude Opus 5.5）：往外插、选外圈照 Blender 补上。往外插 = 选区以外、没藏起来的面全交进去当「标了的」（整份过网格：从全部点找全部面），破口不插
       const outset = a.individual !== true && a.outset === true;
@@ -1224,8 +1225,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       //   · 各自 = 每张面自己的内圈是这一下新算出来的位置（整份网格里每张面各自往里收，靠镜像面的那一边也收），不夹（Blender 的内插也不夹）；
       //     夹的话内圈贴回坐标面，靠镜像面的那张外圈面躺进坐标面里。
       const rims = a.individual === true
-        ? glue.clip.free(() => insetIndividual(mesh, fs, o))
-        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edge_rail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.asset as Guid, mesh, tagged) });
+        ? glue.clip.free(() => insetIndividual(mesh, fs, o, report))
+        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edge_rail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.asset as Guid, mesh, tagged) }, report);
+      if (report.clampedTo !== null) mesh.comment({ code: "inset.clamped", width: report.clampedTo });   // 停在最小了：说一句实际多宽（同倒角的 bevel.clamped）
       // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
       const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
       if (all.length) glue.columns.write("face", MESH_COLUMNS.selected, all, all.map(() => 0));

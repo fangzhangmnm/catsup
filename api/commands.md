@@ -611,6 +611,7 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
   - `edge_rail`（可省）：boolean — Region only: slide along the edge two adjacent faces share (default false).
   - `outset`（可省）：boolean — Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false).
   - `select_outer`（可省）：boolean — Select the new ring of faces instead of the given faces (Blender's Select Outer; default false).
+  - `clamp_overlap`（可省）：boolean — Stop at the smallest inner ring (just before an inner edge shrinks to nothing and the ring folds over) instead of overshooting; individual = each face stops on its own (default false, as in Blender, whose Inset has no clamp; name from Bevel's clamp_overlap). Comments inset.clamped with the width used.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default true).
 
 ### mesh.knife
