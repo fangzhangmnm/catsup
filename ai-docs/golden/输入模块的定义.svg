@@ -157,10 +157,10 @@
 <text x="696.9" y="1122.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">ss）。</text>
 <rect x="974.6" y="967.0" width="271.7" height="175.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="986.6" y="989.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">delta 和来源</text>
-<text x="986.6" y="1011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拖、视角、滚轮、抓带 delta：形状（屏幕</text>
-<text x="986.6" y="1029.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">二维位移、格数、位姿变化、标量）+ 来源</text>
-<text x="986.6" y="1047.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（设备 + 控件）。多数工具只看形状（AI </text>
-<text x="986.6" y="1065.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拟，没拍）。</text>
+<text x="986.6" y="1011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拖、视角、滚轮、抓拽带 delta：形状（屏</text>
+<text x="986.6" y="1029.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">幕二维位移、格数、位姿变化、标量）+ 来</text>
+<text x="986.6" y="1047.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">源（设备 + 控件）。多数工具只看形状（AI</text>
+<text x="986.6" y="1065.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 拟，没拍）。</text>
 <rect x="1264.3" y="967.0" width="271.7" height="175.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="1276.3" y="989.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">认交互范式</text>
 <text x="1276.3" y="1009.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">devices.ts</text>
@@ -288,9 +288,9 @@
 <text x="1172.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销、重做、藏起所有窗</text>
 <rect x="24" y="1993.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">11</text>
-<text x="94.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓（没做）</text>
+<text x="94.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓拽（没做）</text>
 <text x="354.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">位姿的 delta</text>
-<text x="602.1" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握键</text>
+<text x="602.1" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握着握键时的每一下（握住、放开是另外的事，user 12-11）</text>
 <text x="1172.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">直接挪</text>
 <text x="24.0" y="2095.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、VR 怎么接</text>
 <text x="174.0" y="2095.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。</text>
