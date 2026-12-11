@@ -24,7 +24,7 @@ export { PartGraph, type PartReads, type PartSource } from "../../derived-data/p
 export { usesAt, type Use, type UseKind, type UseReads } from "./uses.ts";
 export { partRules, PART_GUID_UNIQUE, NO_PLACE_LOOP } from "./part-rules.ts";
 export { registerPartCommands } from "./part-commands.ts";
-export { InstanceTables, type InstancedObjects, type InstanceId, type InstanceChanges, type InstanceCursor, type InstanceColumns } from "../../derived-data/instanced-objects/index.ts";   // 第五十二刀；上岸表第 93 件：住在 src/derived-data/instanced-objects
+export { OccurrenceTables, type Occurrences, type OccurrenceId, type OccurrenceChanges, type OccurrenceCursor, type OccurrenceColumns } from "../../derived-data/occurrences/index.ts";   // 第五十二刀；上岸表第 93 件：住在 src/derived-data/occurrences
 
 /** 一样东西的部件，照先后。这样东西不在 = 空的。读出来的是活的：不许留、不许改。 */
 export function partsOf(r: AssetReader, guid: Guid): readonly PartItem[] | "unreadable" { return partsIn((r.find(guid, []) as AssetDoc | undefined)); }

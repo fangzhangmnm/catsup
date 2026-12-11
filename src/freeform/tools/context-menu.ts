@@ -51,7 +51,7 @@ interface MenuDef {
 }
 /** 按距离合并的马后炮：距离（Blender Merge by Distance 的 Merge Distance）、也并到没选中的点上（Unselected）。点 = 跑的时候那一组，不变。 */
 const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastStepEdit | null => {
-  const a = ran.find((c) => c.name === "mesh.merge_by_distance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
+  const a = ran.find((c) => c.name === "mesh.merge" && (c.args as { group?: unknown } | undefined)?.group === "by_distance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
   if (!a) return null;
   const S = "session" as const;
   const fields: { key: string; def: OptionDef }[] = [
@@ -60,20 +60,20 @@ const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastSte
   ];
   return { title: "按距离合并", fields, values: { distance: a.distance ?? MERGE_DISTANCE, unselected: a.unselected === true },
     note: (said) => { const n = said.filter((c) => c.code === "merged").reduce((t, c) => t + Number((c as { count?: unknown }).count ?? 0), 0); return n > 0 ? `并掉了 ${n} 个点` : "一个点都没并"; },
-    changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
-    repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
+    changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
+    repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
 };
-/** 按距离合并的出厂距离 = 命令的默认（mesh.merge_by_distance：0.0001 m，同 Blender）。 */
+/** 按距离合并的出厂距离 = 命令的默认（mesh.merge 的 group by_distance：0.0001 m，同 Blender）。 */
 const MERGE_DISTANCE = 0.0001;
 
 /** 合并那一组（Blender 的 Merge 菜单 M）。 */
 const MERGE: readonly MenuDef[] = [
-  { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.merge_points", calls: (g, ctx, s) => [{ name: "mesh.merge_points", args: { asset: g, points: pointsOf(ctx, g, s), target: "center" } }] },
-  { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.merge_points", needsPointHit: true,
-    calls: (g, ctx, s, h) => [{ name: "mesh.merge_points", args: { asset: g, points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
-  { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.merge_each", calls: (g, ctx, s) => [{ name: "mesh.merge_each", args: { asset: g, edges: edgesOf(ctx, g, s) } }] },
-  { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.merge_by_distance", calls: (g, ctx, s) => [{ name: "mesh.merge_by_distance", args: { asset: g, points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
-  { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.merge_by_distance", calls: (g, ctx, s) => [{ name: "mesh.merge_by_distance", args: { asset: g, points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
+  { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "all", points: pointsOf(ctx, g, s), target: "center" } }] },
+  { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.merge", needsPointHit: true,
+    calls: (g, ctx, s, h) => [{ name: "mesh.merge", args: { asset: g, group: "all", points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
+  { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "connected", edges: edgesOf(ctx, g, s) } }] },
+  { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
+  { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
 ];
 const GROUP = { id: "merge", label: "合并", hint: keyTextOf("merge.menu") };
 /** 连线（两点同面 = Blender J；三个以上 = Connect Vertex Pairs 的连法，细节没对齐，见文件头 ②）。 */

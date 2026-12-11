@@ -334,7 +334,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
    *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
   const drawPart = (): UiPart => {
-    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.instances(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
     return {
       sync() {
         const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${scene}`);

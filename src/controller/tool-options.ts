@@ -367,7 +367,9 @@ export const TOOL_OPTIONS = {
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   extrude: {
     ...PICK, ...ALIGN,
-    mode: { share: "extrude_hard_surface", kind: "enum", label: "推拉", values: [{ id: "heal", label: "接着长", hint: "顺着推拉方向的侧面直接拉长（不多一圈线）" }, { id: "ring", label: "加边", hint: "原来那圈边留着、侧面分两段（按住 Ctrl 临时切）" }], def: "heal", scope: "session", modifiers: { ctrl: "ring" }, modes: ["geometry"] },
+    // 2026-12-11（用语规范 E33，user 12-11「没排进施工的几条也一起做下」）：原来是 enum mode（heal 接着长 / ring 加边，按住 Ctrl 临时加边），改成开关 new_starting_face（SketchUp 的 create new starting face；关 = 接着长）。
+    //   新程序里现在没有人读这一格（硬表面的推拉还没接进来）；接的时候「按住 Ctrl 临时开」要重新做（这张表的 modifiers 只管 enum）。
+    newStartingFace: { stored: "new_starting_face", share: "extrude_hard_surface", kind: "bool", label: "加边（原来那圈边留着）", def: false, scope: "session", modes: ["geometry"] },
     // 自由建模的挤出（2026-11-29 Claude Opus 5.5，user「E和I没做彻底……和blender对拍」）：Blender 的 E 和 Alt+E 菜单里挤面的四样；默认 = E。只有选了面时后三样才不一样。
     extrudeMode: { stored: "mode", share: "extrude_freeform", kind: "enum", label: "挤法", values: [
       { id: "region", label: "挤出", hint: "选的当一整块挤出去，沿平均法向拖（Blender E）" },

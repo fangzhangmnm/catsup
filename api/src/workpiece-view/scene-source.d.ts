@@ -1,5 +1,5 @@
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../document-model/expansion/index.ts";
+import type { Occurrences } from "../document-model/expansion/index.ts";
 import { placementsOf } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
 import { type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneSource, type TextureId, type TextureOnGraphics, type TexturePixels } from "../minccino/contract/scene-source.ts";
@@ -15,7 +15,7 @@ export interface DisplayImages {
         close(): void;
     };
 }
-/** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
+/** 显示那一层要的文档的口：读的面、订阅变动、名单、occurrence 的表（document 结构上就是）。 */
 interface Src {
     readonly reader: AssetReader;
     subscribeChanges(want: {
@@ -24,11 +24,11 @@ interface Src {
     }): DocumentChangeSubscription;
     readonly derived: Parameters<typeof placementsOf>[0]["derived"] & Parameters<typeof displayGeometriesOf>[0]["derived"];
     /** 这个根的实例化物体的表（第五十二刀）。 */
-    instances(root: Guid): InstancedObjects;
+    occurrences(root: Guid): Occurrences;
 }
 export declare class AssetSceneSource implements SceneSource {
     #private;
-    /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表 + 名单（document 就是；不要写的面）。
+    /** src = asset 那一层读的面 + 开工件的账的口 + occurrence 的表 + 名单（document 就是；不要写的面）。
      *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。
      *  images = 图的像素的口（绘制工单第 4 刀）；不给 = 没有一张图拿得到像素。 */
     constructor(src: Src, root: Guid, images?: DisplayImages);

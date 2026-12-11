@@ -40,7 +40,7 @@
 // edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）：texture(id) 记着这个入口上一次交出去的那一份的号、问的时候带上，上游答变了的矩形（TexturePixels.changed），原样转给渲染引擎。
 // edited 2026-12-10 by Claude Fable 5.2（绘制工单第 14 刀）：图的像素的口也可以交一张已经在显卡上的贴图（TextureOnGraphics），原样转给渲染引擎；显示不看里面。
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
-import type { InstanceId, InstancedObjects } from "../document-model/expansion/index.ts";
+import type { OccurrenceId, Occurrences } from "../document-model/expansion/index.ts";
 import { DRAWN, SCENE, placementsOf, type Placements } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
 import type { DisplayGeometries, DisplayGeometry } from "../derived-data/display-geometry/index.ts";
@@ -59,27 +59,27 @@ const uvAttribute = (column: string): string => `uv:${column}`;
 /** 一本开着的账。底下两本都是派生数据的订阅：显示的几何（哪几份几何的样子动过、是不是形状变了）+ 摆放表（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面）。
  *  reset = 全部重拿（开账后的第一次）。 */
 interface Book { readonly geo: ReturnType<DisplayGeometries["subscribe"]>; readonly pl: ReturnType<Placements["subscribe"]>; /** 图的像素的账（没递那个口 = null）。 */ readonly img: ReturnType<DisplayImages["subscribe"]> | null; reset: boolean; open: boolean }
-/** 显示那一层要的文档的口：读的面、订阅变动、名单、实例化物体的表（document 结构上就是）。 */
+/** 显示那一层要的文档的口：读的面、订阅变动、名单、occurrence 的表（document 结构上就是）。 */
 interface Src { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: Parameters<typeof placementsOf>[0]["derived"] & Parameters<typeof displayGeometriesOf>[0]["derived"];
   /** 这个根的实例化物体的表（第五十二刀）。 */
-  instances(root: Guid): InstancedObjects }
+  occurrences(root: Guid): Occurrences }
 
 export class AssetSceneSource implements SceneSource {
   readonly #books = new Set<Book>();
   #skipped = { missing: 0, notMesh: 0, unreadable: 0 };
 
-  readonly #t: InstancedObjects;
+  readonly #t: Occurrences;
   readonly #p: Placements;
   readonly #display: DisplayGeometries;
   readonly #images: DisplayImages | null;
   /** 带图的几何交出去的那一份（跟着派生数据留着的那一份走，它没了这一份也没了）。 */
   readonly #withImages = new WeakMap<DisplayGeometry, PoolGeometry>();
-  /** src = asset 那一层读的面 + 开工件的账的口 + 实例化物体的表 + 名单（document 就是；不要写的面）。
+  /** src = asset 那一层读的面 + 开工件的账的口 + occurrence 的表 + 名单（document 就是；不要写的面）。
    *  层的眼睛不在这里递：它是这个根的摆放表的参数（placementsOf(doc, root).eyes，壳去 set）。
    *  images = 图的像素的口（绘制工单第 4 刀）；不给 = 没有一张图拿得到像素。 */
   constructor(src: Src, root: Guid, images?: DisplayImages) {
-    if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
+    if (!src || typeof src.subscribeChanges !== "function" || typeof src.occurrences !== "function") throw new Error("AssetSceneSource: src is the reader + cursor + instances of the workpiece (the document)");
     this.#display = displayGeometriesOf(src);   // 这份文档交给显示的三角形和线：跟 document 同寿命，第一次问才开
     this.#p = placementsOf(src, root);   // 这个根的摆放表：跟 document 同寿命，显示、吸附、拾取同一份
     this.#t = this.#p.table;
@@ -157,7 +157,7 @@ export class AssetSceneSource implements SceneSource {
   }
 
   placementOf(path: readonly string[]): { readonly pool: PoolId; readonly id: number } | null {
-    const t = this.#t, id = t.instance(path);
+    const t = this.#t, id = t.occurrence(path);
     if (id === undefined || !(this.#p.mask(id) & DRAWN)) return null;
     const pool = t.asset(id);
     return this.#isMesh(pool) ? { pool, id } : null;   // 画得出来（往上一路都看过）的形状的一行 = 在 placements 里
@@ -167,8 +167,8 @@ export class AssetSceneSource implements SceneSource {
 
   #isMesh(g: Guid): boolean { return this.#display.isShape(g); }
   /** 从 from 往下（深度优先，孩子照部件的先后）走表里画得出来的行；不画的那一行连同下面都不走（找不到的叫 missing）。visit 交回 false = 不往下。 */
-  #dfs(from: InstanceId, visit: (id: InstanceId, asset: Guid) => boolean, missing?: () => void): void {
-    const t = this.#t, stack: InstanceId[] = [from];
+  #dfs(from: OccurrenceId, visit: (id: OccurrenceId, asset: Guid) => boolean, missing?: () => void): void {
+    const t = this.#t, stack: OccurrenceId[] = [from];
     while (stack.length) {
       const id = stack.pop()!;
       const why = this.#p.whyNotDrawn(id);

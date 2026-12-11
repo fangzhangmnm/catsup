@@ -20,7 +20,7 @@
 //   · 系统层的命令自己说「做不了」（抛 CommandCanceled）= 一律把这一条退掉、说那一句、交回 undefined、这一步照旧开着（元婴那边是「写过了就往外抛」；这里退得回去，不分）。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
-import type { InstancedObjects } from "../../derived-data/instanced-objects/index.ts";
+import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
@@ -41,7 +41,7 @@ export interface DerivedDataSource {
   readonly reader: AssetReader;
   subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList;
-  instances(root: Guid): InstancedObjects;
+  occurrences(root: Guid): Occurrences;
 }
 /** 一条系统层的命令跑的时候拿到的全部：读的入口（元婴的三样、这份文档的派生数据）+ 「叫一条命令」。没有写入口。 */
 export interface CommandContext {
@@ -63,7 +63,7 @@ export interface CommandContext {
  *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-shape.ts；第 9 刀）。
  *  · separateElements：{ asset, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
  *  · deleteElements、hideElements：{ asset, points?, edges?, faces? }。
- *  · weldElements：{ asset, points?, edges?, faces?, distance } —— 点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
+ *  · weldElements：{ asset, points?, edges?, faces?, group: "by_distance", only_unselected: true, distance } —— （group、only_unselected 两样 2026-12-11 加：mesh 的焊接并进了 mesh.merge，这件事定死的参数里写明是哪一种合并）点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
  *  · transformAll：{ asset, transform, pivot? } —— 这样东西的整份几何做一块变换。
  *  · duplicateAll：{ asset, dest, route? } —— 这样东西的整份几何抄进另一个定义（同一种几何类型；route 同 duplicateElements）。一样东西都没有 = 什么都不做、不算没做成（第 10 刀：炸开）。
  *  · replaceAll：{ asset, tables } —— 这样东西的整份几何换成给的这一份表（AttributeTablesJson，src/utilities/attribute-tables）：存着的行在前、行号不变，多出来的在末尾（修改器工单第 5 刀「应用」，2026-12-08）。
@@ -111,7 +111,7 @@ export interface ApiDocument {
   readonly parts: PartReads;
   subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList;
-  instances(root: Guid): InstancedObjects;
+  occurrences(root: Guid): Occurrences;
   commandNames(): readonly string[];
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
@@ -155,7 +155,7 @@ export class APIRegistry {
    *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
-    this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, instances: (root: Guid) => document.instances(root) });
+    this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, occurrences: (root: Guid) => document.occurrences(root) });
     const inDocument = new Set(document.commandNames());
     for (const m of modules) {
       if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);

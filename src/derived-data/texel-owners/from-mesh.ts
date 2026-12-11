@@ -15,7 +15,7 @@ const TRUTH: ReadonlySet<string> = new Set(MESH_GEOMETRY_TYPE.truthColumns.map((
 function column(tables: AttributeTables, name: string): ArrayLike<number> | null {
   if (!tables.domains().includes("corner")) return null;
   const c = tables.columns("corner").find((x) => x.name === name);
-  if (!c || c.width !== 2) return null;
+  if (!c || c.tuple_size !== 2) return null;
   const v = tables.column("corner", name);
   return v instanceof Float64Array || v instanceof Float32Array ? v : null;
 }

@@ -213,7 +213,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   const uvs: Record<string, DisplayAttribute> = {};
   for (const name of uvColumns) {
     const c = col("corner", name);
-    if (!c || c.width !== 2 || Object.hasOwn(uvs, name)) continue;
+    if (!c || c.tuple_size !== 2 || Object.hasOwn(uvs, name)) continue;
     const v = geo.column("corner", name);
     if (!(v instanceof Float64Array) && !(v instanceof Float32Array)) continue;
     const out = new Float32Array(2 * (o / 3)), placed = new Uint8Array(nF);

@@ -1,7 +1,7 @@
 // src/user-space/interaction/lists/hierarchy.ts —— 层级那一张清单：一行一个物体（一份摆出来的部件），第一行是根。
 // created 2026-12-06 by Claude Fable 5.2。讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md；行为照老程序的层级窗口（src/app/hierarchy-window.ts，user 10-30 定的那几条）。
 // 每样知识的主人：
-//   · 场景里摆了什么、谁是谁的孩子、照什么先后 = 实例化物体的表（数据基座；这里只读）。
+//   · 场景里摆了什么、谁是谁的孩子、照什么先后 = occurrence 的表（数据基座；这里只读）。
 //   · 排成行、同一个定义的几份合成一行（×N，手风琴：同一个父亲底下一次只摊开一组）= 这里。不进撤销、不进数据基座。
 //   · 展开着哪些、合不合成一行 = 工作台的视图（跟着文件走；user 2026-12-07：「可以，顺便这种数据版本错误丢了就丢了，不敏感」）。这里读、写那两个键，不自己另记一份。
 //   · 点一行 = 画布上点中同一个部件的那条规矩（「选」的 partClickCalls / sameAssetCalls）；行不在现在这一层 = 不选、不跳层、说一句（user 12-07：「单击孩子……不应该自动跳到父亲」「只有当前层级的孩子能选。然后两边对齐」）；双击 = 进去。
@@ -16,7 +16,7 @@
 import { modifierBadges } from "../modifier-badges.ts";
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../../../document-model/undo/index.ts";
-import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type InstanceId, type InstancedObjects } from "../../../document-model/expansion/index.ts";
+import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type OccurrenceId, type Occurrences } from "../../../document-model/expansion/index.ts";
 import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
 import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
 import type { PickHit } from "../../../systems/pick/index.ts";
@@ -28,7 +28,7 @@ import { assetIcon, assetName, renameAsset } from "../asset-name.ts";
 /** 页头的搜索框（2026-12-10 照 Blender 大纲视图摆出来）：还没做——行只排展开着的几枝，要搜到折着的得走整棵树。 */
 const SEARCH = { placeholder: "搜索名字", disabled: "还没做" } as const;
 export interface HierarchyDeps {
-  readonly doc: { readonly reader: AssetReader; instances(root: Guid): InstancedObjects; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
+  readonly doc: { readonly reader: AssetReader; occurrences(root: Guid): Occurrences; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
   readonly scene: Guid;
   /** 现在在哪一层（工作台的视图）。 */
   layerPath(): readonly string[];
@@ -108,20 +108,20 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const sc = sceneNow();
     if (!sc) return;
     loadExpanded();
-    const t = doc.instances(sc.root), lp = d.layerPath();
+    const t = doc.occurrences(sc.root), lp = d.layerPath();
     /** 一路展开到 path 那一行露出来（path 自己不展开；同一个定义的几份合着 = 摊开那一组）。 */
     const reveal = (path: readonly string[]): void => {
-      let id: InstanceId | undefined = t.root;
+      let id: OccurrenceId | undefined = t.root;
       for (let i = 0; i < path.length && id !== undefined; i++) {
         expanded.add(instanceRow(path.slice(0, i)));
-        const child: InstanceId | undefined = t.instance(path.slice(0, i + 1));
+        const child: OccurrenceId | undefined = t.occurrence(path.slice(0, i + 1));
         if (child !== undefined && t.children(id).filter((c) => t.asset(c) === t.asset(child)).length > 1) openCopies(copiesRow(path.slice(0, i), t.asset(child)));
         id = child;
       }
     };
     if (layerSeen === null || !same(layerSeen, lp)) { layerSeen = [...lp]; reveal(lp); }
     const all = new Set<string>();
-    const collect = (id: InstanceId, path: readonly string[]): void => { for (const k of t.children(id)) { const p = [...path, t.part(k)!]; all.add(p.join("/")); collect(k, p); } };
+    const collect = (id: OccurrenceId, path: readonly string[]): void => { for (const k of t.children(id)) { const p = [...path, t.part(k)!]; all.add(p.join("/")); collect(k, p); } };
     collect(t.root, []);
     if (known !== null) for (const key of all) {
       if (known.has(key)) continue;
@@ -139,7 +139,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const options = [{ id: MERGE_OPTION, icon: "copy", label: "同一个定义的几份合成一行", on: merged }];
     const sc = sceneNow();
     if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
-    const t = doc.instances(sc.root), lp = d.layerPath();
+    const t = doc.occurrences(sc.root), lp = d.layerPath();
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
     const rows: ListRow[] = [];
@@ -151,7 +151,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     });
     /** 带着的修改器（2026-12-09，试行）：每个一格，排在眼睛、锁前面；点了 = 物件设置窗口盯着这一行、开「修改器」那一页。 */
     const modCells = (asset: Guid): ListCell[] => modifierBadges(doc.reader, asset).map((b) => ({ id: MOD_CELL + b.guid, icon: b.icon, label: b.label, on: b.on }));
-    const walk = (id: InstanceId, path: readonly string[], depth: number, band: boolean): void => {
+    const walk = (id: OccurrenceId, path: readonly string[], depth: number, band: boolean): void => {
       const asset = t.asset(id), kids = t.children(id), rowId = instanceRow(path), open = expanded.has(rowId);
       const parent = t.parent(id), part = t.part(id);
       const hidden = parent !== null && part !== null && hiddenNow(t.asset(parent), part, asset);
@@ -166,10 +166,10 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         marks, cells: [...modCells(asset), ...(parent !== null && part !== null ? cellsOf(t.asset(parent), [{ part, asset }]) : [])], rename: true, drag: path.length > 0 && !t.locked(id) });
       if (!open) return;
       // 同一个定义摆了几份 = 合成一行（照第一份出现的位置）
-      const groups = new Map<Guid, InstanceId[]>();
+      const groups = new Map<Guid, OccurrenceId[]>();
       for (const k of kids) { const a = merged ? t.asset(k) : (`${t.part(k)}` as Guid), g = groups.get(a); if (g) g.push(k); else groups.set(a, [k]); }   // 不合成一行 = 每一份各一组
       for (const [a, g] of groups) {
-        const pathOf = (k: InstanceId): string[] => [...path, t.part(k)!];
+        const pathOf = (k: OccurrenceId): string[] => [...path, t.part(k)!];
         if (g.length === 1) { walk(g[0], pathOf(g[0]), depth + 1, band); continue; }
         const cid = copiesRow(path, a), spread = expanded.has(cid), cname = nameOf(a);
         const allHidden = g.every((k) => hiddenNow(asset, t.part(k)!, a));
@@ -190,18 +190,18 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   // ---------- 行上的动作 ----------
   /** 走到那一层（已经在 = 不动）。 */
   const goTo = (path: readonly string[]): void => { if (!same(d.layerPath(), path)) d.setLayerPath([...path]); };
-  function tap(a: Extract<ListAction, { kind: "tap" }>, r: RowRef, t: InstancedObjects): void {
+  function tap(a: Extract<ListAction, { kind: "tap" }>, r: RowRef, t: Occurrences): void {
     if (r.kind === "copies") {
-      const pid = t.instance(r.parent);
+      const pid = t.occurrence(r.parent);
       if (pid === undefined) return;
       const first = t.children(pid).find((k) => t.asset(k) === r.asset);
       if (first === undefined) return;
       if (!same(d.layerPath(), r.parent)) { d.refuse("不在现在这一层，选不了（双击它的父亲进去）"); return; }
-      const calls = sameAssetCalls(doc.reader, scene, r.parent, t.part(first)!, a.shift ? "add" : a.ctrl ? "remove" : "replace", (p) => { const i = t.instance(p); return i !== undefined && !t.selectLocked(i); });
+      const calls = sameAssetCalls(doc.reader, scene, r.parent, t.part(first)!, a.shift ? "add" : a.ctrl ? "remove" : "replace", (p) => { const i = t.occurrence(p); return i !== undefined && !t.selectLocked(i); });
       d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` });
       return;
     }
-    const id = t.instance(r.path);
+    const id = t.occurrence(r.path);
     if (id === undefined) return;
     if (!r.path.length) { goTo([]); d.say("到了最外面一层"); return; }
     if (a.clicks >= 2) { goTo(r.path); d.say(`进到「${labelOf(t.asset(id))}」里面`); return; }   // 双击一行 = 进去编辑（写视图，不是命令）
@@ -211,25 +211,25 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
   }
   /** 行尾的一格：这一行管的那几份（一份部件 / 合起来的每一份）一起开或关；全开着 = 关，不然 = 开。写法只有 partFlagCalls 一份。 */
-  function flagCell(r: RowRef, t: InstancedObjects, cellId: string): void {
+  function flagCell(r: RowRef, t: Occurrences, cellId: string): void {
     const c = FLAG_CELLS.find((x) => x.id === cellId);
     if (!c) return;
-    const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1), pid = r.kind === "instance" && !r.path.length ? undefined : t.instance(parent);
+    const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1), pid = r.kind === "instance" && !r.path.length ? undefined : t.occurrence(parent);
     if (pid === undefined) return;
     const owner = t.asset(pid);
-    const kids = r.kind === "copies" ? t.children(pid).filter((k) => t.asset(k) === r.asset) : [t.instance(r.path)].filter((k): k is InstanceId => k !== undefined);
+    const kids = r.kind === "copies" ? t.children(pid).filter((k) => t.asset(k) === r.asset) : [t.occurrence(r.path)].filter((k): k is OccurrenceId => k !== undefined);
     if (!kids.length) return;
     const guids = kids.map((k) => t.part(k)!), on = !kids.every((k) => c.read(effectiveProperty(doc.reader, owner, t.part(k)!, t.asset(k), c.flag)));
     const k = on ? 0 : 1;
     d.step(partFlagCalls(doc.reader, scene, parent, owner, guids, c.flag, on), c.step[k], { done: `${c.did[k]}「${labelOf(t.asset(kids[0]))}」${guids.length > 1 ? `（${guids.length} 份）` : ""}` });
   }
   /** 右键一行（同画布上右键同一个部件）：现在这一层的孩子、现在在的这一层那一行才弹；合起来的一行 = 先选上每一份（同单击它），再照第一份弹。 */
-  function context(r: RowRef, t: InstancedObjects, row: string): void {
+  function context(r: RowRef, t: Occurrences, row: string): void {
     const lp = d.layerPath();
     if (r.kind === "instance" && same(r.path, lp)) { d.context(null, row); return; }   // 现在在的这一层自己 = 同点在空处
     const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1);
     if (!same(parent, lp)) { d.refuse("不在现在这一层（双击它的父亲进去再右键）"); return; }
-    const pid = t.instance(parent);
+    const pid = t.occurrence(parent);
     if (pid === undefined) return;
     if (r.kind === "copies") {
       const copies = t.children(pid).filter((k) => t.asset(k) === r.asset);
@@ -237,29 +237,29 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (copies.every((k) => t.selectLocked(k))) { d.refuse("锁定了选择，选不了"); return; }
       const sc = sceneNow(), sel = new Set((sc?.selected ?? []).map((p) => p.join("/")));
       if (!copies.every((k) => t.selectLocked(k) || sel.has([...parent, t.part(k)!].join("/")))) {
-        const calls = sameAssetCalls(doc.reader, scene, parent, t.part(copies[0])!, "replace", (p) => { const i = t.instance(p); return i !== undefined && !t.selectLocked(i); });
+        const calls = sameAssetCalls(doc.reader, scene, parent, t.part(copies[0])!, "replace", (p) => { const i = t.occurrence(p); return i !== undefined && !t.selectLocked(i); });
         if (!d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` })) return;
       }
       const first = copies.find((k) => !t.selectLocked(k))!;
       d.context(partHit([...parent, t.part(first)!], { locked: t.locked(first), selectLocked: false }), row);
       return;
     }
-    const id = t.instance(r.path);
+    const id = t.occurrence(r.path);
     if (id === undefined) return;
     if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
     d.context(partHit(r.path, { locked: t.locked(id), selectLocked: false }), row);
   }
-  function rename(r: RowRef, t: InstancedObjects, to: string): void {
-    const asset = r.kind === "copies" ? r.asset : (() => { const id = t.instance(r.path); return id === undefined ? null : t.asset(id); })();
+  function rename(r: RowRef, t: Occurrences, to: string): void {
+    const asset = r.kind === "copies" ? r.asset : (() => { const id = t.occurrence(r.path); return id === undefined ? null : t.asset(id); })();
     if (asset === null) return;
     renameAsset(doc.reader, asset, to, d);
   }
-  function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef, t: InstancedObjects, root: Guid): void {
+  function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef, t: Occurrences, root: Guid): void {
     const onto = parseRow(a.parent), bef = a.before === null ? null : parseRow(a.before);
     if (r.kind !== "instance" || !r.path.length) { d.refuse("这一行拖不走"); return; }
     if (!onto || onto.kind !== "instance") { d.refuse("合起来的一行放不进去：先点「×N」摊开，再放到其中一份里"); return; }
     const p = r.path, from = p.slice(0, -1), g = p[p.length - 1], q = onto.path;
-    const fid = t.instance(from), qid = t.instance(q), me = t.instance(p);
+    const fid = t.occurrence(from), qid = t.occurrence(q), me = t.occurrence(p);
     if (fid === undefined || qid === undefined || me === undefined) return;
     if (startsWith(q, p)) { d.refuse("放不进自己里面"); return; }
     const O = t.asset(fid), D = t.asset(qid), name = labelOf(t.asset(me));
@@ -281,7 +281,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const calls: Call[] = [{ name: "part.set_parent", args: { owner: O, parts: [g], new_owner: D, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(before !== null ? { before } : {}) } },
       ...movedPartCalls(doc.reader, scene, p, np)];
     if (!d.step(calls, "换父亲", { done: `把「${name}」挪到了「${labelOf(D)}」底下（位置不动）` })) return;
-    if (doc.instances(root).instance(np) === undefined) return;   // 命令自己说了做不了：什么都没变
+    if (doc.occurrences(root).occurrence(np) === undefined) return;   // 命令自己说了做不了：什么都没变
     // 展开着的、现在在哪一层：跟着换路径
     const oldKey = p.join("/"), newKey = np.join("/"), re = (s: string): string => (s === oldKey || s.startsWith(`${oldKey}/`) || s.startsWith(`${oldKey}|`) ? newKey + s.slice(oldKey.length) : s);
     for (const k of [...expanded]) { const head = k.slice(0, 2), moved = re(k.slice(2)); if (moved !== k.slice(2)) { expanded.delete(k); expanded.add(head + moved); } }
@@ -315,13 +315,13 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (a.kind === "page" || a.kind === "command") return;   // 换页归交互内核；层级这一页没有命令钮
       const sc = sceneNow(), r = parseRow(a.row);
       if (!sc || !r) return;
-      const t = doc.instances(sc.root);
+      const t = doc.occurrences(sc.root);
       loadExpanded();
       if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); saveExpanded(); return; }
       if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); saveExpanded(); return; }
       if (a.kind === "tap") { tap(a, r, t); return; }
       if (a.kind === "cell" && a.cell.startsWith(MOD_CELL)) {   // 修改器的小图标：看这一行的修改器（合起来的几份 = 第一份）
-        const path = r.kind === "copies" ? (() => { const pid = t.instance(r.parent), k = pid === undefined ? undefined : t.children(pid).find((x) => t.asset(x) === r.asset); return k === undefined ? null : [...r.parent, t.part(k)!]; })() : r.path;
+        const path = r.kind === "copies" ? (() => { const pid = t.occurrence(r.parent), k = pid === undefined ? undefined : t.children(pid).find((x) => t.asset(x) === r.asset); return k === undefined ? null : [...r.parent, t.part(k)!]; })() : r.path;
         if (path && d.showModifiers) d.showModifiers(path);
         return;
       }

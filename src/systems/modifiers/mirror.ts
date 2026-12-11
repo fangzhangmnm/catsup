@@ -125,7 +125,7 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     for (let i = 0; i < faceFrom.length; i++) { const f = faceFrom[i], q = nF + i, c = fCorner[f]; originF[q] = f; faceCorner[q] = inRange(c, nC) ? cornerTo[c] : -1; }
 
     // ---- 中线：共用的边、存着的一半只有一张面用它、没标成棱 = 不画线
-    const edgeColumns: { [name: string]: { width: number; values: AttributeNumbers } } = { point: { width: 2, values: edgePoint } };
+    const edgeColumns: { [name: string]: { tuple_size: number; values: AttributeNumbers } } = { point: { tuple_size: 2, values: edgePoint } };
     const has = (name: string): boolean => input.columns("edge").some((c) => c.name === name);
     const sharp = has("sharp") ? input.column("edge", "sharp") : null, softIn = has("soft") ? input.column("edge", "soft") : null;
     let soft: Uint8Array | null = null;
@@ -134,7 +134,7 @@ export class MirrorModifier extends Modifier<MirrorParams> {
       if (!soft) { soft = new Uint8Array(rowsE); if (softIn) for (let q = 0; q < rowsE; q++) soft[q] = softIn[originE[q]] !== 0 ? 1 : 0; }
       soft[e] = 1;
     }
-    if (soft) edgeColumns.soft = { width: 1, values: soft };
+    if (soft) edgeColumns.soft = { tuple_size: 1, values: soft };
 
     // 位移换算（修改器工单第 4 刀）：前 n 行是存着的原样（单位阵），后面镜出来的行是同一个反射（第 k 根轴反号，过原点）。
     const motionOf = (n: number, rows: number): Float64Array => {
@@ -143,10 +143,10 @@ export class MirrorModifier extends Modifier<MirrorParams> {
       return m;
     };
     const out: { [domain: string]: ModifierDomainResult } = {
-      point: { rows: rowsP, origin: originP, columns: { position: { width: 3, values: position } }, motion: motionOf(nP, rowsP) },
+      point: { rows: rowsP, origin: originP, columns: { position: { tuple_size: 3, values: position } }, motion: motionOf(nP, rowsP) },
       edge: { rows: rowsE, origin: originE, columns: edgeColumns, motion: motionOf(nE, rowsE) },
-      corner: { rows: rowsC, origin: originC, columns: { point: { width: 1, values: cornerPoint }, next: { width: 1, values: cornerNext }, edge: { width: 1, values: cornerEdge } }, motion: motionOf(nC, rowsC) },
-      face: { rows: rowsF, origin: originF, columns: { corner: { width: 1, values: faceCorner } }, motion: motionOf(nF, rowsF) },
+      corner: { rows: rowsC, origin: originC, columns: { point: { tuple_size: 1, values: cornerPoint }, next: { tuple_size: 1, values: cornerNext }, edge: { tuple_size: 1, values: cornerEdge } }, motion: motionOf(nC, rowsC) },
+      face: { rows: rowsF, origin: originF, columns: { corner: { tuple_size: 1, values: faceCorner } }, motion: motionOf(nF, rowsF) },
     };
     return out;
   }

@@ -42,10 +42,10 @@ function pointsOfBox(): { row: number; at: [number, number, number] }[] {
   for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push({ row: i, at: [P[3 * i] / 1e6, P[3 * i + 1] / 1e6, P[3 * i + 2] / 1e6] });
   return out;
 }
-/** 选这几行的点（照选的系统写 select 列的样子：没有列先加一列）。 */
+/** 选这几行的点（照选的系统写 selected 列的样子：没有列先加一列）。 */
 function selectPoints(rows: number[]): void {
   const calls: unknown[] = [];
-  if (!doc.reader.table(BOX, "point")!.columns().some((c) => c.name === "selected")) calls.push({ name: "document.asset.add_attribute", args: { asset: BOX, domain: "point", spec: { name: "selected", type: "bool", optional: true } } });
+  if (!doc.reader.table(BOX, "point")!.columns().some((c) => c.name === "selected")) calls.push({ name: "document.asset.add_attribute", args: { asset: BOX, domain: "point", spec: { name: "selected", type: "bool" } } });
   calls.push({ name: "document.asset.set_attribute_values", args: { asset: BOX, domain: "point", attribute: "selected", indices: rows, values: rows.map(() => 1) } });
   doc.runGesture(calls as never, { label: "选点" });
 }

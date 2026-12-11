@@ -1,7 +1,7 @@
 // src/user-space/interaction/lists/list.ts —— 交互里的一张清单：把数据基座里的东西排成一行一行、收行上的动作。只有类型。
 // created 2026-12-06 by Claude Fable 5.2。讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md。
 // 一种视图一份（层级 = hierarchy.ts；以后的资源和孤儿、素材架、图层各写一份），都是这一个形状；交互内核只照这个形状接，不认识哪一张里面是什么。
-// 行不是派生数据（user 12-06 同意）：「展开着哪些」「合不合成一行」是这一张清单自己的状态，住在这里；数据基座里的上游是实例化物体的表、依赖图。
+// 行不是派生数据（user 12-06 同意）：「展开着哪些」「合不合成一行」是这一张清单自己的状态，住在这里；数据基座里的上游是 occurrence 的表、依赖图。
 //   重排的时机 = 窗开着、有人读、上游或者自己的状态变过；只走展开着的那几枝。
 import type { ListAction, ListDisplay } from "../ui-interface.ts";
 

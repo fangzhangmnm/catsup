@@ -14,7 +14,7 @@
 //   交回的逐字一样，另外在随机一处多问一遍、也逐字比（SNAP_SEEN.indexSame 记次数）。
 // 大刀第四十三刀（edited 2026-11-26 by Claude Opus 5.5）：「留着的世界 = 从头摆的」那一段（snapWorldLook + 公共乱走 ⓪）删了，归名单（src/systems/snap/cache.ts 的 <名字>World / <名字>ScreenIndex 两行）。
 import type { Document } from "../src/document-model/document/index.ts";
-import type { InstanceId } from "../src/document-model/expansion/index.ts";
+import type { OccurrenceId } from "../src/document-model/expansion/index.ts";
 import type { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -116,7 +116,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
   // 修改器工单第 6 刀（2026-12-08，Claude Fable 5.2）：开了细分的定义画的是光滑的那一份、吸得到的是粗的那一份（两份表不一样），
   //   「画出来的点吸得到」「挡不挡照画出来的三角形判」这两条对它不成立。画面里有这样的定义 = 这一下不问（SNAP_SEEN 照旧查次数，全被跳过不会假绿）。
   for (const c of cands) { try { const a = derivedAttributesOf(d).get(c.pool); if (a.final !== a.traceable) return null; } catch { /* 这份文档没递读法、这样东西读不出：照原来的查 */ } }
-  const table = d.instances(root);   // 第五十三刀：第 k 份摆放是哪个物体 = 表上那一行的路径
+  const table = d.occurrences(root);   // 第五十三刀：第 k 份摆放是哪个物体 = 表上那一行的路径
   const { tris: all, segs, pts } = worldGeo(src);
   const tri = (c: Cand, k: number, t: number): [V, V, V] => {
     const m = c.m.subarray(12 * k, 12 * k + 12), pos = c.g.tris.attributes.position.array;
@@ -143,7 +143,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       if (crowd(origin) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b)) || pts.some(crowd)) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
       {
-        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as InstanceId), cam, at, r);
+        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as OccurrenceId), cam, at, r);
         if (typeof s === "string") return s;
         got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignPoint++; else SNAP_SEEN.freePoint++;
       }
@@ -196,7 +196,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       if (dirty) continue;
       let got: { x: number; y: number; z: number } | null, kind: string | null;
       {
-        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as InstanceId), cam, at, r);
+        const s = ask(cache, root, sys, sys === "align" ? [] : table.path(c.ids[k] as OccurrenceId), cam, at, r);
         if (typeof s === "string") return s;
         got = s.p; kind = s.kind; if (sys === "align") SNAP_SEEN.alignFace++; else SNAP_SEEN.freeFace++;
       }
@@ -227,7 +227,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       const crowd = (p: V) => { if (len(sub(p, A)) <= ctol || len(sub(p, B)) <= ctol) return false; const q = scr(cam, p); return !q || Math.hypot(q.x - at.x, q.y - at.y) <= SNAP_PX + 2; };
       const o: V = [c.m[12 * k + 3], c.m[12 * k + 7], c.m[12 * k + 11]];
       if (crowd(o) || all.some((q) => crowd(q.a) || crowd(q.b) || crowd(q.c)) || segs.some((q) => crowd(q.a) || crowd(q.b)) || pts.some(crowd)) continue;
-      const a = ask(cache, root, "free", table.path(c.ids[k] as InstanceId), cam, at, r);
+      const a = ask(cache, root, "free", table.path(c.ids[k] as OccurrenceId), cam, at, r);
       if (typeof a === "string") return a;
       SNAP_SEEN.freeEdgeMid++;
       if (!a.p || a.kind !== "on-edge" || Math.hypot(a.p.x - M[0], a.p.y - M[1], a.p.z - M[2]) > 0.2 * L)
@@ -268,7 +268,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
         if (nearP(p)) dirty = true;
       }
       if (dirty) continue;
-      const a = ask(cache, root, "free", table.path(c.ids[k] as InstanceId), cam, at, r);
+      const a = ask(cache, root, "free", table.path(c.ids[k] as OccurrenceId), cam, at, r);
       if (typeof a === "string") return a;
       SNAP_SEEN.freeFaceMid++;
       if (!a.p || a.kind !== "on-face" || Math.hypot(a.p.x - I[0], a.p.y - I[1], a.p.z - I[2]) > 1e-6 * Math.max(1, far))

@@ -16,7 +16,7 @@ export interface AttributeTables {
      *  inheritance = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
     columns(domain: string): readonly {
         readonly name: string;
-        readonly width: number;
+        readonly tuple_size: number;
         readonly unit?: string;
         readonly of?: string;
         readonly inheritance?: ColumnInheritance;
@@ -35,7 +35,7 @@ export type AttributeTablesJson = {
         readonly dead: readonly number[];
         readonly columns: {
             readonly [name: string]: {
-                readonly width: number;
+                readonly tuple_size: number;
                 readonly values: readonly (number | null)[];
             };
         };

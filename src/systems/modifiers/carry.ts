@@ -24,7 +24,7 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
     if (!(r.origin instanceof Int32Array) || r.origin.length < r.rows) throw new Error(`modifiers: ${d}: origin is an Int32Array with one entry per row`);
     if (r.blend !== undefined && (r.blend.start.length < r.rows + 1 || r.blend.row.length < r.blend.start[r.rows] || r.blend.weight.length < r.blend.start[r.rows])) throw new Error(`modifiers: ${d}: blend is { start (rows + 1), row, weight }`);
     if (r.motion !== undefined && (!(r.motion instanceof Float64Array) || r.motion.length < 12 * r.rows)) throw new Error(`modifiers: ${d}: motion is a Float64Array with 12 numbers per row`);
-    for (const [name, c] of Object.entries(r.columns ?? {})) if (c.values.length < r.rows * c.width) throw new Error(`modifiers: ${d}.${name}: values are shorter than rows × width`);
+    for (const [name, c] of Object.entries(r.columns ?? {})) if (c.values.length < r.rows * c.tuple_size) throw new Error(`modifiers: ${d}.${name}: values are shorter than rows × width`);
   }
   const changed = (d: string): boolean => Object.hasOwn(result, d);
   const columnsOf = new Map<string, ReturnType<AttributeTables["columns"]>>();
@@ -42,8 +42,8 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
       let cols = columnsOf.get(d);
       if (!cols) {
         const own = result[d].columns ?? {}, base = input.columns(d);
-        cols = [...base.map((c) => (Object.hasOwn(own, c.name) ? { ...c, width: own[c.name].width, ...(own[c.name].unit !== undefined ? { unit: own[c.name].unit } : {}) } : c)),
-          ...Object.keys(own).filter((n) => !base.some((c) => c.name === n)).map((n) => ({ name: n, width: own[n].width, ...(own[n].unit !== undefined ? { unit: own[n].unit } : {}) }))];
+        cols = [...base.map((c) => (Object.hasOwn(own, c.name) ? { ...c, tuple_size: own[c.name].tuple_size, ...(own[c.name].unit !== undefined ? { unit: own[c.name].unit } : {}) } : c)),
+          ...Object.keys(own).filter((n) => !base.some((c) => c.name === n)).map((n) => ({ name: n, tuple_size: own[n].tuple_size, ...(own[n].unit !== undefined ? { unit: own[n].unit } : {}) }))];
         columnsOf.set(d, cols);
       }
       return cols;
@@ -57,7 +57,7 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
       if (!v) {
         const spec = input.columns(d).find((c) => c.name === name);
         if (!spec) throw new Error(`modifiers: ${d} has no column ${name}`);
-        const src = input.column(d, name), w = spec.width, out = new (ctorOf(src))(r.rows * w);
+        const src = input.column(d, name), w = spec.tuple_size, out = new (ctorOf(src))(r.rows * w);
         const rule = spec.inheritance, b = r.blend;
         const mixes = rule ? rule.interpolation === "linear" : !ArrayBuffer.isView(src) || src instanceof Float64Array || src instanceof Float32Array;
         const empty = rule?.grown === "nan" ? NaN : spec.of !== undefined ? -1 : 0;

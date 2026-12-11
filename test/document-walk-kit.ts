@@ -43,7 +43,7 @@ import { pickAt } from "../src/systems/pick/index.ts";
 import { snapCheck } from "./snap-check.ts";
 import { openSnapCache, type SnapCache } from "../src/systems/snap/cache.ts";
 import { explainCheck } from "./naive-explanations.ts";
-import { InstanceTables, partsOf, type InstanceCursor, type InstanceId, type InstancedObjects } from "../src/document-model/expansion/index.ts";
+import { OccurrenceTables, partsOf, type OccurrenceCursor, type OccurrenceId, type Occurrences } from "../src/document-model/expansion/index.ts";
 import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { NEW_MESH_REGISTRATION, emptyMeshCalls } from "./mesh-def-kit.ts";   // 上岸表第 99 件：定义出生时就写好几何类型；mesh 的定义建的那一步带着真相六列
@@ -128,11 +128,11 @@ function setPropertyCall(rnd: () => number, d: Document | undefined, G: () => st
 }
 const pick3 = <T>(rnd: () => number, xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 /** 第五十二刀：一张实例化物体的表和它的一本账。 */
-interface Ledger { readonly t: InstancedObjects; readonly cur: InstanceCursor; alive: Map<InstanceId, Who>; root: InstanceId; rootWasGone?: boolean; order?: Map<string, readonly InstanceId[]> }
+interface Ledger { readonly t: Occurrences; readonly cur: OccurrenceCursor; alive: Map<OccurrenceId, Who>; root: OccurrenceId; rootWasGone?: boolean; order?: Map<string, readonly OccurrenceId[]> }
 /** 一行一辈子不变的三样（统筹 11-26 的不变量）：摆的是谁、父亲、哪个部件。 */
-interface Who { readonly asset: string; readonly parent: InstanceId | null; readonly part: string | null }
-function aliveIds(t: InstancedObjects): Map<InstanceId, Who> {
-  const c = t.columns(), out = new Map<InstanceId, Who>();
+interface Who { readonly asset: string; readonly parent: OccurrenceId | null; readonly part: string | null }
+function aliveIds(t: Occurrences): Map<OccurrenceId, Who> {
+  const c = t.columns(), out = new Map<OccurrenceId, Who>();
   for (let s = 0; s < c.size; s++) if (c.alive[s]) { const id = c.id(s); out.set(id, { asset: t.asset(id), parent: t.parent(id), part: t.part(id) }); }
   return out;
 }
@@ -157,12 +157,12 @@ function checkLedger(l: Ledger): string | null {
 }
 /** 第五十四刀：instancesOf / matricesInto 和笨办法比。笨办法 = 整张表扫一遍（aliveIds），挑出摆这样东西的活行；矩阵 = 一个一个 matrix(id)。
  *  先后：两次都活着的两行，先后不变（l.order 记上一次交的）。dead = 刚死的 id：放进 matricesInto 要抛、out 一格不动。 */
-function readsCheck(l: Ledger, now: Map<InstanceId, Who>, dead: readonly InstanceId[]): string | null {
-  const name = `instances of ${l.t.asset(l.t.root)}`, by = new Map<string, InstanceId[]>(), prev = l.order ?? new Map<string, readonly InstanceId[]>(), next = new Map<string, readonly InstanceId[]>();
+function readsCheck(l: Ledger, now: Map<OccurrenceId, Who>, dead: readonly OccurrenceId[]): string | null {
+  const name = `instances of ${l.t.asset(l.t.root)}`, by = new Map<string, OccurrenceId[]>(), prev = l.order ?? new Map<string, readonly OccurrenceId[]>(), next = new Map<string, readonly OccurrenceId[]>();
   for (const [id, w] of now) { let xs = by.get(w.asset); if (!xs) by.set(w.asset, (xs = [])); xs.push(id); }
   for (const g of [...prev.keys()]) if (!by.has(g)) by.set(g, []);
   for (const [g, naive] of by) {
-    const got = l.t.instancesOf(g);
+    const got = l.t.occurrencesOf(g);
     if ([...got].sort((x, y) => x - y).join(",") !== [...naive].sort((x, y) => x - y).join(",")) return `${name}: instancesOf(${g}) = [${got.join(",")}] but scanning the table gives [${naive.join(",")}]`;
     const was = prev.get(g);
     if (was) { const at = new Map(was.map((id, k) => [id, k])); let last = -1; for (const id of got) { const k = at.get(id); if (k === undefined) continue; if (k < last) return `${name}: instancesOf(${g}) reordered two rows that stayed alive ([${was.join(",")}] → [${got.join(",")}])`; last = k; } }
@@ -440,6 +440,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
     if (rnd() < 0.4) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
     return t;
   };
+  const placement = (): Json => { const { translation, ...rest } = transform() as { [k: string]: Json }; return translation === undefined ? rest : { position: translation, ...rest }; };   // 一份摆放（PlacementArg）：骰子和 transform() 掷得一样，挪的那一样叫 position
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
   switch (Math.floor(rnd() * 10)) {
     case 8: case 9: {   // 原点复位、应用缩放（2026-12-06）：多半挑主人里一个部件，少数乱写的
@@ -474,7 +475,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
       const placedAssets = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && x.asset && typeof x.asset === "object" && !Array.isArray(x.asset) && typeof x.asset.ref === "string" ? [x.asset.ref] : [])) : [];
       return { name: "part.set_origin", args: { asset: placedAssets.length && rnd() < 0.8 ? pick(placedAssets) : rnd() < 0.5 ? owner : gid(1 + Math.floor(rnd() * 6)), origin: rnd() < 0.1 ? [0, 0, 0] : v3() } };
     }
-    case 4: return { name: "part.add_child", args: { owner, geometry_type: pick(["empty", "mesh", "brep"]), new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}) } };   // 第 7 刀（2026-12-06）
+    case 4: return { name: "part.add_child", args: { owner, geometry_type: pick(["empty", "mesh", "brep"]), new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "child" } : {}), ...(rnd() < 0.6 ? { placement: placement() } : {}) } };   // 第 7 刀（2026-12-06）
     case 0: return { name: "part.transform", args: { owner, parts, transform: transform(), ...(rnd() < 0.5 ? { pivot: v3() } : {}) } };
     case 1: {   // 第 9 刀（2026-12-06）：一半的时候带 dest（摆进另一个主人），其中多半带一条路线（往上、往下各 0 到 2 段；transform() 偶尔给转轴是 0、缩放有 0、镜像的）
       const args = { owner, parts, new_parts: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) };
@@ -483,7 +484,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
       const some = (): Json[] => Array.from({ length: Math.floor(rnd() * 3) }, (): Json => { const { translation, ...rest } = transform() as { [k: string]: Json }; return translation === undefined ? rest : { position: translation, ...rest }; });   // 路线的一段是一份摆放（position），不是一块变换（translation）
       return { name: "part.duplicate", args: { ...args, dest, ...(rnd() < 0.7 ? { route: { ...(rnd() < 0.7 ? { up: some() } : {}), ...(rnd() < 0.7 ? { down: some() } : {}) } } : {}) } };
     }
-    case 2: return { name: "part.create_parent", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { transform: transform() } : {}), ...(rnd() < 0.3 ? { geometry_type: pick(["empty", "mesh"]) } : {}) } };
+    case 2: return { name: "part.create_parent", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { placement: placement() } : {}), ...(rnd() < 0.3 ? { geometry_type: pick(["empty", "mesh"]) } : {}) } };
     default: return { name: "part.make_unique", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh) } };
   }
 }
@@ -644,10 +645,10 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
   switch (Math.floor(r() * 6)) {
     case 4: {   // 第 10 刀（2026-12-06）：做成组件 / 创建父物体。新的那一份的摆放一半给（挪、转、缩；偶尔缩放有 0）
       const t: { [k: string]: Json } = {};
-      if (r() < 0.7) t.translation = v3();
+      if (r() < 0.7) t.position = v3();
       if (r() < 0.4) t.rotation = { axis: pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
       if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
-      c = { name: "selection.create_parent", args: { ...base, new_asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), new_part: fresh(), ...(r() < 0.5 ? { transform: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest_path: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
+      c = { name: "selection.create_parent", args: { ...base, new_asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), new_part: fresh(), ...(r() < 0.5 ? { placement: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest_path: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
     }
     case 5: {   // 第 10 刀：炸开这一层选着的部件
       let out = 0;
@@ -715,11 +716,11 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       for (const sc of scenes) selectionMarksOf(d, sc.root);
       // 第五十二刀：每个根一张实例化物体的表（名单上一行 Instances:<根>，下面 ① 照片里和从头走一遍按路比）；
       //   每张开一本账，每一下之后对账：上次活着的 + 生 − 死 = 现在活着的；生 / 列变了的都活、死的都不活；null = 重新数。根那一行的 id 一直不变（根没了再回来也一样）。
-      ledgers = [1, 2].map((k) => { const t = d.instances(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
+      ledgers = [1, 2].map((k) => { const t = d.occurrences(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
       // 测试自己的名单上另开两张同样的表（同一份 document 的读的面和开账的口）：随机「全部重来」走这份名单的 rebuildAll（document 不交 rebuild），
       //   之后旧 id 一个都不许活；这份名单的照片每一下也比
       ownList = new DerivedDataSubscribers();
-      const ownTables = new InstanceTables({ reader: d.reader, subscribeChanges: (w) => d.subscribeChanges(w), derived: ownList });
+      const ownTables = new OccurrenceTables({ reader: d.reader, subscribeChanges: (w) => d.subscribeChanges(w), derived: ownList });
       ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
     const startLook = look(d);
@@ -833,8 +834,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       try { a.run(d, rnd); } catch { threw++; }
       if (spoiled !== null) fail(i, a.name, spoiled);
       // 第五十二刀：自己的一串随机数（不动乱走那一串，乱走的覆盖面不变）——
-      //   ⑴ 定义自己的摆放 / 藏 / 锁 / 层（没有手势开着时落定一步；实例化物体的表要跟着它重算）；
-      //   ⑵ 实例化物体的表从头来过 = 所有 id 都换（留着旧 id 的 = 红）；之后 ① 的照片照样和从头走的一样
+      //   ⑴ 定义自己的摆放 / 藏 / 锁 / 层（没有手势开着时落定一步；occurrence 的表要跟着它重算）；
+      //   ⑵ occurrence 的表从头来过 = 所有 id 都换（留着旧 id 的 = 红）；之后 ① 的照片照样和从头走的一样
       // 剧本（第五十六、五十七刀）写死、不随机：这两样随机顺带的不跑——它们夹在剧本这一下和它自己的查法之间，查法看到的就不只是这一下了（第 15 下必中，曾被当成 adjustLastGesture 盖错戳）
       if (scenes.length && !script) {
         const side = rng(seed * 15485863 + i);
@@ -847,8 +848,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           done.rebuildInstances = (done.rebuildInstances ?? 0) + 1;
         }
         // 上岸表第 94 件（user 11-29：乱走里中途随机把派生数据全扔掉「可以」、文档加这个口「加」）：document 自己的名单全部扔掉——真在用的那几样（部件图、依赖图、
-        //   实例化物体的表、摆放表、三角形的缓存、吸附对象、吸附的世界、屏幕索引）和行号反查。之后什么都照常对账：扔了只会慢、不会错（派生数据的前提二）。
-        //   有手势开着时也扔。实例化物体的表的 id 全换：旧 id 一个都不许活；账本从头数（表的账交 null）。
+        //   occurrence 的表、摆放表、三角形的缓存、吸附对象、吸附的世界、屏幕索引）和行号反查。之后什么都照常对账：扔了只会慢、不会错（派生数据的前提二）。
+        //   有手势开着时也扔。occurrence 的表的 id 全换：旧 id 一个都不许活；账本从头数（表的账交 null）。
         if (side() < 0.05) {
           const was = ledgers.map((l) => [...aliveIds(l.t).keys()]);
           for (const r of d.derived.rebuildAll()) if (r.error !== null) fail(i, "discardAllDerived", `${r.name}: rebuild() threw ${String((r.error as Error)?.message ?? r.error)}`);
@@ -900,12 +901,12 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       }
       // ①½ 显示那一道：「跟着账走的 = 从头问的」归那两种对照（Engine1Held / Engine2Held），在上面 ① 照片里比（大刀第四十五刀删掉这里手写的那一段）；这里只剩反查
       for (const sc of scenes) {
-        if (!d.gestureOpen) { const t = d.instances(sc.root), next = new Map<string, readonly number[]>(); for (const pool of sc.src.pools()) { const pl = sc.src.placements(pool);
+        if (!d.gestureOpen) { const t = d.occurrences(sc.root), next = new Map<string, readonly number[]>(); for (const pool of sc.src.pools()) { const pl = sc.src.placements(pool);
           // 第五十四刀：先后稳定 = 上一次也在的两行，先后不变（不再是 id 从小到大）
           { const was = sc.order.get(pool), now = [...pl.ids]; next.set(pool, now);
             if (was) { const at = new Map(was.map((id, k) => [id, k])); let last = -1; for (const id of now) { const k = at.get(id); if (k === undefined) continue; if (k < last) fail(i, a.name, `scene from ${sc.root}: placements of ${pool} reordered two rows that were there last time ([${was.join(",")}] → [${now.join(",")}])`); last = k; } } }
           for (let k = 0; k < pl.count; k++) {
-          const id = pl.ids[k] as InstanceId, at = sc.src.placementOf(t.path(id));
+          const id = pl.ids[k] as OccurrenceId, at = sc.src.placementOf(t.path(id));
           if (!at || at.pool !== pool || at.id !== id) fail(i, a.name, `scene from ${sc.root}: placementOf(path of placement ${k} of ${pool}, row ${id}) = ${J(at)}`);
           if (t.asset(id) !== pool) fail(i, a.name, `scene from ${sc.root}: placement ${k} of ${pool} is row ${id}, which places ${t.asset(id)}`);
           { const m = t.matrix(id); for (let j = 0; j < 12; j++) if (!Object.is(pl.matrices[12 * k + j], m[j])) { fail(i, a.name, `scene from ${sc.root}: placement ${k} of ${pool} (row ${id}): its matrix differs from the row's at ${j}`); break; } }   // 第五十四刀：矩阵成批读，对上那一行

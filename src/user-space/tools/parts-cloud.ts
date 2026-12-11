@@ -1,6 +1,6 @@
 // src/user-space/tools/parts-cloud.ts —— 这一层的几个直接部件里面的几何在世界里的点（量包围盒用）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀：做成组件的默认摆放要量包围盒；从变换这一族工具 transform.ts 的 heldOf 里提出来，两处共用一份）。
-// 读的是拾取和吸附那一份世界（ctx.world()：实例化物体的表），一个部件 = 路径以它开头的每一行的点，乘上那一行摆在世界里的矩阵。
+// 读的是拾取和吸附那一份世界（ctx.world()：occurrence 的表），一个部件 = 路径以它开头的每一行的点，乘上那一行摆在世界里的矩阵。
 // 没有几何的部件（空物体、空的网格）= 它的原点一个点。这一层走不通、部件这一刻没有行 = 不在交回的单子里。
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { ToolCtx } from "./tool.ts";

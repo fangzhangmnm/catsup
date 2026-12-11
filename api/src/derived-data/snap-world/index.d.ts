@@ -1,5 +1,5 @@
 import type { Json } from "../../document-model/undo/index.ts";
-import type { InstanceId } from "../../document-model/expansion/index.ts";
+import type { OccurrenceId } from "../../document-model/expansion/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import { type Placements } from "../placements/index.ts";
@@ -7,7 +7,7 @@ import type { SnapTarget, SnapTargets } from "../snap-target/index.ts";
 export interface SnapWorld {
     readonly count: number;
     /** 第 k 份是实例表里的哪一行（只在内存里；拾取交出去的是 path）。 */
-    instance(k: number): InstanceId;
+    instance(k: number): OccurrenceId;
     shape(k: number): SnapTarget;
     tier(k: number): 0 | 1 | 2;
     /** 从根下来的部件 GUID（新数组）。 */

@@ -13,7 +13,7 @@
 import { modifierBadges } from "./modifier-badges.ts";
 import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import { readEditorScene } from "../../../lib/editor-scene/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { OBJECT_PAGES, OBJECT_PAGE_KEY, type ObjectWindowDisplay } from "./ui-interface.ts";
@@ -21,7 +21,7 @@ import { assetIcon, assetLabel } from "./asset-name.ts";
 import type { ObjectSectionDeps, ObjectSectionSourceOf, ObjectSubject } from "./object-sections/source.ts";
 
 export interface ObjectWindowDeps extends ObjectSectionDeps {
-  readonly doc: ObjectSectionDeps["doc"] & { instances(root: Guid): InstancedObjects; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
+  readonly doc: ObjectSectionDeps["doc"] & { occurrences(root: Guid): Occurrences; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): { take(): unknown; close(): void } };
   /** 现在在哪一层（工作台的视图）。 */
   layerPath(): readonly string[];
   /** 窗里的节由谁交，照先后。 */
@@ -67,9 +67,9 @@ export function openObjectWindow(d: ObjectWindowDeps): ObjectWindow {
   function subject(): ObjectSubject | null {
     const sc = readEditorScene(doc.reader, scene);
     if (!sc) return null;
-    const t = doc.instances(sc.root);
+    const t = doc.occurrences(sc.root);
     const at = (path: readonly string[], layer: boolean): ObjectSubject | null => {
-      const id = t.instance(path);
+      const id = t.occurrence(path);
       if (id === undefined) return null;
       const parent = t.parent(id);
       return { path, asset: t.asset(id), owner: parent === null ? null : t.asset(parent), part: t.part(id), layer };

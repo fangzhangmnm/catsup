@@ -19,7 +19,7 @@ import { openSnapCache } from "../src/systems/snap/cache.ts";
 
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { DerivedDataSubscribers } from "../src/derived-data/subscribers.ts";
-import { InstanceTables } from "../src/document-model/expansion/index.ts";
+import { OccurrenceTables } from "../src/document-model/expansion/index.ts";
 import { look } from "./document-walk-kit.ts";
 
 const J = (v: unknown) => JSON.stringify(v);
@@ -68,7 +68,7 @@ const OPENING: readonly (readonly Call[])[] = [
 
 /** 从根 1 摆出来的 5：每处摆放的路（部件 guid 串）→ 矩阵。 */
 function placementsOf5(d: Document): Map<string, readonly number[]> {
-  const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)), t = d.instances(gid(1)), out = new Map<string, readonly number[]>();
+  const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)), t = d.occurrences(gid(1)), out = new Map<string, readonly number[]>();
   for (let k = 0; k < pl.count; k++) out.set(t.path(pl.ids[k] as never).join("/"), Array.from(pl.matrices.slice(12 * k, 12 * k + 12)));
   return out;
 }
@@ -100,13 +100,13 @@ const ATTACKS: readonly ScriptStep[] = [
   // 2. 藏起父亲那一枝再显——下面的行都在、都不画、再都画
   { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", { value: true })],
     check: (d) => {
-      const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
+      const t = d.occurrences(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows under the hidden branch died: ${J(dead)}`;
       return placementsOf5(d).size === 0 ? null : `the hidden branch is still drawn: ${J([...placementsOf5(d).keys()])}`;
     } },
   { name: "2 show it again", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", { value: false })],
     check: (d) => {
-      const t = d.instances(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
+      const t = d.occurrences(gid(1)), dead = ids5.filter((id) => !t.alive(id as never));
       if (dead.length) return `rows died after showing again: ${J(dead)}`;
       return placementsOf5(d).size === 2 ? null : `after showing again the shape is drawn ${placementsOf5(d).size} times`;
     } },
@@ -115,21 +115,21 @@ const ATTACKS: readonly ScriptStep[] = [
     check: (d) => {
       const now = placementsOf5(d);
       if (now.has(P(1, 2, 3)) || now.size !== 1) return `after pointing part 3 elsewhere the shape is still placed at ${J([...now.keys()])}`;
-      const t = d.instances(gid(1)), alive = ids5.filter((id) => t.alive(id as never));
+      const t = d.occurrences(gid(1)), alive = ids5.filter((id) => t.alive(id as never));
       return alive.length === 1 ? null : `of the two old rows ${alive.length} are alive (only the second placement's should be)`;
     } },
   { name: "3 undo", run: (d) => { d.undo(); },
     check: (d) => (placementsOf5(d).has(P(1, 2, 3)) && placementsOf5(d).size === 2 ? null : `undo did not bring the first placement back: ${J([...placementsOf5(d).keys()])}`) },
   // 4. 删掉一样摆着的东西再撤销——那一行标着找不到、回来之后根那一行的 id 没变
-  { name: "4 delete the shape", before: (d) => { ((d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); })(d); rootWas = d.instances(gid(1)).root as unknown as number; }, calls: [{ name: "document.asset.delete", args: { assets: [gid(5)] } }],
+  { name: "4 delete the shape", before: (d) => { ((d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); })(d); rootWas = d.occurrences(gid(1)).root as unknown as number; }, calls: [{ name: "document.asset.delete", args: { assets: [gid(5)] } }],
     check: (d) => {
-      const t = d.instances(gid(1)), alive = ids5.filter((id) => t.alive(id as never));
+      const t = d.occurrences(gid(1)), alive = ids5.filter((id) => t.alive(id as never));
       if (alive.some((id) => !t.missing(id as never))) return `rows placing the deleted shape are not marked as not found: ${J(alive.map((id) => [id, t.missing(id as never)]))}`;
       return alive.length ? null : "the rows placing the deleted shape are gone instead of marked as not found";
     } },
-  { name: "4 undo", before: (d) => { rootWas = d.instances(gid(1)).root as unknown as number; }, run: (d) => { d.undo(); },
+  { name: "4 undo", before: (d) => { rootWas = d.occurrences(gid(1)).root as unknown as number; }, run: (d) => { d.undo(); },
     check: (d) => {
-      const root = d.instances(gid(1)).root as unknown as number;
+      const root = d.occurrences(gid(1)).root as unknown as number;
       if (root !== rootWas) return `the root row's id changed: ${rootWas} → ${root}`;
       return placementsOf5(d).size === 2 ? null : `after undo the shape is placed ${placementsOf5(d).size} times`;
     } },
@@ -238,7 +238,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     for (const p of e.derived.photos()) eq(p.error === null && J(p.snapshot) === J(p.scratch), true, `reopened, row ${p.name}: what it keeps = from scratch`);
     if (!rebuildToo) return;
     // 名单从头来过：测试自己另开一份名单（document 不交 rebuild），两个根的表各记下活着的 id，全部重来
-    const list = new DerivedDataSubscribers(), tables = new InstanceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
+    const list = new DerivedDataSubscribers(), tables = new OccurrenceTables({ reader: e.reader, subscribeChanges: (w) => e.subscribeChanges(w), derived: list });
     const ts = [gid(1), gid(2)].map((g) => tables.of(g));
     const alive = (t: (typeof ts)[number]) => { const c = t.columns(), out: number[] = []; for (let s = 0; s < c.size; s++) if (c.alive[s]) out.push(c.id(s) as unknown as number); return out; };
     const was = ts.map(alive), photosBefore = J(list.photos().map((p) => [p.name, p.snapshot]));

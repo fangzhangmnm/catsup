@@ -1,6 +1,6 @@
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { type SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
@@ -22,8 +22,8 @@ type Src = {
     readonly derived: DerivedDataList & {
         get(name: string): unknown;
     };
-    /** 这个根的实例化物体的表（document.instances）。 */
-    instances(root: Guid): InstancedObjects;
+    /** 这个根的 occurrence 的表（document.occurrences）。 */
+    occurrences(root: Guid): Occurrences;
 };
 /** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World:<根>、<name>ScreenIndex:<根>（每个问过的根各一行）。 */
 export declare function openSnapCache(src: Src, name: string): SnapCache;

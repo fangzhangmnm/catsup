@@ -135,10 +135,10 @@
 | 普通数据 | 这一层不解释的 JSON：原样带着，有先后 | |
 | 例外 | 这一层给了专门的存法、动作或者规矩的东西。只在这份定义里开 | |
 | 原子 | **命令就是原子**（user 11-26 定）：对外不可再分的一件事 = 一条命令，它把整件事做完，包括做完之后选着什么；撤销、重做、预演、落定后改参数都以它为单位。属性规程第 7.1 节那张表里叫「原子」的（加点、建面、删面……）不是这个意思，它们是内核库里的小函数 | command |
-| instanced object（说短了 = instance） | 场景里真的东西：从 definition 实例化出来、载进内存的那一份——根自己，或者某个部件在某一条路上的那一次。表里一行（user 11-26 1.765、1.768：「instance是内存里的物化的东西」）。实例化之后可以脱离 definition（1.770：「游戏引擎场景里面就只有instance 因为可能车一开，轮子一掉，就脱离definition的定义了」「那么应该叫instanced object」）。今天编辑器里每一行都还跟着设计，所以整张表能从设计重走出来 | 单说 object（不留）；entity（ECS 的原名） |
+| occurrence（2026-12-11 前叫 instanced object；用语规范 D21，user 12-11 批。instance 这个词让给 part：定义里的一项） | 场景里真的东西：从 definition 实例化出来、载进内存的那一份——根自己，或者某个部件在某一条路上的那一次。表里一行（user 11-26 1.765、1.768：「instance是内存里的物化的东西」）。实例化之后可以脱离 definition（1.770：「游戏引擎场景里面就只有instance 因为可能车一开，轮子一掉，就脱离definition的定义了」「那么应该叫instanced object」）。今天编辑器里每一行都还跟着设计，所以整张表能从设计重走出来 | 单说 object（不留）；entity（ECS 的原名） |
 | instance id | instance 的编号：一个下标加一个代数，只在内存里有意义；卸掉再载进来可以不一样。**不进文件、命令的参数、撤销历史、选区**（user 11-26 1.766） | GUID（会变的不叫 GUID） |
 | 路 | 指着「世界里的哪一个」的地址：从根下来的一串部件的 GUID；根自己 = 空的一串。能存。「这里该有一个、可能没载进来」就是一条路（user 11-26 1.768） | object |
-| parent、children | instanced object 之间的上下级（user 11-26 1.765、1.771）。和主人（owner）不是一回事：owner 是一样东西（定义），属于设计那一层；parent 是一个 instanced object，属于场景那一层。两层的词 = 设计：definition、part、owner；场景：instanced object（类型名 `InstancedObject`）、parent、children | — |
+| parent、children | occurrence 之间的上下级（user 11-26 1.765、1.771）。和主人（owner）不是一回事：owner 是一样东西（定义），属于设计那一层；parent 是一个 occurrence，属于场景那一层。两层的词 = 设计：definition、part、owner；场景：occurrence（类型 `Occurrences`、`OccurrenceId`，`src/derived-data/occurrences`）、parent、children | — |
 | 内核库 | 写建模命令时复用的小函数：邻接、加点、建面、删面、来历这些。住在肉身（`src/freeform/kernel/`），不是元婴的一层；元婴不认识什么是面 | |
 | Selection（user 2026-12-01：「选区就是【Selection】」，直接说英语；以前写「选区」） | 选中了哪些东西。图元的选区 = 图元表上的一列 `select`（按定义记，摆了好几份共用）；部件的选区 = 视图层上的一串路。不叫「选择」（user 11-26） | selection |
 | 编辑器场景 | 一种东西：指着一个根定义，带一个视图层。和游戏里的场景分开（user 11-26）。编辑器的相机按它记，但住在工作台里，不在它身上 | `editor_scenes` |

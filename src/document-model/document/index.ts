@@ -24,7 +24,7 @@ import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, typ
 import { CommandRegistry } from "../command-registry/index.ts";
 import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
+import type { Occurrences, OccurrenceTables, PartGraph, PartReads } from "../expansion/index.ts";
 import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { DerivedData } from "../../derived-data/base.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
@@ -65,9 +65,9 @@ export interface Definitions { readonly properties: Readonly<Record<string, Vers
 /** 表建在什么上面：读的面、开账、听发布、名单。就是部件图、依赖图收的那个 src。 */
 export interface DerivedSource { readonly reader: AssetReader; subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription; onChanges(fn: (c: AssetChanges) => void): () => void; readonly derived: DerivedDataSubscribers; }
 /** 自带的三张登记单交出来的读法。 */
-export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly instances: InstanceTables }
+export interface DocumentDerived { readonly dependency: DependencyGraph; readonly parts: PartGraph; readonly occurrences: OccurrenceTables }
 
-const DERIVED_SLOTS = ["dependency", "parts", "instances"] as const;
+const DERIVED_SLOTS = ["dependency", "parts", "occurrences"] as const;
 
 export interface DocumentOptions {
   readonly sources: Sources;
@@ -190,7 +190,7 @@ export interface Document {
     /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
     get(name: string): unknown;
     /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份；元婴的行号反查顺手整个放掉（不进交回的结果）。
-     *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
+     *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——occurrence 的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
      *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
      *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */
     rebuildAll(): readonly { readonly name: string; readonly error: unknown | null }[];
@@ -205,7 +205,7 @@ export interface Document {
   subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
   onBroken(fn: (e: Broken) => void): () => void;
   /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances、照片里一个根一格；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
-  instances(root: Guid): InstancedObjects;
+  occurrences(root: Guid): Occurrences;
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -216,7 +216,7 @@ interface Assembly {
   readonly reg: CommandRegistry<AssetWriter>;
   readonly awOpts: AssetWorkpieceOptions;
   /** 第 4 步建好的读法（建好之前是空的）。 */
-  readonly built: { dependency?: DependencyGraph; parts?: PartGraph; instances?: InstanceTables };
+  readonly built: { dependency?: DependencyGraph; parts?: PartGraph; occurrences?: OccurrenceTables };
   /** 第 4 步各张注册单的 derived 钩子交回的，照名字（含上面三个）。 */
   readonly named: Map<string, unknown>;
   /** 各家交的定义收成的一张表。 */
@@ -536,7 +536,7 @@ class Doc implements Document {
   }
   get dependency(): DepReads { return this.#table("dependency"); }
   get parts(): PartReads { return this.#table("parts"); }
-  instances(root: Guid): InstancedObjects { return this.#table("instances").of(root); }
+  occurrences(root: Guid): Occurrences { return this.#table("occurrences").of(root); }
   checkRules(): readonly RuleProblem[] { return this.#aw.problems(); }
   commandNames(): readonly string[] { return this.#a.reg.names(); }
 

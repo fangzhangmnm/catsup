@@ -12,7 +12,7 @@ import { POINT_POSITION_UNIT } from "../src/utilities/units/index.ts";
 /** 真相六列各自的声明（行号列可以空着，和自由建模的底座建的一样）。 */
 const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
   domain: c.domain,
-  spec: { name: c.column, type: c.type, width: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) },
+  spec: { name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) },
 }));
 /** 一个手势里跑的几条命令：建一个 mesh 的定义，带着一行都没有的真相六列。properties = 别的 property（名字、部件……）。 */
 export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {

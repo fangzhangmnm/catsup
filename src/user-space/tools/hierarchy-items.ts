@@ -19,7 +19,7 @@ import type { Call, Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
-import type { TransformArg } from "../../systems/api/transform-shape.ts";
+import type { PlacementArg } from "../../systems/api/transform-shape.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一的调用只有那一份（绘制工单第 9 刀）
@@ -49,12 +49,12 @@ const ORIGIN_VALUES: Record<Origin, { label: string; icon: string }> = {
 };
 
 /** 一个部件现在用的那一块摆放读出来（它自己的覆盖，没有 = 它摆的那个定义自己的）；读不懂 = null。 */
-function placementOfPart(ctx: ToolCtx, it: PartItem): TransformArg | null {   // 交回的是一块变换（给 part.create_parent 的 transform 用）：部件的 position 放进 translation
+function placementOfPart(ctx: ToolCtx, it: PartItem): PlacementArg | null {   // 交回的是一份摆放（给 part.create_parent 的 placement 用）
   const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM];
   const block = placementValue(it.override, own);
   if (block === undefined) return {};
   const t = parseTransform(block);
-  return t ? { ...(t.position ? { translation: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}) } : null;
+  return t ? { ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}) } : null;
 }
 
 /** 3 × 4 行优先的逆（这一层摆在世界里的矩阵；不可逆 = null）。 */
@@ -68,8 +68,8 @@ function inverse34(m: ArrayLike<number>): number[] | null {
 const apply = (m: ArrayLike<number>, p: Pt3): [number, number, number] => [m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]];
 
 /** 新父亲摆在哪的几档（主人的坐标里）：每一档算得出才在里面。 */
-function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elements: readonly (readonly number[])[] = []): Partial<Record<Origin, TransformArg>> {
-  const out: Partial<Record<Origin, TransformArg>> = { layer: {} };
+function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elements: readonly (readonly number[])[] = []): Partial<Record<Origin, PlacementArg>> {
+  const out: Partial<Record<Origin, PlacementArg>> = { layer: {} };
   if (parts.length === 1 && !elements.length) {
     const L = partsOf(ctx.reader, owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === parts[0]), pl = it ? placementOfPart(ctx, it) : null;
     if (pl) out.part = pl;
@@ -80,8 +80,8 @@ function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elem
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
     const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2;
-    out.bottom = { translation: [cx, cy, lo[2]] };
-    out.center = { translation: [cx, cy, (lo[2] + hi[2]) / 2] };
+    out.bottom = { position: [cx, cy, lo[2]] };
+    out.center = { position: [cx, cy, (lo[2] + hi[2]) / 2] };
   }
   return out;
 }
@@ -127,7 +127,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (ctx.layerPath.length > 0 && heldElements(ctx)) out.push(separateSiblingItem(ctx, scene));
     const hit = types.length ? ctx.pick(at) : null;
     const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
-    if (hit && Minv) out.push(newChildItem(ctx, owner, types, { translation: apply(Minv, hit.at) }));
+    if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
   }
   // 修改器的最小的入口（修改器工单第 2 刀）：点在一个部件上 = 它摆的那个定义；点在这一层的图元上、空处 = 这一层的定义
   out.push(...modifierItems(ctx, pop.on === "child" ? onePartAsset(ctx, owner, partsAfterFirst(ctx, at, pop)) : owner, clickedIn(ctx, at, pop.on === "child")));
@@ -178,12 +178,12 @@ function placementItems(ctx: ToolCtx, owner: Guid, part: string): SelectionWindo
 }
 
 /** 新建子物体 ›：每种一格。建在这一层：点在空处 = 这一层的原点，点在图元上 = 点中的那一点（at，这一层的坐标）；建完进到它里面（写视图，不是命令；照老程序 11-13 的做法）。 */
-function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[], at?: TransformArg): SelectionWindowItem {
+function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[], at?: PlacementArg): SelectionWindowItem {
   const children = types.map((t): SelectionWindowItem => {
     const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
     return {
       id: `newChild:${t.geometryType}`, label: t.label, ...(t.icon ? { icon: t.icon } : {}),
-      calls: () => [{ name: "part.add_child", args: { owner, geometry_type: t.geometryType, new_asset: asset, new_part: part, name: t.label, ...(at ? { transform: at as unknown as Json } : {}) } }],
+      calls: () => [{ name: "part.add_child", args: { owner, geometry_type: t.geometryType, new_asset: asset, new_part: part, name: t.label, ...(at ? { placement: at as unknown as Json } : {}) } }],
       afterDone: () => {
         const L = partsOf(ctx.reader, owner);
         if (L === "unreadable" || !L.some((x) => x.guid === part)) return;   // 命令说了做不了：不进去
@@ -203,10 +203,10 @@ const anyElements = (sel: LayerSelection): boolean => sel.point.length + sel.edg
 function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
   const label = one ? "创建父物体" : "做成组件";
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
-  let ran: { choices: Partial<Record<Origin, TransformArg>>; origin: Origin } | null = null;
-  const callsOf = (t: TransformArg): readonly Call[] => {
+  let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin } | null = null;
+  const callsOf = (t: PlacementArg): readonly Call[] => {
     const args: { [k: string]: Json } = { scene, active_path: lp, new_asset: asset, new_part: part };
-    if (t.translation || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
+    if (t.position || t.rotation || t.scale) args.placement = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
     return [{ name: "selection.create_parent", args }];
   };
   return {

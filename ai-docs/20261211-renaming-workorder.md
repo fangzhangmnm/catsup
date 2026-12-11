@@ -146,3 +146,27 @@ user 12-11：「做好之后子agent再扫一圈」。四份报告合起来，�
 测试：全套 955 过，红的还是改名之前就红的那 4 条。
 
 没动、等 user 定的（在对话里列给 user 了）：这台设备上的工作台配置那一格的号；三条新建命令的 `transform` 是不是该叫 placement；`mesh.replace_all` 的表里的 `width`；`mesh.dissolve_limited` 的 `delimit` 取值；`paint.add_image` 交回来的键、工具 id `rrect` / `crect` / `eyedrop`；用语规范里定了还没排的几条（E24、E29、D21、合并四条并成一条、`new_starting_face`）；这一轮 major 什么时候收（删 `api/open-major-round.txt`）。
+
+## 第六批：user 12-11 逐条定的（v0.23.44，2026-12-11，Claude Fable 5.2）
+
+user 12-11 的原话（一条消息）：「不回退号，然后也不用说，因为只有我一个人的设备，我又还没有正式开始用，然后它也不是作品，而只是一些看法。第二个当然要改，改成正确的写法。第三个也要改。第四个也要对齐。……然后没排进施工的几条也一起做下，但这次能不能用正确的方式做，就语言服务之类的方式？对，然后不想看到二十几，说别一直升，但是本来已经二十几的，那也没办法。收的话，我建议是等这个做完之后再稳定一段时间再收，甚至是等整个绘制纪元做完再收都可以。然后顺带看到的，嗯。三条新建命令没读，它这个东西可以修一下。……然后 optional 写错了位置也随便修一下。」
+
+做了的：
+
+1. **设备上的配置那一格**（`src/user-space/workbench/files.ts` 的 `deviceConfigPort`）：大号比这个程序老的 = 照默认、不说、下次写的时候换成这一版的。大号比这个程序新的照旧（照默认、说一句、那一格不动）。测试加在 `test/name-changes.test.ts` 末尾。
+2. **三条新建命令收一份 placement**：`part.add_child`、`part.create_parent`、`selection.create_parent` 的参数 `transform`（TRANSFORM_SHAPE，里面 `translation`）改成 `placement`（PLACEMENT_SHAPE，里面 `position`），和 `part.set_transform` 同一个样子。placement 里没有 `scale_axes_rotation`，「收了没读」那一条跟着没有了。
+3. **整份几何的表里 `width` 改 `tuple_size`**（`AttributeTablesJson`，`mesh.replace_all` 的 `tables`）；内存里那两个接口（`AttributeTables.columns()` 交回的、修改器一步的结果 `columns`）同一个词，也改了。
+4. **`mesh.dissolve_limited` 的 `delimit`**：`seam` 改 `uv_seam`（和边上那一列同名）；`sharp` 本来就同名；`material`、`normal` 不是列名，没动。
+5. **四条合并并成 `mesh.merge`**（E11、E12）：`group` = `all` / `connected` / `by_distance`；`target`（只给 all；默认 center）；`distance`、`unselected`、`only_unselected`（只给 by_distance；`only_unselected` = 原来的 `mesh.weld_onto`）。点、边、面三样都收。算法没动；现在没有算法的组合（connected 配中心以外的 target、by_distance 配 target）拒。API 的登记里 weldElements 这件事定死的参数多了 `group: "by_distance"`、`only_unselected: true` 两样（`src/systems/api/registry.ts` 的说明、`part.explode` 里叫的那一处）。命令从 111 条变成 108 条。
+6. **`new_starting_face`**（E33）：工具选项「推拉」那一格（配置组 `extrude_hard_surface`）从 enum `mode`（heal / ring）改成开关 `new_starting_face`（默认关）。新程序里现在没有人读这一格；「按住 Ctrl 临时开」以后接硬表面的推拉时重做。出过门的名字的登记里这一组的 `mode` 手改掉了（登记是只增的；这一轮 major 还开着、这个组这一轮已经是 2.0.0）。
+7. **occurrence**（D21）：`src/derived-data/instanced-objects` → `src/derived-data/occurrences`；`InstancedObjects` → `Occurrences`、`InstanceId` → `OccurrenceId`、`InstanceChanges` / `InstanceCursor` / `InstanceColumns` / `InstanceTables` → `Occurrence…`；表上的 `instance(path)` → `occurrence(path)`、`instancesOf` → `occurrencesOf`；文档和各处接口上的 `instances(root)` → `occurrences(root)`。词典第 138、141 行、代码架构大局图、三维仓 `CLAUDE.md` 里的路径跟着改。老程序（`src/editor`）里的 instance 和显卡的 instancing 没动；局部变量名没有逐个改。
+8. **命令说明里的词**（E24、E29）：row → index / element，table → domain，column → attribute；UV 那两条和绘制两条：canvas → atlas，cell → texel，面在图集上的位置 → UVs，那一列 → UV map，block → chart，image_mapping 的 row → entry。74 条说明。没动的：`mesh.replace_all` 的表里的键 `rows`、`columns`（是 JSON 的键，不是说明里的词）、`paint.stroke` 交回的 `cells`、loft 的 rows（一排一排的四边面）、row major（矩阵）。
+9. `test/probes/lib/display-points-entry.ts` 里退役的 `optional: true` 拿掉；`test/mesh-def-kit.ts` 里一处 `width:` 改 `tuple_size:`（`as never` 盖住了，类型检查看不见）。
+
+怎么做的：有类型的名字（接口的字段、类型、类、方法）用 TypeScript 语言服务的重命名（等于 F2；脚本在会话的草稿目录，没进仓），一共 28 次、三百处左右。语言服务够不着的三种，照类型检查的报错补：`.map(...)` 里现拼的对象字面量、字符串当键（`DERIVED_SLOTS`）、没有类型联系的结构性声明（各处各写一遍的 `instances(root)`，逐个声明各改一次）。命令参数现在没有类型（`ai-docs/20261211-handoff-typed-api.md`），照调用处逐个改、类型检查和全套测试把关。命令说明照语法树只改 `doc` 的字面量。
+
+验收：类型检查过；全套 957 过，红的是改名之前就红的 4 条。无头：右键「合并」四项（到中心、分别合并、按距离、按距离含没选的）、「新建子物体」两项、「做成组件」都做成，没有报错。
+
+顺带看到、没修的：`test/freeform-atoms.test.ts` 在出题器的骰子次数变了的时候红过一次（`splitEdges refused (atoms.ring: points 3 and 6 have no edge row) but wrote`）——骰子次数改回和以前一样之后不红。是一条换一组随机数才露出来的毛病，不是这一批带进来的；在哪一组数上露出来没有留下。
+
+这一轮 major 没有收（`api/open-major-round.txt` 还在）：user「等这个做完之后再稳定一段时间再收，甚至是等整个绘制纪元做完再收都可以」。

@@ -67,7 +67,7 @@ describe("第二十一刀测试第 1 条：规矩不是可选的", () => {
     eq(d.commandNames().filter((n) => /(^|\.)part\./.test(n)).length, 0, "没有 part.*");
     assert(make().commandNames().some((n) => /(^|\.)part\./.test(n)), "对照：自带三张时有 part.*");
     for (const c of [LOOP, DUP]) { const before = look(d); d.runGesture([c]); assert(look(d) !== before, `${c.args && J(c.args).slice(0, 40)}… 落下来了`); }
-    assert(threw(() => d.parts) !== null && threw(() => d.instances(gid(1))) !== null, "没有登记单交 parts：读 parts、instances 抛");
+    assert(threw(() => d.parts) !== null && threw(() => d.occurrences(gid(1))) !== null, "没有登记单交 parts：读 parts、instances 抛");
   });
 });
 

@@ -57,7 +57,7 @@
 //     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment } from "../../document-model/undo/index.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
 import { selectionAt } from "../../systems/select/index.ts";
@@ -195,7 +195,7 @@ export interface ToolDoc {
   /** 依赖图（派生数据）：谁指着谁（部件引擎工单第 7 刀：右键的「做成唯一」问一个定义还有没有别人摆着）。 */
   readonly dependency: DepReads;
   /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
-  instances(root: Guid): InstancedObjects;
+  occurrences(root: Guid): Occurrences;
   readonly gestureOpen: boolean;
   beginGesture(label: string): void;
   insertMark(): number;
@@ -345,15 +345,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       reader: doc.reader, dependency: doc.dependency, sceneGuid: scene, scene: sc, layer, layerPath: ap, setLayerPath: deps.setLayerPath,
       activeMatrix: () => {
         if (!sc) return null;
-        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion ?? (askingHandles ? pickedMotion(tool, askingHandles) : null);
+        const t = doc.occurrences(sc.root), id = t.occurrence(ap), W = id === undefined ? null : t.matrix(id), mo = g ? g.motion : startMotion ?? (askingHandles ? pickedMotion(tool, askingHandles) : null);
         if (!mo) return W;
         // 起手在算出来的那一行上：这一下手势里换成乘过位移换算的（规矩只在 src/systems/to-stored）。根这一层表里没有行（工具照单位阵办）= 照单位阵乘
         return W ? gestureLayerMatrix(W, mo) : ap.length === 0 ? gestureLayerMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], mo) : null;
       },
-      matrixAt: (path) => { if (!sc) return null; const t = doc.instances(sc.root), id = t.instance(path); return id === undefined ? null : t.matrix(id); },
+      matrixAt: (path) => { if (!sc) return null; const t = doc.occurrences(sc.root), id = t.occurrence(path); return id === undefined ? null : t.matrix(id); },
       occurrenceMatrix: (hit) => {
         if (!sc) return null;
-        const t = doc.instances(sc.root), id = t.instance(ap), W = id === undefined ? (ap.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null) : t.matrix(id);
+        const t = doc.occurrences(sc.root), id = t.occurrence(ap), W = id === undefined ? (ap.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null) : t.matrix(id);
         if (!W) return null;
         return hit.motion ? gestureLayerMatrix(W, hit.motion) : Float64Array.from(W);
       },

@@ -215,7 +215,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(2, 0, 0))); eq(s.modules.size, 10); eq(s.commands.size, 125, "111 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
+    eq(J(s.api), J(version(2, 0, 0))); eq(s.modules.size, 10); eq(s.commands.size, 122, "108 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
   });

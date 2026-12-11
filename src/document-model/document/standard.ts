@@ -3,7 +3,7 @@
 // 照这个先后：底层命令、管引用的（列的单位 attribute-unit 那张登记单 2026-12-04 拿掉了：规矩没有了，见 src/document-model/attribute-unit/index.ts 开头）、部件、几何类型（geometry-type，上岸表第 99 件）（部件那张同时建部件图和实例化物体的表；PlaceChanges 第五十四刀删了，edited 2026-11-27 Opus）。「到时候再给」的那个取表的函数（partRules(() => derived().parts)）从此只在这一个文件里出现。
 import { registerAssetCommands } from "../asset-commands/index.ts";
 import { DependencyGraph, ownRules, registerDependencyCommands } from "../dependency/index.ts";
-import { InstanceTables, PART_PROPERTY_DEFINITIONS, PartGraph, partRules, registerPartCommands } from "../expansion/index.ts";
+import { OccurrenceTables, PART_PROPERTY_DEFINITIONS, PartGraph, partRules, registerPartCommands } from "../expansion/index.ts";
 import { geometryTypeRegistration, standardGeometryTypes } from "../geometry-type/index.ts";
 import type { AssetTypeSpec } from "../asset-workpiece/index.ts";
 import type { Registration } from "./index.ts";
@@ -19,7 +19,7 @@ const LIST: Registration[] = [
     defaultInheritance: (w, guid, domain, spec) => { const t = GEOMETRY_TYPES.of(w, guid); return t === undefined || t === "unknown" ? null : GEOMETRY_TYPES.defaultInheritance(t.name, domain, spec); },
   }) },
   { name: "dependency", commands: registerDependencyCommands, rules: (derived) => ownRules(() => derived().dependency), derived: (src) => ({ dependency: new DependencyGraph(src) }) },
-  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), instances: new InstanceTables(src) }), properties: PART_PROPERTY_DEFINITIONS },
+  { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), occurrences: new OccurrenceTables(src) }), properties: PART_PROPERTY_DEFINITIONS },
   geometryTypeRegistration(GEOMETRY_TYPES),   // 几何类型（上岸表第 99 件，added 2026-11-29 by Claude Fable 5.2）：和部件和展开并排；登记着 mesh、brep、empty
 ];
 export const STANDARD_REGISTRATIONS: readonly Registration[] = Object.freeze(LIST.map((r) => Object.freeze(r)));

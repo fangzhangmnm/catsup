@@ -19,7 +19,7 @@
 // 没留着的几何也报给下游（基类的记号笔）：新冒出来的一份几何，画的引擎从来没问过，照样要知道。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { SELECT_LOCKED, selectLockedOf, type InstanceChanges, type InstanceId, type InstancedObjects } from "../../document-model/expansion/index.ts";
+import { SELECT_LOCKED, selectLockedOf, type OccurrenceChanges, type OccurrenceId, type Occurrences } from "../../document-model/expansion/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataMark } from "../base.ts";
 
 /** 掩码的两位。 */
@@ -31,20 +31,20 @@ export type PlacementsKey = Guid | typeof SCENE;
 export type EyeOpen = (layer: Guid) => boolean;
 
 /** 一份几何画的那几行。 */
-export interface AssetPlacements { readonly rows: readonly InstanceId[] }
+export interface AssetPlacements { readonly rows: readonly OccurrenceId[] }
 /** 全场：每一行（照走的先后）和它的掩码（DRAWN | SELECTABLE）。 */
-export interface ScenePlacements { readonly count: number; readonly rows: readonly InstanceId[]; readonly mask: Uint8Array }
+export interface ScenePlacements { readonly count: number; readonly rows: readonly OccurrenceId[]; readonly mask: Uint8Array }
 
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList; instances(root: Guid): InstancedObjects };
-type Table = InstancedObjects;
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList; occurrences(root: Guid): Occurrences };
+type Table = Occurrences;
 const ALL_OPEN: EyeOpen = () => true;
-const NONE: AssetPlacements = Object.freeze({ rows: Object.freeze([]) as readonly InstanceId[] });
+const NONE: AssetPlacements = Object.freeze({ rows: Object.freeze([]) as readonly OccurrenceId[] });
 
 // ───── 规矩（只写这一处）
 /** 从 id 往上到根：层的眼睛是不是都开着、层是不是都没锁选择。 */
-function layersAbove(t: Table, id: InstanceId, eyeOpen: EyeOpen, layerLocked: (layer: Guid) => boolean): { eyes: boolean; free: boolean } {
+function layersAbove(t: Table, id: OccurrenceId, eyeOpen: EyeOpen, layerLocked: (layer: Guid) => boolean): { eyes: boolean; free: boolean } {
   let eyes = true, free = true;
-  for (let p: InstanceId | null = id; p !== null && (eyes || free); p = t.parent(p)) {
+  for (let p: OccurrenceId | null = id; p !== null && (eyes || free); p = t.parent(p)) {
     const l = t.layer(p);
     if (l === null) continue;
     if (eyes && !eyeOpen(l)) eyes = false;
@@ -53,11 +53,11 @@ function layersAbove(t: Table, id: InstanceId, eyeOpen: EyeOpen, layerLocked: (l
   return { eyes, free };
 }
 /** 一行的掩码：eyes / free = 它和它上面每一行的层的眼睛都开着 / 都没锁选择。 */
-function rowMask(t: Table, id: InstanceId, eyes: boolean, free: boolean): number {
+function rowMask(t: Table, id: OccurrenceId, eyes: boolean, free: boolean): number {
   return (!t.hidden(id) && eyes && !t.missing(id) ? DRAWN : 0) | (!t.selectLocked(id) && free ? SELECTABLE : 0);
 }
 /** 一行为什么不画：藏着（一路传下来）、或者往上有一行的层眼睛关着 = "hidden"；找不到 = "missing"；画 = null。 */
-function whyNot(t: Table, id: InstanceId, eyes: boolean): "hidden" | "missing" | null {
+function whyNot(t: Table, id: OccurrenceId, eyes: boolean): "hidden" | "missing" | null {
   return t.hidden(id) || !eyes ? "hidden" : t.missing(id) ? "missing" : null;
 }
 
@@ -66,7 +66,7 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   /** 哪个根。 */
   readonly root: Guid;
   /** 这个根的实例表：矩阵、路径、锁这些读的人拿行号问它。 */
-  readonly table: InstancedObjects;
+  readonly table: Occurrences;
   /** 层的眼睛（壳更新的参数）：壳 set 一个新的问法；不 set = 都开着。 */
   readonly eyes = new DerivedDataInputParameter<EyeOpen>(ALL_OPEN);
   readonly #r: AssetReader;
@@ -75,19 +75,19 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   readonly #layerLocked = (layer: Guid): boolean => { this.#layers.add(layer); return selectLockedOf(this.#r.find(layer, [SELECT_LOCKED])); };
 
   constructor(src: Src, root: Guid) {
-    if (!src || typeof src.subscribeChanges !== "function" || typeof src.instances !== "function" || !src.reader) throw new Error("Placements: src is the document (reader, subscribeChanges, derived, instances)");
+    if (!src || typeof src.subscribeChanges !== "function" || typeof src.occurrences !== "function" || !src.reader) throw new Error("Placements: src is the document (reader, subscribeChanges, derived, instances)");
     if (typeof root !== "string" || !root) throw new Error("Placements: root is a non-empty guid");
     super(`Placements:${root}`, src.derived);
     this.root = root; this.#r = src.reader;
-    const t = this.table = src.instances(root);
+    const t = this.table = src.occurrences(root);
     /** 全部重算：留着的每一份，加上表里现在摆着的每一份几何（没留着的也要报给下游——眼睛开了，从来没画过的一份几何可能第一次要画）。 */
     const everything = (mark: DerivedDataMark<PlacementsKey>): void => {
       mark.all("rebuild");
-      const stack: InstanceId[] = [t.root];
+      const stack: OccurrenceId[] = [t.root];
       while (stack.length) { const x = stack.pop()!; mark(t.asset(x), "rebuild"); for (const k of t.children(x)) stack.push(k); }
     };
     // ① 实例表的账。表的账「全部重来」交 null、这边的输入「没动」交 null：包一层换成 "all"。
-    this.listen<InstanceChanges | "all">({ subscribe: () => {
+    this.listen<OccurrenceChanges | "all">({ subscribe: () => {
       const cur = t.cursor();
       cur.take();   // 开账：从现在起记
       return { take: () => { const c = cur.take(); return c === null ? "all" : c.born.length || c.died.length || c.changed.length ? c : null; }, close: () => cur.close() };
@@ -97,11 +97,11 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
       for (const id of c.born) mark(t.asset(id), "rebuild");
       for (const a of c.diedAsset) mark(a, "rebuild");
       // 变了的行：自己摆的那份几何 + 下面整枝的（上面换了层 / 藏了，下面的行自己那几列不一定变）。上一级也在这一趟里变了的，由上一级往下带，不重复走。
-      const changed = new Set<InstanceId>(c.changed);
+      const changed = new Set<OccurrenceId>(c.changed);
       for (const id of c.changed) {
         const up = t.parent(id);
         if (up !== null && changed.has(up)) continue;
-        const stack: InstanceId[] = [id];
+        const stack: OccurrenceId[] = [id];
         while (stack.length) { const x = stack.pop()!; mark(t.asset(x), "rebuild"); for (const k of t.children(x)) stack.push(k); }
       }
     });
@@ -128,16 +128,16 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   /** 全场每一行和掩码。 */
   scene(): ScenePlacements { return this.get(SCENE) as ScenePlacements; }
   /** 一行现在的掩码（现问，不留）。 */
-  mask(id: InstanceId): number { const a = layersAbove(this.table, id, this.eyes.value, this.#layerLocked); return rowMask(this.table, id, a.eyes, a.free); }
+  mask(id: OccurrenceId): number { const a = layersAbove(this.table, id, this.eyes.value, this.#layerLocked); return rowMask(this.table, id, a.eyes, a.free); }
   /** 一行为什么不画（现问，不留）；画 = null。 */
-  whyNotDrawn(id: InstanceId): "hidden" | "missing" | null { return whyNot(this.table, id, layersAbove(this.table, id, this.eyes.value, this.#layerLocked).eyes); }
+  whyNotDrawn(id: OccurrenceId): "hidden" | "missing" | null { return whyNot(this.table, id, layersAbove(this.table, id, this.eyes.value, this.#layerLocked).eyes); }
 
   protected compute(key: PlacementsKey): AssetPlacements | ScenePlacements {
     const t = this.table, eye = this.eyes.value, locked = this.#layerLocked;
-    if (key !== SCENE) return { rows: t.instancesOf(key).filter((id) => whyNot(t, id, layersAbove(t, id, eye, locked).eyes) === null) };
+    if (key !== SCENE) return { rows: t.occurrencesOf(key).filter((id) => whyNot(t, id, layersAbove(t, id, eye, locked).eyes) === null) };
     // 全场：从根往下，层的两样一路带下去（和 layersAbove 往上数的是同一个意思）
-    const rows: InstanceId[] = [], mask: number[] = [];
-    const stack: { id: InstanceId; eyes: boolean; free: boolean }[] = [{ id: t.root, eyes: true, free: true }];
+    const rows: OccurrenceId[] = [], mask: number[] = [];
+    const stack: { id: OccurrenceId; eyes: boolean; free: boolean }[] = [{ id: t.root, eyes: true, free: true }];
     while (stack.length) {
       const { id, eyes: e0, free: f0 } = stack.pop()!;
       const l = t.layer(id), eyes = e0 && (l === null || eye(l)), free = f0 && (l === null || !locked(l));
@@ -149,14 +149,14 @@ export class Placements extends DerivedData<PlacementsKey, AssetPlacements | Sce
   }
   /** 照路拍（行号只在内存里，不进照片）。 */
   protected photo(v: AssetPlacements | ScenePlacements): Json {
-    const t = this.table, p = (id: InstanceId): string => t.path(id).join("/");
+    const t = this.table, p = (id: OccurrenceId): string => t.path(id).join("/");
     return "mask" in v ? v.rows.map((id, k) => [p(id), v.mask[k]]) : v.rows.map(p);
   }
   protected keyName(key: PlacementsKey): string { return key === SCENE ? "(scene)" : key; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, Placements>>();
-/** 这份文档里这个根的摆放表：第一次问才开，同一个根只有一份（显示、吸附、拾取拿到的是同一个），跟文档同寿命——照实例表 document.instances(root) 的样子。
+/** 这份文档里这个根的摆放表：第一次问才开，同一个根只有一份（显示、吸附、拾取拿到的是同一个），跟文档同寿命——照实例表 document.occurrences(root) 的样子。
  *  名单上叫 Placements:<根>。src = 文档（读的面、订阅变动、名单、实例表）。 */
 export function placementsOf(src: Src, root: Guid): Placements {
   if (!src || !src.derived) throw new Error("placementsOf: src is the document (reader, subscribeChanges, derived, instances)");

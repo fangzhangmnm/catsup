@@ -4,7 +4,7 @@
 // 产出两半：
 //   · boxes：选中的每个部件一个外框，八个角（世界坐标，24 个数，角的先后见 ../geometry-bounds 的 boxCorners）。
 //     框 = 在摆放表那棵树上从这份摆放往下走，画着的每一份几何自己的框（../geometry-bounds）换到这份摆放自己的坐标里取并集，再乘回世界（user 11-29 选的做法丙）。
-//     走的是实例化物体的表的孩子：绕回来的行下面没有孩子，所以一步还开着、数据里暂时有圈的时候也走得完，这里不另防。不画的行连同下面都不走（藏着、层的眼睛关着、找不到）。
+//     走的是 occurrence 的表的孩子：绕回来的行下面没有孩子，所以一步还开着、数据里暂时有圈的时候也走得完，这里不另防。不画的行连同下面都不走（藏着、层的眼睛关着、找不到）。
 //     框住的是看得见的那部分。这份摆放自己不画、路径断了、下面什么都没画出来 = 不框。条数 = 选中的部件数；算一次的代价随选中的部件下面画着的行数。
 //     这份摆放的矩阵不可逆（某个缩放是 0）= 框在世界的坐标里取。
 //   · marks：「现在在哪一层」那份摆放上选着的面、边（行号），和渲染引擎的 Mark 同形（这里不 import 引擎的接口文件）。
@@ -20,7 +20,7 @@
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstanceId, InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { OccurrenceId, Occurrences } from "../../document-model/expansion/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import { DRAWN, placementsOf, type Placements } from "../placements/index.ts";
@@ -68,7 +68,7 @@ function sameSelection(a: SelectionInput | null, b: SelectionInput | null): bool
   return a.active?.domain === b.active?.domain && a.active?.row === b.active?.row && sameList(a.layerPath, b.layerPath) && sameList(a.face, b.face) && sameList(a.edge, b.edge) && sameList(a.point, b.point) && a.parts.length === b.parts.length && a.parts.every((p, i) => sameList(p, b.parts[i]));
 }
 
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList & { get(name: string): unknown }; instances(root: Guid): InstancedObjects };
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList & { get(name: string): unknown }; occurrences(root: Guid): Occurrences };
 
 export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue> {
   /** 选区（壳 set；不 set = 没有选区）。 */
@@ -102,7 +102,7 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     const pl = this.#pl, t = pl.table;
     /** X 光：画着的每一份摆放的边，被挡住的那段再画一遍。 */
     const hiddenEdges = (): SelectionMark[] => {
-      const out: SelectionMark[] = [], stack: InstanceId[] = [t.root];
+      const out: SelectionMark[] = [], stack: OccurrenceId[] = [t.root];
       while (stack.length) {
         const r = stack.pop()!;
         if (pl.mask(r) & DRAWN) out.push({ pool: t.asset(r), id: r, domain: "edge", material: "edgeHidden" });
@@ -111,11 +111,11 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
       return out;
     };
     if (!sel) return { ...EMPTY, marks: hiddenEdges() };
-    const drawn = (path: readonly string[]): InstanceId | undefined => { const id = t.instance(path); return id !== undefined && pl.mask(id) & DRAWN ? id : undefined; };
+    const drawn = (path: readonly string[]): OccurrenceId | undefined => { const id = t.occurrence(path); return id !== undefined && pl.mask(id) & DRAWN ? id : undefined; };
     const boxes: number[][] = [], marks: SelectionMark[] = [];
-    const boxOf = (top: InstanceId): number[] | null => {
+    const boxOf = (top: OccurrenceId): number[] | null => {
       const M = t.matrix(top), back = inv34(M), frame = back ? M : I34, toFrame = back ?? I34;
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], stack: InstanceId[] = [top];
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], stack: OccurrenceId[] = [top];
       while (stack.length) {
         const r = stack.pop()!;
         if (!(pl.mask(r) & DRAWN)) continue;
@@ -131,11 +131,11 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     }
     const id = drawn(sel.layerPath);
     // 打开的组件：外面画着的摆放都变淡（整个摆放一条），这份摆放和它下面的不动
-    const open = sel.layerPath.length ? t.instance(sel.layerPath) : undefined;
+    const open = sel.layerPath.length ? t.occurrence(sel.layerPath) : undefined;
     let layerBox: number[] | null = null;
     if (open !== undefined) {
       if (id !== undefined) layerBox = boxOf(id);
-      const stack: InstanceId[] = [t.root];
+      const stack: OccurrenceId[] = [t.root];
       while (stack.length) {
         const r = stack.pop()!;
         if (r === open) continue;

@@ -23,7 +23,7 @@ function photo(t: AttributeTables): string {
     for (let r = 0; r < t.rows(d); r++) {
       if (!t.alive(d, r)) continue;
       const row: Record<string, number[]> = {};
-      for (const c of [...t.columns(d)].sort((a, b) => (a.name < b.name ? -1 : 1))) { const v = t.column(d, c.name), a: number[] = []; for (let k = 0; k < c.width; k++) a.push(v[r * c.width + k]); row[c.name] = a; }
+      for (const c of [...t.columns(d)].sort((a, b) => (a.name < b.name ? -1 : 1))) { const v = t.column(d, c.name), a: number[] = []; for (let k = 0; k < c.tuple_size; k++) a.push(v[r * c.tuple_size + k]); row[c.name] = a; }
       rows.push([r, row]);
     }
     out[d] = rows;

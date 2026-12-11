@@ -37,7 +37,7 @@ export function centerOf(A: EditMesh, points: readonly number[]): [number, numbe
   return c;
 }
 
-/** 分别合并（命令 mesh.merge_each；算法上叫 edge collapse = 边坍缩，Blender bmo_collapse_exec，溶解退化的也拿它塌边，所以函数名留算法的叫法）：选中的边一片一片（靠选中的边连着的算一片）各自缩成一个点，落在那一片的中心。 */
+/** 分别合并（命令 mesh.merge 的 group connected；算法上叫 edge collapse = 边坍缩，Blender bmo_collapse_exec，溶解退化的也拿它塌边，所以函数名留算法的叫法）：选中的边一片一片（靠选中的边连着的算一片）各自缩成一个点，落在那一片的中心。 */
 export function collapseEdges(A: EditMesh, edges: readonly number[]): MergeResult {
   const es = asc(edges), mark = new Set(es), seen = new Set<number>();
   const groups: WeldGroup[] = [], centers: number[] = [];

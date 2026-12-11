@@ -46,11 +46,11 @@ export class SubdivisionModifier extends Modifier<SubdivisionParams> {
     }, params.levels);
     const m = out.mesh, ints = (x: ArrayLike<number>): Int32Array => (x instanceof Int32Array ? x : Int32Array.from(x as ArrayLike<number>));
     return {
-      point: { rows: m.pointRows, origin: out.origin.point, blend: out.blend.point, columns: { position: { width: 3, values: m.position } } },
-      edge: { rows: m.edgeRows, origin: out.origin.edge, columns: { point: { width: 2, values: ints(m.edgePoint) } } },
+      point: { rows: m.pointRows, origin: out.origin.point, blend: out.blend.point, columns: { position: { tuple_size: 3, values: m.position } } },
+      edge: { rows: m.edgeRows, origin: out.origin.edge, columns: { point: { tuple_size: 2, values: ints(m.edgePoint) } } },
       corner: { rows: m.cornerRows, origin: out.origin.corner, blend: out.blend.corner,
-        columns: { point: { width: 1, values: ints(m.cornerPoint) }, next: { width: 1, values: ints(m.cornerNext) }, edge: { width: 1, values: ints(m.cornerEdge) } } },
-      face: { rows: m.faceRows, origin: out.origin.face, columns: { corner: { width: 1, values: ints(m.faceCorner) } } },
+        columns: { point: { tuple_size: 1, values: ints(m.cornerPoint) }, next: { tuple_size: 1, values: ints(m.cornerNext) }, edge: { tuple_size: 1, values: ints(m.cornerEdge) } } },
+      face: { rows: m.faceRows, origin: out.origin.face, columns: { corner: { tuple_size: 1, values: ints(m.faceCorner) } } },
     };
   }
 }

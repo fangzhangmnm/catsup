@@ -13,7 +13,7 @@
 //   只有一份（键 = null）；没有原地补，动了就从头摆（屏幕索引自己按行认没变的）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import type { InstanceId } from "../../document-model/expansion/index.ts";
+import type { OccurrenceId } from "../../document-model/expansion/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
@@ -23,7 +23,7 @@ import type { SnapTarget, SnapTargets } from "../snap-target/index.ts";
 export interface SnapWorld {
   readonly count: number;
   /** 第 k 份是实例表里的哪一行（只在内存里；拾取交出去的是 path）。 */
-  instance(k: number): InstanceId;
+  instance(k: number): OccurrenceId;
   shape(k: number): SnapTarget;
   tier(k: number): 0 | 1 | 2;
   /** 从根下来的部件 GUID（新数组）。 */
@@ -79,12 +79,12 @@ export class SnapWorlds extends DerivedData<null, SnapWorld> {
   protected compute(_key: null, read: DerivedDataRead): SnapWorld {
     const t = this.#placements.table, sc = read(this.#placements, SCENE) as ScenePlacements, targets = this.#targets;
     const activePath = this.activePath.value, n = activePath.length;
-    const ids: InstanceId[] = [], shapes: SnapTarget[] = [], tiers: (0 | 1 | 2)[] = [], free: boolean[] = [];
+    const ids: OccurrenceId[] = [], shapes: SnapTarget[] = [], tiers: (0 | 1 | 2)[] = [], free: boolean[] = [];
     const byAsset = new Map<Guid, SnapTarget | null>();   // 一次摆世界里同一样东西只问一次
-    const active = t.instance(activePath);                                    // 根上（n = 0）= 根那一行
-    const up = n > 0 ? t.instance(activePath.slice(0, n - 1)) : undefined;   // 父母那一行（现在这一层不在表上也照找）
+    const active = t.occurrence(activePath);                                    // 根上（n = 0）= 根那一行
+    const up = n > 0 ? t.occurrence(activePath.slice(0, n - 1)) : undefined;   // 父母那一行（现在这一层不在表上也照找）
     let frame: SnapWorld["frame"] = WORLD;
-    const tierAt = (id: InstanceId): 0 | 1 | 2 => {
+    const tierAt = (id: OccurrenceId): 0 | 1 | 2 => {
       if (id === active) return 0;
       if (up !== undefined && id === up) return 1;                             // 父母
       const p = t.parent(id);
@@ -101,13 +101,13 @@ export class SnapWorlds extends DerivedData<null, SnapWorld> {
       if (s === undefined) byAsset.set(asset, (s = read(targets, asset)));
       if (s) { ids.push(id); shapes.push(s); tiers.push(tierAt(id)); free.push((sc.mask[i] & SELECTABLE) !== 0); }
     }
-    const at = new Map<InstanceId, number>(ids.map((id, k) => [id, k]));
+    const at = new Map<OccurrenceId, number>(ids.map((id, k) => [id, k]));
     return {
       count: ids.length, frame,
       instance: (k) => ids[k], shape: (k) => shapes[k], tier: (k) => tiers[k],
       path: (k) => t.path(ids[k]), matrix: (k) => t.matrix(ids[k]), locked: (k) => t.locked(ids[k]), selectLocked: (k) => !free[k],
       matricesInto: (out) => t.matricesInto(ids, out),
-      find(path) { const id = t.instance(path); const k = id === undefined ? undefined : at.get(id); return k === undefined ? -1 : k; },
+      find(path) { const id = t.occurrence(path); const k = id === undefined ? undefined : at.get(id); return k === undefined ? -1 : k; },
     };
   }
   protected photo(w: SnapWorld): Json { return worldPhoto(w); }

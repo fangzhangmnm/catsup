@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 111 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 108 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -29,7 +29,7 @@ API 总的号：2.0.0
 
 ### document.asset.add
 
-Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth columns (with no rows) in the same command.
+Adds a new asset with the given type and properties. A definition whose geometry_type is a registered geometry type gets that type's truth attributes (with no elements) in the same command.
 
 - 模块：document.asset
 - 参数：
@@ -39,12 +39,12 @@ Adds a new asset with the given type and properties. A definition whose geometry
 
 ### document.asset.add_attribute
 
-Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. Every element already in the table gets the value the column declares for an element that comes from nothing: NaN if spec.inheritance.grown is nan, otherwise the default (0, false, the first name; -1 for type index).
+Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. Every element already in the domain gets the value the attribute declares for an element that comes from nothing: NaN if spec.inheritance.grown is nan, otherwise the default (0, false, the first name; -1 for type index).
 
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
   - `spec`（必有）：record { name, type, store?, tuple_size?, of?, unit?, names?, inheritance?, unknown_fields? } — The attribute.
     - `name`（必有）：string
     - `type`（必有）：string — bool, enum, index, float_with_unit, int_with_unit, generic_float or generic_int; or unknown for a type this program does not know (then give store, and the type word in unknown_fields.type).
@@ -53,28 +53,28 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
     - `of`（可省）：string — For type index: the kind of element the numbers point at.
     - `unit`（可省）：string — For type float_with_unit / int_with_unit: the unit, one of the registered units (a dimensionless number says "1").
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
-    - `inheritance`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge table = filled in from the mesh's default table (by element kind and type), and the command says so.
+    - `inheritance`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge domain = filled in from the mesh's defaults (by domain and type), and the command says so.
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
-      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such a column may hold NaN).
+      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such an attribute may hold NaN).
       - `differ`（必有）：string — When the merged values differ: say or quiet.
-      - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's default table, and said.
+      - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's defaults, and said.
     - `unknown_fields`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
-  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the default (0 / false; -1 for a row-number attribute).
+  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the default (0 / false; -1 for an index attribute).
 
 ### document.asset.add_elements
 
-Adds elements (rows) to one table of an asset; gives back their row numbers. The table must already have an attribute.
+Adds elements to one domain of an asset; gives back their indices. The domain must already have an attribute.
 
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
   - `count`（必有）：number — How many elements to add.
-  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute).
+  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default (0 / false; -1 for an index attribute).
 
 ### document.asset.copy
 
-Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallow_copy, which copies the owned things along.
+Copies an asset (its properties, domains with their attributes, and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallow_copy, which copies the owned things along.
 
 - 模块：document.asset
 - 参数：
@@ -101,13 +101,13 @@ Removes the given assets; their users are left pointing at nothing.
 
 ### document.asset.delete_attribute
 
-Removes an attribute (column) from one table of an asset. Removing the last one removes the table, and is refused while the table still has elements.
+Removes an attribute from one domain of an asset. Removing the last one removes the domain, and is refused while the domain still has elements.
 
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `attribute`（必有）：string — The attribute (column) name.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
+  - `attribute`（必有）：string — The attribute name.
 
 ### document.asset.delete_blob
 
@@ -119,17 +119,17 @@ Takes an asset's bytes away.
 
 ### document.asset.delete_elements
 
-Removes elements (rows) from one table of an asset; the table stays even if it is left empty.
+Removes elements from one domain of an asset; the domain stays even if it is left empty.
 
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `indices`（必有）：numbers<i32> — Row numbers in that table.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
+  - `indices`（必有）：numbers<i32> — Element indices in that domain.
 
 ### document.asset.delete_geometry_metadata
 
-Removes one note from an asset's tables.
+Removes one note from an asset's geometry.
 
 - 模块：document.asset
 - 参数：
@@ -194,9 +194,9 @@ Sets one attribute's values on the given elements (indices x tuple_size numbers,
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
-  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
-  - `attribute`（必有）：string — The attribute (column) name.
-  - `indices`（必有）：numbers<i32> — Row numbers in that table.
+  - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
+  - `attribute`（必有）：string — The attribute name.
+  - `indices`（必有）：numbers<i32> — Element indices in that domain.
   - `values`（必有）：numbers<f64> — indices x tuple_size numbers.
 
 ### document.asset.set_blob
@@ -230,7 +230,7 @@ Writes bytes into an asset's bytes from offset on; they must be the kind written
 
 ### document.asset.set_geometry_metadata
 
-Sets one note on an asset's tables (key to text).
+Sets one note on an asset's geometry (key to text).
 
 - 模块：document.asset
 - 参数：
@@ -254,7 +254,7 @@ Sets values in one container of an asset's properties: one value per child (`val
 
 ### document.asset.shallow_copy
 
-Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). Among the copies, a user of a listed asset now uses its copy (both kinds of reference, { ref } and { own }, keep their kind); assets not listed keep being used as the originals (shared). What a listed asset owns (points at with { own }) must be listed too, level after level, because a thing can have only one owner: if something owned is left out nothing is copied and ownedNotCopied names what is missing (document.dependency.ownClosure gives the whole list). For a deep copy, list everything it uses (its dependency closure).
+Shallow copy: copies only the listed assets, each to its new guid (properties, domains with their attributes, geometry metadata and blob). Among the copies, a user of a listed asset now uses its copy (both kinds of reference, { ref } and { own }, keep their kind); assets not listed keep being used as the originals (shared). What a listed asset owns (points at with { own }) must be listed too, level after level, because a thing can have only one owner: if something owned is left out nothing is copied and ownedNotCopied names what is missing (document.dependency.ownClosure gives the whole list). For a deep copy, list everything it uses (its dependency closure).
 
 - 模块：document.asset
 - 参数：
@@ -334,7 +334,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（55 条）
+## adapter（52 条）
 
 系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
 
@@ -361,7 +361,7 @@ Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_beve
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
+  - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges to bevel.
   - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offset_type is percent.
   - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
@@ -384,7 +384,7 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to bevel in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points to bevel.
   - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offset_type is percent.
   - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
@@ -417,8 +417,8 @@ Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops d
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of the selected edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of the selected faces (removed, and their boundary used; their edges count as selected) in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of the selected edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of the selected faces (removed, and their boundary used; their edges count as selected).
   - `type`（可省）：string — How several loops connect: single (default; one after another, Blender's Open Loop) | closed (last back to first, three loops or more) | pairs (two by two).
   - `merge`（可省）：boolean — Merge each pair of loops into one instead of making faces (default false; loops need the same number of points).
   - `merge_factor`（可省）：number — With merge: where the merged loop goes, 0 = first loop, 1 = second (default 0.5).
@@ -436,7 +436,7 @@ Turns loops into smooth curves (LoopTools Curve): along each loop through a give
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the knots in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the knots.
   - `interpolation`（可省）：string — "cubic" (default) or "linear".
   - `regular`（可省）：boolean — Space the moved points evenly (default true).
   - `boundaries`（可省）：boolean — Only change the part of each loop between its first and last given point (default false).
@@ -450,9 +450,9 @@ Deletes points / edges / faces the way Blender's Delete menu does: a face goes w
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
   - `only`（可省）：boolean — Delete just these and leave everything else behind (default false). Faces: Blender's Only Faces (their edges and points stay). Edges: Blender's Only Edges & Faces (the faces along them go, their points stay). Points cannot be given with it.
 
 ### mesh.delete_loose
@@ -462,9 +462,9 @@ Deletes the loose ones among what is given, the way Blender's Delete Loose does:
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
 
 ### mesh.dissolve
 
@@ -473,9 +473,9 @@ Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / F
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
   - `use_points`（可省）：boolean — Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts.
   - `face_split`（可省）：boolean — Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split.
   - `boundary_tear`（可省）：boolean — Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear.
@@ -488,7 +488,7 @@ Dissolves degenerate geometry among the given edges, the way Blender's Degenerat
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to look among in the asset's own tables.
+  - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges to look among.
   - `distance`（可省）：number — Shorter than this counts as zero, meters (more than 0; default 0.0001, as in Blender). Blender's threshold.
 
 ### mesh.dissolve_limited
@@ -498,22 +498,22 @@ Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissol
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
   - `angle_limit`（可省）：number — Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit.
   - `dissolve_boundaries`（可省）：boolean — Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries.
-  - `delimit`（可省）：json — What stops faces from joining: a list of "normal" (faces wound opposite ways), "material", "seam", "sharp". Default ["normal"], as in Blender.
+  - `delimit`（可省）：json — What stops faces from joining: a list of "normal" (faces wound opposite ways), "material", "uv_seam", "sharp". Default ["normal"], as in Blender.
 
 ### mesh.duplicate
 
-Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other column is copied as the numbers it holds; row-number columns follow the copies (a row not copied along = -1); a column dest lacks is added with its declaration, a column declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).
+Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every attribute is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other attribute is copied as the numbers it holds; index attributes follow the copies (an element not copied along = -1); an attribute dest lacks is added with its declaration, an attribute declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
   - `dest`（可省）：guid — The definition whose mesh gets the copies (default: the same geometry).
   - `route`（可省）：record { up?, down? } — Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates).
     - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
@@ -521,7 +521,7 @@ Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_dupl
 
 ### mesh.duplicate_all
 
-Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.
+Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other attribute is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.
 
 - 模块：mesh
 - 参数：
@@ -538,9 +538,9 @@ Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
   - `value`（可省）：tuple [number, number, number] — How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place).
 
 ### mesh.extrude_faces
@@ -550,7 +550,7 @@ Extrudes each face on its own the way Blender's Extrude Individual Faces does (b
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to extrude in the asset's own tables.
+  - `faces`（必有）：numbers<f64>（可以空） — Indices of the faces to extrude.
   - `along`（可省）：number — How far each face moves along its own normal, meters (default 0 = leave it in place).
   - `steps`（可省）：number — Extrude this many times, each time from the faces the previous time made, each time moved by along (as Blender's Extrude Repeat; whole number 1 to 1000, default 1).
 
@@ -561,9 +561,9 @@ Extrudes the way Blender's Extrude Region does (bmo_extrude_face_region): the gi
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
   - `offset`（可省）：tuple [number, number, number] — How far the extruded part moves, meters (default [0, 0, 0] = leave it in place).
   - `along`（可省）：number — Instead of offset: each new point moves this far along its own normal direction (faces: as Blender's Extrude Along Normals, the angle-weighted normal of the given faces at that point; edges: of the faces beside them; points: of the faces around), meters.
   - `even`（可省）：boolean — With along and faces: Offset Even of Blender's Shrink/Fatten, scale each point by its shell factor so the thickness stays even (default false, as in Blender).
@@ -578,8 +578,8 @@ Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). T
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to flatten in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points to flatten.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges joining the points into pieces.
   - `plane`（可省）：json — "best_fit" (default), "normal", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View).
   - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
   - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
@@ -592,7 +592,7 @@ Flips faces (reverses their corner order; each corner keeps its values, so they 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to flip in the asset's own tables.
+  - `faces`（必有）：numbers<f64>（可以空） — Indices of the faces to flip.
 
 ### mesh.inset_faces
 
@@ -601,7 +601,7 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（必有）：numbers<f64>（可以空） — Row numbers of the faces to inset in the asset's own tables.
+  - `faces`（必有）：numbers<f64>（可以空） — Indices of the faces to inset.
   - `distance`（必有）：number — Inset thickness, meters (0 or more). Blender's thickness.
   - `individual`（可省）：boolean — Each face on its own instead of one region (default false, as in Blender).
   - `depth`（可省）：number — Raise the inset along the normals, meters (default 0).
@@ -615,13 +615,13 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
 
 ### mesh.knife
 
-Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.
+Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: index} | {edge: index, t} | {face: index, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
-  - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into points; face = row of the face this piece of the cut lies in (both ends must be on it).
+  - `points`（必有）：list of json — Knife points: {point: index} on a point; {edge: index, t} on an edge, t from the edge's first point (between 0 and 1); {face: index, at: [x, y, z]} inside a face, meters.
+  - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into points; face = index of the face this piece of the cut lies in (both ends must be on it).
 
 ### mesh.loft
 
@@ -630,13 +630,13 @@ Lofts a smooth NURBS surface through two or more edge loops (sections) and meshe
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of the selected edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of the selected faces (removed, and their boundary used; their edges count as selected) in the asset's own tables.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of the selected edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of the selected faces (removed, and their boundary used; their edges count as selected).
   - `cuts`（可省）：number — Rows added between each two loops (0 to 1000; default 4).
   - `closed`（可省）：boolean — Connect the last loop back to the first (three loops or more; default false).
   - `degree`（可省）：number — Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight).
   - `method`（可省）：string — How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns).
-  - `sections`（可省）：list of numbers<i32> — Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed.
+  - `sections`（可省）：list of numbers<i32> — Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point indices (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed.
   - `sections_closed`（可省）：boolean — With sections: each section is closed (its last point joins its first).
 
 ### mesh.loop_cut
@@ -646,11 +646,11 @@ Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (e
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edge`（必有）：number — Row of the edge the loop starts from.
+  - `edge`（必有）：number — Index of the edge the loop starts from.
   - `cuts`（可省）：number — How many loops (1 to 64; default 1). Blender's number_cuts.
   - `smoothness`（可省）：number — Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness.
   - `falloff`（可省）：string — Smoothness falloff: inverse_square (default) | smooth | sphere | root | sharp | linear.
-  - `factor`（可省）：number — Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge.
+  - `factor`（可省）：number — Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the start edge's second point.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default true).
 
 ### mesh.make_circle
@@ -660,9 +660,9 @@ Moves loops into circles (LoopTools Circle). Loops come from the given edges (ed
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges (they join the points into pieces / loops) in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges (they join the points into pieces / loops).
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
   - `fit`（可省）：string — "best" (default; least-squares circle) or "inside" (points only move toward the center).
   - `radius`（可省）：number — Radius in meters (default: the fitted one).
   - `regular`（可省）：boolean — Same distance between all points along the circle (default true).
@@ -676,39 +676,25 @@ Makes a face from what is given, the way the F menu verb does: fill an open ring
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
 
-### mesh.merge_by_distance
+### mesh.merge
 
-Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.
-
-- 模块：mesh
-- 参数：
-  - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to look among (two or more) in the asset's own tables.
-  - `distance`（可省）：number — Merge distance, meters (0 or more; default 0.0001, as in Blender).
-  - `unselected`（可省）：boolean — Also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough.
-
-### mesh.merge_each
-
-Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).
+Merges points the way Blender's Merge menu does (M). group says which points merge together: "all" = all the given points into one (At Center / At First / At Last / At Cursor, see target); "connected" = each connected group of the given edges into its own point at that group's center (Merge > Collapse; 分别合并); "by_distance" = points closer than distance (Merge > By Distance), each group merging into one point that stays where it was. The points are the given points plus the points of the given edges and faces.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges; each connected group becomes one point in the asset's own tables.
-
-### mesh.merge_points
-
-Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.
-
-- 模块：mesh
-- 参数：
-  - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to merge (two or more) in the asset's own tables.
-  - `target`（必有）：json — "center", "first", "last", or [x, y, z] in meters.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
+  - `group`（必有）：string — "all", "connected" or "by_distance".
+  - `target`（可省）：json — Where the merged point goes, for group all: "center" (default), "first" or "last" (of the points as given), or [x, y, z] in meters. group connected always merges at each group's center; group by_distance keeps the surviving point where it was.
+  - `distance`（可省）：number — For group by_distance: merge distance, meters (0 or more; default 0.0001, as in Blender).
+  - `unselected`（可省）：boolean — For group by_distance: also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough.
+  - `only_unselected`（可省）：boolean — For group by_distance: the given points merge only onto points that are not given, never with each other (weld onto the rest of the mesh; default false). Nothing within the distance = nothing is done.
 
 ### mesh.move_points
 
@@ -717,7 +703,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points to move.
   - `new_positions`（必有）：numbers<f64>（可以空） — x y z for each point, in the same order as points, meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
@@ -728,7 +714,7 @@ Moves points by random amounts (Blender Randomize): each goes offset × t in a r
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points.
   - `offset`（可省）：number — Distance in meters, -10 to 10 (default 0.1, as Blender's menu gives it).
   - `uniform`（可省）：number — 0 to 1 (default 0): the least share of offset each point moves.
   - `normal`（可省）：number — 0 to 1 (default 0): how much the directions follow the point normals.
@@ -741,19 +727,19 @@ Relaxes chains of edges so they are smoother (LoopTools Relax): every other poin
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
+  - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges (chains and loops).
   - `interpolation`（可省）：string — "cubic" (default) or "linear".
   - `iterations`（可省）：number — How many times, 1 to 100 (default 1; LoopTools offers 1, 3, 5, 10, 25).
   - `regular`（可省）：boolean — Also even out the spacing (default true).
 
 ### mesh.replace_all
 
-Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. A column the stored tables lack is added only if it is one of the mesh's built-in columns. The mesh rules are checked once, after everything is written.
+Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { tuple_size, values } }): the stored elements keep their indices, extra elements are added at the end, elements dead in the given tables are deleted, and only the values that differ are written. An attribute the stored geometry lacks is added only if it is one of the mesh's built-in attributes. The mesh rules are checked once, after everything is written.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `tables`（必有）：json — The whole geometry, as tables (AttributeTablesJson): row-number columns already point at rows of these tables.
+  - `tables`（必有）：json — The whole geometry, as tables (AttributeTablesJson): index attributes already point at elements of these tables.
 
 ### mesh.select_around
 
@@ -762,9 +748,9 @@ Selects the clicked element and what touches it, the way a double-click does in 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `point`（可省）：number — Row of the clicked point.
-  - `edge`（可省）：number — Row of the clicked edge.
-  - `face`（可省）：number — Row of the clicked face.
+  - `point`（可省）：number — Index of the clicked point.
+  - `edge`（可省）：number — Index of the clicked edge.
+  - `face`（可省）：number — Index of the clicked face.
   - `deselect`（可省）：boolean — Take them out of the selection instead of adding (default false).
 
 ### mesh.select_less
@@ -783,9 +769,9 @@ Selects everything linked to the clicked point, edge or face, the way Blender's 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `point`（可省）：number — Row of the clicked point.
-  - `edge`（可省）：number — Row of the clicked edge.
-  - `face`（可省）：number — Row of the clicked face.
+  - `point`（可省）：number — Index of the clicked point.
+  - `edge`（可省）：number — Index of the clicked edge.
+  - `face`（可省）：number — Index of the clicked face.
   - `deselect`（可省）：boolean — Take the linked part out of the selection instead of adding it (default false).
 
 ### mesh.select_loop
@@ -795,9 +781,9 @@ Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the ed
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edge`（可省）：number — Row of the clicked edge (start edge).
-  - `point`（可省）：number — Row of the clicked point: select the points of the loop through its edge nearest the ray.
-  - `face`（可省）：number — Row of the clicked face: select the face loop across its edge nearest the ray.
+  - `edge`（可省）：number — Index of the clicked edge (start edge).
+  - `point`（可省）：number — Index of the clicked point: select the points of the loop through its edge nearest the ray.
+  - `face`（可省）：number — Index of the clicked face: select the face loop across its edge nearest the ray.
   - `ray`（可省）：numbers<f64> — With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters).
   - `ring`（可省）：boolean — Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false.
   - `mode`（可省）：string — replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click).
@@ -842,16 +828,16 @@ Deselects every Nth element the way Blender's Checker Deselect does: walks the s
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `point`（可省）：number — Row of the start point.
-  - `edge`（可省）：number — Row of the start edge.
-  - `face`（可省）：number — Row of the start face.
+  - `point`（可省）：number — Index of the start point.
+  - `edge`（可省）：number — Index of the start edge.
+  - `face`（可省）：number — Index of the start face.
   - `skip`（可省）：number — How many to deselect in each repeat (1 or more; default 1). Blender's Deselected.
   - `nth`（可省）：number — How many to keep in each repeat (1 or more; default 1). Blender's Selected.
   - `offset`（可省）：number — Shift of the repeat (whole number; default 0).
 
 ### mesh.select_random
 
-Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.
+Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that domain in index order, shuffled with Blender's random number generator from seed, the first ratio of them.
 
 - 模块：mesh
 - 参数：
@@ -878,8 +864,8 @@ Selects the shortest path between two points, edges or faces, the way Blender's 
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `domain`（必有）：string — point, edge or face.
-  - `from`（可省）：number — Row of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing.
-  - `to`（必有）：number — Row of the element the path ends at (the clicked one).
+  - `from`（可省）：number — Index of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing.
+  - `to`（必有）：number — Index of the element the path ends at (the clicked one).
   - `face_step`（可省）：boolean — Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false.
   - `topology_distance`（可省）：boolean — Blender's Topology Distance: count steps instead of measuring length. Default false.
   - `fill`（可省）：boolean — Blender's Fill Region: select every element between the two ends (default false).
@@ -900,14 +886,14 @@ Adds elements similar to the selected ones of the same kind, the way Blender's S
 
 ### mesh.separate
 
-Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' rows in dest.
+Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' indices in dest.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
   - `dest`（必有）：guid — The definition whose mesh gets what is separated (not this one).
   - `route`（可省）：record { up?, down? } — The way from this geometry's layer to dest's layer (default: both have the same coordinates).
     - `up`（可省）：list of record { position?, rotation?, scale? }（可以空） — The placements of the layers left on the way up from the source's layer, innermost first: each is where that layer's part sits in its owner.
@@ -920,7 +906,7 @@ Sets or clears one mark on edges: sharp / smooth (turning one on clears the othe
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
+  - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges.
   - `mark`（必有）：string — sharp | smooth | soft | hidden | uv_seam
   - `on`（必有）：boolean — Set (true) or clear (false).
 
@@ -931,9 +917,9 @@ Moves each point along its own normal by the same distance, the way Blender's Sh
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
   - `distance`（必有）：number — How far each point moves along its normal, meters; > 0 = fatten (outward), < 0 = shrink.
   - `even`（可省）：boolean — Offset Even: scale each point by its shell factor so the thickness stays even (default false, as in Blender).
 
@@ -944,7 +930,7 @@ Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangen
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points.
   - `repeat`（可省）：number — How many times, 1 to 1000 (default 1).
   - `lambda_factor`（可省）：number — Strength inside, 1e-7 to 1000 (default 1).
   - `lambda_border`（可省）：number — Strength on borders, 1e-7 to 1000 (default 0.00005).
@@ -958,7 +944,7 @@ Smooths points (Blender Smooth Vertices): each point moves toward the average of
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points.
   - `factor`（可省）：number — How far toward the average, -10 to 10 (default 0.5, as Blender's menu gives it).
   - `repeat`（可省）：number — How many times, 1 to 1000 (default 1).
   - `axes`（可省）：tuple [boolean, boolean, boolean] — Which of x, y, z may change (default all three).
@@ -970,7 +956,7 @@ Spaces the points of each chain of edges evenly along it (LoopTools Space): the 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges (chains and loops) in the asset's own tables.
+  - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges (chains and loops).
   - `interpolation`（可省）：string — "cubic" (default) or "linear" (points stay on the edges as they are).
   - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
 
@@ -981,8 +967,8 @@ Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to straighten in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces (needed for "ends") in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points to straighten.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges joining the points into pieces (needed for "ends").
   - `line`（可省）：json — "best_fit" (default), "ends" (through the two ends of each open chain; the ends stay), or a direction [x, y, z].
   - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
   - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
@@ -995,7 +981,7 @@ Pushes points toward a sphere (Blender To Sphere): each point slides along the l
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points.
   - `factor`（可省）：number — 0 = as they are, 1 = on the sphere (default 1).
   - `center`（可省）：tuple [number, number, number] — The center in meters (default: the points' median point).
 
@@ -1006,9 +992,9 @@ Moves, rotates and scales points / edges / faces: first scale along this geometr
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
+  - `points`（可省）：numbers<f64>（可以空） — Indices of points.
+  - `edges`（可省）：numbers<f64>（可以空） — Indices of edges.
+  - `faces`（可省）：numbers<f64>（可以空） — Indices of faces.
   - `transform`（必有）：record { translation?, rotation?, scale?, scale_axes_rotation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
     - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
@@ -1046,21 +1032,9 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
+  - `points`（必有）：numbers<f64>（可以空） — Indices of the points to move.
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
-
-### mesh.weld_onto
-
-Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)
-
-- 模块：mesh
-- 参数：
-  - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
-  - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
-  - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.merge_by_distance).
 
 ## 系统层（27 条）
 
@@ -1068,7 +1042,7 @@ Welds the named elements onto the rest of the mesh: each point of the named poin
 
 ### modifier.add
 
-Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every row comes from one stored row (mirror) goes before the first modifier that makes new rows (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.
+Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.
 
 - 模块：modifier
 - 参数：
@@ -1119,32 +1093,32 @@ Changes one modifier item: its params (the given ones replace the written ones, 
 
 ### paint.add_image
 
-Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and texel_density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.
+Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and lays out every face that has no UVs in it (uv.layout, with the method and texel_density given here, which the UV map's uv_layout entry then remembers). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `new_image`（必有）：guid — The GUID of the new image.
-  - `semantic`（可省）：string — The name of the semantic (a row of image_mapping). Default: color.
-  - `uv_map`（可省）：string — The corner column to paint along (pixel coordinates of the image; unit px). Default: the column of the first row of image_mapping; if there is no row, a new column UVMap (UVMap.001, … if taken).
-  - `method`（可省）：string — How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, per_face.
-  - `texel_density`（可省）：number — Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the column's uv_layout entry.
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `uv_map`（可省）：string — The UV map (a corner attribute) to paint along (texel coordinates of the image; unit px). Default: the UV map of the first entry of image_mapping; if there is no entry, a new column UVMap (UVMap.001, … if taken).
+  - `method`（可省）：string — How the UV system lays this UV map out (uv.layout's method). Default: the method in the UV map's uv_layout entry; for a UV map made here, per_face.
+  - `texel_density`（可省）：number — Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the UV map's uv_layout entry.
 
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no place in the UV column are laid out first (uv.layout, by the column's uv_layout entry) and the cells they land on are cleared; the canvas grows if the column's extent outgrows it. Does nothing and says a line if the row has no image, the column is not there, or the image is not unfolded yet. Returns { cells: how many cells got paint }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map are laid out first (uv.layout, by the UV map's uv_layout entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
-  - `semantic`（可省）：string — The name of the semantic (a row of image_mapping). Default: color.
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `tips`（必有）：numbers<f64> — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).
   - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel? } — The brush.
     - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
     - `hardness`（必有）：number — 0 to 1: how much of the radius is the hard core.
-    - `accumulate`（必有）：string — Within the stroke: max (each cell keeps the most any tip gave it) or over (tips build up one over another).
+    - `accumulate`（必有）：string — Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another).
     - `erase`（可省）：boolean — Eraser.
-    - `pixel`（可省）：boolean — Pixel pen: a cell is either fully inside a tip or not at all.
+    - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all.
 
 ### part.add_child
 
@@ -1157,15 +1131,12 @@ Makes a new empty definition of the given geometry type (no geometry yet) and pl
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the owner's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled).
-    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `placement`（可省）：record { position?, rotation?, scale? } — Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled).
+    - `position`（可省）：tuple [number, number, number]
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
-    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
-      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+      - `angle`（必有）：number — Degrees.
+    - `scale`（可省）：tuple [number, number, number]
 
 ### part.apply_scale
 
@@ -1187,15 +1158,12 @@ Makes a new definition with no geometry yet (of geometry type empty, or the one 
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the owner's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
-    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `placement`（可省）：record { position?, rotation?, scale? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
+    - `position`（可省）：tuple [number, number, number]
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
-    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
-      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+      - `angle`（必有）：number — Degrees.
+    - `scale`（可省）：tuple [number, number, number]
   - `geometry_type`（可省）：string — The new definition's geometry type (default "empty"); written as given, like part.add_child's.
 
 ### part.duplicate
@@ -1223,7 +1191,7 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
   - `new_parts`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many).
   - `new_child_assets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
   - `new_child_parts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets).
-  - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weld_onto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
+  - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.merge with group by_distance and only_unselected): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
 
 ### part.join
 
@@ -1327,15 +1295,12 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the layer's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
-    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `placement`（可省）：record { position?, rotation?, scale? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
+    - `position`（可省）：tuple [number, number, number]
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
-    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
-      - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
-      - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
+      - `angle`（必有）：number — Degrees.
+    - `scale`（可省）：tuple [number, number, number]
   - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer.
   - `before`（可省）：string — Only with dest_path: the part of dest_path the new part is put in front of (default: last).
 
@@ -1404,26 +1369,26 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
 
 ### uv.layout
 
-Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. How a column is laid out is remembered in the definition's property uv_layout, one entry per column (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A column with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.
+Lays faces out: gives each face UVs in the atlas and writes them into the UV map (a corner attribute) (every corner of a laid-out face is written). A face has no UVs when one of its corners is NaN, or when its corners enclose no area in the atlas (less than a billionth of a square texel: they sit on one point or one line). Each face becomes one chart: the face flattened onto its own plane, its longest edge horizontal, no stretching; charts do not overlap and sit at whole texels. Pixels are not its business: the caller compares the UV map before and after. How a UV map is laid out is remembered in the definition's property uv_layout, one entry per UV map (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A UV map with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.
 
 - 模块：uv
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The corner column that holds the positions: two decimal numbers (u, v) per corner, in cells.
-  - `faces`（可省）：numbers<i32> — The faces to lay out (row numbers). Default: every face that has no place in this column.
-  - `existing`（可省）：string — keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells; faces that have no place and are not given stay as they are).
-  - `method`（可省）：string — per_face: each face becomes one chart. manual: the UV system lays nothing out in this column; the positions are edited by hand. Given = used and remembered in the column's uv_layout entry. Default: the method in the entry.
-  - `texel_density`（可省）：number — Units of this column per meter of surface for the faces laid out (texels per meter in a px column). Given = used and remembered in the column's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity.
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（可省）：numbers<i32> — The faces to lay out (element indices). Default: every face that has no UVs in this UV map.
+  - `existing`（可省）：string — keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has UVs may move too (it keeps its shape and moves by whole texels; faces that have no UVs and are not given stay as they are).
+  - `method`（可省）：string — per_face: each face becomes one chart. manual: the UV system lays nothing out in this UV map; the positions are edited by hand. Given = used and remembered in the UV map's uv_layout entry. Default: the method in the entry.
+  - `texel_density`（可省）：number — Units of this UV map per meter of surface for the faces laid out (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity.
 
 ### uv.snap
 
-Snaps positions to the grid: every corner of the given faces moves to the nearest whole cell (u and v each rounded). Faces that have no place are left alone. Returns { snapped: the faces a corner of which moved }.
+Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). Faces that have no UVs are left alone. Returns { snapped: the faces a corner of which moved }.
 
 - 模块：uv
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The corner column that holds the positions: two decimal numbers (u, v) per corner, in cells.
-  - `faces`（可省）：numbers<i32> — The faces to snap (row numbers). Default: every face that has a place in this column.
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（可省）：numbers<i32> — The faces to snap (element indices). Default: every face that has UVs in this UV map.
 
 ## 在文档外面（14 条）
 

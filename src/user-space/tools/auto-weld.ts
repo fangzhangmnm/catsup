@@ -3,7 +3,7 @@
 //
 // 两层各一份，不抄第二份：
 //   · 怎么焊 = 系统层一处：part.explode 的 weld（合并进这个经 part.join 交给它，炸开经 selection.explode 交给它）；
-//     一份里面自己的点不互相焊，份和份之间、份和原来的之间焊，找重合点 = 管这种几何的那一家的 weldElements（mesh = mesh.weld_onto）。
+//     一份里面自己的点不互相焊，份和份之间、份和原来的之间焊，找重合点 = 管这种几何的那一家的 weldElements（mesh = mesh.merge，group by_distance、only_unselected）。
 //   · 马后炮上长什么样 = 这个文件：「自动焊接」开关（出厂关，上条）+「焊接距离」（出厂 0.0001 米，同按距离合并）；
 //     开着时标题后面写焊掉了几个点（命令说的 merged）/ 没焊（weldSkipped）。
 // 用它的那一项只交一样东西：给一个焊接距离（不焊 = null）要交哪几条调用。
@@ -11,7 +11,7 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import type { LastStepEdit } from "./tool.ts";
 
-/** 自动焊接的出厂距离 = mesh.weld_onto 的默认（0.0001 米，同按距离合并）。 */
+/** 自动焊接的出厂距离 = mesh.merge 的 distance 的默认（0.0001 米，同按距离合并）。 */
 export const AUTO_WELD_DISTANCE = 0.0001;
 
 /** 这一串命令说的话里焊掉了几个点；说了 weldSkipped = null（没焊）。 */

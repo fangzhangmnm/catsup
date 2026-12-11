@@ -17,7 +17,7 @@ import type { Call, CommandComment, Json } from "../../document-model/undo/index
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
+import { PLACEMENT_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
 import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
@@ -191,7 +191,7 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    transform: { shape: TRANSFORM_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
+    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
     dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
     before: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
   },
@@ -203,14 +203,14 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
     // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
     const route = dest === undefined ? null : routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest);
-    const asset = a.new_asset as Guid, part = a.new_part as string, t = a.transform as TransformArg | undefined;
+    const asset = a.new_asset as Guid, part = a.new_part as string, t = a.placement as PlacementArg | undefined;
     const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
     const elements = !!sep;
-    const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { transform: t as unknown as Json } : {}) };
+    const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { placement: t as unknown as Json } : {}) };
     if (parts.length) call(ctx, { name: "part.create_parent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometry_type: h.geometryType! } : {}) } });
     else call(ctx, { name: "part.add_child", args: { owner: h.sel.owner, geometry_type: h.geometryType!, ...made } });
     if (elements) {
-      const down: PlacementArg = { ...(t?.translation ? { position: t.translation } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
+      const down: PlacementArg = t ?? {};
       call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
     }
     if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }

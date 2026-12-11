@@ -36,7 +36,7 @@ export interface ModifierDomainResult {
     /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历带（./carry.ts）。 */
     readonly columns?: {
         readonly [name: string]: {
-            readonly width: number;
+            readonly tuple_size: number;
             readonly values: AttributeNumbers;
             readonly unit?: string;
         };

@@ -74,9 +74,9 @@ const vec3Shape = VEC3_SHAPE, transformShape = TRANSFORM_SHAPE;   // 三条变�
 const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
 const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
 
-function zeroAxis(cmd: string, t: TransformArg | undefined): void {
+function zeroAxis(cmd: string, t: TransformArg | PlacementArg | undefined): void {
   if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
-  if (t?.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scale_axes_rotation.axis is zero");
+  if (t && "scale_axes_rotation" in t && t.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scale_axes_rotation.axis is zero");
 }
 
 /** 一个新的空定义的 property：几何类型 + 可以不给的名字（创建父物体、新建子物体共用）。 */
@@ -85,10 +85,10 @@ function newDefinitionProperties(geometryType: string, name: unknown): { [k: str
   if (typeof name === "string") properties.name = { value: name };
   return properties;
 }
-/** 一块摆放写成部件的覆盖：不挪不转不缩 = 不写（交回 null）。 */
-function overrideOf(t: TransformArg | undefined): { [k: string]: Json } | null {
-  if (!t || !(t.translation || t.rotation || t.scale)) return null;
-  return { [TRANSFORM]: writeBlock(undefined, t.translation ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
+/** 一份摆放（PlacementArg）写成部件的覆盖：不挪不转不缩 = 不写（交回 null）。 */
+function overrideOf(t: PlacementArg | undefined): { [k: string]: Json } | null {
+  if (!t || !(t.position || t.rotation || t.scale)) return null;
+  return { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
 }
 
 // ---- 六条 ----
@@ -213,11 +213,11 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    transform: { shape: transformShape, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
+    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
     geometry_type: { shape: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's." },
   },
   run(ctx, a) {
-    const C = "part.create_parent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.new_asset as Guid, part = a.new_part as string, t = a.transform as TransformArg | undefined;
+    const C = "part.create_parent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.new_asset as Guid, part = a.new_part as string, t = a.placement as PlacementArg | undefined;
     zeroAxis(C, t);
     const L = listOf(C, ctx, owner);
     itemsOf(C, L, owner, ids);
@@ -226,8 +226,8 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     const picked = new Set(ids), ordered = L.filter((x) => picked.has(x.guid));
     // 换到新父亲底下的摆放：新父亲不转不缩不挪 = 原样（不用写）；别的 = 新父亲的逆 × 原来的，带切变 = 做不到
     let moved: Dict[] | null = null;
-    if (t && (t.translation || t.rotation || t.scale)) {
-      const P: Placement = { p: t.translation ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
+    if (t && (t.position || t.rotation || t.scale)) {
+      const P: Placement = { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
       moved = ordered.map((it) => {
         const block = blockOf(ctx, it), r = underParent(P, placementOf(C, it.guid, block));
         if (!r) cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is under a parent placed like this (it would need a shear, a mirror, or a scale of 0)`);
@@ -276,10 +276,10 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
     new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    transform: { shape: transformShape, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
+    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
   },
   run(ctx, a) {
-    const C = "part.add_child", owner = a.owner as Guid, asset = a.new_asset as Guid, part = a.new_part as string, type = a.geometry_type as string, t = a.transform as TransformArg | undefined;
+    const C = "part.add_child", owner = a.owner as Guid, asset = a.new_asset as Guid, part = a.new_part as string, type = a.geometry_type as string, t = a.placement as PlacementArg | undefined;
     zeroAxis(C, t);
     if (!type) cancel(C, "badArgs", {}, "geometry_type is empty");
     if (t?.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
@@ -342,7 +342,7 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
 };
 
 /** 自动焊接的参数（part.explode、part.join 共用一份说明和查法）。 */
-const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weld_onto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
+const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.merge with group by_distance and only_unselected): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
 function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | null {
   if (a.weld === undefined) return null;
   const d = a.weld as number;
@@ -402,12 +402,12 @@ const EXPLODE_CMD: ApiCommandSpec = {
         const rows = call(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
         if (weld !== null && rows?.points?.length) {
           const welder = ctx.geometryCommand(p.type!, "weldElements");
-          if (welder) call(ctx, welder, { asset: owner, points: [...rows.points], distance: weld });
+          if (welder) call(ctx, welder, { asset: owner, points: [...rows.points], group: "by_distance", only_unselected: true, distance: weld });
           else if (!weldSkipped) { weldSkipped = true; comment({ code: "weldSkipped", geometryType: p.type!, why: `${C}: ${p.type} geometry has no weld` }); }
         }
       }
       else if (p.copier && p.child) {
-        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { transform: { ...(p.up.position ? { translation: p.up.position } : {}), ...(p.up.rotation ? { rotation: p.up.rotation } : {}), ...(p.up.scale ? { scale: p.up.scale } : {}) } as unknown as Json } : {}) });   // p.up 是一份摆放（position）；part.add_child 的 transform 是一块变换（translation）
+        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { placement: p.up as unknown as Json } : {}) });
         call(ctx, p.copier, { asset: p.D, dest: p.child.asset });
         comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
       }

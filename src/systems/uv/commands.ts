@@ -62,7 +62,7 @@ function sheetOf(cmd: string, ctx: CommandContext, guid: Guid, column: string): 
   const t = attributeTablesOf(ctx.reader, guid);
   const spec = t.columns("corner").find((c) => c.name === column);
   const uv = spec ? t.column("corner", column) : undefined;
-  if (!spec || spec.width !== 2 || !(uv instanceof Float64Array)) cancel(cmd, "uvColumnNotRight", { guid, column }, `corner column ${JSON.stringify(column)} is not there or is not two decimal numbers per corner`);
+  if (!spec || spec.tuple_size !== 2 || !(uv instanceof Float64Array)) cancel(cmd, "uvColumnNotRight", { guid, column }, `corner column ${JSON.stringify(column)} is not there or is not two decimal numbers per corner`);
   const unit = unitEntry(t.columns("point").find((c) => c.name === "position")?.unit);
   if (!unit) cancel(cmd, "uvNotForGeometry", { guid, geometry }, "the point positions have no registered length unit");
   const perMeter = unit.perSI, pos = t.column("point", "position"), cp = t.column("corner", "point"), cn = t.column("corner", "next"), fc = t.column("face", "corner");
@@ -111,18 +111,18 @@ function write(ctx: CommandContext, s: Sheet, guid: Guid, column: string, faces:
 
 const P = {
   guid: { shape: { kind: "guid" }, doc: "The definition (a mesh)." },
-  column: { shape: { kind: "string" }, doc: "The corner column that holds the positions: two decimal numbers (u, v) per corner, in cells." },
+  column: { shape: { kind: "string" }, doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels." },
 } as const satisfies { readonly [k: string]: Param };
 
 const layout: ApiCommandSpec = {
   name: "uv.layout",
-  doc: "Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). A face has no place when one of its corners is NaN, or when its corners enclose no area on the canvas (less than a billionth of a square cell: they sit on one point or one line). Each face becomes one block: the face flattened onto its own plane, its longest edge horizontal, no stretching; blocks do not overlap and sit at whole cells. Pixels are not its business: the caller compares the column before and after. How a column is laid out is remembered in the definition's property uv_layout, one entry per column (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A column with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.",
+  doc: "Lays faces out: gives each face UVs in the atlas and writes them into the UV map (a corner attribute) (every corner of a laid-out face is written). A face has no UVs when one of its corners is NaN, or when its corners enclose no area in the atlas (less than a billionth of a square texel: they sit on one point or one line). Each face becomes one chart: the face flattened onto its own plane, its longest edge horizontal, no stretching; charts do not overlap and sit at whole texels. Pixels are not its business: the caller compares the UV map before and after. How a UV map is laid out is remembered in the definition's property uv_layout, one entry per UV map (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A UV map with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.",
   params: {
     asset: P.guid, uv_map: P.column,
-    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to lay out (row numbers). Default: every face that has no place in this column." },
-    existing: { shape: { kind: "string" }, optional: true, doc: "keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has a place may move too (it keeps its shape and moves by whole cells; faces that have no place and are not given stay as they are)." },
-    method: { shape: { kind: "string" }, optional: true, doc: "per_face: each face becomes one chart. manual: the UV system lays nothing out in this column; the positions are edited by hand. Given = used and remembered in the column's uv_layout entry. Default: the method in the entry." },
-    texel_density: { shape: { kind: "number" }, optional: true, doc: "Units of this column per meter of surface for the faces laid out (texels per meter in a px column). Given = used and remembered in the column's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity." },
+    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to lay out (element indices). Default: every face that has no UVs in this UV map." },
+    existing: { shape: { kind: "string" }, optional: true, doc: "keep (default): faces not given stay exactly where they are, and the given ones keep clear of them. move: every face that has UVs may move too (it keeps its shape and moves by whole texels; faces that have no UVs and are not given stay as they are)." },
+    method: { shape: { kind: "string" }, optional: true, doc: "per_face: each face becomes one chart. manual: the UV system lays nothing out in this UV map; the positions are edited by hand. Given = used and remembered in the UV map's uv_layout entry. Default: the method in the entry." },
+    texel_density: { shape: { kind: "number" }, optional: true, doc: "Units of this UV map per meter of surface for the faces laid out (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity." },
   },
   run(ctx, args, comment) {
     const C = "uv.layout", guid = args.asset as Guid, column = args.uv_map as string, existing = (args.existing as string | undefined) ?? "keep";
@@ -179,10 +179,10 @@ const layout: ApiCommandSpec = {
 
 const snap: ApiCommandSpec = {
   name: "uv.snap",
-  doc: "Snaps positions to the grid: every corner of the given faces moves to the nearest whole cell (u and v each rounded). Faces that have no place are left alone. Returns { snapped: the faces a corner of which moved }.",
+  doc: "Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). Faces that have no UVs are left alone. Returns { snapped: the faces a corner of which moved }.",
   params: {
     asset: P.guid, uv_map: P.column,
-    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to snap (row numbers). Default: every face that has a place in this column." },
+    faces: { shape: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to snap (element indices). Default: every face that has UVs in this UV map." },
   },
   run(ctx, args) {
     const C = "uv.snap", guid = args.asset as Guid, column = args.uv_map as string;

@@ -32,15 +32,15 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "document.part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), entry: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.add_primitive" : only ?? pick([
     "mesh.add_primitive", "mesh.transform_points", "mesh.transform_points", "mesh.transform", "mesh.transform", "mesh.extrude_region", "mesh.extrude_region", "mesh.knife", "mesh.loop_cut", "mesh.loop_cut",
-    "mesh.delete_elements", "mesh.inset_faces", "mesh.bevel_edges", "mesh.bevel_points", "mesh.merge_points", "mesh.make_edge_face", "mesh.set_edge_marks", "mesh.flip_faces",
-    "mesh.dissolve", "mesh.dissolve", "mesh.merge_each", "mesh.merge_by_distance", "mesh.merge_points",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
-    "mesh.dissolve_limited", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.delete_elements", "mesh.delete_elements", "mesh.flip_faces", "mesh.bisect", "mesh.merge_each", "mesh.dissolve_degenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
+    "mesh.delete_elements", "mesh.inset_faces", "mesh.bevel_edges", "mesh.bevel_points", "mesh.merge:all", "mesh.make_edge_face", "mesh.set_edge_marks", "mesh.flip_faces",
+    "mesh.dissolve", "mesh.dissolve", "mesh.merge:connected", "mesh.merge:by_distance", "mesh.merge:all",   // 2026-11-28（上岸表第 14 件前一半）：溶解拆成自己的命令；合并加塌缩、按距离
+    "mesh.dissolve_limited", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.delete_elements", "mesh.delete_elements", "mesh.flip_faces", "mesh.bisect", "mesh.merge:connected", "mesh.dissolve_degenerate",   // 2026-11-28（第 14 件剩下的 + 删除剩下的）：有限溶解、溶解退化的、删松散的
     "mesh.select_loop", "mesh.select_loop", "mesh.select_more", "mesh.select_less", "mesh.move_points",   // 2026-11-28（第 14 件剩下的：选成环、扩选、软选择挪点）
     "mesh.select_linked",   // 2026-11-29：L / Shift+L 选连着的一块
     "mesh.select_shortest_path", "mesh.select_similar", "mesh.select_non_manifold", "mesh.select_nth", "mesh.select_sharp_edges", "mesh.select_random", "mesh.select_mirror",   // 2026-11-30：键表「选」那一节欠的几样
     "mesh.extrude_faces",   // 2026-11-29：挤出各自的面（挤出区域多带的翻法向 / 流形 / 等厚在它自己那一格里派生）
     "mesh.duplicate", "mesh.duplicate", "mesh.duplicate_move", "mesh.duplicate_move", "mesh.make_edge_face",   // 2026-12-02：复制（Blender 的 Duplicate / Add Duplicate），各两格；造面多抽一格（名单变了随机序列跟着变，照「每条至少对拍 3 次」配的）
-    "mesh.flatten", "mesh.straighten", "mesh.make_circle", "mesh.to_sphere", "mesh.space_evenly", "mesh.curve", "mesh.relax", "mesh.smooth_points", "mesh.smooth_laplacian", "mesh.randomize", "mesh.move_points", "mesh.merge_by_distance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
+    "mesh.flatten", "mesh.straighten", "mesh.make_circle", "mesh.to_sphere", "mesh.space_evenly", "mesh.curve", "mesh.relax", "mesh.smooth_points", "mesh.smooth_laplacian", "mesh.randomize", "mesh.move_points", "mesh.merge:by_distance",   // 2026-12-02（UX 表第 47 件）：位置调整十条；软选择挪点、按距离合并各多抽一格（名单变长后掉到对拍要的 3 次以下）
     "mesh.bridge_edge_loops", "mesh.bridge_edge_loops", "mesh.loft", "mesh.loft",   // 2026-12-03：桥接（照 Blender）、放样（NURBS 蒙皮），各两格
     "mesh.transform_all", "mesh.transform_all", "mesh.dissolve_limited",
     "mesh.shrink_fatten", "mesh.shrink_fatten",   // 2026-12-08：膨胀 / 收缩（Blender Shrink / Fatten），两格
@@ -148,7 +148,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
       const o: Record<string, unknown> = {};
       if (rnd() < 0.7) o.angleLimit = wild ? 9 : rnd() * Math.PI;
       if (rnd() < 0.2) o.dissolveBoundaries = true;
-      if (rnd() < 0.4) o.delimit = wild ? ["glow"] : pick([[], ["normal"], ["normal", "material"], ["seam", "sharp"], ["normal", "material", "seam", "sharp"]]);
+      if (rnd() < 0.4) o.delimit = wild ? ["glow"] : pick([[], ["normal"], ["normal", "material"], ["uv_seam", "sharp"], ["normal", "material", "uv_seam", "sharp"]]);
       return { name, args: { asset: g, edges: rnd() < 0.5 ? live(g, "edge") : uniq(rows("edge", 6)), points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...o } };
     }
     case "mesh.dissolve_degenerate": return { name, args: { asset: g, edges: rnd() < 0.5 ? live(g, "edge") : uniq(rows("edge", 6)), ...(rnd() < 0.7 ? { distance: wild ? 0 : pick([0.0001, 0.05, 0.5, 1.5]) } : {}) } };
@@ -161,7 +161,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
       if (rnd() < 0.2) o.angleThreshold = wild ? 9 : rnd() * Math.PI;
       return { name, args: { asset: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", which === "faces" ? 4 : 2)), ...o } };
     }
-    case "mesh.merge_each": return { name, args: { asset: g, edges: uniq(rows("edge", 3)) } };
+    case "mesh.merge:connected": return { name: "mesh.merge", args: { asset: g, group: "connected", edges: uniq(rows("edge", 3)) } };   // 2026-12-11：四条合并并成 mesh.merge，出题的名单里照 group 分三个名字，交出去的都是 mesh.merge
     // 2026-12-03：桥接、放样。多半给整份的边（才找得到好几圈），少数乱给、带面
     case "mesh.bridge_edge_loops": {
       const o: Record<string, unknown> = {};
@@ -182,14 +182,14 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
       const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
       return { name, args: { asset: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
     }
-    case "mesh.merge_by_distance": return { name, args: { asset: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...(rnd() < 0.4 ? { unselected: true } : {}) } };   // 2026-11-28：并到没给的点上
+    case "mesh.merge:by_distance": return { name: "mesh.merge", args: { asset: g, group: "by_distance", points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...((u): Record<string, boolean> => (u < 0.1 ? { only_unselected: true } : u < 0.4 ? { unselected: true } : {}))(rnd()) } };   // only_unselected 和 unselected 用同一颗骰子（不多掷）   // 2026-11-28：并到没给的点上
     case "mesh.inset_faces": return { name, args: { asset: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edge_rail: true } : {}), ...(rnd() < 0.15 ? { outset: true } : {}), ...(rnd() < 0.2 ? { select_outer: true } : {}) } };   // 2026-11-28：区域 / 各自都走；2026-11-29 往外插、选外圈
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
     case "mesh.bevel_points": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { asset: g, points: ps, width: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
     case "mesh.bevel_edges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { asset: g, edges: es, width: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }
-    case "mesh.merge_points": {
+    case "mesh.merge:all": {
       const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));
-      return { name, args: { asset: g, points: two, target: pick(["center", "first", "last", v3(2), "middle"]) } };
+      return { name: "mesh.merge", args: { asset: g, group: "all", points: two, ...((t): Record<string, string | number[]> => (t === "none" ? {} : { target: t }))(pick(["center", "first", "last", v3(2), "middle", "none"])) } };   // none = 不给 target（照默认 center）
     }
     case "mesh.make_edge_face": { const which = pick(["edges", "points", "points"]); return { name, args: { asset: g, [which]: uniq(rows(which === "edges" ? "edge" : "point", 4)) } }; }
     case "mesh.set_edge_marks": return { name, args: { asset: g, edges: uniq(rows("edge", 3)), mark: wild ? "glow" : pick(MARKS), on: rnd() < 0.7 } };

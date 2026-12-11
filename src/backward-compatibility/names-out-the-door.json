@@ -94,7 +94,7 @@
       "tenants": []
     },
     "extrude_hard_surface": {
-      "fields": ["mode"],
+      "fields": ["new_starting_face"],
       "tenants": []
     },
     "float_windows": {

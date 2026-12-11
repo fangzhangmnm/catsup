@@ -19,7 +19,7 @@ export interface AttributeTables {
   /** unit = 带量纲的列写的单位那句话，别的列 = 没有。of = 这一列的数是行号：指着哪一种图元的行（不指着任何一行 = −1）；别的列 = 没有
    *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。
    *  inheritance = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
-  columns(domain: string): readonly { readonly name: string; readonly width: number; readonly unit?: string; readonly of?: string; readonly inheritance?: ColumnInheritance }[];
+  columns(domain: string): readonly { readonly name: string; readonly tuple_size: number; readonly unit?: string; readonly of?: string; readonly inheritance?: ColumnInheritance }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): AttributeNumbers;
 }
@@ -33,7 +33,7 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
     domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, width: c.tuple_size ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inheritance !== undefined ? { inheritance: c.inheritance } : {}) })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, tuple_size: c.tuple_size ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inheritance !== undefined ? { inheritance: c.inheritance } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`attributeTablesOf: ${g} has no ${k} table`); return t.column(n); },
   };
 }
@@ -46,14 +46,14 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
 
 /** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。
  *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：声明了 grown: "nan" 的列里 NaN = 「没有」）。 */
-export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly width: number; readonly values: readonly (number | null)[] } } } };
+export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly tuple_size: number; readonly values: readonly (number | null)[] } } } };
 
 export function tablesToJson(t: AttributeTables): AttributeTablesJson {
   const out: Record<string, AttributeTablesJson[string]> = {};
   for (const d of t.domains()) {
-    const rows = t.rows(d), dead: number[] = [], columns: Record<string, { width: number; values: (number | null)[] }> = {};
+    const rows = t.rows(d), dead: number[] = [], columns: Record<string, { tuple_size: number; values: (number | null)[] }> = {};
     for (let r = 0; r < rows; r++) if (!t.alive(d, r)) dead.push(r);
-    for (const c of t.columns(d)) { const v = t.column(d, c.name), n = rows * c.width, a = new Array<number | null>(n); for (let i = 0; i < n; i++) { const x = v[i]; a[i] = x !== x ? null : x; } columns[c.name] = { width: c.width, values: a }; }
+    for (const c of t.columns(d)) { const v = t.column(d, c.name), n = rows * c.tuple_size, a = new Array<number | null>(n); for (let i = 0; i < n; i++) { const x = v[i]; a[i] = x !== x ? null : x; } columns[c.name] = { tuple_size: c.tuple_size, values: a }; }
     out[d] = { rows, dead, columns };
   }
   return out;
@@ -67,8 +67,8 @@ export function tablesFromJson(j: unknown): AttributeTables | string {
     if (!t || typeof t !== "object" || !Number.isInteger(t.rows) || (t.rows as number) < 0) return `${d}: rows is a whole number`;
     if (!Array.isArray(t.dead) || !t.dead.every((r) => Number.isInteger(r) && r >= 0 && r < (t.rows as number))) return `${d}: dead is a list of row numbers`;
     if (!t.columns || typeof t.columns !== "object" || Array.isArray(t.columns)) return `${d}: columns is a dictionary`;
-    for (const [n, c] of Object.entries(t.columns as Record<string, { width?: unknown; values?: unknown }>)) {
-      if (!c || !Number.isInteger(c.width) || (c.width as number) < 1 || !Array.isArray(c.values) || c.values.length !== (t.rows as number) * (c.width as number) || !c.values.every((x) => typeof x === "number" || x === null)) return `${d}.${n}: { width, values } with rows × width numbers (null = NaN)`;
+    for (const [n, c] of Object.entries(t.columns as Record<string, { tuple_size?: unknown; values?: unknown }>)) {
+      if (!c || !Number.isInteger(c.tuple_size) || (c.tuple_size as number) < 1 || !Array.isArray(c.values) || c.values.length !== (t.rows as number) * (c.tuple_size as number) || !c.values.every((x) => typeof x === "number" || x === null)) return `${d}.${n}: { tuple_size, values } with rows × tuple_size numbers (null = NaN)`;
     }
   }
   const T = J as unknown as AttributeTablesJson, dead = new Map(Object.entries(T).map(([d, t]) => [d, new Set(t.dead)]));
@@ -77,7 +77,7 @@ export function tablesFromJson(j: unknown): AttributeTables | string {
     domains: () => Object.keys(T),
     rows: (d) => T[d]?.rows ?? 0,
     alive: (d, r) => !!T[d] && r >= 0 && r < T[d].rows && !dead.get(d)!.has(r),
-    columns: (d) => Object.entries(T[d]?.columns ?? {}).map(([name, c]) => ({ name, width: c.width })),
+    columns: (d) => Object.entries(T[d]?.columns ?? {}).map(([name, c]) => ({ name, tuple_size: c.tuple_size })),
     column: (d, n) => {
       const c = T[d]?.columns[n];
       if (!c) throw new Error(`tablesFromJson: no column ${d}.${n}`);
@@ -121,9 +121,9 @@ export function tableEdits(stored: AttributeTables, to: AttributeTables): readon
     const addColumns: string[] = [], set: { name: string; rows: number[]; values: number[] }[] = [];
     for (const c of theirs) {
       const old = mine.find((x) => x.name === c.name);
-      if (old && old.width !== c.width) return `${d}.${c.name} is ${old.width} wide in the stored tables and ${c.width} in the given ones`;
+      if (old && old.tuple_size !== c.tuple_size) return `${d}.${c.name} is ${old.tuple_size} wide in the stored tables and ${c.tuple_size} in the given ones`;
       if (!old) addColumns.push(c.name);
-      const v = to.column(d, c.name), s = old ? stored.column(d, c.name) : null, w = c.width, rows: number[] = [], values: number[] = [];
+      const v = to.column(d, c.name), s = old ? stored.column(d, c.name) : null, w = c.tuple_size, rows: number[] = [], values: number[] = [];
       for (let r = 0; r < nT; r++) {
         if (!to.alive(d, r)) continue;
         let differs = !s || r >= nS;

@@ -53,7 +53,7 @@ const P = {
 export function modifierCommands(registry: ModifierRegistry): readonly ApiCommandSpec[] {
   const add: ApiCommandSpec = {
     name: "modifier.add",
-    doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every row comes from one stored row (mirror) goes before the first modifier that makes new rows (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.",
+    doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.",
     params: {
       asset: P.asset,
       type: { shape: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },

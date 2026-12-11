@@ -1,7 +1,7 @@
-// src/derived-data/instanced-objects/index.ts —— 实例化物体的表（InstancedObjects；第五十二刀，施工单 ai-docs/20261121-big-knife-workorder.md「第五十二、五十三刀」，
+// src/derived-data/occurrences/index.ts —— 实例化物体的表（InstancedObjects；第五十二刀，施工单 ai-docs/20261121-big-knife-workorder.md「第五十二、五十三刀」，
 //   设计 ai-docs/20261126-objects-and-instance-list-design.md §1¾；统筹 11-26 定的七条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十二刀）。名字 InstancedObjects / alive / root 是暂定的。
-// 一个根一张表：从根往下，每个实例化物体一行（今天根下面全部实例化；定义不承诺「全部」）。
+// 一个根一张表：从根往下，每个 occurrence 一行（今天根下面全部实例化；定义不承诺「全部」）。
 //   · 身份：instance id = 槽号 + 代数，只在内存里。不进文件、命令参数、撤销历史、选区——那些带路（从根下来的部件 GUID）。
 //     拾取拿到 id，当场换成路。和从头走一遍比，按路比，不按 id 比。
 //   · 列（按槽号，一行一格，意思同 ExpandedObject）：parent、part、asset、matrix（12 个 f64）、hidden、locked、selectLocked、layer、missing、looped。
@@ -31,15 +31,15 @@ import { HIDDEN, I34, LAYER, LOCKED, SELECT_LOCKED, hiddenOf, layerOf, lockedOf,
 import { walk } from "../../document-model/expansion/index.ts";
 import { DerivedData } from "../base.ts";
 
-/** 一个实例化物体的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
-export type InstanceId = number & { readonly __instanceId: never };
+/** 一个 occurrence 的身份：槽号 + 代数。只在内存里（不许进文件、命令参数、撤销历史、选区）。 */
+export type OccurrenceId = number & { readonly __occurrenceId: never };
 /** 一次取账交的。died 和 diedAsset 一一对上：diedAsset[i] = died[i] 那一行死的时候摆的是哪样东西（统筹 11-26：显示要知道哪份形状少了一个摆放）。
  *  同一趟里生了又死的两边都不出现。 */
-export interface InstanceChanges { readonly born: readonly InstanceId[]; readonly died: readonly InstanceId[]; readonly diedAsset: readonly Guid[]; readonly changed: readonly InstanceId[] }
+export interface OccurrenceChanges { readonly born: readonly OccurrenceId[]; readonly died: readonly OccurrenceId[]; readonly diedAsset: readonly Guid[]; readonly changed: readonly OccurrenceId[] }
 /** 一本账：take 交上一次 take 以来的（null = 全部重来：开账后的第一次、从头重算过）；close 之后不再记。 */
-export interface InstanceCursor { take(): InstanceChanges | null; close(): void }
+export interface OccurrenceCursor { take(): OccurrenceChanges | null; close(): void }
 /** 成批读（显示、引擎的循环用）：按槽号的列，活的视图，只在下一次补账之前有效；不许留、不许改。 */
-export interface InstanceColumns {
+export interface OccurrenceColumns {
   /** 槽号 0 .. size-1；alive[i] = 0 的槽是空的，别的列在那一格没有意思。 */
   readonly size: number;
   readonly alive: Uint8Array;
@@ -54,7 +54,7 @@ export interface InstanceColumns {
   readonly missing: Uint8Array;
   readonly looped: Uint8Array;
   /** 这个槽现在那一行的 id（空槽 = 抛）。 */
-  id(slot: number): InstanceId;
+  id(slot: number): OccurrenceId;
 }
 
 const SLOT = 1 << 26, GENS = 1 << 27;   // 槽号 < 2^26、代数 < 2^27：id < 2^53，是安全的整数
@@ -66,47 +66,47 @@ const NONE: readonly never[] = Object.freeze([]);
 
 interface Book { born: Set<number>; died: Map<number, Guid>; changed: Set<number>; all: boolean; open: boolean }
 
-/** 一个根的实例化物体的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单）。
+/** 一个根的 occurrence 的表，对外只有读法（统筹 11-26：照 PartReads 的先例；名单那五样只给名单）。
  *  不变量（统筹 11-26）：一个活着的 id，它的 parent、part、asset 一辈子不变；会变的只有 matrix / hidden / locked / selectLocked / layer / missing / looped。
  *  部件改指（asset 从 A 换成 B）= 那一行连同下面整枝死，新的一行生（新 id）。根那一行的 asset 不会换，在不在只是 missing 来回，id 不变。
  *  读死了的 id 抛（alive 除外）。根那样东西 = asset(root)。根那样东西不在了 = 根那一行标着找不到（下面没有行）；回来了照账补，根那一行的 id 不变。 */
-export interface InstancedObjects {
+export interface Occurrences {
   /** 根那一行。 */
-  readonly root: InstanceId;
+  readonly root: OccurrenceId;
   /** 这个 id 现在还是活的一行。只有它读死了的 id 不抛。 */
-  alive(id: InstanceId): boolean;
+  alive(id: OccurrenceId): boolean;
   /** 照路（从根下来的部件 GUID）找那一行；[] = 根。没有 = undefined。路里重了的部件 GUID 取第一个。 */
-  instance(path: readonly Guid[]): InstanceId | undefined;
+  occurrence(path: readonly Guid[]): OccurrenceId | undefined;
   /** 从根下来的部件 GUID；根 = 空的。 */
-  path(id: InstanceId): Guid[];
-  parent(id: InstanceId): InstanceId | null;
+  path(id: OccurrenceId): Guid[];
+  parent(id: OccurrenceId): OccurrenceId | null;
   /** 孩子，照部件的先后。绕回来的、找不到的、没有部件的 = 空。 */
-  children(id: InstanceId): readonly InstanceId[];
-  part(id: InstanceId): Guid | null;
-  asset(id: InstanceId): Guid;
+  children(id: OccurrenceId): readonly OccurrenceId[];
+  part(id: OccurrenceId): Guid | null;
+  asset(id: OccurrenceId): Guid;
   /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
-  matrix(id: InstanceId): Float64Array;
+  matrix(id: OccurrenceId): Float64Array;
   /** 摆着 asset 的那些活行（第五十四刀）。画不画不归它：藏着的、绕回来的、找不到的照样交。没有 = 空。
    *  先后稳定：一行活着的时候，它相对别的活行的先后不变（新生的行可能排在任何位置）。 */
-  instancesOf(asset: Guid): readonly InstanceId[];
+  occurrencesOf(asset: Guid): readonly OccurrenceId[];
   /** 成批读世界矩阵（第五十四刀）：ids 里每一个 12 个数照先后写进 out（out 至少 12 × ids.length 长）。有一个不是活的 id、out 不够长 = 抛，out 一格不写。 */
-  matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void;
-  hidden(id: InstanceId): boolean;
-  locked(id: InstanceId): boolean;
+  matricesInto(ids: ArrayLike<OccurrenceId>, out: Float64Array): void;
+  hidden(id: OccurrenceId): boolean;
+  locked(id: OccurrenceId): boolean;
   /** 一路传下来是不是锁了选择（物体这一头：自己或者上一级的 select_locked；层的那一头不在这一列）。 */
-  selectLocked(id: InstanceId): boolean;
-  layer(id: InstanceId): Guid | null;
-  missing(id: InstanceId): boolean;
-  looped(id: InstanceId): boolean;
+  selectLocked(id: OccurrenceId): boolean;
+  layer(id: OccurrenceId): Guid | null;
+  missing(id: OccurrenceId): boolean;
+  looped(id: OccurrenceId): boolean;
   /** 成批读：按槽号的列（活的视图，下一次补账之前有效）。 */
-  columns(): InstanceColumns;
+  columns(): OccurrenceColumns;
   /** 开一本账。开账后的第一次 take 交 null。 */
-  cursor(): InstanceCursor;
+  cursor(): OccurrenceCursor;
 }
 
 type Account = ReadonlyMap<Guid, AssetTouched>;
-/** 表本身（不交出去）：读法 = InstancedObjects。一个根一个对象、用到底；什么时候补、什么时候从头走由 InstanceTables（基类）定，经 fresh 叫回去。 */
-class InstanceTable implements InstancedObjects {
+/** 表本身（不交出去）：读法 = Occurrences。一个根一个对象、用到底；什么时候补、什么时候从头走由 InstanceTables（基类）定，经 fresh 叫回去。 */
+class OccurrenceTable implements Occurrences {
   readonly #r: AssetReader;
   readonly #rootAsset: Guid;
   readonly #name: string;
@@ -167,16 +167,16 @@ class InstanceTable implements InstancedObjects {
 
   // ───── 读
   /** 根那一行。 */
-  get root(): InstanceId { this.#fresh("root"); return this.#idOf(this.#rootSlot); }
+  get root(): OccurrenceId { this.#fresh("root"); return this.#idOf(this.#rootSlot); }
   /** 这个 id 现在还是活的一行。只有它读死了的 id 不抛。 */
-  alive(id: InstanceId): boolean {
+  alive(id: OccurrenceId): boolean {
     this.#fresh("alive");
     if (typeof id !== "number" || !Number.isInteger(id) || id < 0) return false;
     const s = slotOf(id);
     return s < this.#size && this.#alive[s] === 1 && this.#gen[s] === genOf(id);
   }
   /** 照路（从根下来的部件 GUID）找那一行；[] = 根。没有 = undefined。路里重了的部件 GUID 取第一个。 */
-  instance(path: readonly Guid[]): InstanceId | undefined {
+  occurrence(path: readonly Guid[]): OccurrenceId | undefined {
     this.#fresh("instance");
     let s = this.#rootSlot;
     for (const g of path) {
@@ -190,33 +190,33 @@ class InstanceTable implements InstancedObjects {
     return this.#idOf(s);
   }
   /** 从根下来的部件 GUID；根 = 空的。 */
-  path(id: InstanceId): Guid[] {
+  path(id: OccurrenceId): Guid[] {
     let s = this.#live(id, "path");
     const out: Guid[] = [];
     while (this.#parent[s] >= 0) { out.push(this.#part[s]!); s = this.#parent[s]; }
     return out.reverse();
   }
   // 先算槽号再取数组（统筹 11-26：#live 里补账可能 #grow 换了新数组；JS 先取 this.#x 再算下标）
-  parent(id: InstanceId): InstanceId | null { const s = this.#live(id, "parent"), p = this.#parent[s]; return p < 0 ? null : this.#idOf(p); }
+  parent(id: OccurrenceId): OccurrenceId | null { const s = this.#live(id, "parent"), p = this.#parent[s]; return p < 0 ? null : this.#idOf(p); }
   /** 孩子，照部件的先后。绕回来的、找不到的、没有部件的 = 空。 */
-  children(id: InstanceId): readonly InstanceId[] {
+  children(id: OccurrenceId): readonly OccurrenceId[] {
     const s = this.#live(id, "children"), ks = this.#kids[s];
     return ks ? Object.freeze(ks.map((c) => this.#idOf(c))) : NONE;
   }
-  part(id: InstanceId): Guid | null { const s = this.#live(id, "part"); return this.#part[s]; }
-  asset(id: InstanceId): Guid { const s = this.#live(id, "asset"); return this.#asset[s]; }
+  part(id: OccurrenceId): Guid | null { const s = this.#live(id, "part"); return this.#part[s]; }
+  asset(id: OccurrenceId): Guid { const s = this.#live(id, "asset"); return this.#asset[s]; }
   /** 世界矩阵（12 个 f64，3×4 行优先，最后一列是平移）：一份拷贝。 */
-  matrix(id: InstanceId): Float64Array { const s = this.#live(id, "matrix"); return this.#mat.slice(12 * s, 12 * s + 12); }
-  instancesOf(asset: Guid): readonly InstanceId[] {
+  matrix(id: OccurrenceId): Float64Array { const s = this.#live(id, "matrix"); return this.#mat.slice(12 * s, 12 * s + 12); }
+  occurrencesOf(asset: Guid): readonly OccurrenceId[] {
     this.#fresh("instancesOf");
     const set = this.#byAsset.get(asset);
     if (!set) return NONE;
     const ss = Int32Array.from(set).sort();   // 里面照槽号排 = 一行活着时先后不变（槽号一辈子不变）
-    const out = new Array<InstanceId>(ss.length);
+    const out = new Array<OccurrenceId>(ss.length);
     for (let k = 0; k < ss.length; k++) out[k] = this.#idOf(ss[k]);
     return Object.freeze(out);
   }
-  matricesInto(ids: ArrayLike<InstanceId>, out: Float64Array): void {
+  matricesInto(ids: ArrayLike<OccurrenceId>, out: Float64Array): void {
     this.#fresh("matricesInto");
     const n = ids.length;
     if (!(out instanceof Float64Array) || out.length < 12 * n) throw new Error(`${this.#name}.matricesInto: out must be a Float64Array of at least ${12 * n} numbers`);
@@ -225,36 +225,36 @@ class InstanceTable implements InstancedObjects {
     const m = this.#mat;
     for (let k = 0; k < n; k++) out.set(m.subarray(12 * ss[k], 12 * ss[k] + 12), 12 * k);
   }
-  hidden(id: InstanceId): boolean { const s = this.#live(id, "hidden"); return this.#hid[s] === 1; }
-  locked(id: InstanceId): boolean { const s = this.#live(id, "locked"); return this.#lck[s] === 1; }
-  selectLocked(id: InstanceId): boolean { const s = this.#live(id, "selectLocked"); return this.#slk[s] === 1; }
-  layer(id: InstanceId): Guid | null { const s = this.#live(id, "layer"); return this.#lay[s]; }
-  missing(id: InstanceId): boolean { const s = this.#live(id, "missing"); return this.#mis[s] === 1; }
-  looped(id: InstanceId): boolean { const s = this.#live(id, "looped"); return this.#lop[s] === 1; }
+  hidden(id: OccurrenceId): boolean { const s = this.#live(id, "hidden"); return this.#hid[s] === 1; }
+  locked(id: OccurrenceId): boolean { const s = this.#live(id, "locked"); return this.#lck[s] === 1; }
+  selectLocked(id: OccurrenceId): boolean { const s = this.#live(id, "selectLocked"); return this.#slk[s] === 1; }
+  layer(id: OccurrenceId): Guid | null { const s = this.#live(id, "layer"); return this.#lay[s]; }
+  missing(id: OccurrenceId): boolean { const s = this.#live(id, "missing"); return this.#mis[s] === 1; }
+  looped(id: OccurrenceId): boolean { const s = this.#live(id, "looped"); return this.#lop[s] === 1; }
   /** 成批读：按槽号的列（活的视图，下一次补账之前有效）。 */
-  columns(): InstanceColumns {
+  columns(): OccurrenceColumns {
     this.#fresh("columns");
     const self = this;
     return Object.freeze({
       size: this.#size, alive: this.#alive, parent: this.#parent, part: this.#part, asset: this.#asset, matrix: this.#mat,
       hidden: this.#hid, locked: this.#lck, selectLocked: this.#slk, layer: this.#lay, missing: this.#mis, looped: this.#lop,
-      id(slot: number): InstanceId {
-        if (!Number.isInteger(slot) || slot < 0 || slot >= self.#size || self.#alive[slot] !== 1) throw new Error(`InstancedObjects.columns: slot ${slot} is empty`);
+      id(slot: number): OccurrenceId {
+        if (!Number.isInteger(slot) || slot < 0 || slot >= self.#size || self.#alive[slot] !== 1) throw new Error(`Occurrences.columns: slot ${slot} is empty`);
         return self.#idOf(slot);
       },
     });
   }
   /** 开一本账。开账后的第一次 take 交 null。 */
-  cursor(): InstanceCursor {
+  cursor(): OccurrenceCursor {
     const b: Book = { born: new Set(), died: new Map(), changed: new Set(), all: true, open: true };
     this.#books.add(b);
     return {
-      take: (): InstanceChanges | null => {
+      take: (): OccurrenceChanges | null => {
         if (!b.open) throw new Error(`${this.#name}: this cursor is closed`);
         this.#fresh("cursor.take");
         if (b.all) { b.all = false; b.born.clear(); b.died.clear(); b.changed.clear(); return null; }
-        const ids = (s: Set<number>): readonly InstanceId[] => Object.freeze([...s] as InstanceId[]);
-        const out = Object.freeze({ born: ids(b.born), died: Object.freeze([...b.died.keys()] as InstanceId[]), diedAsset: Object.freeze([...b.died.values()]), changed: ids(b.changed) });
+        const ids = (s: Set<number>): readonly OccurrenceId[] => Object.freeze([...s] as OccurrenceId[]);
+        const out = Object.freeze({ born: ids(b.born), died: Object.freeze([...b.died.keys()] as OccurrenceId[]), diedAsset: Object.freeze([...b.died.values()]), changed: ids(b.changed) });
         b.born.clear(); b.died.clear(); b.changed.clear();
         return out;
       },
@@ -264,11 +264,11 @@ class InstanceTable implements InstancedObjects {
 
   // ───── 里面
   #fresh(_who: string): void { this.#freshen(); }
-  #idOf(s: number): InstanceId { return (this.#gen[s] * SLOT + s) as InstanceId; }
+  #idOf(s: number): OccurrenceId { return (this.#gen[s] * SLOT + s) as OccurrenceId; }
   /** 活的 id 的槽号；死了的、不是 id 的 = 抛。 */
-  #live(id: InstanceId, who: string): number { this.#fresh(who); return this.#check(id, who); }
+  #live(id: OccurrenceId, who: string): number { this.#fresh(who); return this.#check(id, who); }
   /** 同 #live，不先补账（叫的人已经补过）。 */
-  #check(id: InstanceId, who: string): number {
+  #check(id: OccurrenceId, who: string): number {
     const s = typeof id === "number" && Number.isInteger(id) && id >= 0 ? slotOf(id) : -1;
     if (s < 0 || s >= this.#size || this.#alive[s] !== 1 || this.#gen[s] !== genOf(id)) throw new Error(`${this.#name}.${who}: ${String(id)} is not a live instance`);
     return s;
@@ -444,14 +444,14 @@ function touched(json: readonly JsonTouched[]): { own: boolean; items: Set<Guid>
 
 /** 「从头算一份」交的东西：不是一张表，是照 walk 走出来的照片（见文件头）。 */
 interface ScratchShot { readonly scratchPhoto: Json }
-const isShot = (v: InstanceTable | ScratchShot): v is ScratchShot => !(v instanceof InstanceTable);
+const isShot = (v: OccurrenceTable | ScratchShot): v is ScratchShot => !(v instanceof OccurrenceTable);
 
-/** 实例化物体的表：一样派生数据，键 = 根，一个根一份（document.instances(root) 第一次问才算）。名单上一行 Instances，照片里一个根一格。
+/** occurrence 的表：一样派生数据，键 = 根，一个根一份（document.occurrences(root) 第一次问才算）。名单上一行 Instances，照片里一个根一格。
  *  根不在工件里了不放掉（根那一行标着找不到；统筹 11-26）；以后根多了怎么放归「派生数据的寿命」那一件。 */
-export class InstanceTables extends DerivedData<Guid, InstanceTable | ScratchShot> {
+export class OccurrenceTables extends DerivedData<Guid, OccurrenceTable | ScratchShot> {
   readonly #src: PartSource;
   /** 每个问过的根的那个对象（用到底；基类留不留着它那一份都是它）。 */
-  readonly #t = new Map<Guid, InstanceTable>();
+  readonly #t = new Map<Guid, OccurrenceTable>();
   constructor(src: PartSource) {
     needPartSource(src, "InstanceTables");
     super("Instances", src.derived);
@@ -461,18 +461,18 @@ export class InstanceTables extends DerivedData<Guid, InstanceTable | ScratchSho
     this.listen<Account>({ subscribe: () => src.subscribeChanges({ json: true }) }, (_t, mark) => { mark.all("patch"); });
   }
   /** 这个根的表（读法）。同一个根交的永远是同一个对象。 */
-  of(root: Guid): InstancedObjects {
+  of(root: Guid): Occurrences {
     let t = this.#t.get(root);
     if (!t) {
-      if (typeof root !== "string" || !root) throw new Error("InstancedObjects: root is a non-empty guid");
-      this.#t.set(root, (t = new InstanceTable(this.#src, root, () => { this.get(root); })));
+      if (typeof root !== "string" || !root) throw new Error("Occurrences: root is a non-empty guid");
+      this.#t.set(root, (t = new OccurrenceTable(this.#src, root, () => { this.get(root); })));
     }
     return t;
   }
   /** 从头走：在这个根原来的对象上做（开着的细账交 null、id 全换）。 */
-  protected compute(root: Guid): InstanceTable { const t = this.of(root) as InstanceTable; t.rebuildNow(); return t; }
-  protected patch(_root: Guid, v: InstanceTable | ScratchShot): boolean { if (isShot(v)) return false; v.patchNow(); return true; }
-  protected photo(v: InstanceTable | ScratchShot): Json { return isShot(v) ? v.scratchPhoto : v.photoNow(); }
+  protected compute(root: Guid): OccurrenceTable { const t = this.of(root) as OccurrenceTable; t.rebuildNow(); return t; }
+  protected patch(_root: Guid, v: OccurrenceTable | ScratchShot): boolean { if (isShot(v)) return false; v.patchNow(); return true; }
+  protected photo(v: OccurrenceTable | ScratchShot): Json { return isShot(v) ? v.scratchPhoto : v.photoNow(); }
   /** 从头算一份、不动留着的：照 walk 走出来的照片（不是一张表：表要在原来的对象上重建，那会动留着的）。 */
-  override fromScratch(root: Guid): ScratchShot { return { scratchPhoto: (this.of(root) as InstanceTable).scratchPhoto() }; }
+  override fromScratch(root: Guid): ScratchShot { return { scratchPhoto: (this.of(root) as OccurrenceTable).scratchPhoto() }; }
 }

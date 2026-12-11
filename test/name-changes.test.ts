@@ -10,7 +10,7 @@ import { containerOf } from "../src/catsup-file/read.ts";
 import { isGuid } from "../src/document-model/asset-workpiece/index.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
-import { exportWorkbench, workbenchClient } from "../src/user-space/workbench/files.ts";
+import { deviceConfigPort, exportWorkbench, workbenchClient } from "../src/user-space/workbench/files.ts";
 import { KIT_DEFINITIONS, dec, enc, housePack, mapDiff, materialPack, mergePacks } from "./catsup-file-kit.ts";
 import { problems, productNames, recordedNames } from "../scripts/names-out-the-door.mts";
 
@@ -160,5 +160,27 @@ describe("出过门的名字：一律 snake_case", () => {
       for (const t of c.tenants) if (!ok(t)) bad.push(`${who}: tenant ${t}`);
     }
     eq(bad.join("\n"), "", "不是 snake_case 的");
+  });
+});
+
+// 2026-12-11（Claude Fable 5.2；user：「不回退号，然后也不用说，因为只有我一个人的设备」）：设备上存的配置那一格，大号比这个程序老 = 照默认、不说、下次写的时候换成这一版的；
+//   大号比这个程序新 = 照默认、说一句、那一格不动。
+describe("设备上的配置那一格：大号老的换掉、不说；大号新的不动、说一句", () => {
+  const port = (stored: unknown) => {
+    let cell = stored as never, notices = 0, writes = 0;
+    const p = deviceConfigPort({ read: () => cell, write: (j) => { cell = j as never; writes++; } }, WORKBENCH_KEYS.config, (n) => { notices += n.length; });
+    return { p, cell: () => cell as { version?: string } | null, notices: () => notices, writes: () => writes };
+  };
+  it("1.0.0 的一格：读 = 照默认、不说；写 = 换成这一版的", () => {
+    const x = port({ version: "1.0.0", content: {} });
+    eq(x.p.read(), null); eq(x.notices(), 0, "不说");
+    x.p.write({}); eq(x.writes(), 1, "写进去了");
+    assert(String(x.cell()?.version).startsWith("2."), `那一格现在的号：${x.cell()?.version}`);
+    const again = port(x.cell()); assert(again.p.read() !== null, "新写的那一格读得回来"); eq(again.notices(), 0);
+  });
+  it("99.0.0 的一格：读 = 照默认、说一句；写 = 那一格不动", () => {
+    const x = port({ version: "99.0.0", content: {} });
+    eq(x.p.read(), null); eq(x.notices(), 1, "说一句");
+    x.p.write({}); eq(x.writes(), 0, "不往里写"); eq(x.cell()?.version, "99.0.0");
   });
 });

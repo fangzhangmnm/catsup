@@ -69,7 +69,7 @@ interface AddedRows { readonly points: readonly number[]; readonly edges: readon
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
 const MARKS = ["sharp", "smooth", "soft", "hidden", "uv_seam"] as const;   // 取值和 attribute 同名（用语规范 E27，user 12-10；2026-12-11 落地）
 /** 有限溶解的分界（Blender 的 delimit；贴图坐标那一种没有，网格没有角上的连续的列）。 */
-const DELIMITS = ["normal", "material", "seam", "sharp"] as const;
+const DELIMITS = ["normal", "material", "uv_seam", "sharp"] as const;   // uv_seam、sharp 和边上那两列同名（2026-12-11，user：「第四个也要对齐」）；material = 两边的 material_slot 不一样，normal 不是列
 const FALLOFFS: readonly SubdivideFalloff[] = ["inverse_square", "smooth", "sphere", "root", "sharp", "linear"];
 
 // 查参数不过 = 抛登记那一层的 CommandCanceled（第五十一刀⑤收进登记那一层）：一格没写 = 登记那一层原样说那一句、交回 undefined；写过了 = 照旧往外抛（问的是通行证的 editVersionCounter）。
@@ -167,7 +167,7 @@ function markValues(mark: EdgeMark): readonly (readonly [MeshColumnName, 1 | 0])
 const edgeHasMark = (glue: MeshGlue, name: string, e: number): boolean => glue.columns.read("edge", name, [e])[0] === 1;
 
 const GUID: Param = { shape: { kind: "guid" }, doc: "The definition whose freeform geometry this changes." };
-const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbers", allowEmpty: true }, ...(optional ? { optional: true as const } : {}), doc: `Row numbers of ${what} in the asset's own tables.` });
+const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbers", allowEmpty: true }, ...(optional ? { optional: true as const } : {}), doc: `Indices of ${what}.` });
 const NUM: Shape = { kind: "number" };
 /** correctFaceAttributes（Blender 的 Correct Face Attributes；绘制工单第 12 刀，2026-12-10）：带这个参数的命令各自写默认开还是关。 */
 const CORRECT = (byDefault: boolean): Param => ({ shape: { kind: "boolean" }, optional: true, doc: `Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default ${byDefault}).` });
@@ -365,9 +365,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 整份几何换成给的这一份表（2026-12-08，Claude Opus 5.5；修改器工单第 5 刀「应用」）：经 API 的登记里这一家的声明（GEOMETRY 里的 replaceAll）被找到。
   //   不开编辑网格：照行号一行一行写（加列 → 加行 → 写格子 → 删行，src/utilities/attribute-tables 的 tableEdits），一条命令里写完，真相六列的规矩写完之后查一次。
   //   新出来的列只认这种几何类型的内置列（声明问几何类型的 builtinColumnOf）；别的 = 没做。这一家不知道给的表是谁算的。
-  def("mesh.replace_all", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. A column the stored tables lack is added only if it is one of the mesh's built-in columns. The mesh rules are checked once, after everything is written.", {
+  def("mesh.replace_all", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { tuple_size, values } }): the stored elements keep their indices, extra elements are added at the end, elements dead in the given tables are deleted, and only the values that differ are written. An attribute the stored geometry lacks is added only if it is one of the mesh's built-in attributes. The mesh rules are checked once, after everything is written.", {
     asset: GUID,
-    tables: { shape: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): row-number columns already point at rows of these tables." },
+    tables: { shape: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): index attributes already point at elements of these tables." },
   }, (w, p, a, C) => {
     const g = a.asset as Guid;
     if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
@@ -425,9 +425,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   //   只写选中那一列（点名的列，胶水的事），几何一格不动。离光标最近的那条边由选择工具找（Blender 也是先找最近的边）。
   def("mesh.select_loop", "Selects a loop the way Blender's Loop Select does (mouse_mesh_loop). Give the edge, point or face that was clicked: an edge = edge loop (or ring) from it; a point = the points of the loop (Blender's vertex mode); a face = the face loop (Blender's face mode). For a point or face, the start edge is its edge nearest the cursor ray, as Blender takes the edge nearest the cursor. On a boundary edge whose loop is already all selected, it takes the whole boundary instead (and back), as Blender cycles.", {
     asset: GUID,
-    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge (start edge)." },
-    point: { shape: NUM, optional: true, doc: "Row of the clicked point: select the points of the loop through its edge nearest the ray." },
-    face: { shape: NUM, optional: true, doc: "Row of the clicked face: select the face loop across its edge nearest the ray." },
+    edge: { shape: NUM, optional: true, doc: "Index of the clicked edge (start edge)." },
+    point: { shape: NUM, optional: true, doc: "Index of the clicked point: select the points of the loop through its edge nearest the ray." },
+    face: { shape: NUM, optional: true, doc: "Index of the clicked face: select the face loop across its edge nearest the ray." },
     ray: { shape: { kind: "numbers" }, optional: true, doc: "With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters)." },
     ring: { shape: { kind: "boolean" }, optional: true, doc: "Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false." },
     mode: { shape: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click)." },
@@ -488,9 +488,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 2026-11-29（Claude Opus 5.5）：L / Shift+L = 选连着的一块 / 拿掉（Blender Select Linked Pick；走法在 src/freeform/ops/select-linked.ts）。只写选中那一列。
   def("mesh.select_linked", "Selects everything linked to the clicked point, edge or face, the way Blender's Select Linked Pick does (L; no delimit): the points reachable along edges, given back as the clicked kind (points, edges or faces). deselect = take them out of the selection instead (Shift+L).", {
     asset: GUID,
-    point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
-    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
-    face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
+    point: { shape: NUM, optional: true, doc: "Index of the clicked point." },
+    edge: { shape: NUM, optional: true, doc: "Index of the clicked edge." },
+    face: { shape: NUM, optional: true, doc: "Index of the clicked face." },
     deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take the linked part out of the selection instead of adding it (default false)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
@@ -508,9 +508,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
   def("mesh.select_around", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).", {
     asset: GUID,
-    point: { shape: NUM, optional: true, doc: "Row of the clicked point." },
-    edge: { shape: NUM, optional: true, doc: "Row of the clicked edge." },
-    face: { shape: NUM, optional: true, doc: "Row of the clicked face." },
+    point: { shape: NUM, optional: true, doc: "Index of the clicked point." },
+    edge: { shape: NUM, optional: true, doc: "Index of the clicked edge." },
+    face: { shape: NUM, optional: true, doc: "Index of the clicked face." },
     deselect: { shape: { kind: "boolean" }, optional: true, doc: "Take them out of the selection instead of adding (default false)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
@@ -567,8 +567,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   def("mesh.select_shortest_path", "Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. fill = select the whole region between the two instead (Blender's Fill Region, Ctrl+Shift+click). When from and to are the same, or no path joins them, only to is toggled, as in Blender.", {
     asset: GUID, domain: KIND_PARAM,
-    from: { shape: NUM, optional: true, doc: "Row of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing." },
-    to: { shape: NUM, doc: "Row of the element the path ends at (the clicked one)." },
+    from: { shape: NUM, optional: true, doc: "Index of the element the path starts at. Left out = the Active Selection (Blender's active element); no Active Selection of that kind = says so and changes nothing." },
+    to: { shape: NUM, doc: "Index of the element the path ends at (the clicked one)." },
     face_step: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Face Stepping: also step across faces (points: to points of the face not beside it; edges: across faces instead of along points, giving edge rings; faces: across shared points). Default false." },
     topology_distance: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Topology Distance: count steps instead of measuring length. Default false." },
     fill: { shape: { kind: "boolean" }, optional: true, doc: "Blender's Fill Region: select every element between the two ends (default false)." },
@@ -648,9 +648,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   def("mesh.select_nth", "Deselects every Nth element the way Blender's Checker Deselect does: walks the selected elements connected to the start one, layer by layer, and deselects those whose layer falls in the skip part of the repeat. Give at most one start as point, edge or face; none given = the Active Selection (Blender's active element), and no Active Selection = says so and changes nothing. A start that is not selected = says so and changes nothing.", {
     asset: GUID,
-    point: { shape: NUM, optional: true, doc: "Row of the start point." },
-    edge: { shape: NUM, optional: true, doc: "Row of the start edge." },
-    face: { shape: NUM, optional: true, doc: "Row of the start face." },
+    point: { shape: NUM, optional: true, doc: "Index of the start point." },
+    edge: { shape: NUM, optional: true, doc: "Index of the start edge." },
+    face: { shape: NUM, optional: true, doc: "Index of the start face." },
     skip: { shape: NUM, optional: true, doc: "How many to deselect in each repeat (1 or more; default 1). Blender's Deselected." },
     nth: { shape: NUM, optional: true, doc: "How many to keep in each repeat (1 or more; default 1). Blender's Selected." },
     offset: { shape: NUM, optional: true, doc: "Shift of the repeat (whole number; default 0)." },
@@ -680,7 +680,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.select_random", "Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that kind in row order, shuffled with Blender's random number generator from seed, the first ratio of them.", {
+  def("mesh.select_random", "Selects (or deselects) a random share of the elements of one kind, the way Blender's Select Random does: all elements of that domain in index order, shuffled with Blender's random number generator from seed, the first ratio of them.", {
     asset: GUID, domain: KIND_PARAM,
     ratio: { shape: NUM, optional: true, doc: "Share of the elements, 0 to 1 (default 0.5)." },
     seed: { shape: NUM, optional: true, doc: "Whole number 0 or more (default 0)." },
@@ -868,7 +868,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
     return { points: r.points, edges: r.edges, faces: r.faces };
   };
-  def("mesh.duplicate", "Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other column is copied as the numbers it holds; row-number columns follow the copies (a row not copied along = -1); a column dest lacks is added with its declaration, a column declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).", {
+  def("mesh.duplicate", "Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every attribute is copied. Without dest: inside the same geometry; then, as in Blender, everything is deselected and the copies are selected; the active element moves to its copy. With dest (bmesh duplicate's dest: 'optionally into a destination mesh'): the copies go into dest's mesh; point positions go through route, every other attribute is copied as the numbers it holds; index attributes follow the copies (an element not copied along = -1); an attribute dest lacks is added with its declaration, an attribute declared differently on the two sides refuses the whole command (columnMismatch). The source's selection stays; in dest everything is deselected and the copies are selected. Returns the copies' rows (with dest: rows in dest).", {
     asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { shape: { kind: "guid" }, optional: true, doc: "The definition whose mesh gets the copies (default: the same geometry)." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
@@ -879,7 +879,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
   // 部件引擎工单第 10 刀（2026-12-06 Claude Fable 5.2）：整份几何抄进另一个定义——统筹的系统（部件引擎的 part.explode）不认识行号，只说「这样东西的整份几何」。
   //   和 mesh.duplicate 带 dest 是同一份程序（上面的 runDuplicateInto），点名的换成全部。经 API 的登记里这一家的声明（GEOMETRY 里的 duplicateAll）被找到。
-  def("mesh.duplicate_all", "Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other column is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.", {
+  def("mesh.duplicate_all", "Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. Point positions go through route, every other attribute is copied as it is; in dest everything is deselected and the copies are selected. A geometry with nothing in it = nothing is done.", {
     asset: GUID,
     dest: { shape: { kind: "guid" }, doc: "The definition whose mesh gets the copies." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
@@ -889,7 +889,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   //   ② 抄进 dest（和 mesh.duplicate 带 dest 同一份程序）；
   //   ③ 原处照 Separate 的删法删（ops/delete.ts 的 separateRemove）：留下来的面还要的边和点不删。
   //   选区：原处这三样里留下来的不再选着（Blender：分完全不选）；dest 里全不选、再选上抄过去的。
-  def("mesh.separate", "Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' rows in dest.", {
+  def("mesh.separate", "Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. Nothing that was not given or completed is touched. Here, what is left of the given elements is deselected; in dest everything is deselected and the copies are selected. Says facesCameAlong / edgesCameAlong when the completion added something. Returns the copies' indices in dest.", {
     asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { shape: { kind: "guid" }, doc: "The definition whose mesh gets what is separated (not this one)." },
     route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
@@ -923,10 +923,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：老内核的 mesh.cutFace（只切一张面、一条路）换成 mesh.knife（一张刀网、可以跨面），
   //   新的底层动作 src/freeform/ops/knife.ts，照 Blender 的 knife_make_cuts。刀网怎么从屏幕上来归刀那个工具。
-  def("mesh.knife", "Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.", {
+  def("mesh.knife", "Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: index} | {edge: index, t} | {face: index, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.", {
     asset: GUID,
-    points: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters." },
-    edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into points; face = row of the face this piece of the cut lies in (both ends must be on it)." },
+    points: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: index} on a point; {edge: index, t} on an edge, t from the edge's first point (between 0 and 1); {face: index, at: [x, y, z]} inside a face, meters." },
+    edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into points; face = index of the face this piece of the cut lies in (both ends must be on it)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -1025,7 +1025,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     degree: { shape: NUM, optional: true, doc: "Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight)." },
     method: { shape: { kind: "string" }, optional: true, doc: "How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns)." },
     // 2026-12-03（Claude Opus 5.5）：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」——选择没记住先后，以后由交互把先后递进来
-    sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed." },
+    sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point indices (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed." },
     sections_closed: { shape: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
@@ -1062,11 +1062,11 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：从老内核换到新的底层动作（src/freeform/ops/loop-cut.ts，照 Blender 的 loopcut_slide：走边环 → 细分边 → 边滑）
   def("mesh.loop_cut", "Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (edge ring over quads, subdivided together, then edge slide).", {
-    asset: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
+    asset: GUID, edge: { shape: NUM, doc: "Index of the edge the loop starts from." },
     cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1). Blender's number_cuts." },
     smoothness: { shape: NUM, optional: true, doc: "Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness." },
     falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverse_square (default) | smooth | sphere | root | sharp | linear." },
-    factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge." },
+    factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the start edge's second point." },
     correct_face_attributes: CORRECT(true),
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
@@ -1156,7 +1156,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true),
     angle_limit: { shape: NUM, optional: true, doc: "Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit." },
     dissolve_boundaries: { shape: { kind: "boolean" }, optional: true, doc: "Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries." },
-    delimit: { shape: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"seam\", \"sharp\". Default [\"normal\"], as in Blender." },
+    delimit: { shape: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"uv_seam\", \"sharp\". Default [\"normal\"], as in Blender." },
   }, (w, p, a, C) => {
     const angleLimit = has(a, "angle_limit") ? finite(C, "angle_limit", a.angle_limit) : undefined;
     if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angle_limit: ${angleLimit} must be from 0 to pi`);
@@ -1167,8 +1167,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
     // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
-    const isDelimiter = by.has("seam") || by.has("sharp") || by.has("material") ? (e: number, fa: number, fb: number): boolean =>
-      (by.has("seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp", e))
+    const isDelimiter = by.has("uv_seam") || by.has("sharp") || by.has("material") ? (e: number, fa: number, fb: number): boolean =>
+      (by.has("uv_seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp", e))
       || (by.has("material") && (glue.columns.read("face", "material_slot", [fa])[0] ?? 0) !== (glue.columns.read("face", "material_slot", [fb])[0] ?? 0)) : undefined;
     atomic(C, () => {
       const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolve_boundaries === true, delimitNormal: by.has("normal"), isDelimiter });
@@ -1357,60 +1357,54 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });   // 并掉了几个点（2026-12-07；user：「能预览看见有多少个点被合并」）
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   };
-  def("mesh.merge_points", "Merges points into one the way Blender's Merge does (pointmerge): at their center, at the first or the last one given, or at a position in meters (Blender's At Cursor). The point with the lowest row is the one left.", {
-    asset: GUID, points: ROWS("the points to merge (two or more)"),
-    target: { shape: { kind: "json" }, doc: "\"center\", \"first\", \"last\", or [x, y, z] in meters." },
+  // mesh.merge（2026-12-11 Claude Fable 5.2；用语规范 E11、E12，user 12-11「没排进施工的几条也一起做下」）：原来的四条 mesh.merge_points、mesh.merge_each、mesh.merge_by_distance、mesh.weld_onto 并成这一条。
+  //   两样分开说：哪些点并在一起（group）、并到哪里（target）。照 Blender 的 M 菜单：At Center / At Cursor / At First / At Last = group all 加 target；Collapse = group connected；By Distance = group by_distance。
+  //   算法没有动（pointMerge、collapseEdges、removeDoubles）；现在没有算法的组合（connected 配中心以外的 target、by_distance 配 target）= 拒，不是悄悄照别的做。
+  //   only_unselected = 焊到别的点上（2026-12-07；user：「炸开的时候加一个马后炮就是自动焊接」「就是只焊接两个被合并物体之间的」）：给的点只并到没给的点上，给的点之间不互相并；一个都没并上 = 什么都不做、不说话。
+  //   API 的登记里 weldElements 这件事叫的就是这一条（group by_distance、only_unselected true）。
+  def("mesh.merge", "Merges points the way Blender's Merge menu does (M). group says which points merge together: \"all\" = all the given points into one (At Center / At First / At Last / At Cursor, see target); \"connected\" = each connected group of the given edges into its own point at that group's center (Merge > Collapse; 分别合并); \"by_distance\" = points closer than distance (Merge > By Distance), each group merging into one point that stays where it was. The points are the given points plus the points of the given edges and faces.", {
+    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
+    group: { shape: { kind: "string" }, doc: "\"all\", \"connected\" or \"by_distance\"." },
+    target: { shape: { kind: "json" }, optional: true, doc: "Where the merged point goes, for group all: \"center\" (default), \"first\" or \"last\" (of the points as given), or [x, y, z] in meters. group connected always merges at each group's center; group by_distance keeps the surviving point where it was." },
+    distance: { shape: NUM, optional: true, doc: "For group by_distance: merge distance, meters (0 or more; default 0.0001, as in Blender)." },
+    unselected: { shape: { kind: "boolean" }, optional: true, doc: "For group by_distance: also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough." },
+    only_unselected: { shape: { kind: "boolean" }, optional: true, doc: "For group by_distance: the given points merge only onto points that are not given, never with each other (weld onto the rest of the mesh; default false). Nothing within the distance = nothing is done." },
   }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
-    if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "points: give two or more points");
-    const t = a.target;
-    const co: readonly [number, number, number] = t === "center" ? centerOf(mesh, ps) : t === "first" ? mesh.pointAt(ps[0]) : t === "last" ? mesh.pointAt(ps[ps.length - 1])
-      : Array.isArray(t) && t.length === 3 ? (() => { const v = vec(C, "target", t); return [v.x, v.y, v.z] as const; })() : fail(C, "target: \"center\", \"first\", \"last\" or [x, y, z]");
-    return atomic(C, () => merged(mesh, glue, pointMerge(mesh, ps, co), true));
-  });
-  // 2026-12-03 user：「塌缩」改名「分别合并」，英文名一起换（原 mesh.collapseEdges）；旧名留给搜索别名（UX 表）。
-  def("mesh.merge_each", "Merges each connected group of the given edges into its own point at that group's center (分别合并; Blender's Merge > Collapse, bmo_collapse_exec; old names: 塌缩, Collapse, Blender 中文版的塌陷).", {
-    asset: GUID, edges: ROWS("the edges; each connected group becomes one point"),
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
-    if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
-    return atomic(C, () => merged(mesh, glue, collapseEdges(mesh, es)));
-  });
-  def("mesh.merge_by_distance", "Merges points closer than a distance the way Blender's Merge > By Distance does (remove_doubles): each group merges into one point, which stays where it was.", {
-    asset: GUID, points: ROWS("the points to look among (two or more)"),
-    distance: { shape: NUM, optional: true, doc: "Merge distance, meters (0 or more; default 0.0001, as in Blender)." },
-    unselected: { shape: { kind: "boolean" }, optional: true, doc: "Also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough." },
-  }, (w, p, a, C) => {
-    const unselected = a.unselected === true;
+    const group = a.group;
+    if (group !== "all" && group !== "connected" && group !== "by_distance") fail(C, "group: \"all\", \"connected\" or \"by_distance\"");
+    if (group !== "by_distance") for (const k of ["distance", "unselected", "only_unselected"]) if (has(a, k)) fail(C, `${k}: only with group by_distance`);
+    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
+    if (group === "connected") {
+      if (has(a, "target") && a.target !== "center") fail(C, "target: group connected merges at each group's center");
+      if (rowsOf(C, mesh, "point", a.points, "points").length || rowsOf(C, mesh, "face", a.faces, "faces").length) fail(C, "group connected takes edges");
+      const es = rowsOf(C, mesh, "edge", a.edges, "edges");
+      if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
+      return atomic(C, () => merged(mesh, glue, collapseEdges(mesh, es)));
+    }
+    // 点 = 给的点（照给的先后）加上给的边、面的点
+    const seen = new Set<number>(), ps: number[] = [];
+    const take = (x: number): void => { if (!seen.has(x)) { seen.add(x); ps.push(x); } };
+    for (const x of rowsOf(C, mesh, "point", a.points, "points")) take(x);
+    for (const e of rowsOf(C, mesh, "edge", a.edges, "edges")) for (const x of mesh.edgePoints(e)) take(x);
+    for (const f of rowsOf(C, mesh, "face", a.faces, "faces")) for (const c of mesh.ringCorners(f)) take(mesh.cornerPoint(c));
+    if (group === "all") {
+      if (ps.length < 2) cancel(C, "tooFewElements", { kind: "point", need: 2, got: ps.length }, "give two or more points");
+      const t = has(a, "target") ? a.target : "center";
+      const co: readonly [number, number, number] = t === "center" ? centerOf(mesh, ps) : t === "first" ? mesh.pointAt(ps[0]) : t === "last" ? mesh.pointAt(ps[ps.length - 1])
+        : Array.isArray(t) && t.length === 3 ? (() => { const v = vec(C, "target", t); return [v.x, v.y, v.z] as const; })() : fail(C, "target: \"center\", \"first\", \"last\" or [x, y, z]");
+      return atomic(C, () => merged(mesh, glue, pointMerge(mesh, ps, co), true));
+    }
+    if (has(a, "target")) fail(C, "target: group by_distance keeps the surviving point where it was");
+    const only = a.only_unselected === true, unselected = only || a.unselected === true;
     const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
     if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     const need = unselected ? 1 : 2;
-    if (ps.length < need) cancel(C, "tooFewElements", { kind: "point", need, got: ps.length }, `points: give ${need === 1 ? "at least one point" : "two or more points"}`);
+    if (ps.length < need) cancel(C, "tooFewElements", { kind: "point", need, got: ps.length }, need === 1 ? "give at least one of points, edges, faces" : "give two or more points");
     return atomic(C, () => {
       if (!unselected) return merged(mesh, glue, removeDoubles(mesh, ps, dist));
       // 并到没给的点上（Blender 的 EDBM_automerge：find_doubles verts = 所有的点、keep_verts = 没选的）：整个网格的点都过一遍，没给的只当目标
-      const given = new Set(ps), all = mesh.allPoints();
-      return merged(mesh, glue, removeDoubles(mesh, all, dist, all.filter((x) => !given.has(x))));
-    });
-  });
-
-  // 焊到别的点上（2026-12-07 Claude Fable 5.2；user：「炸开的时候加一个马后炮就是自动焊接」「就是只焊接两个被合并物体之间的」）：
-  //   点名的图元带着的点只并到没点名的点上，点名的点之间不互相并；没点名的点留在原处、不会被并掉。找重合点 = 按距离合并的同一份（removeDoubles，多一个开关）。
-  //   参数的样子 = API 的登记里 weldElements 这件事定死的（points / edges / faces 都收），所以是单独一条，不是 mesh.merge_by_distance 的参数。一个都没并上 = 什么都不做、不说话。
-  def("mesh.weld_onto", "Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. Named points are never merged with each other, and points that are not named are never merged away. (Merge by Distance restricted to pairs across the two sets; used after exploding a part into this layer.)", {
-    asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
-    distance: { shape: NUM, optional: true, doc: "Weld distance, meters (0 or more; default 0.0001, as mesh.merge_by_distance)." },
-  }, (w, p, a, C) => {
-    const dist = has(a, "distance") ? finite(C, "distance", a.distance) : 0.0001;
-    if (dist < 0) fail(C, `distance: ${dist} must be 0 or more`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
-    const given = new Set<number>(rowsOf(C, mesh, "point", a.points, "points"));
-    for (const e of rowsOf(C, mesh, "edge", a.edges, "edges")) for (const x of mesh.edgePoints(e)) given.add(x);
-    for (const f of rowsOf(C, mesh, "face", a.faces, "faces")) for (const c of mesh.ringCorners(f)) given.add(mesh.cornerPoint(c));
-    if (!given.size) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
-    return atomic(C, () => {
-      const all = mesh.allPoints(), r = removeDoubles(mesh, all, dist, all.filter((x) => !given.has(x)), true);
+      const all = mesh.allPoints(), r = removeDoubles(mesh, all, dist, all.filter((x) => !seen.has(x)), only);
+      if (!only) return merged(mesh, glue, r);
       if (r.merged > 0) mesh.comment({ code: "merged", count: r.merged });
       return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
     });
@@ -1652,7 +1646,7 @@ export const freeformRegistration = (clip: ClipSource): { readonly name: "freefo
 /** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
-const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.weld_onto", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
+const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);

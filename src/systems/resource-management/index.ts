@@ -12,7 +12,7 @@
 //   一样东西被删了，派生数据自己当场放（自律的那一层）；这一条顺带盖住删除，是第二层。
 // 代价（指导意见，没量）：过一遍 = 键是几何的那几样派生数据留着的份数，每份问一次 derived query。人按一下的事，不在每帧的路上。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../../derived-data/instanced-objects/index.ts";
+import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import { inPartTree } from "../../derived-data/in-part-tree/index.ts";
 import { releaseGeometryDerivedData } from "../../derived-data/of-document.ts";
 
@@ -22,7 +22,7 @@ export interface ResourceManagement {
 }
 
 /** 开这份文档的财政部。doc = 文档；root = 部件树的根（现在只配壳开着的那一个场景的根；多场景到时候再处理）。 */
-export function openResourceManagement(doc: { instances(root: Guid): InstancedObjects; readonly derived: object }, root: Guid): ResourceManagement {
+export function openResourceManagement(doc: { occurrences(root: Guid): Occurrences; readonly derived: object }, root: Guid): ResourceManagement {
   const inTree = inPartTree(doc, root);
   return Object.freeze({
     stepSettled(): void { releaseGeometryDerivedData(doc, inTree); },

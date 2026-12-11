@@ -1,5 +1,5 @@
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 /** 选区（选的系统 selectionView 交的那个样子里用到的几样）。 */
@@ -45,7 +45,7 @@ type Src = {
     readonly derived: DerivedDataList & {
         get(name: string): unknown;
     };
-    instances(root: Guid): InstancedObjects;
+    occurrences(root: Guid): Occurrences;
 };
 export declare class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue> {
     #private;

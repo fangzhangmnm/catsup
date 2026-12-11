@@ -95,22 +95,22 @@ function pixelColumn(r: AssetReader, guid: Guid, column: string): "ok" | "notPix
   if (!t.domains().includes("corner")) return null;
   const spec = t.columns("corner").find((c) => c.name === column);
   if (!spec) return null;
-  return spec.width === 2 && t.column("corner", column) instanceof Float64Array && spec.unit === PIXEL_UNIT ? "ok" : "notPixels";
+  return spec.tuple_size === 2 && t.column("corner", column) instanceof Float64Array && spec.unit === PIXEL_UNIT ? "ok" : "notPixels";
 }
 
 const P_GUID = { shape: { kind: "guid" }, doc: "The definition (a mesh)." } as const;
-const P_SEMANTIC = { shape: { kind: "string" }, optional: true, doc: `The name of the semantic (a row of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const;
+const P_SEMANTIC = { shape: { kind: "string" }, optional: true, doc: `The name of the semantic (an entry of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const;
 
 const ADD_IMAGE: ApiCommandSpec = {
   name: "paint.add_image",
-  doc: "Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and texel_density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.",
+  doc: "Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and lays out every face that has no UVs in it (uv.layout, with the method and texel_density given here, which the UV map's uv_layout entry then remembers). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.",
   params: {
     asset: P_GUID,
     new_image: { shape: { kind: "guid" }, doc: "The GUID of the new image." },
     semantic: P_SEMANTIC,
-    uv_map: { shape: { kind: "string" }, optional: true, doc: `The corner column to paint along (pixel coordinates of the image; unit ${PIXEL_UNIT}). Default: the column of the first row of image_mapping; if there is no row, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
-    method: { shape: { kind: "string" }, optional: true, doc: `How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, ${NEW_COLUMN_METHOD}.` },
-    texel_density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the column's uv_layout entry." },
+    uv_map: { shape: { kind: "string" }, optional: true, doc: `The UV map (a corner attribute) to paint along (texel coordinates of the image; unit ${PIXEL_UNIT}). Default: the UV map of the first entry of image_mapping; if there is no entry, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
+    method: { shape: { kind: "string" }, optional: true, doc: `How the UV system lays this UV map out (uv.layout's method). Default: the method in the UV map's uv_layout entry; for a UV map made here, ${NEW_COLUMN_METHOD}.` },
+    texel_density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the UV map's uv_layout entry." },
   },
   run(ctx, args) {
     const C = "paint.add_image", r = ctx.reader, guid = args.asset as Guid, image = args.new_image as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
@@ -276,7 +276,7 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
 
 const STROKE: ApiCommandSpec = {
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no place in the UV column are laid out first (uv.layout, by the column's uv_layout entry) and the cells they land on are cleared; the canvas grows if the column's extent outgrows it. Does nothing and says a line if the row has no image, the column is not there, or the image is not unfolded yet. Returns { cells: how many cells got paint }.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map are laid out first (uv.layout, by the UV map's uv_layout entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
@@ -284,9 +284,9 @@ const STROKE: ApiCommandSpec = {
     brush: { shape: { kind: "record", fields: {
       color: { shape: { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] }, doc: "sRGB, each from 0 to 1." },
       hardness: { shape: { kind: "number" }, doc: "0 to 1: how much of the radius is the hard core." },
-      accumulate: { shape: { kind: "string" }, doc: "Within the stroke: max (each cell keeps the most any tip gave it) or over (tips build up one over another)." },
+      accumulate: { shape: { kind: "string" }, doc: "Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another)." },
       erase: { shape: { kind: "boolean" }, optional: true, doc: "Eraser." },
-      pixel: { shape: { kind: "boolean" }, optional: true, doc: "Pixel pen: a cell is either fully inside a tip or not at all." },
+      pixel: { shape: { kind: "boolean" }, optional: true, doc: "Pixel pen: a texel is either fully inside a tip or not at all." },
     } }, doc: "The brush." },
   },
   run(ctx, args, comment) {

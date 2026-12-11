@@ -22,6 +22,7 @@ export declare function exportWorkbench(wb: Workbench): WorkbenchStored;
 export declare function importWorkbench(wb: Workbench, stored: WorkbenchStored): readonly WorkbenchUnread[];
 /** 配置里住本机的那一家：把一格本机键值（读出、写进一个 JSON）接成配置要的小口。那一格里存的 = 配置这个模块的文件的样子 { version, content }。
  *  版本不对的（号这个程序不认识、读不出来）= 照默认，那一格不动（之后也不往里写），onNotice 说一句。坏了的 = 照默认，说一句，下次写的时候换成这一版的。
+ *  大号比这个程序老的（older-major）= 照默认，不说，下次写的时候换成这一版的（user 2026-12-11：「不回退号，然后也不用说，因为只有我一个人的设备，我又还没有正式开始用，然后它也不是作品，而只是一些看法」）。
  *  带着的（不认识的配置组、键）写的时候原样放回。 */
 export declare function deviceConfigPort(cell: {
     read(): Json | null;

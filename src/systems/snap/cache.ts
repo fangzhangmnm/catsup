@@ -10,7 +10,7 @@
 // 不进文件、不进撤销，不碰元婴的口。谁开谁关（close = 关掉这里开的世界、拿掉屏幕索引那一行）。吸附对象、摆放表属于 document，这里照名字 / 照根拿来用，不关。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { snapTargetsOf } from "../../derived-data/of-document.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
@@ -29,14 +29,14 @@ export interface SnapCache {
 type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
   /** 同一份 document 的名单：世界、屏幕索引每个根各登一行。 */
   readonly derived: DerivedDataList & { get(name: string): unknown };   // get：of-document 拿部件图的细账（上岸表第 106 件）
-  /** 这个根的实例化物体的表（document.instances）。 */
-  instances(root: Guid): InstancedObjects };
+  /** 这个根的 occurrence 的表（document.occurrences）。 */
+  occurrences(root: Guid): Occurrences };
 
 /** name：这个视图在名单上的名字（boot 给 "Snap"），名单上登 <name>World:<根>、<name>ScreenIndex:<根>（每个问过的根各一行）。 */
 export function openSnapCache(src: Src, name: string): SnapCache {
   if (!src || typeof src.subscribeChanges !== "function") throw new Error("openSnapCache: src is the reader + subscribeChanges of the workpiece (the document)");
   if (typeof name !== "string" || !name) throw new Error("openSnapCache: name is this view's name on the derived list (e.g. \"Snap\")");
-  if (!src.derived || typeof src.derived.add !== "function" || typeof src.instances !== "function") throw new Error("openSnapCache: src is the document (it has derived.add and instances)");
+  if (!src.derived || typeof src.derived.add !== "function" || typeof src.occurrences !== "function") throw new Error("openSnapCache: src is the document (it has derived.add and instances)");
   const targets = snapTargetsOf(src);   // 这份文档的吸附对象（派生数据，第一次问才开；上岸表第 96 件：不再照名字向注册单拿）
   let open = true;
   const roots = new Map<Guid, { readonly worlds: SnapWorlds; readonly index: ScreenIndexes }>();

@@ -1,11 +1,11 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../../document-model/expansion/index.ts";
+import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { type ObjectWindowDisplay } from "./ui-interface.ts";
 import type { ObjectSectionDeps, ObjectSectionSourceOf } from "./object-sections/source.ts";
 export interface ObjectWindowDeps extends ObjectSectionDeps {
     readonly doc: ObjectSectionDeps["doc"] & {
-        instances(root: Guid): InstancedObjects;
+        occurrences(root: Guid): Occurrences;
         subscribeChanges(want: {
             readonly json?: boolean;
             readonly tables?: boolean;

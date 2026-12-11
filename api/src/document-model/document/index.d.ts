@@ -3,7 +3,7 @@ import { type Arg, type Call, type ColumnInit, type CommandComment, type BlobKin
 import { CommandRegistry } from "../command-registry/index.ts";
 import { type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
-import type { InstancedObjects, InstanceTables, PartGraph, PartReads } from "../expansion/index.ts";
+import type { Occurrences, OccurrenceTables, PartGraph, PartReads } from "../expansion/index.ts";
 import type { DerivedDataPhoto, DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
 import type { DerivedData } from "../../derived-data/base.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
@@ -65,7 +65,7 @@ export interface DerivedSource {
 export interface DocumentDerived {
     readonly dependency: DependencyGraph;
     readonly parts: PartGraph;
-    readonly instances: InstanceTables;
+    readonly occurrences: OccurrenceTables;
 }
 export interface DocumentOptions {
     readonly sources: Sources;
@@ -205,7 +205,7 @@ export interface Document {
         /** 照名字拿注册单的 derived 钩子交回的那一样（大刀第四十七刀）。没有这个名字 = 抛。类型归用的人那一头。 */
         get(name: string): unknown;
         /** 把留着的派生数据全部扔掉（上岸表第 94 件，user 2026-11-29「加」）：名单上每一样留着的每一份；元婴的行号反查顺手整个放掉（不进交回的结果）。
-         *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——实例化物体的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
+         *  下一次问到从头算；读的人看不出差别，只会慢（派生数据的前提二）——occurrence 的表里每一行的 id 会全部换，它的账交 null，照「全部重来」跟。
          *  和历史作废时做的是同一个动作，只是不查规矩、不叫 onBroken。哪一样抛了记下它的错、接着做下一样；交回每一样的结果（照名字排，error = null 是成了）。
          *  有一步开着时也能叫（行号反查那一行那时不动）。给公共乱走当验收用；平时没有人该叫它。 */
         rebuildAll(): readonly {
@@ -222,7 +222,7 @@ export interface Document {
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
     onBroken(fn: (e: Broken) => void): () => void;
     /** 这个根的实例化物体的表（第五十二刀；一个根一张，第一次问才建，名单上一行 Instances、照片里一个根一格；根不在工件里了，下一次问别的根时放掉）。没有登记单交 instances = 抛。 */
-    instances(root: Guid): InstancedObjects;
+    occurrences(root: Guid): Occurrences;
 }
 /** 建一份文档。contents 没给 = 空的；给了 = 照这批读好的内容建（不查规矩：要查的人建完叫 checkRules()）。
  *  有一样东西放不进去 = 抛 DocumentLoadError（带着是哪一样），什么都没建。建完的这一刻是第一个检查点。 */

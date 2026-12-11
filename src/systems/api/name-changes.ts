@@ -2,8 +2,8 @@
 // created 2026-12-11 by Claude Fable 5.2（改名施工第 2 段）。
 // 2026-12-11：九个 API 模块升到 2.0.0（user 12-11 批）——命令名一律 snake_case，参数照用语规范改名（ai-docs/golden/用语规范/）。
 //   这些行是从改名预览（ai-docs/golden/用语规范/param-renames.json，对着改名之前的命令清单生成）抄出来的；rename = 命令改了名，params = 这条命令的参数改了名（note 里是「老 -> 新」）。
-//   公用的变换参数（TransformArg）里 position -> translation 对七条命令都成立（mesh.transform、mesh.transform_all、part.transform、selection.transform、part.add_child、part.create_parent、selection.create_parent），
-//   预览里只列了前面带 .transform 的三条，下面的 note 也只写了那三条（mesh.transform_all 和三条新建的没有逐条写）。老名字不留代理：叫老名字 = 报错（用语规范指导意见）。
+//   公用的变换参数（TransformArg）里 position -> translation 对四条命令成立（mesh.transform、mesh.transform_all、part.transform、selection.transform），
+//   预览里只列了前面带 .transform 的三条，下面的 note 也只写了那三条（mesh.transform_all 没有逐条写）。三条新建的（part.add_child、part.create_parent、selection.create_parent）2026-12-11 改成收一份摆放：参数叫 placement，里面是 position。老名字不留代理：叫老名字 = 报错（用语规范指导意见）。
 import type { ApiChange } from "../../backward-compatibility/index.ts";
 
 export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
@@ -74,7 +74,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.dissolveDegenerate", to: "mesh.dissolve_degenerate" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.dissolve_degenerate", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.dissolveLimited", to: "mesh.dissolve_limited" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.dissolve_limited", note: "guid -> asset; angleLimit -> angle_limit; dissolveBoundaries -> dissolve_boundaries" },
+  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.dissolve_limited", note: "guid -> asset; angleLimit -> angle_limit; dissolveBoundaries -> dissolve_boundaries; values of delimit: seam -> uv_seam" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.duplicate", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.duplicateAll", to: "mesh.duplicate_all" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.duplicate_all", note: "guid -> asset" },
@@ -95,18 +95,16 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.loft", note: "guid -> asset; sectionsClosed -> sections_closed" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.makeCircle", to: "mesh.make_circle" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.make_circle", note: "guid -> asset" },
-  { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.mergeByDistance", to: "mesh.merge_by_distance" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.merge_by_distance", note: "guid -> asset" },
-  { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.mergeEach", to: "mesh.merge_each" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.merge_each", note: "guid -> asset" },
-  { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.mergePoints", to: "mesh.merge_points" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.merge_points", note: "guid -> asset" },
+  // 四条合并并成 mesh.merge（用语规范 E11、E12；2026-12-11）：老名字退役，新的一条的参数见命令清单
+  { module: "mesh", atMajor: 2, kind: "retire", name: "mesh.mergeByDistance" },   // -> mesh.merge { group: "by_distance" }
+  { module: "mesh", atMajor: 2, kind: "retire", name: "mesh.mergeEach" },         // -> mesh.merge { group: "connected" }
+  { module: "mesh", atMajor: 2, kind: "retire", name: "mesh.mergePoints" },       // -> mesh.merge { group: "all" }
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.movePoints", to: "mesh.move_points" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.move_points", note: "guid -> asset; meters -> new_positions; correctFaceAttributes -> correct_face_attributes" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.randomize", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.relax", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.replaceAll", to: "mesh.replace_all" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.replace_all", note: "guid -> asset" },
+  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.replace_all", note: "guid -> asset; inside tables: width -> tuple_size" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.selectAround", to: "mesh.select_around" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.select_around", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.selectLess", to: "mesh.select_less" },
@@ -150,8 +148,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.transform_all", note: "guid -> asset; scaleOrientation -> scale_axes_rotation" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.transformPoints", to: "mesh.transform_points" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.transform_points", note: "guid -> asset; xform -> matrix; correctFaceAttributes -> correct_face_attributes" },
-  { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.weldOnto", to: "mesh.weld_onto" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.weld_onto", note: "guid -> asset" },
+  { module: "mesh", atMajor: 2, kind: "retire", name: "mesh.weldOnto" },           // -> mesh.merge { group: "by_distance", only_unselected: true }
   { module: "modifier", atMajor: 2, kind: "params", name: "modifier.add", note: "guid -> new_modifier" },
   { module: "modifier", atMajor: 2, kind: "params", name: "modifier.apply", note: "guid -> modifier" },
   { module: "modifier", atMajor: 2, kind: "params", name: "modifier.move", note: "guid -> modifier" },
@@ -161,10 +158,10 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "paint", atMajor: 2, kind: "params", name: "paint.add_image", note: "guid -> asset; image -> new_image; uv -> uv_map; density -> texel_density" },
   { module: "paint", atMajor: 2, kind: "params", name: "paint.stroke", note: "guid -> asset" },
   { module: "part", atMajor: 2, kind: "rename", from: "part.addChild", to: "part.add_child" },
-  { module: "part", atMajor: 2, kind: "params", name: "part.add_child", note: "geometryType -> geometry_type; asset -> new_asset; part -> new_part; scaleOrientation -> scale_axes_rotation" },
+  { module: "part", atMajor: 2, kind: "params", name: "part.add_child", note: "geometryType -> geometry_type; asset -> new_asset; part -> new_part; transform -> placement (a placement: position, rotation, scale; scaleOrientation is gone: it was accepted and never read)" },
   { module: "part", atMajor: 2, kind: "rename", from: "part.applyScale", to: "part.apply_scale" },
   { module: "part", atMajor: 2, kind: "rename", from: "part.createParent", to: "part.create_parent" },
-  { module: "part", atMajor: 2, kind: "params", name: "part.create_parent", note: "asset -> new_asset; part -> new_part; scaleOrientation -> scale_axes_rotation; geometryType -> geometry_type" },
+  { module: "part", atMajor: 2, kind: "params", name: "part.create_parent", note: "asset -> new_asset; part -> new_part; geometryType -> geometry_type; transform -> placement (a placement: position, rotation, scale; scaleOrientation is gone: it was accepted and never read)" },
   { module: "part", atMajor: 2, kind: "params", name: "part.duplicate", note: "guids -> new_parts" },
   { module: "part", atMajor: 2, kind: "params", name: "part.explode", note: "guids -> new_parts; childAssets -> new_child_assets; childParts -> new_child_parts" },
   { module: "part", atMajor: 2, kind: "rename", from: "part.makeUnique", to: "part.make_unique" },
@@ -178,7 +175,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "part", atMajor: 2, kind: "rename", from: "part.setPlacement", to: "part.set_transform" },
   { module: "part", atMajor: 2, kind: "params", name: "part.transform", note: "position -> translation; scaleOrientation -> scale_axes_rotation" },
   { module: "selection", atMajor: 2, kind: "rename", from: "selection.createParent", to: "selection.create_parent" },
-  { module: "selection", atMajor: 2, kind: "params", name: "selection.create_parent", note: "layer -> active_path; asset -> new_asset; part -> new_part; scaleOrientation -> scale_axes_rotation; dest -> dest_path" },
+  { module: "selection", atMajor: 2, kind: "params", name: "selection.create_parent", note: "layer -> active_path; asset -> new_asset; part -> new_part; dest -> dest_path; transform -> placement (a placement: position, rotation, scale; scaleOrientation is gone: it was accepted and never read)" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.delete", note: "layer -> active_path" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.duplicate", note: "layer -> active_path; partGuids -> new_parts; dest -> dest_path; childAsset -> new_child_asset; childPart -> new_child_part" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.explode", note: "layer -> active_path; partGuids -> new_parts; childAssets -> new_child_assets; childParts -> new_child_parts" },

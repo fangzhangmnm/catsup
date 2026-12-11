@@ -211,6 +211,7 @@ export function importWorkbench(wb: Workbench, stored: WorkbenchStored): readonl
 
 /** 配置里住本机的那一家：把一格本机键值（读出、写进一个 JSON）接成配置要的小口。那一格里存的 = 配置这个模块的文件的样子 { version, content }。
  *  版本不对的（号这个程序不认识、读不出来）= 照默认，那一格不动（之后也不往里写），onNotice 说一句。坏了的 = 照默认，说一句，下次写的时候换成这一版的。
+ *  大号比这个程序老的（older-major）= 照默认，不说，下次写的时候换成这一版的（user 2026-12-11：「不回退号，然后也不用说，因为只有我一个人的设备，我又还没有正式开始用，然后它也不是作品，而只是一些看法」）。
  *  带着的（不认识的配置组、键）写的时候原样放回。 */
 export function deviceConfigPort(cell: { read(): Json | null; write(stored: Json): void }, groups: readonly ConfigGroupDecl[], onNotice: (notices: readonly Notice[], damaged: readonly Damaged[]) => void): ConfigDevicePort {
   const client = new ConfigClient(groups, "device");
@@ -221,9 +222,10 @@ export function deviceConfigPort(cell: { read(): Json | null; write(stored: Json
       if (j === null) return null;
       const r = open(client, { raw: utf8.encode(JSON.stringify(j)) });
       if (r.kind !== "opened") {
-        // 整格没读：坏了的 = 以后换成这一版的；版本不对的 = 那一格不动
-        notMine = !(r.kind === "cannot-open" && r.damaged);
-        if (r.kind === "cannot-open") onNotice([r.cause], []);
+        // 整格没读：坏了的、大号比这个程序老的 = 以后换成这一版的；别的版本不对的 = 那一格不动
+        const older = r.kind === "cannot-open" && !r.damaged && r.cause.kind === "older-major";
+        notMine = !(r.kind === "cannot-open" && (r.damaged || older));
+        if (r.kind === "cannot-open" && !older) onNotice([r.cause], []);
         return null;
       }
       carried = r.carried;

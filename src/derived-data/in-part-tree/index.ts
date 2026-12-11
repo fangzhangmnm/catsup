@@ -8,19 +8,19 @@
 //   留着的派生数据如果要拿一条 derived query 当输入：derived query 自己没有变动可交，下游得去订阅它读的那些上游。现在没有这样的用法。
 //   这是第一条 derived query，先写成一个普通的函数；有了第二条再看要不要立共同的形状。
 //
-// 这一条怎么答：读实例化物体的表（../instanced-objects）现成的 instancesOf——这个根的表里有没有摆着这样东西的行。
+// 这一条怎么答：读 occurrence 的表（../occurrences）现成的 occurrencesOf——这个根的表里有没有摆着这样东西的行。
 //   · 根自己那样东西 = 根那一行，在。
 //   · 藏着的、关了层的眼睛的那一枝在表里照样有行，在（藏起来不算不在）。
 //   · 绕回来的、找不到的那一行自己在；它下面没有行，只在它下面被摆着的东西不在。
 //   · 一样东西被一个定义摆着、摆它的定义自己没被这个根摆 = 不在（部件图答不了的那一种）。
 // 哪个根是配置进来的（user 11-29：「如果你说的是generic的，那么应该可以配置」「以后会有多场景编辑，但是以后处理，现在先按简单的做」）：现在只收一个根。
-// 代价（指导意见，没量）：问一次 = 实例化物体的表先把账补上，再查一次它里面的索引；不随场景大小涨。
+// 代价（指导意见，没量）：问一次 = occurrence 的表先把账补上，再查一次它里面的索引；不随场景大小涨。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { InstancedObjects } from "../instanced-objects/index.ts";
+import type { Occurrences } from "../occurrences/index.ts";
 
-/** 开这一条 derived query：src = 文档（给一个根，交这个根的实例化物体的表）；root = 哪一棵部件树的根。交回问法：这样东西在不在这棵部件树里。 */
-export function inPartTree(src: { instances(root: Guid): InstancedObjects }, root: Guid): (thing: Guid) => boolean {
-  if (!src || typeof src.instances !== "function") throw new Error("inPartTree: src is the document (instances(root))");
+/** 开这一条 derived query：src = 文档（给一个根，交这个根的 occurrence 的表）；root = 哪一棵部件树的根。交回问法：这样东西在不在这棵部件树里。 */
+export function inPartTree(src: { occurrences(root: Guid): Occurrences }, root: Guid): (thing: Guid) => boolean {
+  if (!src || typeof src.occurrences !== "function") throw new Error("inPartTree: src is the document (instances(root))");
   if (typeof root !== "string" || !root) throw new Error("inPartTree: root is a non-empty guid");
-  return (thing) => src.instances(root).instancesOf(thing).length > 0;
+  return (thing) => src.occurrences(root).occurrencesOf(thing).length > 0;
 }

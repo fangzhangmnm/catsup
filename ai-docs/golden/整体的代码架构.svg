@@ -659,13 +659,14 @@
 <text x="1193.4" y="5793.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、照材质分的段）、</text>
 <text x="1193.4" y="5812.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每条边一段线、每个</text>
 <text x="1193.4" y="5831.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">活着的点一格。</text>
-<rect x="975.9" y="5970.0" width="157.5" height="162.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="975.9" y="5970.0" width="157.5" height="185.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="989.9" y="5990.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
-<text x="989.9" y="6023.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">实例化物体的表</text>
-<text x="989.9" y="6041.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">instanced-objects</text>
-<text x="989.9" y="6068.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景里真的东西，一</text>
-<text x="989.9" y="6087.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行一个；哪几行生了</text>
-<text x="989.9" y="6106.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、死了、变了。</text>
+<text x="989.9" y="6023.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">occurrence 的</text>
+<text x="989.9" y="6046.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">表</text>
+<text x="989.9" y="6064.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">occurrences</text>
+<text x="989.9" y="6091.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">场景里真的东西，一</text>
+<text x="989.9" y="6110.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行一个；哪几行生了</text>
+<text x="989.9" y="6129.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、死了、变了。</text>
 <rect x="1179.4" y="5970.0" width="157.5" height="265.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1193.4" y="5990.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1193.4" y="6023.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">derived query</text>
@@ -673,11 +674,11 @@
 <text x="1193.4" y="6069.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">里</text>
 <text x="1193.4" y="6087.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">in-part-tree</text>
 <text x="1193.4" y="6114.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不存任何东西，每次</text>
-<text x="1193.4" y="6133.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问当场答：这个根的</text>
-<text x="1193.4" y="6152.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">实例化物体的表里有</text>
-<text x="1193.4" y="6171.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">没有摆着这样东西的</text>
-<text x="1193.4" y="6190.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">行。财政部拿它当问</text>
-<text x="1193.4" y="6209.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">法。</text>
+<text x="1193.4" y="6133.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问当场答：这个根的 </text>
+<text x="1193.4" y="6152.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">occurrence 的表里</text>
+<text x="1193.4" y="6171.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">有没有摆着这样东西</text>
+<text x="1193.4" y="6190.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的行。财政部拿它当</text>
+<text x="1193.4" y="6209.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">问法。</text>
 <rect x="1383.0" y="5431.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1397.0" y="5451.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1397.0" y="5484.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附的世界</text>
@@ -793,8 +794,9 @@
 <text x="682.4" y="4482.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">引用用依赖</text>
 <text x="682.4" y="4497.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图；部件和</text>
 <text x="682.4" y="4512.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">展开用部件</text>
-<text x="682.4" y="4527.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图、实例化</text>
-<text x="682.4" y="4542.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">物体的表。</text>
+<text x="682.4" y="4527.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">图、occurr</text>
+<text x="682.4" y="4542.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">ence 的表</text>
+<text x="682.4" y="4557.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="start">。</text>
 <text x="50.0" y="6638.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">几条全局的规矩：命令就是原子 · 号只在两次写之间有效 · 真相和派生分开：派生的不进文件、不进撤销记录 · 存储只跟改动量成正比，计算不必躲着整份（人按一下的事可以过一遍整个网格，每帧的事不行）· 角起头的边是真相的第六列 · 几何规则和底层动作照 Blender · </text>
 <text x="50.0" y="6658.0" font-size="13.5" font-weight="normal" fill="#5a3d00" text-anchor="start">所见就是真相：切了两刀就是两张面 · 行号只在边境（命令层）查一遍，元婴的容器是免疫系统的边界 · 新的线里的数学只走数学小库，随机只有一个带种子的来源</text>
 <rect x="26" y="4243" width="1748" height="2439" rx="14" fill="none" stroke="#555" stroke-width="2" stroke-dasharray="10 6"/>

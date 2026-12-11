@@ -1,12 +1,12 @@
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Call } from "../../../document-model/undo/index.ts";
-import { type InstancedObjects } from "../../../document-model/expansion/index.ts";
+import { type Occurrences } from "../../../document-model/expansion/index.ts";
 import type { PickHit } from "../../../systems/pick/index.ts";
 import type { InteractionList } from "./list.ts";
 export interface HierarchyDeps {
     readonly doc: {
         readonly reader: AssetReader;
-        instances(root: Guid): InstancedObjects;
+        occurrences(root: Guid): Occurrences;
         subscribeChanges(want: {
             readonly json?: boolean;
             readonly tables?: boolean;

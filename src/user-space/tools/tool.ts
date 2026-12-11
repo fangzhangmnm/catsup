@@ -99,10 +99,10 @@ export interface ToolCtx {
   readonly layer: Guid | null;
   /** 这一层的 Selection：这一层自己的图元（行号），和选着的直接部件（guid，照主人的部件清单的先后；问「选」的 selectionAt；部件引擎工单第 6 刀）。 */
   readonly selection: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[]; readonly parts: readonly string[] };
-  /** 现在这一层摆在世界里的矩阵（3 × 4，实例化物体的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。
+  /** 现在这一层摆在世界里的矩阵（3 × 4，occurrence 的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。
    *  这条路上没有这一行 = null（不编一个单位阵）。第五十三刀加（统筹 11-26：工具要这一层的矩阵就问表，不走一遍文件）。 */
   activeMatrix(): Float64Array | null;
-  /** 从根下来的这一条路上那一份摆在世界里的矩阵（3 × 4；实例化物体的表，同 activeMatrix）。没有这一行 = null。变换这一族问选着的部件摆在哪（第 6 刀）。 */
+  /** 从根下来的这一条路上那一份摆在世界里的矩阵（3 × 4；occurrence 的表，同 activeMatrix）。没有这一行 = null。变换这一族问选着的部件摆在哪（第 6 刀）。 */
   matrixAt(path: readonly string[]): Float64Array | null;
   /** 点中的这一样（这一层自己的点、边、面）画在世界里用的矩阵（2026-12-09，修改器收尾）：点中的是存着的那一次出现 = 这一层摆在世界里的矩阵；
    *  是修改器算出来的那一次出现 = 乘过它的位移换算的那一个（规矩在 src/systems/to-stored，工具不读位移换算）。一刀里每个刀点各自换（刀点可以落在两半上）。
