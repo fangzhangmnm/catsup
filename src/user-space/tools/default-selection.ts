@@ -5,7 +5,11 @@
 //   点图元 = 换成它（选区方式是替换时，点中已经选着的也只选它；user 12-02 改）；Shift 点 = 加选、点中选着的换成 Active（不去掉；user 12-02）；Ctrl 点 = 最短路径（从 Active Selection 起）；
 //   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
 //   双击一个部件 = 进到它里面，双击空处 = 退一层（都是写视图，不是命令；user 12-07：「这是一个坏选择，取消，双击进入。选全部右键菜单」——12-02 的「双击部件 = 选当前层级下所有同一定义」作废，
-//   那一样只在右键选择栏「选当前层级下所有同一定义」）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
+//   那一样只在右键选择栏「选当前层级下所有同一定义」）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
+// 笔重按（2026-12-11，Claude Opus 5.5；user：「在笔输入范式，选择gizmos交互范式下，比如选择，变换。我们可以用对空白可选东西的重按来当多选」「笔重按拖框能不能切换到画，先试行」）：
+//   笔没有 Shift，所以重按 = 按着 Shift：重按点图元 = 加选 / 换 Active（同 Shift 点），重按双击、三击 = 加上；重按拖 = 刷选、加上（不看「空处拖」那一格；试行）。
+//   重按点空处 = 选区不动（轻点空处照旧清掉）。重按是输入抽象层判好交来的（at.hardPress，只在笔尖碰到就算的工具里有）；这里不读压力、不认设备名。
+//   走到默认选择行为的那几下都认：①a（选择、变换）不按在把手上的，②b 的点一下（挤出、插入……里点一下也是选）。
 // 选成环：命令 mesh.select_loop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
 // 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
@@ -43,6 +47,7 @@ export function defaultSelectionContext(ctx: ToolCtx, at: PointerSample): Contex
 /** 一下按下归默认选择行为：交回这一下的手势；这一下什么都不起（进一层 / 退一层已经写了视图、三击在部件上、没有能读的场景）= null。 */
 export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
+  if (at.hardPress) at = { ...at, mods: { ...at.mods, shift: true } };   // 笔重按 = 按着 Shift（文件头）
   const hit = ctx.pick(at), lp = ctx.layerPath;
   if (at.clicks >= 2 && at.motion === "tap") {
     if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 它和周围，三击 = 连着的一整块
@@ -55,7 +60,11 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
     return null;
   }
   if (at.mods.alt) { const r = loopCalls(ctx, at, hit, at.mods.shift ? "toggle" : "replace", at.mods.ctrl); if (typeof r === "string") { ctx.hint(r); return null; } return { label: r.label, frame: () => r.calls }; }
-  if (!hit) return areaSelectGesture(ctx, at);   // 空处：点 = 清掉这一层的；拖 = 框选 / 套索（配置表「空处拖」）
+  if (at.hardPress && at.motion === "drag") return areaSelectGesture(ctx, at, "circle");   // 笔重按拖 = 刷选（试行），在图元上起笔也一样
+  if (!hit) {
+    if (at.hardPress) { ctx.hint("重按空处：选区不动"); return null; }
+    return areaSelectGesture(ctx, at);   // 空处：点 = 清掉这一层的；拖 = 框选 / 套索 / 刷选（配置表「空处拖」）
+  }
   return clickOrBox(ctx, at, hit);
 }
 

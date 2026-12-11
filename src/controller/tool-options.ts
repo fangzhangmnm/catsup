@@ -264,7 +264,7 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
   return k.points || k.edges || k.faces ? k : null;
 }
 /** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
-const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }], def: "box", scope: "session", share: "select_drag" } as const satisfies OptionDef;   // 框 / 套索收进「…」（user 12-02「框 vs 套索这个我觉得可以折叠」）
+const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }, { id: "circle", label: "刷选", hint: "按住刷过去，刷到的都算", icon: "select-pen" }], def: "box", scope: "session", share: "select_drag", onBar: true } as const satisfies OptionDef;   // 常驻在工具仪表盘的条上（2026-12-11 user「选择的框模式也算右下角的常驻吧」；12-02 曾收进「…」：「框 vs 套索这个我觉得可以折叠」）；刷选 = Blender 的 Select Circle（2026-12-11，user「和blender的名字对齐」；图标借选区笔 select-pen）
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
 const PROPORTIONAL = {

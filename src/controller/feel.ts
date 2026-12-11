@@ -16,6 +16,8 @@ export const EPS = { point: 10, edge: 7, line: 3.5, combo: 12 } as const;
 export const SNAP_PX = 8, HIT_PX = 6;
 /** 自由建模里点的拾取半径（同一套度量）：点比边好抓，常量不按大小比例（FM165 user「还是常量比较好」「大小成比例手感不好」）。 */
 export const MESH_VERT_HIT_PX = 14;
+/** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
+export const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
 export const PLANE_NEAR_PX = 24;
 /** 1-D 轨迹与指针射线夹角小于这么多度 = 公垂点病态，该轨迹不参赛（2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」）。单位：度。 */

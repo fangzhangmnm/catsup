@@ -221,13 +221,17 @@ export function areaTest(a: ScreenArea): (p: { x: number; y: number }) => boolea
 }
 /** 一份几何上框进来的行（那份几何自己表里的行号，升序）。 */
 export interface AreaHit { readonly path: readonly string[]; readonly asset: Guid; /** 这一份是不是锁定了选择（选的那一步拒）。 */ readonly selectLocked: boolean; readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }
+/** 区域里怎么算选上（2026-12-11）：inside = 整个进区域才算（框选、套索）；touch = 刷到就算（刷选，Blender 的 Select Circle）。 */
+export type AreaRule = "inside" | "touch";
 /**
- * 框选 / 套索（window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 框选 / 套索（rule = inside，window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 刷选（rule = touch，照 Blender 的 Select Circle 在点 / 边 / 面选择模式下的读法）：点同上；边 = 两端有一个进来了，或者中点进来了且看得见；面 = 面心进来了且看得见。
  * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
  * only = 只看哪几份（调的人按路径挑，比如只看这一层）。指针没有投影（不是桌面那种屏）= 什么都框不到。
  */
-export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean }): AreaHit[] {
+export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule }): AreaHit[] {
   if (!pf.project) return [];
+  const touch = opts.rule === "touch";
   const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
   const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, !!opts.xray);
   for (const lp of P) {
@@ -242,15 +246,25 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
     }
     const point: number[] = [], edge: number[] = [], face: number[] = [];
     if (kinds.points !== false) for (let i = 0; i < nP; i++) if (inside[i]) point.push(sh.points.row[i]);
-    if (kinds.edges !== false) { const E = sh.segments.ends; for (let s = 0; s < sh.segments.count; s++) if (inside[E[2 * s]] && inside[E[2 * s + 1]]) edge.push(sh.segments.row[s]); }
+    /** 一点（世界坐标）投影进区域、又没被挡住；own 里的面不算挡。 */
+    const seen = (p: Vec3, own: (f: number) => boolean): boolean => { const q = pf.project!(p, vp); return !!q && onRay(pf, vp, p, q) && inArea(q) && !occluded(p, lp, own); };
+    const facesOf = (i: number) => sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
+    if (kinds.edges !== false) {
+      const E = sh.segments.ends;
+      for (let s = 0; s < sh.segments.count; s++) {
+        const a = E[2 * s], b = E[2 * s + 1];
+        if (touch ? inside[a] || inside[b] || (() => { const p = lp.pt(a), q = lp.pt(b), fa = facesOf(a), fb = facesOf(b); return seen({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 }, (f) => fa.includes(f) || fb.includes(f)); })() : inside[a] && inside[b]) edge.push(sh.segments.row[s]);
+      }
+    }
     if (kinds.faces !== false) {
       const F = sh.faces;
       for (let f = 0; f < F.row.length; f++) {
         const s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
         if (n < 3) continue;
         let all = true, x = 0, y = 0, z = 0;
-        for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i]) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
-        if (all && !occluded({ x: x / n, y: y / n, z: z / n }, lp, (g) => g === f)) face.push(F.row[f]);
+        for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i] && !touch) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
+        const c = { x: x / n, y: y / n, z: z / n };
+        if (touch ? seen(c, (g) => g === f) : all && !occluded(c, lp, (g) => g === f)) face.push(F.row[f]);
       }
     }
     if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, selectLocked: world.selectLocked(lp.k), point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });

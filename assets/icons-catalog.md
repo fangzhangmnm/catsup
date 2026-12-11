@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-186 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+187 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -162,6 +162,7 @@
 | `selection-replace` 👁待过目 | 替换选区(Blender 工具头 Set):后框淡淡一道虚线(旧的,不填) + 前框虚线淡填(新的) = 新选的换掉原来的；与 selection-union(加选)/ selection-difference(减选)/ selection-xor(切换)同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「替换」档（user 2026-12-02「图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
 | `selection-union` | 并集:后框被前框 mask 遮挡(留 gap)+加号 |
 | `selection-xor` 👁待过目 | 切换选区(异或, Blender 工具头 Difference):两框都虚线,各自淡填、重叠的那一块空着 = 框到的里面选着的去掉、没选的加上；与 selection-union / selection-difference / selection-replace 同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「切换」档（user 2026-12-02「偶尔会有人用xor选。图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
+| `select-pen` | 选区笔(WebPaint v0.7.25 笔刷手感画选区):描边笔身 45° 只旋转不缩放(线宽恒 1.7)+虚线 2:1 透视椭圆(dash 3 2.4 选区家族参数)圆心=笔尖, 笔压椭圆处 mask 留白(库遮挡惯例); 缩放 Bootstrap 实心笔三案落选(遮罩缺失/线宽跟缩被否); 20260819 拍板入库 |
 
 ## edit
 

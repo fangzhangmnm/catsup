@@ -601,7 +601,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       // ④ 都不接的交给底座：锁轴、打数、回车、Esc 取消
       base.key(ki);
     },
-    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
+    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hardPress ? { hardPress: true } : {}) }); },
     cursor(at) { last = at; },
     context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
     camera: {

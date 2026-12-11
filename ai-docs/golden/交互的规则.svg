@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="3337" viewBox="0 0 1400 3337" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
-<rect width="1400" height="3337" fill="#fbfbf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="3389" viewBox="0 0 1400 3389" font-family="'Noto Sans CJK SC','Source Han Sans SC','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1400" height="3389" fill="#fbfbf8"/>
 <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#555"/></marker></defs>
 <text x="30" y="48" font-size="30" fill="#111" font-weight="bold" text-anchor="start">三维 · 交互的规则</text>
 <text x="30" y="76" font-size="14" fill="#666" font-weight="normal" text-anchor="start">人怎么用、工具照什么规矩办事。只留定了、并且程序里现在是这样的；灰的一行 = 有这个名字，程序里现在没有。as-of 2026-12-06（新程序，只有自由建模）。</text>
@@ -359,64 +359,67 @@
 <text x="958" y="2678" font-size="13" fill="#222" font-weight="normal" text-anchor="start">都一样</text>
 <rect x="30" y="2689" width="1340" height="30" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">拖</text>
-<text x="258" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">框选或者套索，不分方向；Shift 加、Ctrl 减</text>
-<text x="958" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Blender（11-30 定）</text>
+<text x="258" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">照「空处拖」那一格：框选、套索或者刷选（刷到就算），不分方向；Shift 加、Ctrl 减</text>
+<text x="958" y="2708" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Blender（11-30 定；刷选 = Select Circle，12-11 加）</text>
 <rect x="30" y="2719" width="1340" height="46" rx="0" fill="#ffffff" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2738" font-size="13" fill="#222" font-weight="normal" text-anchor="start">部件</text>
 <text x="258" y="2738" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 选这个部件；双击 = 进到里面（右键也有）；选当前层级下所有同一定义 = 右键；双击空处 = 退一层（都</text>
 <text x="258" y="2754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">是写视图，不是命令，不占撤销步）。换层不动选区：每一层各记各的，只画、只读现在这一层的，回到一层照原样</text>
 <text x="958" y="2738" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-07 定</text>
-<rect x="30" y="2765" width="1340" height="30" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
-<text x="38" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">笔、手指</text>
-<text x="258" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 切换；框 = 加</text>
-<text x="958" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">10-28 定</text>
-<text x="30" y="2813" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选区方式（自动 / 替换 / 多选）和拾取范围（点 / 线 / 面）常驻在工具仪表盘的条上。判法（user 12-02）：人一看就知道的不用披露；会让人觉得「为什么选不了、为什么上一个没了」的要披露。</text>
-<text x="30" y="2855" font-size="22" fill="#111" font-weight="bold" text-anchor="start">七、屏幕上的几处</text>
-<text x="230" y="2855" font-size="14" fill="#666" font-weight="normal" text-anchor="start">各管一件事</text>
-<line x1="30" y1="2865" x2="1370" y2="2865" stroke="#ccc"/>
-<rect x="30.0" y="2885" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
-<text x="42.0" y="2913" font-size="16" fill="#111" font-weight="bold" text-anchor="start">视口</text>
-<text x="42.0" y="2937" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：看着做</text>
-<text x="42.0" y="2961" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模型、把手、预选、拾取高亮、吸附点</text>
-<text x="42.0" y="2979" font-size="13" fill="#333" font-weight="normal" text-anchor="start">和引导线、框选的圈。跟着选区的小页</text>
-<text x="42.0" y="2997" font-size="13" fill="#333" font-weight="normal" text-anchor="start">钉在选区旁边。</text>
-<rect x="300.4" y="2885" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
-<text x="312.4" y="2913" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏</text>
-<text x="312.4" y="2937" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：拿哪把工具</text>
-<text x="312.4" y="2961" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模式工具；末尾一格 = 进着的快捷工</text>
-<text x="312.4" y="2979" font-size="13" fill="#333" font-weight="normal" text-anchor="start">具；带成员的格子有小三角。钮上有小</text>
-<text x="312.4" y="2997" font-size="13" fill="#333" font-weight="normal" text-anchor="start">字和键。</text>
-<rect x="570.8" y="2885" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
-<text x="582.8" y="2913" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（右下）</text>
-<text x="582.8" y="2937" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：这把工具的选项</text>
-<text x="582.8" y="2961" font-size="13" fill="#333" font-weight="normal" text-anchor="start">条上几格 + 「…」。上条的 = 要常</text>
-<text x="582.8" y="2979" font-size="13" fill="#333" font-weight="normal" text-anchor="start">驻披露的；别的全部进「…」。马后炮</text>
-<text x="582.8" y="2997" font-size="13" fill="#333" font-weight="normal" text-anchor="start">叠在它上方，和工具选项分开。</text>
-<rect x="841.1999999999999" y="2885" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
-<text x="853.1999999999999" y="2913" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键弹出</text>
-<text x="853.1999999999999" y="2937" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：即时命令</text>
-<text x="853.1999999999999" y="2961" font-size="13" fill="#333" font-weight="normal" text-anchor="start">几栏图标格子（工具调色盘）：编辑、</text>
-<text x="853.1999999999999" y="2979" font-size="13" fill="#333" font-weight="normal" text-anchor="start">部件（栏名「层次编辑」）、选择、这</text>
-<text x="853.1999999999999" y="2997" font-size="13" fill="#333" font-weight="normal" text-anchor="start">一层。推荐格照选区的样子挑；「更多</text>
-<text x="853.1999999999999" y="3015" font-size="13" fill="#333" font-weight="normal" text-anchor="start">›」在同一个窗里换一层。</text>
-<rect x="1111.6" y="2885" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
-<text x="1123.6" y="2913" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右上角</text>
-<text x="1123.6" y="2937" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：视图</text>
-<text x="1123.6" y="2961" font-size="13" fill="#333" font-weight="normal" text-anchor="start">导航控件：视图方块 + 平移、缩放的</text>
-<text x="1123.6" y="2979" font-size="13" fill="#333" font-weight="normal" text-anchor="start">拖柄；浮窗的钮（参考小窗）。</text>
-<text x="30" y="3101" font-size="22" fill="#111" font-weight="bold" text-anchor="start">八、三种高亮</text>
-<line x1="30" y1="3111" x2="1370" y2="3111" stroke="#ccc"/>
-<rect x="30.0" y="3131" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#1565c0" stroke-width="2"/>
-<text x="44.0" y="3159" font-size="17" fill="#1565c0" font-weight="bold" text-anchor="start">Selection</text>
-<text x="44.0" y="3183" font-size="13" fill="#333" font-weight="normal" text-anchor="start">选中了哪些东西。图元的 Selection 存在图元表的 select 列里；</text>
-<text x="44.0" y="3201" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这一层直接选着的部件记在 view_layer.selected。</text>
-<rect x="481.3333333333333" y="3131" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#ef6c00" stroke-width="2"/>
-<text x="495.3333333333333" y="3159" font-size="17" fill="#ef6c00" font-weight="bold" text-anchor="start">预选（preselect）</text>
-<text x="495.3333333333333" y="3183" font-size="13" fill="#333" font-weight="normal" text-anchor="start">光标停着时，亮出「按下去会作用在谁」。不存，只是显示。</text>
-<rect x="932.6666666666666" y="3131" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#6a1b9a" stroke-width="2"/>
-<text x="946.6666666666666" y="3159" font-size="17" fill="#6a1b9a" font-weight="bold" text-anchor="start">拾取高亮</text>
-<text x="946.6666666666666" y="3183" font-size="13" fill="#333" font-weight="normal" text-anchor="start">多步工具里这一下吸到、拾到的点、边、面。不存。</text>
-<text x="30" y="3261" font-size="13" fill="#666" font-weight="normal" text-anchor="start">没画的：对齐（锁轴、取整、吸附）——工具仪表盘上现在有吸附的总开关、吸到几何、取整和锁轴的披露，规矩这几天还在改，定下来再进这张。VR 里怎么做（没接）。每把工具的手感细节（在程序和</text>
-<text x="30" y="3280" font-size="13" fill="#666" font-weight="normal" text-anchor="start">ai-docs/20261202-mode-tool-conventions.md）。</text>
-<text x="30" y="3313" font-size="13" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同名的 .gen.py。2026-11-30 Claude Opus 5.5 画；2026-12-06 Claude Fable 5.2 整理进 golden。</text>
+<rect x="30" y="2765" width="1340" height="62" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
+<text x="38" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">笔重按</text>
+<text x="258" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">笔没有 Shift，重按 = 按着 Shift：重按点 = 加选 / 换 Active，重按双击、三击 = 加上；重按拖 = 刷选、</text>
+<text x="258" y="2800" font-size="13" fill="#222" font-weight="normal" text-anchor="start">加上（试行，不看「空处拖」）；重按点空处 = 选区不动。只在笔尖碰到就算的工具里（选择、变换，②b 的点一</text>
+<text x="258" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">下）</text>
+<text x="958" y="2784" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-11 定</text>
+<text x="30" y="2845" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选区方式（替换 / 加选 / 减选 / 切换）、拾取范围（点 / 线 / 面）和空处拖（框 / 套索 / 刷选，12-11 起）常驻在工具仪表盘的条上。判法（user 12-02）：人一看就知道的不用披露；会让人觉得「为什么</text>
+<text x="30" y="2865" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选不了、为什么上一个没了」的要披露。</text>
+<text x="30" y="2907" font-size="22" fill="#111" font-weight="bold" text-anchor="start">七、屏幕上的几处</text>
+<text x="230" y="2907" font-size="14" fill="#666" font-weight="normal" text-anchor="start">各管一件事</text>
+<line x1="30" y1="2917" x2="1370" y2="2917" stroke="#ccc"/>
+<rect x="30.0" y="2937" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
+<text x="42.0" y="2965" font-size="16" fill="#111" font-weight="bold" text-anchor="start">视口</text>
+<text x="42.0" y="2989" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：看着做</text>
+<text x="42.0" y="3013" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模型、把手、预选、拾取高亮、吸附点</text>
+<text x="42.0" y="3031" font-size="13" fill="#333" font-weight="normal" text-anchor="start">和引导线、框选的圈。跟着选区的小页</text>
+<text x="42.0" y="3049" font-size="13" fill="#333" font-weight="normal" text-anchor="start">钉在选区旁边。</text>
+<rect x="300.4" y="2937" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
+<text x="312.4" y="2965" font-size="16" fill="#111" font-weight="bold" text-anchor="start">左栏</text>
+<text x="312.4" y="2989" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：拿哪把工具</text>
+<text x="312.4" y="3013" font-size="13" fill="#333" font-weight="normal" text-anchor="start">模式工具；末尾一格 = 进着的快捷工</text>
+<text x="312.4" y="3031" font-size="13" fill="#333" font-weight="normal" text-anchor="start">具；带成员的格子有小三角。钮上有小</text>
+<text x="312.4" y="3049" font-size="13" fill="#333" font-weight="normal" text-anchor="start">字和键。</text>
+<rect x="570.8" y="2937" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
+<text x="582.8" y="2965" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（右下）</text>
+<text x="582.8" y="2989" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：这把工具的选项</text>
+<text x="582.8" y="3013" font-size="13" fill="#333" font-weight="normal" text-anchor="start">条上几格 + 「…」。上条的 = 要常</text>
+<text x="582.8" y="3031" font-size="13" fill="#333" font-weight="normal" text-anchor="start">驻披露的；别的全部进「…」。马后炮</text>
+<text x="582.8" y="3049" font-size="13" fill="#333" font-weight="normal" text-anchor="start">叠在它上方，和工具选项分开。</text>
+<rect x="841.1999999999999" y="2937" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
+<text x="853.1999999999999" y="2965" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右键弹出</text>
+<text x="853.1999999999999" y="2989" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：即时命令</text>
+<text x="853.1999999999999" y="3013" font-size="13" fill="#333" font-weight="normal" text-anchor="start">几栏图标格子（工具调色盘）：编辑、</text>
+<text x="853.1999999999999" y="3031" font-size="13" fill="#333" font-weight="normal" text-anchor="start">部件（栏名「层次编辑」）、选择、这</text>
+<text x="853.1999999999999" y="3049" font-size="13" fill="#333" font-weight="normal" text-anchor="start">一层。推荐格照选区的样子挑；「更多</text>
+<text x="853.1999999999999" y="3067" font-size="13" fill="#333" font-weight="normal" text-anchor="start">›」在同一个窗里换一层。</text>
+<rect x="1111.6" y="2937" width="258.4" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
+<text x="1123.6" y="2965" font-size="16" fill="#111" font-weight="bold" text-anchor="start">右上角</text>
+<text x="1123.6" y="2989" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：视图</text>
+<text x="1123.6" y="3013" font-size="13" fill="#333" font-weight="normal" text-anchor="start">导航控件：视图方块 + 平移、缩放的</text>
+<text x="1123.6" y="3031" font-size="13" fill="#333" font-weight="normal" text-anchor="start">拖柄；浮窗的钮（参考小窗）。</text>
+<text x="30" y="3153" font-size="22" fill="#111" font-weight="bold" text-anchor="start">八、三种高亮</text>
+<line x1="30" y1="3163" x2="1370" y2="3163" stroke="#ccc"/>
+<rect x="30.0" y="3183" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#1565c0" stroke-width="2"/>
+<text x="44.0" y="3211" font-size="17" fill="#1565c0" font-weight="bold" text-anchor="start">Selection</text>
+<text x="44.0" y="3235" font-size="13" fill="#333" font-weight="normal" text-anchor="start">选中了哪些东西。图元的 Selection 存在图元表的 select 列里；</text>
+<text x="44.0" y="3253" font-size="13" fill="#333" font-weight="normal" text-anchor="start">这一层直接选着的部件记在 view_layer.selected。</text>
+<rect x="481.3333333333333" y="3183" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#ef6c00" stroke-width="2"/>
+<text x="495.3333333333333" y="3211" font-size="17" fill="#ef6c00" font-weight="bold" text-anchor="start">预选（preselect）</text>
+<text x="495.3333333333333" y="3235" font-size="13" fill="#333" font-weight="normal" text-anchor="start">光标停着时，亮出「按下去会作用在谁」。不存，只是显示。</text>
+<rect x="932.6666666666666" y="3183" width="437.3333333333333" height="96" rx="8" fill="#fff" stroke="#6a1b9a" stroke-width="2"/>
+<text x="946.6666666666666" y="3211" font-size="17" fill="#6a1b9a" font-weight="bold" text-anchor="start">拾取高亮</text>
+<text x="946.6666666666666" y="3235" font-size="13" fill="#333" font-weight="normal" text-anchor="start">多步工具里这一下吸到、拾到的点、边、面。不存。</text>
+<text x="30" y="3313" font-size="13" fill="#666" font-weight="normal" text-anchor="start">没画的：对齐（锁轴、取整、吸附）——工具仪表盘上现在有吸附的总开关、吸到几何、取整和锁轴的披露，规矩这几天还在改，定下来再进这张。VR 里怎么做（没接）。每把工具的手感细节（在程序和</text>
+<text x="30" y="3332" font-size="13" fill="#666" font-weight="normal" text-anchor="start">ai-docs/20261202-mode-tool-conventions.md）。</text>
+<text x="30" y="3365" font-size="13" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同名的 .gen.py。2026-11-30 Claude Opus 5.5 画；2026-12-06 Claude Fable 5.2 整理进 golden。</text>
 </svg>

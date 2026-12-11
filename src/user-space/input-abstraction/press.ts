@@ -30,7 +30,9 @@ export type Motion = "tap" | "drag" | null;
 export interface RawSample { readonly x: number; readonly y: number; readonly t: number; readonly device: Device; readonly pressure: number; readonly vp: { readonly h: number } }
 export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
-export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion };
+/** hardPress（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔尖碰到就算的工具里（penPress = "contact"），
+ *  这一下在分出点还是拖之前判到过重按（判法 hard-press.ts，原样）。只报，意思归用的人（现在只有默认选择行为认它）；要重按才算按下的工具里不带（每一下都是重按）。 */
+export type Classified<S extends RawSample> = S & { readonly kind: InputKind; readonly clicks: number; readonly motion: Motion; readonly hardPress?: boolean };
 /** 这一下按下时调用方说的：笔在这把工具里是不是要重按才算按下。 */
 export interface PressEnv { readonly penPress: "contact" | "hard" }
 
@@ -42,8 +44,11 @@ interface Contact<S extends RawSample> {
   down: S | null;
   clicks: number;
   dragging: boolean;
+  /** 笔尖碰到就算的工具里，分出点还是拖之前判到过重按。 */
+  hardPress: boolean;
 }
 
+type Emit<S extends RawSample> = (k: InputKind, at: S, clicks: number, motion: Motion, hardPress?: boolean) => void;
 /** 不报压感的笔、鼠标报的那几个数。 */
 const blankPressure = (p: number): boolean => !Number.isFinite(p) || p === 0 || p === 0.5 || p === 1;
 
@@ -62,17 +67,18 @@ export class PressClassifier<S extends RawSample> {
 
   feed(kind: RawKind, s: S, env: PressEnv): Classified<S>[] {
     const out: Classified<S>[] = [];
-    const emit = (k: InputKind, at: S, clicks: number, motion: Motion): void => { out.push({ ...at, kind: k, clicks, motion }); };
+    const emit: Emit<S> = (k, at, clicks, motion, hardPress) => { out.push({ ...at, kind: k, clicks, motion, ...(hardPress ? { hardPress } : {}) }); };
     if (kind === "down" && this.grace && s.device === "pen") { this.grace = null; this.moved(s, emit); return out; }   // 宽限里笔又落下 = 当没断过
     this.flush(emit);
     switch (kind) {
       case "down": {
         const hard = s.device === "pen" && env.penPress === "hard" && (this.penPressure || !blankPressure(s.pressure));
-        const c: Contact<S> = { hard, pen: null, down: null, clicks: 1, dragging: false };
+        const c: Contact<S> = { hard, pen: null, down: null, clicks: 1, dragging: false, hardPress: false };
         this.c = c;
         if (s.device === "pen") {
           const st = pressDown({ t: s.t, p: s.pressure, x: s.x, y: s.y });
           c.pen = st.state;
+          if (!hard && st.hit && (this.penPressure || !blankPressure(s.pressure))) c.hardPress = true;   // 落笔那一下就够重（hard-press ①）
           if (hard) { if (st.hit) this.press({ ...s, x: st.hit.x, y: st.hit.y }, emit); else emit("hover", s, 1, null); return out; }
         }
         this.press(s, emit);
@@ -94,29 +100,30 @@ export class PressClassifier<S extends RawSample> {
   /** 抬笔宽限到点了：交出压着的那一下抬起。 */
   wake(now: number): Classified<S>[] {
     const out: Classified<S>[] = [];
-    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion) => { out.push({ ...at, kind: k, clicks, motion }); });
+    if (this.grace && now >= this.grace.until) this.flush((k, at, clicks, motion, hardPress) => { out.push({ ...at, kind: k, clicks, motion, ...(hardPress ? { hardPress } : {}) }); });
     return out;
   }
 
-  private flush(emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
+  private flush(emit: Emit<S>): void {
     const g = this.grace;
     if (!g) return;
     this.grace = null;
     this.finish(g.at, emit);
   }
-  private press(at: S, emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
+  private press(at: S, emit: Emit<S>): void {
     const c = this.c!, rule = tapRulePx(at.device, at.vp), lt = this.lastTap;
     c.clicks = lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach ? lt.clicks + 1 : 1;
     c.down = at;
-    emit("press", at, c.clicks, null);
+    emit("press", at, c.clicks, null, c.hardPress);
   }
-  private moved(s: S, emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
+  private moved(s: S, emit: Emit<S>): void {
     const c = this.c;
     if (!c) { emit("hover", s, 1, null); return; }
     if (c.pen) {
       const st = pressMove(c.pen, { t: s.t, p: s.pressure, x: s.x, y: s.y });
       c.pen = st.state;
       if (pressureKnown(st.state)) this.penPressure = true;
+      if (!c.hard && st.hit && !c.dragging && this.penPressure) c.hardPress = true;   // 碰到就算的工具里：还没分出点还是拖时重按了一下 = 这一下带「重按」
       if (c.hard && !c.down) { if (st.hit) this.press({ ...s, x: st.hit.x, y: st.hit.y }, emit); else { emit("hover", s, 1, null); return; } }
       else if (c.hard && st.hit) {   // 按住当中又重按了一下：先把挪到猛升之前那一刻的位置交掉，再报「重按」
         const at = { ...s, x: st.hit.x, y: st.hit.y };
@@ -127,22 +134,22 @@ export class PressClassifier<S extends RawSample> {
     }
     this.dragTo(c, s, emit);
   }
-  private dragTo(c: Contact<S>, s: S, emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
+  private dragTo(c: Contact<S>, s: S, emit: Emit<S>): void {
     const d = c.down!;
     if (!c.dragging) {
       if (hypot(s.x - d.x, s.y - d.y) <= tapRulePx(s.device, s.vp).slop) return;   // 还在容差里：不发东西
       c.dragging = true;
-      emit("dragStart", d, c.clicks, "drag");
+      emit("dragStart", d, c.clicks, "drag", c.hardPress);
     }
-    emit("drag", s, c.clicks, "drag");
+    emit("drag", s, c.clicks, "drag", c.hardPress);
   }
-  private finish(s: S, emit: (k: InputKind, at: S, clicks: number, motion: Motion) => void): void {
+  private finish(s: S, emit: Emit<S>): void {
     const c = this.c;
     this.c = null;
     if (!c || !c.down) return;   // 轻按着找位置就抬起了 = 什么都没按下
     if (c.pen && pressureKnown(c.pen)) this.penPressure = true;
-    if (c.dragging) { this.lastTap = null; emit("release", s, c.clicks, "drag"); return; }
+    if (c.dragging) { this.lastTap = null; emit("release", s, c.clicks, "drag", c.hardPress); return; }
     this.lastTap = { t: s.t, x: c.down.x, y: c.down.y, device: c.down.device, clicks: c.clicks };
-    emit("tap", c.down, c.clicks, "tap");
+    emit("tap", c.down, c.clicks, "tap", c.hardPress);
   }
 }

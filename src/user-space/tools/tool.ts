@@ -25,7 +25,7 @@ import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import type { AreaHit, ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
+import type { AreaHit, AreaRule, ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
@@ -56,6 +56,8 @@ export interface RawPointerSample {
 export interface PointerSample extends RawPointerSample {
   readonly clicks: number;
   readonly motion: Motion;
+  /** 笔尖碰到就算的工具里，这一下在分出点还是拖之前判到过重按（输入抽象层判好的，press.ts；工具不读压力）。现在只有默认选择行为认它：重按 = 加选，重按拖 = 刷选（2026-12-11）。 */
+  readonly hardPress?: boolean;
 }
 /** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark { readonly at: Pt3; readonly kind: string; readonly on?: ElementRef | null }
@@ -133,7 +135,8 @@ export interface ToolCtx {
   /** 框选 / 套索这一刻在屏幕上的样子（画布本地 CSS 像素，一圈折线；页面画虚线）。不叫 = 这一帧没有。 */
   area(pts: readonly { readonly x: number; readonly y: number }[] | null): void;
   /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
-  pickArea(area: ScreenArea, at: PointerSample): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
+  /** rule：inside = 整个进来才算（框选、套索，不写 = 这个）；touch = 刷到就算（刷选）。 */
+  pickArea(area: ScreenArea, at: PointerSample, rule?: AreaRule): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
   guides(g: readonly Guide[]): void;
   /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
   preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;
