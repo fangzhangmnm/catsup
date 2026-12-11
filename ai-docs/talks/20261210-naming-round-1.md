@@ -87,3 +87,11 @@ user：「关键是用这个原则把下半场也更新一下」。表里带「�
 - `deleteNotReadProperties` → `deleteUnsupportedVersionProperties`（E05）。
 
 没动的：画风的键（G 组）、配置组（F 组）、中文说法（H 组大部分）、大小写两种写法（snake_case / camelCase）——原则对它们没给新答案，照第一版的建议留着等下半场。
+
+## 下半场
+
+### 12. `pp` → `extrude`；推拉 = extrude 的一种模式
+- user：「pushpull: pp这个名字太搞笑了。不过pushpull还是extrude是一个送命题，就是brep和mesh里面的同一个生态位，但是实质不同的东西，需要同名吗。英语里面exturde是不是不包括pull或者挖洞？但是blender里面就是啊。以及我快捷键是想统一的」「但是万一未来有一个比fable还厉害的ai帮我实现brep和mesh变成同一个编辑模式的梦想了，怎么办」
+- AI 查到：`pp` 是两个模式共用的一把工具类型（同一个位置、同一个键），硬表面里推拉、自由建模里调 `mesh.extrude*`；配置组里两边的字段混着。英语：extrude 本义往外挤，但 CAD 的 Extrude 包括切（Fusion 的 Cut、Onshape 的 Remove、SolidWorks 的 Extruded Cut）；Push/Pull 是 SketchUp 的工具名。实质不同：推拉把模型当实心（推穿挖洞、共面合并），mesh 挤出是复制加连侧面。AI 提命令分开叫（mesh.extrude / pushPull），工具位和键合一。
+- user：「能不能统一叫extrude，不用pushpull，反正大家都认识我是山寨」「然后其实反而是那个做梦的场景反而能解决这个问题：如果真的有那种好事，就是两个exturde有区别，是不同的exturde模式，加一个界定，就像blender的extrude manifold那样」「所以extrude定，不要有pushpull」
+- **定**：工具位、配置组叫 `extrude`，不留 pushPull。推拉那种行为 = extrude 的一种模式，名字带限定词（Blender 3.0 的 Extrude Manifold 做的就是这件事：往里挤时合并、溶解相邻的面）；候选 `extrudeManifold`，tentative。按行为起名、不按几何类型。
