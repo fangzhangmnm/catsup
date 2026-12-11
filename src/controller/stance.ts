@@ -232,6 +232,6 @@ export type PenPress = "seek" | "grab";
  * 新程序（2026-11-30，UX 表第 2 件，Claude Opus 5.5）：输入抽象层（src/user-space/input-abstraction/press.ts）按下时问这张表——在表里 = 笔要重按才算按下（seek 和 grab 眼下一样：
  * 轻按找位置、重按起手、抬笔落定；grab 的「轻点选、轻按把手就拖」没接），不在表里 = 笔尖碰到就算按下。拉出（create）照设计稿第三节「轻按找位置，重按定位置」进表。
  */
-export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", shrink: "grab", extrude: "grab", inset: "grab", copy: "grab" } };   // 复制 2026-12-02 进表：和挤出同一族（user「也需要和extrude一样有重按的手感」）   // 变换 2026-11-30 出表：点 = 选、拖 = 框选、拖手柄，和「选」一样笔尖碰到就算
+export const PEN_PRESS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, PenPress>>>>> = { freeform: { knife: "seek", loop_cut: "seek", poly_build: "seek", create: "seek", move: "grab", rotate: "grab", scale: "grab", copy: "grab" } };   // 2026-12-11 user：挤出、插入（倒角）、膨胀（沿法线）不需要悬停 = 出表；刀、环切、面需要悬停 = 在表（「刀需要，因为容易点歪，insert extrude bevel不容易点歪」）；系统的整理 user 以后自己做   // 复制 2026-12-02 进表：和挤出同一族（user「也需要和extrude一样有重按的手感」）   // 变换 2026-11-30 出表：点 = 选、拖 = 框选、拖手柄，和「选」一样笔尖碰到就算
 export function penPressOf(mode: ModeId, tool: Tool): PenPress | null { return PEN_PRESS[mode]?.[tool] ?? null; }
 export function deviceOf(pointerType: string): Device { return pointerType === "mouse" ? "mouse" : pointerType === "pen" ? "pen" : "finger"; }
