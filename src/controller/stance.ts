@@ -147,8 +147,8 @@ const GEOMETRY: Partial<Record<Tool, Stance>> = {
   select: S({ grab: "element", tap: "select", emptyDrag: "box",   /* 框 / 套索 = 选项「空处拖」（tool-config select.drag，v0.16.11） */ direction: "none", snap: "none", shift: "点 = 切换、框 = 加", ctrl: "减选", alt: "—", center: "none", lock: null, grammar: "direct", after: "none", charge: false, intent: false, todo: "再点选区 = 扩缩条" }),
   line: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "—", alt: "—", lock: "axis", intent: true }),
   rect: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "临时从中心", alt: "—", lock: "plane", intent: false }),
-  crect: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "临时从角", alt: "—", lock: "plane", intent: false }),
-  rrect: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "—", alt: "—", lock: "plane", intent: false }),   // 三击：边 / 角度 / 长度（user 10-26）
+  center_rectangle: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "临时从角", alt: "—", lock: "plane", intent: false }),
+  rotated_rectangle: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "—", alt: "—", lock: "plane", intent: false }),   // 三击：边 / 角度 / 长度（user 10-26）
   circle: S({ ...HARD_PICK, direction: "drawPlane", ctrl: "—", alt: "—", lock: "plane", intent: false }),
   arc: S({ ...HARD_PICK, direction: "drawPlane", shift: "提示里显示扫过的角度", ctrl: "—", alt: "—", lock: "plane", intent: false }),
   move: S({ grab: "element", tap: "place", emptyDrag: "none", direction: "frame", snap: "infer", shift: "格点反转", ctrl: "复制（Alt / ⌘ 也认 → §3-2 要改）", alt: "（= 复制）", center: "grab", lock: "axis", grammar: "steps", after: "none", charge: true, intent: true, todo: "第一下先悬停找参考点再取（user 10-24）" }),
@@ -207,7 +207,7 @@ const PAINT_STROKE = { grab: "scrub" as const, tap: "apply" as const, emptyDrag:
 const PAINT: Partial<Record<Tool, Stance>> = {
   paint_pen: S({ ...PAINT_STROKE }),
   paint_eraser: S({ ...PAINT_STROKE }),
-  eyedrop: S({ ...PAINT_STROKE, grab: "none", tap: "apply" }),
+  eyedropper: S({ ...PAINT_STROKE, grab: "none", tap: "apply" }),
   paint_bucket: S({ ...PAINT_STROKE }),   // 油漆桶（2026-11-13）：点一下 = 填一张面，按住拖过去 = 经过的面都填（整个一拖一步）
 };
 

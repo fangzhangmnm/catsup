@@ -146,3 +146,6 @@ H26	中文说法	辉光、残影、塑料壳、色阶、遮蔽、线稿	bloom、
 E41	命令参数	modifier.* 的 guid	修改器清单里的那一项	—	—	—	user定	modifier；modifier.add 里新铸的 = new_modifier	按角色起名；asset 在这五条命令里已经指那个定义	12-11：「好，这个确实是按照新的命名规范来的」
 C09	asset 的 JSON 字段	带连字符的名字：app-state、catsup-kernel、catsup-workbench、catsup-container、reference-window、unknown-type；画风的值 crt-tv、crt-pc、reflective-color、reflective-mono、ordered-4x4	存进文件的模块名和值	—	—	—	user定	全部换成下划线：app_state、catsup_kernel……crt_tv、ordered_4x4	published 的名字一律 snake_case（C08）	12-11：「对」
 F08	配置组的字段	proportional.proportional	衰减编辑的开关	—	—	use_proportional_edit	user定	enabled	去掉组名前缀之后要一个名字；和修改器那一项的 enabled 同一个词	12-11：「可以」
+F09	配置组	rrect（工具 id）	三下画一个可以立起来的矩形：第一条边、绕边的角度、第二条边的长度	—	—	—；SketchUp = Rotated Rectangle	user定	rotated_rectangle	不缩写；图形学、gamedev、Blender 里没有这把工具，取 SketchUp 的原名	12-11：「三把工具也按照用语规范重命名一下」（名字是 AI 照指导意见起的）
+F10	配置组	crect（工具 id）	从中心往外拉的矩形	—	—	—；CAD（SolidWorks、Fusion 360、Onshape）= Center Rectangle；SketchUp = 矩形工具按住 Ctrl	user定	center_rectangle	不缩写；取 CAD 里这把工具的名字	12-11：同上
+F11	配置组	eyedrop（工具 id）	从画面上取颜色	—	—	Eyedropper；Photoshop = Eyedropper Tool	user定	eyedropper	Blender 和画图软件的原词	12-11：同上

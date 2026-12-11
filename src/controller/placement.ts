@@ -22,7 +22,7 @@ export interface RailGroup {
 }
 
 /** 形状格的一组（矩形 / 中心矩形 / 圆角矩形 / 圆 / 弧）。橡皮格的一组 = tool-ids.ts ERASERS（SSoT 在那）。 */
-export const SHAPES: readonly Tool[] = ["rect", "crect", "rrect", "circle", "arc"];
+export const SHAPES: readonly Tool[] = ["rect", "center_rectangle", "rotated_rectangle", "circle", "arc"];
 /** 第一组常驻（不吃预算）。 */
 export const RAIL_FIRST: readonly RailSlot[] = [{ tool: "select" }, { tool: "line" }, { flyout: "shapes" }, { flyout: "erasers" }];
 export const RAIL_GROUPS: readonly RailGroup[] = [
@@ -40,7 +40,7 @@ export const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<
 };
 export const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = {
   // 自由建模 2026-11-30 起不走定死一列，走 RAIL_GROUPED（user 定的三组清单）
-  paint: ["paint_pen", "paint_eraser", "eyedrop", "paint_bucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
+  paint: ["paint_pen", "paint_eraser", "eyedropper", "paint_bucket"],   // 画画（贴图主线 1-7）：笔、橡皮、吸管；油漆桶（2026-11-13）
   object: ["select", "transform", "move", "rotate", "scale"],   // 摆放（空物体，第 1 版第五节第 3 条）：选、变换（主工具）、移动 / 旋转 / 缩放；要几何的工具不在这个工作台里
   verify: ["walk", "select", "transform", "tape"],   // 2026-10-30 user「验证的移动旋转收第一个...量角器 圆规 座标架收第二个...」「然后变换也归验证的tools，常驻，放移动旋转那一家」
 };

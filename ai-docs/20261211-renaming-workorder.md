@@ -170,3 +170,15 @@ user 12-11 的原话（一条消息）：「不回退号，然后也不用说，
 顺带看到、没修的：`test/freeform-atoms.test.ts` 在出题器的骰子次数变了的时候红过一次（`splitEdges refused (atoms.ring: points 3 and 6 have no edge row) but wrote`）——骰子次数改回和以前一样之后不红。是一条换一组随机数才露出来的毛病，不是这一批带进来的；在哪一组数上露出来没有留下。
 
 这一轮 major 没有收（`api/open-major-round.txt` 还在）：user「等这个做完之后再稳定一段时间再收，甚至是等整个绘制纪元做完再收都可以」。
+
+## 第七批：三把工具的 id（v0.23.45，2026-12-11，Claude Fable 5.2）
+
+user 12-11：「三把工具也按照用语规范重命名一下」「改名的时候记得一定要用语言服务」。
+
+- `rrect` → `rotated_rectangle`（SketchUp 的 Rotated Rectangle）；`crect` → `center_rectangle`（CAD 的 Center Rectangle）；`eyedrop` → `eyedropper`（Blender、画图软件）。依据 = 指导意见的「不缩写」「published 的名字一律 snake_case」「取同一个生态位里最知名的名字」。名字是 AI 照指导意见起的；用语规范的表里加了 F09、F10、F11 三行。
+- 只改新程序这一侧（`src/controller/ids.ts` 的 `Tool`）。老程序那一侧（`src/editor/tool-ids.ts`，还写着 `pp`、`offset`）没动。
+- 做法：语言服务的重命名改了 8 处（`Tool` 的声明、`keymap.ts` 的 `TOOL_CYCLES`、`placement.ts`）。字符串字面量的类型它只认得出直接标成 `Tool` 的地方；对象的键（`stance.ts` 3 处、`second-mode.ts` 2 处）和数组里的字符串（`tool-faces.ts` 2 处）是照类型检查的报错和查找补的。
+- 工具 id 存在工作台视图的 `tool` 那一格（这一轮已经是 2.0.0）；没有转换。
+- 类型检查过；全套 957 过，红的是原来那 4 条。
+
+没动、同一类的：`rect`（rectangle 的缩写，和这三把同一组）user 没点名，没改。

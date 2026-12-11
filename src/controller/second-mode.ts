@@ -20,8 +20,8 @@ export const SECOND_MODES: Partial<Record<Tool, readonly SecondMode[]>> = {
   softErase: [{ kind: "option", modes: ["geometry", "freeform"], key: "action", alt: "harden", badge: "硬", name: "硬化", mod: "Shift" }],
   weldErase: [{ kind: "option", modes: ["geometry"], key: "action", alt: "split", badge: "拆", name: "拆开", mod: "Shift" }],
   erase: [{ kind: "option", modes: ["freeform"], key: "action", alt: "dissolve", badge: "溶", name: "溶解", mod: "Shift" }],
-  rect: [{ kind: "swap", modes: ["geometry"], to: "crect" }],
-  crect: [{ kind: "swap", modes: ["geometry"], to: "rect" }],
+  rect: [{ kind: "swap", modes: ["geometry"], to: "center_rectangle" }],
+  center_rectangle: [{ kind: "swap", modes: ["geometry"], to: "rect" }],
 };
 /** 这个工作台里这把工具的另一种做法（没有 = null）。 */
 export function secondModeOf(tool: Tool, mode: ModeId): SecondMode | null { return SECOND_MODES[tool]?.find((s) => s.modes.includes(mode)) ?? null; }
