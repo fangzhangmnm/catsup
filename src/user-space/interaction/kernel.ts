@@ -623,6 +623,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
     penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.shortcutTool ?? base.state.tool) as ToolId) ? "hard" : "contact"),
+    longPressMenu: () => base.state.gesture === null && !base.state.shortcutTool && base.state.tool === "select",   // 长按 = 右键只在选择工具里（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）
     viewport: () => deps.vp,
   };
   return {

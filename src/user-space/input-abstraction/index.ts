@@ -100,6 +100,8 @@ export interface InputReceiver {
   gestureInProgress(): boolean;
   /** 问：这一刻手上的工具里，笔要不要重按才算按下。 */
   penPress(): PressEnv["penPress"];
+  /** 问：这一刻笔、手指长按算不算右键（弹菜单）。只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准（2026-12-11 修 iPad 笔停半秒被菜单截走）。 */
+  longPressMenu(): boolean;
   /** 问：这一刻的视口（CSS px）。 */
   viewport(): { readonly w: number; readonly h: number };
 }
@@ -143,7 +145,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
     fingerDraws: () => false, devices: opts.devices,
-    longPressEnabled: () => !receiver.gestureInProgress(),   // 笔、手指长按 = 右键（UX 表第 41 件：长按菜单里也有快捷工具）；手势里不弹
+    longPressEnabled: () => receiver.longPressMenu(),   // 笔、手指长按 = 右键，开不开由接收端答（老程序 main.ts：只在选择工具里）
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
