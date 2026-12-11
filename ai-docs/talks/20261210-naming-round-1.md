@@ -95,3 +95,28 @@ user：「关键是用这个原则把下半场也更新一下」。表里带「�
 - AI 查到：`pp` 是两个模式共用的一把工具类型（同一个位置、同一个键），硬表面里推拉、自由建模里调 `mesh.extrude*`；配置组里两边的字段混着。英语：extrude 本义往外挤，但 CAD 的 Extrude 包括切（Fusion 的 Cut、Onshape 的 Remove、SolidWorks 的 Extruded Cut）；Push/Pull 是 SketchUp 的工具名。实质不同：推拉把模型当实心（推穿挖洞、共面合并），mesh 挤出是复制加连侧面。AI 提命令分开叫（mesh.extrude / pushPull），工具位和键合一。
 - user：「能不能统一叫extrude，不用pushpull，反正大家都认识我是山寨」「然后其实反而是那个做梦的场景反而能解决这个问题：如果真的有那种好事，就是两个exturde有区别，是不同的exturde模式，加一个界定，就像blender的extrude manifold那样」「所以extrude定，不要有pushpull」
 - **定**：工具位、配置组叫 `extrude`，不留 pushPull。推拉那种行为 = extrude 的一种模式，名字带限定词（Blender 3.0 的 Extrude Manifold 做的就是这件事：往里挤时合并、溶解相邻的面）；候选 `extrudeManifold`，tentative。按行为起名、不按几何类型。
+
+### 13. 推拉的配置、new_starting_face
+- user：「配置肯定得分开，你觉得怎么区分？」→ AI 先提按行为分（extrude / extrudeManifold）。user：「或者就叫extrude manifold，但是我觉得数学意义上sketchup的pp也不是extrude maifold啊」。
+- AI：manifold 说的是结果保证是 2-流形，SketchUp 不保证；推穿挖洞、共面合并是 SketchUp 对所有几何的清理。推拉和普通挤出只差「旁边顺着方向的面拉长、不长新侧面」，SketchUp 的 Ctrl（create new starting face）就是这个开关。
+- user：「或者用extrude_freeform和extrude_hardSurface？但是命令都用extrude对吧」「extrudeFreeform、extrudeHardSurface 好，这样以后只有有歧义的才这么分」「表里的候选 extrudeManifold 撤」。
+- **定**：命令都叫 extrude，推拉 = extrude 加开关 `new_starting_face`；配置组按编辑模式分 `extrude_freeform`、`extrude_hard_surface`（后来定 snake_case）；只有会混淆的才加限定词分组。
+
+### 14. 第二批：命令名和参数
+- 定：`delete_unsupported_version_properties`；`set_geometry_metadata` / `delete_geometry_metadata`（user：「note确实是常用词（不好的意思）」；它写的是 safetensors 头里的 __metadata__）；`revert_property_override`；`loop_cut`；`make_edge_face`（user：「如果blender也用这么akward的话」）；`collapse` 先定过、后面改谈一个 merge（下面）；`part.set_transform`；`matrix`；`active_path`（user：「之前是出过事故你说的layer我以为是layer系统的layer」）；`join`（user：「你说了一大堆我其实没听懂差别在哪里」→ AI：没有实质差别）；`uv_map`、`texel_density`；`select_around`、`select_linked` 保留；`scale_axes_rotation`（user 提 scaleAxisOrientation / scalePrincipleAxes；AI：是 principal，值是一个旋转）。
+- 量 / 增量：user「unity不都是transform.position吗…不过图形学真的在用translation吗」→ AI：Unity 也是 position 是状态、Translate() 是增量；glTF、USD 用 translation。user：「对，量是position，增量是translation」「property 我说过了我偏好position」。offset：user「按这个来，不考虑是不是矢量标量…translation = 自由方向的位移，offset = 沿已知方向（法线、边）走多远」。
+- `meters`：AI 查出 movePoints 存的是目标位置，第一版的 offsets 不对，建议 positions（user 没表态）。
+- merge：user「对，关键就是一个merge带不同的方式还是不同的merge. 为什么不是一个uber merge，而是bydistance分出来」→ AI：Blender 的 M 菜单就是一个大 merge，两条独立的轴（哪些点并、并到哪），建议一个 `mesh.merge`；**tentative**。weld 并进 merge：**定**。
+- 原则：「同一个生态位、行为略不同时，用最知名的名字」三条（user 第 3 条加了「或者有歧义，有不同版本的」）**定**；Blender 旧名不做代理、报错指路 **定**（user：「不做」「可以」）；Unity 的坏命名历史遗留也不学 **定**。
+- 大小写：user「我建议是可能命令的函数用camel case，但是名字，数据，以后的脚本，都是snake case；但是脚本可能就是js啊。帮我纠结一下」→ AI：看名字会不会过边界（键位表存命令名、修改器参数原样进文件），过边界的一律 snake_case。user：「好，这么做，做彻底，这个代价不疼，疼的是改数据契约，但是我们今天都不考虑」。**定**。
+- partial 的 meta：AI 读成「把程序里绑死的东西拆成写在文件里的参数」= Parameterize Function / defunctionalization；起名上「通用名 + 限定词」说明绑了什么。只是交流，没定规矩。
+
+### 15. 指东西的参数、name、inset
+- user：「column其实是which column的语义对吧，能不能普查一下，所有的which xxx都应该有个id之类的」→ AI 普查 610 个参数：同一个角色叫法不一（被操作的 asset 叫 guid / asset / owner；新铸的 GUID 有七种叫法；dest 一个名字两种指法）。
+- 定：被操作的 asset 按角色叫 `asset`、部件命令里 `owner`（**tentative**，user：「先试行，我怎么看diff」→ 改名预览 `golden/terminology/param-renames.tsv`）；新铸的加 `new_` 前缀（**定**）。
+- user：「我们系统里面是用int还是string来指的？如果是string或者guid为什么不用_name或者_guid…asset的name? property的name? attribute的name? 抓到一个大象！」→ AI：指东西四种 guid、name、index、path；name 有身份的键和给人看的标签两个意思。user：「指东西的四种叫 guid、name、index、path；name 专指当身份用的键。 可以」；AI 提 USD 的 display_name，user：「name 和displayname，我有点不建议，容易误导新手小白程序员，我们真的需要display_name吗」→ AI 同意不要。**定**：不加 display_name；asset 的 name 是标签、可重名，身份是 GUID。
+- 后缀：AI 查 glTF（node.mesh 不加）、USD、Blender（int 常加 _index、名字多半不加）、ORM（_id 是为了和对象本身区分），建议按角色起名不加后缀、两种指法才加。**user 没定**。
+- inset：user「快捷键是I对吧，那么叫inset…inset还是insert?…不过我们还是会往外啊，也许反而都叫offset更好？…也许不应该让名字跟着快捷键跑，这么说是不是两个extrude也都叫pushpull好？…以后sketchup的那个多面插件的pushpull又应该叫extrude?」→ AI：是 inset 不是 insert；名字取最知名的、和 Blender 的键同源，不是追快捷键；多面推拉插件就是普通的 extrude，支持 extrude 的决定；往外是 outset 选项。user：「好， 那么inset extrude好了」。**定**。
+
+## 收束（2026-12-11）
+表：142 条，user 定的 57、tentative 8，其余是 AI 建议。命令和参数的改名预览 742 行，由 `param-renames.gen.py` 从 `api/commands.md` 生成。都只是名字，代码没改；真改名另起施工，改数据契约那部分今天不考虑（user）。

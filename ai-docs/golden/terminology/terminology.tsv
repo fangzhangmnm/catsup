@@ -13,7 +13,7 @@ B02	property	hidden	隐藏	visibility（USD）	active / enabled	hide_viewport	us
 B03	property	locked	锁住，不能编辑	—	locked（SketchUp）	—	保留	—	SketchUp 的 locked 同名	
 B04	property	select_locked	不能被选中	—	picking disabled（Unity）	hide_select（Disable Selection）	保留	—	比 Blender 的 hide_select 好懂	
 B05	property	layer	部件归哪个 layers asset	—	layer	collection；SketchUp = tag	保留	—	同 A06	
-B06	property	transform	部件相对它所在定义的变换；键 position、rotation{axis, angle}、scale	TRS：translation、rotation、scale（glTF）	position、rotation、scale（Unity）	location、rotation、scale	保留	—	键名和 Unity 一样；同一样数据在命令里叫 placement，见 E13	
+B06	property	transform	部件相对它所在定义的变换；键 position、rotation{axis, angle}、scale	TRS：translation、rotation、scale（glTF）	position、rotation、scale（Unity）	location、rotation、scale	user定	—（键 position 保留）	量叫 position，增量叫 translation（E14）	12-10：「property 我说过了我偏好position」
 B07	property	parts	定义里实例化别的定义的清单；项的键 guid、asset、override	instance（USD、OpenGL instancing）	prefab instance / child	instance；SketchUp = ComponentInstance；CAD = occurrence	tentative	instances	考古：user 11-26 把 instance 定给了展开出来的那一层（instanced object），part 是定义里的一项。和 CAD 对齐：定义里的一项 = instance，展开的那一次 = occurrence（D21），路 = occurrence path（H23）。children 放错了层（别家的 children 是展开后场景树里的父子）；part 在 CAD 里是零件的定义，又口语。界面上的中文叫法另定	12-10：「反正先这么定」
 B08	property	override	部件把它实例化的那个定义的某个 property 整个换掉	override（USD 的 over）	prefab override	library override	保留	—	三个圈子同名	
 B09	property	root	编辑器场景指着的根定义	root prim	scene root	—	保留	—	—	
@@ -28,6 +28,9 @@ C02	asset 的 JSON 字段	_timestamp	这份内容做出来的时间	timestamp	ti
 C03	asset 的 JSON 字段	unlisted	这个 JSON 里不在登记里的键，原样保留	unknown fields（protobuf）	—	—	user定	—	unlisted = 没有任何系统登记定义的 property，是正常的自定义数据。unknown = 程序读不懂的东西（声明里不认识的键、不认识的列种类、不认识的几何类型）。unsupported_version 是第三个概念（H08）	12-10：unlisted、unknown 都是官方词，两个概念
 C04	asset 的 JSON 字段	content	登记过的 property 住的地方	—	—	—	保留	—	—	
 C05	内核的头	conventions、written_by	kernel.json 里写的约定和写文件的程序	metadata（glTF 的 asset.generator）	—	—	保留	—	glTF 把 written_by 这种字段叫 generator，列出来供参考	
+C06	asset 的 JSON 字段	name（asset 的 property）	给人看的名字；部件可以覆盖	displayName（USD）	GameObject.name	Object.name	user定	—（不加 display_name）	asset 的身份是 GUID，名字是标签、可以重名；没有参数按名字指 asset。USD 要 displayName 是因为它的 prim name 是身份	12-10：「不要display_name」「容易误导新手小白程序员」
+C07	asset 的 JSON 字段	指东西的四种：guid、name、index、path	—	—	—	—	user定	guid、name、index、path	name = 人起的字符串；在容器里唯一的地方（property、attribute、semantic、配置组）按名字指；asset 的 name 只是标签	12-10：「可以」
+C08	asset 的 JSON 字段	大小写	过边界的名字：文件、命令名、参数、配置组和字段	—	—	bpy（snake_case）	user定	一律 snake_case；camelCase 只在 TS 实现的内部	同一个字段（比如修改器参数）不该在命令里一种写法、存进文件又一种；一条规则能用守卫机械地查	12-10：「好，这么做，做彻底」
 D01	mesh 的 domain	point	点	vertex	vertex	Point domain	user定	—	verts 不用（E01）	12-10：domain 名 point、edge、face、corner
 D02	mesh 的 domain	corner	一张面上的一个角	half-edge / face-vertex / wedge	—	Face Corner domain（BMesh 里叫 loop）	user定	—	Blender 同名	
 D03	mesh 的 domain	face、edge	面、边	face、edge	polygon、edge	Face、Edge domain	user定	—	—	
@@ -50,29 +53,29 @@ D19	mesh 的 domain	element（概念）	domain 里的一个，用 index 指	elem
 D20	brep 的 domain	point、edge、face、loop、edge_chain；corner、plane 待定	硬表面的几类元素（勘探报告第四节第 2 条的方向，没定稿）	vertex、edge、face、loop、coedge（B-rep）	—	SketchUp = Curve、ArcCurve	tentative	point、edge、face、loop、edge_chain	edge_chain = 一串有序的边算一样东西（圆、弧、折线；可以带圆心、半径），不叫 curve：curve 留给以后的样条线对象。corner 只在给 loop 里的有序项开表时有。plane 先是 face 上的一个 attribute，保留成 domain 的可能，等 brep 施工决策	12-10：edge_chain 可以；plane 看施工决策
 D21	mesh 的 domain	instanced object（词典第 138 行）	从根沿一条路展开出来、载进内存的那一次	occurrence（CAD：Onshape、STEP、Parasolid）	entity（运行时那一份照旧可以这么叫）	—	tentative	occurrence	occurrence 是窄词：只说经过展开这个机制得到的那个身份。instance 让给定义里的一项（B07）	12-10：「反正先这么定」
 D22	mesh 的内置 attribute	uv、texture coordinate	面上一点对着图上哪里	texture coordinate；glTF = TEXCOORD_0；USD = st	uv	UV Map	user定	统一写 uv	texture coordinate 字面上绑着贴图，这边的 UV 是通用映射	12-10：统一写 uv
-E01	命令参数（多处）	verts、useVerts、pickVerts	点（mesh.knife 的 verts、mesh.dissolve 的 useVerts、mesh.selectNonManifold 的 verts、配置组 pick 的 pickVerts）	vertices	vertices	vertices	user定	points、usePoints、pickPoints	domain 定的是 point	12-10：vert 改 point
+E01	命令参数（多处）	verts、useVerts、pickVerts	点（mesh.knife 的 verts、mesh.dissolve 的 useVerts、mesh.selectNonManifold 的 verts、配置组 pick 的 pickVerts）	vertices	vertices	vertices	user定	points、use_points、pick_points	domain 定的是 point	12-10：vert 改 point
 E02	命令参数	rows（setAttributeValues、deleteElements）	要写、要删的元素的编号	element indices	—	indices	user定	indices	语义就是元素在 domain 里的 index（从 0 起）。行、列是元婴存法的说法漏到了 API 上（H01、H02）	12-10：row 改 indices
 E03	命令	document.asset.addAttribute、addElements、setAttributeValues	加 attribute、加元素、写值	—	—	attributes.new、data.add	保留	—	和 Blender 的词一致	
 E04	命令	document.asset.remapUsers	把指着旧 asset 的 users 整批改指新的	—	—	Remap Users	user定	—	user 11-24 照 Blender 定的	
-E05	命令	document.asset.deleteNotReadProperties	删掉这个程序不认识而原样保留的 property	—	—	—	建议改	deleteUnsupportedVersionProperties	删的是有定义、版本不对拒读的 property（H08），不是 unknown，也不是 unlisted。名字跟着 H08 的官方词走	
-E06	命令	document.asset.setGeometryNote	给 asset 的表写一条 键 → 文字	metadata	—	custom property	拿不准	—	note 没有对应的行业词；最近的是 metadata / custom property	
-E07	命令	document.part.revertProperty	拿掉部件对某个 property 的 override	—	Revert（Unity 的 prefab override）	Reset override	保留	—	Unity 同名。前缀 document.part. 跟着 B07 走（E31）	
-E08	命令	mesh.cutLoop	环切	—	—	Loop Cut	建议改	mesh.loopCut	Blender 叫 Loop Cut，配置组已经叫 loopCut，命令和配置组两个写法	
+E05	命令	document.asset.deleteNotReadProperties	删掉这个程序不认识而原样保留的 property	—	—	—	user定	delete_unsupported_version_properties	删的是有定义、版本不对拒读的 property（H08），不是 unknown，也不是 unlisted。名字跟着 H08 的官方词走	12-10：「可以 可以」
+E06	命令	document.asset.setGeometryNote	给 asset 的表写一条 键 → 文字	metadata	—	custom property	user定	set_geometry_metadata、delete_geometry_metadata	写的是 geometry.safetensors 头里 __metadata__ 区的键 → 字符串（attribute 的声明以外的条目），用 safetensors 自己的词；也避开 geometry node	12-10：可以；「note确实是常用词（不好的意思）」
+E07	命令	document.part.revertProperty	拿掉部件对某个 property 的 override	—	Revert（Unity 的 prefab override）	Reset override	user定	revert_property_override	拿掉的是 override，不是把 property 恢复原样	12-10
+E08	命令	mesh.cutLoop	环切	—	—	Loop Cut	user定	mesh.loop_cut	Blender 叫 Loop Cut，配置组已经叫 loopCut，命令和配置组两个写法	12-10：「反正统一就行」
 E09	命令	mesh.flipFaces	翻面的朝向	reverse winding	flip normals	Flip Normals	保留	—	行为是翻面的绕序，flipFaces 没有歧义；Blender 的叫法列出来供 user 选	
-E10	命令	mesh.fillFaces	照 Blender 的 F：从给的点、边造面或者边	—	—	Make Edge/Face（edge_face_add）、Fill	拿不准	mesh.makeEdgeFace（候选）	它有时造的是一条边，叫 fillFaces 不全	
-E11	命令	mesh.mergeEach	每一组连着的边各自并成一个点	edge collapse	—	Merge > Collapse	建议改	mesh.collapse	图形学和 Blender 都叫 collapse；命令说明里自己写着老名字是 Collapse	
-E12	命令	mesh.weldOnto	给的点并到距离以内、没给的点上	weld	weld	Auto Merge	保留	—	weld 是图形学和 gamedev 的词	
-E13	命令	part.setPlacement	写部件的 transform 这个 property	local transform	setLocalPositionAndRotation	—；CAD = placement（FreeCAD、IFC）	建议改	part.setTransform	一个概念一个名字：property 叫 transform，命令跟着叫；placement、摆放退役（H09）。part.transform 是动词（再乘一个变换），part.setTransform 是写状态，动词做动作、名词做状态，不冲突（12-10 下半场照新原则重看）	
-E14	命令参数	transform 的 position（mesh.transform、part.transform、selection.transform）	这一次变换里平移多少	translation（glTF、X3D）	translation	translate value	建议改	translation	position 是「在哪」，translation 是「挪多少」；B06 的 property 里是位置，留 position；这几条命令里是增量	
-E15	命令参数	scaleOrientation、pivot	缩放沿哪个朝向、绕哪个点	X3D Transform 的 scaleOrientation、center	pivot	pivot point	保留	—	scaleOrientation 是 X3D 的原词；pivot 是 gamedev 和 Blender 的词	
-E16	命令参数	mesh.movePoints 的 meters	每个点挪多少	translation / offset	—	—	建议改	offsets	参数名写的是单位，不是它是什么	
-E17	命令参数	mesh.transformPoints 的 xform	变换矩阵	transform matrix（USD 的 Xform）	matrix	matrix	建议改	matrix	不缩写；xform 是 USD、Houdini 的缩写（12-10 下半场照新原则重看）	
-E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）	—	—	Select Linked（delimit Sharp）	保留	—	行为是 SketchUp 的，Blender 没有同样的一条	
+E10	命令	mesh.fillFaces	照 Blender 的 F：从给的点、边造面或者边	—	—	Make Edge/Face（edge_face_add）、Fill	user定	mesh.make_edge_face	多态：一圈开口的边补成面；一条链、两条边、几个点造一张面或一条边。Blender 界面叫 Make Edge/Face（edge_face_add）；Blender 的 Fill、Grid Fill 是别的操作	12-10：「如果blender也用这么akward的话」
+E11	命令	mesh.mergeEach	每一组连着的边各自并成一个点	edge collapse	—	Merge > Collapse	tentative	mesh.merge（分组：全部 / 每个连着的组 / 按距离；位置：中心 / 第一个 / 最后一个 / 给定的点；unselected）	Blender 的 M 菜单就是一个大 merge（At Center / Cursor / Collapse / First / Last / By Distance）；两条独立的轴：哪些点并在一起、并到哪里。定了的话 collapse、merge_points、merge_by_distance 都并进来	12-10：先定过 mesh.collapse；之后问「为什么不是一个uber merge」，AI 提一个 merge，没说定
+E12	命令	mesh.weldOnto	给的点并到距离以内、没给的点上	weld	weld	Auto Merge	user定	并进 mesh.merge 的选项（只并进没给的点）	和 merge_by_distance 的 unselected 几乎是一回事；差别只在给的点之间并不并（Blender 的 use_unselected 这时并不并没核）	12-10：「对」（不单起 weld，并进 merge）
+E13	命令	part.setPlacement	写部件的 transform 这个 property	local transform	setLocalPositionAndRotation	—；CAD = placement（FreeCAD、IFC）	user定	part.set_transform	一个概念一个名字：property 叫 transform，命令跟着叫；placement、摆放退役（H09）。part.transform 是动词（再乘一个变换），part.setTransform 是写状态，动词做动作、名词做状态，不冲突（12-10 下半场照新原则重看）	12-10
+E14	命令参数	transform 的 position（mesh.transform、part.transform、selection.transform）	这一次变换里平移多少	translation（glTF、X3D）	translation	translate value	user定	translation	position 是「在哪」，translation 是「挪多少」；B06 的 property 里是位置，留 position；这几条命令里是增量	12-10：「对，量是position，增量是translation」
+E15	命令参数	scaleOrientation、pivot	缩放沿哪个朝向、绕哪个点	X3D Transform 的 scaleOrientation、center	pivot	pivot point	user定	scale_axes_rotation；pivot 保留	12-05 部件引擎工单第 6 刀加的（斜着摆的部件沿自己的轴缩、不带切变），名字原先照 X3D；值是一个旋转，所以不叫 principal axes	12-10：「scaleAxesRotation 用这个」
+E16	命令参数	mesh.movePoints 的 meters	每个点挪多少	translation / offset	—	—	建议改	positions	查了代码：mesh.movePoints 是把点挪到给的位置，存的是目标位置，不是增量；第一版提的 offsets 不对（12-10 下半场）	
+E17	命令参数	mesh.transformPoints 的 xform	变换矩阵	transform matrix（USD 的 Xform）	matrix	matrix	user定	matrix	xform 是老程序里（Placement { xform }）照 USD、Houdini 的缩写	12-10：「叫matrix」
+E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）	—	—	Select Linked（delimit Sharp）	user定	—	SketchUp 的双击；三种情况各做各的，外面没有现成的名字	12-10：「selectAround selectLinked 好」
 E19	命令	part.explode、part.makeUnique、part.applyScale、part.setOrigin	炸开、做成唯一、应用缩放、设原点	—	Unpack Prefab	Make Instances Real、Make Single User、Apply Scale、Set Origin；SketchUp = Explode、Make Unique	保留	—	前两个是 SketchUp 的原词，后两个是 Blender 的原词。setOrigin 和 import_origins 撞词不用避（user 12-10）；前缀 part. 跟着 B07 走（E31）	12-10：setOrigin 和 import_origins 撞词不用避
-E20	命令参数	selection.* 的 layer	现在正在编辑的是哪一层嵌套（一串部件的 guid）	—	—	—；SketchUp API = active_path	建议改	activePath	视图里存的键已经叫 active_path（SketchUp 的原词）；layer 又是 A06、B05 的那个 layer，同一个词两个意思	
-E21	命令	part.mergeInto	把几个部件并进一个部件	—	—	Join	保留	—	Blender 的 Join 是并成一个 mesh，行为不完全一样	
+E20	命令参数	selection.* 的 layer	现在正在编辑的是哪一层嵌套（一串部件的 guid）	—	—	—；SketchUp API = active_path	user定	active_path	视图里存的键已经叫 active_path（SketchUp 的原词）；layer 又是 A06、B05 的那个 layer，同一个词两个意思	12-10：「activePath好」
+E21	命令	part.mergeInto	把几个部件并进一个部件	—	—	Join	user定	part.join	和 Blender 的 Join（Ctrl+J）实质一样：几个并成一个；部件指着的定义在别处也用着时，那些地方也会出现，Blender 共用网格数据时也一样	12-10：「用join」
 E22	命令	uv.layout	给每张面在图集上找位置	parameterization + atlas packing	UV unwrap / lightmap pack	Unwrap、Pack Islands；Maya = Layout	保留	—	Maya 的 Layout 是这个意思	
-E23	命令参数	uv.layout 的 column、density	写进哪个 UV 的 attribute、每米多少 texel	texture coordinate set、texel density	UV channel、texel density	UV Map	建议改	uvMap、texelDensity	column 是「列」的说法，列 = attribute（H02）；Blender 管存 UV 的那个 attribute 叫 UV Map。texel density user 12-10 已经认了（12-10 下半场照新原则重看）	
+E23	命令参数	uv.layout 的 column、density	写进哪个 UV 的 attribute、每米多少 texel	texture coordinate set、texel density	UV channel、texel density	UV Map	user定	uv_map、texel_density	column 的语义是「哪个 attribute」（存 UV 的那一个）	12-10
 E24	命令说明里的词	canvas、cell、place（uv.layout、uv.snap 的说明）	图集、texel、面在图集上的位置	atlas、texel、UV coordinates	atlas、texel	image、pixel	建议改	atlas、texel、UV	绘制工单第 10 刀的讨论里列过：画布 = atlas、格 = texel	
 E25	命令（其余）	mesh 的 bevelEdges、bisect、bridgeEdgeLoops、dissolve*、duplicate*、extrude*、insetFaces、knife、mergeByDistance、randomize、select*、separate、shrinkFatten、smooth*、toSphere、curve、relax、flatten、spaceEvenly、makeCircle、loft	—	—	—	Blender 的操作和 LoopTools 的同名操作	保留	—	名字和参数名都是照 Blender 抄的，逐条看过没有发现要改的	
 E26	命令（其余）	modifier.add、apply、move、remove、set；history.undo、redo；doc.*	—	—	—	modifier_add、modifier_apply……	保留	—	—	
@@ -82,10 +85,15 @@ E29	命令说明里的词	Row of the clicked point、which of the asset's tables
 E30	命令参数	mesh.selectAround 的 point、edge、face	点中的那个 element 的 index	—	—	—	保留	—	参数名就是 domain 的名字，值是 index；说明里的 Row 改掉（E29）（12-10 下半场照新原则重看）	
 E31	命令	前缀 part.、document.part.*；部件引擎（src/systems/parts/）	部件那一层的命令和系统	—	—	—	tentative	instance.、document.instance.*；instance 引擎（目录同改）	跟着 B07：parts 改 instances 定了，这一串都跟着改。user 12-03 定过前缀用单数 part.、和 Blender 对齐，单数这一条照旧（12-10 下半场照新原则重看）	
 E32	命令参数	document.part.revertProperty 的 owner、parts	哪个定义、哪几个部件	—	—	—	tentative	owner（或 parent，见 H17）、instances	跟着 B07（12-10 下半场照新原则重看）	
-E33	命令	硬表面的推拉（以后的 brep 命令）	把面沿法向推，把模型当实心：推穿挖洞、碰上共面合并	—	—	Blender = Extrude Manifold（3.0 起：往里挤时合并、溶解相邻的面）；SketchUp = Push/Pull；Fusion = Press Pull	tentative	extrude 的一种模式，名字带限定词（候选 extrudeManifold）	按行为起名、不按几何类型：mesh.extrude* 是普通挤出，推拉那种行为叫 extrudeManifold，mesh 以后也可以有。两种做法不同，区别写在模式名上，同一个名字的意思不变（家规第 9 条那一节第 7 条）	12-10：「两个exturde有区别，是不同的exturde模式，加一个界定，就像blender的extrude manifold那样」；具体名字 extrudeManifold 是 AI 的候选
+E33	命令	硬表面的推拉（以后的 brep 命令）	把面沿法向推，把模型当实心：推穿挖洞、碰上共面合并	—	—	Blender = Extrude Manifold（3.0 起：往里挤时合并、溶解相邻的面）；SketchUp = Push/Pull；Fusion = Press Pull	user定	extrude 加开关 new_starting_face（SketchUp 的 create new starting face），不起新的模式名	推拉不是 Extrude Manifold：manifold 说的是保证结果是 2-流形，SketchUp 不保证；推穿挖洞、共面合并是 SketchUp 对所有几何的清理。推拉和普通挤出只差「旁边顺着方向的面拉长、不长新侧面」，SketchUp 的 Ctrl 就是这个开关。多面推拉插件（Fredo6 的 Joint Push Pull）就是普通的 extrude	12-10：「表里的候选 extrudeManifold 撤」
 E34	命令参数	correctFaceAttributes（mesh.cutLoop、mesh.insetFaces、mesh.transform、mesh.transformPoints、mesh.movePoints）	命令做完那一下，被挪过的 point 上的 corner 在声明了 linear 的 attribute 上照位置重新取值；关着 = 值留在 corner 上	—	—	Correct Face Attributes（工具设置；带 Keep Connected）	user定	—	Blender 的原词；不叫 slide（slide 是沿 edge 滑的那个工具）	12-10：绘制工单第 12 刀的讨论里定的
-F01	配置组	pp（工具类型和配置组）	推拉 / 挤出：硬表面和自由建模共用的一个工具位、一个键；配置组里两边的字段混在一起（mode: ring 只给硬表面，extrudeMode、extrudeEven 只给自由建模）	extrude	—	Extrude；SketchUp = Push/Pull	user定	extrude（工具位和配置组）	pushPull 是 SketchUp 一家的工具名（Fusion 叫 Press Pull）；extrude 在 CAD 里本来就包括往里切（Fusion、Onshape 的 Cut / Remove）。字段去掉 extrude 前缀（extrudeMode → mode、extrudeEven → even）；硬表面的 mode: ring（加边）要另起名字，和 mode 撞，没谈	12-10：「统一叫extrude，不用pushpull，反正大家都认识我是山寨」「extrude定，不要有pushpull」
-F02	配置组	offset	字段全是 inset 的选项（boundary、edgeRail、outset……）	inset / offset	—	Inset Faces；SketchUp = Offset	拿不准	—	工具照 SketchUp 叫 offset，它叫的命令照 Blender 叫 insetFaces；一样东西两个名字，留哪个由 user 定	
+E34	命令参数	被操作的 asset：guid（mesh、uv、paint、document.asset 共 84 处）、asset（modifier）、owner（part）	被操作的那个 asset	—	—	—	tentative	asset；部件命令里叫 owner	按角色起名，不按类型（guid）起名	12-10：「先试行」
+E35	命令参数	要新铸的 GUID：guids、partGuids、part、to、image、childAssets、childParts、asset（part.addChild 里）	命令要建的东西的 GUID	—	—	—	user定	new_ 前缀：new_asset、new_instances、new_image……	asset 在 part.addChild 里是新的、在 modifier.* 里是已有的，同名两种意思	12-10：「好」
+E36	命令参数	按名字指的：column、uv（存 UV 的）、name（attribute、property 的）、names（deleteNotReadProperties）	—	—	—	vertex_group、uv_layer（存的是名字）	建议改	uv_map；attribute；property；properties	按角色起名、不加 _name（guidance 的「议」）；user 问过要不要加后缀，没定	
+E37	命令参数	dest（part.duplicate 是 GUID，selection.* 是路径）；material（bevel 的材质槽编号）	—	—	—	—	建议改	dest / dest_path；material_slot	同一个名字两种指法才加后缀；material 其实是槽的编号，和 attribute 同名	
+E38	命令	全部命令名	—	—	—	bpy.ops（snake_case）	user定	snake_case（mesh.loop_cut、document.asset.add_attribute……）	跟 C08	12-10：snake_case 做彻底
+F01	配置组	pp（工具类型和配置组）	推拉 / 挤出：硬表面和自由建模共用的一个工具位、一个键；配置组里两边的字段混在一起（mode: ring 只给硬表面，extrudeMode、extrudeEven 只给自由建模）	extrude	—	Extrude；SketchUp = Push/Pull	user定	extrude（工具位）；配置组 extrude_freeform、extrude_hard_surface	两边字段和默认值不一样（自由建模三种挤法和等厚；硬表面 new_starting_face 默认关），按编辑模式分组；配置是工作台的偏好，以后合成一个编辑模式时合并代价小。字段去掉 extrude 前缀（extrude_mode → mode、extrude_even → even）；硬表面的加边 = new_starting_face	12-10：「统一叫extrude，不用pushpull」「extrudeFreeform、extrudeHardSurface 好，这样以后只有有歧义的才这么分」（后来定了 snake_case）
+F02	配置组	offset	字段全是 inset 的选项（boundary、edgeRail、outset……）	inset / offset	—	Inset Faces；SketchUp = Offset	user定	inset（往外 = 选项 outset）	SketchUp 的偏移 = Blender 的 Inset（I）；它调的就是 insetFaces，字段也全是 inset 的。offset 留给「沿已知方向走多远」。不是因为快捷键：名字取最知名的，Blender 的名字和键同源	12-10：「那么inset extrude好了」
 F03	配置组	proportional	衰减编辑	—	soft selection（Maya、3ds Max）	Proportional Editing	保留	—	Blender 同名	
 F04	配置组的字段	orient（copy、move、rotate、scale、transform）	变换的朝向	—	—	Transform Orientation	建议改	orientation	不缩写（12-10 下半场照新原则重看）	
 F05	配置组的字段	bevel.bevelClamp、proportional.proportionalSize 这一类	字段名前面重复了组名	—	—	—	拿不准	clamp、size……	组名已经在路径里；另外工作台的名字是 camelCase，内核的是 snake_case，两种写法都出过门	
