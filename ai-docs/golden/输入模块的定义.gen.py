@@ -3,7 +3,7 @@
 # created 2026-12-11 by Claude Opus 5.5。user 12-11：「先画一个新的svg，进golden，就是【输入模块的定义图】，仿照其他的架构图画，看一下输入模块吃的什么设备，然后输出的是什么，需要想一下以后vr怎么办」
 #   「其实能不能输入的抽象层输出的不是鼠标对齐的，而是语义？鼠标也换成语义？」「所以是工具告诉你解读方法？」
 # 这张是定义（要成为的样子）：实框 = 现在程序里有的；虚框 = 定义里有、程序里还没有（照《绘制子系统》用虚框的先例）。每格里「现在：」后面写程序现在的样子。
-# 来源：src/user-space/input-abstraction/（index；hardware-driver/ 的 dom、pen、devices、wheel、keyboard-input-router、context-menu；central/ 的 press、phonology）、src/user-space/tools/base.ts、
+# 来源：src/user-space/input-abstraction/（index、press、phonology）、src/user-space/input-devices/（dom、pen、devices、wheel、keyboard-input-router、context-menu、device-model）、src/user-space/tools/base.ts、
 #   src/user-space/interaction/kernel.ts、src/controller/stance.ts、src/controller/hard-press.ts；
 #   原话：ai-docs/20261113-freeform-pen-grammar.md 第一节（笔的三条）、ai-docs/talks/20261130-gesture-base.md（六种交互范式、层次）、
 #   ai-docs/20260907-vr-input-reflection.md（VR：一条语义路径、射线 + 度量）；讨论记录 ai-docs/talks/20261211-pen-input-logic-model.md。
@@ -102,7 +102,7 @@ y = 34
 text(PAD, y, "三维 · 输入模块的定义", 24, "#111", "bold")
 y += 24
 for ln in [
-    "输入模块 = 输入抽象层（src/user-space/input-abstraction/）。吃进设备事件，交出和设备无关的语义；下游（交互内核、工具的底座、工具）不认设备。as-of 2026-12-11（v0.23.49 + 分支 input-phonemes 第 1–3 刀）。",
+    "输入模块 = 硬件驱动层（src/user-space/input-devices/）+ 中心化抽象层（src/user-space/input-abstraction/，唯一入口 index.ts；外面只从这里取）。吃进设备事件，交出和设备无关的语义；下游（交互内核、工具的底座、工具）不认设备。as-of 2026-12-11（v0.23.56，施工单第 11 刀）。",
     "这张是定义（要成为的样子）：实框 = 现在程序里有的，虚框 = 定义里有、程序里还没有；红字「现在：」= 程序现在和定义不一样的地方。交出去的语义里标〔AI 拟〕的名字没定。",
     "层次（user 11-30）：交互范式（人）→ 输入抽象层 → 工具 → 手势 → 命令。工具 = 一个状态机，解决对输入的读法（user 11-30「【工具】类似一个状态机，解决对你输入的读法」）。",
 ]:
@@ -136,10 +136,10 @@ y = yb + 60
 y = band(y - 6, "二、输入模块的硬件驱动层", "接线、归类、硬件的毛病；实现由 AI 定（user 12-11）。往下只交输入设备模型。下面各格的分法是 AI 拟的，没拍。")
 R = lambda t, w, b, **k: dict(title=t, where=w, body=b, fill="#f1f1f8", stroke="#555", **k)
 h, pr = row([
-    R("接线", "hardware-driver/：dom.ts · keyboard-input-router.ts · context-menu.ts · text-control.ts · controller/input-gate.ts（输入闸）",
+    R("接线", "input-devices/：dom.ts · keyboard-input-router.ts · context-menu.ts · text-control.ts · controller/input-gate.ts（输入闸）",
       ["浏览器的指针、触摸、键盘、滚轮、WebXR 事件接进来；指针捕获；键盘、浏览器的右键菜单给不给浏览器（焦点在能打字的控件上、输入法组字）；开着的面拿走输入。滚轮按像素 / 行 / 页折成像素。"], span=1.3),
-    R("归类触摸", "hardware-driver/dom.ts", ["一次触摸算手指、手掌（palm rejection：笔在屏上、或者笔最后一次活动不到 150 ms 时落下的单指；多指、单指轻点另按 600 ms 挡；施工单第 9 刀，user 12-11「恢复那个防触的时间，但是改短一点」）、幽灵指针（iOS 丢了抬起），还是虚拟鼠标的控件。见过笔的设备，单指和手掌物理上分不开。"]),
-    R("归类笔", "hardware-driver/pen.ts · controller/hard-press.ts", ["这支笔报不报压感（恒报 0 / 0.5 / 1 = 不报）：报的归「笔」，不报的不是笔、归另一种（user 12-11）。轻按、重按在这里判（user 12-11：「轻按重按应该是硬件模型定义的」）：短时间猛地变重才算重按（user 10-24：机械阈值不行），点下在猛升之前那一刻。断触：抬笔先等一小段（抬笔宽限）。判到重按当场报、笔尖闪一圈（user 12-11：「重按的闪烁应该是设备驱动层的事情」），不问音系、不问工具，哪把工具里都闪。"],
+    R("归类触摸", "input-devices/dom.ts", ["一次触摸算手指、手掌（palm rejection：笔在屏上、或者笔最后一次活动不到 150 ms 时落下的单指；多指、单指轻点另按 600 ms 挡；施工单第 9 刀，user 12-11「恢复那个防触的时间，但是改短一点」）、幽灵指针（iOS 丢了抬起），还是虚拟鼠标的控件。见过笔的设备，单指和手掌物理上分不开。"]),
+    R("归类笔", "input-devices/pen.ts · controller/hard-press.ts", ["这支笔报不报压感（恒报 0 / 0.5 / 1 = 不报）：报的归「笔」，不报的不是笔、归另一种（user 12-11）。轻按、重按在这里判（user 12-11：「轻按重按应该是硬件模型定义的」）：短时间猛地变重才算重按（user 10-24：机械阈值不行），点下在猛升之前那一刻。断触：抬笔先等一小段（抬笔宽限）。判到重按当场报、笔尖闪一圈（user 12-11：「重按的闪烁应该是设备驱动层的事情」），不问音系、不问工具，哪把工具里都闪。"],
       now="抬笔宽限留在中心化抽象层（等不等由音系定；施工单第三节）。"),
     R("VR、头显", "没做", ["WebXR 的手柄位姿、按键，头显的位姿和视场角；tracking space 里 normalize，recenter = normalize 到中间（user 12-11）。"], none=True),
 ], y)
@@ -170,14 +170,14 @@ y = y_dev + ARROW_GAP
 y = band(y - 6, "四、输入模块的中心化抽象层", "接下来讨论的「输入模块」就是这一层（user 12-11）。往上只认输入设备模型，往下交音位；只归类，从不做事。")
 M = lambda t, w, b, **k: dict(title=t, where=w, body=b, fill="#eaf5ea", stroke=GREEN, **k)
 h, pm = row([
-    M("归成音位", "central/press.ts", ["物理上的几种做法归成同一个音位（音位变体）：鼠标左键按下、笔碰到或重按、扣扳机 = 点选。哪些差别算区别照工具的音系（第五节）。"],
+    M("归成音位", "input-abstraction/press.ts", ["物理上的几种做法归成同一个音位（音位变体）：鼠标左键按下、笔碰到或重按、扣扳机 = 点选。哪些差别算区别照工具的音系（第五节）。"],
       span=1.15, now="长按在这里直接弹了菜单、取消了手势（12-11 查出）——这一层做了事。"),
     M("query", "现在 = 画布上的像素", ["悬停、点选、右键带 query：桌面 = 相机过这一点的射线；VR 射线 = 手柄的射线；VR 直接触碰 = 手边的一块空间。query 的种类由拾取基座认，工具只问拾取基座（user 12-11）。"],
       span=1.15, now="交的是像素（InputSample.x / y），交互内核自己补相机（pf）。"),
-    M("点和拖、连击", "central/press.ts · controller/feel.ts（手感表）", ["点和拖只在这里分（容差按设备、按视口高折）；连着几下在这里数。"],
+    M("点和拖、连击", "input-abstraction/press.ts · controller/feel.ts（手感表）", ["点和拖只在这里分（容差按设备、按视口高折）；连着几下在这里数。"],
       now="底座「再点最后那个点」又拿手感表的容差自己量了一遍（base.ts onLastPress）。"),
     M("delta 和来源", "", ["拖、视角、滚轮、抓拽带 delta：形状（屏幕二维位移、格数、位姿变化、标量）+ 来源（设备 + 控件）。多数工具只看形状（AI 拟，没拍）。"], none=True),
-    M("认设备和用户手上有什么", "hardware-driver/devices.ts", ["交出去的每一下带这一下是哪种设备；另外记这次打开以后见过哪些设备（手指、鼠标、键盘、笔），见过笔之后单指不再画（user 12-11「比起交互范式，不如判断用户有什么」）。交互范式不进机制，程序里不推、不交。按设备分的规则都在立场表一处：键鼠「先选、再快捷键、再拖」和笔「先选工具、再选、再拖」（user 11-29）、快捷工具起手那一下的设备定马上起手还是出把手（user 11-30）。手指照现状跟着笔走（user 12-11：程序判断不了，键鼠的人也会摸触屏）。"],
+    M("认设备和用户手上有什么", "input-devices/devices.ts", ["交出去的每一下带这一下是哪种设备；另外记这次打开以后见过哪些设备（手指、鼠标、键盘、笔），见过笔之后单指不再画（user 12-11「比起交互范式，不如判断用户有什么」）。交互范式不进机制，程序里不推、不交。按设备分的规则都在立场表一处：键鼠「先选、再快捷键、再拖」和笔「先选工具、再选、再拖」（user 11-29）、快捷工具起手那一下的设备定马上起手还是出把手（user 11-30）。手指照现状跟着笔走（user 12-11：程序判断不了，键鼠的人也会摸触屏）。"],
       now="见过哪些设备记了，除了「见过笔」都没有人读。"),
 ], y)
 y_mod_top, y_mod = y, y + h

@@ -1,4 +1,4 @@
-// 输入模块：笔从硬件驱动层（hardware-driver/pen.ts）经接线（index.ts openToolChannel）到中心化抽象层（central/press.ts）交出的音位。
+// 输入模块：笔从硬件驱动层（input-devices/pen.ts）经接线（index.ts openToolChannel）到中心化抽象层（input-abstraction/press.ts）交出的音位。
 // created 2026-12-11 by Claude Opus 5.5（施工单 ai-docs/20261211-input-module-workorder.md 第 2 刀：笔的硬件模型拆出来以后，轻按是悬停的那条路原来没有测试）。
 // 拆之前拿老的 press.ts 和新的对拍过两万串随机的笔事件（构造的压力曲线，含重按、按住当中的重按、抬笔宽限里又落下），交出的一个不差；这里留几条走得到每个岔的。
 import { describe, it, eq } from "./runner.mjs";

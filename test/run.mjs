@@ -77,6 +77,7 @@ import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放�
 import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎的旋钮、入口树的叶子、文件里的检查（前身 = minccino-preset.test.ts，大刀第三十三刀从 run-old.mjs 挪来；2026-12-10 Opus）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
+import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）
 import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）
 import "./press-pulse-flag.test.ts";   // 笔尖闪一圈：输入抽象层只在判到的重按上带 hard（2026-12-11 Opus）
 import "./interaction-ui-interface.test.ts";   // UX 表第 33 件：交互内核和界面之间的抽象接口只过数据、界面零件只用接口（2026-12-01 Fable）

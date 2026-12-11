@@ -1,4 +1,4 @@
-import type { Device, PenFeatures, RawKind, DeviceSample } from "../hardware-driver/device-model.ts";
+import type { Device, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import type { Phonology } from "./phonology.ts";
 /** 这一下是点还是拖；悬停、移出、键盘起手 = null。 */
 export type Motion = "tap" | "drag" | null;

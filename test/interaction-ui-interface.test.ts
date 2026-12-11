@@ -56,7 +56,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
   it("键盘只在输入抽象层听：总接线、适配器、交互内核里没有键盘的监听", async () => {
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[] };
     const files = ["src/app/boot.ts", ...["src/user-space/ui-adapter", "src/user-space/interaction"].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${d}/${n}`))];
-    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/user-space/input-abstraction/hardware-driver/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
+    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/user-space/input-devices/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
   });
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十个成员（2026-12-02 加 wheel，user「同意」）", async () => {
     const boot = await read("src/app/boot.ts");

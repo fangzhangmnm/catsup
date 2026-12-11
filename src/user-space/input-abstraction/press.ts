@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/central/press.ts —— 中心化抽象层的核心：一个工具指针（鼠标左键 / 笔 / 画画开关下的手指）进来的按下、移动、抬起，翻成工具读得懂的
+// src/user-space/input-abstraction/press.ts —— 中心化抽象层的核心：一个工具指针（鼠标左键 / 笔 / 画画开关下的手指）进来的按下、移动、抬起，翻成工具读得懂的
 //   悬停 / 按下 / 点 / 开始拖 / 拖 / 松手（外加原样转手的右键、移出、取消；笔按住当中又重按了一下 = 重按）。
 // created 2026-11-30 by Claude Opus 5.5（UX 表第 2 件；user 11-30「我们的输入抽象层必须非常好的区分点击和拖动，特别是笔的误滑」「对了，不支持压感的笔我们也需要兜住」）。
 //
@@ -9,8 +9,8 @@
 //   · 连着点了几下也在这里数（原来在 src/app/boot.ts countClicks）：同一种设备、上一下是点、上一下抬起到这一下按下 ≤ windowMs、离得 ≤ reach。
 //   所以工具不再自己量容差：PointerSample.motion 说这一下是点还是拖（"tap" / "drag"；悬停、键盘起手 = null）。
 // 笔（笔的设计稿 ai-docs/20261113-freeform-pen-grammar.md 第二、三节）：
-//   · 重按判在哪、这支笔报不报压感，是硬件驱动层的事（hardware-driver/pen.ts，2026-12-11 从这里拆出去）；这里只读它交的两样特征（PenFeatures）。
-//   · 音系（交互内核这一刻答，central/phonology.ts）说笔的轻按是悬停（刀、环切、面……；哪把工具算这一类眼下只在立场表 controller/stance.ts PEN_PRESS）：
+//   · 重按判在哪、这支笔报不报压感，是硬件驱动层的事（input-devices/pen.ts，2026-12-11 从这里拆出去）；这里只读它交的两样特征（PenFeatures）。
+//   · 音系（交互内核这一刻答，phonology.ts）说笔的轻按是悬停（刀、环切、面……；哪把工具算这一类眼下只在立场表 controller/stance.ts PEN_PRESS）：
 //     轻按 = 发「悬停」，判到重按那一刻才算按下，按下的点 = 特征里的 hardAt。默认（轻重并成一个）：笔尖碰到就算按下，和鼠标一样。
 //   · 不报压感的笔：分不出轻重，音系说轻按是悬停也退回「碰到就算按下」——原来这种笔在新程序里点了没反应。
 //   · 抬笔宽限（feel.ts LIFT_GRACE_MS，设计稿第三节，user 同意要有、嫌 0.2 秒长）：只在轻按是悬停的那一下、报压感的笔：抬起先等这么久，期间笔又落下 = 当没断过。
@@ -18,9 +18,9 @@
 //   · 按住之后再来的重按（轻按是悬停的那一下、已经按下了、特征里又报了 hardAt）= 发「重按」，位置 = hardAt。
 //     这里只报，算不算落定归底座（是最后一步才落定，2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）。
 // 纯状态机：不认识 DOM、工具、底座；样本形状由调用方定（只要有下面 DeviceSample 那几栏），原样带出去，只改 x / y 和加 clicks / motion。
-import { LIFT_GRACE_MS, tapRulePx } from "../../../controller/feel.ts";
-import { hypot } from "../../../utilities/exact-math/index.ts";
-import type { Device, PenFeatures, RawKind, DeviceSample } from "../hardware-driver/device-model.ts";
+import { LIFT_GRACE_MS, tapRulePx } from "../../controller/feel.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
+import type { Device, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import type { Phonology } from "./phonology.ts";
 
 /** 这一下是点还是拖；悬停、移出、键盘起手 = null。 */

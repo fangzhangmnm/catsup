@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/central/phonology.ts —— 音系：这一刻交出去的音位怎么从输入设备模型里归出来（交互内核照手上的工具答）。
+// src/user-space/input-abstraction/phonology.ts —— 音系：这一刻交出去的音位怎么从输入设备模型里归出来（交互内核照手上的工具答）。
 // created 2026-12-11 by Claude Opus 5.5（施工单 ai-docs/20261211-input-module-workorder.md 第 3 刀；图 = golden《输入模块的定义》第五节）。
 // 原来是两个口（penPress()、longPressMenu()），说的都是这一件事，并成一个。
 // 默认音系把笔的轻按、重按并成一个（user 12-11 tentative「给一张默认的音系（杨过默认把轻按、重按并成一个），要区分的工具自己声明」）。

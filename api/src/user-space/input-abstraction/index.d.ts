@@ -1,19 +1,19 @@
-import { type Classified } from "./central/press.ts";
-import type { Phonology } from "./central/phonology.ts";
-import type { Device, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
-import { type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
-import type { Devices } from "./hardware-driver/devices.ts";
-export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
-export { PenDriver } from "./hardware-driver/pen.ts";
-export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
-export { WheelNotches } from "./hardware-driver/wheel.ts";
-export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
-export { isTextControl } from "./hardware-driver/text-control.ts";
-export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
-export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
+import { type Classified } from "./press.ts";
+import type { Phonology } from "./phonology.ts";
+import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
+import { type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+import type { Devices } from "../input-devices/devices.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
+export { PenDriver } from "../input-devices/pen.ts";
+export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
+export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { WheelNotches } from "../input-devices/wheel.ts";
+export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+export { isTextControl } from "../input-devices/text-control.ts";
+export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
+export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
 export interface ToolChannel<S extends DeviceSample> {
-    /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
+    /** 工具指针的一下原样事件（input-devices/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
     feed(kind: RawKind, s: S): void;
     /** 有一下按住着。 */
     readonly contact: boolean;
@@ -95,7 +95,7 @@ export interface InputReceiver {
     multiFingerTap(fingers: 2 | 3): void;
     /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
     gestureInProgress(): boolean;
-    /** 问：这一刻的音系（central/phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
+    /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
      *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
     phonology(): Phonology;
     /** 问：这一刻的视口（CSS px）。 */

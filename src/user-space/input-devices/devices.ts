@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/hardware-driver/devices.ts —— 硬件驱动层认设备：这次打开之后见过哪些指针设备、按没按过实体键盘、最近用的是哪一种。
+// src/user-space/input-devices/devices.ts —— 硬件驱动层认设备：这次打开之后见过哪些指针设备、按没按过实体键盘、最近用的是哪一种。
 // created 2026-11-30 by Claude Opus 5.5（UX 表第 2 件；user 11-30「输入抽象层还应该能够判断设备和交互范式（比如是平板还是vr）」）。
 // 2026-12-11（Claude Opus 5.5，施工单 ai-docs/20261211-input-module-workorder.md 第 1 刀）：只留「见过什么设备」这一半，搬进硬件驱动层；
 //   交互范式那一半拿掉：交互范式是纯概念、不进机制（user 11-30、12-11）；快捷工具的两种范式搬去立场表 controller/stance.ts。原来的 paradigmsOf / possibleParadigms（从设备推可能的交互范式）没有哪一处读，

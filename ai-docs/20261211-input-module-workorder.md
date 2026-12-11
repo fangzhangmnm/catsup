@@ -22,7 +22,7 @@
 | 4 | 交互范式出机制（user 11-30「这个是用户模型，而不是一个程序里面的机制」，12-11 重申「纯概念不进机制」）：删掉交互范式的类型；快捷工具的两种范式（看起手那一下的设备）搬进立场表；工具能看的只有这一下的设备和用户手上有什么，按设备分的规则只住立场表；手指照现状跟着笔走（user 12-11）。golden 同改 | `central/paradigms.ts`（删）、`stance.ts`、`base.ts`、golden | 做了（12-11） |
 | 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | 做了（12-11，v0.23.55；第六节末尾「做出来的样子」） |
 | 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | 做了（12-11，v0.23.54；验收见第七节） |
-| 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | **可以发** |
+| 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56；第八节） |
 | 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | **可以并行发**（不碰输入模块的目录） |
 | 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 11 刀之后：路径先定下来） |
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | **可以发**（两个并行会话已经合进来；和第 13 刀不碰同一块，可以并行） |
@@ -100,3 +100,11 @@
 - **两处尾巴 → 第 12 刀**：
   1. `src/user-space/tools/base.ts` 文件头「两种进法」那一段里，user 11-30 的原话被跟着改了词：原话是「快捷工具的两种范式由起手那一下的设备定 对的」，现在写成「两种进法」。原话要照原样引，说明文字可以用新词。
   2. 拾取 `src/systems/pick/index.ts` 里 `const touch = opts.rule === "crossing"` 的变量名，和常数 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX`，还叫 touch（施工会话照实写了没改）。一个概念一个名字，跟着叫 crossing。
+
+## 八、第 11 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-11`，v0.23.56）
+
+- **目录**：`input-abstraction/hardware-driver/` 整个搬成 `src/user-space/input-devices/`（八个文件，`device-model.ts` 在里面）；`central/press.ts`、`central/phonology.ts` 搬到 `input-abstraction/` 根下，`central/`、`hardware-driver/` 都没了。`git mv`，内容只改了相对路径和注释里的路径。
+- **入口**：`input-abstraction/index.ts` 照旧是唯一入口，引设备层、把设备层给外面用的东西转出；设备层不引抽象层。文件头写了两个目录各管什么和这条规矩。
+- **规矩 + 守卫**：`test/input-module-entry-guard.test.ts`（登记在 `test/run.mjs`）三条：两个目录以外（`src`、`test`）的相对 import 只许指到 `input-abstraction/index.ts`；设备层不 import 抽象层、交互内核、工具；旧目录不再有文件。原来绕过入口的只有一处：`test/keyboard-whitelist-vs-keymap.test.ts` 直接引 `keyboard-input-router.ts`，改成从 `index.ts` 取（`returnedToBrowser` 本来就转出了）。三维 `CLAUDE.md` 输入抽象层那一条下面加了一行。
+- **跟着改的**：`test/workpiece-view-imports-guard.test.ts` 新的线的名单加 `src/user-space/input-devices`；注释里的旧路径（`feel.ts`、`kernel.ts`、`tools/base.ts`、几个测试）；golden《输入模块的定义》的 `.gen.py` 改路径、重新生成；`api/` 重打。提案头文件里没有写目录，没动。
+- 验收：类型检查过；全套 978 过、4 红（照旧那 4 个）；行为没改（只搬文件、改 import）。

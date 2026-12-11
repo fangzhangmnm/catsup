@@ -1,11 +1,14 @@
 // src/user-space/input-abstraction/index.ts —— 输入模块（UX 表第 2 件；created 2026-11-30 by Claude Opus 5.5；2026-12-11 分成两层，施工单 ai-docs/20261211-input-module-workorder.md）。
 // 图 = golden《输入模块的定义》（ai-docs/golden/输入模块的定义.svg）：进来的是鼠标 / 笔 / 手指 / 键盘的事件，交出去的是音位
-//   （悬停、点选、拖、松开、右键、键、取消、确定、视角、滚轮、多指轻点；名字和代码里的对应见 central/phonology.ts 头上）。
-//   · hardware-driver/ —— 【输入模块的硬件驱动层】：接线、归类（这一下触摸是工具指针、视角还是手掌、幽灵指针）、长按、笔的轻重和报不报压感、滚轮折格、键盘路由。
+//   （悬停、点选、拖、松开、右键、键、取消、确定、视角、滚轮、多指轻点；名字和代码里的对应见 phonology.ts 头上）。
+//   · src/user-space/input-devices/ —— 【输入模块的硬件驱动层】（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」）：
+//       接线、归类（这一下触摸是工具指针、视角还是手掌、幽灵指针）、长按、笔的轻重和报不报压感、滚轮折格、键盘路由。
 //       dom.ts（画布的指针）、pen.ts（笔的驱动）、wheel.ts、keyboard-input-router.ts、text-control.ts、context-menu.ts、devices.ts（这次打开见过哪些设备）。
-//   · hardware-driver/device-model.ts —— 两层的分界：【输入设备模型】（设备、一下指针、笔的两样区别特征）。
-//   · central/ —— 【输入模块的中心化抽象层】：只归类、不做事。press.ts（点和拖、连击、照音系挑笔的轻按算不算按下、抬笔宽限）、
-//       phonology.ts（音系：交互内核这一刻答）。
+//       device-model.ts —— 两层的分界：【输入设备模型】（设备、一下指针、笔的两样区别特征）。设备层不认识这个目录、不认识交互内核。
+//   · 这个目录 —— 【输入模块的中心化抽象层】：只归类、不做事。press.ts（点和拖、连击、照音系挑笔的轻按算不算按下、抬笔宽限）、
+//       phonology.ts（音系：交互内核这一刻答）；index.ts 是整个输入模块唯一的入口（上层引下层：这里引设备层，设备层不引这里）。
+//   规矩（施工单第 11 刀，2026-12-11；user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」）：
+//     input-abstraction/、input-devices/ 以外的代码只从 input-abstraction/index.ts 取（设备层要给外面用的东西在下面转出）。守卫 test/input-module-entry-guard.test.ts。
 //   交互范式是纯概念、不进机制（user 11-30、12-11）：这里不推、不交。交出去的每一下带这一下是哪种设备；按设备分的规则只住立场表 src/controller/stance.ts。
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、相机手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
@@ -13,31 +16,31 @@
 // 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
 //   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。
-import { PressClassifier, type Classified } from "./central/press.ts";
-import type { Phonology } from "./central/phonology.ts";
-import type { Device, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
-import { PenDriver } from "./hardware-driver/pen.ts";
-import { attachGestures, type RouteTarget, type ToolPointer } from "./hardware-driver/dom.ts";
-import { WheelNotches } from "./hardware-driver/wheel.ts";
-import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
-import type { Devices } from "./hardware-driver/devices.ts";
-import { attachContextMenu } from "./hardware-driver/context-menu.ts";
+import { PressClassifier, type Classified } from "./press.ts";
+import type { Phonology } from "./phonology.ts";
+import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
+import { PenDriver } from "../input-devices/pen.ts";
+import { attachGestures, type RouteTarget, type ToolPointer } from "../input-devices/dom.ts";
+import { WheelNotches } from "../input-devices/wheel.ts";
+import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+import type { Devices } from "../input-devices/devices.ts";
+import { attachContextMenu } from "../input-devices/context-menu.ts";
 
 // 输入设备模型（两层的分界）
-export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "./hardware-driver/device-model.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 // 硬件驱动层
-export { PenDriver } from "./hardware-driver/pen.ts";
-export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
-export { WheelNotches } from "./hardware-driver/wheel.ts";
-export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
-export { isTextControl } from "./hardware-driver/text-control.ts";
+export { PenDriver } from "../input-devices/pen.ts";
+export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
+export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { WheelNotches } from "../input-devices/wheel.ts";
+export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+export { isTextControl } from "../input-devices/text-control.ts";
 // 中心化抽象层
-export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
-export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
+export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
+export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
 
 export interface ToolChannel<S extends DeviceSample> {
-  /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
+  /** 工具指针的一下原样事件（input-devices/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
   feed(kind: RawKind, s: S): void;
   /** 有一下按住着。 */
   readonly contact: boolean;
@@ -125,7 +128,7 @@ export interface InputReceiver {
   multiFingerTap(fingers: 2 | 3): void;
   /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
   gestureInProgress(): boolean;
-  /** 问：这一刻的音系（central/phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
+  /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
    *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
   phonology(): Phonology;
   /** 问：这一刻的视口（CSS px）。 */
