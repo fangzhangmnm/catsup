@@ -21,11 +21,16 @@
 | 3 | **音系一个口**：`penPress()` + `longPressMenu()` → `phonology()`，交回 `{ penLight, longPress }`；交互内核照立场表答 | `index.ts`、`kernel.ts`、测试 | 做了（12-11）；`InputReceiver` 从 11 个成员变成 10 个 |
 | 4 | 交互范式出机制（user 11-30「这个是用户模型，而不是一个程序里面的机制」，12-11 重申「纯概念不进机制」）：删掉交互范式的类型；快捷工具的两种范式（看起手那一下的设备）搬进立场表；工具能看的只有这一下的设备和用户手上有什么，按设备分的规则只住立场表；手指照现状跟着笔走（user 12-11）。golden 同改 | `central/paradigms.ts`（删）、`stance.ts`、`base.ts`、golden | 做了（12-11） |
 | 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | 做了（12-11，v0.23.55；第六节末尾「做出来的样子」） |
-| 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | **可以并行发**，不碰输入模块 |
-| 8 | **摄像机模块**：驱动层交「视角」（怎么按的、修饰键、dx / dy、捏、那一点），`src/user-space/camera/` 定转 / 平移 / 缩放并读写相机，交互内核只定交不交 | `dom.ts`、`index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 9 刀之后；也碰 `index.ts`、`dom.ts`） |
-| 5 | 立场表 `PEN_PRESS` 改成每把工具自己声明音系 | `stance.ts`、各工具 | 等另一个会话的「笔重按多选」做完再排（同一块） |
-| 6 | 菜单、小窗归交互内核（回车不既当键又当确定、点菜单外面那一下吃掉） | `kernel.ts`、输入闸 | 下一轮，和「快捷键、小窗、右键」的讨论一起 |
-| 7 | VR：抓住 / 抓拽 / 放开、球形 query | — | 接 VR 时 |
+| 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | 做了（12-11，v0.23.54；验收见第七节） |
+| 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | **可以发** |
+| 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | **可以并行发**（不碰输入模块的目录） |
+| 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 11 刀之后：路径先定下来） |
+| 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | **可以发**（两个并行会话已经合进来；和第 13 刀不碰同一块，可以并行） |
+| 15 | **菜单、小窗归交互内核**（原第 6 刀）：回车不既当键又当确定；菜单开着时点外面，那一下只关菜单、不落到工具 | `kernel.ts`、输入闸 | 先谈「快捷键、小窗、右键」再写细 |
+| 16 | **VR：抓住 / 抓拽 / 放开、球形 query**（原第 7 刀） | — | 接 VR 时 |
+
+**第一次整理**（2026-12-11，Claude Opus 5.5，照 `ai-docs/20261129-reordering-work-items-rules.md`；user：「应该从十一号开始把没有做的都递增排一下」）：做了的 1、2、3、4、9、10 不动；没做的从 11 起照施工顺序重新给号。对照：新第 11、12 刀是这次新加的；原第 8 刀 → 第 13 刀；原第 5 刀 → 第 14 刀；原第 6 刀 → 第 15 刀；原第 7 刀 → 第 16 刀。旧号 5、6、7、8 不再用。
+先后的原因：第 11 刀先做，后面几刀都写在新目录里，免得刚写完又搬；第 12 刀很小、碰的文件和第 11 刀不重，可以同时发；第 13 刀改驱动层和入口，等第 11 刀定了路径；第 14 刀和第 13 刀不碰同一块；第 15 刀要先谈；第 16 刀等 VR。顺序 user 没点头。
 
 ## 三、留在原处的（有意的，不是漏的）
 
@@ -86,3 +91,12 @@
 - 测试：`test/press-pulse-flag.test.ts` 改成数 `onHard`（两种音系都闪两次、点和轻按是悬停时的按下 / 重按同一点；一直轻按、不报压感的笔不闪；`hard` 只在轻按算点选时有）。全套 969 过、4 红（照旧那 4 个）。
 - 回写：提案头文件（`Classified.hard`、`onHardPress`）、golden《输入模块的定义》（归类触摸、归类笔、点选那一行）、`api/` 重打。
 - 第 10 刀（刷选的面）先合进了 main（v0.23.54），这一刀接在它上面（v0.23.55）：`pick/index.ts` 的冲突照第 10 刀的代码留、只换名字，`test/pick-circle-select.test.ts` 的 `rule: "touch"` 改成 `"crossing"`。第 10 刀的常数 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 和局部变量 `touch` 没改名。
+
+## 七、第 9、10 刀的验收（2026-12-11，Claude Opus 5.5；本会话只读代码、跑测试，不改代码）
+
+- **第 9 刀（c0c6f915，v0.23.55）过**。对着第六节逐条：闪一圈搬进接线（`openToolChannel` 的 `onHard`，笔的驱动交的 `hardAt` 加上这支笔报压感就报，不问音系、不问工具）；交出去只剩一格 `hard`（= 原 `hardPress`），`Contact.hard` 改叫 `lightHovers`，轻按是悬停的音系里不带；`PALM_DRAG_GUARD_MS = 150` 单独一个数，轻点照旧 600；五处改名都做了，`shortcutEntry()` 交 `"atCursor"` 的地方和原来交 `"keyboard"` 的地方一一对上。施工会话报的对拍：两万串、118 万下，除这两格一个不差，新 `hard` 处处等于老 `hardPress`。
+- **第 10 刀（341c761d，v0.23.54；d5544df3 只改注释）过**。面：区域盖到的每 1 px 一格打射线，最前面的三角形是哪张面就算（和单击拾面同一个判法）；边：沿边投到屏幕上每 1 px 取一点，两头的包围盒和区域不沾就不取；X 光照面心。新测试 6 条（施工会话说前三条在改之前是红的）。worst case 写在提交和工单里：面 = 格数 × 每格的三角形数（给了屏幕索引才不随全场涨；手势那一路总是给）。没核的：Blender 源码里刷选在实体模式下走不走选择缓冲区（施工会话照实写了没核）。
+- **本会话核的**：类型检查过；`pick-circle-select`、`press-pulse-flag`、`input-pen-channel`、`tool-base`、`interaction-ui-interface` 五个文件 57 条全过。全套没重跑（施工会话报 975 过、4 红照旧）。真机没测。
+- **两处尾巴 → 第 12 刀**：
+  1. `src/user-space/tools/base.ts` 文件头「两种进法」那一段里，user 11-30 的原话被跟着改了词：原话是「快捷工具的两种范式由起手那一下的设备定 对的」，现在写成「两种进法」。原话要照原样引，说明文字可以用新词。
+  2. 拾取 `src/systems/pick/index.ts` 里 `const touch = opts.rule === "crossing"` 的变量名，和常数 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX`，还叫 touch（施工会话照实写了没改）。一个概念一个名字，跟着叫 crossing。
