@@ -1,11 +1,11 @@
-# 用语整改第一轮（上半场）：讨论和决定
+# 用语整改：讨论和决定（一场一节，接着往下记）
 
 > created 2026-12-10 by Claude Opus 5.5。as-of 2026-12-10（主仓 f70b83e9 之后）。
 > 范围（user 开场）：「catsup 用语整改轮…这个session只管取名，不管backward compatibility，最后是填定下来的建议表，就是建议改成替换，然后不同颜色放建议和人类定的，以及tentative一共三档」。
 > 结果落在 `ai-docs/golden/terminology/`：`terminology.tsv` 的 verdict 一栏分三档（user定 / tentative / AI 建议：建议改、拿不准、保留），`guidance.txt` 加了五条「定」，`terminology.svg` 重画。**只定名字，代码一个字没改。**
 > 带引号的是 user 原话（语音转写，错字照原样）；没带引号的是 AI 的说法。
 
-## 定了的（按话题）
+## 第一场（12-10）：定了的（按话题）
 
 ### 1. 别的文件里的 asset：`import_replicas`、`import_origins`
 - user：「import叫import的话，origin不应该叫library，因为这相当于你import的from是"工业品出口国"而不是"国家和地区"。而且我一直不喜欢library这个范式。」「origin就叫origin对吧」
@@ -76,8 +76,8 @@
 6. domain / element 的定义；代码 `domain`，文档缺上下文写 attribute domain。
 7. 统一写 uv。
 
-## 下半场的预备（AI 照上面的原则重看了表里没谈的那一半，全是 AI 建议，没定）
-user：「关键是用这个原则把下半场也更新一下」。表里带「（12-10 下半场照新原则重看）」的行：
+## 第一场末尾：AI 照上面的原则重看了表里没谈的那些行（全是 AI 建议，没定）
+user：「关键是用这个原则把下半场也更新一下」（user 12-11：不分上下半场，要分很多场）。表里带「（12-10 下半场照新原则重看）」的行：
 - 一个概念一个名字：`part.setPlacement` → `part.setTransform`，placement、摆放退役（E13、H09）。
 - 不缩写、不写单位：`xform` → `matrix`、`orient` → `orientation`、`sizePx` → `pixelScale`（E17、F04、G16）。
 - 表、行、列只在元婴存法内部：`uv.layout` 的 `column` → `uvMap`；命令说明里的 Row、tables 改成 index、domain（E23、E29、H02）。
@@ -88,7 +88,7 @@ user：「关键是用这个原则把下半场也更新一下」。表里带「�
 
 没动的：画风的键（G 组）、配置组（F 组）、中文说法（H 组大部分）、大小写两种写法（snake_case / camelCase）——原则对它们没给新答案，照第一版的建议留着等下半场。
 
-## 下半场
+## 第二场（12-10 晚到 12-11）
 
 ### 12. `pp` → `extrude`；推拉 = extrude 的一种模式
 - user：「pushpull: pp这个名字太搞笑了。不过pushpull还是extrude是一个送命题，就是brep和mesh里面的同一个生态位，但是实质不同的东西，需要同名吗。英语里面exturde是不是不包括pull或者挖洞？但是blender里面就是啊。以及我快捷键是想统一的」「但是万一未来有一个比fable还厉害的ai帮我实现brep和mesh变成同一个编辑模式的梦想了，怎么办」
@@ -118,5 +118,5 @@ user：「关键是用这个原则把下半场也更新一下」。表里带「�
 - 后缀：AI 查 glTF（node.mesh 不加）、USD、Blender（int 常加 _index、名字多半不加）、ORM（_id 是为了和对象本身区分），建议按角色起名不加后缀、两种指法才加。**user 没定**。
 - inset：user「快捷键是I对吧，那么叫inset…inset还是insert?…不过我们还是会往外啊，也许反而都叫offset更好？…也许不应该让名字跟着快捷键跑，这么说是不是两个extrude也都叫pushpull好？…以后sketchup的那个多面插件的pushpull又应该叫extrude?」→ AI：是 inset 不是 insert；名字取最知名的、和 Blender 的键同源，不是追快捷键；多面推拉插件就是普通的 extrude，支持 extrude 的决定；往外是 outset 选项。user：「好， 那么inset extrude好了」。**定**。
 
-## 收束（2026-12-11）
+## 第二场结束时的样子（2026-12-11）
 表：142 条，user 定的 57、tentative 8，其余是 AI 建议。命令和参数的改名预览 742 行，由 `param-renames.gen.py` 从 `api/commands.md` 生成。都只是名字，代码没改；真改名另起施工，改数据契约那部分今天不考虑（user）。
