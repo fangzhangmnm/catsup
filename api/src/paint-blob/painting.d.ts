@@ -3,9 +3,15 @@ import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/paintin
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
-/** 在一块画面（canvas）上建画画内核的显卡接口。画面由叫的人给（app 壳建：这个文件不碰浏览器的全局）；新的线里别的文件不 import 内核，所以经这里拿。
- *  交回的接口的 wrapExternal 收的是这块画面的 WebGL2 上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。拿不到 WebGL2 = 抛。 */
-export declare function browserPaintingPort(canvas: HTMLCanvasElement | OffscreenCanvas): Gl2Port;
+/** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
+ *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
+ *  textureOf = 内核合成好的一张图背后的贴图对象（宿主直接拿它取样，不读回）。内核每次碰显卡之前自己把依赖的状态设好；宿主那边自己作废它记着的状态。 */
+export declare function sharedPaintingPort(gl: WebGL2RenderingContext): {
+    readonly port: Gl2Port;
+    readonly textureOf: (composited: Composited) => unknown;
+};
+/** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
+type Composited = Parameters<Gl2Port["readPixels"]>[0];
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect {
     readonly x: number;
@@ -22,6 +28,8 @@ export interface PaintingGraphics {
         readonly tex: ExternalTexture;
         free(): void;
     };
+    /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
+    readonly textureOf?: (composited: Composited) => unknown;
 }
 export interface PaintingOpts {
     /** 写进 ora 的那一句「谁写的」。 */
@@ -81,10 +89,15 @@ export declare class Painting implements WorkpieceBlob {
     /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
     private _board;
     private _graphics;
-    /** 合成好的像素留的那一份（不预乘、行从上到下）和它的号；画面上还没重读的那一块（"all" = 整张）。 */
-    private _pic;
+    /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
+    private _frame;
     private _picSerial;
     private _picDirty;
+    /** 读回来的字节留的那一份（不预乘、行从上到下）；合成好的那一份里还没读回来的那一块。只有 picture() 用。 */
+    private _pic;
+    private _readDirty;
+    /** 摘掉挂在显卡接口上的「画面丢了又恢复」的回调。 */
+    private _unInvalidated;
     /** 每重读一次记一条：这一次之后是第几份、重读的是哪一块（null = 整张）。 */
     private _picLog;
     readonly inside: BlobInside<Bundle>;
@@ -109,6 +122,17 @@ export declare class Painting implements WorkpieceBlob {
         readonly rgba: Uint8Array;
         readonly serial: number;
     } | null;
+    /** 这张画现在合成好的样子，已经在显卡上（绘制工单第 14 刀）：内容的约定和 picture() 一样（整张画布、sRGB、不预乘、贴图的第 0 行 = 画布最上面一行），不读回。
+     *  onGraphics = 显卡接口所在的那块显卡画面上的贴图对象；归内核，下一次问（picture / pictureOnGraphics）之前有效，拿的人只许取样。serial 和 picture() 的是同一个号。
+     *  显卡接口不是建在别人的显卡画面上（没带 textureOf）、没摊开、显卡画面丢了 = null。 */
+    pictureOnGraphics(): {
+        readonly width: number;
+        readonly height: number;
+        readonly onGraphics: unknown;
+        readonly serial: number;
+    } | null;
+    /** 合成好的那一份：有没重新合成的那一块 = 现在合成，换一个号、记进账。没摊开、没有显卡接口、显卡画面丢了 = null。 */
+    private _composited;
     /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
     pictureChangedSince(serial: number): PaintingRect | null;
     /** 摊开：解码，建起画画内核的工件。不是改动，不进历史。已经摊开 = 什么都不做。读不了 = rejected，回到 folded。 */

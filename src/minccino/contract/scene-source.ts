@@ -11,6 +11,7 @@
 //   三角形上每一列 UV 坐标一个属性（名字 = "uv:" + 列名）；一份几何照名字带 imageMapping（每一行：语义的名字、贴图、用哪个 UV 属性）；
 //   SceneSource.texture() 交一张贴图的像素；SceneDelta.textures = 像素要重拿的贴图。接口里没有「第几张图」。
 // edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）：TexturePixels 多一个可以省的 changed（只有这个矩形变了）。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 14 刀；user 12-10「可以开，排在合适的刀做」）：texture(id) 可以交一张已经在显卡上的贴图（TextureOnGraphics）。
 
 export type PoolId = string;   // 一份几何 = 一个 asset 的 GUID
 export type TextureId = string;   // 一张贴图 = 上游的一个 id（引擎不解释）
@@ -18,6 +19,13 @@ export type TextureId = string;   // 一张贴图 = 上游的一个 id（引擎�
  *  changed（可以不给；绘制工单第 11 刀，2026-12-10；user 12-09：「有range的话是不是能更高效一点」）：和上一次 texture(同一个 id) 交出去的那一份比，
  *  只有这个矩形里的像素不一样（w、h 是 0 = 一个都没变）。引擎手上还留着上一次那一张、大小没变 = 可以只重传这一块；不给 = 整张都当变了。 */
 export interface TexturePixels { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly changed?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } }
+/** 一张已经在显卡上的贴图（绘制工单第 14 刀）：上游在引擎交出来的那块显卡画面（RenderProvider.sharedGraphics()）上自己画好的，引擎直接取样，不上传、不留第二份。
+ *  onGraphics = 那块画面上的贴图对象（three 那一家 = WebGLTexture；引擎之外没有人解释它）。内容的约定和 TexturePixels 一样：RGBA 各 8 位、sRGB、不预乘、
+ *  贴图的第 0 行 = 图最上面一行、和 width × height 一样大。
+ *  这张贴图归上游：引擎只取样，不删、不改它的取样设置（引擎自己取每一格的正中，放大缩小都是最近的那一格）。
+ *  有效到下一次 texture(同一个 id)：上游换了一张、或者同一张里的内容变了，都记进账（SceneDelta.textures），引擎再问一次。
+ *  显卡画面丢了又恢复 = 引擎全部重拿，上游那时交新的。上游可以在 texture() 里用那块画面（合成）：引擎问完之后自己把记着的显卡状态作废。 */
+export interface TextureOnGraphics { readonly width: number; readonly height: number; readonly onGraphics: unknown }
 
 /** 上游给引擎的全部内容。引擎来拉；变了上游只记在开着的账上，不通知谁。 */
 export interface SceneSource {
@@ -32,7 +40,7 @@ export interface SceneSource {
   /** 反查：这条路径（从根下来的部件 GUID）现在是哪一份几何的第几个放置。不在、不画 = null。 */
   placementOf(path: readonly string[]): { readonly pool: PoolId; readonly id: number } | null;
   /** 一张贴图现在的像素。现在拿不到（还没准备好、读不了、不在了）= null：用到它的面照没有贴图画；准备好了上游把它记进账（SceneDelta.textures）。 */
-  texture(id: TextureId): TexturePixels | null;
+  texture(id: TextureId): TexturePixels | TextureOnGraphics | null;
 }
 export interface SceneCursor {
   /** 上一次 take（或开账）到现在要重拿的。什么都没变 = 两个空的。null = 全部重拿（开账后的第一次；上游从头重算过）。

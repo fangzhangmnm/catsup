@@ -38,17 +38,19 @@
 //   texture(id) 问它要像素，每本引擎开的账底下多一本它的订阅（哪几张图的像素要重拿）。没递 = 没有一张图拿得到像素（面照白模画）。
 //   行里写的图在不在、是不是图、读不读得了，这里不判断：拿不到像素 = 那个口交 null。
 // edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）：texture(id) 记着这个入口上一次交出去的那一份的号、问的时候带上，上游答变了的矩形（TexturePixels.changed），原样转给渲染引擎。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 14 刀）：图的像素的口也可以交一张已经在显卡上的贴图（TextureOnGraphics），原样转给渲染引擎；显示不看里面。
 import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import type { InstanceId, InstancedObjects } from "../document-model/expansion/index.ts";
 import { DRAWN, SCENE, placementsOf, type Placements } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
 import type { DisplayGeometries, DisplayGeometry } from "../derived-data/display-geometry/index.ts";
-import { geometryDigest, placementsDigest, type AttrArray, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource, type TextureId, type TexturePixels } from "../minccino/contract/scene-source.ts";
+import { geometryDigest, placementsDigest, type AttrArray, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource, type TextureId, type TextureOnGraphics, type TexturePixels } from "../minccino/contract/scene-source.ts";
 
 /** 图的像素的口（总接线递；显示不 import 交它的那一家）：一张图现在的像素（拿不到 = null）、开一本账记哪几张图的像素要重拿。 */
 export interface DisplayImages {
-  /** have = 这个显示入口上一次从这个口拿到的那一份的号（没有就不给）；交回的 serial = 这一份的号，changed = 从 have 那一份到这一份只有这个矩形变了（不给 = 整张）。 */
-  pixels(image: Guid, have?: number): (TexturePixels & { readonly serial?: number }) | null;
+  /** have = 这个显示入口上一次从这个口拿到的那一份的号（没有就不给）；交回的 serial = 这一份的号，changed = 从 have 那一份到这一份只有这个矩形变了（不给 = 整张）。
+   *  交回的可以是像素（TexturePixels），也可以是一张已经在显卡上的贴图（TextureOnGraphics；绘制工单第 14 刀）：哪一种由交的那一家定，显示原样转给渲染引擎。 */
+  pixels(image: Guid, have?: number): ((TexturePixels | TextureOnGraphics) & { readonly serial?: number }) | null;
   subscribe(): { take(): readonly Guid[]; close(): void };
 }
 /** UV 列在渲染引擎的接口上的属性名。 */
@@ -138,7 +140,7 @@ export class AssetSceneSource implements SceneSource {
     return out;
   }
 
-  texture(id: TextureId): TexturePixels | null {
+  texture(id: TextureId): TexturePixels | TextureOnGraphics | null {
     if (!this.#images) return null;
     // 这个入口上一次交出去的是哪一份（号）：问的时候带上，上游答「从那一份到现在变了哪一块」（绘制工单第 11 刀：只重传改到的那一块）
     const px = this.#images.pixels(id, this.#serials.get(id));

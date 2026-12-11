@@ -83,7 +83,7 @@ import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
 import { PAINT_API, PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
-import { browserPaintingGraphics } from "./painting-graphics.ts";
+import { sharedPaintingGraphics } from "./painting-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
 import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
@@ -202,8 +202,9 @@ function documentOptions(): DocumentOptions {
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
-/** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口由 app 壳建（整页一份、第一次要用才建），照口递给画的包装。 */
-const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: browserPaintingGraphics });
+/** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口由 app 壳建（整页一份、第一次要用才建），照口递给画的包装。
+ *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
+const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics()) });
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob；paint.addImage 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);

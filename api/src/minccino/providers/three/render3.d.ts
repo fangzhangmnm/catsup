@@ -22,7 +22,10 @@ export declare class Renderer3 implements RenderProvider {
     /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
     private source;
     /** 贴图（绘制工单第 4 刀）：问过上游的每一张；null = 上游这一刻没有（等它记进账再拿）。只留有几何用着的。 */
+    /** 手上的贴图。own = 引擎自己上传的那一张（引擎建、引擎删）；不是 own = 上游在共用的显卡画面上交来的（TextureOnGraphics：只取样，不删）。 */
     private textures;
+    /** 显卡画面交出去过没有（sharedGraphics）。交出去过 = 别人会在这块画面上画，引擎每次自己碰显卡之前把 three 记着的状态作废。 */
+    private graphicsShared;
     private readonly noMap;
     private readonly mapU;
     private readonly mapSizeU;
@@ -110,6 +113,10 @@ export declare class Renderer3 implements RenderProvider {
     constructor(canvas: HTMLCanvasElement, perf?: PerfSink);
     caps(): ProviderCaps;
     dispose(): void;
+    /** 共用显卡画面（绘制工单第 14 刀）：交出 three 画画用的那一个 WebGL2 上下文。不是 WebGL2 = null。 */
+    sharedGraphics(): unknown;
+    /** 引擎要碰显卡了：画面交出去过 = 别人可能动过显卡的状态，three 记着的那一份不作数，作废（three 把状态设回它的缺省、之后照常设）。 */
+    private ownGraphics;
     /** XR 画质（会话开始前设才生效；dev A/B 用）。foveation 0=全分辨率…1=周边最低；framebufferScale 相对设备推荐值。 */
     setXRQuality(q: {
         foveation?: number;
@@ -254,6 +261,8 @@ export declare class Renderer3 implements RenderProvider {
     private syncSource;
     /** 向上游要一张贴图的像素，传给显卡（换掉手上的那一张）。上游这一刻没有 = 记成 null。放大、缩小都取最近的那一格（像素画看得清；以后归材质 / 画风）。 */
     private fetchTexture;
+    /** 放掉手上的一张：自己上传的 = 删；上游交来的 = 只让 three 忘掉它背后指着谁（那一张归上游，引擎不删）。 */
+    private freeTexture;
     private dropTextures;
     /** 画一个槽的面之前：把这份几何的贴图换进面材质的 uniform（几份几何共用同一个材质，所以每次都换；不是带贴图口的材质 = 不管）。 */
     private bindMap;
