@@ -82,8 +82,11 @@ export interface AreaHit {
     readonly edge: readonly number[];
     readonly face: readonly number[];
 }
+/** 区域里怎么算选上（2026-12-11）：inside = 整个进区域才算（框选、套索）；touch = 刷到就算（刷选，Blender 的 Select Circle）。 */
+export type AreaRule = "inside" | "touch";
 /**
- * 框选 / 套索（window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 框选 / 套索（rule = inside，window 语义：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
+ * 刷选（rule = touch，照 Blender 的 Select Circle 在点 / 边 / 面选择模式下的读法）：点同上；边 = 两端有一个进来了，或者中点进来了且看得见；面 = 面心进来了且看得见。
  * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
  * only = 只看哪几份（调的人按路径挑，比如只看这一层）。指针没有投影（不是桌面那种屏）= 什么都框不到。
  */
@@ -91,5 +94,6 @@ export declare function pickArea(world: SnapWorld, index: ScreenIndex | null, pf
     readonly kinds?: PickOptions["kinds"];
     readonly xray?: boolean;
     readonly only?: (path: readonly string[]) => boolean;
+    readonly rule?: AreaRule;
 }): AreaHit[];
 export {};

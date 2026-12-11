@@ -3,7 +3,7 @@ import type { Phonology } from "./central/phonology.ts";
 import type { Device, RawKind, RawSample } from "./hardware-driver/device-model.ts";
 import { type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
 import type { Devices } from "./hardware-driver/devices.ts";
-export type { Device, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+export type { Device, EntryDevice, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
 export { PenModel } from "./hardware-driver/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
 export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
@@ -12,7 +12,6 @@ export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBro
 export { isTextControl } from "./hardware-driver/text-control.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
-export { PARADIGM_NAME, shortcutParadigmOf, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./central/paradigms.ts";
 export interface ToolChannel<S extends RawSample> {
     /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
     feed(kind: RawKind, s: S): void;
@@ -111,6 +110,7 @@ export interface InputGateLike extends KeyGate {
 export declare function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts?: {
     readonly gate?: InputGateLike;
     readonly devices?: Devices;
+    readonly onHardPress?: (clientX: number, clientY: number) => void;
 }): {
     dispose(): void;
 };

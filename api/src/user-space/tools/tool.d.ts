@@ -4,7 +4,7 @@ import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import type { ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
+import type { AreaRule, ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
@@ -39,6 +39,8 @@ export interface RawPointerSample {
 export interface PointerSample extends RawPointerSample {
     readonly clicks: number;
     readonly motion: Motion;
+    /** 笔尖碰到就算的工具里，这一下在分出点还是拖之前判到过重按（输入抽象层判好的，press.ts；工具不读压力）。现在只有默认选择行为认它：重按 = 加选，重按拖 = 刷选（2026-12-11）。 */
+    readonly hardPress?: boolean;
 }
 /** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark {
@@ -140,7 +142,8 @@ export interface ToolCtx {
         readonly y: number;
     }[] | null): void;
     /** 框进区域的这一层自己的点 / 边 / 面（遮挡同单击；拾取范围照这把工具那一行的点 / 边 / 面三个开关）。at = 这一下的样本（拿它的度量和视口）。 */
-    pickArea(area: ScreenArea, at: PointerSample): {
+    /** rule：inside = 整个进来才算（框选、套索，不写 = 这个）；touch = 刷到就算（刷选）。 */
+    pickArea(area: ScreenArea, at: PointerSample, rule?: AreaRule): {
         readonly point: readonly number[];
         readonly edge: readonly number[];
         readonly face: readonly number[];

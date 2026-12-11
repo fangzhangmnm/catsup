@@ -1,6 +1,6 @@
 // 笔尖闪一圈（2026-12-11，user「这个圆应该是一个ui的东西，不归3d」）：输入抽象层只在判到的重按上带 hard，界面（src/app/ui/press-pulse.ts）照它画圈。created 2026-12-11 by Claude Opus 5.5
 import { describe, it, assert, eq } from "./runner.mjs";
-import { PressClassifier, type RawSample } from "../src/user-space/input-abstraction/press.ts";
+import { openToolChannel, type RawSample } from "../src/user-space/input-abstraction/index.ts";
 
 /** 笔的压力曲线：[毫秒, 压力] 一段一段线性走，120 Hz 采样；时间从 1000 起。 */
 function pen(segs: readonly [number, number][], p0 = 0.02): { t: number; p: number }[] {
@@ -9,9 +9,11 @@ function pen(segs: readonly [number, number][], p0 = 0.02): { t: number; p: numb
   for (const [ms, to] of segs) { const n = Math.max(1, Math.round(ms / dt)); for (let i = 1; i <= n; i++) { out.push({ t, p: p + (to - p) * (i / n) }); t += dt; } p = to; }
   return out;
 }
+// 2026-12-11（Claude Opus 5.5，输入模块分两层）：笔的样本要先过笔的硬件模型，所以经接线（openToolChannel）喂，不直接喂中心化抽象层。
 const feedAll = (samples: readonly { t: number; p: number }[], penPress: "hard" | "contact") => {
-  const c = new PressClassifier<RawSample>(), out: { kind: string; hard?: true }[] = [];
-  samples.forEach((s, i) => { for (const e of c.feed(i === 0 ? "down" : "move", { x: 100, y: 200, t: s.t, device: "pen", pressure: s.p, vp: { h: 800 } }, { penPress })) out.push(e); });
+  const out: { kind: string; hard?: true }[] = [];
+  const ch = openToolChannel<RawSample>({ phonology: () => ({ penLight: penPress === "hard" ? "hover" : "press" }), sink: (e) => out.push(e), timer: { set: () => 0, clear: () => {}, now: () => 0 } });
+  samples.forEach((s, i) => ch.feed(i === 0 ? "down" : "move", { x: 100, y: 200, t: s.t, device: "pen", pressure: s.p, vp: { h: 800 } }));
   return out;
 };
 // 轻轻落笔、轻按一会儿、猛按、退回轻按、再猛按

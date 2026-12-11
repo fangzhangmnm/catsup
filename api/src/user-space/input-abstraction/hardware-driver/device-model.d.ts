@@ -11,6 +11,8 @@ export interface RawSample {
         readonly h: number;
     };
 }
+/** 起手那一下的设备：快捷键 = 键盘；右键菜单、长按菜单里点的 = 打开菜单的那一下的指针设备。 */
+export type EntryDevice = Device | "keyboard";
 /** 原样的一下：按下、移动、抬起、丢了、移出画布、手势里的右键。 */
 export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
 /**

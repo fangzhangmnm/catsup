@@ -823,10 +823,16 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
                 readonly icon: "select-freehand";
+            }, {
+                readonly id: "circle";
+                readonly label: "刷选";
+                readonly hint: "按住刷过去，刷到的都算";
+                readonly icon: "select-pen";
             }];
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
+            readonly onBar: true;
         };
     };
     readonly move: {
@@ -843,10 +849,16 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
                 readonly icon: "select-freehand";
+            }, {
+                readonly id: "circle";
+                readonly label: "刷选";
+                readonly hint: "按住刷过去，刷到的都算";
+                readonly icon: "select-pen";
             }];
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
+            readonly onBar: true;
         };
         /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
         readonly slide: {
@@ -1128,10 +1140,16 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
                 readonly icon: "select-freehand";
+            }, {
+                readonly id: "circle";
+                readonly label: "刷选";
+                readonly hint: "按住刷过去，刷到的都算";
+                readonly icon: "select-pen";
             }];
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
+            readonly onBar: true;
         };
         /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
         readonly copy: {
@@ -1405,10 +1423,16 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
                 readonly icon: "select-freehand";
+            }, {
+                readonly id: "circle";
+                readonly label: "刷选";
+                readonly hint: "按住刷过去，刷到的都算";
+                readonly icon: "select-pen";
             }];
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
+            readonly onBar: true;
         };
         readonly lock: {
             readonly kind: "bool";
@@ -1998,10 +2022,16 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "套索";
                 readonly hint: "画一圈，整个圈进来的才算";
                 readonly icon: "select-freehand";
+            }, {
+                readonly id: "circle";
+                readonly label: "刷选";
+                readonly hint: "按住刷过去，刷到的都算";
+                readonly icon: "select-pen";
             }];
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
+            readonly onBar: true;
         };
         readonly copy: {
             readonly kind: "bool";
