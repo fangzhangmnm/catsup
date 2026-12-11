@@ -1,5 +1,5 @@
 // src/freeform/tools/knife.ts —— 新页面的「切割」（左柱「切割」，id = knife）和环切（Ctrl+R 键盘起手）。上岸表第 13 件。
-// created 2026-11-28 by Claude Opus 5.5。交出去的命令：刀 = mesh.knife（src/freeform/ops/knife.ts，照 Blender knife_make_cuts），环切 = mesh.loop_cut（src/freeform/ops/loop-cut.ts）。
+// created 2026-11-28 by Claude Opus 5.5。交出去的命令：刀 = mesh.knife（src/freeform/ops/knife.ts，照 Blender knife_make_cuts），环切 = mesh.cutLoop（src/freeform/ops/loop-cut.ts）。
 // 刀（照 Blender 的刀工具：一下一下点，最后一起落刀，整串一步撤销）：
 //   · 点一下（笔：重按）= 下一个刀点：点在点上 = 那个点；点在边上 = 边上那一处（离两头太近 = 那一头）；点在面上 = 面里那一点。只认这一层自己的、没锁的。
 //   · 两个刀点之间：沿屏幕上连着两点的那条直线，穿过相连的面一张一张走过去（每过一条边落一个刀点）；走不通（中间断开了、两点不在相连的面上）= 这一下不算，提示行说。

@@ -2,7 +2,7 @@
 // created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 10 刀；设计在对话里给 user 看过，工单第二节第 20、21 条）。
 // user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」「密度和铺的方法继承 UV 系统定义的一个 property 可以」「手动也是一种，手动的话就是说它不会自动铺。要用户自己编辑」。
 // 样子：
-//   "uv_layout": { "items": { "UVMap": { "method": "per_face", "density": 64 }, "UVMap.001": { "method": "manual" } } }
+//   "uv_layout": { "items": { "UVMap": { "method": "per_face", "texel_density": 64 }, "UVMap.001": { "method": "manual" } } }
 //     · items 里一个键 = 角上一列的列名；值 = 一个条目。一个条目 = 一次指派：「这一列由 UV 系统照这个方法、这个密度自动 pack」。
 //     · method：per_face = 每张面一个 chart（./flatten.ts 摊平，小库 uv-packing 找地方）；manual = UV 系统不自动 pack，人自己编辑。
 //     · density：面上每一米对着这一列的多少个单位（这一列的单位写在列自己的声明里；单位是 px 的列 = texel density，一米多少像素）。正的有限的数；可以不写。

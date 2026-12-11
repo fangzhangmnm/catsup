@@ -318,7 +318,7 @@ export function openActions(d: ActionDeps): Actions {
       if (a === "soft.toggle" || a === "soft.smaller" || a === "soft.bigger") { softKey(a); return true; }
       // 进一把快捷工具：键表那一行 modal:<工具类型>[:<起法>]（G 移动、E 挤出、K 刀、Ctrl+R 环切……）。模式工具不动（UX 表第 1 件）；
       //   马上起手还是等下一下按下，照那个工具类型的快捷工具的变体明写的种类（UX 表第 40 件，base.ts 文件头「模式工具和快捷工具」）。
-      const modal = /^modal:([a-zA-Z]+)(?::(.+))?$/.exec(a);
+      const modal = /^modal:([a-zA-Z_]+)(?::(.+))?$/.exec(a);
       if (modal) {
         const at = d.cursorAt();
         if (d.registered.has(modal[1]) && at && !gesture) { base.enterShortcutTool(modal[1], at, modal[2], entry); return true; }   // 快捷键 = 键盘；右键 / 长按弹出里点的 = 打开它的那一下的设备（UX 表第 41 件）

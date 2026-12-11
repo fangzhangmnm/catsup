@@ -6,7 +6,7 @@
 // 参数原样往下交，写的面抛什么就是什么（头三个保留的键照旧写不了，那是写的面拦的）。这里只多两件写的面上没有的：
 //   document.asset.set_property_values 的 values / value 正好给一个（value = 一个值给全部目标）；document.asset.delete 先查每样都在（一样不在 = 什么都没删）。
 // 不变量不在这里查：靠落定前的规矩和各层自己的容错（三条规矩第 2 条）。
-// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallow_copy 里面照旧直接叫写的面 copy（part.make_unique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
+// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallowCopy 里面照旧直接叫写的面 copy（part.makeUnique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
 // 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2，user：「元婴的正确性是对api系统无知的」）：这里只剩「名字 → 程序」。每条命令的说明、参数的样子住 API 那边（src/systems/api/document-model-api.ts），
 //   参数的样子由 APIRegistry 查；这里的程序不靠那道检查——参数是什么都得要么被写的面拒掉、要么照规矩写对。
 // 出自己文件夹只拿类型：工件（写的面、路、身份）、登记册（施工单第 5 节第 6 条）。JSON 值的类型从写的面 put 的签名上取。
@@ -16,7 +16,7 @@
 //   数的数组走登记册的 numbers 样子。表在不在只看有没有列（统筹 11-26）：addAttribute 在表不在时建一张零行的表；addElements 表不在 = 拒；
 //   deleteAttribute 删最后一列时表里还有活着的行 = 拒、没有 = 连表一起拿掉；deleteElements 不拿掉表。
 //   字节那四条经写的面的 setBlobBytes / writeBlobRange / setBlobLength / setBlob(undefined)。删一样不在的东西（说明、字节）= 拒（照 document.asset.delete）。
-// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-09 批）：里面能改的那一种 blob 的两条 document.asset.create_blob（照格式名新建）、document.asset.edit_blob（改里面）。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-09 批）：里面能改的那一种 blob 的两条 document.asset.createBlob（照格式名新建）、document.asset.editBlob（改里面）。
 //   spec、edit 的意思归那种 blob 自己；这里只照格式名找（hooks.blobKinds，建文档时各家交的那张表）、原样转手。
 import type { AssetWriter, Guid, JsonId, JsonPath } from "../asset-workpiece/index.ts";
 import type { Args, CommandRegistry } from "../command-registry/index.ts";
@@ -89,7 +89,7 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
 
   reg.define({ name: "document.asset.delete", run(w, p, a): number {
       const gs = a.assets as Guid[];
-      for (const g of gs) if (!w.has(g)) bad("document.asset.delete", `guids: ${g} is not in this file`);
+      for (const g of gs) if (!w.has(g)) bad("document.asset.delete", `assets: ${g} is not in this file`);
       for (const g of gs) w.remove(p, g);
       return gs.length;
     } });
@@ -113,7 +113,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
   reg.define({ name: "document.asset.add_attribute", run(w, p, a, comment) {
       const C = "document.asset.add_attribute", g = a.asset as Guid, d = a.domain as string;
       let spec = a.spec as unknown as ColumnSpec;
-      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
       if (spec.inheritance === undefined) {
         const fill = defaultInheritance?.(w, g, d, spec);
         if (fill) { spec = { ...spec, inheritance: fill }; comment({ code: "inheritDefaulted", domain: d, column: spec.name, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
@@ -142,7 +142,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
 
   reg.define({ name: "document.asset.delete_geometry_metadata", run(w, p, a) {
       const C = "document.asset.delete_geometry_metadata", g = a.asset as Guid, k = a.key as string;
-      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
       if (!has(w.tableNotes(g) ?? {}, k)) bad(C, `${g} has no note ${JSON.stringify(k)}`);
       w.setTableNote(p, g, k, undefined);
     } });
@@ -151,7 +151,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
 
   reg.define({ name: "document.asset.delete_blob", run(w, p, a) {
       const C = "document.asset.delete_blob", g = a.asset as Guid;
-      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
       if (w.blob(g) === undefined) bad(C, `${g} has no bytes`);
       w.setBlob(p, g, undefined);
     } });
@@ -163,7 +163,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
   // 里面能改的那一种 blob 的两条（绘制工单第 11 刀，2026-12-10；user 12-09 批）：新建、改里面。spec、edit 原样交给那种 blob 自己，这里不看。
   reg.define({ name: "document.asset.create_blob", run(w, p, a) {
       const C = "document.asset.create_blob", g = a.asset as Guid, format = a.format;
-      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
       if (typeof format !== "string" || !kinds || !has(kinds, format)) bad(C, `no kind of content is registered for the format ${JSON.stringify(format)}`);
       const blob = kinds[format].create(a.spec);
       if (!blob || blob.format !== format) bad(C, `the kind registered for ${JSON.stringify(format)} made content of the format ${JSON.stringify(blob?.format)}`);
@@ -172,7 +172,7 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
 
   reg.define({ name: "document.asset.edit_blob", run(w, p, a) {
       const C = "document.asset.edit_blob", g = a.asset as Guid;
-      if (!w.has(g)) bad(C, `guid: ${g} is not in this file`);
+      if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
       const blob = w.blob(g);
       if (blob === undefined) bad(C, `${g} has no content`);
       const inside = blob.inside;

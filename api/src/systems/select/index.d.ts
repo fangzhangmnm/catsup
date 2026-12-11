@@ -6,7 +6,7 @@ export type SelectMode = "replace" | "toggle";
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
  *  parts = selected 里这一层的直接部件。别的层的选区留在数据里、不标，回到那一层照原样：画着的和命令动的是同一批
  *  （2026-12-07 Claude Fable 5.2；user：「不清，只是不看。保留，回来的时候还是一样」。原来别的层选着的部件也标，命令却不管它们）。
- *  换层不写选区：每一层各记各的（部件的在 view_layer.selected，图元的在那个定义的 select 列）。
+ *  换层不写选区：每一层各记各的（部件的在 view_layer.selected，图元的在那个定义的 selected 列）。
  *  这一层走不通（active_path 断了）= 图元的行都是空的。 */
 export declare function selectionView(reader: AssetReader, scene: Guid, layerPath: readonly string[]): {
     parts: readonly (readonly string[])[];
@@ -37,7 +37,7 @@ export declare function areaCalls(reader: AssetReader, scene: Guid, layerPath: r
     readonly edge: readonly number[];
     readonly face: readonly number[];
 }, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[];
-/** 这一层的 Selection：这一层摆的那个定义、选着的直接部件（guid，照主人的部件清单的先后）、选着的点 / 边 / 面的行号（照 select 列原样，不换维度）。 */
+/** 这一层的 Selection：这一层摆的那个定义、选着的直接部件（guid，照主人的部件清单的先后）、选着的点 / 边 / 面的行号（照 selected 列原样，不换维度）。 */
 export interface LayerSelection {
     readonly owner: Guid;
     readonly parts: readonly string[];

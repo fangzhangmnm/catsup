@@ -942,3 +942,15 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     assert(near(0.5, 0.3) && near(0.5, -0.3) && near(0, 0), "两个刀点都落在存着的那一片上（镜出来的那个换回来了），两段在镜像面上的 (0, 0) 接上");
   });
 });
+
+// 2026-12-11（改名施工复查，Claude Fable 5.2）：键表里进快捷工具的每个动作 modal:<工具的 id> 指着一把登记过的工具。
+//   起因：工具的 id 改名（pp → extrude、offset → inset、loopCut → loop_cut）之后键表没跟上，E、I、Ctrl+R 按下去什么都不做，测试是绿的（测试直接叫 enterShortcutTool，没经过键表）。
+describe("键表和工具的 id 对得上", () => {
+  it("键表每一层里 modal:<id> 的 id 都是登记过的工具；认动作名的写法认得带下划线的 id", async () => {
+    const { ALL_LAYERS } = await import("../src/controller/keymap.ts");
+    const ids = new Set(ALL.map((t) => t.id)), bad: string[] = [];
+    for (const layer of ALL_LAYERS) for (const b of layer.bindings) { const m = /^modal:([^:]+)/.exec(b.action); if (m && !ids.has(m[1])) bad.push(`${b.chord} → ${b.action}（${layer.id}）`); }
+    eq(bad.join("\n"), "", "键表里指着不存在的工具的");
+    assert([...ids].some((id) => id.includes("_")), "对照：真有带下划线的工具 id");
+  });
+});

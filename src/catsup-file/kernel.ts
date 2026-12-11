@@ -2,7 +2,7 @@
 // created 2026-12-03 by Claude Fable 5.2。rewritten 2026-12-04（上岸表第 171 件；user 12-04：号归客户自己管；property 不是客户）。
 // rewritten 2026-12-04 夜 by Claude Fable 5.2（user 12-04 夜：property 的值是一个字典，号住在值里，键名带下划线；小表 _needs 退掉）。
 // workpiece/ 下面（路径相对 workpiece/）：
-//   kernel.json                 内核的头 { "kernel": "21.0.0", "written_by", "conventions" }。kernel = 内核自己的号：自己读、自己写。
+//   kernel.json                 内核的头 { "kernel": "22.0.0", "written_by", "conventions" }。kernel = 内核自己的号：自己读、自己写。
 //   <类型>/<GUID>/<主 JSON>     一样东西：{ "_version": 号, "_etag"?, "_timestamp"?, property…… }
 //                               "_version" = 这样东西的类型的号（它自己的号）。除了下划线开头的键，每个键是一个 property，值是一个字典。
 //                               有定义的 property 的值里一个 "_version" = 这个 property 的号。

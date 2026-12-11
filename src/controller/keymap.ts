@@ -95,7 +95,7 @@ export const GLOBAL: Layer = {
 export const FREEFORM: Layer = {
   id: "workbench:freeform",
   bindings: [
-    B("g", "modal:move", "移动（键盘起手）"), B("r", "modal:rotate", "旋转（键盘起手）"), B("s", "modal:scale", "缩放（键盘起手）"), B("e", "modal:pp", "挤出（键盘起手）"), B("i", "modal:offset", "插入（键盘起手）"),
+    B("g", "modal:move", "移动（键盘起手）"), B("r", "modal:rotate", "旋转（键盘起手）"), B("s", "modal:scale", "缩放（键盘起手）"), B("e", "modal:extrude", "挤出（键盘起手）"), B("i", "modal:inset", "插入（键盘起手）"),
     B("a", "select.all", "全选"), B("j", "mesh.connect", "连线（同一张面上选着的点之间切开这张面；两点同面 = Blender J，跨面的没做）", (c) => !c.gesture), B("m", "merge.menu", "合并（光标处弹小菜单；Blender M）", (c) => !c.gesture), B("f", "mesh.makeFace", "造面（Blender F：一圈边 = 补洞，一条链 / 两条边 / 几个点 = 一张面，两个点 = 一条边）"),   // 压过全局的 F（偏移 / 插入；插入留 I）；user 11-13 重做小屋子卡在 F
     B("shift+a", "create.menu", "添加（光标处弹形状菜单，选了进一次创建的快捷工具；Blender Shift+A）", (c) => !c.gesture), B("shift+r", "repeat.last", "再做一次上一步（对现在的选区；Blender Shift+R = Repeat Last）", (c) => !c.gesture), B("shift+d", "modal:copy", "复制并接着挪（键盘起手；Blender Shift+D = Duplicate）", (c) => !c.gesture && c.actableSelection),
     B("ctrl+numpadplus", "select.more", "扩选一圈（Blender Ctrl+小键盘加）", (c) => !c.gesture), B("ctrl+=", "select.more", "扩选一圈（没有小键盘时）", (c) => !c.gesture), B("ctrl+shift++", "select.more", "扩选一圈（大键盘按着 Shift 按出的 +；2026-11-30 user「我没有小键盘」）", (c) => !c.gesture),   // 2026-11-28 Claude Opus 5.5，上岸表第 14 件
@@ -109,7 +109,7 @@ export const FREEFORM: Layer = {
     B("x", "delete.menu", "删除 / 溶解（光标处弹小菜单）"),
     B("alt+s", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"), B("alt+w", "modal:shrink", "膨胀 / 收缩（键盘起手；Blender Shrink/Fatten）"),
     B("k", "modal:knife", "切割（快捷工具，下一下点第一个刀点）"),
-    B("ctrl+r", "modal:loopCut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:bevel:points", "倒角（点）（键盘起手）"),
+    B("ctrl+r", "modal:loop_cut", "环切（快捷工具，下一下点边）"), B("ctrl+b", "modal:bevel", "倒角（键盘起手）"), B("ctrl+shift+b", "modal:bevel:points", "倒角（点）（键盘起手）"),
   ],
 };
 
@@ -301,7 +301,7 @@ export function toolKeysOf(mode: ModeId, tool: Tool, inMode: (t: Tool) => boolea
   for (const ch of chords) {
     const r = resolveKey(c, evtOfChord(ch));
     if (!r || r === "swallow") continue;
-    const pick = /^tool\.key:([^:]+):(.+)$/.exec(r.action), modal = /^modal:([a-zA-Z]+)(:.+)?$/.exec(r.action);
+    const pick = /^tool\.key:([^:]+):(.+)$/.exec(r.action), modal = /^modal:([a-zA-Z_]+)(:.+)?$/.exec(r.action);
     if (pick) {
       const cyc = (TOOL_CYCLES[pick[1]] ?? []).filter(inMode);
       if (pick[2] === tool) out.push({ chord: ch, how: "pick", label: r.label });
@@ -326,7 +326,7 @@ export function toolKeyText(mode: ModeId, tool: Tool, inMode?: (t: Tool) => bool
 export function meaningOf(action: string): string {
   const lock = /^axis\.press:([xyz])(:shift)?$/.exec(action);
   if (lock) return `锁 ${lock[1].toUpperCase()}${lock[2] ? " 面" : ""}`;
-  const tool = /^tool\.key:[^:]+:(.+)$/.exec(action), modal = /^modal:([a-zA-Z]+)/.exec(action);
+  const tool = /^tool\.key:[^:]+:(.+)$/.exec(action), modal = /^modal:([a-zA-Z_]+)/.exec(action);
   const verb = tool?.[1] ?? modal?.[1];
   return verb ? `动词 ${verb}` : action;
 }

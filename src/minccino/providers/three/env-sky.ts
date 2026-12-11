@@ -33,7 +33,7 @@ export class EnvSky {
   /** 上次烘用了多少毫秒。 */
   lastMs = 0;
   constructor() {
-    this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: skyFs(ENV_RECIPES["sky-sea"]), depthTest: false, depthWrite: false, uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(ENV_W, ENV_H) } } });
+    this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: skyFs(ENV_RECIPES["sky_sea"]), depthTest: false, depthWrite: false, uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(ENV_W, ENV_H) } } });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q);
   }
   /** 配方或太阳（实验室坐标，单位向量）变了才重烘；真烘了返回 true（血槽位按它记次数 / 毫秒）。 */

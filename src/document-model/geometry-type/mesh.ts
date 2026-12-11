@@ -14,7 +14,7 @@
 //     表 active，三列 point / edge / face（行号列）。没有这张表、有一行而三格都是 −1 = 没有 Active Selection。
 //     建定义时就带着这张表和那一行（格都是 −1）：之后设、清都只是写格，不算改过、修改锁放行得了；加表、加行做不到这两样（tool-base 测试 ③「锁着时能选」照出来的）。
 //     三条：这张表最多一行活着；那一行最多一格有值；有值的那一格指着的行是选中的（照 Blender：BKE_mesh_mselect_validate，选择清单里的每一项都是选中的）。
-//     「指着活着的行」归工件自带的规矩 index。只在 active 表动过、或者点、边、面三张表的 select 列动过时查；查的是一行一格。
+//     「指着活着的行」归工件自带的规矩 index。只在 active 表动过、或者点、边、面三张表的 selected 列动过时查；查的是一行一格。
 // 不管：面积是零、没人用的点、点的位置合不合理、流形不流形（归自由建模）。
 // 两种查法：
 //   整份查（change = null）：过一遍四张表，不问行号反查。
@@ -130,7 +130,7 @@ export function activeSelectionOf(r: AssetReader, g: Guid): ActiveSelection | nu
   }
   return null;
 }
-/** 这一步动没动过会让 Active Selection 的三条不成立的地方：active 表、点 / 边 / 面的 select 列。 */
+/** 这一步动没动过会让 Active Selection 的三条不成立的地方：active 表、点 / 边 / 面的 selected 列。 */
 function activeTouched(a: AssetChange): boolean {
   if (a.tables.has(ACTIVE) || a.tablesAdded.includes(ACTIVE)) return true;
   for (const d of ACTIVE_KINDS) {

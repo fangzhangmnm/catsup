@@ -12,7 +12,7 @@
 //       "array": 这一列的数在哪个数组 }
 //   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……。
 //   每个数组都得被正好一条声明点到，没被点到 = 读不懂；同一种图元里列名不许重。一种图元在不在只看有没有它的声明（元婴的规矩：一张表至少有一列）。
-//   一维 = 没有 width；二维 [n, w] = width: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / int_with_unit / generic_int = I32，float_with_unit / generic_float = F64），对不上 = 读不懂。
+//   一维 = 没有 tuple_size；二维 [n, w] = tuple_size: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / int_with_unit / generic_int = I32，float_with_unit / generic_float = F64），对不上 = 读不懂。
 //   写：每一列都写（不算改过的列也照写）；说明原样进文件头；说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一格 = −1（不指着任何一行）或者一个行号，小于 −1 = 读不懂；写的时候查每个不是 −1 的号都指着活着的行。
 // 文件协议收尾（2026-12-04，Claude Fable 5.2；user 12-04：「你有不认识的列的时候，一定是必须得通过的」「程序对不认识的列应该是不做检查的」「元婴开口可以」）：
@@ -244,7 +244,7 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
     // 带着的键原样写回：不认识的种类的词写回 type；unknown_fields 里有 inheritance 就写它（程序自己的那一份不写）；别的键照原来的先后接在后面。骨架的三个键不许在 unknown_fields 里。
     const unknown_fields = spec.unknown_fields ?? {}, own = (key: string) => Object.prototype.hasOwnProperty.call(unknown_fields, key);
     for (const key of SKELETON_KEYS) if (own(key)) throw new CannotWriteError(`${guid}: column ${full} carries the key ${JSON.stringify(key)}, which the declaration keeps for itself`);
-    if ((spec.type === "unknown") !== own("type")) throw new CannotWriteError(`${guid}: column ${full}: unknown_fields.type goes with an unknown_type column, and only with it`);
+    if ((spec.type === "unknown") !== own("type")) throw new CannotWriteError(`${guid}: column ${full}: unknown_fields.type goes with an unknown-type column, and only with it`);
     const rest: Record<string, Json> = {};
     for (const [key, val] of Object.entries(unknown_fields)) if (key !== "type") rest[key] = val;
     declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? unknown_fields.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inheritance !== undefined ? { inheritance: { merge: spec.inheritance.merge, grown: spec.inheritance.grown, differ: spec.inheritance.differ, ...(spec.inheritance.interpolation !== undefined ? { interpolation: spec.inheritance.interpolation } : {}) } } : {}), ...rest, array });

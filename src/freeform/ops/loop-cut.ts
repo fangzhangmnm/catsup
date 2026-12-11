@@ -19,7 +19,7 @@ export interface LoopCutOptions {
   readonly cuts?: number;
   /** 平滑（Blender smoothness，默认 0）。 */
   readonly smooth?: number;
-  /** 平滑的衰减（Blender falloff，默认 inverseSquare）。 */
+  /** 平滑的衰减（Blender falloff，默认 inverse_square）。 */
   readonly falloff?: SubdivideFalloff;
   /** 切完沿边滑多少（−1 到 1，0 = 不滑；Blender 边滑的 factor）。 */
   readonly factor?: number;
@@ -102,7 +102,7 @@ export function ringSides(A: MeshView, ring: readonly number[], start: number): 
 /** 环切（ringsel_finish + 边滑）。start 不是活的边 = 抛。 */
 export function loopCut(A: EditMesh, start: number, o: LoopCutOptions = {}): LoopCutResult {
   const cuts = o.cuts ?? 1, factor = o.factor ?? 0;
-  if (!(factor >= -1 && factor <= 1)) throw new Error(`loop_cut: factor ${factor} must be from -1 to 1`);
+  if (!(factor >= -1 && factor <= 1)) throw new Error(`loopCut: factor ${factor} must be from -1 to 1`);
   const ring = edgeRing(A, start);
   const [sa, sb] = A.edgePoints(start);
   const startFaces = A.facesOnPair(sa, sb);

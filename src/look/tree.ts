@@ -72,7 +72,7 @@ const TRON: StoredLook = {
   line: { edge_style: null, outline: null, glow: { color: "#3fe6ff", core: 0.45, width_px: 1, profile: 1.3, hidden: 0.12 } },
   device: "tron",   // 像素（铺满 ×3）、CRT 电视、辉光、暗角、残影都跟这台设备（src/look/devices.ts）
 };
-const SKY = { recipe: "sky-sea", amount: 1, exposure: 0.9, sun_azimuth_deg: 35, sun_elevation_deg: 45 } as const;
+const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_deg: 35, sun_elevation_deg: 45 } as const;
 const REALISTIC: StoredLook = {
   lighting: { kind: "standard" }, surface: MODEL_SURFACE,
   environment: { kind: "override", background: "#f2f0ea", sky: SKY, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
@@ -80,7 +80,7 @@ const REALISTIC: StoredLook = {
 };
 const BRONZE: StoredLook = {
   lighting: { kind: "standard" },
-  surface: { kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand-cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }] },   // 写实 + 涂装车间：砂铸 → 铜绿
+  surface: { kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }] },   // 写实 + 涂装车间：砂铸 → 铜绿
   environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, amount: 1.1, exposure: 0.95 }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
   color: PLAIN_COLOR, marks: RED, line: { edge_style: null, outline: null, glow: null }, device: "none",
 };
@@ -139,9 +139,9 @@ export const LOOK_TREE: readonly LookEntry[] = [
     leaf("nds", "NDS", sketchOn("nds"), "线稿放到 NDS 上：256×192、带背光的液晶、18 位色", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
     leaf("psp", "PSP", sketchOn("psp"), "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
     leaf("tv", "老电视游戏机", sketchOn("tv"), "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
-    leaf("vga", "VGA", sketchOn("vga"), "线稿放到 640×480 的 CRT 显示器上：细扫描线、栅格", "设备照实验室的 CRT 显示器（crt_pc）和 VGA 分辨率；渲染器这一半是线稿"),
+    leaf("vga", "VGA", sketchOn("vga"), "线稿放到 640×480 的 CRT 显示器上：细扫描线、栅格", "设备照实验室的 CRT 显示器（crt-pc）和 VGA 分辨率；渲染器这一半是线稿"),
     leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进街机的 CRT（扫描线、荫罩、色度横糊、四角暗、辉光）；选中的面不涂，它的边亮成 Clu 橙",
-      "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt_tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
+      "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
   ]),
   group("sculpt", "sculpt", [
     group("paper", "纸", [

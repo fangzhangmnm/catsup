@@ -105,7 +105,7 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
 /** correct = 这条命令的 correctFaceAttributes（绘制工单第 12 刀）：命令做完那一下，被挪过的 point 上的 corner 照位置重新取值；怎么取在中层（./kernel/edit-mesh-core.ts），这里只把开关递进去。 */
 function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true, correct = false): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
-  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
+  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
   // clip = false：这条命令是把整份几何换一个坐标架摆（mesh.transform_all：改原点、应用缩放、炸开），不是在这个坐标架里挪点，不夹
   const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : [], { correctFaceAttributes: correct });
   if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
@@ -314,8 +314,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
     const x = Array.from(a.matrix as ArrayLike<number>);
-    if (x.length !== 12) fail(C, `xform: has ${x.length} numbers, not 12`);
-    x.forEach((v, i) => finite(C, `xform[${i}]`, v));
+    if (x.length !== 12) fail(C, `matrix: has ${x.length} numbers, not 12`);
+    x.forEach((v, i) => finite(C, `matrix[${i}]`, v));
     const rows = rowsOf(C, mesh, "point", a.points, "points");   // 同一个变换：重复无害
     if (!rows.length) return NONE;
     atomic(C, () => transformPoints(mesh, rows, x));   // 第四十八刀：几何那一段在 ops/transform-points.ts（公共乱走的对照在内存版上跑同一个文件）
@@ -342,7 +342,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  // 2026-12-06（Claude Fable 5.2，部件引擎工单第 8 刀）：整份几何做一块变换——统筹的系统（部件引擎的 part.set_origin）不认识行号，只说「这样东西的整份几何」。
+  // 2026-12-06（Claude Fable 5.2，部件引擎工单第 8 刀）：整份几何做一块变换——统筹的系统（部件引擎的 part.setOrigin）不认识行号，只说「这样东西的整份几何」。
   //   「整份」有哪些点只有这一家知道。经 API 的登记里这一家的声明（GEOMETRY 里的 transformAll）被找到。
   def("mesh.transform_all", "Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. Writes point.position; nothing else changes.", {
     asset: GUID,
@@ -370,7 +370,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     tables: { shape: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): row-number columns already point at rows of these tables." },
   }, (w, p, a, C) => {
     const g = a.asset as Guid;
-    if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
+    if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
     const to = tablesFromJson(a.tables);
     if (typeof to === "string") fail(C, `tables: ${to}`);
     const edits = tableEdits(attributeTablesOf(w, g), to);
@@ -397,8 +397,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   }, (w, p, a, C) => {
     const { mesh } = meshOf(C, w, p, a.asset as Guid, true, a.correct_face_attributes === true);
     const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.new_positions as ArrayLike<number>);
-    if (xyz.length !== 3 * rows.length) fail(C, `meters: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
-    xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
+    if (xyz.length !== 3 * rows.length) fail(C, `new_positions: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
+    xyz.forEach((v, i) => finite(C, `new_positions[${i}]`, v));
     if (!rows.length) return NONE;
     atomic(C, () => mesh.movePoints(rows, xyz));
     return NONE;
@@ -623,7 +623,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  def("mesh.select_non_manifold", "Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.", {
+  def("mesh.select_non_manifold", "Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (points), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.", {
     asset: GUID,
     extend: { shape: { kind: "boolean" }, optional: true, doc: "Keep the current selection (default true); false = clear points, edges and faces first." },
     wire: { shape: { kind: "boolean" }, optional: true, doc: "Wire edges (no faces). Default true." },
@@ -926,14 +926,14 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   def("mesh.knife", "Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife points {point: row} | {edge: row, t} | {face: row, at: [x, y, z] meters}, and knife edges {a, b, face} between them, each lying in one face.", {
     asset: GUID,
     points: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters." },
-    edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it)." },
+    edges: { shape: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into points; face = row of the face this piece of the cut lies in (both ends must be on it)." },
   }, (w, p, a, C) => {
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
     const only = (s: Record<string, unknown>, keys: readonly string[]) => Object.keys(s).length === keys.length && keys.every((k) => has(s, k));
     const one = (d: Dom, v: unknown, field: string) => rowsOf(C, mesh, d, [v], field)[0];
     const verts: KnifeVert[] = (a.points as readonly unknown[]).map((s, i) => {
-      const at = `verts[${i}]`;
+      const at = `points[${i}]`;
       if (obj(s) && only(s, ["point"])) return { point: one("point", s.point, `${at}.point`) };
       if (obj(s) && only(s, ["edge", "t"])) {
         const t = finite(C, `${at}.t`, s.t);
@@ -947,7 +947,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
       const at = `edges[${i}]`;
       if (!(obj(s) && only(s, ["a", "b", "face"]))) return fail(C, `${at}: a knife edge is {a, b, face}`);
       const ia = intIn(C, `${at}.a`, s.a, 0, verts.length - 1), ib = intIn(C, `${at}.b`, s.b, 0, verts.length - 1);
-      if (ia === ib) fail(C, `${at}: both ends are verts[${ia}]`);
+      if (ia === ib) fail(C, `${at}: both ends are points[${ia}]`);
       return { a: ia, b: ib, face: one("face", s.face, `${at}.face`) };
     });
     if (!edges.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one knife edge");
@@ -986,14 +986,14 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     cuts: { shape: NUM, optional: true, doc: "Cut the bridge this many times (0 to 1000; default 0). Blender's number_cuts." },
     interpolation: { shape: { kind: "string" }, optional: true, doc: "Where the cuts go: path (default; along a curve between the loop centers, Blend Path) | surface (each bridge edge curves with the surfaces at its ends, Blend Surface) | linear." },
     smoothness: { shape: NUM, optional: true, doc: "How much the cuts curve (0 to 1000; default 1)." },
-    profile_shape: { shape: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverseSquare | sharp | linear." },
+    profile_shape: { shape: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverse_square | sharp | linear." },
     profile_factor: { shape: NUM, optional: true, doc: "How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0)." },
   }, (w, p, a, C) => {
     const type = (has(a, "type") ? a.type : "single") as BridgeType;
     if (!BRIDGE_TYPES.includes(type)) fail(C, `type: ${String(a.type)} is not one of ${BRIDGE_TYPES.join(", ")}`);
     const merge = a.merge === true;
     const mergeFactor = has(a, "merge_factor") ? finite(C, "merge_factor", a.merge_factor) : 0.5;
-    if (!(mergeFactor >= 0 && mergeFactor <= 1)) fail(C, `mergeFactor: ${mergeFactor} must be from 0 to 1`);
+    if (!(mergeFactor >= 0 && mergeFactor <= 1)) fail(C, `merge_factor: ${mergeFactor} must be from 0 to 1`);
     const twist = has(a, "twist") ? intIn(C, "twist", a.twist, -1000, 1000) : 0;
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 0;
     const interpolation = (has(a, "interpolation") ? a.interpolation : "path") as EdgeringInterp;
@@ -1001,9 +1001,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 1;
     if (!(smooth >= 0 && smooth <= 1000)) fail(C, `smoothness: ${smooth} must be from 0 to 1000`);
     const profileShape = has(a, "profile_shape") ? a.profile_shape : "smooth";
-    if (!(FALLOFFS as readonly unknown[]).includes(profileShape)) fail(C, `profileShape: ${String(profileShape)} is not one of ${FALLOFFS.join(", ")}`);
+    if (!(FALLOFFS as readonly unknown[]).includes(profileShape)) fail(C, `profile_shape: ${String(profileShape)} is not one of ${FALLOFFS.join(", ")}`);
     const profileFactor = has(a, "profile_factor") ? finite(C, "profile_factor", a.profile_factor) : 0;
-    if (Math.abs(profileFactor) > 1000) fail(C, `profileFactor: ${profileFactor} must be from -1000 to 1000`);
+    if (Math.abs(profileFactor) > 1000) fail(C, `profile_factor: ${profileFactor} must be from -1000 to 1000`);
     const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
@@ -1025,7 +1025,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     degree: { shape: NUM, optional: true, doc: "Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight)." },
     method: { shape: { kind: "string" }, optional: true, doc: "How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns)." },
     // 2026-12-03（Claude Opus 5.5）：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」——选择没记住先后，以后由交互把先后递进来
-    sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sectionsClosed." },
+    sections: { shape: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed." },
     sections_closed: { shape: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
@@ -1035,8 +1035,8 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const g = a.asset as Guid, { mesh, glue } = meshOf(C, w, p, g);
     const given = has(a, "sections");
     if (given && (has(a, "edges") || has(a, "faces"))) fail(C, "sections: give either sections or edges / faces, not both");
-    if (given && !has(a, "sections_closed")) fail(C, "sectionsClosed: say whether the given sections are closed");
-    if (!given && has(a, "sections_closed")) fail(C, "sectionsClosed: only goes with sections");
+    if (given && !has(a, "sections_closed")) fail(C, "sections_closed: say whether the given sections are closed");
+    if (!given && has(a, "sections_closed")) fail(C, "sections_closed: only goes with sections");
     const opts = { cuts, closed: a.closed === true, degree, method: method as "chord" | "centripetal" };
     let r: ReturnType<typeof loft>;
     if (given) {
@@ -1065,7 +1065,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     asset: GUID, edge: { shape: NUM, doc: "Row of the edge the loop starts from." },
     cuts: { shape: NUM, optional: true, doc: "How many loops (1 to 64; default 1). Blender's number_cuts." },
     smoothness: { shape: NUM, optional: true, doc: "Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness." },
-    falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear." },
+    falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverse_square (default) | smooth | sphere | root | sharp | linear." },
     factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge." },
     correct_face_attributes: CORRECT(true),
   }, (w, p, a, C) => {
@@ -1119,17 +1119,17 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     return NONE;
   });
 
-  // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：溶解从 mesh.delete_elements 的开关拆成自己的命令，换到新的底层动作（src/freeform/ops/dissolve.ts，照 Blender 的 bmo_dissolve.cc）
+  // 2026-11-28（Claude Fable 5.2，上岸表第 14 件前一半）：溶解从 mesh.deleteElements 的开关拆成自己的命令，换到新的底层动作（src/freeform/ops/dissolve.ts，照 Blender 的 bmo_dissolve.cc）
   def("mesh.dissolve", "Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. Points first, then edges, then faces.", {
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     use_points: { shape: { kind: "boolean" }, optional: true, doc: "Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts." },
     face_split: { shape: { kind: "boolean" }, optional: true, doc: "Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split." },
     boundary_tear: { shape: { kind: "boolean" }, optional: true, doc: "Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear." },
-    angle_threshold: { shape: NUM, optional: true, doc: "Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
+    angle_threshold: { shape: NUM, optional: true, doc: "Edges only: with use_points, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
   }, (w, p, a, C) => {
     const flag = (k: string): boolean | undefined => (has(a, k) ? a[k] === true : undefined);
     const angle = has(a, "angle_threshold") ? finite(C, "angle_threshold", a.angle_threshold) : undefined;
-    if (angle !== undefined && !(angle >= 0 && angle <= Math.PI + 1e-9)) fail(C, `angleThreshold: ${angle} must be from 0 to pi`);
+    if (angle !== undefined && !(angle >= 0 && angle <= Math.PI + 1e-9)) fail(C, `angle_threshold: ${angle} must be from 0 to pi`);
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
@@ -1159,7 +1159,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     delimit: { shape: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"seam\", \"sharp\". Default [\"normal\"], as in Blender." },
   }, (w, p, a, C) => {
     const angleLimit = has(a, "angle_limit") ? finite(C, "angle_limit", a.angle_limit) : undefined;
-    if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angleLimit: ${angleLimit} must be from 0 to pi`);
+    if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angle_limit: ${angleLimit} must be from 0 to pi`);
     const delimit = has(a, "delimit") ? a.delimit : ["normal"];
     if (!Array.isArray(delimit) || delimit.some((d) => !(DELIMITS as readonly unknown[]).includes(d))) fail(C, `delimit: a list of ${DELIMITS.join(", ")}`);
     const by = new Set(delimit as string[]);
@@ -1268,7 +1268,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (has(a, "custom_profile")) {
       const cp = a.custom_profile;
       if (!Array.isArray(cp) || cp.length < 2 || !cp.every((q) => Array.isArray(q) && q.length === 2 && q.every((x) => typeof x === "number" && Number.isFinite(x))))
-        fail(C, "customProfile: give two or more [x, y] pairs of numbers");
+        fail(C, "custom_profile: give two or more [x, y] pairs of numbers");
       customProfile = (cp as number[][]).map((q) => [q[0], q[1]]);
     }
     const spread = has(a, "spread") ? finite(C, "spread", a.spread) : 0.1;
@@ -1292,7 +1292,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   };
   let edgeSnap = new Map<number, number[]>();
   const bevelGlue = (C: string, a: Args, mesh: EditMesh, glue: MeshGlue, r: BevelResult, kind: "edge" | "point", asked: number): void => {
-    // 边的值：先把圆角里面的线写成平滑（同 setEdgeMarks 的 smooth 那一档），再照 Blender 的先后抄值、改接缝 / 硬边，最后每列写一次
+    // 边的值：先把圆角里面的线写成平滑（同 mesh.set_edge_marks 的 smooth 那一档），再照 Blender 的先后抄值、改接缝 / 硬边，最后每列写一次
     const cells = new Map<number, number[]>();
     const cur = (e: number): number[] => {
       let c = cells.get(e);
@@ -1499,7 +1499,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     plane: { shape: { kind: "json" }, optional: true, doc: "\"best_fit\" (default), \"normal\", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View)." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
   }, (w, p, a, C) => {
-    const pl = a.plane, plane = pl === undefined || pl === "best_fit" ? "best_fit" as const : pl === "normal" ? "normal" as const : Array.isArray(pl) ? dirOf(C, "plane", pl) : fail(C, "plane: \"bestFit\", \"normal\" or [x, y, z]");
+    const pl = a.plane, plane = pl === undefined || pl === "best_fit" ? "best_fit" as const : pl === "normal" ? "normal" as const : Array.isArray(pl) ? dirOf(C, "plane", pl) : fail(C, "plane: \"best_fit\", \"normal\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
     const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, flatten(mesh, ps, es, { plane, ...(origin ? { origin } : {}), groups, influence })));
@@ -1510,7 +1510,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     line: { shape: { kind: "json" }, optional: true, doc: "\"best_fit\" (default), \"ends\" (through the two ends of each open chain; the ends stay), or a direction [x, y, z]." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
   }, (w, p, a, C) => {
-    const ln = a.line, line = ln === undefined || ln === "best_fit" ? "best_fit" as const : ln === "ends" ? "ends" as const : Array.isArray(ln) ? dirOf(C, "line", ln) : fail(C, "line: \"bestFit\", \"ends\" or [x, y, z]");
+    const ln = a.line, line = ln === undefined || ln === "best_fit" ? "best_fit" as const : ln === "ends" ? "ends" as const : Array.isArray(ln) ? dirOf(C, "line", ln) : fail(C, "line: \"best_fit\", \"ends\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
     const { mesh } = meshOf(C, w, p, a.asset as Guid), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, straighten(mesh, ps, es, { line, ...(origin ? { origin } : {}), groups, influence })));
@@ -1649,7 +1649,7 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, undefined, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transform_all 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicate_all（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weld_onto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrink_fatten（2026-12-08）；1.10.0 = 加了 mesh.replace_all 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.add_primitive 左手的坐标架把面翻回朝外，mesh.extrude_faces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.inset_faces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.weld_onto", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);

@@ -65,7 +65,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "addSubdivision", band: "hierarchy", tier: "cell", icon: "modifier-subdivision" },   // 修改器工单第 6 刀（2026-12-08）：这个定义还没有细分时出，加一个细分（modifier.add），级数在马后炮里改
   { id: "applyModifier", band: "hierarchy", tier: "cell", icon: "check" },   // 修改器工单第 5 刀的「应用修改器」（第 6 刀补登记：原来表里没有这一行，被放进了「更多编辑」）
   { id: "removeModifier", band: "hierarchy", tier: "cell", icon: "trash-can" },   // 同上：这个定义有修改器时出，拿掉最后一个（modifier.remove）
-  { id: "objectSettings", band: "hierarchy", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）   // 同上：缩放不是 1 时出（part.apply_scale）
+  { id: "objectSettings", band: "hierarchy", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）   // 同上：缩放不是 1 时出（part.applyScale）
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },

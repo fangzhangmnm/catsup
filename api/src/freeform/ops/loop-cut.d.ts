@@ -5,7 +5,7 @@ export interface LoopCutOptions {
     readonly cuts?: number;
     /** 平滑（Blender smoothness，默认 0）。 */
     readonly smooth?: number;
-    /** 平滑的衰减（Blender falloff，默认 inverseSquare）。 */
+    /** 平滑的衰减（Blender falloff，默认 inverse_square）。 */
     readonly falloff?: SubdivideFalloff;
     /** 切完沿边滑多少（−1 到 1，0 = 不滑；Blender 边滑的 factor）。 */
     readonly factor?: number;

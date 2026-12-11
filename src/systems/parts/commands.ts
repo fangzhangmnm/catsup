@@ -94,7 +94,7 @@ function overrideOf(t: TransformArg | undefined): { [k: string]: Json } | null {
 // ---- 六条 ----
 const TRANSFORM_CMD: ApiCommandSpec = {
   name: "part.transform",
-  doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
+  doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scale_axes_rotation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
     owner: OWNER, parts: PARTS_P,
     transform: { shape: transformShape, doc: "What to do; a key left out is not done." },
@@ -135,7 +135,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
   },
   run(ctx, a) {
     const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], dest = a.dest as Guid | undefined, route = a.route as RouteArg | undefined;
-    if (news.length !== ids.length) cancel(C, "badArgs", {}, "guids is a list as long as parts");
+    if (news.length !== ids.length) cancel(C, "badArgs", {}, "new_parts is a list as long as parts");
     if (dest === undefined && route !== undefined) cancel(C, "badArgs", {}, "route is only for dest");
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
     const into = dest === undefined ? L : listOf(C, ctx, dest, "dest"), there = new Set(into.map((x) => x.guid));
@@ -181,7 +181,7 @@ const SET_PARENT_CMD: ApiCommandSpec = {
   },
   run(ctx, a) {
     const C = "part.set_parent", owner = a.owner as Guid, ids = a.parts as string[], to = a.new_owner as Guid, route = a.route as RouteArg | undefined, before = a.before as string | undefined;
-    if (to === owner) cancel(C, "badArgs", {}, "to is the current owner (to change the order, use document.part.reorder)");
+    if (to === owner) cancel(C, "badArgs", {}, "new_owner is the current owner (to change the order, use document.part.reorder)");
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), into = listOf(C, ctx, to, "new_owner"), there = new Set(into.map((x) => x.guid));
     for (const it of items) if (there.has(it.guid)) cancel(C, "partAlreadyInOwner", { part: it.guid, owner: to }, `part ${it.guid} is already in the parts of ${to}`);
     if (before !== undefined && !there.has(before)) cancel(C, "partNotInOwner", { part: before, owner: to }, `before ${before} is not in the parts of ${to}`);
@@ -281,7 +281,7 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
   run(ctx, a) {
     const C = "part.add_child", owner = a.owner as Guid, asset = a.new_asset as Guid, part = a.new_part as string, type = a.geometry_type as string, t = a.transform as TransformArg | undefined;
     zeroAxis(C, t);
-    if (!type) cancel(C, "badArgs", {}, "geometryType is empty");
+    if (!type) cancel(C, "badArgs", {}, "geometry_type is empty");
     if (t?.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
     const L = listOf(C, ctx, owner);
     if (ctx.reader.has(asset)) cancel(C, "guidAlreadyUsed", { guid: asset }, `guid ${asset} is already there`);
@@ -363,12 +363,12 @@ function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | nul
 //   装进新建的子物体的那几份没有可以焊上去的东西，不焊。这种几何没有 weldElements = 不焊、说 weldSkipped。
 const EXPLODE_CMD: ApiCommandSpec = {
   name: "part.explode",
-  doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (childAssets / childParts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
+  doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
   params: {
     owner: OWNER, parts: PARTS_P,
     new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
     new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with childAssets)." },
+    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets)." },
     weld: { shape: { kind: "number" }, optional: true, doc: WELD_DOC },
   },
   run(ctx, a, comment) {
@@ -386,7 +386,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
       const copier = hasGeometry && type !== null ? ctx.geometryCommand(type, "duplicateAll") : undefined;
       if (hasGeometry && !copier) cancel(C, "noGeometryCommand", { guid: D, geometryType: type ?? "unknown" }, `${D} has geometry of type ${type ?? "unknown"}, and no engine can copy that as a whole`);
       const fits = type === ownerType;
-      if (copier && !fits && (!childAssets || !childParts)) cancel(C, "needChildGuids", { geometryType: type! }, `${owner} can't hold ${type} geometry itself; give childAssets and childParts for new children that can`);
+      if (copier && !fits && (!childAssets || !childParts)) cancel(C, "needChildGuids", { geometryType: type! }, `${owner} can't hold ${type} geometry itself; give new_child_assets and new_child_parts for new children that can`);
       const guids = news.slice(at, at + inner.length);
       at += inner.length;
       // 清单里读出来的项只在写之前作数：要用的都先抄成字符串
@@ -394,7 +394,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
     });
     let weldSkipped = false;
     const need = plans.reduce((n, p) => n + p.inner.length, 0);
-    if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, guids has ${news.length}`);
+    if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, new_parts has ${news.length}`);
     for (const p of plans) {
       const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } as unknown as Json } : {};
       if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, new_parts: p.guids, dest: owner, ...route });
@@ -426,9 +426,9 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
     owner: OWNER,
     into: { shape: { kind: "string" }, doc: "The part that stays (in the owner's parts, not one of parts)." },
     parts: PARTS_P,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's guids, for the given parts in order." },
-    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's childAssets." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's childParts." },
+    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's new_parts, for the given parts in order." },
+    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's new_child_assets." },
+    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's new_child_parts." },
     weld: { shape: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
   },
   run(ctx, a) {

@@ -1,4 +1,4 @@
-// src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrude_region（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
+// src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = extrude；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrude_region（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-pull.ts，只重写碰数据的那一半：
 //   · 和选区的关系 = ②b 立即选择指令式（UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（落定那一步里选区先换成它，挤完新长的选着，照 Blender；2026-12-02 以前没选区 = 做完不留选区）；

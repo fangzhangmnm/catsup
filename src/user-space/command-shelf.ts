@@ -38,7 +38,7 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "part.transform", surface: "工具栏", path: "工具栏 › 挪（按在没选着的部件上拖）", file: "src/user-space/tools/transform.ts" },
   // 右键「层次编辑」一栏（部件引擎工单第 7、8 刀；项在 src/user-space/tools/hierarchy-items.ts）
   { command: "part.add_child", surface: "右键菜单", path: "右键点在空处、点在点边面上 › 层次编辑 › 新建子物体", file: "src/user-space/tools/hierarchy-items.ts" },
-  { command: "selection.create_parent", surface: "右键菜单", path: "右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件", file: "src/user-space/tools/hierarchy-items.ts" },   // 第 10 刀：原来这一行是 part.create_parent，现在经 selection.create_parent 叫它
+  { command: "selection.create_parent", surface: "右键菜单", path: "右键点在部件上、点在点边面上 › 层次编辑 › 创建父物体 / 做成组件", file: "src/user-space/tools/hierarchy-items.ts" },   // 第 10 刀：原来这一行是 part.createParent，现在经 selection.createParent 叫它
   { command: "selection.create_parent", surface: "右键菜单", path: "右键点在点边面上（不在最外面一层）› 层次编辑 › 分离成同级（P）", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-07：同一条命令给 dest
   { command: "selection.explode", surface: "右键菜单", path: "右键点在部件上 › 层次编辑 › 炸开", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.join", surface: "右键菜单", path: "选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个", file: "src/user-space/tools/hierarchy-items.ts" },

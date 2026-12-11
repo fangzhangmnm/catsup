@@ -59,7 +59,7 @@ Adds an attribute (column) to one table of an asset; if the asset has no table o
       - `differ`（必有）：string — When the merged values differ: say or quiet.
       - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's default table, and said.
     - `unknown_fields`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
-  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (rows x width); left out = every element gets the default (0 / false; -1 for a row-number attribute).
+  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the default (0 / false; -1 for a row-number attribute).
 
 ### document.asset.add_elements
 
@@ -70,7 +70,7 @@ Adds elements (rows) to one table of an asset; gives back their row numbers. The
   - `asset`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `count`（必有）：number — How many elements to add.
-  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute).
+  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute).
 
 ### document.asset.copy
 
@@ -189,7 +189,7 @@ Remaps users: references to each old asset are changed to the new one, in the gi
 
 ### document.asset.set_attribute_values
 
-Sets one attribute's values on the given elements (rows x width numbers, in the order of rows).
+Sets one attribute's values on the given elements (indices x tuple_size numbers, in the order of indices).
 
 - 模块：document.asset
 - 参数：
@@ -197,7 +197,7 @@ Sets one attribute's values on the given elements (rows x width numbers, in the 
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which of the asset's tables.
   - `attribute`（必有）：string — The attribute (column) name.
   - `indices`（必有）：numbers<i32> — Row numbers in that table.
-  - `values`（必有）：numbers<f64> — rows x width numbers.
+  - `values`（必有）：numbers<f64> — indices x tuple_size numbers.
 
 ### document.asset.set_blob
 
@@ -314,7 +314,7 @@ Makes the given parts place another asset.
 
 ### document.part.set_owner
 
-Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. `to` must not be the current owner (to change the order, use document.part.reorder).
+Gives one part a new owner: it goes to the end of the parts list of `new_owner`, keeping its guid and everything in it. `new_owner` must not be the current owner (to change the order, use document.part.reorder).
 
 - 模块：document.part
 - 参数：
@@ -426,7 +426,7 @@ Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops d
   - `cuts`（可省）：number — Cut the bridge this many times (0 to 1000; default 0). Blender's number_cuts.
   - `interpolation`（可省）：string — Where the cuts go: path (default; along a curve between the loop centers, Blend Path) | surface (each bridge edge curves with the surfaces at its ends, Blend Surface) | linear.
   - `smoothness`（可省）：number — How much the cuts curve (0 to 1000; default 1).
-  - `profile_shape`（可省）：string — Shape of the size change along the bridge: smooth (default) | sphere | root | inverseSquare | sharp | linear.
+  - `profile_shape`（可省）：string — Shape of the size change along the bridge: smooth (default) | sphere | root | inverse_square | sharp | linear.
   - `profile_factor`（可省）：number — How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0).
 
 ### mesh.curve
@@ -479,7 +479,7 @@ Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / F
   - `use_points`（可省）：boolean — Also dissolve points left with exactly two edges. Edges: default true; faces: default false. Blender's use_verts.
   - `face_split`（可省）：boolean — Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split.
   - `boundary_tear`（可省）：boolean — Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear.
-  - `angle_threshold`（可省）：number — Edges only: with useVerts, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold.
+  - `angle_threshold`（可省）：number — Edges only: with use_points, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold.
 
 ### mesh.dissolve_degenerate
 
@@ -621,7 +621,7 @@ Knife cut the way Blender's Knife tool lands its cuts (knife_make_cuts): knife p
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：list of json — Knife points: {point: row} on a point; {edge: row, t} on an edge, t from the first point the table writes for it (between 0 and 1); {face: row, at: [x, y, z]} inside a face, meters.
-  - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into verts; face = row of the face this piece of the cut lies in (both ends must be on it).
+  - `edges`（必有）：list of json — Knife edges {a, b, face}: a, b = indexes into points; face = row of the face this piece of the cut lies in (both ends must be on it).
 
 ### mesh.loft
 
@@ -636,7 +636,7 @@ Lofts a smooth NURBS surface through two or more edge loops (sections) and meshe
   - `closed`（可省）：boolean — Connect the last loop back to the first (three loops or more; default false).
   - `degree`（可省）：number — Degree across the loops (1 to 7; default 3; lowered when there are too few loops: two loops = 1, straight).
   - `method`（可省）：string — How the surface parameters between loops are spaced: chord (default; by distance) | centripetal (square root of distance; fewer wiggles at sharp turns).
-  - `sections`（可省）：list of numbers<i32> — Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sectionsClosed.
+  - `sections`（可省）：list of numbers<i32> — Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point rows (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed.
   - `sections_closed`（可省）：boolean — With sections: each section is closed (its last point joins its first).
 
 ### mesh.loop_cut
@@ -649,7 +649,7 @@ Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (e
   - `edge`（必有）：number — Row of the edge the loop starts from.
   - `cuts`（可省）：number — How many loops (1 to 64; default 1). Blender's number_cuts.
   - `smoothness`（可省）：number — Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness.
-  - `falloff`（可省）：string — Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear.
+  - `falloff`（可省）：string — Smoothness falloff: inverse_square (default) | smooth | sphere | root | sharp | linear.
   - `factor`（可省）：number — Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default true).
 
@@ -823,7 +823,7 @@ Grows the selection by one step the way Blender's Select More does (region_exten
 
 ### mesh.select_non_manifold
 
-Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (verts), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.
+Selects the non-manifold parts the way Blender's Select All by Trait > Non Manifold does: points that are not manifold (points), and edges that are wire, boundary, between more than two faces, or between two faces whose windings disagree. Points go into the point selection, edges into the edge selection.
 
 - 模块：mesh
 - 参数：
@@ -1119,7 +1119,7 @@ Changes one modifier item: its params (the given ones replace the written ones, 
 
 ### paint.add_image
 
-Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.
+Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and texel_density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.
 
 - 模块：paint
 - 参数：
@@ -1128,7 +1128,7 @@ Starts painting: adds a blank image owned by one row of the definition's image_m
   - `semantic`（可省）：string — The name of the semantic (a row of image_mapping). Default: color.
   - `uv_map`（可省）：string — The corner column to paint along (pixel coordinates of the image; unit px). Default: the column of the first row of image_mapping; if there is no row, a new column UVMap (UVMap.001, … if taken).
   - `method`（可省）：string — How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, per_face.
-  - `texel_density`（可省）：number — Texels per meter of surface (uv.layout's density). Default: the density in the column's uv_layout entry.
+  - `texel_density`（可省）：number — Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the column's uv_layout entry.
 
 ### paint.stroke
 
@@ -1214,7 +1214,7 @@ Places each of the given parts once more: the same asset, the same overrides, a 
 
 ### part.explode
 
-Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (childAssets / childParts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).
+Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).
 
 - 模块：part
 - 参数：
@@ -1222,7 +1222,7 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
   - `new_parts`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many).
   - `new_child_assets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
-  - `new_child_parts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with childAssets).
+  - `new_child_parts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets).
   - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weld_onto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
 
 ### part.join
@@ -1234,9 +1234,9 @@ Merges the given parts into one more part of the same owner, as the old program'
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `into`（必有）：string — The part that stays (in the owner's parts, not one of parts).
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `new_parts`（必有）：list of string（不许重）（可以空） — As part.explode's guids, for the given parts in order.
-  - `new_child_assets`（可省）：list of guid（不许重） — As part.explode's childAssets.
-  - `new_child_parts`（可省）：list of string（不许重） — As part.explode's childParts.
+  - `new_parts`（必有）：list of string（不许重）（可以空） — As part.explode's new_parts, for the given parts in order.
+  - `new_child_assets`（可省）：list of guid（不许重） — As part.explode's new_child_assets.
+  - `new_child_parts`（可省）：list of string（不许重） — As part.explode's new_child_parts.
   - `weld`（可省）：number — As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld.
 
 ### part.make_unique
@@ -1299,7 +1299,7 @@ Writes the placement of the given parts as given: each key given replaces that p
 
 ### part.transform
 
-Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scaleOrientation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.
+Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scale_axes_rotation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.
 
 - 模块：part
 - 参数：
@@ -1336,8 +1336,8 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
     - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-  - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer.
-  - `before`（可省）：string — Only with dest: the part of dest the new part is put in front of (default: last).
+  - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer.
+  - `before`（可省）：string — Only with dest_path: the part of dest_path the new part is put in front of (default: last).
 
 ### selection.delete
 
@@ -1350,7 +1350,7 @@ Deletes what is selected in this layer: selected points / edges / faces go to th
 
 ### selection.duplicate
 
-Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.add_child, with childAsset / childPart) and the elements go into it.
+Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest_path: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest_path (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest_path the copies are selected. When dest_path's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest_path (part.add_child, with new_child_asset / new_child_part) and the elements go into it.
 
 - 模块：selection
 - 参数：
@@ -1358,8 +1358,8 @@ Duplicates what is selected in this layer. Selected parts go to part.duplicate, 
   - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
   - `new_parts`（可省）：list of string（不许重）（可以空） — The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many).
   - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place.
-  - `new_child_asset`（可省）：guid — Only with dest: the guid for the new child's definition, used when dest can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids).
-  - `new_child_part`（可省）：string — Only with dest: the guid for the new child's part in dest (goes with childAsset).
+  - `new_child_asset`（可省）：guid — Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids).
+  - `new_child_part`（可省）：string — Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset).
 
 ### selection.explode
 
@@ -1370,8 +1370,8 @@ Explodes the parts selected in this layer (part.explode): what each one shows is
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
   - `new_parts`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many).
-  - `new_child_assets`（可省）：list of guid（不许重） — One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't.
-  - `new_child_parts`（可省）：list of string（不许重） — One per selected part (goes with childAssets).
+  - `new_child_assets`（可省）：list of guid（不许重） — One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't.
+  - `new_child_parts`（可省）：list of string（不许重） — One per selected part (goes with new_child_assets).
   - `weld`（可省）：number — Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld.
 
 ### selection.hide
@@ -1460,7 +1460,7 @@ Hand a copy of the open document to the person (download or share). Does not cle
 
 ### doc.rename
 
-Rename the open document: to name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.
+Rename the open document: to new_name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.
 
 - 模块：doc
 - 参数：

@@ -3,13 +3,13 @@
 // 2026-12-11：九个 API 模块升到 2.0.0（user 12-11 批）——命令名一律 snake_case，参数照用语规范改名（ai-docs/golden/用语规范/）。
 //   这些行是从改名预览（ai-docs/golden/用语规范/param-renames.json，对着改名之前的命令清单生成）抄出来的；rename = 命令改了名，params = 这条命令的参数改了名（note 里是「老 -> 新」）。
 //   公用的变换参数（TransformArg）里 position -> translation 对七条命令都成立（mesh.transform、mesh.transform_all、part.transform、selection.transform、part.add_child、part.create_parent、selection.create_parent），
-//   预览里只列了前面带 .transform 的三条，这里的 note 照预览，没有补另外四条。老名字不留代理：叫老名字 = 报错（用语规范指导意见）。
+//   预览里只列了前面带 .transform 的三条，下面的 note 也只写了那三条（mesh.transform_all 和三条新建的没有逐条写）。老名字不留代理：叫老名字 = 报错（用语规范指导意见）。
 import type { ApiChange } from "../../backward-compatibility/index.ts";
 
 export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "document.asset", atMajor: 2, kind: "params", name: "document.asset.add", note: "guid -> asset" },
   { module: "document.asset", atMajor: 2, kind: "rename", from: "document.asset.addAttribute", to: "document.asset.add_attribute" },
-  { module: "document.asset", atMajor: 2, kind: "params", name: "document.asset.add_attribute", note: "guid -> asset" },
+  { module: "document.asset", atMajor: 2, kind: "params", name: "document.asset.add_attribute", note: "guid -> asset; inside spec: width -> tuple_size, inherit -> inheritance, type values with hyphens -> underscores (float_with_unit, int_with_unit, generic_float, generic_int)" },
   { module: "document.asset", atMajor: 2, kind: "rename", from: "document.asset.addElements", to: "document.asset.add_elements" },
   { module: "document.asset", atMajor: 2, kind: "params", name: "document.asset.add_elements", note: "guid -> asset" },
   { module: "document.asset", atMajor: 2, kind: "params", name: "document.asset.copy", note: "to -> new_asset" },
@@ -133,7 +133,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.select_similar", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.separate", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.setEdgeMarks", to: "mesh.set_edge_marks" },
-  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.set_edge_marks", note: "guid -> asset" },
+  { module: "mesh", atMajor: 2, kind: "params", name: "mesh.set_edge_marks", note: "guid -> asset; values of mark: hide -> hidden, seam -> uv_seam" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.shrinkFatten", to: "mesh.shrink_fatten" },
   { module: "mesh", atMajor: 2, kind: "params", name: "mesh.shrink_fatten", note: "guid -> asset" },
   { module: "mesh", atMajor: 2, kind: "rename", from: "mesh.smoothLaplacian", to: "mesh.smooth_laplacian" },

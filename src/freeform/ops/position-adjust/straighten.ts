@@ -1,6 +1,6 @@
 // src/freeform/ops/position-adjust/straighten.ts —— 拉直（投到直线）。LoopTools 没有这一条；Blender 里是 S X 0 S Y 0（绕中心把两个方向压成 0）。
 // created 2026-12-02 by Claude Opus 5.5（UX 表第 47 件第一轮）。
-// 直线三种来法：给一个方向（S X 0 S Y 0 = 给 [0, 0, 1]）、bestFit（协方差最大的方向）、ends（一串的两头连起来；只对不闭合、不分叉的一串）。
+// 直线三种来法：给一个方向（S X 0 S Y 0 = 给 [0, 0, 1]）、best_fit（协方差最大的方向）、ends（一串的两头连起来；只对不闭合、不分叉的一串）。
 // 每个点垂直投到直线上（点在线上的先后不变，间距不管；要等距接着做「等距」）。
 import type { EditMesh } from "../../kernel/edit-mesh.ts";
 import { applyMoves, at, bestFitLine, centroid, chainsOfEdges, dot, groupsByEdges, len, scale, sub, add, unit, type AdjustResult, type Moves, type V3 } from "./shared.ts";

@@ -26,7 +26,7 @@ export const SURFACE_PRELUDE = /* glsl */`
                mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), u.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), u.x), u.y), u.z);
   }`;
 
-export const ENV_RECIPES = { "sky-sea": SKY_SEA } as const satisfies Record<string, EnvRecipe>;
-export const SURFACE_RECIPES = { "sand-cast": SAND_CAST, patina: PATINA } as const satisfies Record<string, SurfaceRecipe>;
+export const ENV_RECIPES = { "sky_sea": SKY_SEA } as const satisfies Record<string, EnvRecipe>;
+export const SURFACE_RECIPES = { "sand_cast": SAND_CAST, patina: PATINA } as const satisfies Record<string, SurfaceRecipe>;
 export type EnvRecipeId = keyof typeof ENV_RECIPES;
 export type SurfaceRecipeId = keyof typeof SURFACE_RECIPES;

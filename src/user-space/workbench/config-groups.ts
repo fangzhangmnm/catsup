@@ -1,6 +1,6 @@
 // src/user-space/workbench/config-groups.ts —— CatsUp 登记进配置的配置组（UX 表第 35 件）。
 // created 2026-12-02 by Claude Opus 5.5。
-//   · 每把工具一个配置组、几把工具共用的（软选择 proportional、拾取范围 pick、空处拖 selectDrag）各一个配置组：照配置表 src/controller/tool-options.ts 的 OPTION_GROUPS 生成，
+//   · 每把工具一个配置组、几把工具共用的（软选择 proportional、拾取范围 pick、空处拖 select_drag）各一个配置组：照配置表 src/controller/tool-options.ts 的 OPTION_GROUPS 生成，
 //     种类、默认、范围照表里每一行；工具读的那一行照 toolRow 拼（工具不知道一个值住哪一组）。
 //   · 吸附 snap：键 lock = 原来右上角的吸附锁钮（原来工作台的 snap_lock 键）；2026-12-03 起在配置表里声明（对齐那一节，share snap），这一组跟着 OPTION_GROUPS 生成。
 //   · 家：表里写 device 的住本机，别的住文件（原来工具选项、锁钮两格都是 home = file，照原样；配置表里 scope 写的 session 新程序从来没人读，没照它改成「不存」）。

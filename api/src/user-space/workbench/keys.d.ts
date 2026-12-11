@@ -24,7 +24,7 @@ export declare const HIERARCHY_EXPANDED: WorkbenchKey<readonly string[]>;
 /** 层级窗口里同一个定义摆了几份要不要合成一行（×N）。按编辑器场景各记一份。user 2026-12-07 同上。 */
 export declare const HIERARCHY_MERGED: WorkbenchKey<boolean>;
 /** 一扇浮窗现在的样子（大纲窗、物件设置窗口、参考窗）。left / top / width / height = CSS 像素、视口坐标；没有 = 没摆过（开的时候照默认的位置）。
- *  own = 这扇窗自己的几样，名字和意思归这扇窗：大纲窗 = 开着哪一页（page）；参考窗 = 收没收成小图标（minimized）、打码的档位（lowRes）和样子（lowResMode）。 */
+ *  own = 这扇窗自己的几样，名字和意思归这扇窗：大纲窗 = 开着哪一页（page）；参考窗 = 收没收成小图标（minimized）、打码的档位（low_res）和样子（low_res_mode）。 */
 export interface FloatWindowState {
     readonly open: boolean;
     readonly left?: number;

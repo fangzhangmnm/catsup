@@ -8,7 +8,7 @@
 // 这里没有算术，也没有哪一种几何的知识：选着的点、边、面的行号原样交过去；一块变换原样交过去；多来一份带 dest 时，两层之间的路线读出来原样交过去。
 // 对别家只照名字叫命令（经 APIRegistry 的 call），不 import 部件引擎和自由建模。它 import 的系统只有 API 的登记和「选」。
 //
-// 「现在在哪一层」住用户态的工作台，系统层读不到，所以每条命令由叫的人递 scene（编辑器场景）和 layer（这一层的路径）。
+// 「现在在哪一层」住用户态的工作台，系统层读不到，所以每条命令由叫的人递 scene（编辑器场景）和 active_path（这一层的路径）。
 // 一种东西没有这条指令（现在：mesh 的图元不能藏）= 这种东西不动、说一句 notSupported，别的照做；选着的每一种都没有 = 整条不做。
 // 被叫的一条没做 = 外面这一条整条不做、说那一句（和部件引擎一样）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -28,7 +28,7 @@ type Rows = { readonly points: readonly number[]; readonly edges: readonly numbe
 // ---- 路由 ----
 // 部件（这一层选着的直接部件）→ 部件引擎 / 文件模型 API 的部件清单那几条，永远有；写在下面各条命令里。
 // 图元 → 看这一层摆的那个定义的几何类型的名字，问 API 的登记「这种几何类型的这件事叫哪条命令」（ctx.geometryCommand；管那种几何的那一家在自己的模块上声明的）。
-//   没有哪一家声明 = 这种几何没有这条指令。参数怎么拼是定死的（src/systems/api/registry.ts 的 GeometryInstruction）：{ guid, points?, edges?, faces?, …这条指令自己的 }。
+//   没有哪一家声明 = 这种几何没有这条指令。参数怎么拼是定死的（src/systems/api/registry.ts 的 GeometryInstruction）：{ asset, points?, edges?, faces?, …这条指令自己的 }。
 // 加一家引擎（硬表面）= 那一家在自己的模块上声明，这里不用改（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2：原来这里的一张表搬成了自由建模的声明）。
 const INSTRUCTION: { readonly [K in Instruction]: GeometryInstruction } = { transform: "transformElements", duplicate: "duplicateElements", separate: "separateElements", delete: "deleteElements", hide: "hideElements" };
 const rowArgs = (r: Rows) => ({ ...(r.points.length ? { points: [...r.points] } : {}), ...(r.edges.length ? { edges: [...r.edges] } : {}), ...(r.faces.length ? { faces: [...r.faces] } : {}) });
@@ -99,21 +99,21 @@ function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readon
 
 const DUPLICATE_CMD: ApiCommandSpec = {
   name: "selection.duplicate",
-  doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.add_child, with childAsset / childPart) and the elements go into it.",
+  doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest_path: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest_path (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest_path the copies are selected. When dest_path's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest_path (part.add_child, with new_child_asset / new_child_part) and the elements go into it.",
   params: {
     scene: SCENE, active_path: LAYER,
     new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, optional: true, doc: "The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many)." },
     dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place." },
-    new_child_asset: { shape: { kind: "guid" }, optional: true, doc: "Only with dest: the guid for the new child's definition, used when dest can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
-    new_child_part: { shape: { kind: "string" }, optional: true, doc: "Only with dest: the guid for the new child's part in dest (goes with childAsset)." },
+    new_child_asset: { shape: { kind: "guid" }, optional: true, doc: "Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
+    new_child_part: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset)." },
   },
   run(ctx, a, comment) {
     const C = "selection.duplicate", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer);
     const guids = (a.new_parts as string[] | undefined) ?? [], parts = h.sel.parts;
-    if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, partGuids has ${guids.length}`);
+    if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, new_parts has ${guids.length}`);
     const dest = a.dest_path as string[] | undefined;
     if (dest === undefined) {
-      if (a.new_child_asset !== undefined || a.new_child_part !== undefined) cancel(C, "badArgs", {}, "childAsset and childPart are only for dest");
+      if (a.new_child_asset !== undefined || a.new_child_part !== undefined) cancel(C, "badArgs", {}, "new_child_asset and new_child_part are only for dest_path");
       const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
       if (el) call(ctx, el);
       if (parts.length) {
@@ -133,13 +133,13 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     if (el) {
       const t = GEOMETRY_TYPES.of(ctx.reader, to.owner), fits = !!t && t !== "unknown" && t.name === h.geometryType;
       if (!fits) {
-        if (child.asset === undefined || child.part === undefined) cancel(C, "needChildGuids", { geometryType: h.geometryType! }, `the layer ${JSON.stringify(dest)} can't hold ${h.geometryType} elements itself; give childAsset and childPart for a new child that can`);
+        if (child.asset === undefined || child.part === undefined) cancel(C, "needChildGuids", { geometryType: h.geometryType! }, `the layer ${JSON.stringify(dest)} can't hold ${h.geometryType} elements itself; give new_child_asset and new_child_part for a new child that can`);
         call(ctx, { name: "part.add_child", args: { owner: to.owner, geometry_type: h.geometryType!, new_asset: child.asset, new_part: child.part } });
         childUsed = true;
       }
       call(ctx, { name: el.name, args: { ...(el.args as { readonly [k: string]: Json }), dest: fits ? to.owner : child.asset!, ...more } });
     }
-    if (!childUsed && (child.asset !== undefined || child.part !== undefined)) comment({ code: "childNotNeeded", why: `${C}: no new child was made; childAsset / childPart were not used` });
+    if (!childUsed && (child.asset !== undefined || child.part !== undefined)) comment({ code: "childNotNeeded", why: `${C}: no new child was made; new_child_asset / new_child_part were not used` });
     if (parts.length) {
       call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids], dest: to.owner, ...more } });
       for (const c of replacePartsCalls(ctx.reader, scene, dest, guids, null)) call(ctx, c);
@@ -192,13 +192,13 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     transform: { shape: TRANSFORM_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
-    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer." },
-    before: { shape: { kind: "string" }, optional: true, doc: "Only with dest: the part of dest the new part is put in front of (default: last)." },
+    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
+    before: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
   },
   run(ctx, a, comment) {
     const C = "selection.create_parent", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const dest = a.dest_path as string[] | undefined;
-    if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest");
+    if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest_path");
     const to = dest === undefined ? null : selectionAt(ctx.reader, scene, dest);
     if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
     // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
@@ -230,8 +230,8 @@ const EXPLODE_CMD: ApiCommandSpec = {
   params: {
     scene: SCENE, active_path: LAYER,
     new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many)." },
-    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's childAssets): the guid for the new child that holds the geometry when this layer can't." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with childAssets)." },
+    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't." },
+    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with new_child_assets)." },
     weld: { shape: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
   },
   run(ctx, a, comment) {

@@ -21,9 +21,9 @@ export type LookLighting =
   /** 跟相机的平光（建模时的看法）：一盏跟着相机的灯。 */
   | { readonly kind: "headlight" }
   /** 色阶：一盏跟着相机的灯（方位 / 高度是相机空间的度），明暗分成几阶。
-   *  bands = 色阶数（≥ 2）；soft = 交界软硬（0 = 硬边）；ramp = 渐变（1 = 不分阶的平滑过渡被压成阶）；contrast = 明暗强度（0 = 没有明暗）；shadowTint = 暗部乘的偏色。 */
+   *  bands = 色阶数（≥ 2）；soft = 交界软硬（0 = 硬边）；ramp = 渐变（1 = 不分阶的平滑过渡被压成阶）；contrast = 明暗强度（0 = 没有明暗）；shadow_tint = 暗部乘的偏色。 */
   | { readonly kind: "quantized"; readonly bands: number; readonly soft: number; readonly ramp: number; readonly contrast: number; readonly shadow_tint: LookColor; readonly azimuth_deg: number; readonly elevation_deg: number }
-  /** 轮廓光（Tron 那种）：面不跟模型的颜色（用表面的底色 / 背面色），一盏钉在相机空间的灯给一点明暗（shade = 明暗强度），掠射处亮一圈 rimColor 的光（rim = 强度，rimPower = 收得多紧）。 */
+  /** 轮廓光（Tron 那种）：面不跟模型的颜色（用表面的底色 / 背面色），一盏钉在相机空间的灯给一点明暗（shade = 明暗强度），掠射处亮一圈 rim_color 的光（rim = 强度，rim_power = 收得多紧）。 */
   | { readonly kind: "rim"; readonly shade: number; readonly rim: number; readonly rim_power: number; readonly rim_color: LookColor }
   /** 全量：按表面的材料参数、环境里的天和太阳算光（现在 = PBR + 遮蔽，没有 GI）。 */
   | { readonly kind: "standard" };
@@ -32,8 +32,8 @@ export type LookLighting =
 export interface LookSurfaceLayer { readonly recipe: string; readonly amount: number; readonly color: LookColor }
 /** 表面：面的颜色从哪来，加上材料参数。
  *  kind：model = 照模型（材质色、贴图）；part = 一件一色（只认材质色，贴图印不上）；override = 覆盖成一种材质（不借模型的颜色）。
- *  base = 底色（覆盖时 = 那种材质的颜色；照模型、一件一色时 = 没上色的面的颜色）；back = 背面的颜色（null = 和正面一样）。
- *  metal、rough、coat（清漆强度）、coatRough、spec（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
+ *  color = 底色（覆盖时 = 那种材质的颜色；照模型、一件一色时 = 没上色的面的颜色）；back = 背面的颜色（null = 和正面一样）。
+ *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
 export interface LookSurface {
   readonly kind: "model" | "part" | "override";
   readonly color: LookColor;
@@ -51,7 +51,7 @@ export interface LookSky { readonly recipe: string; readonly amount: number; rea
 /** 遮蔽（从 20 个方向烘的世界空间遮蔽）：强度、模型上 / 地面上的长度（场景半径的倍数）、影子边的软（0 = 硬边，剪纸的多重阴影）。 */
 export interface LookOcclusion { readonly amount: number; readonly radius: number; readonly ground_radius: number; readonly soft: number }
 /** 环境：照文档（根定义上的天空盒、光照）或者覆盖成一种。
- *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；occlusion = 遮蔽（null = 没有）。 */
+ *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；ambient_occlusion = 遮蔽（null = 没有）。 */
 export type LookEnvironment =
   | { readonly kind: "document" }
   | { readonly kind: "override"; readonly background: LookColor; readonly sky: LookSky | null; readonly ground: LookColor | null; readonly ambient_occlusion: LookOcclusion | null };

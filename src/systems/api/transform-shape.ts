@@ -1,7 +1,7 @@
 // src/systems/api/transform-shape.ts —— 参数里的一块变换（挪、转、缩）：part.transform、mesh.transform、selection.transform 三条用同一个样子。
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 5 刀；提案 ai-docs/20261205-selection-broadcasting-interface-proposal.md）。
 // 为什么是挪、转、缩，不是矩阵：摆放的旋转存成轴加角度（度），人给的 45 度要原样到存的地方（要求总账 1.29、1.55、1.56；user 2026-12-05「对的」）。
-// 2026-12-05 第 6 刀加 scale_axes_rotation（可以省）：缩放沿的三根轴可以不是主人的——只选着一个斜着摆的部件、沿它自己的轴缩，不带切变，原来的样子说不出来。
+// 2026-12-05 第 6 刀加 scaleOrientation（可以省）：缩放沿的三根轴可以不是主人的——只选着一个斜着摆的部件、沿它自己的轴缩，不带切变，原来的样子说不出来。
 // 这里只有样子（数据），没有算术：折进摆放的算术在部件引擎，作用到点上的算术在自由建模。
 import type { Shape } from "./shape.ts";
 

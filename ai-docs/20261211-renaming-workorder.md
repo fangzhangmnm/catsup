@@ -125,3 +125,24 @@ user 12-11：「有问题的都修啊」「整个改名只允许用一次major�
 3. **同名不同义的词**：`select`（工具 / attribute）、`width`（倒多宽 / 分量个数）、`position`（摆放 / 变换）、`frame`、`base`、`glow`、`kind`、`layer`、`offset`、`camera`、`full`——第三遍逐处看过，出过事的是 `width`（倒角）和 `select`（截图脚本里的工具名）。
 4. **范围外、长得像的东西**，都没被动到：同步库的 collection 名 `app-state`（故意跳过）、本机键值的键、冻结样本和 `test/fixtures`、老程序的目录、vendor、画画内核、图标的 id、样式和页面。
 5. **替换脚本拿普通对象当查表**：`"constructor"` 那一处（已修）；别的原型上的名字（`toString`、`valueOf`……）在改动里没有出现。
+
+## 第五遍：四个 Opus 子代理扫回来的，和这一批修的（v0.23.43，2026-12-11，Claude Fable 5.2）
+
+user 12-11：「做好之后子agent再扫一圈」。四份报告合起来，主会话前四遍漏掉的真毛病三条：
+
+1. **E / I / Ctrl+R 三个快捷键不起手**：键表（`src/controller/keymap.ts`）里还是老的工具 id（`modal:pp`、`modal:offset`、`modal:loopCut`），认 id 的三处正则不认下划线。修：id 换成 `modal:extrude`、`modal:inset`、`modal:loop_cut`，正则认下划线；右键菜单上的快捷键提示跟着换。新加一条守卫（`test/tool-base.test.ts`「键表和工具的 id 对得上」）。无头按 E、I、Ctrl+R 各做一下，三把工具都起手、落定（截图看过）。主会话第四遍无头里按过 E 和 I，没有看出什么都没发生。
+2. **插入（inset）落定之后改开关，`edge_rail`、`select_outer` 两个丢了**：`src/freeform/tools/inset.ts` 里把工具选项（驼峰）原样摊进参数。修：明写一个 `flagArgs`。主会话第三遍把这一处判成「前后一致」，判错了。
+3. **不认识的种类的报错和文档里的词被改成了 `unknown_type column`**：这是英文句子里的形容词，不是出过门的名字。改回 `unknown-type column`。
+
+文字没跟上的：
+
+- 命令说明（doc）和报错里还写着老参数名的（`guids`、`to`、`name`、`dest`、`density`、`rows x width`、`verts`…），照现在的参数名改了；`api/commands.md` 重新生成。
+- 天和表面配方的名字 `sky-sea`、`sand-cast` 是存进视图的值，照「连字符换下划线」改成 `sky_sea`、`sand_cast`（文件名没动）；`test/look-axes.test.ts` 跟着改。
+- 工具选项 `sharpDeg` 补了存进文件的名字 `sharp_deg`。
+- 讲现状的注释里的老名字（画风契约、UV property、文件库的 `width`、容器和内核的号、几何指令的 `guid`、`select 列`、工具 id…）换成现在的。
+- 被替换脚本改掉的历史记载（带日期的「某天做了什么」那种注释）25 处，改回当时的名字。
+- `src/systems/api/name-changes.ts` 补了两条备注：`document.asset.add_attribute` 的 spec 里面改了什么；`mesh.set_edge_marks` 的 mark 取值改了什么。
+
+测试：全套 955 过，红的还是改名之前就红的那 4 条。
+
+没动、等 user 定的（在对话里列给 user 了）：这台设备上的工作台配置那一格的号；三条新建命令的 `transform` 是不是该叫 placement；`mesh.replace_all` 的表里的 `width`；`mesh.dissolve_limited` 的 `delimit` 取值；`paint.add_image` 交回来的键、工具 id `rrect` / `crect` / `eyedrop`；用语规范里定了还没排的几条（E24、E29、D21、合并四条并成一条、`new_starting_face`）；这一轮 major 什么时候收（删 `api/open-major-round.txt`）。

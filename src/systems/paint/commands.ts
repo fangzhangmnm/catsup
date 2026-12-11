@@ -103,14 +103,14 @@ const P_SEMANTIC = { shape: { kind: "string" }, optional: true, doc: `The name o
 
 const ADD_IMAGE: ApiCommandSpec = {
   name: "paint.add_image",
-  doc: "Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.",
+  doc: "Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and texel_density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.",
   params: {
     asset: P_GUID,
     new_image: { shape: { kind: "guid" }, doc: "The GUID of the new image." },
     semantic: P_SEMANTIC,
     uv_map: { shape: { kind: "string" }, optional: true, doc: `The corner column to paint along (pixel coordinates of the image; unit ${PIXEL_UNIT}). Default: the column of the first row of image_mapping; if there is no row, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
     method: { shape: { kind: "string" }, optional: true, doc: `How the UV system lays this column out (uv.layout's method). Default: the method in the column's uv_layout entry; for a column made here, ${NEW_COLUMN_METHOD}.` },
-    texel_density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's density). Default: the density in the column's uv_layout entry." },
+    texel_density: { shape: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the column's uv_layout entry." },
   },
   run(ctx, args) {
     const C = "paint.add_image", r = ctx.reader, guid = args.asset as Guid, image = args.new_image as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;

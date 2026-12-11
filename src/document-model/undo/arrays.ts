@@ -41,7 +41,7 @@
 //     不变量：没有一步开着时，每张挂着的表活的行数 = 末尾（没有死行）。一步之内照旧：刚删的行读得到、删过的号不再发、退回记号不填洞。
 //     搬了哪几行（从哪到哪）在落定之后那一次发布的变动里（TableChanges.moved）。
 // 带着的键、不认识的种类（文件协议收尾，2026-12-04，Claude Fable 5.2；user 12-04：「元婴开口可以」）：
-//   · ColumnSpec.carried：这一列的声明里程序没读懂的键和值，原样带着、原样交出来；容器不解释（和 of、unit 一样），抄、删、撤销跟着这一列走。
+//   · ColumnSpec.unknown_fields：这一列的声明里程序没读懂的键和值，原样带着、原样交出来；容器不解释（和 of、unit 一样），抄、删、撤销跟着这一列走。
 //   · 第八种列的种类 "unknown"（不认识的种类）：程序不认识文件里写的那个种类的词。照声明里写的存法（store）当成普通的数带着，
 //     加行、删行、并行照常维护（没给值的格填 0）；那个词在 unknown_fields.type 里，原样带着。不查数的意思（f64 的不查有限）；装不进存法的数照旧拒。
 // 本文件只 import core.ts、show.ts、json.ts（JSON 的类型和「查一遍、深冻」）。
@@ -184,8 +184,8 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   if (!s || typeof s.name !== "string" || !s.name) throw new Error(`${where}: a column needs a name`);
   const unknown = s.type === "unknown";
   if (typeof s.type !== "string" || (!unknown && !Object.prototype.hasOwnProperty.call(STORE, s.type))) throw new Error(`${where}: unknown column type ${show(s.type)} (the types are bool, enum, index, float_with_unit, int_with_unit, generic_float, generic_int; a type this program does not know is "unknown" with store and unknown_fields.type)`);
-  if (unknown) { if (!STORES.includes(s.store as ColumnStore)) throw new Error(`${where}: an unknown_type column needs store (one of ${STORES.join(", ")}), got ${show(s.store as never)}`); }
-  else if (s.store !== undefined) throw new Error(`${where}: store is only for unknown_type columns (this one is ${s.type})`);
+  if (unknown) { if (!STORES.includes(s.store as ColumnStore)) throw new Error(`${where}: an unknown-type column needs store (one of ${STORES.join(", ")}), got ${show(s.store as never)}`); }
+  else if (s.store !== undefined) throw new Error(`${where}: store is only for unknown-type columns (this one is ${s.type})`);
   let carried: { readonly [key: string]: Json } | undefined;
   if (s.unknown_fields !== undefined) {
     const c = copyJson(s.unknown_fields, `${where}: column ${s.name}: unknown_fields`);
@@ -200,7 +200,7 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
   }
   if (unknown) {
     const word = carried?.type;
-    if (typeof word !== "string" || !word || Object.prototype.hasOwnProperty.call(STORE, word)) throw new Error(`${where}: an unknown_type column needs unknown_fields.type (the type word as the file says it: a non-empty string that is not one of the known types), got ${show(word as never)}`);
+    if (typeof word !== "string" || !word || Object.prototype.hasOwnProperty.call(STORE, word)) throw new Error(`${where}: an unknown-type column needs unknown_fields.type (the type word as the file says it: a non-empty string that is not one of the known types), got ${show(word as never)}`);
   }
   const maxWidth = unknown ? 64 : TYPES[storeOf(s)].maxWidth;   // 不认识的种类：宽只照骨架（1..64），不照存法另收紧
   const w = s.tuple_size ?? 1;

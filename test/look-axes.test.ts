@@ -64,7 +64,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }));
     eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 1, off: 0xffffff, on: 0, gap: 0, ring: false, ghost: 0.012, shell: null }));
     const bronze = compileLook(leaf("bronze")).recipe;
-    eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand-cast,patina");
+    eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand_cast,patina");
     eq(compileLook(leaf("papercut")).recipe.material.colorize, "part");
   });
 

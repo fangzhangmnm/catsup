@@ -254,7 +254,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
         };
     };
-    /** 插入（新页面「插入/倒角」那一格，id = offset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
+    /** 插入（新页面「插入/倒角」那一格，id = inset；2026-11-28 Claude Opus 5.5，user「为新页面做，都接上」）：Blender 插入面板的几个开关，默认值同 Blender。宽度、抬高是拖出来 / 打出来的，落定后的小窗里改。 */
     readonly inset: {
         readonly lock: {
             readonly kind: "bool";
@@ -1660,7 +1660,7 @@ export declare const TOOL_OPTIONS: {
             };
         };
     };
-    /** 挤出（自由建模，id = pp）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
+    /** 挤出（自由建模，id = extrude）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
      *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
     readonly extrude: {
         readonly mode: {
@@ -2444,6 +2444,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "device";
         };
         readonly sharpDeg: {
+            readonly stored: "sharp_deg";
             readonly kind: "number";
             readonly label: "锐角阈值";
             readonly def: 20;

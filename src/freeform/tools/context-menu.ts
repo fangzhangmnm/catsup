@@ -108,14 +108,14 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
     let geo: Record<string, number[]> | null = null;
     const geom = (s: Sel): Record<string, number[]> => ({ ...(s.face.length ? { faces: s.face } : {}), ...(s.edge.length ? { edges: s.edge } : {}), ...(s.point.length ? { points: s.point } : {}) });
     const call = (along: number): Call => ({ name: "mesh.extrude_region", args: { asset: g, ...geo!, along } });
-    out.push({ id: "extrude", label: "挤出", hint: keyTextOf("modal:pp"), calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
+    out.push({ id: "extrude", label: "挤出", hint: keyTextOf("modal:extrude"), calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
       lastStepEdit: () => (geo ? editOf("挤出", [len("along", "距离", d0)], (v) => [call(Number(v.along))],
         (v, now) => { const s = now === g ? liveSel(ctx, g) : null; return s && s.point.length + s.edge.length + s.face.length ? [{ name: "mesh.extrude_region", args: { asset: g, ...geom(s), along: Number(v.along) } }] : null; }) : null) });   // 再做一次（UX 表第 68 件）：现在的选区
   }
   if (sel.face.length) {
     let faces: number[] | null = null;
     const bo = (key: string, label: string, def: boolean) => ({ key, def: { kind: "bool", label, def, scope: S } as OptionDef });
-    out.push({ id: "inset", label: "插入", hint: keyTextOf("modal:offset"), calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.inset_faces", args: { asset: g, faces, distance: d0 } }]; },
+    out.push({ id: "inset", label: "插入", hint: keyTextOf("modal:inset"), calls: () => { faces = liveSel(ctx, g).face; return [{ name: "mesh.inset_faces", args: { asset: g, faces, distance: d0 } }]; },
       lastStepEdit: () => faces && editOf("插入", [len("distance", "厚度", d0), len("depth", "高度", 0), bo("individual", "各自插", false), bo("even", "等宽", true)],
         (v) => Number(v.distance) >= 0 ? [{ name: "mesh.inset_faces", args: { asset: g, faces: faces!, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null,
         (v, now) => { const fs = now === g ? liveSel(ctx, g).face : []; return fs.length && Number(v.distance) >= 0 ? [{ name: "mesh.inset_faces", args: { asset: g, faces: fs, distance: Number(v.distance), depth: Number(v.depth), individual: v.individual === true, even: v.even !== false } }] : null; }) });
@@ -134,7 +134,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (hitEdge !== null) {
     const clear = (): readonly Call[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
     const call = (cuts: number, factor: number): Call => ({ name: "mesh.loop_cut", args: { asset: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
-    out.push({ id: "loop_cut", label: "环切", hint: keyTextOf("modal:loopCut"), calls: () => [...clear(), call(1, 0)],
+    out.push({ id: "loop_cut", label: "环切", hint: keyTextOf("modal:loop_cut"), calls: () => [...clear(), call(1, 0)],
       lastStepEdit: () => editOf("环切", [{ key: "cuts", def: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: S } }, { key: "factor", def: { kind: "number", label: "滑到", def: 0, min: -1, max: 1, step: 0.05, scope: S } }],
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
   }

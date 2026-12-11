@@ -127,7 +127,7 @@ const layout: ApiCommandSpec = {
   run(ctx, args, comment) {
     const C = "uv.layout", guid = args.asset as Guid, column = args.uv_map as string, existing = (args.existing as string | undefined) ?? "keep";
     if (existing !== "keep" && existing !== "move") cancel(C, "existingNotRight", { existing }, "existing is keep or move");
-    if (args.texel_density !== undefined && !((args.texel_density as number) > 0)) cancel(C, "densityNotRight", { density: args.texel_density as number }, "density is a positive number of cells per meter");
+    if (args.texel_density !== undefined && !((args.texel_density as number) > 0)) cancel(C, "densityNotRight", { density: args.texel_density as number }, "texel_density is a positive number of texels per meter");
     const givenMethod = args.method as string | undefined;
     if (givenMethod !== undefined && !isLayoutMethod(givenMethod)) cancel(C, "methodNotRight", { method: givenMethod }, `method is ${LAYOUT_METHOD.perFace} or ${LAYOUT_METHOD.manual}`);
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
@@ -138,7 +138,7 @@ const layout: ApiCommandSpec = {
     if (method === undefined) cancel(C, "uvLayoutNotAssigned", { guid, column }, `column ${JSON.stringify(column)} has no ${UV_LAYOUT} entry with a method, so it is not laid out automatically; give method`);
     if (!isLayoutMethod(method)) cancel(C, "uvLayoutMethodNotKnown", { guid, column, method }, `the ${UV_LAYOUT} entry of column ${JSON.stringify(column)} has a method this program does not know (${JSON.stringify(method)})`);
     if (method === LAYOUT_METHOD.manual && givenMethod === undefined) cancel(C, "uvLayoutManual", { guid, column }, `column ${JSON.stringify(column)} is laid out by hand (method ${LAYOUT_METHOD.manual})`);
-    if (method === LAYOUT_METHOD.perFace && density === undefined) cancel(C, "noDensity", { guid, column }, "no density is given and none is remembered for this column; give density");
+    if (method === LAYOUT_METHOD.perFace && density === undefined) cancel(C, "noDensity", { guid, column }, "no texel_density is given and none is remembered for this UV map; give texel_density");
     // 给了的、和记着的不一样的，写进条目（查都查过了才写；和下面的 pack 是同一步）
     const keys: string[] = [], vals: Json[] = [];
     if (givenMethod !== undefined && givenMethod !== read.entry?.method) { keys.push(LAYOUT_ENTRY.method); vals.push(givenMethod); }

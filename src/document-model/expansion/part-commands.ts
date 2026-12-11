@@ -1,6 +1,6 @@
 // src/document-model/expansion/part-commands.ts —— 部件的动作，登记成命令（大刀第十刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
-// 名字都以 "document.part." 或者 "document.asset." 开头（part.make_unique 2026-12-05 搬进部件引擎 src/systems/parts/，部件引擎工单第 3 刀，edited by Claude Opus 5.5）。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
+// 名字都以 "document.part." 或者 "document.asset." 开头（part.makeUnique 2026-12-05 搬进部件引擎 src/systems/parts/，部件引擎工单第 3 刀，edited by Claude Opus 5.5）。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
 // 每条命令先查后做：owner 不在、部件不在、parts 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写（查全在第一下写之前）。
 // 写只经 AssetWriter 的放、插、删、copy、remapUsers。命令不读摆放（setProperty / revertProperty 只是写、删那一格）。
 // 摆一份 = document.part.add；替换 = document.part.set_asset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
@@ -17,8 +17,8 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → document.part.setProperty（null 是普通的值）
 //   + document.part.revertProperty（拿掉这一格；user 1.567）；part.move → document.part.setOwner（换主人，放到最后；to = owner 抛）+ document.part.reorder（同一个主人里换先后；user 1.569）。
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、document.part.add 的 part.asset、document.part.set_asset 的参数 asset。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；document.part.set_property 也收 value（一个值给全部；values / value 正好给一个）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、document.part.add 的 part.asset、document.part.setAsset 的参数 asset。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；document.part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之一）：找不到 / 已经在了 / 是现在的主人 / 摆的不是同一样换成自己的代号带字段（暂定）；owner 不在、部件不在 parts 里也改抛 CommandCanceled。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：第 96 行往后各条命令自己查参数不过改抛登记那一层的 CommandCanceled（一格没写 = 说一句 badArgs、交回 undefined）；「读不出来」那几处照旧抛。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
@@ -111,7 +111,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
       item.override = clone(pa.override as Json);
     }
     // 元婴自己把住要写进去的这一项（不靠上面有人先查过参数的样子；部件引擎工单第 2 刀，2026-12-05）：读得懂的一项、摆的是一个引用
-    if (!readableItem(item) || !isRef(item.asset)) badArg(C, "part is { guid: a non-empty string, asset: a GUID, override?: a dictionary of property values }");
+    if (!readableItem(item) || !isRef(item.asset)) badArg(C, "entry is { guid: a non-empty string, asset: a GUID, override?: a dictionary of property values }");
     ensureParts(w, p, owner, own);
     insertPart(C, w, p, owner, item, before);
   } });
@@ -126,7 +126,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   /** owner、part、to：换主人——放到 to 的 parts 的最后；guid 不换，那一项原样。to 就是 owner = 抛（换先后用 document.part.reorder）。 */
   reg.define({ name: "document.part.set_owner", run(w, p, a) {
     const C = "document.part.set_owner", owner = a.owner as Guid, to = a.new_owner as Guid, id = a.part as Guid;
-    if (to === owner) cancel(C, "targetIsCurrentOwner", { owner }, "to is the current owner (to change the order, use document.part.reorder)");
+    if (to === owner) cancel(C, "targetIsCurrentOwner", { owner }, "new_owner is the current owner (to change the order, use document.part.reorder)");
     const src = ownerOf(C, w, owner), it = needPart(C, w, owner, id, src.keyed);
     const dst = ownerOf(C, w, to, "new_owner");
     if (partAt(C, w, to, id, dst.keyed, "new_owner")) cancel(C, "partAlreadyInOwner", { part: id, owner: to }, `part ${id} is already in the parts of ${to}`);
@@ -165,7 +165,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
     if (hv === h1) badArg(C, hv ? "give values or value, not both" : "give values or value");
     const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.property as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
-    if (typeof name !== "string" || name === "") badArg(C, "name is a non-empty string");   // 元婴自己把住：数字会被悄悄当成字符串的键写进去
+    if (typeof name !== "string" || name === "") badArg(C, "property is a non-empty string");   // 元婴自己把住：数字会被悄悄当成字符串的键写进去
     onlyOnDefinition(C, [name]);
     if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
     // 盖的值和 asset 自己的那个 property 一个样子：一个字典（只有一个值的 = { value: … }）
@@ -184,9 +184,9 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   reg.define({ name: "document.part.revert_property_override", run(w, p, a) {
     const C = "document.part.revert_property_override", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
     const name = a.property as string, items = needParts(C, w, owner, ids, keyed);
-    if (typeof name !== "string" || name === "") badArg(C, "name is a non-empty string");
+    if (typeof name !== "string" || name === "") badArg(C, "property is a non-empty string");
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
     if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });
   } });
-  // document.asset.shallow_copy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
+  // document.asset.shallowCopy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
 }

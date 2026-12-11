@@ -10,8 +10,8 @@ import type { Args } from "../api/shape.ts";
 import type { DocumentLifecycle } from "./document-lifecycle.ts";
 
 // 1.1.0（2026-12-09）：doc.open 多一个可以省的参数 library，doc.rename 多一个可以省的参数 name。
-// 1.2.0（2026-12-09，接线的一摊）：多五条 doc.revert、doc.encrypt、doc.decrypt、doc.save_version、doc.unlock_with_version；doc.unlock 也解图库里的作品。
-const DOC_VERSION = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/backward-compatibility/api-name-changes.ts
+// 1.2.0（2026-12-09，接线的一摊）：多五条 doc.revert、doc.encrypt、doc.decrypt、doc.saveVersion、doc.unlockWithVersion；doc.unlock 也解图库里的作品。
+const DOC_VERSION = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
 type Run = (l: DocumentLifecycle, args: Args) => Promise<unknown>;
 const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.new", params: {}, doc: "Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.", run: async (l) => { await l.newDocument(); return null; } },
@@ -21,7 +21,7 @@ const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.save", params: {}, doc: "Save = write the open document back to its home. Returns the save outcome (blank / written / downloaded / locked / declined / cancelled ...), or null when it did not get its turn.", run: (l) => l.save() },
   { name: "doc.export_copy", params: {}, doc: "Hand a copy of the open document to the person (download or share). Does not clear the unsaved mark. Returns null.", run: async (l) => { await l.exportCopy(); return null; } },
   { name: "doc.rename", params: { new_name: { shape: { kind: "string" }, optional: true, doc: "The new name, without the suffix. Not given: ask the person." } },
-    doc: "Rename the open document: to name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.",
+    doc: "Rename the open document: to new_name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.",
     run: async (l, a) => { await l.rename(typeof a.new_name === "string" ? a.new_name : undefined); return null; } },
   { name: "doc.into_gallery", params: {}, doc: "Save the open document into the attached gallery as a new item. Returns the save outcome, or null when it did not get its turn.", run: (l) => l.intoGallery() },
   { name: "doc.lock", params: {}, doc: "Lock the open file again: unsaved changes are saved first, and it locks only if that worked. Returns the lock state (none / locked / unlocked).", run: async (l) => { await l.lockUp(); return l.state().lock; } },

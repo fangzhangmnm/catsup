@@ -1,4 +1,4 @@
-// src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.inset_faces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
+// src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = inset；I 键盘起手）。交出去的命令 = mesh.inset_faces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（user 11-28「为新页面做，都接上」）。手感照老页面的 src/editor/tools/mesh-inset.ts，只重写碰数据的那一半：
 //   · 和选区的关系 = ②b 立即选择指令式，只对面做（actsOn；UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
@@ -27,10 +27,12 @@ import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from ".
 import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edge_rail: boolean; outset: boolean; select_outer: boolean };
+type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
+/** 工具里的这组开关（键 = 工具选项那一行、马后炮那几格的键）→ mesh.inset_faces 的参数（2026-12-11：改名施工把两头的键弄岔过，马后炮和「再做一次」丢过 edge_rail、select_outer）。 */
+const flagArgs = (f: Flags) => ({ individual: f.individual, even: f.even, relative: f.relative, boundary: f.boundary, edge_rail: f.edgeRail, outset: f.outset, select_outer: f.selectOuter });
 const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
-  individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edge_rail: o.edgeRail === true,
-  outset: o.outset === true, select_outer: o.selectOuter === true,
+  individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
+  outset: o.outset === true, selectOuter: o.selectOuter === true,
 });
 /** 拖着时按键换的开关（只管这一下）。 */
 const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
@@ -105,7 +107,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let done: { thick: number; depth: number; flags: Flags; rep: TypedRepeat | null } | null = null, rep: TypedRepeat | null = null;
   /** th / dp = 打的 / 拖的那个量；份数照 r 拆成每圈多少、几圈（/N = 一共，*N = 每圈）。 */
   const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep, on: { readonly faces: readonly number[]; readonly adopt: readonly Call[] } = { faces, adopt }): readonly Call[] => {
-    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...fl } };
+    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...flagArgs(fl) } };
     return [...on.adopt, ...Array.from({ length: steps }, () => one)];
   };
   const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
@@ -160,8 +162,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
           // 圈数（UX 表第 44 件）：宽、抬高照打的时候的意思（/ = 一共，* = 每圈；没打份数 = 每圈）
           { key: "steps", def: { kind: "number", label: d.rep?.op === "/" ? "圈数（平分）" : "圈数", def: d.rep?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef },
           { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
-          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edge_rail) },
-          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.select_outer) },
+          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
+          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) },
         ],
         values: { thickness: d.thick, depth: d.depth, steps: d.rep?.n ?? 1, ...d.flags } as Record<string, OptionValue>,
         changed(v) {
