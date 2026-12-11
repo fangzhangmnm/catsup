@@ -20,6 +20,7 @@
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。
 import { PressClassifier, type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
+import { confirmCancelOf, type ConfirmCancelInput } from "./confirm-cancel.ts";
 import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import { PenDriver } from "../input-devices/pen.ts";
 import { attachGestures, type LookPointer, type RouteTarget, type ToolPointer } from "../input-devices/dom.ts";
@@ -40,6 +41,7 @@ export { isTextControl } from "../input-devices/text-control.ts";
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
+export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
 
 export interface ToolChannel<S extends DeviceSample> {
   /** 工具指针的一下原样事件（input-devices/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
@@ -131,8 +133,12 @@ export interface LookInput {
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
 export interface InputReceiver {
-  /** 键盘归画布时的一下键（按下）；抬起的键一律交。 */
+  /** 键盘归画布时的一下键（按下）；抬起的键一律交。回车、Esc 不从这里交（下面两个音位）。 */
   key(e: KeyEvent): void;
+  /** 「确定」音位（回车；confirm-cancel.ts）：一下只交一次，连发不交。2026-12-11 施工单第 15 刀加的。 */
+  confirm(e: ConfirmCancelInput): void;
+  /** 「取消」音位（Esc）：一下只交一次，连发不交。面开着时 Esc 先给最上面的面（设备层的键盘路由），面不接的才到这里。 */
+  cancel(e: ConfirmCancelInput): void;
   /** 工具指针分好的一下：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 移出 / 取消。 */
   pointer(e: Classified<InputSample>): void;
   /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */
@@ -167,7 +173,11 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     mods: { shift: p.shiftKey, ctrl: p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey, alt: !!p.altKey },   // Ctrl 单独一位（按着 Alt 也分得出；2026-11-28）
     vp: receiver.viewport(),
   });
-  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => receiver.key(e) });
+  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => {
+    const p = confirmCancelOf(e.key);   // 回车 = 确定、Esc = 取消：换成音位交，不再当键交（施工单第 15 刀）
+    if (!p) { receiver.key(e); return; }
+    if (e.kind === "down" && !e.repeat) receiver[p](e.beside ? { beside: true } : {});
+  } });
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
   const onHardPress = opts.onHardPress;
   const channel = openToolChannel<InputSample>({

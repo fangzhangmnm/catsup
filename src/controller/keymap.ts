@@ -86,7 +86,7 @@ export const GLOBAL: Layer = {
     B("ctrl+z", "undo", "撤销"), B("ctrl+shift+z", "redo", "重做"), B("ctrl+y", "redo", "重做"),
     B("delete", "delete", "删除", (c) => c.anySelection), B("backspace", "delete", "删除", (c) => c.anySelection),
     B("x", "delete.menu", "删除（光标处弹小菜单；硬表面没有现成的溶解）", (c) => c.mode === "geometry" && !c.walking),   // 动作外 X（统筹 11-13 第 1 条，两个工作台都是；动作里 = 手势层的轴键）
-    B("escape", "escape", "取消 / 退一层"),
+    B("cancel", "cancel", "取消 / 退一层", (c) => !c.gesture),   // 「取消」音位（Esc）；手势里 = 交给底座取消这一下（以前靠打数层的「*」先吃掉 Esc）
     // 方向键锁（A9）2026-11-13 退掉：user「锁xyz就xyz，不用方向键」（锁的一轮第三步）；方向键空出来先不绑别的
   ],
 };
@@ -134,13 +134,13 @@ export const PICK: Layer = { id: "freeform:pick", bindings: [
   B("1", "pick.solo:verts", "只选点（再按 1 = 都能选）", notTyping), B("2", "pick.solo:edges", "只选边（再按 2 = 都能选）", notTyping), B("3", "pick.solo:faces", "只选面（再按 3 = 都能选）", notTyping),
   B("shift+1", "pick.toggle:verts", "点：能选 / 不能选", notTyping), B("shift+2", "pick.toggle:edges", "边：能选 / 不能选", notTyping), B("shift+3", "pick.toggle:faces", "面：能选 / 不能选", notTyping),
 ] };   // 手势中打数 + 数值小窗 = 同一层（主人 typed-input.ts 定去向）
-/** 镜像会话（马前炮）：回车 = 应用（Esc = 取消走全局的 escape → editor.cancel）。 */
-export const MIRROR: Layer = { id: "mirror-session", bindings: [B("enter", "mirror.apply", "应用镜像")] };
+/** 镜像会话（马前炮）：「确定」音位（回车）= 应用（「取消」走全局那一行）。 */
+export const MIRROR: Layer = { id: "mirror-session", bindings: [B("confirm", "mirror.apply", "应用镜像")] };
 /** 数值小窗：它说要就给它（数字开头 / 缓冲非空时的单位字母 / 回车 / 退格）。 */
 /** 步行三阶段。 */
-export const WALK_EDIT: Layer = { id: "walk:edit", bindings: [B("tab", "walk.resume", "继续走（从按 Tab 那一帧接着走）", (c) => !c.gesture), B("escape", "walk.exit", "离开步行", (c) => !c.gesture && !c.anySelection)] };   // Tab 来回切（user 10-29「fps的暂停的时候tab应该能切回去」）
-export const WALK_PLACE: Layer = { id: "walk:place", bindings: [B("escape", "walk.cancelPlace", "取消放置")] };
-export const WALK_FPS: Layer = { id: "walk:fps", exclusive: true, bindings: [B("tab", "walk.editInPlace", "原地编辑"), B("escape", "walk.exit", "离开步行")] };
+export const WALK_EDIT: Layer = { id: "walk:edit", bindings: [B("tab", "walk.resume", "继续走（从按 Tab 那一帧接着走）", (c) => !c.gesture), B("cancel", "walk.exit", "离开步行", (c) => !c.gesture && !c.anySelection)] };   // Tab 来回切（user 10-29「fps的暂停的时候tab应该能切回去」）
+export const WALK_PLACE: Layer = { id: "walk:place", bindings: [B("cancel", "walk.cancelPlace", "取消放置")] };
+export const WALK_FPS: Layer = { id: "walk:fps", exclusive: true, bindings: [B("tab", "walk.editInPlace", "原地编辑"), B("cancel", "walk.exit", "离开步行")] };
 
 /** 现在压着哪几层（从底到顶）。纯函数：没有转移，每次按键现算。 */
 export function layersOf(c: KeyContext): Layer[] {
@@ -156,6 +156,24 @@ export function layersOf(c: KeyContext): Layer[] {
   if (c.walk === "place") out.push(WALK_PLACE);
   if (c.walk === "walk") out.push(WALK_FPS);
   return out;
+}
+
+/**
+ * 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：键表里这两个不是键，是音位，和弦就写音位的名字。
+ * 哪几个键归成这两个音位归输入模块（src/user-space/input-abstraction/confirm-cancel.ts：回车 = 确定、Esc = 取消）；这里只记给人看的写法，和那张表对着。
+ * 按键查表（resolveKey）查不到这两行；交互内核收到音位时用 resolvePhoneme 查。
+ */
+export const PHONEME_CHORDS: Readonly<Record<"confirm" | "cancel", { readonly full: string; readonly short: string }>> = { confirm: { full: "Enter", short: "↵" }, cancel: { full: "Esc", short: "⎋" } };
+const isPhonemeChord = (ch: Chord): ch is "confirm" | "cancel" => ch === "confirm" || ch === "cancel";
+/** 收到「确定」「取消」音位 → 动作（从顶往下第一个绑了这个音位的层；打数层的「*」不算，打数不吃确定、取消）。 */
+export function resolvePhoneme(c: KeyContext, phoneme: "confirm" | "cancel"): Resolved | "swallow" | null {
+  const e: KeyEvt = { key: phoneme, code: phoneme, shift: false, ctrl: false, alt: false }, stack = layersOf(c);
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const L = stack[i];
+    for (const b of L.bindings) if (b.chord === phoneme && (!b.when || b.when(c, e))) return { action: b.action, label: b.label, layer: L.id, chord: phoneme };
+    if (L.exclusive) return "swallow";
+  }
+  return null;
 }
 
 /** 这一下按键 → 动作（从顶往下第一个绑了的层）；"swallow" = 独占层吞掉了没绑的键；null = 没人要（交给浏览器）。 */
@@ -203,13 +221,14 @@ export function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "alt"): { 
 /** 键的短记号里「鼠标点一下」的记号：一个私用区的字符，画的人把它换成鼠标小符号（图标格子 src/app/ui/icon-grid.ts）。 */
 export const MOUSE_CLICK = "\uE000";
 /** 短记号：修饰键和有名字的键各一个符号（user 2026-12-02：「快捷键不要出现中文或者英语，就字母和符号」）。 */
-const SHORT_KEYS: Readonly<Record<string, string>> = { ctrl: "^", shift: "⇧", alt: "⌥", delete: "⌦", backspace: "⌫", escape: "⎋", enter: "↵", tab: "⇥", space: "␣", numpadplus: "+", numpadminus: "−" };
+const SHORT_KEYS: Readonly<Record<string, string>> = { ctrl: "^", shift: "⇧", alt: "⌥", delete: "⌦", backspace: "⌫", tab: "⇥", space: "␣", numpadplus: "+", numpadminus: "−" };
 /** 带鼠标的键的短记号：修饰键（"alt"、"ctrl+alt"，没有 = ""）+ 点几下（「Alt 点」= ⌥ 加一个鼠标小符号；双击 = 两个）。 */
 export function mouseKeyText(mods = "", clicks = 1): string {
   return (mods ? mods.split("+").map((p) => SHORT_KEYS[p] ?? p.toUpperCase()).join("") : "") + MOUSE_CLICK.repeat(clicks);
 }
 /** short = 短记号（格子右上角、菜单行尾这种挤的地方）：Ctrl = ^、Shift = ⇧、Alt = ⌥，Delete = ⌦、Esc = ⎋ 这类也各一个符号，不写加号（⇧D、^R、^⇧B）；里面只有字母、数字和符号。user 2026-12-02：「ctrl shift也许不应该用那么长的单词」。帮助页、提示行照旧写全称。 */
 export function chordLabel(ch: Chord, short = false): string {
+  if (isPhonemeChord(ch)) return short ? PHONEME_CHORDS[ch].short : PHONEME_CHORDS[ch].full;   // 确定、取消：音位，写它归的那个键
   const ARROWS: Record<string, string> = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓" };
   const parts = ch.endsWith("++") ? [...ch.slice(0, -2).split("+"), "+"] : ch.split("+");   // 末尾是加号键本身（ctrl+shift++）：按「+」拆会拆出空串（UX 表第 42 件查出，2026-12-02）
   const full = parts.map((p) => ARROWS[p] ?? (p.length === 1 ? p.toUpperCase() : p === "ctrl" ? "Ctrl" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p[0].toUpperCase() + p.slice(1))).join("+");

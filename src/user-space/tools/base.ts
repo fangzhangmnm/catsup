@@ -153,7 +153,12 @@ export interface ToolBase {
    *  之后的打数、X / Y / Z、退格、回车、Esc 走的就是手势里的那一段；回车 / 点一下 = 照新的换掉那一步，Esc / 右键 / 再叫一次 = 原来那一步原样回来。
    *  正在给上一步打数时叫 = 退出。没有刚落定的手势（上一步是即时命令、历史最上面换了、换了一层、那把工具不收打数）= 什么都不做，提示行说一句。 */
   retypeLast(): void;
+  /** 一下键（锁轴、打数、退格、手势里按着 Ctrl / Alt）。回车、Esc 不是键，是下面两个音位（输入模块施工单第 15 刀）。 */
   key(e: KeyInput): void;
+  /** 「确定」音位（回车、多步手势小页上的「完成」）：手势里 = 落定这一下（打着数的照打的数）；没有手势 = 什么都不做。 */
+  confirm(): void;
+  /** 「取消」音位（Esc、多步手势小页上的「取消」）：手势里 = 只取消这一下（改轴的那一拖 = 退回拖之前）；没有手势 = 先丢等着改轴、再丢改过的轴、再退出快捷工具（UX 表第 76 件）。 */
+  cancel(): void;
   /** 改一个用户配置字段，问底座收不收成空心（UX 表第 3 件）：手势开着、手势那把工具读这个配置组的这个键 = 空心，只管这一下（state.once.options），补一帧，交回 true；
    *  不然交回 false，常驻的值由交互内核写配置（UX 表第 35 件：只有交互内核写配置，底座不写）。 */
   setOption(group: string, key: string, value: OptionValue): boolean;
@@ -884,12 +889,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         set({ once: { snap: st.once?.snap ?? null, options: { ...(st.once?.options ?? {}), [key]: !cur } } }); rerun(); return;
       }
       if (e.kind !== "down") return;
-      if (e.key === "Escape") {   // 改轴的 Esc 分两层（UX 表第 76 件）：手势里 = 只取消这一下（改过的轴留着；改轴的那一拖 = 退回拖之前）；没手势 = 先丢等着改轴、再丢改过的轴
-        if (g) { const before = g.axisBefore; endGesture("cancel", "取消了这一下"); if (before) { setCustom(before.frame); set({ hint: "没改轴" }); } return; }
-        if (axisEditing) { setAxisEditing(false); set({ hint: "不改轴了" }); return; }
-        if (custom && !st.shortcutTool) { setCustom(null); set({ hint: "改过的轴丢掉了：朝向、变换中心回到右下角选的那一档" }); return; }
-        exitShortcut("退出了快捷工具"); return;
-      }
       if (!g) return;
       const k = e.key.toLowerCase();
       if ((k === "x" || k === "y" || k === "z") && !e.mods.ctrl && !e.mods.alt) {   // 打了数字之后也算锁轴，数字留着（user 12-07：「我希望能够x之后反悔y」；单位里没有 x、y、z，乘只认 * ×）
@@ -897,10 +896,22 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         axis = axisPress(axis, { key: k as AxisKey, shift: e.mods.shift, dir: F[k as "x" | "y" | "z"], ref: k });
         set({ locks: locksOf() }); rerun(); return;
       }
-      if (e.key === "Enter") { if (st.typing !== null) rerun(); endGesture("commit"); return; }
       if (!g.gesture.typed) return;
       if (e.key === "Backspace") { g.fresh = false; const t = (st.typing ?? "").slice(0, -1); set({ typing: t === "" ? null : t }); rerun(); return; }
       if (TYPED.test(e.key)) { const head = g.fresh ? "" : st.typing ?? ""; g.fresh = false; set({ typing: head + e.key }); rerun(); }
+    },
+    confirm() {
+      if (!open) throw new Error("ToolBase: closed");
+      if (!g) return;
+      if (st.typing !== null) rerun();
+      endGesture("commit");
+    },
+    cancel() {   // 改轴的取消分两层（UX 表第 76 件）：手势里 = 只取消这一下（改过的轴留着；改轴的那一拖 = 退回拖之前）；没手势 = 先丢等着改轴、再丢改过的轴
+      if (!open) throw new Error("ToolBase: closed");
+      if (g) { const before = g.axisBefore; endGesture("cancel", "取消了这一下"); if (before) { setCustom(before.frame); set({ hint: "没改轴" }); } return; }
+      if (axisEditing) { setAxisEditing(false); set({ hint: "不改轴了" }); return; }
+      if (custom && !st.shortcutTool) { setCustom(null); set({ hint: "改过的轴丢掉了：朝向、变换中心回到右下角选的那一档" }); return; }
+      exitShortcut("退出了快捷工具");
     },
     context(at, pick) {
       if (!open) throw new Error("ToolBase: closed");

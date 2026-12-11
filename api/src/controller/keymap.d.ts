@@ -58,7 +58,7 @@ export declare const GESTURE: Layer;
  *  X / Y / Z 它不要（单位里没有这三个字母）、N / T 在单位还没开始打时不要（units.ts quantityKey）→ 落到下面的手势层照旧当轴，打到一半也能锁。读法和单位文本框同一个（units.ts parseQuantity / quantityKey）。 */
 export declare const TYPING: Layer;
 export declare const PICK: Layer;
-/** 镜像会话（马前炮）：回车 = 应用（Esc = 取消走全局的 escape → editor.cancel）。 */
+/** 镜像会话（马前炮）：「确定」音位（回车）= 应用（「取消」走全局那一行）。 */
 export declare const MIRROR: Layer;
 /** 数值小窗：它说要就给它（数字开头 / 缓冲非空时的单位字母 / 回车 / 退格）。 */
 /** 步行三阶段。 */
@@ -67,6 +67,17 @@ export declare const WALK_PLACE: Layer;
 export declare const WALK_FPS: Layer;
 /** 现在压着哪几层（从底到顶）。纯函数：没有转移，每次按键现算。 */
 export declare function layersOf(c: KeyContext): Layer[];
+/**
+ * 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：键表里这两个不是键，是音位，和弦就写音位的名字。
+ * 哪几个键归成这两个音位归输入模块（src/user-space/input-abstraction/confirm-cancel.ts：回车 = 确定、Esc = 取消）；这里只记给人看的写法，和那张表对着。
+ * 按键查表（resolveKey）查不到这两行；交互内核收到音位时用 resolvePhoneme 查。
+ */
+export declare const PHONEME_CHORDS: Readonly<Record<"confirm" | "cancel", {
+    readonly full: string;
+    readonly short: string;
+}>>;
+/** 收到「确定」「取消」音位 → 动作（从顶往下第一个绑了这个音位的层；打数层的「*」不算，打数不吃确定、取消）。 */
+export declare function resolvePhoneme(c: KeyContext, phoneme: "confirm" | "cancel"): Resolved | "swallow" | null;
 /** 这一下按键 → 动作（从顶往下第一个绑了的层）；"swallow" = 独占层吞掉了没绑的键；null = 没人要（交给浏览器）。 */
 export declare function resolveKey(c: KeyContext, e: KeyEvt): Resolved | "swallow" | null;
 /** 披露 / 帮助页用：现在这个和弦从顶往下各层分别是什么（第一条就是生效的）。 */

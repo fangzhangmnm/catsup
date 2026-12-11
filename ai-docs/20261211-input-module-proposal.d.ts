@@ -35,7 +35,7 @@ export interface Phonology {
 // 名字照 golden 第六节；代码里的 kind 和音位的对应：
 //   悬停 = "hover"；点选 = "press"（+ 没拖成的 "tap"）；拖 = "dragStart" / "drag"；松开 = "release"；
 //   按住当中的又一下点选（笔的重按）= "repress"；右键 = 手势外 context()、手势里 kind "secondary"；
-//   取消（Esc）、确定（Enter）、键 = key()；视角 = look()（第 13 刀回写）；滚轮 = wheel()；多指轻点 = multiFingerTap()。
+//   取消（Esc）= cancel()、确定（回车）= confirm()（第 15 刀回写）；键 = key()；视角 = look()（第 13 刀回写）；滚轮 = wheel()；多指轻点 = multiFingerTap()。
 //   "cancel" / "leave" 是这一下指针丢了、移出画布，不是音位「取消」。
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave" | "secondary";
 export type Motion = "tap" | "drag" | null;
@@ -51,8 +51,12 @@ export interface LookInput { readonly how: "mouse" | "finger" | "twoFingers"; re
 export interface KeyEvent { /* 照 keyboard-input-router.ts，不变 */ }
 
 /** 交互内核实现它；输入模块不认识交互内核、不认识工具。 */
+/** 第 15 刀回写：确定、取消交出去带的（beside = 键盘归旁边不模态的窗时只是知会）。 */
+export interface ConfirmCancelInput { readonly beside?: boolean }
 export interface InputReceiver {
-  key(e: KeyEvent): void;
+  key(e: KeyEvent): void;   // 回车、Esc 不从这里交（第 15 刀）
+  confirm(e: ConfirmCancelInput): void;   // 「确定」音位（回车）；第 15 刀加，一下只交一次，连发不交
+  cancel(e: ConfirmCancelInput): void;    // 「取消」音位（Esc）；面不接的才到这里
   pointer(e: Classified<InputSample>): void;
   cursor(at: InputSample): void;
   context(at: InputSample): void;

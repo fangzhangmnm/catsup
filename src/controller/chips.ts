@@ -11,7 +11,7 @@
 //   亮着就一直出（不许有看不见的状态在改行为）；app 换工具 / 换工作台时放开。「有事可做」的定义：手势进行中 / 锁着 / 锁住的修饰键 / 这把工具对选区做事（立场表变换中心 ≠ 无）且有选区。
 //   顺手：立场表里只是「附注」的格子（整格是括号：「（Alt+S / Alt+W = 这把工具）」）不出芯片；「（= 复制）」= 和另一个键同义 → 并进那一枚（键名「Ctrl/Alt」）。
 import type { KeyContext, KeyEvt } from "./keymap.ts";
-import { resolveKey } from "./keymap.ts";
+import { resolveKey, resolvePhoneme } from "./keymap.ts";
 import type { Stance } from "./stance.ts";
 
 /** 槽位（顺序 = 屏上从左到右，永远这个顺序）。 */
@@ -39,7 +39,7 @@ const evtOf = (chord: string): KeyEvt => {
   const p = chord.split("+"), n = p[p.length - 1];
   return { key: n === "space" ? " " : n, code: /^[a-z]$/.test(n) ? `Key${n.toUpperCase()}` : n, shift: p.includes("shift"), ctrl: p.includes("ctrl"), alt: p.includes("alt") };
 };
-const live = (c: KeyContext, chord: string): string | null => { const r = resolveKey(c, evtOf(chord)); return r && r !== "swallow" ? r.label : null; };
+const live = (c: KeyContext, chord: string): string | null => { const r = chord === "confirm" || chord === "cancel" ? resolvePhoneme(c, chord) : resolveKey(c, evtOf(chord)); return r && r !== "swallow" ? r.label : null; };   // 确定、取消是音位（输入模块施工单第 15 刀）
 const MOD_KEY = { shift: "Shift", ctrl: "Ctrl", alt: "Alt" } as const;
 
 /** 立场表那一格给人看的样子：去掉施工附注（「（…要改…）」「（…§3-3…）」「（UX35）」这种账本代号——界面不许出代号）。状态行的「按住 Shift：…」用它。 */
@@ -81,7 +81,7 @@ export function chipsOf(c: KeyContext, stance: Stance | undefined, L: ChipLive =
       out.push({ slot: m, items: [{ keys: all.map((k) => MOD_KEY[k]).join("/"), label: chipLabel(meaning[m]), press: null, ...(L.keys ? {} : { latch: m }), on }] });
     }
   }
-  if (c.mirrorSession) { const l = live(c, "enter"); if (l) out.push({ slot: "confirm", items: [{ keys: "Enter", label: l, press: "enter", on: false }] }); }
+  if (c.mirrorSession) { const l = live(c, "confirm"); if (l) out.push({ slot: "confirm", items: [{ keys: "Enter", label: l, press: "enter", on: false }] }); }
   // 取消什么时候有意义（user 10-28 晚「取消什么时候是有意义的好好想一下。没意义的chip不放」）：只在「操作开着、手是空的」时——
   //   点了一下在等下一点（画到一半的线 / 移动等第二下）、键盘起手跟着光标走的（G / R / S）、镜像会话。按着没松的拖 = 松手本身就是决定，鼠标按着也点不到芯片 → 不出。
   if (L.finish && !L.pressing) out.push({ slot: "finish", items: [{ keys: "", label: L.finish, press: null, act: "finish", solid: true, on: false }] });

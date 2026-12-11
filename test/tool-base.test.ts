@@ -123,7 +123,7 @@ function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?
   const P = (kind: RawKind, x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
     ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods } });
   const pointer = feeder(base);
-  const key = (k: string, shift = false) => base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });
+  const key = (k: string, shift = false) => k === "Enter" ? base.confirm() : k === "Escape" ? base.cancel() : base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });   // 回车、Esc = 确定、取消两个音位（输入模块施工单第 15 刀）
   return { base, pointer, snap, c, top, P, key, cam };
 }
 /** BOX 这张几何点那张表第 from 行往后的点，米（经吸附对象读，和工具读的是同一份；部件没摆放 = 世界）。 */
@@ -329,7 +329,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(r.base.state.gesture?.phase, "wait", `${how}：起手就是「等着」`);
       r.pointer(r.P("move", to.x, to.y));
       assert(look(d) !== before, `${how}：不按着挪 = 跟着走（这一帧的样子变了）`);
-      if (how === "Esc") r.base.key({ kind: "down", key: "Escape", mods: none }); else r.pointer(r.P("secondary", to.x, to.y));
+      if (how === "Esc") r.base.cancel(); else r.pointer(r.P("secondary", to.x, to.y));
       eq(r.base.state.gesture, null, `${how}：取消了`);
       eq(r.base.state.tool, "select", `${how}：取消之后还是模式工具「选」`);
       eq(look(d), before, `${how}：工件一个字节不变`);
@@ -361,7 +361,7 @@ describe("工具的底座（第三十八刀）", () => {
     enter();
     eq(r.base.state.gesture?.tool, "copy", "这一个手势用的是快捷工具「复制」");
     r.pointer(r.P("move", to.x, to.y));
-    r.base.key({ kind: "down", key: "Escape", mods: none });
+    r.base.cancel();
     eq(look(d), before, "Esc：工件一个字节不变"); eq(steps(d), s0, "Esc：历史不多一步");
     enter(); r.pointer(r.P("move", to.x, to.y)); r.pointer(r.P("down", to.x, to.y)); r.pointer(r.P("up", to.x, to.y));
     eq(steps(d), s0 + 1, "按下落定：一步");
@@ -438,7 +438,7 @@ describe("工具的底座（第三十八刀）", () => {
       eq(r.base.state.once?.snap, false, `${tool}：按住 Ctrl = 这一下吸附关`);
       r.base.key({ kind: "up", key: "Control", mods: none });
       eq(r.base.state.once?.snap, true, `${tool}：松开 = 回到开`);
-      r.base.key({ kind: "down", key: "Escape", mods: none });
+      r.base.cancel();
       eq(r.base.state.once, null, `${tool}：手势完了，空心的那一层没了`);
     }
     r.base.close(); r.snap.close();
@@ -518,7 +518,7 @@ describe("工具的底座（第三十八刀）", () => {
     const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 1000), mods: { shift: false, ctrl: false, alt: false } } });
     const pointer = feeder(base), at = (p: { x: number; y: number; z: number }) => cam.project(p, VP)!;
     const tap = (p: { x: number; y: number; z: number }): void => { const q = at(p); pointer(P("down", q.x, q.y)); pointer(P("up", q.x, q.y)); };
-    const esc = (): void => base.key({ kind: "down", key: "Escape", mods: { shift: false, ctrl: false, alt: false } });
+    const esc = (): void => base.cancel();
     const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, why: string): void => assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-6, `${why}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     base.setTool("transform");
     tap({ x: 0, y: 0, z: 1 });   // 变换（①a）：点一下顶面 = 选上它
@@ -930,7 +930,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     tap({ x: -0.5, y: -0.3, z: 0 });   // 第一个刀点在镜出来的那一半的面里
     assert(base.state.gesture !== null, `刀在另一半上起了手（${base.state.hint}）`);
     tap({ x: 0.5, y: 0.3, z: 0 });     // 第二个刀点在存着的那一半的面里：刀线跨过镜像面
-    base.key({ kind: "down", key: "Enter", mods: { shift: false, ctrl: false, alt: false } });
+    base.confirm();
     eq(base.state.gesture, null, "回车落刀");
     const T = d.reader.table(ROOT, "point")!, pos = T.column("position"), xs: number[] = [];
     for (let r = 0; r < T.end; r++) if (T.alive(r)) xs.push(pos[3 * r]);

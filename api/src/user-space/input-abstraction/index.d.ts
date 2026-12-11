@@ -1,5 +1,6 @@
 import { type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
+import { type ConfirmCancelInput } from "./confirm-cancel.ts";
 import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import { type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
@@ -12,6 +13,7 @@ export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBro
 export { isTextControl } from "../input-devices/text-control.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
+export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
 export interface ToolChannel<S extends DeviceSample> {
     /** 工具指针的一下原样事件（input-devices/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
     feed(kind: RawKind, s: S): void;
@@ -98,8 +100,12 @@ export interface LookInput {
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
 export interface InputReceiver {
-    /** 键盘归画布时的一下键（按下）；抬起的键一律交。 */
+    /** 键盘归画布时的一下键（按下）；抬起的键一律交。回车、Esc 不从这里交（下面两个音位）。 */
     key(e: KeyEvent): void;
+    /** 「确定」音位（回车；confirm-cancel.ts）：一下只交一次，连发不交。2026-12-11 施工单第 15 刀加的。 */
+    confirm(e: ConfirmCancelInput): void;
+    /** 「取消」音位（Esc）：一下只交一次，连发不交。面开着时 Esc 先给最上面的面（设备层的键盘路由），面不接的才到这里。 */
+    cancel(e: ConfirmCancelInput): void;
     /** 工具指针分好的一下：悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 移出 / 取消。 */
     pointer(e: Classified<InputSample>): void;
     /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */

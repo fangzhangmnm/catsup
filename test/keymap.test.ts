@@ -1,12 +1,14 @@
 // 分层键表（controller/keymap.ts）守卫：几个关键上下文里「按 X 是什么意思」（2026-10-28 Claude Fable 5.1；账本 UX17 / UX18）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { resolveKey, chordOf, chordLabel, layersOf, modifierChords, keyDocs, ALL_LAYERS, LAYER_DOCS, KNOWN_CONFLICTS, muscleConflicts, meaningOf, type KeyContext, type KeyEvt } from "../src/controller/keymap.ts";
+import { resolveKey, resolvePhoneme, chordOf, chordLabel, layersOf, modifierChords, keyDocs, ALL_LAYERS, LAYER_DOCS, KNOWN_CONFLICTS, muscleConflicts, meaningOf, type KeyContext, type KeyEvt } from "../src/controller/keymap.ts";
 import { KEYS_TABLE, README_SECTIONS } from "../src/app/readme-docs.ts";
 
 const base: KeyContext = { mode: "geometry", tool: "select", gesture: false, anySelection: false, actableSelection: false, walk: "off", walking: false, mirrorSession: false, lockStyle: null, typingWants: () => false };
 const ctx = (o: Partial<KeyContext>): KeyContext => ({ ...base, ...o });
 const K = (code: string, key = code.replace(/^Key/, "").toLowerCase(), m: Partial<KeyEvt> = {}): KeyEvt => ({ key, code, shift: false, ctrl: false, alt: false, ...m });
 const act = (c: KeyContext, e: KeyEvt): string => { const r = resolveKey(c, e); return r === null ? "∅" : r === "swallow" ? "swallow" : r.action; };
+/** 「确定」「取消」是音位、不是键（输入模块施工单第 15 刀）：键表里这两行用 resolvePhoneme 查。 */
+const actP = (c: KeyContext, p: "confirm" | "cancel"): string => { const r = resolvePhoneme(c, p); return r === null ? "∅" : r === "swallow" ? "swallow" : r.action; };
 
 describe("键表：什么时候按 X 是什么意思", () => {
   it("和弦：字母按物理键、修饰键固定顺序", () => {
@@ -48,13 +50,14 @@ describe("键表：什么时候按 X 是什么意思", () => {
   it("步行：FPS 里 Tab = 原地编辑、Esc = 离开、别的键吞掉；放置里 Esc = 取消；原地编辑里 Esc 没选区 = 离开", () => {
     eq(act(ctx({ walk: "walk", walking: true }), K("Tab", "Tab")), "walk.editInPlace");
     eq(act(ctx({ walk: "walk", walking: true }), K("KeyL")), "swallow");
-    eq(act(ctx({ walk: "place" }), K("Escape", "Escape")), "walk.cancelPlace");
-    eq(act(ctx({ walk: "edit", walking: true }), K("Escape", "Escape")), "walk.exit");
-    eq(act(ctx({ walk: "edit", walking: true, anySelection: true, actableSelection: true }), K("Escape", "Escape")), "escape");
+    eq(actP(ctx({ walk: "place" }), "cancel"), "walk.cancelPlace");
+    eq(actP(ctx({ walk: "edit", walking: true }), "cancel"), "walk.exit");
+    eq(actP(ctx({ walk: "edit", walking: true, anySelection: true, actableSelection: true }), "cancel"), "cancel");
+    eq(act(ctx({ walk: "place" }), K("Escape", "Escape")), "∅", "Esc 这个键不在键表里：它归成「取消」音位");
     eq(act(ctx({ walk: "edit", walking: true }), K("Space", " ")), "∅", "走路时空格归跳");
   });
   it("镜像会话回车 = 应用；数值小窗要的键先给它；方向键锁 / Shift+Tab 格点", () => {
-    eq(act(ctx({ mirrorSession: true }), K("Enter", "Enter")), "mirror.apply");
+    eq(actP(ctx({ mirrorSession: true }), "confirm"), "mirror.apply");
     eq(act(ctx({ typingWants: (e) => e.key === "5" }), K("Digit5", "5")), "typing.key");
     eq(act(ctx({}), K("Tab", "Tab", { shift: true })), "grid.toggle");
     // 方向键锁两边都退了（user「锁xyz就xyz，不用方向键」；锁的一轮第三步）：方向键空出来、什么都不绑

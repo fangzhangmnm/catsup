@@ -26,7 +26,7 @@
 | 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57，ea2a7349） |
 | 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | 做了（12-11，v0.23.58，cd813033） |
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，af64d0f6） |
-| 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | **可以发** |
+| 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | 做了（12-11，v0.23.60；第十二节） |
 | 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | **可以发**（和第 15 刀碰同一个接口，排在它后面） |
 | 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件 | 第 15 刀之后 |
 | 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
@@ -150,3 +150,18 @@
   - 合定义的：界面元素在自己身上听点击、按下（钮、菜单项、工具栏、拖动手柄、树形列表……）；输入框里的回车、Esc（`field-control`、`sheets` 的输入框、参考窗的 Esc 让焦点回画布）。
   - 不合定义的 → 第 17、18 刀：「菜单开着时点外面就关」在 document 上挂了四份（`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts`），加上输入闸一共五处；显示按键（`app/ui/key-cast.ts`）在 window 上听 keydown、在画布上听 pointerdown。
   - 由 user 定、不挡守卫的：`app/ui/field-strip.ts` 在自己的钮上另写了一份长按计时（长按 = 右键菜单），同一个判法有两份。
+
+## 十二、第 15 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-15`，v0.23.60）
+
+user 12-11：「catsup 输入15 确定和取消变成音位，各交一次……开worktree做，做好合」。
+
+- **抽象层**：新文件 `src/user-space/input-abstraction/confirm-cancel.ts`（`PHONEME_OF_KEY`：回车 = 确定、Esc = 取消；`confirmCancelOf`）。`attachInput` 收键的那一处照它分：是这两个键 = 交 `receiver.confirm` / `cancel`（按下、不是连发才交；抬起的不交），别的键照旧 `receiver.key`。`InputReceiver` 从十个成员变成十二个（`confirm`、`cancel`，带 `ConfirmCancelInput { beside? }`）。设备层的键盘路由没动：Esc 先给最上面的面（输入闸），焦点在能打字的控件上的回车、Esc 归控件，这两样本来就在它前面分走。
+- **交互内核**（`kernel.ts` 的 `confirm` / `cancel` 两个函数）照 golden 第七节的先后：① 旁边的小窗（beside）不接；② 菜单开着时取消 = 关菜单；③ 工具的 `gesture.key` 只认键，不问这两个音位；④ 没有手势、马后炮亮着时确定 = 收起；⑤ 键表 `resolvePhoneme`（键叫出来的小菜单开着时确定不查键表，同以前）；⑥ 底座 `base.confirm()` / `base.cancel()`。`key()` 里认 Escape、Enter 的两行拿掉了。
+- **多步手势小页的「完成」「取消」钮**调同两个函数（以前是给底座造一下 Enter / Escape 的键）。
+- **底座**（`tools/base.ts`）：`ToolBase` 多 `confirm()`、`cancel()`，`key()` 里 Escape、Enter 两段搬进去，内容不变。
+- **键表**（`src/controller/keymap.ts`）：和弦 `escape` → `cancel`、`enter` → `confirm`（全局的「取消 / 退一层」、镜像会话的应用、步行的三条），按键查表（`resolveKey`）查不到这几行；新 `resolvePhoneme` 查音位（打数层的「*」不算）。给人看的写法 `PHONEME_CHORDS`（全称 Esc / Enter，短记号 ⎋ / ↵），和抽象层那张表对着。动作名 `escape` 改叫 `cancel`（`actions.ts`、右键菜单「退一层」的键）。老程序的状态芯片 `chips.ts` 镜像会话那一格跟着查音位。
+- **全局「取消 / 退一层」那一行加了 `!c.gesture`**：以前手势里 Esc 先被打数层的「*」吃掉、落到底座；现在音位不进「*」，靠这个条件让手势里的取消照旧交底座。
+- **和以前不一样的三处**（有意的）：① 按住回车、Esc 不放，连发不再算又一下（以前按住 Esc 会一层层往外退）；② 带修饰键的回车、Esc 也是确定、取消（以前 Shift+Esc 不退一层、Shift+回车不收马后炮）；③ 回车、Esc 的抬起不再交（底座只看 Ctrl、Alt 的抬起）。
+- **测试**：类型检查过；全套 989 过、4 红，红的四条（随机乱走的吸附数、`scripts/probe-paint-display.mts` 撞 import 守卫）在 main 上一样红，和这一刀无关。`keymap.test.ts`、`chips.test.ts` 不在全套里，点名跑：6 红，在 main 上一样 6 红（老程序键表的几条）；改出来的「镜像会话：确认 = Enter」修好了。底座测试的 `key("Enter")` / `key("Escape")` 改成叫 `confirm()` / `cancel()`。没在浏览器里按过。
+- **没做的**：golden 第七节的图文字没改（还写着「AI 拟，等 user 看」，user 这次照它做了，是否算看过没问）；单指轻点 = 取消（golden 第六节第 7 行）还没接（`dom.ts` 的 `fingerTap` 照旧交 false）；老程序 `main.ts` 里认 `escape` 动作的那段跟着失效（老程序不进编译）。
+

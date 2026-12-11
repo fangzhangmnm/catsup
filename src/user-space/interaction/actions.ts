@@ -377,7 +377,7 @@ export function openActions(d: ActionDeps): Actions {
         case "view.zoomTap": zoom(anySelected()); return true;   // 右上角放大镜点一下：有选区缩放到选区，没有缩放到全部
         case "grid.toggle": { const on = !wb.config.get(SNAP_GROUP, SNAP_LOCK); wb.config.set(SNAP_GROUP, SNAP_LOCK, on); d.say(on ? "吸附 开" : "吸附 关"); return true; }
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
-        case "escape": {
+        case "cancel": {   // 「取消」音位（Esc）在键表里认成的动作：退一层（施工单第 15 刀前叫 escape）
           if (base.state.typing !== null) return false;   // 刚做完一步的数值小窗里有字 = 交给底座
           if (base.state.shortcutTool) return false;   // 进着快捷工具（还没按下）= 交给底座退出（UX 表第 40 件）
           if (base.state.axisEdit || base.state.customFrame) return false;   // 等着改轴、改过轴 = 交给底座（Esc 先丢这些，再退一层；UX 表第 76 件）

@@ -107,7 +107,7 @@ export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWind
   }
   if (on === "self") {
     out.push({ id: "add", label: "添加", hint: keyTextOf("create.menu"), action: "create.menu" });
-    if (lp.length) out.push({ id: "up", label: "退一层", hint: keyTextOf("escape"), action: "layer.up" });
+    if (lp.length) out.push({ id: "up", label: "退一层", hint: keyTextOf("cancel"), action: "layer.up" });
     out.push({ id: "showAll", label: "全部显示", hint: keyTextOf("show.all"), action: "show.all" }, { id: "zoomAll", label: "缩放到全部", hint: keyTextOf("view.zoomExtents"), action: "view.zoomExtents" });
     out.push({ id: "layerSettings", label: "物件设置", action: "object.pointLayer" });
   }

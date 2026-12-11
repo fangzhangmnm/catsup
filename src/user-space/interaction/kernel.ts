@@ -48,7 +48,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
-import type { EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
+import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL, type FloatWindowState } from "../workbench/keys.ts";
 import { openWindowPlaces } from "./window-places.ts";
@@ -57,7 +57,7 @@ import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
-import { chordOf, keyTextOf, resolveKey, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
+import { chordOf, keyTextOf, resolveKey, resolvePhoneme, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -521,7 +521,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       }
       if (id.startsWith(PAGE_ITEM)) { const it = base.state.page?.items.find((x) => x.id === id.slice(PAGE_ITEM.length)); if (!it) return;   // 跟着选区的小页上的一个钮：动作的名字 = 和键表、右键进同一个门；一串调用 = 落定成一步（带马后炮）
         if (it.action === GESTURE_SECONDARY) { if (last) base.pointer({ ...raw(last), kind: "secondary", clicks: 1, motion: null }); stale = true; return; }   // 照手势的 secondary 落定（创建的「不转了」= 手势里按右键）
-        if (it.action === GESTURE_FINISH || it.action === GESTURE_CANCEL) { base.key({ kind: "down", key: it.action === GESTURE_FINISH ? "Enter" : "Escape", mods: { shift: false, ctrl: false, alt: false } }); stale = true; return; }   // 多步手势的小页：完成 = 回车、取消 = Esc，走底座的全局规则
+        if (it.action === GESTURE_FINISH) { confirm({}); stale = true; return; }   // 多步手势的小页：「完成」=「确定」音位、「取消」=「取消」音位，和回车、Esc 同一条路（施工单第 15 刀；以前是假装按了键）
+        if (it.action === GESTURE_CANCEL) { cancel({}); stale = true; return; }
         if (it.action) { runAction(it.action, it.label, "mouse"); return; }
         let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`page item ${it.id} refused:`, err); return; }
         actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined); stale = true; return; }
@@ -573,6 +574,26 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!G) return false;
     return (base.state.once?.options.proportional ?? wb.config.get(G, storedKey(G, "proportional"))) === true;
   };
+  // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
+  //   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
+  //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
+  //   ⑤ 键表 + 上下文认成动作（resolvePhoneme；取消 = 退一层）。⑥ 都不认：交底座（确定 = 落定、取消 = 取消这一下 / 丢改过的轴 / 退出快捷工具）。
+  //   界面上多步手势小页的「完成」「取消」钮也走这两个函数。
+  const confirm = (e: ConfirmCancelInput): void => {
+    if (e.beside) return;
+    // ④ 没有手势、马后炮亮着时 = 收起（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
+    //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
+    if (!base.state.gesture && !popup && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
+    if (!popup || popup.fromBase !== null) { const r = resolvePhoneme(keyContext(), "confirm"); if (r && r !== "swallow" && runAction(r.action, r.label)) return; }   // ⑤ 键叫出来的小菜单开着时不查键表
+    base.confirm();   // ⑥
+  };
+  const cancel = (e: ConfirmCancelInput): void => {
+    if (e.beside) return;
+    if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
+    const r = resolvePhoneme(keyContext(), "cancel");   // ⑤
+    if (r && r !== "swallow" && runAction(r.action, r.label)) return;
+    base.cancel();   // ⑥
+  };
   const input: InputReceiver = {
     key(e) {
       if (!open) throw new Error("InteractionKernel: closed");
@@ -585,23 +606,21 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         if (r && r !== "swallow" && DOCUMENT_ACTIONS.has(r.action) && !e.repeat) runAction(r.action, r.label);
         return;
       }
-      // ① 弹出的东西开着：Esc 只关它
-      if (e.key === "Escape" && popup) { setPopup(null); return; }
+      // ① 回车、Esc 不到这里：它们是「确定」「取消」音位（下面 confirm / cancel）
       // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
       if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
       // ②½ PageUp / PageDown = 手上那把工具标着 wheel 的那一格（同滚轮一格；环切的几刀，照 Blender）
       if ((e.key === "PageUp" || e.key === "PageDown") && !e.mods.ctrl && !e.mods.alt && !popup && stepWheelOption(e.key === "PageUp" ? 1 : -1)) return;
       // ②⅝ 正在给上一步打数时再按一次反引号 = 退出、不改（手势里键表不接键，所以在这里认；UX 表第 103 件）
       if (base.state.gesture?.again && !e.repeat && chordOf({ key: e.key, code: e.code, ...e.mods }) === "`") { base.retypeLast(); return; }
-      // ②¾ 没有手势、马后炮亮着时的回车 = 确定（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
-      //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
-      if (e.key === "Enter" && !e.repeat && !base.state.gesture && !popup && !e.mods.ctrl && !e.mods.alt && !e.mods.shift && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
       // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
       const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
       if (r && r !== "swallow" && !(popup && popup.fromBase === null) && runAction(r.action, r.label)) return;
-      // ④ 都不接的交给底座：锁轴、打数、回车、Esc 取消
+      // ④ 都不接的交给底座：锁轴、打数
       base.key(ki);
     },
+    confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
+    cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
     cursor(at) { last = at; },
     context(at) { if (!open) return; last = at; contextDevice = at.device; if (!base.state.gesture) base.context(still(at)); },   // 手势里的右键走 pointer 的 secondary，不弹
