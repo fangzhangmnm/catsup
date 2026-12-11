@@ -588,7 +588,7 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - 渲染引擎的接口：`TexturePixels` 多一个可以省的 `changed`（user 12-09 批的「range」）。
 - 画画内核的白名单分成两张表（`test/paint-kernel-surface.test.ts`）：老目录 `src/paint/` 一张冻住；新的线一张，只有画的包装一个文件、十一个模块；多一条「表里的名字都还用着」。
 - 守卫的名单：新的线多一个文件 `src/app/painting-graphics.ts`、一个小库 `src/utilities/tip-coverage`；往外的名单 28 → 34（画的包装多 import 的六个内核文件）。
-- `scripts/gen-commands.mts`：`productDocument` 的登记里多绘制系统的两个 property 和画的登记，多 `productApiModules(doc)`、`productDocumentOptions`、`scriptPaintingOpts`。
+- `scripts/gen-commands.mts`：`productDocument` 的登记里多绘制系统的两个 property 和画的登记，多 `productDocumentOptions`、`scriptPaintingOpts`（头一版还有 `productApiModules(doc)`，12-10 晚拿掉了：绘制系统的模块进了 `PRODUCT_API_MODULES`）。
 
 **测试**：`test/paint-11-paint-system.test.ts`（开发时用的，10 条，Node、画画内核自带的软件的显卡接口；对照都是算出来的）：
 - 开始画：列、条目、图、归属的引用、画布大小；撤销回到之前；`semanticTaken`；`manual`。
