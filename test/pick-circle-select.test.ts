@@ -1,4 +1,4 @@
-// 刷选（pickArea 的 rule = touch）：实体显示下刷到面、边上看得见的任何一处就算；X 光下面照面心（输入模块工单第 10 刀）。
+// 刷选（pickArea 的 rule = crossing）：实体显示下刷到面、边上看得见的任何一处就算；X 光下面照面心（输入模块工单第 10 刀）。
 // created 2026-12-11 by Claude Opus 5.5。工单 = ai-docs/20261211-workorder-circle-select-faces.md。开发时用的测试（CLAUDE.md 第四节：不是常驻的三样）。
 // 世界是手搭的：每张方面是单独一份（一个摆放、单位阵），样子照 SnapTarget 的格子填；相机 = 正交、几乎正对着往下看。
 import { describe, it, eq } from "./runner.mjs";
