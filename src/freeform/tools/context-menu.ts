@@ -124,7 +124,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (bevelEdges.length) {
     let edges: number[] | null = null;
     const num = (key: string, label: string, def: number, min: number, max: number, step: number, unit?: string) => ({ key, def: { kind: "number", label, def, min, max, step, ...(unit ? { unit } : {}), scope: S } as OptionDef });
-    const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevel_edges", args: { asset: g, edges: [...edges], tuple_size: pct, offset_type: "percent", segments: seg, profile: pf } });
+    const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevel_edges", args: { asset: g, edges: [...edges], width: pct, offset_type: "percent", segments: seg, profile: pf } });
     out.push({ id: "bevel", label: "倒角", hint: keyTextOf("modal:bevel"), calls: () => { edges = edgesOf(ctx, g, liveSel(ctx, g)); return [call(edges, 10, 1, 0.5)]; },
       lastStepEdit: () => edges && editOf("倒角", [num("percent", "百分比", 10, 0.1, 100, 1, "%"), num("segments", "段数", 1, 1, 100, 1), num("profile", "形状", 0.5, 0, 1, 0.05)],
         (v) => { const pc = Number(v.percent), sg = Math.round(Number(v.segments)), pf = Number(v.profile); return pc > 0 && pc <= 100 && sg >= 1 && pf >= 0 && pf <= 1 ? [call(edges!, pc, sg, pf)] : null; },

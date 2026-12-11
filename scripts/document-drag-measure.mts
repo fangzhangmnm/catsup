@@ -26,10 +26,10 @@ U.Gestures.prototype.begin = function (this: U.Gestures<unknown>, opts) {
 
 let n = 0;
 const d = createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS }, { conventions: {}, writtenBy: "document-drag-measure" });
-d.runGesture([{ name: "document.asset.add", args: { guid: G, type: "definitions", properties: { name: { value: "points" } } } }] as never);
-d.runGesture([{ name: "document.asset.add_attribute", args: { guid: G, domain: "point", spec: { name: "position", type: "genericFloat", width: 3 } } }] as never);
+d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "points" } } } }] as never);
+d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "point", spec: { name: "position", type: "generic_float", tuple_size: 3 } } }] as never);
 const s0 = performance.now();
-d.runGesture([{ name: "document.asset.add_elements", args: { guid: G, domain: "point", count: N, values: { position: new Array<number>(3 * N).fill(0) } } }] as never);
+d.runGesture([{ name: "document.asset.add_elements", args: { asset: G, domain: "point", count: N, values: { position: new Array<number>(3 * N).fill(0) } } }] as never);
 const addMs = performance.now() - s0;
 const rows: Int32Array | number[] = PLAIN ? Array.from({ length: N }, (_, i) => i) : Int32Array.from({ length: N }, (_, i) => i);
 const values = (f: number): Float64Array | number[] => { const v = PLAIN ? new Array<number>(3 * N) : new Float64Array(3 * N); for (let i = 0; i < N; i++) { v[3 * i] = 0.001 * (f + 1); v[3 * i + 1] = i; v[3 * i + 2] = 0; } return v; };

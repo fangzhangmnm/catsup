@@ -44,13 +44,13 @@ const doc: Document = withGeometryReadings(createDocument({ sources: { mintEtag:
 // 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：根和 BOX 出生时都是 mesh（探针后面给根自己也加一个方块；几何类型不能中途改写），
 //   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。
 const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
-  { name: "document.asset.add", args: { guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
-  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "document.asset.add_attribute", args: { guid, domain: c.domain, spec: { name: c.column, type: c.type, width: c.width, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
+  { name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "document.asset.add_attribute", args: { asset: guid, domain: c.domain, spec: { name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
 ];
 doc.runGesture([
   ...emptyMesh(BOX, { name: { value: "box" } }),
   ...emptyMesh(ROOT, { name: { value: "root" }, parts: { items: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } }),
-  { name: "document.asset.add", args: { guid: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+  { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
 ] as never);
 const root = readEditorScene(doc.reader, SCENE)!.root;
 /** 现在在哪一层：住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着。进一层 / 退一层不是命令。 */
@@ -233,7 +233,7 @@ function info() {
   },
   /** 撤到头对拍用：三样东西的全部（含戳）+ 点 / 边 / 面表的 select 列。 */
   snapshot(): string {
-    const r = doc.reader, sel = (g: string) => ["point", "edge", "face"].map((d) => { const t = r.table(g, d); return t && t.columns().some((c) => c.name === "select") ? Array.from(t.column("select") as ArrayLike<number>) : null; });
+    const r = doc.reader, sel = (g: string) => ["point", "edge", "face"].map((d) => { const t = r.table(g, d); return t && t.columns().some((c) => c.name === "selected") ? Array.from(t.column("selected") as ArrayLike<number>) : null; });
     return JSON.stringify([ROOT, BOX, SCENE].map((g) => [r.find(g, []), sel(g)]));
   },
   /** 那张面上的一条边（两头的点都在这张面上、活着的第一条；探针挑「一条边」用）。没有 = -1。 */

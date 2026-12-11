@@ -334,7 +334,7 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
       const block = blockOf(ctx, it);
       return writeBlock(block, originMoved(placementOf(C, it.guid, block), o), null, null);
     }));
-    const back = { position: [neg(o[0]), neg(o[1]), neg(o[2])] };
+    const back = { translation: [neg(o[0]), neg(o[1]), neg(o[2])] };
     if (mover) call(ctx, mover, { asset, transform: back });
     if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back });
     placed.forEach(({ owner, items }, i) => call(ctx, "document.part.set_property", { owner, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
@@ -407,7 +407,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
         }
       }
       else if (p.copier && p.child) {
-        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { transform: p.up as unknown as Json } : {}) });
+        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { transform: { ...(p.up.position ? { translation: p.up.position } : {}), ...(p.up.rotation ? { rotation: p.up.rotation } : {}), ...(p.up.scale ? { scale: p.up.scale } : {}) } as unknown as Json } : {}) });   // p.up 是一份摆放（position）；part.add_child 的 transform 是一块变换（translation）
         call(ctx, p.copier, { asset: p.D, dest: p.child.asset });
         comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
       }

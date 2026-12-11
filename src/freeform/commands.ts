@@ -1324,10 +1324,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!r.faces.length && !r.rebuilt.length) mesh.comment({ code: "bevel.nothing", kind, count: asked });
   };
   def("mesh.bevel_edges", "Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).", {
-    asset: GUID, edges: ROWS("the edges to bevel"), tuple_size: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+    asset: GUID, edges: ROWS("the edges to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offset_type is percent." },
     ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
-    const wd = positive(C, "tuple_size", a.tuple_size);
+    const wd = positive(C, "width", a.width);
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     const near = [...new Set(es.flatMap((e) => mesh.edgePoints(e)))];
@@ -1337,10 +1337,10 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   });
 
   def("mesh.bevel_points", "Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).", {
-    asset: GUID, points: ROWS("the points to bevel"), tuple_size: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offsetType is percent." },
+    asset: GUID, points: ROWS("the points to bevel"), width: { shape: NUM, doc: "Bevel amount (more than 0): meters, or percent when offset_type is percent." },
     ...BEVEL_PARAMS,
   }, (w, p, a, C) => {
-    const wd = positive(C, "tuple_size", a.tuple_size);
+    const wd = positive(C, "width", a.width);
     const { mesh, glue } = meshOf(C, w, p, a.asset as Guid), ps = rowsOf(C, mesh, "point", a.points, "points");
     if (!ps.length) cancel(C, "tooFewElements", { kind: "point", need: 1, got: 0 }, "points: give at least one point");
     const o = bevelOptions(C, a, mesh, glue, ps, wd);

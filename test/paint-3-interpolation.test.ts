@@ -121,7 +121,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   });
   it("倒角：缩小的面的新角按位置取；倒角带是凭空的面，角 = NaN", () => {
     const { run, t, tags } = fresh();
-    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], tuple_size: 0.3 } }]);
+    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], width: 0.3 } }]);
     const [have, none] = checkAffine(t(), "倒角");
     assert(have >= 24, `有值的角不少于原来的（${have}）`);
     assert(none > 0, "倒角带的角是 NaN");
@@ -163,7 +163,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   });
   it("NaN：凭空长出来的角是 NaN；存了再开一格不差、声明四栏都在；带着 NaN 应用修改器过得去", async () => {
     const { doc, run, t } = fresh();
-    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], tuple_size: 0.3 } }]);
+    run([{ name: "mesh.bevel_edges", args: { asset: G, edges: [0], width: 0.3 } }]);
     const [, none] = checkAffine(t(), "倒角");
     assert(none > 0, "倒角带的角是 NaN");
     const photo = (x: AttributeTables) => Array.from({ length: 2 * x.rows("corner") }, (_, i) => { const v = x.column("corner", "UVMap")[i]; return v !== v ? "NaN" : String(v); }).join(" ");

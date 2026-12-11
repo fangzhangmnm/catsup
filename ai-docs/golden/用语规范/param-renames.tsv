@@ -145,7 +145,7 @@ mesh.addPrimitive	mesh.add_primitive	segments	segments
 mesh.bevelEdges	mesh.bevel_edges			只改大小写	E38
 mesh.bevelEdges	mesh.bevel_edges	guid	asset	user定	E34
 mesh.bevelEdges	mesh.bevel_edges	edges	edges		
-mesh.bevelEdges	mesh.bevel_edges	width	tuple_size	user定	D13
+mesh.bevelEdges	mesh.bevel_edges	width	width		
 mesh.bevelEdges	mesh.bevel_edges	offsetType	offset_type	只改大小写	C08
 mesh.bevelEdges	mesh.bevel_edges	segments	segments		
 mesh.bevelEdges	mesh.bevel_edges	profile	profile		
@@ -162,7 +162,7 @@ mesh.bevelEdges	mesh.bevel_edges	material	material_slot	user定	E37
 mesh.bevelPoints	mesh.bevel_points			只改大小写	E38
 mesh.bevelPoints	mesh.bevel_points	guid	asset	user定	E34
 mesh.bevelPoints	mesh.bevel_points	points	points		
-mesh.bevelPoints	mesh.bevel_points	width	tuple_size	user定	D13
+mesh.bevelPoints	mesh.bevel_points	width	width		
 mesh.bevelPoints	mesh.bevel_points	offsetType	offset_type	只改大小写	C08
 mesh.bevelPoints	mesh.bevel_points	segments	segments		
 mesh.bevelPoints	mesh.bevel_points	profile	profile		

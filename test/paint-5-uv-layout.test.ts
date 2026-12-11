@@ -156,7 +156,7 @@ describe("uv.layout", () => {
   it("keep（增量）：倒角长出来的面没有位置；不给密度再铺 = 只写新面，老面一格不差，新面躲开老面、密度照条目里记着的", () => {
     const { d, api } = scene();
     api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
-    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }] as never);
     const mid = facesOf(d), old = new Map([...mid].filter(([, f]) => placed(f)).map(([k, f]) => [k, JSON.stringify(f.uv)]));
     const grown = [...mid].filter(([, f]) => !placed(f)).map(([k]) => k);
     assert(grown.length >= 1 && old.size >= 4, `长出来 ${grown.length} 张没有位置的面，${old.size} 张老面还有位置`);
@@ -187,7 +187,7 @@ describe("uv.layout", () => {
     // 把一张面挪到很远、带小数的地方，再倒角长出没有位置的面
     const k0 = [...facesOf(d).keys()][2], f0 = facesOf(d).get(k0)!;
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }] as never, { label: "far" });
-    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }] as never);
     const was = facesOf(d);
     const [out] = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never) as [{ placed: number[] }];
     const F = facesOf(d);
@@ -321,7 +321,7 @@ describe("uv.snap", () => {
   it("有位置的面的每个角取整到最近的格点；没有位置的面不动；已经在格点上的不写", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
     api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }] as never);
-    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.1 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.1 } }] as never);
     const was = facesOf(d);
     const [out] = api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }] as never) as [{ snapped: number[] }];
     const F = facesOf(d);

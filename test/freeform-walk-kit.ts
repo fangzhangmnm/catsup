@@ -185,8 +185,8 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     case "mesh.merge_by_distance": return { name, args: { asset: g, points: uniq(rows("point", 6)), ...(rnd() < 0.7 ? { distance: wild ? -1 : rnd() * 1.5 } : {}), ...(rnd() < 0.4 ? { unselected: true } : {}) } };   // 2026-11-28：并到没给的点上
     case "mesh.inset_faces": return { name, args: { asset: g, faces: uniq(rows("face", 3)), distance: wild ? -1 : 0.01 + rnd() * 0.1, ...(rnd() < 0.4 ? { individual: true } : {}), ...(rnd() < 0.3 ? { depth: 0.05 } : {}), ...(rnd() < 0.3 ? { relative: true } : {}), ...(rnd() < 0.2 ? { boundary: false } : {}), ...(rnd() < 0.2 ? { edge_rail: true } : {}), ...(rnd() < 0.15 ? { outset: true } : {}), ...(rnd() < 0.2 ? { select_outer: true } : {}) } };   // 2026-11-28：区域 / 各自都走；2026-11-29 往外插、选外圈
     // 2026-11-28（上岸表第 12 件）；同日第 51 件（倒角全量照 Blender）：Blender 倒角的参数也随机带上
-    case "mesh.bevel_points": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { asset: g, points: ps, tuple_size: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
-    case "mesh.bevel_edges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { asset: g, edges: es, tuple_size: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }
+    case "mesh.bevel_points": { const ps = uniq(rows("point", 2)), u = rnd(); return { name, args: { asset: g, points: ps, width: wild ? 0 : 0.01 + u * 0.05, ...bevelExtras(u) } }; }
+    case "mesh.bevel_edges": { const es = uniq(rows("edge", 2)), u = rnd(), seg: Record<string, unknown> = rnd() < 0.5 ? { segments: pick([1, 2, 3]) } : {}; return { name, args: { asset: g, edges: es, width: 0.01 + u * 0.05, ...bevelExtras(u), ...seg } }; }
     case "mesh.merge_points": {
       const e = row("edge"), ep = r.table(g, "edge"), two = ep && Number.isInteger(e) && ep.alive(e) && rnd() < 0.7 ? [ep.column("point")[2 * e], ep.column("point")[2 * e + 1]] : uniq(rows("point", 3));
       return { name, args: { asset: g, points: two, target: pick(["center", "first", "last", v3(2), "middle"]) } };

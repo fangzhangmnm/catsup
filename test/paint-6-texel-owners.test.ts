@@ -188,7 +188,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     const o3 = ownersOf(d);
     api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }] as never);
     photosAgree(d);
-    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.2 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }] as never);
     const o4 = ownersOf(d);
     assert(o4 !== o3, "长了面：换了一份");
     checkOwners(o4, "倒角之后");

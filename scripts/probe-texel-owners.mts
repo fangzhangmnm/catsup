@@ -25,13 +25,13 @@ let d: Document = productDocument();
 try { texelOwnersOf(d); } catch { d = withGeometryReadings(d); }
 const api = new APIRegistry(d, PRODUCT_API_MODULES);
 api.runGesture([
-  { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-  { name: "mesh.add_primitive", args: { guid: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
-  { name: "document.asset.add_attribute", args: { guid: ROOT, domain: "corner", spec: { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+  { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+  { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
+  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
 ] as never);
 const corners = d.reader.table(ROOT, "corner")!.end;
-d.runGesture([{ name: "document.asset.set_attribute_values", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
-api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
+d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
+api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never);
 
 type V = readonly [number, number, number];
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -90,7 +90,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
 }
 
 draw("1-box.svg", "没有修改器", [4.2, -3, 2.2], [1.5, 0, 0], -0.15, 0.1);
-api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", guid: "00000000-0000-4000-8000-000000000007", params: { axis: "x" } } }] as never);
+api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: "00000000-0000-4000-8000-000000000007", params: { axis: "x" } } }] as never);
 draw("2-mirror.svg", "对称：光标落在镜出来的那一半上", [-1.5, -6, 3.5], [0, 0, 0], -0.42, 0.02);
-api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", guid: "00000000-0000-4000-8000-000000000008", params: { levels: 2 } } }] as never);
+api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: "00000000-0000-4000-8000-000000000008", params: { levels: 2 } } }] as never);
 draw("3-subdivision.svg", "对称 + 细分两级：光标打在光滑的那一份上", [-1.5, -6, 3.5], [0, 0, 0], 0.4, 0.05);

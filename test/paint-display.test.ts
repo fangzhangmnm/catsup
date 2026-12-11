@@ -159,7 +159,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     };
     await look(d);   // 这一下把 UV 写上
     // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列写了 grown: "nan"，它的角没有位置
-    d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.2 } }] as never, { label: "bevel" });
+    d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }] as never, { label: "bevel" });
     const before = await look(d);
     assert(before.includes("null"), "倒角带的顶点的 UV 是 NaN（拍成 JSON 是 null），原样交给渲染引擎");
     const files = await file.copy().files();

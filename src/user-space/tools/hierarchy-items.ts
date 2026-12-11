@@ -49,12 +49,12 @@ const ORIGIN_VALUES: Record<Origin, { label: string; icon: string }> = {
 };
 
 /** 一个部件现在用的那一块摆放读出来（它自己的覆盖，没有 = 它摆的那个定义自己的）；读不懂 = null。 */
-function placementOfPart(ctx: ToolCtx, it: PartItem): { position?: [number, number, number]; rotation?: { axis: [number, number, number]; angle: number } } | null {
+function placementOfPart(ctx: ToolCtx, it: PartItem): TransformArg | null {   // 交回的是一块变换（给 part.create_parent 的 transform 用）：部件的 position 放进 translation
   const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM];
   const block = placementValue(it.override, own);
   if (block === undefined) return {};
   const t = parseTransform(block);
-  return t ? { ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}) } : null;
+  return t ? { ...(t.position ? { translation: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}) } : null;
 }
 
 /** 3 × 4 行优先的逆（这一层摆在世界里的矩阵；不可逆 = null）。 */

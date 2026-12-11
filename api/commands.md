@@ -362,7 +362,7 @@ Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_beve
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
-  - `tuple_size`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
+  - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offset_type is percent.
   - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
   - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).
@@ -385,7 +385,7 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to bevel in the asset's own tables.
-  - `tuple_size`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
+  - `width`（必有）：number — Bevel amount (more than 0): meters, or percent when offset_type is percent.
   - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
   - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).

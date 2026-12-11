@@ -73,7 +73,7 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     assert(api.redo(), "重做得了");
     eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 16 }));
     // 长出没有位置的面，不给方法和密度再叫
-    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
+    api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }] as never);
     const grown = [...facesOf(d)].filter(([, f]) => !placed(f)).map(([k]) => k), was = property(d);
     assert(grown.length >= 1, "倒角长出了没有位置的面");
     eq(JSON.stringify(layout(api).sort((a, b) => a - b)), JSON.stringify(grown)); eq(said(api), "");

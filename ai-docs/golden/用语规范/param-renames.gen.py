@@ -50,7 +50,7 @@ PARAMS = [
     ("*", "column", "uv_map", "user定", "E23"),
     ("*", "density", "texel_density", "user定", "E23"),
     ("*", "carried", "unknown_fields", "user定", "D17"),
-    ("*", "width", "tuple_size", "user定", "D13"),
+    ("document.asset.addAttribute", "width", "tuple_size", "user定", "D13"),   # 2026-12-11 复查：原来写的是 "*"，把倒角的 width（倒多宽）也改成了 tuple_size，改回来了
     ("*", "inherit", "inheritance", "user定", "D16"),
     ("part.duplicate", "guids", "new_parts", "user定", "E35"),
     ("part.explode", "guids", "new_parts", "user定", "E35"),

@@ -52,16 +52,16 @@ try {
   const step = async (name, fn, arg = BOX) => { const info = await page.evaluate(fn, arg); await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   await step("engine-view-1-box.png", (g) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.add_primitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.run([{ name: "mesh.add_primitive", args: { asset: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     v.draw(); return v.info();
   });
   await step("engine-view-2-cut-extrude-move.png", (g) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.loop_cut", args: { guid: g, edge: 0 } }]);
+    v.run([{ name: "mesh.loop_cut", args: { asset: g, edge: 0 } }]);
     const t = v.top(g);
-    v.run([{ name: "mesh.extrude_region", args: { guid: g, faces: [t.face], offset: [0, 0, 0.6] } }]);
+    v.run([{ name: "mesh.extrude_region", args: { asset: g, faces: [t.face], offset: [0, 0, 0.6] } }]);
     const t2 = v.top(g);
-    v.run([{ name: "mesh.transform_points", args: { guid: g, points: t2.points.slice(0, 2), xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
+    v.run([{ name: "mesh.transform_points", args: { asset: g, points: t2.points.slice(0, 2), matrix: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
     v.draw(); return { ...v.info(), cutFace: t.face, top: t2 };
   });
   await step("engine-view-3-marks.png", (g) => {
@@ -90,7 +90,7 @@ try {
   const shot = async (name, info) => { await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   const start = await page.evaluate(([g]) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.add_primitive", args: { guid: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.run([{ name: "mesh.add_primitive", args: { asset: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     v.draw(); return v.snapshot();
   }, [ROOT]);
   const a = await clickAt(ROOT, { x: 0, y: 0, z: 1 }, "replace"), b = await clickAt(ROOT, { x: 0, y: -1, z: 0 }, "toggle");
@@ -138,7 +138,7 @@ try {
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await ev(() => globalThis.__engineView.toolOpen());
   let m = await topMid();
-  await ev(() => globalThis.__engineView.toolSet("select"));
+  await ev(() => globalThis.__engineView.toolSet("selected"));
   await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x, y); return v.toolPointer("up", x, y); }, [m.x, m.y]);
   await shot("engine-view-21-tool-select-face.png", { at: m, scene: await ev(() => globalThis.__engineView.scene()) });
   await ev(() => globalThis.__engineView.toolSet("move"));
@@ -165,7 +165,7 @@ try {
   await shot("engine-view-28-tool-undo-to-start.png", await ev(([s0]) => {
     const v = globalThis.__engineView; let n = 0;
     while (v.snapshot() !== s0 && v.undo()) n++;
-    v.toolSet("select"); v.draw(); return { undone: n, sameAsBefore: v.snapshot() === s0 };
+    v.toolSet("selected"); v.draw(); return { undone: n, sameAsBefore: v.snapshot() === s0 };
   }, [before38]));
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
