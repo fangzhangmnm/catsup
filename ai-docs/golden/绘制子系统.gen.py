@@ -106,7 +106,7 @@ SYS = [dict(title="UV 系统 uv.*", where="src/systems/uv/ · 第 5、10 刀做�
        dict(title="绘制系统 paint.*", where="src/systems/paint/ · 第 4、11 刀做了",
             body=["管像素。定义 image_mapping、pixel_format 两个 property，交给显示两份读法（第 4 刀）。两条命令（第 11 刀）：paint.addImage：开始画（建列、叫 uv.layout 铺、建图、写 image_mapping）。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",
                   "一笔里：读 image_mapping 的那一行 → 笔尖碰到的没有位置的面照名字叫 uv.layout → 画布长大、清新面落到的格 → 算笔尖附近每一格吃多少 → 照名字叫 document.asset.editBlob 把薄层交给图的 blob。",
-                  "命令的上下文里没有派生数据：每一格归谁、最后那一份的表面由总接线每份文档建一份读法递进来。还没有：一笔的手感（给画笔工具的，第 16、17 刀）。",
+                  "每一格归谁、最后那一份的表面这两样派生数据从命令的上下文读（derivedData）。还没有：一笔的手感（给画笔工具的，第 16、17 刀）。",
                   "不知道：位置怎么铺出来的、修改器、材质、相机、画画内核。"]),
        dict(title="显示", where="src/workpiece-view/ · src/derived-data/display-geometry/",
             body=["一份几何照 image_mapping 一行一行带上这一行的名字、贴图、每个三角形顶点的 UV 坐标（第 4 刀做了）；贴图的像素经总接线递进来的口拿，不 import 绘制系统。",

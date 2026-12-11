@@ -539,8 +539,8 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 | 格式名 → 这种 blob 怎么新建；改里面的口；两条命令 `document.asset.createBlob`、`document.asset.editBlob`（`spec`、`edit` 原样转手，不看） | 元婴 | `src/document-model/undo/blobs.ts`（`BlobKind`、`BlobInside.edit`）、`src/document-model/asset-commands/index.ts`；各家交的表经登记单的 `blobKinds` 收成一张（`src/document-model/document/index.ts`） |
 | 一张画怎么新建（`spec` = 宽、高）、怎么改里面（`edit` = 落一张薄层、画布长大）；落层和合成用画画内核的哪几个口；合成好的像素和「变了哪一块」的账 | 画的包装 | `src/paint-blob/painting.ts`（没搬目录） |
 | 浏览器里画画内核的显卡接口（一块自己的、不上屏的画面） | app 壳 | `src/app/painting-graphics.ts`（经画的包装的 `browserPaintingPort` 建，自己不 import 内核） |
-| 开始画、一笔这两条命令的规矩 | 绘制系统 | `src/systems/paint/commands.ts`；模块 `paintApi(reads)` 在 `index.ts` |
-| 绘制系统的命令读的两样派生数据怎么从一份文档上取 | 总接线 | `src/app/geometry-readings.ts` 的 `paintReadsOf`；`src/app/boot.ts` 的 `apiOf` 每份文档建一个 `paintApi` |
+| 开始画、一笔这两条命令的规矩 | 绘制系统 | `src/systems/paint/commands.ts`；模块 `PAINT_API` 在 `index.ts` |
+| 绘制系统的命令读的两样派生数据怎么从一份文档上取 | 绘制系统自己 | `src/systems/paint/commands.ts` 里从命令的上下文的 `derivedData` 读（2026-12-10 晚改的；头一版是总接线每份文档递一份读法） |
 | 贴图只重传变了的矩形 | 显示入口转手、渲染引擎做 | `src/workpiece-view/scene-source.ts`（记着上一次交出去的那一份的号）、`src/minccino/contract/scene-source.ts`（`TexturePixels.changed`）、`src/minccino/providers/three/render3.ts` |
 
 **元婴的两条命令**（user 12-09 批的）：
@@ -575,7 +575,7 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **手势里「只算新来的笔尖」**不在这一刀：`paint.stroke` 收整份笔尖的单子，只算笔尖附近的格。怎么接进手势是第 16 刀的设计。
 
 **和提案、工单写的不一样的：**
-- **系统层的命令读不到派生数据**（命令的上下文只有元婴读的面、依赖图、部件图）。做法 = 总接线每份文档建一份读法（`PaintReads`：每一格归谁、最后那一份的表面）递给绘制系统的模块，所以 `paint` 这个模块一份文档一个（`paintApi(reads)`），不在 `API_MODULES` 那张固定的表里。API 登记处、命令的上下文没有改。开工时报过 user；别的做法 = 命令的上下文多一样读法（所有系统层的命令都读得到全部派生数据）。
+- **绘制系统的命令读派生数据的接法，头一版做错了，同一天改了**（2026-12-10 晚，Claude Fable 5.2）。头一版：把「命令的上下文里还没放派生数据」写成「系统层的命令读不到派生数据」，绕成总接线每份文档建一份读法（`PaintReads`）递给绘制系统的模块，`paint` 模块一份文档一个。user 12-10：「为什么读不到派生数据。看一下大局图，派生数据不就是给系统读的吗」「命令是有身份的，【系统内非命令的私有例程（函数）】是没身份的，它们都可以碰derived」。现在：命令的上下文多一样 `derivedData`（这份文档的派生数据），两条命令从它读；`PaintReads`、`paintApi(reads)`、总接线的 `paintReadsOf` 拿掉，`paint` 模块是固定的一个（`PAINT_API`），在 `API_MODULES` 里。命令对外的参数、行为、号没有变。经过 = `talks/20261210-command-identity-and-derived-data.md`。
 - 「一笔的引擎由总接线递」（提案第五节）没有做成口：现在只有小库的标准答案一份，绘制系统直接叫它。显卡版进来的时候再开（第 14、16 刀）。
 - 「一笔的手感」`openStrokeFeel`（提案第 2.4 节）没做：它是给画笔工具用的。`readyImage` 做了，名字 = `readyPaintImage(reader, image)`。
 - 画的包装没有搬进 `src/systems/paint/`：它在元婴和画画内核之间，不是系统层的命令；出去的 import 照旧只有元婴的撤销库和画画内核。

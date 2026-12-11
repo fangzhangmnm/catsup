@@ -1,4 +1,6 @@
-import type { AssetReader } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DerivedDataList } from "../../derived-data/base.ts";
+import type { InstancedObjects } from "../../derived-data/instanced-objects/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
@@ -9,11 +11,25 @@ export { CommandCanceled, isCanceledComment };
 export type { Args, Param, Shape } from "./shape.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
-/** 一条系统层的命令跑的时候拿到的全部：读的入口 + 「叫一条命令」。没有写入口。 */
+/** 这份文档的派生数据从哪开：src/derived-data 里各样派生数据的「xxxOf(src)」收的就是它（读的面、订阅变动、派生数据的名单、实例表）。
+ *  和拾取、吸附这些系统里不是命令的函数从总接线拿到的是同一份文档的同一份派生数据。 */
+export interface DerivedDataSource {
+    readonly reader: AssetReader;
+    subscribeChanges(want: {
+        readonly json?: boolean;
+        readonly tables?: boolean;
+    }): DocumentChangeSubscription;
+    readonly derived: DerivedDataList;
+    instances(root: Guid): InstancedObjects;
+}
+/** 一条系统层的命令跑的时候拿到的全部：读的入口（元婴的三样、这份文档的派生数据）+ 「叫一条命令」。没有写入口。 */
 export interface CommandContext {
     readonly reader: AssetReader;
     readonly dependency: DepReads;
     readonly parts: PartReads;
+    /** 这份文档的派生数据（2026-12-10，绘制工单第 11 刀之后补的；user 11-28：「各家系统应该同时读元婴和derived data」，12-10：命令和系统里不是命令的函数都可以读）。
+     *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
+    readonly derivedData: DerivedDataSource;
     /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
      *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
@@ -91,11 +107,17 @@ export interface ApiModuleInfo {
 export type JoinRefused = {
     readonly refused: "notAtHistoryTop" | "historyEmpty";
 };
-/** APIRegistry 用到的文档的口（文档现成的，一个没加）。 */
+/** APIRegistry 用到的文档的口（文档现成的，一个没加）。subscribeChanges、derived、instances 三样只是原样转给命令的上下文的 derivedData。 */
 export interface ApiDocument {
     readonly reader: AssetReader;
     readonly dependency: DepReads;
     readonly parts: PartReads;
+    subscribeChanges(want: {
+        readonly json?: boolean;
+        readonly tables?: boolean;
+    }): DocumentChangeSubscription;
+    readonly derived: DerivedDataList;
+    instances(root: Guid): InstancedObjects;
     commandNames(): readonly string[];
     beginGesture(label: string, opts: {
         readonly joinTopHistoryStep: true;

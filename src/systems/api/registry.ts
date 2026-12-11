@@ -15,10 +15,12 @@
 // 元婴不知道有这个文件；这个文件不 import 用户态、不碰浏览器的全局。文档是建的时候递进来的（结构类型 ApiDocument）。
 //
 // 试行的三处做法（user 2026-12-05「试行」）：
-//   · 系统层的命令拿到的读法 = reader、dependency、parts 三样。
+//   · 系统层的命令拿到的读法 = reader、dependency、parts 三样（元婴的），加 derivedData（这份文档的派生数据；2026-12-10 补的，见 CommandContext）。
 //   · 被叫的命令说的话算进外面那一条说的话里。被叫的那一条没做 = call 交回 { done: false, said }（2026-12-05 user 批；没做的那一句带 outcome: "canceled"）。
 //   · 系统层的命令自己说「做不了」（抛 CommandCanceled）= 一律把这一条退掉、说那一句、交回 undefined、这一步照旧开着（元婴那边是「写过了就往外抛」；这里退得回去，不分）。
-import type { AssetReader } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DerivedDataList } from "../../derived-data/base.ts";
+import type { InstancedObjects } from "../../derived-data/instanced-objects/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
@@ -33,11 +35,22 @@ export type { Args, Param, Shape } from "./shape.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
 
-/** 一条系统层的命令跑的时候拿到的全部：读的入口 + 「叫一条命令」。没有写入口。 */
+/** 这份文档的派生数据从哪开：src/derived-data 里各样派生数据的「xxxOf(src)」收的就是它（读的面、订阅变动、派生数据的名单、实例表）。
+ *  和拾取、吸附这些系统里不是命令的函数从总接线拿到的是同一份文档的同一份派生数据。 */
+export interface DerivedDataSource {
+  readonly reader: AssetReader;
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
+  readonly derived: DerivedDataList;
+  instances(root: Guid): InstancedObjects;
+}
+/** 一条系统层的命令跑的时候拿到的全部：读的入口（元婴的三样、这份文档的派生数据）+ 「叫一条命令」。没有写入口。 */
 export interface CommandContext {
   readonly reader: AssetReader;
   readonly dependency: DepReads;
   readonly parts: PartReads;
+  /** 这份文档的派生数据（2026-12-10，绘制工单第 11 刀之后补的；user 11-28：「各家系统应该同时读元婴和derived data」，12-10：命令和系统里不是命令的函数都可以读）。
+   *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
+  readonly derivedData: DerivedDataSource;
   /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
    *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
@@ -91,11 +104,14 @@ export interface ApiCommandInfo { readonly name: string; readonly module: string
 export interface ApiModuleInfo { readonly prefix: string; readonly version: Version; readonly layer: CommandLayer; readonly actions: readonly ApiActionSpec[] }
 
 export type JoinRefused = { readonly refused: "notAtHistoryTop" | "historyEmpty" };
-/** APIRegistry 用到的文档的口（文档现成的，一个没加）。 */
+/** APIRegistry 用到的文档的口（文档现成的，一个没加）。subscribeChanges、derived、instances 三样只是原样转给命令的上下文的 derivedData。 */
 export interface ApiDocument {
   readonly reader: AssetReader;
   readonly dependency: DepReads;
   readonly parts: PartReads;
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
+  readonly derived: DerivedDataList;
+  instances(root: Guid): InstancedObjects;
   commandNames(): readonly string[];
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
@@ -124,6 +140,7 @@ export class APIRegistry {
   /** API 总的号：只管骨架（怎么叫、名字的规矩、有哪几个模块）。 */
   readonly version: Version = API_VERSION;
   readonly #doc: ApiDocument;
+  readonly #derivedData: DerivedDataSource;
   readonly #entries = new Map<string, Entry>();
   readonly #modules: ApiModuleInfo[] = [];
   readonly #geometry = new Map<string, GeometryCommands["commands"]>();
@@ -138,6 +155,7 @@ export class APIRegistry {
    *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
+    this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, instances: (root: Guid) => document.instances(root) });
     const inDocument = new Set(document.commandNames());
     for (const m of modules) {
       if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);
@@ -203,7 +221,7 @@ export class APIRegistry {
       return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, call: (n, x) => this.#call(n, x, said), geometryCommand: (t, w) => this.geometryCommand(t, w) };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n, x) => this.#call(n, x, said), geometryCommand: (t, w) => this.geometryCommand(t, w) };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));

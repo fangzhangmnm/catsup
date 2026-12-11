@@ -77,11 +77,11 @@ import { mountDocumentPage } from "./document-page.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
 import { mountLibrary } from "./library.ts";   // 图库（上岸表第 137 件）：同步库的口递给文档的生命周期，图库页、登录、闸门都在那一个文件里
 import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
-import { paintReadsOf, withGeometryReadings } from "./geometry-readings.ts";
+import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
-import { PAINT_REGISTRATION, openPaintImagePixels, paintApi } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
+import { PAINT_API, PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
 import { browserPaintingGraphics } from "./painting-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
@@ -207,10 +207,10 @@ const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VER
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob；paint.addImage 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
-const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API];
+const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
-function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, [...API_MODULES, paintApi(paintReadsOf(doc))])); return a; }   // 绘制系统的模块一份文档一个：它的命令要读这份文档的两样派生数据（每一格归谁、最后那一份的表面），由这里递（绘制工单第 11 刀）
+function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }
 
 /** 往一份空的文档里放开局的东西。交回「一开始站在哪一层」（根这一层）。放的这一步不进撤销历史：新建之后按撤销什么都不做（第五十一刀）。
  *  根定义自己是一份 mesh，方块是它的几何（user 2026-12-07：「根可以是mesh，默认cube是根的几何」；照 SketchUp：最外面一层直接能画，

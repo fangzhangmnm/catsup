@@ -4,13 +4,12 @@
 //   （11-28 的目录规矩：src/derived-data/<一样派生数据>/from-<来源>.ts）；这里只是把它们拼成一行交出去。
 // 交这张表的是总接线，不是任何一家编辑引擎：没有编辑引擎的文档照样画得出、吸得到。
 // 加一种几何类型 = 三个目录里各写一份做法 + 这里加一行。
-import { configureGeometryReading, derivedAttributesOf, finalTriMeshOf, texelOwnersOf, type GeometryReading } from "../derived-data/of-document.ts";
+import { configureGeometryReading, type GeometryReading } from "../derived-data/of-document.ts";
 import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
 import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
 import { MESH_TEXEL_OWNERS } from "../derived-data/texel-owners/from-mesh.ts";
 import { MODIFIER_STEPS } from "../systems/modifiers/index.ts";
-import { PAINT_IMAGE_MAPPING, type PaintReads } from "../systems/paint/index.ts";
-import type { Guid } from "../document-model/asset-workpiece/index.ts";
+import { PAINT_IMAGE_MAPPING } from "../systems/paint/index.ts";
 import { MESH_DISPLAY_GEOMETRY, MESH_DISPLAY_GEOMETRY_KEYS, MESH_DISPLAY_GEOMETRY_TOUCHED } from "../derived-data/display-geometry/from-mesh.ts";
 
 /** 几何类型（geometry_type 的名字）→ 读法。 */
@@ -30,19 +29,4 @@ export const GEOMETRY_STEP_SOURCES = Object.freeze([MODIFIER_STEPS]);
 export function withGeometryReadings<D extends Parameters<typeof configureGeometryReading>[0]>(doc: D): D {
   configureGeometryReading(doc, GEOMETRY_READINGS, GEOMETRY_STEP_SOURCES);
   return doc;
-}
-
-/** 绘制系统的命令要读的两样派生数据，从一份文档上读（绘制工单第 11 刀，2026-12-10 Claude Fable 5.2）：每一格归谁、最后那一份的表面。
- *  系统层的命令的上下文里没有派生数据，所以由总接线每份文档建一份递给绘制系统的模块（paintApi）；绘制系统不 import 派生数据是怎么从文档上取的。
- *  最后那一份的面 → 存着的哪张面 = derived attributes 的来历（和 derived query「最后那一份上的落点」同一个读法）。 */
-export function paintReadsOf(doc: Parameters<typeof texelOwnersOf>[0]): PaintReads {
-  return Object.freeze({
-    texelOwners: (asset: Guid, column: string) => texelOwnersOf(doc).of(asset, column),
-    finalSurface(asset: Guid, column: string) {
-      const mesh = finalTriMeshOf(doc, asset);
-      if (mesh === null || typeof mesh === "string") return null;
-      const d = derivedAttributesOf(doc).get(asset), origin = d.origin("final", "face");
-      return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
-    },
-  });
 }

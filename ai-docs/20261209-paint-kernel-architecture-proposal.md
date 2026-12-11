@@ -81,7 +81,7 @@ export function pack(occupied: readonly Float64Array[], toPlace: readonly Float6
 
 ## 二、绘制系统 `paint.*`
 
-> **第 11 刀做了（2026-12-10，Claude Fable 5.2）：两条命令、两条 blob 的命令、内核的合成、只交改到的那一块。做出来的样子和这一页不一样的地方 = 工单第十七节**（`paint.addImage` 那一步就铺、多 `method`、`density` 可以省；`paint` 模块一份文档一个、读法由总接线递；一笔的引擎没有做成口；`openStrokeFeel` 没做；内核的口多 `BrowserGl2Port`、`ExternalTexture`）。下面是 12-09 的提案原文。
+> **第 11 刀做了（2026-12-10，Claude Fable 5.2）：两条命令、两条 blob 的命令、内核的合成、只交改到的那一块。做出来的样子和这一页不一样的地方 = 工单第十七节**（`paint.addImage` 那一步就铺、多 `method`、`density` 可以省；`paint` 模块一份文档一个、读法由总接线递——这一处 12-10 晚改了：读法从命令的上下文拿、模块是固定的一个；一笔的引擎没有做成口；`openStrokeFeel` 没做；内核的口多 `BrowserGl2Port`、`ExternalTexture`）。下面是 12-09 的提案原文。
 
 目录 `src/systems/paint/`；API 模块前缀 `paint`，号 1.0.0，`layer: "system"`。
 

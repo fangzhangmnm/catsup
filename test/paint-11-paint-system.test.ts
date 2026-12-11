@@ -21,7 +21,7 @@ import { addModifierCalls } from "../src/controller/modifier-options.ts";
 import { TIP_STRIDE, tipCoverage, type TipShape } from "../src/utilities/tip-coverage/index.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
-import { productApiModules, productDocument, productDocumentOptions, scriptPaintingOpts } from "../scripts/gen-commands.mts";
+import { PRODUCT_API_MODULES, productDocument, productDocumentOptions, scriptPaintingOpts } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
 import { savedFiles } from "./document-file-kit.ts";
 import { softPaintingGraphics } from "./painting-kit.ts";
@@ -35,7 +35,7 @@ const BRUSH = { color: [0.9, 0.35, 0.2], hardness: 0.5, accumulate: "max" };
 type Scene = { d: Document; api: APIRegistry };
 /** 根 = 一个 1 米见方的方块。 */
 function scene(): Scene {
-  const d = withGeometryReadings(productDocument([], graphics)), api = new APIRegistry(d, productApiModules(d));
+  const d = withGeometryReadings(productDocument([], graphics)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
     { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
@@ -227,7 +227,7 @@ describe("绘制工单第 11 刀：存了再开；显示只重拿改到的那一
     const before = pictureOf(s.d), files = await savedFiles(s.d);
     const door = await inspectPackage(memoryFiles(files), { build: documentBuild(productDocumentOptions([], graphics)), blobs: { ora: (bytes: Uint8Array) => new Painting(bytes, scriptPaintingOpts(graphics)) } });
     eq(door.blocking.length + door.droppable.length, 0, "再开：不挡、不问丢不丢");
-    const d = withGeometryReadings((await door.open()).document as Document), again: Scene = { d, api: new APIRegistry(d, productApiModules(d)) };
+    const d = withGeometryReadings((await door.open()).document as Document), again: Scene = { d, api: new APIRegistry(d, PRODUCT_API_MODULES) };
     eq(paintingOf(d).state, "folded");
     eq(stroke(again, tips), -1); eq(said(again), "imageNotReady");
     await readyPaintImage(d.reader, IMAGE as Guid);

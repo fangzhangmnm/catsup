@@ -1,16 +1,18 @@
 // src/systems/paint/commands.ts —— 绘制系统的两条命令：开始画（paint.addImage）、一笔（paint.stroke）。
 // created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 11 刀；接口 = 内核架构提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第二、五、六节，
 //   加第 7 刀结论页「和提案不一样、开工前要知道的」五条）。
-// 系统层的命令：拿到的只有读的入口和「叫一条已登记的命令」。写只经文件模型 API 和 UV 系统的命令：
+// 系统层的命令：拿到的是读的入口（元婴的三样、这份文档的派生数据）和「叫一条已登记的命令」。写只经文件模型 API 和 UV 系统的命令：
 //   document.asset.add / addAttribute / setPropertyValues / createBlob / editBlob、uv.layout。不碰浏览器、不 import 用户态、不拿元婴的写入口、不 import 画画内核。
 //
 // 这一家知道：image_mapping 的一行（哪个语义 → 哪张图、照哪一列）；带图的行指着的列的数是那张图的像素坐标；一笔 = 笔尖在空间里的单子；
 //   每一格吃多少之后怎么变成画的包装收的那两种 edit（落一张薄层、画布长大）。
 // 这一家不知道：面是怎么铺出来的（UV 系统）、修改器、材质、相机和屏幕、画画内核、显示。
 //
-// 两样派生数据由总接线照口递进来（PaintReads；系统层的命令的上下文里没有派生数据，2026-12-10 报过 user）：
+// 读两样派生数据，从命令的上下文里拿（ctx.derivedData；2026-12-10 晚改的——这一刀头一版把「命令的上下文里还没放派生数据」读成了「命令不许读」，
+//   绕成总接线每份文档递一份读法；user 12-10：命令和系统里不是命令的函数都可以读元婴和派生数据）：
 //   · 每一格归谁（src/derived-data/texel-owners）：这个定义的这一列的那一份。
-//   · 最后那一份的表面：照最后那一份切的三角形（和显示画的是同一份）、最后那一份的角上这一列、最后那一份的面 → 存着的哪张面。
+//   · 最后那一份的表面：照最后那一份切的三角形（和显示画的是同一份）、最后那一份的角上这一列、最后那一份的面 → 存着的哪张面
+//     （= derived attributes 的来历，和 derived query「最后那一份上的落点」同一个读法）。
 //
 // paint.stroke 的五步（提案第〇节）：
 //   ① 读 image_mapping 的那一行 → 哪张图、哪一列。行断了（图不在、列不在）、图还收着 = 不做，说一句，不替人重连。
@@ -24,6 +26,8 @@ import { CommandCanceled } from "../../document-model/command-registry/index.ts"
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
+import { derivedAttributesOf, finalTriMeshOf, texelOwnersOf } from "../../derived-data/of-document.ts";
+import { MESH_TEXEL_OWNERS } from "../../derived-data/texel-owners/from-mesh.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
@@ -33,8 +37,8 @@ import { Painting } from "../../paint-blob/painting.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, PIXEL_FORMAT, isReadableColor, readImageMapping, readPixelFormat } from "./properties.ts";
 
-/** 最后那一份的表面（总接线从派生数据读了递进来）。拿到就用，不留着。 */
-export interface PaintFinalSurface {
+/** 最后那一份的表面。拿到就用，不留着。 */
+interface PaintFinalSurface {
   /** 照最后那一份切的三角形（和显示画的是同一份；位置是定义自己的坐标，米）。 */
   readonly mesh: DerivedTriMesh;
   /** 最后那一份的角上这一列（照角的行号排，两个一组）；这一列不在、不是宽 2 的小数 = null。 */
@@ -42,12 +46,14 @@ export interface PaintFinalSurface {
   /** 最后那一份的面 → 存着的哪张面；回不到 = −1。 */
   storedFace(face: number): number;
 }
-/** 绘制系统的命令要读的两样派生数据。总接线每份文档建一份递进来（paintApi）。 */
-export interface PaintReads {
-  /** 每一格归谁：这个定义的这一列的那一份；不是形状、列不在、算不了 = null。 */
-  texelOwners(asset: Guid, column: string): TexelOwnersOf | null;
-  /** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
-  finalSurface(asset: Guid, column: string): PaintFinalSurface | null;
+/** 每一格归谁：这个定义的这一列的那一份；不是形状、列不在、算不了 = null。 */
+const texelOwners = (C: CommandContext, asset: Guid, column: string): TexelOwnersOf | null => texelOwnersOf(C.derivedData).of(asset, column);
+/** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
+function finalSurface(C: CommandContext, asset: Guid, column: string): PaintFinalSurface | null {
+  const mesh = finalTriMeshOf(C.derivedData, asset);
+  if (mesh === null || typeof mesh === "string") return null;
+  const d = derivedAttributesOf(C.derivedData).get(asset), origin = d.origin("final", "face");
+  return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
 }
 
 /** 这一家会画的几何类型。 */
@@ -95,7 +101,7 @@ function pixelColumn(r: AssetReader, guid: Guid, column: string): "ok" | "notPix
 const P_GUID = { shape: { kind: "guid" }, doc: "The definition (a mesh)." } as const;
 const P_SEMANTIC = { shape: { kind: "string" }, optional: true, doc: `The name of the semantic (a row of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const;
 
-const addImage = (R: PaintReads): ApiCommandSpec => ({
+const ADD_IMAGE: ApiCommandSpec = {
   name: "paint.addImage",
   doc: "Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). The image starts as large as the column's extent. Does nothing and says semanticTaken if the row already has an image. Returns { image, uv, width, height }.",
   params: {
@@ -137,7 +143,7 @@ const addImage = (R: PaintReads): ApiCommandSpec => ({
       if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
     }
     // 图一开始多大 = 这一列现在占着的范围（至少一格）
-    const owners = R.texelOwners(guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
+    const owners = texelOwners(ctx, guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
     call(ctx, "document.asset.add", { guid: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [PIXEL_FORMAT]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
     call(ctx, "document.asset.createBlob", { guid: image, format: PAINTING_FORMAT, spec: { width, height } });
     const line: Json = { [MAPPING_ROW.image]: { own: image }, [MAPPING_ROW.uv]: column };
@@ -145,7 +151,7 @@ const addImage = (R: PaintReads): ApiCommandSpec => ({
     else call(ctx, "document.asset.setPropertyValues", { guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: [semantic], values: [line] });
     return { image, uv: column, width, height };
   },
-});
+};
 
 // ───── 一笔
 
@@ -268,7 +274,7 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
   return landed;
 }
 
-const stroke = (R: PaintReads): ApiCommandSpec => ({
+const STROKE: ApiCommandSpec = {
   name: "paint.stroke",
   doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no place in the UV column are laid out first (uv.layout, by the column's uv_layout entry) and the cells they land on are cleared; the canvas grows if the column's extent outgrows it. Does nothing and says a line if the row has no image, the column is not there, or the image is not unfolded yet. Returns { cells: how many cells got paint }.",
   params: {
@@ -300,7 +306,7 @@ const stroke = (R: PaintReads): ApiCommandSpec => ({
     const painting = paintingOf(C, r, guid, semantic, image);
     const live = liveTips(tips);
     if (!live.length) return { cells: 0 };
-    let surface = R.finalSurface(guid, column);
+    let surface = finalSurface(ctx, guid, column);
     if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     let touched = touchedFaces(surface.mesh, tips, live);
     const placed = (s: PaintFinalSurface, f: number): boolean => ringHasPlace(s.uv!, s.mesh.ringCorner, s.mesh.ringStart[f], s.mesh.ringStart[f + 1] - s.mesh.ringStart[f]);
@@ -316,12 +322,12 @@ const stroke = (R: PaintReads): ApiCommandSpec => ({
         if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
       } else {
         fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
-        surface = R.finalSurface(guid, column);
+        surface = finalSurface(ctx, guid, column);
         if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
         touched = touchedFaces(surface.mesh, tips, live);
       }
     }
-    const owners = R.texelOwners(guid, column);
+    const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     // ③ 画布长大；新得到位置的面落到的格清成空白
     const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
@@ -370,10 +376,7 @@ const stroke = (R: PaintReads): ApiCommandSpec => ({
     // ⑤ 落层
     return { cells: land(ctx, image, Int32Array.from(unique), amount, brush.color, brush.erase === true) };
   },
-});
+};
 
-/** 绘制系统的命令。reads = 这份文档的两样派生数据的读法（总接线每份文档建一份）。 */
-export function paintCommands(reads: PaintReads): readonly ApiCommandSpec[] {
-  if (!reads || typeof reads.texelOwners !== "function" || typeof reads.finalSurface !== "function") throw new Error("paintCommands: reads is { texelOwners(asset, column), finalSurface(asset, column) }");
-  return Object.freeze([addImage(reads), stroke(reads)]);
-}
+/** 绘制系统的命令。 */
+export const PAINT_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([ADD_IMAGE, STROKE]);
