@@ -25,8 +25,8 @@
 <text x="308" y="255" font-size="13" fill="#333" font-weight="normal" text-anchor="start">把设备归成音位</text>
 <text x="308" y="280" font-size="12" fill="#555" font-weight="normal" text-anchor="start">硬件驱动层把设备翻成输入设备模型；中</text>
 <text x="308" y="296" font-size="12" fill="#555" font-weight="normal" text-anchor="start">心化抽象层归成音位（悬停、点选、拖、</text>
-<text x="308" y="312" font-size="12" fill="#555" font-weight="normal" text-anchor="start">松开、【...】、键……），只归类不做</text>
-<text x="308" y="328" font-size="12" fill="#555" font-weight="normal" text-anchor="start">事。详见《输入模块的定义》。</text>
+<text x="308" y="312" font-size="12" fill="#555" font-weight="normal" text-anchor="start">松开、右键、取消、确定、键……），只</text>
+<text x="308" y="328" font-size="12" fill="#555" font-weight="normal" text-anchor="start">归类不做事。详见《输入模块的定义》。</text>
 <path d="M551 278 l9 0" stroke="#555" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="562" y="203" width="254" height="150" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
 <text x="574" y="231" font-size="19" fill="#111" font-weight="bold" text-anchor="start">工具</text>

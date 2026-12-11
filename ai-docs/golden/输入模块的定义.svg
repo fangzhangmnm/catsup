@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2565" viewBox="0 0 1560 2565" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2593" viewBox="0 0 1560 2593" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
 <defs><marker id="a1f5fbf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/></marker><marker id="ac8660a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8660a"/></marker><marker id="a2e7d32" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker><marker id="a666" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
-<rect width="1560" height="2565" fill="#fcfcfa"/>
+<rect width="1560" height="2593" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 输入模块的定义</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">输入模块 = 输入抽象层（src/user-space/input-abstraction/）。吃进设备事件，交出和设备无关的语义；下游（交互内核、工具的底座、工具）不认设备。as-of 2026-12-11（v0.23.45）。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是定义（要成为的样子）：实框 = 现在程序里有的，虚框 = 定义里有、程序里还没有；红字「现在：」= 程序现在和定义不一样的地方。交出去的语义里标〔AI 拟〕的名字没定。</text>
@@ -140,10 +140,10 @@
 <rect x="354.5" y="967.0" width="312.5" height="175.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="366.5" y="989.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">query</text>
 <text x="366.5" y="1009.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">现在 = 画布上的像素</text>
-<text x="366.5" y="1030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">悬停、点选、【...】带 query：桌面 = 相机过这</text>
-<text x="366.5" y="1048.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一点的射线；VR 射线 = 手柄的射线；VR 直接触碰</text>
-<text x="366.5" y="1066.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> = 手边的一块空间。query 的种类由拾取基座认，</text>
-<text x="366.5" y="1084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具只问拾取基座（user 12-11）。</text>
+<text x="366.5" y="1030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">悬停、点选、右键带 query：桌面 = 相机过这一点</text>
+<text x="366.5" y="1048.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的射线；VR 射线 = 手柄的射线；VR 直接触碰 = </text>
+<text x="366.5" y="1066.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手边的一块空间。query 的种类由拾取基座认，工</text>
+<text x="366.5" y="1084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">具只问拾取基座（user 12-11）。</text>
 <text x="366.5" y="1107.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：交的是像素（InputSample.x / y），交互</text>
 <text x="366.5" y="1125.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">内核自己补相机（pf）。</text>
 <rect x="684.9" y="967.0" width="271.7" height="175.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
@@ -185,8 +185,8 @@
 <rect x="1013.1" y="1228.0" width="522.9" height="185.0" rx="8" fill="#fff7e0" stroke="#b58900" stroke-width="1.5"/>
 <text x="1025.1" y="1250.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">别的都不问</text>
 <text x="1025.1" y="1272.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视口大小（折容差）也算一个，但那是事实不是读法。</text>
-<text x="1025.1" y="1295.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【...】弹不弹菜单、手势里的右键算什么、滚轮是改段数还是缩放：音位照常交，意思归</text>
-<text x="1025.1" y="1313.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下层（子状态机）。</text>
+<text x="1025.1" y="1295.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键弹不弹菜单、手势里的右键算什么、滚轮是改段数还是缩放：音位照常交，意思归下</text>
+<text x="1025.1" y="1313.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">层（子状态机）。</text>
 <line x1="927.1" y1="1222.0" x2="927.1" y2="1146.0" stroke="#c8660a" stroke-width="2.4" marker-end="url(#ac8660a)"/>
 <text x="918.1" y="1188.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="end">工具的音系</text>
 <rect x="24" y="1431.0" width="1512" height="28.0" fill="#fff7e0" stroke="#b58900"/>
@@ -252,9 +252,9 @@
 <text x="1172.2" y="1815.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落定这一步、全部落定（笔）</text>
 <rect x="24" y="1825.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">5</text>
-<text x="94.0" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【...】（正式名没定，AI 建议「询问」）</text>
+<text x="94.0" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键（昵称【...】）</text>
 <text x="354.2" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">query</text>
-<text x="602.1" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键；手指长按；笔的小按钮（tentative）；VR 菜单键</text>
+<text x="602.1" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键；手指长按（只在选择工具里）；笔的小按钮（tentative）；VR 菜单键</text>
 <text x="1172.2" y="1843.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">弹菜单；手势里 = 原地留下或取消</text>
 <rect x="24" y="1853.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6</text>
@@ -264,71 +264,77 @@
 <text x="1172.2" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">照键表和上下文认成动作；手势里锁轴、打数</text>
 <rect x="24" y="1881.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">7</text>
-<text x="94.0" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc</text>
+<text x="94.0" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消</text>
 <text x="354.2" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">无</text>
 <text x="602.1" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc 键；单指轻点；VR 的 B / Y（暂定）</text>
 <text x="1172.2" y="1899.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消、关菜单、退一层</text>
 <rect x="24" y="1909.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">8</text>
-<text x="94.0" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视角</text>
-<text x="354.2" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">delta（转 / 平移 / 朝一点缩放）</text>
-<text x="602.1" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标中键、右键拖；双指；VR 摇杆</text>
-<text x="1172.2" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">转视角（交互内核做）</text>
+<text x="94.0" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">确定</text>
+<text x="354.2" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">无</text>
+<text x="602.1" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">回车（焦点在能打字的控件上的不交）；以后别的设备上的变体没定</text>
+<text x="1172.2" y="1927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落定、定这个值、收起马后炮</text>
 <rect x="24" y="1937.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">9</text>
-<text x="94.0" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">滚轮</text>
-<text x="354.2" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">delta（格数、像素）</text>
-<text x="602.1" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标滚轮；触控板双指滑</text>
-<text x="1172.2" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">缩放、改段数</text>
+<text x="94.0" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视角</text>
+<text x="354.2" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">delta（转 / 平移 / 朝一点缩放）</text>
+<text x="602.1" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标中键、右键拖；双指；VR 摇杆</text>
+<text x="1172.2" y="1955.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">转视角（交互内核做）</text>
 <rect x="24" y="1965.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">10</text>
-<text x="94.0" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">多指轻点</text>
-<text x="354.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">几根（2 / 3 / 4）</text>
-<text x="602.1" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手指</text>
-<text x="1172.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销、重做、藏起所有窗</text>
+<text x="94.0" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">滚轮</text>
+<text x="354.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">delta（格数、像素）</text>
+<text x="602.1" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标滚轮；触控板双指滑</text>
+<text x="1172.2" y="1983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">缩放、改段数</text>
 <rect x="24" y="1993.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">11</text>
-<text x="94.0" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓住 / 抓拽 / 放开（没做）</text>
-<text x="354.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">query；抓拽带位姿的 delta</text>
-<text x="602.1" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握键（和扳机同时在、意思不同 = 单独一家）；以后的手部追踪（捏、握拳）</text>
-<text x="1172.2" y="2011.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">直接挪</text>
-<text x="24.0" y="2095.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、VR 怎么接</text>
-<text x="174.0" y="2095.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。</text>
-<rect x="24.0" y="2107.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="36.0" y="2129.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">指向 = 射线，不是像素</text>
-<text x="36.0" y="2151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">射线从手出发，不从头（09-07 user 纠正：「不要用视口，用射线」）。度量用角</text>
-<text x="36.0" y="2169.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">度、在球面上算，没有平面投影的 1/z 奇点。</text>
-<text x="36.0" y="2192.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">所以第四节的 query 不交像素：桌面的相机射线、VR 的手柄射线、手边的一块空</text>
-<text x="36.0" y="2210.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">间是同一个口，种类由拾取基座认。VR 手柄交位姿 v、q，射线和手边的球都从它算</text>
-<text x="36.0" y="2228.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，两种 VR 交互范式可以混（user 12-11）。</text>
-<rect x="534.0" y="2107.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="546.0" y="2129.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">拖量：远处用手的平移放大（提案）</text>
-<text x="546.0" y="2151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取点用射线；按下之后拖的量用手的平移乘增益（HOMER：增益 = 目标距离 / 手的</text>
-<text x="546.0" y="2169.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">距离；PRISM：手慢增益小）。都在 VR 的适配器里，工具看到的还是「拖到这里」</text>
-<text x="546.0" y="2187.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
-<text x="546.0" y="2210.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">09-08 user：「纯激光笔 almost good enough」，平移手搁置。</text>
-<rect x="1044.0" y="2107.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="1056.0" y="2129.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">按键归成哪个音位</text>
-<text x="1056.0" y="2151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">扳机 = 点选；菜单键 = 【...】；摇杆 = 视角，或者滚轮那样的几格；握键留着</text>
-<text x="1056.0" y="2169.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（锁还是离合器没拍）。取消、全部落定用哪颗键没定。</text>
-<text x="1056.0" y="2192.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">框选在 VR 里没有（屏幕上的矩形是桌面特例）。</text>
-<text x="24.0" y="2295.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、规矩</text>
-<rect x="24.0" y="2307.0" width="871.5" height="202.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="2329.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">谁不许知道什么</text>
-<text x="36.0" y="2351.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核、工具的底座、工具：不读设备名，不量点按容差，不读压力（画画的一笔读原样压力除外）。按范式分的只许是呈现。</text>
-<text x="36.0" y="2374.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中心化抽象层只归类，从不做事：弹菜单、转视角、撤销、关菜单都是下层给音位的意思（user 12-11 讨论；12-11 的长按 bug = 这一层做了事）。</text>
-<text x="36.0" y="2397.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块：不认识工具名、不认识交互内核；工具的音系由工具声明（第五节）。</text>
-<text x="36.0" y="2420.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。</text>
-<text x="36.0" y="2443.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入设备模型两笔之间可以变，一笔当中不变（user 12-11）：比如一支笔报不报压感，要等压力变过一次才知道，下一笔起才归成「笔」。</text>
-<rect x="913.5" y="2307.0" width="622.5" height="202.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="925.5" y="2329.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">没定的</text>
-<text x="925.5" y="2351.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「先选、再快捷键、再拖」只对鼠标（立场表 selectsFirst）：它改的是规则，和「范式只改呈现」对不</text>
-<text x="925.5" y="2369.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上——统一成和设备无关，还是写成有意的例外。</text>
-<text x="925.5" y="2392.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">移动、挤出这一族的「轻点 = 选、轻按把手 = 拖」（user 10-24 的「笔轻 = 选、重 = 抓」）要不要在</text>
-<text x="925.5" y="2410.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">第四节单分一种。</text>
-<text x="925.5" y="2433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【...】的正式名；笔的菜单按钮放哪、手指的长按留不留。</text>
-<text x="925.5" y="2456.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">弹菜单和窗口（AI 拟，没拍）：弹不弹、菜单开着时点别处 = 关，归交互内核（子状态机）；事件落在界</text>
-<text x="925.5" y="2474.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面上还是视口上、键盘焦点，归硬件驱动层；输入闸只留给不归交互内核的面（图库页、对话框、参考窗）</text>
-<text x="925.5" y="2492.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">挡键盘。</text>
-<text x="24.0" y="2539.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每种设备的手感数值（手感表 controller/feel.ts）、键位（键表）、交互内核怎么用这些语义（《交互系统的代码架构》《交互的规则》）。生成脚本 = 同名的 .gen.py。2026-12-11 Claude Opus 5.5。</text>
+<text x="32.0" y="2011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">11</text>
+<text x="94.0" y="2011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">多指轻点</text>
+<text x="354.2" y="2011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">几根（2 / 3 / 4）</text>
+<text x="602.1" y="2011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手指</text>
+<text x="1172.2" y="2011.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销、重做、藏起所有窗</text>
+<rect x="24" y="2021.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="2039.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">12</text>
+<text x="94.0" y="2039.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">抓住 / 抓拽 / 放开（没做）</text>
+<text x="354.2" y="2039.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">query；抓拽带位姿的 delta</text>
+<text x="602.1" y="2039.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">VR 握键（和扳机同时在、意思不同 = 单独一家）；以后的手部追踪（捏、握拳）</text>
+<text x="1172.2" y="2039.0" font-size="12.5" fill="#999" font-weight="normal" text-anchor="start">直接挪</text>
+<text x="24.0" y="2123.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、VR 怎么接</text>
+<text x="174.0" y="2123.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。</text>
+<rect x="24.0" y="2135.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="36.0" y="2157.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">指向 = 射线，不是像素</text>
+<text x="36.0" y="2179.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">射线从手出发，不从头（09-07 user 纠正：「不要用视口，用射线」）。度量用角</text>
+<text x="36.0" y="2197.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">度、在球面上算，没有平面投影的 1/z 奇点。</text>
+<text x="36.0" y="2220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">所以第四节的 query 不交像素：桌面的相机射线、VR 的手柄射线、手边的一块空</text>
+<text x="36.0" y="2238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">间是同一个口，种类由拾取基座认。VR 手柄交位姿 v、q，射线和手边的球都从它算</text>
+<text x="36.0" y="2256.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，两种 VR 交互范式可以混（user 12-11）。</text>
+<rect x="534.0" y="2135.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="546.0" y="2157.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">拖量：远处用手的平移放大（提案）</text>
+<text x="546.0" y="2179.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取点用射线；按下之后拖的量用手的平移乘增益（HOMER：增益 = 目标距离 / 手的</text>
+<text x="546.0" y="2197.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">距离；PRISM：手慢增益小）。都在 VR 的适配器里，工具看到的还是「拖到这里」</text>
+<text x="546.0" y="2215.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
+<text x="546.0" y="2238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">09-08 user：「纯激光笔 almost good enough」，平移手搁置。</text>
+<rect x="1044.0" y="2135.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="1056.0" y="2157.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">按键归成哪个音位</text>
+<text x="1056.0" y="2179.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">扳机 = 点选；菜单键 = 【...】；摇杆 = 视角，或者滚轮那样的几格；握键留着</text>
+<text x="1056.0" y="2197.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（锁还是离合器没拍）。取消、全部落定用哪颗键没定。</text>
+<text x="1056.0" y="2220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">框选在 VR 里没有（屏幕上的矩形是桌面特例）。</text>
+<text x="24.0" y="2323.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、规矩</text>
+<rect x="24.0" y="2335.0" width="871.5" height="202.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="2357.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">谁不许知道什么</text>
+<text x="36.0" y="2379.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核、工具的底座、工具：不读设备名，不量点按容差，不读压力（画画的一笔读原样压力除外）。按范式分的只许是呈现。</text>
+<text x="36.0" y="2402.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中心化抽象层只归类，从不做事：弹菜单、转视角、撤销、关菜单都是下层给音位的意思（user 12-11 讨论；12-11 的长按 bug = 这一层做了事）。</text>
+<text x="36.0" y="2425.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块：不认识工具名、不认识交互内核；工具的音系由工具声明（第五节）。</text>
+<text x="36.0" y="2448.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。</text>
+<text x="36.0" y="2471.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入设备模型两笔之间可以变，一笔当中不变（user 12-11）：比如一支笔报不报压感，要等压力变过一次才知道，下一笔起才归成「笔」。</text>
+<rect x="913.5" y="2335.0" width="622.5" height="202.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="925.5" y="2357.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">没定的</text>
+<text x="925.5" y="2379.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「先选、再快捷键、再拖」只对鼠标（立场表 selectsFirst）：它改的是规则，和「范式只改呈现」对不</text>
+<text x="925.5" y="2397.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上——统一成和设备无关，还是写成有意的例外。</text>
+<text x="925.5" y="2420.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">移动、挤出这一族的「轻点 = 选、轻按把手 = 拖」（user 10-24 的「笔轻 = 选、重 = 抓」）要不要在</text>
+<text x="925.5" y="2438.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">第四节单分一种。</text>
+<text x="925.5" y="2461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔的菜单按钮放哪、手指的长按留不留。</text>
+<text x="925.5" y="2484.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">弹菜单和窗口（AI 拟，没拍）：弹不弹、菜单开着时点别处 = 关，归交互内核（子状态机）；事件落在界</text>
+<text x="925.5" y="2502.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面上还是视口上、键盘焦点，归硬件驱动层；输入闸只留给不归交互内核的面（图库页、对话框、参考窗）</text>
+<text x="925.5" y="2520.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">挡键盘。</text>
+<text x="24.0" y="2567.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每种设备的手感数值（手感表 controller/feel.ts）、键位（键表）、交互内核怎么用这些语义（《交互系统的代码架构》《交互的规则》）。生成脚本 = 同名的 .gen.py。2026-12-11 Claude Opus 5.5。</text>
 </svg>

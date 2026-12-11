@@ -153,4 +153,5 @@ H27	中文说法	输入范式	用户模型：人用哪一套方式和程序交�
 H28	中文说法	输入模块的硬件驱动层、输入模块的中心化抽象层	输入模块的两层：上层管各种硬件的接线和硬件切换；下层把硬件事件翻成语义事件	—	device layer / backend；input actions 和 action map（Unity Input System）	—	user定	—	user 12-11 起的名字	上面一层……叫做【输入模块的硬件驱动层】……下面一层叫做【输入模块的中心化抽象层】
 H29	中文说法	VR 手柄输入范式	VR 里的两种交互范式：拿射线指着点的；挥、碰、捏，探针是手边一块空间的	ray interactor / direct interactor（Unity XR Interaction Toolkit）	同左	—	user定	VR 射线交互范式、VR 直接触碰交互范式	user 12-11 拆开、改名	vr得拆成VR射线输入范式和VR RoomSpace输入范式；VR RS改成 VR 直接触碰 交互范式
 H30	中文说法	音素	中心化抽象层交给下层的单位：本身没有意思，只用来区分（悬停、点选、【...】、键、Esc……）；物理上几种做法归成同一个 = 音位变体	—	—	—	user定	音位（phoneme）	user 12-11：之前说的音素就是音位；语言学的 phoneme / allophone	统一一下，之前我说的音素就是音位
-H31	中文说法	悬停、点选、【...】	三个指向的原子：陈述性指向（「你看那个」）、祈使性指向（「我要那个」）、右键；鼠标正好一一对应，但不是鼠标的名字	declarative / imperative pointing（Tomasello）	hover / select（Unity XRI）；context menu	—	user定	—	【...】是昵称，正式名没定（AI 建议「询问」= interrogative pointing，没核）	就叫做【悬停】和【点选】吧；其实我更喜欢叫做【...】，算是昵称。它就是右键
+H31	中文说法	悬停、点选、【...】	三个指向的原子：陈述性指向（「你看那个」）、祈使性指向（「我要那个」）、右键；鼠标正好一一对应，但不是鼠标的名字	declarative / imperative pointing（Tomasello）	hover / select（Unity XRI）；context menu	—	user定	—	右键的正式名就叫右键（user 12-11），【...】是昵称	就叫做【悬停】和【点选】吧；其实我更喜欢叫做【...】，算是昵称。它就是右键
+H32	中文说法	右键、取消、确定	三个音位：要上下文菜单的那一下（手指长按、笔的小按钮、VR 菜单键都是它的变体）；Esc 那一下；回车那一下	—	RightClick、Cancel、Submit（Unity Input System 的界面输入模块）	cancel（Esc）	user定	—	贴近硬件的名字，不拿意思起名（「展开上下文」「询问」不用）	【右键】【取消】【确定】都入
