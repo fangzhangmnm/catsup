@@ -28,7 +28,7 @@
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，af64d0f6） |
 | 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | 做了（12-11，v0.23.60；第十二节） |
 | 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | **可以发**（和第 15 刀碰同一个接口，排在它后面） |
-| 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件 | 第 15 刀之后 |
+| 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」。**同一刀顺带**（user 12-11「你随便放在哪个刀里面让他一起做了」）：`app/ui/field-strip.ts` 在自己的钮上另写的那份长按计时（长按 = 右键菜单）收掉，长按怎么判只留输入模块一份 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件、`app/ui/field-strip.ts` | 第 15 刀之后 |
 | 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
 | 19 | **上第二层守卫**：从 `src/app/boot.ts` 走得到的文件里，`input-devices/`、`input-abstraction/` 以外不许在 window、document、画布上监听指针、键盘、滚轮、右键事件（在自己的界面元素上监听可以；输入框里的回车、Esc 可以）；现有守卫「键盘只在输入抽象层听」（`interaction-ui-interface.test.ts`，只扫 `boot.ts`、`ui-adapter/`、`interaction/`）并进这一条 | 新守卫测试 | 第 15–18 刀都做完 |
 
@@ -149,7 +149,7 @@
 - **谁自己听事件**：从 `boot.ts` 走得到的文件里，输入模块以外有 24 个文件挂了监听。
   - 合定义的：界面元素在自己身上听点击、按下（钮、菜单项、工具栏、拖动手柄、树形列表……）；输入框里的回车、Esc（`field-control`、`sheets` 的输入框、参考窗的 Esc 让焦点回画布）。
   - 不合定义的 → 第 17、18 刀：「菜单开着时点外面就关」在 document 上挂了四份（`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts`），加上输入闸一共五处；显示按键（`app/ui/key-cast.ts`）在 window 上听 keydown、在画布上听 pointerdown。
-  - 由 user 定、不挡守卫的：`app/ui/field-strip.ts` 在自己的钮上另写了一份长按计时（长按 = 右键菜单），同一个判法有两份。
+  - 由 user 定、不挡守卫的：`app/ui/field-strip.ts` 在自己的钮上另写了一份长按计时（长按 = 右键菜单），同一个判法有两份。 → user 12-11 定收掉，放进第 17 刀。
 
 ## 十二、第 15 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-15`，v0.23.60）
 
