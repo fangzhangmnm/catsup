@@ -227,14 +227,14 @@ export interface AreaHit { readonly path: readonly string[]; readonly asset: Gui
 export type AreaRule = "window" | "crossing";
 /** 刷选在屏幕上取样的间距，CSS px（输入模块工单第 10 刀，2026-12-11，Claude Opus 5.5）：面 = 区域里每隔这么远问一次「这里最前面的是哪张面」，边 = 沿边投到屏幕上每隔这么远取一点。
  *  1 px = Blender 实体模式下刷选读选择缓冲区（一像素一格）的意思；比一格还窄的面、边可能刷不到，和 Blender 一样。 */
-const TOUCH_SAMPLE_PX = 1;
+const CROSSING_SAMPLE_PX = 1;
 /** 一条边最多取这么多样（投到屏幕上特别长、或者一头投不上的边）；超过的照这个数均匀取。 */
-const TOUCH_EDGE_SAMPLES_MAX = 4096;
+const CROSSING_EDGE_SAMPLES_MAX = 4096;
 /**
  * 框选 / 套索（rule = window：整个进区域才算）：点 = 投影在区域里且看得见；边 = 两端的点都进来了；面 = 环上的点都进来了且面心看得见（侧着看的薄片不算）。
  * 刷选（rule = crossing，照 Blender 的 Select Circle；输入模块工单第 10 刀 2026-12-11 改，user：「不是刷中心，而是要刷到面上任意看得见的地方」）：
- *   实体显示（不开 X 光）= 刷到看得见的任何一处就算。点同上；边 = 边上任何一处投进区域、又没被挡住（沿边在屏幕上每 TOUCH_SAMPLE_PX 取一点，两头也算）；
- *   面 = 区域里有一个像素上沿视线最前面的是这张面（每 TOUCH_SAMPLE_PX 一格，在 CPU 上逐格打射线，判法和单击拾面同一个：沿射线最近的三角形）。
+ *   实体显示（不开 X 光）= 刷到看得见的任何一处就算。点同上；边 = 边上任何一处投进区域、又没被挡住（沿边在屏幕上每 CROSSING_SAMPLE_PX 取一点，两头也算）；
+ *   面 = 区域里有一个像素上沿视线最前面的是这张面（每 CROSSING_SAMPLE_PX 一格，在 CPU 上逐格打射线，判法和单击拾面同一个：沿射线最近的三角形）。
  *   这就是 Blender 实体模式下读选择缓冲区（backbuffer）的意思，只是在 CPU 上算。别的物体（only 不认的那几份）照样挡，只是它们的面不交。
  *   开 X 光 = 不看遮挡：点同上；边 = 边上任何一处投进区域；面 = 面心进来了（Blender 在 X 光下刷面也是看面心）。
  * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
@@ -242,13 +242,13 @@ const TOUCH_EDGE_SAMPLES_MAX = 4096;
  */
 export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule }): AreaHit[] {
   if (!pf.project) return [];
-  const touch = opts.rule === "crossing";
+  const crossing = opts.rule === "crossing";
   const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
   const xray = !!opts.xray;
   const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, xray);
   const box = areaBox(area);
   // 刷选、实体显示：区域里每一格最前面的是哪张面（第 k 份 → 那一份 faces 里的下标）
-  const frontFaces = touch && !xray && kinds.faces !== false ? frontFacesIn(P, index, pf, vp, box, inArea) : null;
+  const frontFaces = crossing && !xray && kinds.faces !== false ? frontFacesIn(P, index, pf, vp, box, inArea) : null;
   for (const lp of P) {
     const path = world.path(lp.k);
     if (opts.only && !opts.only(path)) continue;
@@ -263,13 +263,13 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
     if (kinds.points !== false) for (let i = 0; i < nP; i++) if (inside[i]) point.push(sh.points.row[i]);
     /** 一点（世界坐标）投影进区域、又没被挡住；own 里的面不算挡。 */
     const seen = (p: Vec3, own: (f: number) => boolean): boolean => { const q = pf.project!(p, vp); return !!q && onRay(pf, vp, p, q) && inArea(q) && !occluded(p, lp, own); };
-    /** 刷选：第 s 条边（两头 a、b）中间有没有一处投进区域、又没被挡住（两头另算过）。沿边在屏幕上每 TOUCH_SAMPLE_PX 取一点，每一点自己投、自己判，
+    /** 刷选：第 s 条边（两头 a、b）中间有没有一处投进区域、又没被挡住（两头另算过）。沿边在屏幕上每 CROSSING_SAMPLE_PX 取一点，每一点自己投、自己判，
      *  所以透视下照样对；两头都投得上、投到屏幕上的包围盒和区域的不沾 = 不取样。挡不挡不算这条边两侧的面（同单击拾边）。 */
-    const edgeTouched = (s: number, a: number, b: number): boolean => {
+    const edgeCrossed = (s: number, a: number, b: number): boolean => {
       const A = lp.pt(a), B = lp.pt(b), qa = pf.project!(A, vp), qb = pf.project!(B, vp);
       const both = !!qa && !!qb && onRay(pf, vp, A, qa) && onRay(pf, vp, B, qb);
       if (both && (Math.max(qa!.x, qb!.x) < box.minX || Math.min(qa!.x, qb!.x) > box.maxX || Math.max(qa!.y, qb!.y) < box.minY || Math.min(qa!.y, qb!.y) > box.maxY)) return false;
-      const n = both ? Math.min(TOUCH_EDGE_SAMPLES_MAX, Math.max(2, Math.ceil(hypot(qb!.x - qa!.x, qb!.y - qa!.y) / TOUCH_SAMPLE_PX))) : TOUCH_EDGE_SAMPLES_MAX;
+      const n = both ? Math.min(CROSSING_EDGE_SAMPLES_MAX, Math.max(2, Math.ceil(hypot(qb!.x - qa!.x, qb!.y - qa!.y) / CROSSING_SAMPLE_PX))) : CROSSING_EDGE_SAMPLES_MAX;
       const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);
       for (let j = 1; j < n; j++) {
         const t = j / n;
@@ -281,7 +281,7 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
       const E = sh.segments.ends;
       for (let s = 0; s < sh.segments.count; s++) {
         const a = E[2 * s], b = E[2 * s + 1];
-        if (touch ? inside[a] || inside[b] || edgeTouched(s, a, b) : inside[a] && inside[b]) edge.push(sh.segments.row[s]);
+        if (crossing ? inside[a] || inside[b] || edgeCrossed(s, a, b) : inside[a] && inside[b]) edge.push(sh.segments.row[s]);
       }
     }
     if (kinds.faces !== false) {
@@ -290,9 +290,9 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
         const s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
         if (n < 3) continue;
         let all = true, x = 0, y = 0, z = 0;
-        for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i] && !touch) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
+        for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i] && !crossing) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
         const c = { x: x / n, y: y / n, z: z / n };
-        if (frontFaces ? frontFaces[lp.k]?.has(f) === true : touch ? seen(c, (g) => g === f) : all && !occluded(c, lp, (g) => g === f)) face.push(F.row[f]);
+        if (frontFaces ? frontFaces[lp.k]?.has(f) === true : crossing ? seen(c, (g) => g === f) : all && !occluded(c, lp, (g) => g === f)) face.push(F.row[f]);
       }
     }
     if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, selectLocked: world.selectLocked(lp.k), point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
@@ -309,7 +309,7 @@ function areaBox(a: ScreenArea): { readonly minX: number; readonly minY: number;
 }
 
 /**
- * 刷选、实体显示：区域里每一格（格心落在 TOUCH_SAMPLE_PX 的格点上）沿视线最前面的是哪张面 = CPU 上的选择缓冲区，只算区域盖到的那几格。
+ * 刷选、实体显示：区域里每一格（格心落在 CROSSING_SAMPLE_PX 的格点上）沿视线最前面的是哪张面 = CPU 上的选择缓冲区，只算区域盖到的那几格。
  * 交回 第 k 份 → 那一份 faces 里的下标（有的才有）。判法和 pickAt 拾面同一个（沿射线最近的三角形，两面都算），所以单击点得中的地方刷过去一定刷得到。
  * 给了屏幕索引 = 每一格只看那一格登记的三角形（加上投影靠不住的常驻表）；没给 = 全扫。
  * 代价（worst case）：格数 × 每格的三角形数；格数 ≈ 区域的面积（刷选一下 = 一条胶囊，半径 25 px 照视口折，挪得快时 ≈ 2r × 挪的距离）。没给索引时随全场的三角形数涨。
@@ -318,7 +318,7 @@ function frontFacesIn(P: readonly LivePart[], index: ScreenIndex | null, pf: Poi
   box: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number }, inArea: (p: { x: number; y: number }) => boolean): (Set<number> | undefined)[] {
   const out: (Set<number> | undefined)[] = [];
   if (!(Number.isFinite(box.minX) && Number.isFinite(box.minY) && Number.isFinite(box.maxX) && Number.isFinite(box.maxY))) return out;
-  const S = TOUCH_SAMPLE_PX;
+  const S = CROSSING_SAMPLE_PX;
   // 格心 = (i + ½)·S：和区域在屏幕上的位置对齐到同一张格子，挪一点不会忽多忽少
   for (let gy = Math.ceil(box.minY / S - 0.5); (gy + 0.5) * S <= box.maxY; gy++) {
     for (let gx = Math.ceil(box.minX / S - 0.5); (gx + 0.5) * S <= box.maxX; gx++) {

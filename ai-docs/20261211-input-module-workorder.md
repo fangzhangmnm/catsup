@@ -23,7 +23,7 @@
 | 9 | **重按的整改 + 改名**（12-11 user 定，详见第六节） | 见第六节 | 做了（12-11，v0.23.55；第六节末尾「做出来的样子」） |
 | 10 | **刷选的面：刷到看得见的任何地方就算**（单独的工单 `ai-docs/20261211-workorder-circle-select-faces.md`） | `src/systems/pick`、`area-select.ts` | 做了（12-11，v0.23.54；验收见第七节） |
 | 11 | **目录平铺 + 只从抽象层取**：硬件驱动层搬出来成 `src/user-space/input-devices/`（名字照 gamedev，Unity Input System 的 device layer；user 12-11「我们用 device 和游戏对齐」），`device-model.ts`（输入设备模型 = 两层的接口）跟着它；`input-abstraction/central/` 里的东西搬回 `input-abstraction/` 根下，`central/` 不再有。唯一入口 `attachInput` 留在 `input-abstraction/index.ts`（上层引下层，设备层不认识交互内核）。做完立一条规矩：`input-abstraction/`、`input-devices/` 以外的代码只从 `input-abstraction` 取（user 12-11「等以后做好之后，可以就是定个规则，只能从这个 abstraction 里面取东西」），配一条守卫测试 | `src/user-space/input-abstraction/**`、新 `input-devices/`、引用路径、golden《输入模块的定义》、提案头文件 | 做了（12-11，v0.23.56；第八节） |
-| 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | **可以并行发**（不碰输入模块的目录） |
+| 12 | **第 9、10 刀验收的两处尾巴**（第七节）：`tools/base.ts` 文件头里被改掉的 user 原话改回原样；拾取里 `rule` 改名后剩下的 `touch` 变量名和 `TOUCH_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` 跟着叫 crossing | `tools/base.ts`、`systems/pick/index.ts` | 做了（12-11，v0.23.57；第九节） |
 | 13 | **摄像机模块**（原第 8 刀）：硬件驱动层交「视角」音位（英文对 Unity 的 Look；带怎么按的、修饰键、dx / dy、捏、那一点），不再自己定转 / 平移 / 缩放；新的摄像机模块 `src/user-space/camera/` 定转、平移、缩放并读写相机（不归输入模块，user 12-11）；交互内核只定交不交给摄像机模块 | `input-devices/dom.ts`、`input-abstraction/index.ts`、`kernel.ts`、新 `camera/` | **可以发**（第 11 刀之后：路径先定下来） |
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | **可以发**（两个并行会话已经合进来；和第 13 刀不碰同一块，可以并行） |
 | 15 | **菜单、小窗归交互内核**（原第 6 刀）：回车不既当键又当确定；菜单开着时点外面，那一下只关菜单、不落到工具 | `kernel.ts`、输入闸 | 先谈「快捷键、小窗、右键」再写细 |
@@ -108,3 +108,9 @@
 - **规矩 + 守卫**：`test/input-module-entry-guard.test.ts`（登记在 `test/run.mjs`）三条：两个目录以外（`src`、`test`）的相对 import 只许指到 `input-abstraction/index.ts`；设备层不 import 抽象层、交互内核、工具；旧目录不再有文件。原来绕过入口的只有一处：`test/keyboard-whitelist-vs-keymap.test.ts` 直接引 `keyboard-input-router.ts`，改成从 `index.ts` 取（`returnedToBrowser` 本来就转出了）。三维 `CLAUDE.md` 输入抽象层那一条下面加了一行。
 - **跟着改的**：`test/workpiece-view-imports-guard.test.ts` 新的线的名单加 `src/user-space/input-devices`；注释里的旧路径（`feel.ts`、`kernel.ts`、`tools/base.ts`、几个测试）；golden《输入模块的定义》的 `.gen.py` 改路径、重新生成；`api/` 重打。提案头文件里没有写目录，没动。
 - 验收：类型检查过；全套 978 过、4 红（照旧那 4 个）；行为没改（只搬文件、改 import）。
+
+## 九、第 12 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-12`，v0.23.57）
+
+- `src/user-space/tools/base.ts` 文件头「两种进法」那一段：user 11-30 的原话改回「快捷工具的两种范式由起手那一下的设备定 对的」（第 9 刀之前的原文）；说明文字照旧用「两种进法」。
+- `src/systems/pick/index.ts`：局部变量 `touch` → `crossing`，常数 `TOUCH_SAMPLE_PX` → `CROSSING_SAMPLE_PX`、`TOUCH_EDGE_SAMPLES_MAX` → `CROSSING_EDGE_SAMPLES_MAX`，同一个概念的函数 `edgeTouched` → `edgeCrossed`（工单没点名，一起改了）。`AreaRule` 注释里「由 "inside" / "touch" 改名」是历史，留着旧名字。刷选面的工单（`ai-docs/20261211-workorder-circle-select-faces.md`）里的常数名跟着改。
+- 只改名字和注释，行为不变。类型检查过；全套 978 过、4 红（照旧那 4 个）。
