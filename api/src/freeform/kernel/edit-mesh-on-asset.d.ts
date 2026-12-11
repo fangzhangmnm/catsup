@@ -1,6 +1,7 @@
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
+import { type EditMeshOptions } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
 import { type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 /** 第 7.1 节的原子 → 接口（edit-mesh.ts EditMesh）上的方法名；done = 做了没有。没做的五个是现成动作（第六十一刀乙）。 */
@@ -34,6 +35,10 @@ export interface MeshGlue {
         free<T>(fn: () => T): T;
     };
     /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
+    /** 命令做完那一下叫一次（commands.ts 的 def 叫，命令里不各写一遍）：开引擎时递了 correctFaceAttributes = 被挪过的 point 上的 corner 照位置重新取值（./edit-mesh-core.ts 的 finish）；没递 = 什么都不做。 */
+    readonly faceAttributes: {
+        correct(): void;
+    };
     readonly book: {
         born(domain: Domain3): number[];
         readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */
@@ -57,7 +62,7 @@ export interface ClipPlane {
      *  给了的：这一条命令新造的几何落到另一侧，命令收尾时照 ../ops/keep-side.ts 办（整块在另一侧 = 翻过来；跨着面 = 沿面切开、清掉另一侧）。 */
     readonly keep?: 1 | -1;
 }
-export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip?: readonly ClipPlane[]): {
+export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip?: readonly ClipPlane[], options?: EditMeshOptions): {
     readonly kind: "ok";
     readonly mesh: EditMesh;
     readonly glue: MeshGlue;

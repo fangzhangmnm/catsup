@@ -103,10 +103,11 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
   return { x: finite(cmd, `${field}[0]`, a[0]), y: finite(cmd, `${field}[1]`, a[1]), z: finite(cmd, `${field}[2]`, a[2]) };
 };
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
-function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
+/** correct = 这条命令的 correctFaceAttributes（绘制工单第 12 刀）：命令做完那一下，被挪过的 point 上的 corner 照位置重新取值；怎么取在中层（./kernel/edit-mesh-core.ts），这里只把开关递进去。 */
+function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true, correct = false): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
   if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `guid: ${g} is not in this file`);
   // clip = false：这条命令是把整份几何换一个坐标架摆（mesh.transformAll：改原点、应用缩放、炸开），不是在这个坐标架里挪点，不夹
-  const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : []);
+  const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : [], { correctFaceAttributes: correct });
   if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
   opened.push(r.glue); meshOfGlue.set(r.glue, r.mesh);
   return r;
@@ -168,6 +169,8 @@ const edgeHasMark = (glue: MeshGlue, name: string, e: number): boolean => glue.c
 const GUID: Param = { shape: { kind: "guid" }, doc: "The definition whose freeform geometry this changes." };
 const ROWS = (what: string, optional = false): Param => ({ shape: { kind: "numbers", allowEmpty: true }, ...(optional ? { optional: true as const } : {}), doc: `Row numbers of ${what} in the asset's own tables.` });
 const NUM: Shape = { kind: "number" };
+/** correctFaceAttributes（Blender 的 Correct Face Attributes；绘制工单第 12 刀，2026-12-10）：带这个参数的命令各自写默认开还是关。 */
+const CORRECT = (byDefault: boolean): Param => ({ shape: { kind: "boolean" }, optional: true, doc: `Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default ${byDefault}).` });
 const VEC3: Shape = { kind: "tuple", of: [NUM, NUM, NUM] };
 
 /** 候选边里离一条视线最近的（视线 = [ox, oy, oz, dx, dy, dz]，这份几何自己的空间）：线和线段的最短距离；一样近取行号小的。没有候选 = -1。
@@ -263,6 +266,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
           const r = keepBornOnSide(mesh, born, gl.clip.planes, (fn) => gl.clip.free(fn));
           if (r.mirrored || r.cut) comment({ code: "bornKeptSide", mirrored: r.mirrored, cut: r.cut, goneFaces: r.goneFaces });
         }
+        for (const gl of opened) gl.faceAttributes.correct();   // correctFaceAttributes（绘制工单第 12 刀）：点都落定之后（上面翻、切完了）；没开的那几份什么都不做
         for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
         for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
         for (const gl of opened) for (const c of gl.book.comments) comment(c);   // 中间层的话接到元婴的口上
@@ -306,8 +310,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   def("mesh.transformPoints", "Moves points by an affine transform (3x4, row major, meters). Writes point.position directly; nothing else changes.", {
     guid: GUID, points: ROWS("the points to move"),
     xform: { shape: { kind: "numbers" }, doc: "12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters." },
+    correctFaceAttributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
+    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
     const x = Array.from(a.xform as ArrayLike<number>);
     if (x.length !== 12) fail(C, `xform: has ${x.length} numbers, not 12`);
     x.forEach((v, i) => finite(C, `xform[${i}]`, v));
@@ -323,8 +328,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     guid: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     transform: { shape: TRANSFORM_SHAPE, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
+    correctFaceAttributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);
     const t = a.transform as TransformArg;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) fail(C, "scaleOrientation.axis is zero");
@@ -387,8 +393,9 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
   def("mesh.movePoints", "Moves points to the given positions (this geometry's own space, meters). Writes point.position directly; nothing else changes. Used by proportional editing, where each point moves by its own amount.", {
     guid: GUID, points: ROWS("the points to move"),
     meters: { shape: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
+    correctFaceAttributes: CORRECT(false),
   }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.guid as Guid);
+    const { mesh } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes === true);
     const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.meters as ArrayLike<number>);
     if (xyz.length !== 3 * rows.length) fail(C, `meters: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
     xyz.forEach((v, i) => finite(C, `meters[${i}]`, v));
@@ -1060,6 +1067,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     smoothness: { shape: NUM, optional: true, doc: "Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness." },
     falloff: { shape: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear." },
     factor: { shape: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge." },
+    correctFaceAttributes: CORRECT(true),
   }, (w, p, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 0;
@@ -1068,7 +1076,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (!(FALLOFFS as readonly unknown[]).includes(falloff)) fail(C, `falloff: ${String(falloff)} is not one of ${FALLOFFS.join(", ")}`);
     const factor = has(a, "factor") ? finite(C, "factor", a.factor) : 0;
     if (!(factor >= -1 && factor <= 1)) fail(C, `factor: ${factor} must be from -1 to 1`);
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes !== false), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
     atomic(C, () => {
       const r = loopCut(mesh, e, { cuts, smooth, falloff: falloff as SubdivideFalloff, factor });
       // 选区照 Blender（BM_mesh_esubdivide 的 seltype）：环切 = 碰过的先全不选、再选连出来的边（连带两头的点）；起头只有线 = 选切出来的点和边；旁边没有四边形 = 不选。
@@ -1194,12 +1202,13 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     edgeRail: { shape: { kind: "boolean" }, optional: true, doc: "Region only: slide along the edge two adjacent faces share (default false)." },
     outset: { shape: { kind: "boolean" }, optional: true, doc: "Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false)." },
     selectOuter: { shape: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
+    correctFaceAttributes: CORRECT(true),
   }, (w, p, a, C) => {
     // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
     const d = finite(C, "distance", a.distance);
     if (d < 0) fail(C, `distance: ${d} must be 0 or more`);
     const depth = has(a, "depth") ? finite(C, "depth", a.depth) : 0;
-    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    const { mesh, glue } = meshOf(C, w, p, a.guid as Guid, true, a.correctFaceAttributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true };
     atomic(C, () => {
@@ -1647,5 +1656,5 @@ const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geo
 export const FREEFORM_API_MODULE: ApiModule = (() => {
   const commands: ApiCommandSpec[] = [];
   registerFreeformCommands({ define() { /* 只收说明 */ } } as unknown as CommandRegistry<AssetWriter>, commands);
-  return Object.freeze({ prefix: "mesh", version: version(1, 10, 2), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
+  return Object.freeze({ prefix: "mesh", version: version(1, 11, 0), layer: "adapter" as const, commands: Object.freeze(commands), geometry: GEOMETRY });
 })();

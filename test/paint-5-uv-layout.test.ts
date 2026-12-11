@@ -254,7 +254,7 @@ describe("uv.layout", () => {
     eq(crowded([...F.values()].map(flatUv), GAP), "");
   });
   it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；没写「凭空 = NaN」的列照旧照抄", () => {
-    for (const op of [{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.insetFaces", args: { guid: ROOT, faces: [1], distance: 0.15 } }]) {
+    for (const op of [{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.insetFaces", args: { guid: ROOT, faces: [1], distance: 0.15, correctFaceAttributes: false } }]) {   // 内插默认开着 correctFaceAttributes（第 12 刀）：那一圈有值；这一条核的是关着的样子
       const { d, api } = scene();
       api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
       // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值

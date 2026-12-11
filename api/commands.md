@@ -15,7 +15,7 @@ API 总的号：1.5.0
 - `document.asset` 1.2.0（文件模型 API）
 - `document.part` 1.0.1（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.10.2（adapter）
+- `mesh` 1.11.0（adapter）
 - `modifier` 1.2.0（系统层）
 - `paint` 1.0.0（系统层）
 - `part` 1.11.0（系统层）
@@ -455,6 +455,7 @@ Loop cut and slide through an edge, the way Blender's Loop Cut and Slide does (e
   - `smoothness`（可省）：number — Bulge the new loops out along the normals (-1000 to 1000; default 0). Blender's smoothness.
   - `falloff`（可省）：string — Smoothness falloff: inverseSquare (default) | smooth | sphere | root | sharp | linear.
   - `factor`（可省）：number — Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the second point the table writes for the start edge.
+  - `correctFaceAttributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default true).
 
 ### mesh.deleteElements
 
@@ -635,6 +636,7 @@ Insets faces the way Blender's Inset Faces does (bmo_inset.cc): by default the g
   - `edgeRail`（可省）：boolean — Region only: slide along the edge two adjacent faces share (default false).
   - `outset`（可省）：boolean — Region only: outset rather than inset, i.e. inset every face that is not given (hidden ones left out) with no open borders; depth still raises the given faces (Blender's Outset; default false).
   - `selectOuter`（可省）：boolean — Select the new ring of faces instead of the given faces (Blender's Select Outer; default false).
+  - `correctFaceAttributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default true).
 
 ### mesh.knife
 
@@ -717,6 +719,7 @@ Moves points to the given positions (this geometry's own space, meters). Writes 
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `meters`（必有）：numbers<f64>（可以空） — x y z for each point, in the same order as points, meters.
+  - `correctFaceAttributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
 ### mesh.randomize
 
@@ -1016,6 +1019,7 @@ Moves, rotates and scales points / edges / faces: first scale along this geometr
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in this geometry's own space, meters (default: the origin).
+  - `correctFaceAttributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
 ### mesh.transformAll
 
@@ -1044,6 +1048,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `guid`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to move in the asset's own tables.
   - `xform`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
+  - `correctFaceAttributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
 ### mesh.weldOnto
 
