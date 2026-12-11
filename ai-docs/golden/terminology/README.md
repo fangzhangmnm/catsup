@@ -12,6 +12,7 @@ user 2026-12-10：「把三维的文件契约和代码里所有出过门的名�
 | `guidance.txt` | 命名规范的指导意见。「定」= user 定过的，「议」= 这次普查归纳的建议、user 没定。 |
 | `terminology.gen.py` → `terminology.svg` | 给人看的图：指导意见在前，表在后。svg 不手改。 |
 | `inventory.gen.py` → `inventory.txt` | 程序里登记着的出过门的名字，一行一个（来源：`src/backward-compatibility/names-out-the-door.json`、`api/commands.md`）。 |
+| `param-renames.gen.py` → `param-renames.tsv` | 改名预览：照表里定下来的名字，列出每条命令、每个参数改名前后的样子和档（user定 / tentative / 建议改 / 只改大小写），看 diff 用。规则写在 gen.py 的表里。只出表，不改代码。 |
 | `snapshots/yyyymmdd-*` | 每次普查冻的一份 `terminology.tsv` 和 `inventory.txt`，冻了不改。 |
 
 下一次普查：跑 `python3 inventory.gen.py`，把 `inventory.txt` 和 `snapshots/` 里最近的一份 diff，多出来的行 = 新出门的名字；逐个加进 `terminology.tsv`，跑 `python3 terminology.gen.py`，再冻一份新的快照。
