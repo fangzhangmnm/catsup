@@ -12,12 +12,12 @@
 <text x="42" y="210" font-size="19" fill="#111" font-weight="bold" text-anchor="start">交互范式</text>
 <text x="42" y="234" font-size="13" fill="#333" font-weight="normal" text-anchor="start">用户模型，不是程序里的机制；和设备</text>
 <text x="42" y="253" font-size="13" fill="#333" font-weight="normal" text-anchor="start">没有上下层，是大纲</text>
-<text x="42" y="278" font-size="12" fill="#555" font-weight="normal" text-anchor="start">六种（名字 user 11-30 定；12-11 改</text>
+<text x="42" y="278" font-size="12" fill="#555" font-weight="normal" text-anchor="start">五种（名字 user 11-30 定；12-11 改</text>
 <text x="42" y="294" font-size="12" fill="#555" font-weight="normal" text-anchor="start">叫交互范式、VR 拆成两种、MCP 走</text>
-<text x="42" y="310" font-size="12" fill="#555" font-weight="normal" text-anchor="start">API 不算）：键鼠快捷、键鼠直观（杨</text>
-<text x="42" y="326" font-size="12" fill="#555" font-weight="normal" text-anchor="start">过模式，中心）、平板和笔、虚拟鼠标、</text>
-<text x="42" y="342" font-size="12" fill="#555" font-weight="normal" text-anchor="start">VR 射线、VR 直接触碰。后两种程序现</text>
-<text x="42" y="358" font-size="12" fill="#555" font-weight="normal" text-anchor="start">在认不出来。</text>
+<text x="42" y="310" font-size="12" fill="#555" font-weight="normal" text-anchor="start">API 不算、虚拟鼠标算设备不算范式）：</text>
+<text x="42" y="326" font-size="12" fill="#555" font-weight="normal" text-anchor="start">键鼠快捷、键鼠直观（杨过模式，中心）、</text>
+<text x="42" y="342" font-size="12" fill="#555" font-weight="normal" text-anchor="start">平板和笔、VR 射线、VR 直接触碰。VR</text>
+<text x="42" y="358" font-size="12" fill="#555" font-weight="normal" text-anchor="start">的两种程序现在认不出来。</text>
 <path d="M285 257 l9 0" stroke="#555" stroke-width="2" marker-end="url(#arr)"/>
 <rect x="296" y="182" width="254" height="150" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
 <text x="308" y="210" font-size="19" fill="#111" font-weight="bold" text-anchor="start">输入抽象层</text>
