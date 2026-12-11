@@ -1,7 +1,7 @@
 # 讨论：绘制工单第 12 刀（挪 point 时 corner 上的值）；remap 原子
 
 > created 2026-12-10 by Claude Fable 5.2。as-of 2026-12-10（主仓 7f9098c0，v0.23.39）。
-> 用语照 `ai-docs/golden/terminology/` 第一轮定的（point、corner、face、attribute、domain、element、uv）；代码里的名字没有改。
+> 用语照 `ai-docs/golden/用语规范/` 第一轮定的（point、corner、face、attribute、domain、element、uv）；代码里的名字没有改。
 > 状态（收束时）：第 12 刀的设计定了，等 user 说开工；remap 单立成第 13 刀（设计是 Claude Fable 5.2 提的，那一刀开工时再谈）；合并改成第 18 刀；slide 工具记在 UX 表第 109 件。施工没有开始。
 
 ## 一、第 12、13 刀合不合

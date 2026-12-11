@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# param-renames.gen.py —— 读 api/commands.md，照 terminology.tsv 里定下来的名字，列出每条命令、每个参数改名前后的样子（改名预览，看 diff 用）。
+# param-renames.gen.py —— 读 api/commands.md，照 用语规范.tsv 里定下来的名字，列出每条命令、每个参数改名前后的样子（改名预览，看 diff 用）。
 # created 2026-12-11 by Claude Opus 5.5（用语整改第一轮；user 12-10「先试行，我怎么看diff」）。只出表，不改代码。
 # 档：user定 / tentative / 建议改（AI）/ 只改大小写（snake_case，user 定的 C08、E38）。规则改了改这个文件里的表，再跑一遍。
 # 用法：python3 param-renames.gen.py   → param-renames.tsv

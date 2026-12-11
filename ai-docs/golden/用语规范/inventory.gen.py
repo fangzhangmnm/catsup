@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # inventory.gen.py —— 把程序里登记着的、出过门的名字抽成一份纯文本清单 inventory.txt（一行一个名字，排过序）。
 # created 2026-12-10 by Claude Fable 5.2。用法：python3 inventory.gen.py
-# 用处：下一次普查先跑它，再和 snapshots/ 里上一次冻的那一份 diff —— 多出来的行 = 还没进 terminology.tsv 的新名字。
+# 用处：下一次普查先跑它，再和 snapshots/ 里上一次冻的那一份 diff —— 多出来的行 = 还没进 用语规范.tsv 的新名字。
 # 来源两处（都是程序自己生成的登记，这个脚本不读源码）：
 #   src/backward-compatibility/names-out-the-door.json   文件里的名字：客户、字段、租客、跟着 major 走的声明
 #   api/commands.md                                       命令和参数

@@ -118,7 +118,7 @@
 - 两种情况都要守（user 12-10）：自动铺的 uv 一直能画、不出 NaN / 0 / 退化 / 重叠（拉伸随缘）；手动的 uv 不被动坏（有值的 corner 不被写成 NaN、(0,0)）。
 - 拖到退化再拖回来（user 12-10 的原则）：同一次拖动、撤销、马后炮改量回得来；另起一条命令拖回来 = 那条命令开着修正才回得来。
 - 不在这一刀：刀、对切、倒角、挤出、调位置的一族不加参数；移动工具的仪表盘上露不露开关（第 15 刀）；slide 工具（UX 表第 109 件）。
-- `mesh` 模块升 minor；文件格式不动。`correctFaceAttributes` 加进 `ai-docs/golden/terminology/terminology.tsv`。
+- `mesh` 模块升 minor；文件格式不动。`correctFaceAttributes` 加进 `ai-docs/golden/用语规范/用语规范.tsv`。
 
 **第 13 刀 remap**（2026-12-10；【AI 提的】，user 定的只有「单立」和名字的倾向）：
 - 依据：`ai-docs/20261111-paint-moves-design.md` 第五节「一个底层动作：按面把画搬过去」和它的五个用处；user 11-11「换地方存可以静默，重采样必须用户手动」；user 12-09「已经有的uv，然后交的是新铺的uv……相当于是增量还是重采样」（UV 系统不知道 texel，texel 跟不跟归绘制系统）。

@@ -2,7 +2,7 @@
 
 > created 2026-12-10 by Claude Opus 5.5。as-of 2026-12-10（主仓 f70b83e9 之后）。
 > 范围（user 开场）：「catsup 用语整改轮…这个session只管取名，不管backward compatibility，最后是填定下来的建议表，就是建议改成替换，然后不同颜色放建议和人类定的，以及tentative一共三档」。
-> 结果落在 `ai-docs/golden/terminology/`：`terminology.tsv` 的 verdict 一栏分三档（user定 / tentative / AI 建议：建议改、拿不准、保留），`guidance.txt` 加了五条「定」，`terminology.svg` 重画。**只定名字，代码一个字没改。**
+> 结果落在 `ai-docs/golden/用语规范/`：`terminology.tsv` 的 verdict 一栏分三档（user定 / tentative / AI 建议：建议改、拿不准、保留），`guidance.txt` 加了五条「定」，`terminology.svg` 重画。**只定名字，代码一个字没改。**
 > 带引号的是 user 原话（语音转写，错字照原样）；没带引号的是 AI 的说法。
 
 ## 第一场（12-10）：定了的（按话题）
@@ -113,7 +113,7 @@ user：「关键是用这个原则把下半场也更新一下」（user 12-11：
 
 ### 15. 指东西的参数、name、inset
 - user：「column其实是which column的语义对吧，能不能普查一下，所有的which xxx都应该有个id之类的」→ AI 普查 610 个参数：同一个角色叫法不一（被操作的 asset 叫 guid / asset / owner；新铸的 GUID 有七种叫法；dest 一个名字两种指法）。
-- 定：被操作的 asset 按角色叫 `asset`、部件命令里 `owner`（**tentative**，user：「先试行，我怎么看diff」→ 改名预览 `golden/terminology/param-renames.tsv`）；新铸的加 `new_` 前缀（**定**）。
+- 定：被操作的 asset 按角色叫 `asset`、部件命令里 `owner`（**tentative**，user：「先试行，我怎么看diff」→ 改名预览 `golden/用语规范/param-renames.tsv`）；新铸的加 `new_` 前缀（**定**）。
 - user：「我们系统里面是用int还是string来指的？如果是string或者guid为什么不用_name或者_guid…asset的name? property的name? attribute的name? 抓到一个大象！」→ AI：指东西四种 guid、name、index、path；name 有身份的键和给人看的标签两个意思。user：「指东西的四种叫 guid、name、index、path；name 专指当身份用的键。 可以」；AI 提 USD 的 display_name，user：「name 和displayname，我有点不建议，容易误导新手小白程序员，我们真的需要display_name吗」→ AI 同意不要。**定**：不加 display_name；asset 的 name 是标签、可重名，身份是 GUID。
 - 后缀：AI 查 glTF（node.mesh 不加）、USD、Blender（int 常加 _index、名字多半不加）、ORM（_id 是为了和对象本身区分），建议按角色起名不加后缀、两种指法才加。**user 没定**。
 - inset：user「快捷键是I对吧，那么叫inset…inset还是insert?…不过我们还是会往外啊，也许反而都叫offset更好？…也许不应该让名字跟着快捷键跑，这么说是不是两个extrude也都叫pushpull好？…以后sketchup的那个多面插件的pushpull又应该叫extrude?」→ AI：是 inset 不是 insert；名字取最知名的、和 Blender 的键同源，不是追快捷键；多面推拉插件就是普通的 extrude，支持 extrude 的决定；往外是 outset 选项。user：「好， 那么inset extrude好了」。**定**。
