@@ -915,13 +915,13 @@ Separates points / edges / faces into dest's mesh the way Blender's Separate > S
 
 ### mesh.set_edge_marks
 
-Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.
+Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges in the asset's own tables.
-  - `mark`（必有）：string — sharp | smooth | soft | hide | seam
+  - `mark`（必有）：string — sharp | smooth | soft | hidden | uv_seam
   - `on`（必有）：boolean — Set (true) or clear (false).
 
 ### mesh.shrink_fatten
