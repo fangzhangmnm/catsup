@@ -1,4 +1,4 @@
-// src/freeform/ops/delete.ts —— 删（不溶解；mesh.deleteElements 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
+// src/freeform/ops/delete.ts —— 删（不溶解；mesh.delete_elements 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十六刀「几何引擎收窄·上」）：从 src/freeform/commands.ts 的 deleteRule 原样搬来。
 // edited 2026-11-28 by Claude Opus 5.5：照 Blender 重写（设计 ai-docs/20261127-freeform-modeling/20261128-delete-like-blender-design.md；user 总账 1.946、1.949–1.951）。
 //   往上连带（删边先删走它的面、删点先删它的边）归中层；这里只管每种删法往下清什么。

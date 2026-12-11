@@ -1,9 +1,9 @@
 // src/document-model/expansion/part-commands.ts —— 部件的动作，登记成命令（大刀第十刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md）。
 // created 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十刀第 3 段）。
-// 名字都以 "document.part." 或者 "document.asset." 开头（part.makeUnique 2026-12-05 搬进部件引擎 src/systems/parts/，部件引擎工单第 3 刀，edited by Claude Opus 5.5）。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
+// 名字都以 "document.part." 或者 "document.asset." 开头（part.make_unique 2026-12-05 搬进部件引擎 src/systems/parts/，部件引擎工单第 3 刀，edited by Claude Opus 5.5）。参数都是 JSON；新的 GUID 一律由发起的人铸好、写在参数里。
 // 每条命令先查后做：owner 不在、部件不在、parts 认不出、参数样子不对 = 抛，说清是哪一样，什么都没写（查全在第一下写之前）。
 // 写只经 AssetWriter 的放、插、删、copy、remapUsers。命令不读摆放（setProperty / revertProperty 只是写、删那一格）。
-// 摆一份 = document.part.add；替换 = document.part.setAsset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
+// 摆一份 = document.part.add；替换 = document.part.set_asset；删一样东西照旧是工件的 remove（不连坐：摆着它的部件原样留着，变成找不到）。
 // 不做（记着）：做成组件、炸开、挪进另一个定义时带几何的那几种；口岸的那几条；清孤儿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.2 节）：去掉每次现编的那张「主人的全部部件」表和整张的 partsIn——
 //   要哪一项就 w.find(owner, ["parts", "items", { by: "guid", is: id }])（清单的地址 = parts-read.ts 的 PARTS_AT；2026-12-04 夜起清单住 parts 的 items 里），只查拿到的那几项认不认得出；清单里别的项（认不出的、重号的）命令不看（重号归规矩）。
@@ -11,14 +11,14 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的样子、run）。
 //   参数的样子（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：两个名字改了（统筹 11-24 转 user）——part.setOf → part.repoint、
-//   asset.duplicate → document.asset.shallowCopy（user 1.561）；参数、行为不变。之后又改：part.repoint → document.part.setAsset（user 1.563 定的）；
+//   asset.duplicate → document.asset.shallow_copy（user 1.561）；参数、行为不变。之后又改：part.repoint → document.part.set_asset（user 1.563 定的）；
 //   说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。说明写明是浅的：抄 JSON、表、表的说明，不抄 blob（工件的 copy 就是这样）。
 //   部件的身份照原来的要求只是非空字符串（string）；摆的、主人、新铸的 GUID 是 guid。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → document.part.setProperty（null 是普通的值）
-//   + document.part.revertProperty（拿掉这一格；user 1.567）；part.move → document.part.setOwner（换主人，放到最后；to = owner 抛）+ document.part.reorder（同一个主人里换先后；user 1.569）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → document.part.set_property（null 是普通的值）
+//   + document.part.revert_property_override（拿掉这一格；user 1.567）；part.move → document.part.set_owner（换主人，放到最后；to = owner 抛）+ document.part.reorder（同一个主人里换先后；user 1.569）。
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、document.part.add 的 part.asset、document.part.setAsset 的参数 asset。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；document.part.setProperty 也收 value（一个值给全部；values / value 正好给一个）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、document.part.add 的 part.asset、document.part.set_asset 的参数 asset。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；document.part.set_property 也收 value（一个值给全部；values / value 正好给一个）。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，五十一刀之后的三件之一）：找不到 / 已经在了 / 是现在的主人 / 摆的不是同一样换成自己的代号带字段（暂定）；owner 不在、部件不在 parts 里也改抛 CommandCanceled。
 // edited 2026-11-26 by Claude Opus 5.5（Catsup小弟，第五十一刀⑤）：第 96 行往后各条命令自己查参数不过改抛登记那一层的 CommandCanceled（一格没写 = 说一句 badArgs、交回 undefined）；「读不出来」那几处照旧抛。
 import type { AssetDoc, AssetWriter, Guid } from "../asset-workpiece/index.ts";
@@ -188,5 +188,5 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
     if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });
   } });
-  // document.asset.shallowCopy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
+  // document.asset.shallow_copy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
 }

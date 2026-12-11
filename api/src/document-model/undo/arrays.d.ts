@@ -3,13 +3,13 @@ import { type Json } from "./json.ts";
 /** 列的种类（attribute-unit，上岸表第 97 件；user 2026-11-29 定的七种和名字。edited 2026-11-29 by Claude Fable 5.2）。
  *  一列是哪一种，写在这一列自己的声明（ColumnSpec.type）里；一格多大由种类定，不另写：
  *    bool = 一个字节，0 或 1；enum = 一个字节，数是 names 里的第几个；index = 32 位整数，别的表的行号（of）；
- *    floatWithUnit / genericFloat = 64 位浮点，有限的数；intWithUnit / genericInt = 32 位整数。
- *  带量纲的数（floatWithUnit / intWithUnit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
+ *    float_with_unit / generic_float = 64 位浮点，有限的数；int_with_unit / generic_int = 32 位整数。
+ *  带量纲的数（float_with_unit / int_with_unit）必须写 unit；无量纲也是明写的一句单位。generic 的两种是序号、句柄这类，不带单位。
  *  容器只查声明的样子（哪种带哪几栏），不解释 of、unit：原样带着、原样交出来。unit 是不是度量衡小库登记过的，由 src/document-model/attribute-unit 的规矩查。
  *  声明建了就不改：换单位、换种类没有直接改写的路。
- *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 carried.type 里。
+ *  第八种 "unknown" = 不认识的种类（2026-12-04）：文件里那个种类的词这个程序不认识。一格多大看声明里的 store；词本身在 unknown_fields.type 里。
  *    容器照存法带着它、照常维护行，不解释它的数。 */
-export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "intWithUnit" | "genericFloat" | "genericInt" | "unknown";
+export type ColumnType = "bool" | "enum" | "index" | "float_with_unit" | "int_with_unit" | "generic_float" | "generic_int" | "unknown";
 /** 认识的七种（"unknown" 之外的）。 */
 export type KnownColumnType = Exclude<ColumnType, "unknown">;
 /** 一格怎么存（文件里那个数组自己写着的那四种）。只有不认识的种类要在声明里写它；认识的种类存法由种类定。 */
@@ -21,17 +21,17 @@ export interface ColumnSpec {
     readonly store?: ColumnStore;
     /** 只在 type 是 "index" 时有，而且必须有：这一列的数是哪一种东西的行号。非空的字符串。容器不解释它，原样带着、原样交出来。 */
     readonly of?: string;
-    /** 只在 type 是 "floatWithUnit" / "intWithUnit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
+    /** 只在 type 是 "float_with_unit" / "int_with_unit" 时有，而且必须有：单位那句话。非空的字符串。容器不解释它。 */
     readonly unit?: string;
     /** 只在 type 是 "enum" 时有，而且必须有：几号是什么名字（第 i 个 = 数 i 的名字）。1..256 个、非空、不重复。格里的数必须小于它的长度。 */
     readonly names?: readonly string[];
-    readonly width?: number;
+    readonly tuple_size?: number;
     /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
      *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
-    readonly inherit?: ColumnInheritance;
+    readonly inheritance?: ColumnInheritance;
     /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
-     *  type 是 "unknown" 时必须有 carried.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
-    readonly carried?: {
+     *  type 是 "unknown" 时必须有 unknown_fields.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
+    readonly unknown_fields?: {
         readonly [key: string]: Json;
     };
 }

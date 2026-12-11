@@ -25,7 +25,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (interp) return `${label}：列 ${String(interp.domain)}.${String(interp.column)} 的继承规则没写 interpolation，照默认补上了（${String(interp.interpolation)}）`;
   // 对 Selection 的指令（selection.*）：选着的图元这种几何没有这条指令，没动，别的照做了（部件引擎工单第 5 刀）
   if (said.includes("notSupported")) return `${o.done ?? label}（选着的点、边、面没有这个功能，没动）`;
-  // 改原点（part.setOrigin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做
+  // 改原点（part.set_origin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做
   if (said.includes("notPlaced")) return `${label}：没做，没有部件摆着这个定义（场景的根），挪了原点世界里的东西会动`;
   if (said.includes("usedOutsideParts")) return `${label}：没做，除了部件清单还有别的地方指着这个定义，那里看到的会动`;
   // 原点复位、应用缩放（2026-12-06）：缩放有 0、带镜像 = 没做
@@ -35,7 +35,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("noGeometryCommand")) return `${label}：没做，这种几何还不能整份${label === "炸开" ? "抄出来" : "挪"}`;
   // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
-  // 合并进这个（part.mergeInto，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈
+  // 合并进这个（part.join，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈
   if (said.includes("wouldLoop")) return `${label}：没做，要合并的部件里摆着留下的这一个，合并了会摆出圈`;
   // 应用修改器（modifier.apply，修改器工单第 5 刀，2026-12-08）：做不了的几种
   if (said.includes("modifierOff")) return `${label}：没做，这个修改器关着，没有算出来的可以写`;

@@ -73,23 +73,23 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
   });
 });
 
-describe("换主人、世界里不动（part.setParent，2026-12-06）经 APIRegistry 进公共随机走", () => {
+describe("换主人、世界里不动（part.set_parent，2026-12-06）经 APIRegistry 进公共随机走", () => {
   it("8 组 × 150 下全绿；真做成过，也说过「做不了」", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [61, 62, 63, 64, 65, 66, 67, 68], steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PARENT_ACTION)] });
     eq(r.steps, 1200, "8 × 150");
-    assert((SET_PARENT_SEEN.done ?? 0) > 0, `part.setParent 做成过：${J(SET_PARENT_SEEN)}`);
-    for (const code of ["wouldLoop", "cannotKeepPlace"]) assert((SET_PARENT_SEEN[code] ?? 0) > 0, `part.setParent 说过 ${code}：${J(SET_PARENT_SEEN)}`);
-    console.log(`    part.setParent 走到的：${J(SET_PARENT_SEEN)}`);
+    assert((SET_PARENT_SEEN.done ?? 0) > 0, `part.set_parent 做成过：${J(SET_PARENT_SEEN)}`);
+    for (const code of ["wouldLoop", "cannotKeepPlace"]) assert((SET_PARENT_SEEN[code] ?? 0) > 0, `part.set_parent 说过 ${code}：${J(SET_PARENT_SEEN)}`);
+    console.log(`    part.set_parent 走到的：${J(SET_PARENT_SEEN)}`);
   });
 });
 
-describe("把摆放写成给的数（part.setPlacement，2026-12-07）经 APIRegistry 进公共随机走", () => {
+describe("把摆放写成给的数（part.set_transform，2026-12-07）经 APIRegistry 进公共随机走", () => {
   it("8 组 × 150 下全绿；真做成过，也说过「做不了」", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [71, 72, 73, 74, 75, 76, 77, 78], steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PLACEMENT_ACTION)] });
     eq(r.steps, 1200, "8 × 150");
-    assert((SET_PLACEMENT_SEEN.done ?? 0) > 0, `part.setPlacement 做成过：${J(SET_PLACEMENT_SEEN)}`);
-    for (const code of ["badArgs", "partNotInOwner"]) assert((SET_PLACEMENT_SEEN[code] ?? 0) > 0, `part.setPlacement 说过 ${code}：${J(SET_PLACEMENT_SEEN)}`);
-    console.log(`    part.setPlacement 走到的：${J(SET_PLACEMENT_SEEN)}`);
+    assert((SET_PLACEMENT_SEEN.done ?? 0) > 0, `part.set_transform 做成过：${J(SET_PLACEMENT_SEEN)}`);
+    for (const code of ["badArgs", "partNotInOwner"]) assert((SET_PLACEMENT_SEEN[code] ?? 0) > 0, `part.set_transform 说过 ${code}：${J(SET_PLACEMENT_SEEN)}`);
+    console.log(`    part.set_transform 走到的：${J(SET_PLACEMENT_SEEN)}`);
   });
 });
 
@@ -97,7 +97,7 @@ describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegist
   it("8 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
     const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
     eq(r.steps, 1600, "8 × 200");
-    for (const n of ["part.transform", "part.duplicate", "part.create_parent", "part.make_unique", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale"]) {   // 后两条：2026-12-06   // part.mergeInto：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.addChild：第 7 刀；part.setOrigin：第 8 刀（2026-12-06）
+    for (const n of ["part.transform", "part.duplicate", "part.create_parent", "part.make_unique", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale"]) {   // 后两条：2026-12-06   // part.join：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.add_child：第 7 刀；part.set_origin：第 8 刀（2026-12-06）
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }

@@ -191,7 +191,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     const f = (await inspect(memoryFiles(files), opts())).open(), aw = f.workpiece, r = aw.reader;
     eq(Object.keys(r.find(G, []) as AssetDoc).join(","), "_type,_etag,_timestamp,_not_read", "只有类型的名字和保留的键");
     eq(r.domains(G).length, 0, "没有表");
-    for (const [name, args] of [["setProp", { asset: G, name: "x", value: { value: 1 } }], ["addGeo", { asset: G, kind: "k", indices: 1, cols: [{ name: "v", type: "generic_float" }] }], ["document.asset.set_geometry_metadata", { asset: G, key: "a", value: "1" }]] as const)
+    for (const [name, args] of [["setProp", { guid: G, name: "x", value: { value: 1 } }], ["addGeo", { guid: G, kind: "k", rows: 1, cols: [{ name: "v", type: "generic_float" }] }], ["document.asset.set_geometry_metadata", { asset: G, key: "a", value: "1" }]] as const)
       await rejects(() => doCall(aw.gestures, { name, args: args as never }), /content this program does not read/, `${name}：写不了`);
     doCall(aw.gestures, { name: "document.asset.copy", args: { from: G, new_asset: gid(78) } as never });
     eq(isNotReadAsset(r, gid(78)), true, "抄出来的也是整样拒读的");

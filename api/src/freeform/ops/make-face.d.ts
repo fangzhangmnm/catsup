@@ -29,7 +29,7 @@ export declare function faceBlocker(A: MeshView, ring: readonly number[]): FaceR
  * sel 里都是活着的行、没有重复（命令那边查过）。
  */
 export declare function planMakeFace(A: MeshView, sel: FaceSel): FacePlan | FaceRefused;
-/** 补面（mesh.fillFaces 的几何那一段，第四十六刀从命令里原样搬来）：做不成 = 说一句（代号 + 字段，why = 原因，只给开发；一格没写）、交回三个空的；
+/** 补面（mesh.make_edge_face 的几何那一段，第四十六刀从命令里原样搬来）：做不成 = 说一句（代号 + 字段，why = 原因，只给开发；一格没写）、交回三个空的；
  *  做成 = 新长出来的 { points, edges, faces }。（第四十九刀：以前交回原因字符串让命令去抛；五十一刀之后：cannotFill 拿掉，换成各自的代号。）
  *  造之前再核一遍（老的指令本体也核）：核出毛病 = 抛（写过的跟着这一步撤）。 */
 export declare function fillFaces(A: EditMesh, s: FaceSel): {

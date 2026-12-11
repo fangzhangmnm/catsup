@@ -8,7 +8,7 @@
 //   ② 现算的邻接两头对得上：面 ↔ 点对、面 ↔ 点、角 ↔ 点、边 ↔ 点对、边 ↔ 点。
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
-//   第四十一刀（底座补齐）开头加一道：④ mesh.addPrimitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
+//   第四十一刀（底座补齐）开头加一道：④ mesh.add_primitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";

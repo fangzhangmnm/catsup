@@ -3,9 +3,9 @@
 // 变换、移动、旋转、缩放、复制、挪这一族搬到了用户态（src/user-space/tools/transform.ts），对 Selection 下指令；那里不读网格。
 // 软选择和沿边滑的规矩是从原来的 src/freeform/tools/transform.ts 原样搬来的（2026-11-28 Claude Opus 5.5 写的），只有交出去的东西变了：
 //   · 软选择（照 Blender 的比例编辑）：按下那一刻算一次每个没选中的点离选区多远（../ops/proportional.ts，世界里量），按距离排好；每一帧只取半径以内那一段（二分），
-//     照系数算每个点（移动乘位移、旋转乘角度、缩放乘位移 = 工具给的 xf(w)），交 mesh.movePoints——只有跟着动的那些没选中的点；选中的点归 selection.transform。
+//     照系数算每个点（移动乘位移、旋转乘角度、缩放乘位移 = 工具给的 xf(w)），交 mesh.move_points——只有跟着动的那些没选中的点；选中的点归 selection.transform。
 //   · 沿边滑（照 Blender Edge / Vertex Slide 的轨道）：轨道 = 每个被挪的点连出去、另一头不在被挪的点里的边。拖出方向的第一帧挑轨：主点挑屏幕上和拖的方向最像的那条，
-//     别的点挑世界里方向和主点那条最像的；之后不换轨。拖的量换成沿主点那条轨的比例 t ∈ [0, 1]，每个点沿自己那条走同样的 t；没有轨的点不动。交 mesh.movePoints。
+//     别的点挑世界里方向和主点那条最像的；之后不换轨。拖的量换成沿主点那条轨的比例 t ∈ [0, 1]，每个点沿自己那条走同样的 t；没有轨的点不动。交 mesh.move_points。
 import type { Call } from "../../document-model/undo/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";

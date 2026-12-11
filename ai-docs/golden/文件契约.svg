@@ -182,7 +182,7 @@
 <text x="702" y="990" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">view.json</text>
 <text x="702" y="1008" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">视图：每个子模块各有各的号</text>
 <rect x="690" y="1026" width="286" height="46" rx="8" fill="#ffffff" stroke="#1a7f37" stroke-width="1"/>
-<text x="702" y="1046" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">app-state.json</text>
+<text x="702" y="1046" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">app_state.json</text>
 <text x="702" y="1064" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">AppState：每个子模块各有各的号</text>
 <rect x="674" y="1108" width="318" height="112" rx="10" fill="#f6f1fe" stroke="#8250df" stroke-width="1.8"/>
 <text x="690" y="1136" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">.catsup/references/</text>
@@ -401,8 +401,8 @@
 <text x="44" y="2756" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "container": "2.0.0",</text>
 <text x="44" y="2773" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "thumbnail": "thumbnail.jpg",</text>
 <text x="44" y="2790" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "tenants": [</text>
-<text x="44" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workpiece/", "who": "catsup-kernel" },</text>
-<text x="44" y="2824" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workbench/", "who": "catsup-workbench" } ] }</text>
+<text x="44" y="2807" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workpiece/", "who": "catsup_kernel" },</text>
+<text x="44" y="2824" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">    { "place": "workbench/", "who": "catsup_workbench" } ] }</text>
 <text x="44" y="2843" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">tenants 每行只有占哪里、是谁，没有号。thumbnail = 根上的缩略图（没有就不写这个</text>
 <text x="44" y="2861" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">键）。</text>
 <text x="44" y="2891" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">workpiece/kernel.json</text>
@@ -473,7 +473,7 @@
 <text x="1140" y="2909" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">BOOL。</text>
 <text x="1140" y="2936" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">attributes：每一列一条声明</text>
 <text x="1140" y="2956" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "point", "name": "position",</text>
-<text x="1140" y="2973" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "floatWithUnit", "unit": "1e-6 m", "array": "0" }</text>
+<text x="1140" y="2973" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "float_with_unit", "unit": "1e-6 m", "array": "0" }</text>
 <text x="1140" y="2990" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "corner", "name": "next",</text>
 <text x="1140" y="3007" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "index", "of": "corner", "array": "1" }</text>
 <text x="1140" y="3024" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "point", "name": "select", "type": "bool",</text>
@@ -483,8 +483,8 @@
 <text x="1154" y="3095" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array</text>
 <text x="1154" y="3112" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">= 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。</text>
 <text x="1140" y="3133" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
-<text x="1154" y="3133" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、</text>
-<text x="1154" y="3150" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">genericInt。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。</text>
+<text x="1154" y="3133" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">type = 列的种类，七个词：bool、enum、index、float_with_unit、int_with_unit、generic_float、</text>
+<text x="1154" y="3150" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">generic_int。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。</text>
 <text x="1140" y="3171" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">·</text>
 <text x="1154" y="3171" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则四栏）跟着种类</text>
 <text x="1154" y="3188" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">走；别的键程序不读、原样带着。</text>
@@ -552,7 +552,7 @@
 <text x="933.5" y="3535" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">有定义</text>
 <text x="1038" y="3535" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">选了哪些部件，每一个 = 从根下来的路径；最后选的那一个。不算改过。</text>
 <line x1="44" y1="3543" x2="1756" y2="3543" stroke="#d0d7de" stroke-width="1"/>
-<text x="44" y="3560" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">smooth_default</text>
+<text x="44" y="3560" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">default_smooth_mode</text>
 <text x="224" y="3560" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "mode": "hard", "angle": 30 }</text>
 <rect x="908" y="3546" width="51" height="20" rx="10" fill="#1a7f37"/>
 <text x="933.5" y="3560" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">有定义</text>

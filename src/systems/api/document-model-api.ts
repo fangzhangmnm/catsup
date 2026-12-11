@@ -3,15 +3,15 @@
 //   2026-12-05 搬到这里（user：「我觉得元婴的正确性是对api系统无知的」「参数的样子搬到 APIRegistry 一起做」）：元婴里只剩「名字 → 程序」。
 // 往元婴加一条命令 = 那边写程序，这里加一条说明和参数的样子（APIRegistry 建的时候对：文档里每条命令都得在某个模块里登记过，这里登记的每一条文档里都得有）。
 // 改一条命令的参数的样子、改名、删 = 这个模块的号要照规矩升（升 app 的版本号时 scripts/api-out-the-door.mts 对）。
-// part.makeUnique 部件引擎工单第 3 刀（2026-12-05）搬进部件引擎 src/systems/parts/，这里不再有 part 这个模块。edited by Claude Opus 5.5
+// part.make_unique 部件引擎工单第 3 刀（2026-12-05）搬进部件引擎 src/systems/parts/，这里不再有 part 这个模块。edited by Claude Opus 5.5
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "./registry.ts";
 
 const V1 = version(1, 0, 0);
-// document.asset 1.1.0（2026-12-09，绘制工单第 3 刀）：document.asset.addAttribute 的 spec.inheritance 多一栏可以省的 interpolation、grown 多一个词 nan；老的叫法照样叫得通。
+// document.asset 1.1.0（2026-12-09，绘制工单第 3 刀）：document.asset.add_attribute 的 spec.inheritance 多一栏可以省的 interpolation、grown 多一个词 nan；老的叫法照样叫得通。
 //   当天先照升号脚本的判法升成过 2.0.0，user：「改回minor」；脚本同一天改成认得「record 里只多了可以省的键 = minor」。
-// document.asset 1.2.0（2026-12-10，绘制工单第 11 刀；user 12-09 批）：多两条命令 document.asset.createBlob、document.asset.editBlob。
-const ASSET_VERSION = version(1, 2, 0);
+// document.asset 1.2.0（2026-12-10，绘制工单第 11 刀；user 12-09 批）：多两条命令 document.asset.create_blob、document.asset.edit_blob。
+const ASSET_VERSION = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/backward-compatibility/api-name-changes.ts
 
 const DOCUMENT_ASSET: ApiModule = {
   prefix: "document.asset", version: ASSET_VERSION, layer: "document-model",
@@ -40,7 +40,7 @@ const DOCUMENT_ASSET: ApiModule = {
         values: { shape: { kind: "map", keys: "string", of: { kind: "numbers", allowEmpty: true } }, optional: true, doc: "Attribute name to values for the new rows (count x that attribute's width); an attribute that is not given gets its default (0 / false; -1 for a row-number attribute)." },
       } },
     { name: "document.asset.copy",
-      doc: "Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallowCopy, which copies the owned things along.",
+      doc: "Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallow_copy, which copies the owned things along.",
       params: {
         from: { shape: { kind: "guid" }, doc: "The asset to copy." },
         new_asset: { shape: { kind: "guid" }, doc: "The new asset's guid (not in this file yet)." },
@@ -174,7 +174,7 @@ const DOCUMENT_ASSET: ApiModule = {
 };
 
 const DOCUMENT_PART: ApiModule = {
-  prefix: "document.part", version: version(1, 0, 1),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、default_smooth_mode）
+  prefix: "document.part", version: version(2, 0, 0),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、default_smooth_mode）
   layer: "document-model",
   commands: [
     { name: "document.part.add",

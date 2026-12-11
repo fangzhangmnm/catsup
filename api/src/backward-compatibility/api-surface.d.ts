@@ -24,7 +24,6 @@ export type ApiChange = {
     readonly name: string;
     readonly note: string;
 };
-/** 现在是空的：各模块都还在 1.0.0。 */
-export declare const API_NAME_CHANGES: readonly ApiChange[];
+/** 表本身（数据）在 src/systems/api/name-changes.ts（2026-12-11 起；这个文件夹不认识任何一条真的命令），叫的人递进来。 */
 /** 一个模块升到 major 的那一次，名单上不见了的命令在表里有没有去向（改名的 from、退役的 name）。交回没有去向的。 */
-export declare function withoutApiDestination(module: string, major: number, gone: readonly string[], table?: readonly ApiChange[]): string[];
+export declare function withoutApiDestination(module: string, major: number, gone: readonly string[], table: readonly ApiChange[]): string[];

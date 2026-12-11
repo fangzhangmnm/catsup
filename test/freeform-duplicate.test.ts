@@ -70,7 +70,7 @@ describe("复制的算法（bmo_duplicate_exec）", () => {
   });
 });
 
-describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
+describe("复制的命令（mesh.duplicate / mesh.duplicate_move）", () => {
   const G = "00000000-0000-4000-8000-000000000001";
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
@@ -79,7 +79,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
     d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
     return d;
   }
-  const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { guid: G, ...args } as never }]);
+  const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { asset: G, ...args } as never }]);
   const count = (d: Document) => (["point", "edge", "face"] as const).map((k) => d.reader.table(G, k)!.count).join("/");
   const sel = (d: Document) => (["point", "edge", "face"] as const).map((k) => selectedElements(d.reader, G, k).length).join("/");
 
@@ -108,7 +108,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicateMove）", () => {
     run(d, "mesh.duplicate", { faces: [other] });
     eq(activeSelectionOf(d.reader, G), null, "清空了");
   });
-  it("mesh.duplicateMove：抄出来的点挪 value，原来的不动；边上的标记照抄", () => {
+  it("mesh.duplicate_move：抄出来的点挪 value，原来的不动；边上的标记照抄", () => {
     const d = boxDoc(), v = meshViewOf(d.reader, G)!, f = 0, ring = v.ringPoints(f), e = v.cornerEdge(v.ringCorners(f)[0]);
     run(d, "mesh.set_edge_marks", { edges: [e], mark: "seam", on: true });
     const before = ring.map((p) => v.pointAt(p).slice());

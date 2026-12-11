@@ -10,8 +10,8 @@ import type { Args } from "../api/shape.ts";
 import type { DocumentLifecycle } from "./document-lifecycle.ts";
 
 // 1.1.0（2026-12-09）：doc.open 多一个可以省的参数 library，doc.rename 多一个可以省的参数 name。
-// 1.2.0（2026-12-09，接线的一摊）：多五条 doc.revert、doc.encrypt、doc.decrypt、doc.saveVersion、doc.unlockWithVersion；doc.unlock 也解图库里的作品。
-const DOC_VERSION = version(1, 2, 0);
+// 1.2.0（2026-12-09，接线的一摊）：多五条 doc.revert、doc.encrypt、doc.decrypt、doc.save_version、doc.unlock_with_version；doc.unlock 也解图库里的作品。
+const DOC_VERSION = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/backward-compatibility/api-name-changes.ts
 type Run = (l: DocumentLifecycle, args: Args) => Promise<unknown>;
 const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.new", params: {}, doc: "Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.", run: async (l) => { await l.newDocument(); return null; } },

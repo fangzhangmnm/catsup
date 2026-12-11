@@ -3,11 +3,11 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 export declare function makeUniqueCall(dependency: {
     ownClosure(guid: Guid): readonly Guid[];
 }, owner: Guid, parts: readonly string[], asset: Guid, mint: () => Guid): {
-    readonly name: "part.makeUnique";
+    readonly name: "part.make_unique";
     readonly args: {
         readonly owner: Guid;
         readonly parts: string[];
-        readonly guid: Guid;
+        readonly new_asset: Guid;
         readonly owned?: Record<string, Guid>;
     };
 };

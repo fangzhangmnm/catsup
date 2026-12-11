@@ -8,7 +8,7 @@
 import type { EditMesh } from "../../kernel/edit-mesh.ts";
 import { applyMoves, at, bestFitPlane, centroid, dot, groupsByEdges, len, pointNormal, scale, sub, unit, type AdjustResult, type Moves, type V3 } from "./shared.ts";
 
-export type FlattenPlane = "bestFit" | "normal" | V3;
+export type FlattenPlane = "best_fit" | "normal" | V3;
 export interface FlattenOptions {
   readonly plane: FlattenPlane;
   readonly origin?: V3;
@@ -25,7 +25,7 @@ export function flatten(m: EditMesh, points: readonly number[], edges: readonly 
     const custom = Array.isArray(o.plane);
     if (!custom && (g.length < 3 || g.every((p) => len(sub(at(m, p), at(m, g[0]))) <= 1e-6))) { skipped++; continue; }
     let center: V3, normal: V3;
-    if (o.plane === "bestFit") ({ center, normal } = bestFitPlane(g.map((p) => at(m, p))));
+    if (o.plane === "best_fit") ({ center, normal } = bestFitPlane(g.map((p) => at(m, p))));
     else if (o.plane === "normal") {   // LoopTools：点法向平均再归一
       center = centroid(m, g);
       const s: V3 = [0, 0, 0];

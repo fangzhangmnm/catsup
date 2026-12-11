@@ -1,6 +1,6 @@
 // src/freeform/tools/erase.ts —— 自由建模的「删除」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 2 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-erase.ts 原样搬，只重写碰数据的那一半：
-//   · 直接操作：按下点到的点 / 边 / 面，按住刮过去的都算，松手一次删掉（一步撤销）。交出去的命令 = mesh.deleteElements：
+//   · 直接操作：按下点到的点 / 边 / 面，按住刮过去的都算，松手一次删掉（一步撤销）。交出去的命令 = mesh.delete_elements：
 //     点 → 连着的边和面一起走；边 → 连着的面一起走；面 → 只删这张面（它独占的边和孤立的点一起走）。
 //   · 按住 Shift = 溶解（不开洞；user 10-30「自由建模里面shift是溶解」，以前是 Ctrl）：只收点和边，面不收。交出去的命令 = mesh.dissolve（2026-11-28 起，照 Blender 的溶解点 / 溶解边）。
 //   · 按真身拾取：底座每一帧先退回记号再问工具，读到的是这一下开头的样子（预演里已经删掉的照样点得到）。
@@ -9,7 +9,7 @@
 //   · 有选区时选区旁边挂一张小页：「删除」「溶解」两个钮（UX 表第 74 件，2026-12-02）；刮的那一套不看选区，照旧。
 // 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
 //   溶解时一样都溶不了，命令说一句 nothingToDissolve；溶了一部分、跳过几处不报（同 Blender）。
-// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：溶解改叫 mesh.dissolve（mesh.deleteElements 的 dissolve 开关没有了）。
+// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：溶解改叫 mesh.dissolve（mesh.delete_elements 的 dissolve 开关没有了）。
 // 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -62,7 +62,7 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
           const n = got.point.size + got.edge.size + got.face.size;
           if (!n) { c.hint(dissolve ? "溶解：刮过要溶解的边 / 点" : "删除：刮过要删的点 / 边 / 面"); return null; }
           c.hint(`${verb} ${n} 处`);
-          const args: Record<string, unknown> = { guid: layer };
+          const args: Record<string, unknown> = { asset: layer };
           if (got.point.size) args.points = sorted(got.point);
           if (got.edge.size) args.edges = sorted(got.edge);
           if (got.face.size) args.faces = sorted(got.face);
@@ -70,7 +70,7 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
         },
         settled() {
           if (dissolve) return;
-          // 这句凭的是「删除不会跳过」：mesh.deleteElements 要么全删、要么整条被拒，落定成了 = 刮到的 N 处都删了（命令不交回数）。
+          // 这句凭的是「删除不会跳过」：mesh.delete_elements 要么全删、要么整条被拒，落定成了 = 刮到的 N 处都删了（命令不交回数）。
           //   哪天删除会跳过了，这句必须改成读命令说的话（comments，第四十九刀起 settled 拿的是它）——「命令交回删了几处、跳过几处」是改契约，统筹去问 user（11-26）。
           return `删除了 ${got.point.size + got.edge.size + got.face.size} 处`;
         },

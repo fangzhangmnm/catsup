@@ -17,7 +17,7 @@ const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
 /** 一个手势里跑的几条命令：建一个 mesh 的定义，带着一行都没有的真相六列。properties = 别的 property（名字、部件……）。 */
 export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {
   return [
-    // 上岸表第 112 件（2026-11-30）：标准的登记单里 document.asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 document.asset.addAttribute
+    // 上岸表第 112 件（2026-11-30）：标准的登记单里 document.asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 document.asset.add_attribute
     { name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
   ];
 }

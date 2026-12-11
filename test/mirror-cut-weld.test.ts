@@ -60,12 +60,12 @@ describe("对称：切开和夹住", () => {
     api.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [outer[1]], matrix: [1, 0, 0, -0.5, 0, 1, 0, 0, 0, 0, 1, 0] } }] as Call[]);
     eq(P().find((p) => p.row === outer[1])!.x, 0.5, "照常挪");
   });
-  it("修改器关着 = 不夹；整份几何换坐标架（mesh.transformAll）不夹", () => {
+  it("修改器关着 = 不夹；整份几何换坐标架（mesh.transform_all）不夹", () => {
     const { api, P } = fresh();
     api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
-    api.runGesture([{ name: "mesh.transform_all", args: { asset: G, transform: { position: [-5, 0, 0] } } }] as Call[]);
+    api.runGesture([{ name: "mesh.transform_all", args: { asset: G, transform: { translation: [-5, 0, 0] } } }] as Call[]);
     assert(P().every((p) => p.x < 0), "整份挪过去了");
-    api.runGesture([{ name: "mesh.transform_all", args: { asset: G, transform: { position: [5, 0, 0] } } }] as Call[]);
+    api.runGesture([{ name: "mesh.transform_all", args: { asset: G, transform: { translation: [5, 0, 0] } } }] as Call[]);
     api.runGesture([{ name: "modifier.set", args: { asset: G, modifier: MOD, enabled: false } }] as Call[]);
     const outer = P().filter((p) => p.x > 0).map((p) => p.row);
     api.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [outer[0]], matrix: [1, 0, 0, -3, 0, 1, 0, 0, 0, 0, 1, 0] } }] as Call[]);

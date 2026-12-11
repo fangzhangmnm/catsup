@@ -6,9 +6,9 @@ import type { Call } from "../../document-model/undo/index.ts";
 type Dom = "point" | "edge" | "face";
 /** 选相似：每种图元能比的（type = 命令那一头的名字）。 */
 export const SIMILAR_MENU: Readonly<Record<Dom, readonly { readonly type: string; readonly label: string }[]>> = {
-  point: [{ type: "pointNormal", label: "法线" }, { type: "pointFaces", label: "挨着的面数" }, { type: "pointEdges", label: "连着的边数" }],
-  edge: [{ type: "edgeLength", label: "长度" }, { type: "edgeDirection", label: "方向" }, { type: "edgeFaces", label: "挨着的面数" }, { type: "edgeFaceAngle", label: "两面夹角" }, { type: "edgeSeam", label: "接缝" }, { type: "edgeSharp", label: "棱" }],
-  face: [{ type: "faceArea", label: "面积" }, { type: "faceSides", label: "边数" }, { type: "facePerimeter", label: "周长" }, { type: "faceNormal", label: "法线" }, { type: "faceCoplanar", label: "共面" }],
+  point: [{ type: "point_normal", label: "法线" }, { type: "point_faces", label: "挨着的面数" }, { type: "point_edges", label: "连着的边数" }],
+  edge: [{ type: "edge_length", label: "长度" }, { type: "edge_direction", label: "方向" }, { type: "edge_faces", label: "挨着的面数" }, { type: "edge_face_angle", label: "两面夹角" }, { type: "edge_seam", label: "接缝" }, { type: "edge_sharp", label: "棱" }],
+  face: [{ type: "face_area", label: "面积" }, { type: "face_sides", label: "边数" }, { type: "face_perimeter", label: "周长" }, { type: "face_normal", label: "法线" }, { type: "face_coplanar", label: "共面" }],
 };
 export const DOM_LABEL: Readonly<Record<Dom, string>> = { point: "点", edge: "边", face: "面" };
 export const similarCall = (guid: string, type: string): Call => ({ name: "mesh.select_similar", args: { asset: guid, type } });

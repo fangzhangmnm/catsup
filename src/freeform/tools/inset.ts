@@ -1,11 +1,11 @@
-// src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.insetFaces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
+// src/freeform/tools/inset.ts —— 新页面的「插入」（左柱「插入/倒角」那一格，id = offset；I 键盘起手）。交出去的命令 = mesh.inset_faces（照 Blender，src/freeform/ops/inset.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（user 11-28「为新页面做，都接上」）。手感照老页面的 src/editor/tools/mesh-inset.ts，只重写碰数据的那一半：
 //   · 和选区的关系 = ②b 立即选择指令式，只对面做（actsOn；UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在选区外的一张面上 = 插它，落定那一步里选区换成它；有选中的面 = 插选中的面；都没有 = 起不了，提示行说为什么。
 //   · 量法：离这些面的中心（屏幕）近了多少 × 中心那里每像素多少米；往中心拖 = 插得深，往外拖不会变负。对真的中心量，没有虚中心（2026-11-30 Claude Opus 5.5 对标 Blender editmesh_inset.cc：原来起点离中心不到 40 px 时另立虚中心，Blender 没有；代价同 Blender：起点贴着中心就插不深）。
 //   · 按住 Ctrl = 这一段拖的是抬高（往外拖 = 往法向那边抬，往里 = 往下压）；松开 Ctrl 接着调插多宽，两样都从当时的值接着走（Blender 插入里 Ctrl 也是调深度）。
 //   · 打数 = 插多宽（长度）。「量 /N」= 一共这么宽、平分成 N 圈；「量 *N」= 每圈这么宽、插 N 圈；只打「/N」「*N」= 宽照鼠标（UX 表第 44 件，user 12-02 照提案定）。
-//     插完原来的面还在里面、行号不变，所以 N 圈 = 同一组面连交 N 次 mesh.insetFaces（抬高也平分 / 每圈一样）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
+//     插完原来的面还在里面、行号不变，所以 N 圈 = 同一组面连交 N 次 mesh.inset_faces（抬高也平分 / 每圈一样）。选项（工具条）：各自 / 等宽 / 按边长 / 破口也插 / 沿边滑，同 Blender 的开关；落定后的小窗能改宽度、抬高和这几个开关。
 //   · 键盘起手（I）：只插选中的面。倒角（Ctrl+B / Ctrl+Shift+B、左栏的倒角）2026-12-03 分家成自己的工具类型 = tools/bevel.ts 的 BEVEL_TOOL。
 //   · 拖：选区里没有面、有边 = 倒边，只有点 = 倒点（老页面的「选面 = 插入、选边 / 点再拖 = 倒角」）。
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
@@ -27,10 +27,10 @@ import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from ".
 import { perStep, repeatSay, splitTypedRepeat, type TypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
-type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edgeRail: boolean; outset: boolean; selectOuter: boolean };
+type Flags = { individual: boolean; even: boolean; relative: boolean; boundary: boolean; edge_rail: boolean; outset: boolean; select_outer: boolean };
 const flagsOf = (o: Readonly<Record<string, string | number | boolean>>): Flags => ({
-  individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edgeRail: o.edgeRail === true,
-  outset: o.outset === true, selectOuter: o.selectOuter === true,
+  individual: o.individual === true, even: o.even !== false, relative: o.relative === true, boundary: o.boundary !== false, edge_rail: o.edgeRail === true,
+  outset: o.outset === true, select_outer: o.selectOuter === true,
 });
 /** 拖着时按键换的开关（只管这一下）。 */
 const TOGGLES: Readonly<Record<string, "individual" | "boundary" | "outset">> = { i: "individual", b: "boundary", o: "outset" };
@@ -160,8 +160,8 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
           // 圈数（UX 表第 44 件）：宽、抬高照打的时候的意思（/ = 一共，* = 每圈；没打份数 = 每圈）
           { key: "steps", def: { kind: "number", label: d.rep?.op === "/" ? "圈数（平分）" : "圈数", def: d.rep?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef },
           { key: "individual", def: bool("各自", d.flags.individual) }, { key: "even", def: bool("等宽", d.flags.even) }, { key: "relative", def: bool("按边长", d.flags.relative) },
-          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edgeRail) },
-          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.selectOuter) },
+          { key: "boundary", def: bool("破口也插", d.flags.boundary) }, { key: "edgeRail", def: bool("沿边滑", d.flags.edge_rail) },
+          { key: "outset", def: bool("往外插", d.flags.outset) }, { key: "selectOuter", def: bool("选外圈", d.flags.select_outer) },
         ],
         values: { thickness: d.thick, depth: d.depth, steps: d.rep?.n ?? 1, ...d.flags } as Record<string, OptionValue>,
         changed(v) {

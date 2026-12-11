@@ -4,7 +4,7 @@
 //   （样子确实不对的才算），直接对着文档叫，然后看：抛了 = 文档一格没变；没抛也没说话、文档却变了 = 元婴把样子不对的东西写进去了。
 // 写进去了的只许是下面 ALLOWED 那几种——元婴自己的定义本来就收、API 比它严的（元婴的引用 = 值是字符串的 ref，不要求是 GUID 的样子；部件的身份 = 非空的字符串；表的说明可以是空的）。
 // 第一次跑查出来、当时补在元婴里的五处：字节不是 0 到 255 的整数（setBlob / setBlobRange）；摆的不是引用、覆盖不是字典、覆盖里夹着数的数组（document.part.add）；
-//   摆的不是字符串（document.part.setAsset）；property 的名字不是字符串（document.part.setProperty / revertProperty）。
+//   摆的不是字符串（document.part.set_asset）；property 的名字不是字符串（document.part.set_property / revertProperty）。
 import { describe, it, eq, assert } from "./runner.mjs";
 import { DOCUMENT_MODEL_API, compileParams, type Param, type Shape } from "../src/systems/api/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
@@ -14,7 +14,7 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 /** 元婴自己的定义收、API 比它严的：命令的名字 + API 说哪里不对。 */
 const ALLOWED: readonly (readonly [string, RegExp])[] = [
   ["document.asset.set_geometry_metadata", /^value "" is not a non-empty string$/],
-  ["document.part.add", /^part\.(guid|asset) "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
+  ["document.part.add", /^entry\.(guid|asset) "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
   ["document.part.set_asset", /^asset "[^"]*" is not a lowercase 8-4-4-4-12 GUID$/],
 ];
 const show = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? `<${(x as object).constructor.name} ${Array.from(x as unknown as ArrayLike<number>)}>` : typeof x === "number" && !Number.isFinite(x) ? String(x) : x));

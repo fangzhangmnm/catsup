@@ -27,10 +27,10 @@ export interface Registration {
     readonly properties?: Readonly<Record<string, Version>>;
     /** 这一家登记的几何类型：名字 → 现在的号。两张登记单交了同一个名字 = 抛。 */
     readonly geometryTypes?: Readonly<Record<string, Version>>;
-    /** 这一家定义的 property 里只认定义上的那几个（2026-12-09，修改器收尾，试行）：部件的覆盖里写了不起作用，所以写覆盖的命令（document.part.add、document.part.setProperty）拒。
+    /** 这一家定义的 property 里只认定义上的那几个（2026-12-09，修改器收尾，试行）：部件的覆盖里写了不起作用，所以写覆盖的命令（document.part.add、document.part.set_property）拒。
      *  只许列自己 properties 里有的名字。文件里已经写在覆盖里的照样带着、不读（不替人删）。 */
     readonly definitionOnly?: readonly string[];
-    /** 这一家交的「格式名 → 这种 blob 怎么新建」（绘制工单第 11 刀，2026-12-10；user 12-09 批）：document.asset.createBlob 照格式名找。
+    /** 这一家交的「格式名 → 这种 blob 怎么新建」（绘制工单第 11 刀，2026-12-10；user 12-09 批）：document.asset.create_blob 照格式名找。
      *  元婴只把各家交的收成一张表、照格式名找，不看 blob 里面。两张登记单交了同一个格式名 = 抛。 */
     readonly blobKinds?: Readonly<Record<string, BlobKind>>;
     /** 读好的一样东西进门（文件协议收尾，2026-12-04）：放进工件之前，这一家可以把它整理成自己的规矩收得下的样子——只许补声明里没写的、挪声明里不认识的，

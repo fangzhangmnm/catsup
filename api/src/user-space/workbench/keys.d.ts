@@ -1,13 +1,13 @@
 import type { WorkbenchKey, WorkbenchSubmodule } from "./index.ts";
 import { type StoredLook, type LookPreset } from "../../look/check.ts";
-/** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，halfH = 那个深度上视野的半高。 */
+/** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，half_h = 那个深度上视野的半高。 */
 export interface EditorCamera {
     readonly target: readonly [number, number, number];
     readonly yaw: number;
     readonly pitch: number;
-    readonly halfH: number;
+    readonly half_h: number;
     readonly projection: "persp" | "ortho";
-    readonly fovY: number;
+    readonly fov_y: number;
 }
 export declare const EDITOR_CAMERA: WorkbenchKey<EditorCamera>;
 /** 当前工具（工具的 id；认不认识归底座：底座不认识的 id，装配的那一处不递过去）。 */

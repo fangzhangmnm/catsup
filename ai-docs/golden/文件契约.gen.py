@@ -196,7 +196,7 @@ def zip_picture(X, Y):
     T(rx_ + 126, ky + 28, "客户：工作台", 16, 700)
     pill(rx_ + 16, ky + 56, "1.0.0", GREEN)
     T(rx_ + 84, ky + 55, "自己的拍子", 13, fill=SUB)
-    for i, (f, d) in enumerate([("config.json", "配置：每个配置组各有各的号"), ("view.json", "视图：每个子模块各有各的号"), ("app-state.json", "AppState：每个子模块各有各的号")]):
+    for i, (f, d) in enumerate([("config.json", "配置：每个配置组各有各的号"), ("view.json", "视图：每个子模块各有各的号"), ("app_state.json", "AppState：每个子模块各有各的号")]):
         yy = ky + 72 + i * 56
         R(rx_ + 16, yy, rw - 32, 46, GREEN, fill="#ffffff", sw=1, rx=8)
         T(rx_ + 28, yy + 20, f, 13, 700, mono=True)
@@ -490,7 +490,7 @@ def shapes(X, Y):
     T(x, Y + 28, "清单和头（JSON）", 16, 700)
     y = Y + 56
     T(x, y, "manifest.json", 13, 700, mono=True); T(x + 120, y, "zip 容器的清单", 12, fill=SUB)
-    y = code(x, y + 20, ['{ "container": "2.0.0",', '  "thumbnail": "thumbnail.jpg",', '  "tenants": [', '    { "place": "workpiece/", "who": "catsup-kernel" },', '    { "place": "workbench/", "who": "catsup-workbench" } ] }'])
+    y = code(x, y + 20, ['{ "container": "2.0.0",', '  "thumbnail": "thumbnail.jpg",', '  "tenants": [', '    { "place": "workpiece/", "who": "catsup_kernel" },', '    { "place": "workbench/", "who": "catsup_workbench" } ] }'])
     y = para(x, y + 2, "tenants 每行只有占哪里、是谁，没有号。thumbnail = 根上的缩略图（没有就不写这个键）。", cw[0] - 32, 12, SUB) + 12
     T(x, y, "workpiece/kernel.json", 13, 700, mono=True); T(x + 180, y, "内核的头", 12, fill=SUB)
     y = code(x, y + 20, ['{ "kernel": "21.0.0",', '  "written_by": "CatsUp v0.20.2-…",', '  "conventions": { "up": "+Z", "length": "m",', '                   "angle": "deg", "color": "sRGB" } }'])
@@ -546,7 +546,7 @@ def shapes(X, Y):
     T(x, y, "attributes：每一列一条声明", 13, 700)
     y = code(x, y + 20, [
         '{ "domain": "point", "name": "position",',
-        '  "type": "floatWithUnit", "unit": "1e-6 m", "array": "0" }',
+        '  "type": "float_with_unit", "unit": "1e-6 m", "array": "0" }',
         '{ "domain": "corner", "name": "next",',
         '  "type": "index", "of": "corner", "array": "1" }',
         '{ "domain": "point", "name": "select", "type": "bool",',
@@ -554,7 +554,7 @@ def shapes(X, Y):
         '  "array": "2" }'])
     y += 6
     for t in ["domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array = 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。",
-              "type = 列的种类，七个词：bool、enum、index、floatWithUnit、intWithUnit、genericFloat、genericInt。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。",
+              "type = 列的种类，七个词：bool、enum、index、float_with_unit、int_with_unit、generic_float、generic_int。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。",
               "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则四栏）跟着种类走；别的键程序不读、原样带着。",
               "读的时候只照声明认，不从数组的名字里拆任何东西。"]:
         T(x, y + 14, "·", 13, 700)
@@ -581,7 +581,7 @@ def properties(X, Y):
         ("layer", '{ "value": { "ref": "<层的 GUID>" } }', "内核", "在哪一层。"),
         ("root", '{ "value": { "ref": "<根的 GUID>" } }', "有定义", "编辑器场景的根（editor_scenes 上）。"),
         ("view_layer", '{ "selected": [ ["<部件的 GUID>", …], … ], "active": ["<部件的 GUID>", …] | null }', "有定义", "选了哪些部件，每一个 = 从根下来的路径；最后选的那一个。不算改过。"),
-        ("smooth_default", '{ "mode": "hard", "angle": 30 }', "有定义", "网格的显示做法定的：没单独标的边怎么算软硬。"),
+        ("default_smooth_mode", '{ "mode": "hard", "angle": 30 }', "有定义", "网格的显示做法定的：没单独标的边怎么算软硬。"),
         ("name ……", '{ "value": "house" } 或者别的字典', "没有定义", "没有哪一家登记过定义的名字：没有这一版写的号，谁都能读写，永远带着、不拒读。"),
     ]
     y += 8

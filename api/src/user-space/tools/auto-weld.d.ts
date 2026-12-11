@@ -1,6 +1,6 @@
 import type { Call } from "../../document-model/undo/index.ts";
 import type { LastStepEdit } from "./tool.ts";
-/** 自动焊接的出厂距离 = mesh.weldOnto 的默认（0.0001 米，同按距离合并）。 */
+/** 自动焊接的出厂距离 = mesh.weld_onto 的默认（0.0001 米，同按距离合并）。 */
 export declare const AUTO_WELD_DISTANCE = 0.0001;
 /** 这一串命令说的话里焊掉了几个点；说了 weldSkipped = null（没焊）。 */
 export declare function weldedCount(said: readonly {

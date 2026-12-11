@@ -1,8 +1,8 @@
 // src/systems/select/index.ts —— 一下点击 → 要跑的命令（大刀第三十五刀，施工单 ai-docs/20261121-big-knife-workorder.md「第三十五刀」第 3 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十五刀）。
 // 纯函数：只读 reader，交回一串调用；不开手势、不写。调的人把这一串放进一步里跑（一下点击 = 一步，进撤销）。
-// 只用现成的三条底层命令：document.asset.addAttribute（第一次选的时候给那张表加 select 列：不给值 = 都是 0）、document.asset.setAttributeValues（选中 = 写 1，取消 = 写 0）、
-//   document.asset.setPropertyValues（写编辑器场景的 view_layer）。不加命令。
+// 只用现成的三条底层命令：document.asset.add_attribute（第一次选的时候给那张表加 select 列：不给值 = 都是 0）、document.asset.set_attribute_values（选中 = 写 1，取消 = 写 0）、
+//   document.asset.set_property_values（写编辑器场景的 view_layer）。不加命令。
 // select 列：普通的布尔，0 = 没选，1 = 选了（上岸表第 127 件，2026-12-02：每一格永远有值，清空一格的命令 asset.deleteAttributeValues 退役）。
 // 现在在哪一层（active_path）住在工作台的视图里（上岸表第 125 件，2026-12-01）：这里每个函数由叫的人递进来（layerPath），进一层 / 退一层不是命令、不在这里。
 // 点中的是什么（对着现在在哪一层 = active_path）：

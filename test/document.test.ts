@@ -240,7 +240,7 @@ describe("第二十一刀测试第 7 条：历史和修改门", () => {
 describe("上岸表第 116 件：doc.checkpoint 只转手", () => {
   it("转手的成员 = 检查点那个对象对外的成员；从它摸不到工件；建完的那一刻是干净的，改了就不一样", () => {
     const d = make();
-    const want = Object.getOwnPropertyNames(Checkpoint.prototype).filter((k) => k !== "undefined").sort();
+    const want = Object.getOwnPropertyNames(Checkpoint.prototype).filter((k) => k !== "constructor").sort();
     eq(J(Object.keys(d.checkpoint).sort()), J(want), "成员对得上（检查点加了成员、这里没跟上 = 红）");
     eq(d.checkpoint.dirty, false); eq(d.checkpoint.differences().length, 0);
     d.runGesture(SETUP);

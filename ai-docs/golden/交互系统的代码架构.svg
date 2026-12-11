@@ -108,8 +108,8 @@
 <text x="617.3" y="1032.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">locked（写法只有「选」的 partFlagCalls 一份）</text>
 <text x="617.3" y="1050.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；右键一行 = 底座的 context、点中的由清单交，弹</text>
 <text x="617.3" y="1068.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">出来的钉在那一行上；改名 = 定义的 name；拖 = pa</text>
-<text x="617.3" y="1086.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rt.setParent（世界里不动）/ document.part.reo</text>
-<text x="617.3" y="1104.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rder。</text>
+<text x="617.3" y="1086.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rt.set_parent（世界里不动）/ document.part.re</text>
+<text x="617.3" y="1104.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">order。</text>
 <text x="617.3" y="1127.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后的资源和孤儿（读依赖图）、素材架、图层各写一</text>
 <text x="617.3" y="1145.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">份，接口和树形列表不用改。</text>
 <text x="617.3" y="1168.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">物件设置窗口（2026-12-07）：一样东西的字段。盯</text>
@@ -118,13 +118,13 @@
 <text x="617.3" y="1222.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，不跟着选区变、不进撤销、不写选区。名字的读法和</text>
 <text x="617.3" y="1240.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改名的写法 = asset-name.ts（和层级共用）；藏起</text>
 <text x="617.3" y="1258.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、锁定、锁定选择 = 「选」的 partFlagCalls（和层</text>
-<text x="617.3" y="1276.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">级行尾的格子共用）；摆放的数 = part.setPlaceme</text>
-<text x="617.3" y="1294.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">nt；做成唯一 = part.makeUnique。窗只管盯着谁、</text>
-<text x="617.3" y="1312.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">开着哪一页；窗里的节由各家交（object-sections/s</text>
-<text x="617.3" y="1330.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ource.ts：page、sections、set、act），现在两家</text>
-<text x="617.3" y="1348.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">：part.ts（名字、这一份、摆放）、modifiers.ts</text>
-<text x="617.3" y="1366.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（「修改器」那一页：清单里一个条目一节）。加一摊</text>
-<text x="617.3" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">东西 = 写一家、交互内核递的那一串里加一行。</text>
+<text x="617.3" y="1276.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">级行尾的格子共用）；摆放的数 = part.set_transf</text>
+<text x="617.3" y="1294.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">orm；做成唯一 = part.make_unique。窗只管盯着谁</text>
+<text x="617.3" y="1312.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、开着哪一页；窗里的节由各家交（object-sections</text>
+<text x="617.3" y="1330.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">/source.ts：page、sections、set、act），现在</text>
+<text x="617.3" y="1348.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两家：part.ts（名字、这一份、摆放）、modifiers.</text>
+<text x="617.3" y="1366.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ts（「修改器」那一页：清单里一个条目一节）。加一</text>
+<text x="617.3" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">摊东西 = 写一家、交互内核递的那一串里加一行。</text>
 <rect x="954.7" y="772.0" width="314.8" height="629.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="966.7" y="794.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">组装</text>
 <text x="966.7" y="814.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">assembly.ts 77 行 · assembleInteraction</text>

@@ -5,7 +5,7 @@
 //   · PAINT_IMAGE_MAPPING —— 给显示的读法之一：一个定义的 image_mapping 读成一行一行。总接线递给「交给显示的三角形和线」（src/app/geometry-readings.ts）。
 //   · openPaintImagePixels —— 给显示的读法之二：一份文档里每张图现在合成好的像素和「哪几张要重拿」的账。总接线递给显示入口。
 // 第 11 刀（2026-12-10，Claude Fable 5.2）加的：
-//   · PAINT_API —— 命令的登记（前缀 paint.：paint.addImage、paint.stroke；./commands.ts）。命令要读的两样派生数据（每一格归谁、最后那一份的表面）
+//   · PAINT_API —— 命令的登记（前缀 paint.：paint.add_image、paint.stroke；./commands.ts）。命令要读的两样派生数据（每一格归谁、最后那一份的表面）
 //     从命令的上下文里拿（ctx.derivedData；2026-12-10 晚改的，头一版是总接线每份文档递一份读法 paintApi(reads)）。
 //   · readyPaintImage —— 把一张图解开（异步）：重开文件之后要接着画的人叫（脚本、以后的画笔工具）。
 // 一笔的手感（提案第 2.4 节 openStrokeFeel）不在这一刀里：它是给画笔工具用的，和工具一起做（第 16、17 刀）。接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节。
@@ -18,5 +18,5 @@ import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";
 
-/** paint 这个模块。号从 1.0.0 起：paint.addImage、paint.stroke。 */
-export const PAINT_API: ApiModule = Object.freeze({ prefix: "paint", version: version(1, 0, 0), layer: "system", commands: PAINT_COMMANDS });
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。 */
+export const PAINT_API: ApiModule = Object.freeze({ prefix: "paint", version: version(2, 0, 0), layer: "system", commands: PAINT_COMMANDS });

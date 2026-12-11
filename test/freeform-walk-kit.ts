@@ -68,7 +68,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
   switch (name) {
     case "mesh.add_primitive": {
       const s = 0.2 + rnd() * 2, kind = pick(KINDS);
-      return { name, args: { asset: g, kind: wild ? "teapot" : kind, frame: { o: v3(4), x: [1, 0, 0], y: [0, 1, 0], z: wild ? [0, 0, 0] : [0, 0, 1] }, size: [s, s * (0.5 + rnd()), /Loop|plane/.test(kind) ? 0 : s], ...(rnd() < 0.5 ? { segments: pick([3, 4, 6, 8]) } : {}) } };
+      return { name, args: { asset: g, kind: wild ? "teapot" : kind, frame: { o: v3(4), x: [1, 0, 0], y: [0, 1, 0], z: wild ? [0, 0, 0] : [0, 0, 1] }, size: [s, s * (0.5 + rnd()), /_loop|plane/.test(kind) ? 0 : s], ...(rnd() < 0.5 ? { segments: pick([3, 4, 6, 8]) } : {}) } };
     }
     case "mesh.transform_points": {
       const all = live(g, "point"), pts = rnd() < 0.3 ? all : uniq(rows("point", 6)), a = rnd() * Math.PI, c = Math.cos(a), s = Math.sin(a), t = v3(1);
@@ -77,14 +77,14 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     }
     case "mesh.transform": {   // 部件引擎工单第 5 刀：点、边、面三样都收；参数是一块变换（挪、转、缩加一个中心）
       const t: Record<string, number[] | { axis: number[]; angle: number }> = {};
-      if (rnd() < 0.7) t.position = v3(1);
+      if (rnd() < 0.7) t.translation = v3(1);
       if (rnd() < 0.5) t.rotation = { axis: wild ? [0, 0, 0] : pick([[0, 0, 1], [1, 1, 1], v3(1).map((x) => x + 0.01)]), angle: pick([90, 45, -30, 120, 17.5]) };
       if (rnd() < 0.3) t.scale = pick([[2, 2, 2], [1, 3, 1], [0.5, 2, 1], [1, 1, 0]]);
       return { name, args: { asset: g, ...(rnd() < 0.6 ? { points: uniq(rows("point", 4)) } : {}), ...(rnd() < 0.5 ? { edges: uniq(rows("edge", 3)) } : {}), ...(rnd() < 0.5 ? { faces: uniq(rows("face", 2)) } : {}), transform: t, ...(rnd() < 0.5 ? { pivot: v3(2) } : {}) } };
     }
     case "mesh.transform_all": {   // 部件引擎工单第 8 刀：整份几何；参数和 mesh.transform 一样，只是不点名
       const t: Record<string, number[] | { axis: number[]; angle: number }> = {};
-      if (rnd() < 0.8) t.position = v3(1);
+      if (rnd() < 0.8) t.translation = v3(1);
       if (rnd() < 0.3) t.rotation = { axis: wild ? [0, 0, 0] : pick([[0, 0, 1], [1, 1, 1]]), angle: pick([90, 45, -30]) };
       if (rnd() < 0.2) t.scale = pick([[2, 2, 2], [1, 3, 1]]);
       return { name, args: { asset: g, transform: t, ...(rnd() < 0.3 ? { pivot: v3(2) } : {}) } };
@@ -96,7 +96,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     case "mesh.select_more": case "mesh.select_less": return { name, args: { asset: g, ...(rnd() < 0.3 ? { face_step: false } : {}) } };
     case "mesh.select_linked": { const which = pick(["point", "edge", "face"]); return { name, args: { asset: g, [which]: row(which), ...(rnd() < 0.3 ? { deselect: wild ? "yes" : true } : {}) } }; }
     case "mesh.select_shortest_path": { const k = pick(["point", "edge", "face"]); return { name, args: { asset: g, domain: wild ? "teapot" : k, from: row(k), to: row(k), ...(rnd() < 0.3 ? { face_step: true } : {}), ...(rnd() < 0.3 ? { topology_distance: true } : {}), ...(rnd() < 0.3 ? { fill: true } : {}), ...(rnd() < 0.2 ? { skip: 1, nth: pick([1, 2]), offset: pick([0, 1, -1]) } : {}) } }; }
-    case "mesh.select_similar": return { name, args: { asset: g, type: wild ? "teapot" : pick(["pointNormal", "pointFaces", "pointEdges", "edgeLength", "edgeDirection", "edgeFaces", "edgeFaceAngle", "edgeSeam", "edgeSharp", "faceMaterial", "faceArea", "faceSides", "facePerimeter", "faceNormal", "faceCoplanar"]), ...(rnd() < 0.4 ? { compare: pick(["equal", "greater", "less"]) } : {}), ...(rnd() < 0.4 ? { threshold: pick([0, 0.01, 0.1, 0.5]) } : {}) } };
+    case "mesh.select_similar": return { name, args: { asset: g, type: wild ? "teapot" : pick(["point_normal", "point_faces", "point_edges", "edge_length", "edge_direction", "edge_faces", "edge_face_angle", "edge_seam", "edge_sharp", "face_material", "face_area", "face_sides", "face_perimeter", "face_normal", "face_coplanar"]), ...(rnd() < 0.4 ? { compare: pick(["equal", "greater", "less"]) } : {}), ...(rnd() < 0.4 ? { threshold: pick([0, 0.01, 0.1, 0.5]) } : {}) } };
     case "mesh.select_non_manifold": return { name, args: { asset: g, ...(rnd() < 0.4 ? { extend: false } : {}), ...(rnd() < 0.3 ? { points: false } : {}), ...(rnd() < 0.3 ? { boundary: false } : {}) } };
     case "mesh.select_nth": { const k = pick(["point", "edge", "face"]); return { name, args: { asset: g, [k]: row(k), ...(rnd() < 0.4 ? { skip: wild ? 0 : pick([1, 2]), nth: pick([1, 2]), offset: pick([0, 1, 3]) } : {}) } }; }
     case "mesh.select_sharp_edges": return { name, args: { asset: g, ...(rnd() < 0.5 ? { sharpness: wild ? -1 : rnd() * Math.PI } : {}) } };
@@ -196,7 +196,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     // 2026-12-02（UX 表第 47 件）：位置调整十条。多半给整份或连着的一片（才成环），少数乱给
     case "mesh.flatten": case "mesh.straighten": {
       const all = live(g, "point"), ps = rnd() < 0.5 ? all : uniq(rows("point", 6)), es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 4));
-      const shape: Record<string, unknown> = name === "mesh.flatten" ? { plane: pick<unknown>(["bestFit", "normal", v3(2), [0, 0, 1]]) } : { line: pick<unknown>(["bestFit", "ends", v3(2), [1, 0, 0]]) };
+      const shape: Record<string, unknown> = name === "mesh.flatten" ? { plane: pick<unknown>(["best_fit", "normal", v3(2), [0, 0, 1]]) } : { line: pick<unknown>(["best_fit", "ends", v3(2), [1, 0, 0]]) };
       return { name, args: { asset: g, points: ps, edges: es, ...shape, ...(rnd() < 0.3 ? { groups: wild ? "all" : "together" } : {}), ...(rnd() < 0.2 ? { origin: v3(2) } : {}), ...(rnd() < 0.3 ? { influence: wild ? 2 : rnd() } : {}) } as never };
     }
     case "mesh.make_circle": {

@@ -15,11 +15,11 @@ import { version, type Version } from "../../backward-compatibility/index.ts";
 
 /** 定义上的 property：角上的哪一列 → 怎么自动 pack。 */
 export const UV_LAYOUT = "uv_layout";
-export const UV_LAYOUT_VERSION: Version = version(1, 0, 0);
+export const UV_LAYOUT_VERSION: Version = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工）：条目里的 density 改叫 texel_density（和 uv.layout 的参数同一个词），没有转换
 /** 一个一个条目放在值里的哪个键。 */
 export const UV_LAYOUT_ITEMS = "items";
 /** 条目里的键。 */
-export const LAYOUT_ENTRY = Object.freeze({ method: "method", density: "density" } as const);
+export const LAYOUT_ENTRY = Object.freeze({ method: "method", density: "texel_density" } as const);
 /** method 的两个词。 */
 export const LAYOUT_METHOD = Object.freeze({ perFace: "per_face", manual: "manual" } as const);
 export const isLayoutMethod = (m: unknown): boolean => m === LAYOUT_METHOD.perFace || m === LAYOUT_METHOD.manual;

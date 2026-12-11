@@ -1,6 +1,6 @@
 // src/systems/select/route.ts —— 两层之间的路线：两条路径分岔之后各自经过的每一层的摆放，照文件里写的读出来（不乘、不折）。
 // created 2026-12-06 by Claude Fable 5.2。从 src/systems/selection-broadcasting/commands.ts 搬来（部件引擎工单第 9 刀写的 placementsAlong / routeBetween，读法没变）：
-//   层级窗口里拖一行换主人（part.setParent）也要同一条路线，读法只留这一份。路径（从编辑器场景的根下来的部件 GUID）是「选」这一家的东西，所以住这里。
+//   层级窗口里拖一行换主人（part.set_parent）也要同一条路线，读法只留这一份。路径（从编辑器场景的根下来的部件 GUID）是「选」这一家的东西，所以住这里。
 //   折进部件的摆放 = 部件引擎的 placement-math.ts；乘到点上 = 管那种几何的那一家。
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";

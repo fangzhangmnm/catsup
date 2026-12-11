@@ -4,7 +4,7 @@ export declare const REFERENCE_DIRECTORY: string;
 /** 参考窗在容器的清单里那一行写的名字（参考窗是容器转租出去的一个客户）。清单里不写号、这里也不编号（user 2026-12-04：号归客户自己管）：
  *  牌组的格式和号归参考窗的库，读不读得了由库说（见上面「读不了的」）。 */
 export declare const REFERENCE_CLIENT: Readonly<{
-    who: "reference-window";
+    who: "reference_window";
 }>;
 /** 单张超过这么多字节先问（家族的提醒线）。 */
 export declare const ASK_ABOVE: number;

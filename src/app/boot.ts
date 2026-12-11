@@ -206,7 +206,7 @@ function documentOptions(): DocumentOptions {
  *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
 const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics()) });
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
-/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob；paint.addImage 叫它）。 */
+/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
 const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API];
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */

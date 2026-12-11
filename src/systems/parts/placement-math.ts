@@ -10,9 +10,9 @@
 //   K = 缩放：沿主人的轴 = diag(k)；给了缩放的朝向 F（scaleOrientation）= F·diag(k)·Fᵀ。
 //   缩放沿的轴和部件自己的轴斜着、倍数又不一样时，真的结果带切变，存不了：交回 "shear"，由命令拦下说原因
 //   （部件引擎工单第 6 刀，2026-12-05；user 10-26「如果发生斜切能不能在发生的时候护栏住，然后提示报错？」「不应该静默break」。第 3 刀照 Blender 把切变丢掉的做法退掉了）。
-// 改原点（part.setOrigin）：定义的原点挪到它现在坐标里的 o（里面的东西都减 o）之后，摆着它的一份摆放要在世界里不动：p' = p + R·diag(S)·o，旋转和缩放原样。
+// 改原点（part.set_origin）：定义的原点挪到它现在坐标里的 o（里面的东西都减 o）之后，摆着它的一份摆放要在世界里不动：p' = p + R·diag(S)·o，旋转和缩放原样。
 // 抄进另一个主人（part.duplicate 的 dest，第 9 刀）：顺着路线一层一层折——往上一层 = 那一层的摆放 × 这一份（overParent），往下一层 = 那一层的摆放的逆 × 这一份（underParent）。
-// 换主人（part.createParent）：新的摆放 = 新父亲的摆放的逆 × 原来的摆放；带切变（新父亲缩放不均匀又和孩子斜着）、新父亲缩放有 0 = 做不到，交回 null。
+// 换主人（part.create_parent）：新的摆放 = 新父亲的摆放的逆 × 原来的摆放；带切变（新父亲缩放不均匀又和孩子斜着）、新父亲缩放有 0 = 做不到，交回 null。
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 
 export type Vec3 = readonly [number, number, number];

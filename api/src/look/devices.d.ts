@@ -3,13 +3,13 @@ import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./chec
 export interface DeviceFill {
     readonly tones: {
         readonly levels: number | null;
-        readonly bitsPerChannel: number | null;
+        readonly bits_per_channel: number | null;
     };
     readonly pixel: LookPixel;
     readonly panel: LookPanel;
     readonly cell: LookCell;
-    readonly glow: LookGlow | null;
-    readonly ghostSeconds: number;
+    readonly bloom: LookGlow | null;
+    readonly ghost_seconds: number;
     readonly shell: LookShell | null;
 }
 export interface Device {

@@ -7,7 +7,7 @@ export declare const UV_LAYOUT_ITEMS = "items";
 /** 条目里的键。 */
 export declare const LAYOUT_ENTRY: Readonly<{
     readonly method: "method";
-    readonly density: "density";
+    readonly density: "texel_density";
 }>;
 /** method 的两个词。 */
 export declare const LAYOUT_METHOD: Readonly<{

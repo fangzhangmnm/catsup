@@ -65,7 +65,7 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 // 大刀第四十六刀（edited 2026-11-26 by Claude Opus 5.5）：内存版当对照——同一条命令在文档上跑一遍、同一个算法文件在内存版（src/freeform/kernel/edit-mesh-in-memory.ts）上跑一遍，
 //   几何逐个一样（每一种图元行数、死活、点的位置、边的两个点、面的一圈）。先接已经换成新写法、有几何那一段的四条（标边没有几何那一段，不比）。
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
-// 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.deleteElements 照比。
+// 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.delete_elements 照比。
 const CROSS = ["mesh.add_primitive", "mesh.delete_elements", "mesh.make_edge_face", "mesh.flip_faces", "mesh.transform_points", "mesh.dissolve", "mesh.merge_each", "mesh.merge_by_distance", "mesh.merge_points", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.move_points", "mesh.duplicate", "mesh.duplicate_move", "mesh.transform", "mesh.transform_all", "mesh.shrink_fatten"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
@@ -101,19 +101,19 @@ function runAlgorithm(c: Call, m: EditMesh): void {
     addPrimitive(m, { kind, frame: { o: arr3(f.o), x: arr3(f.x), y: arr3(f.y), z: arr3(f.z) }, size: [sz[0], sz[1], isFlat(kind) ? 0 : sz[2]], segments: a.segments === undefined ? 16 : (a.segments as number) });
   } else if (c.name === "mesh.delete_elements") deleteElements(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points), a.only === true);
   else if (c.name === "mesh.delete_loose") deleteLoose(m, rowsArg(a.faces), rowsArg(a.edges), rowsArg(a.points));
-  else if (c.name === "mesh.dissolve_limited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angleLimit as number | undefined, dissolveBoundaries: a.dissolveBoundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
+  else if (c.name === "mesh.dissolve_limited") dissolveLimit(m, rowsArg(a.edges), rowsArg(a.points), { angleLimit: a.angle_limit as number | undefined, dissolveBoundaries: a.dissolve_boundaries === true, delimitNormal: a.delimit === undefined || (a.delimit as string[]).includes("normal") });
   else if (c.name === "mesh.dissolve_degenerate") dissolveDegenerate(m, rowsArg(a.edges), a.distance === undefined ? 0.0001 : (a.distance as number));
   else if (c.name === "mesh.make_edge_face") fillFaces(m, { points: rowsArg(a.points), edges: rowsArg(a.edges), faces: rowsArg(a.faces) });   // 做不成 = 两边都说一句、都不动
   else if (c.name === "mesh.shrink_fatten") shrinkFatten(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }, a.distance as number, a.even === true);
-  else if (c.name === "mesh.transform_points") transformPoints(m, rowsArg(a.points), Array.from(a.xform as ArrayLike<number>));
+  else if (c.name === "mesh.transform_points") transformPoints(m, rowsArg(a.points), Array.from(a.matrix as ArrayLike<number>));
   else if (c.name === "mesh.transform" || c.name === "mesh.transform_all") {   // transformAll（第 8 刀）= 全部的点；对照另写一遍（不用命令那一层拼矩阵的函数）：边、面 → 点；每个点 x ↦ c + Q·K·(x − c) + t，Q 用罗德里格斯公式
-    const t = a.transform as { position?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
+    const t = a.transform as { translation?: number[]; rotation?: { axis: number[]; angle: number }; scale?: number[] }, cc = (a.pivot as number[] | undefined) ?? [0, 0, 0];
     const ps = new Set<number>(c.name === "mesh.transform_all" ? m.allPoints() : rowsArg(a.points));
     for (const e of rowsArg(a.edges)) for (const q of m.edgePoints(e)) ps.add(q);
     for (const f of rowsArg(a.faces)) for (const q of m.ringPoints(f)) ps.add(q);
     const list = [...ps].sort((x, y) => x - y);
-    if (list.length && (t.position || t.rotation || t.scale)) {
-      const k = t.scale ?? [1, 1, 1], d = t.position ?? [0, 0, 0], out: number[] = [];
+    if (list.length && (t.translation || t.rotation || t.scale)) {
+      const k = t.scale ?? [1, 1, 1], d = t.translation ?? [0, 0, 0], out: number[] = [];
       for (const q of list) {
         const P = m.pointAt(q), v = [(P[0] - cc[0]) * k[0], (P[1] - cc[1]) * k[1], (P[2] - cc[2]) * k[2]];
         let w = v;
@@ -127,15 +127,15 @@ function runAlgorithm(c: Call, m: EditMesh): void {
       m.movePoints(list, out);
     }
   }
-  else if (c.name === "mesh.move_points") { const ps = rowsArg(a.points); if (ps.length) m.movePoints(ps, Array.from(a.meters as ArrayLike<number>)); }   // 2026-11-28（软选择挪点）
+  else if (c.name === "mesh.move_points") { const ps = rowsArg(a.points); if (ps.length) m.movePoints(ps, Array.from(a.new_positions as ArrayLike<number>)); }   // 2026-11-28（软选择挪点）
   else if (c.name === "mesh.dissolve") {   // 照 commands.ts 里的先后：点、边、面；前面溶掉了的跳过
     const flag = (k: string): boolean | undefined => (a[k] === undefined ? undefined : a[k] === true);
     const ps = rowsArg(a.points), es = rowsArg(a.edges), fs = rowsArg(a.faces);
-    if (ps.length) dissolveVerts(m, ps, { faceSplit: flag("faceSplit"), boundaryTear: flag("boundaryTear") });
+    if (ps.length) dissolveVerts(m, ps, { faceSplit: flag("face_split"), boundaryTear: flag("boundary_tear") });
     const es2 = es.filter((e) => m.edgeAlive(e));
-    if (es2.length) dissolveEdges(m, es2, { useVerts: flag("useVerts"), faceSplit: flag("faceSplit"), angleThreshold: a.angleThreshold as number | undefined });
+    if (es2.length) dissolveEdges(m, es2, { useVerts: flag("use_points"), faceSplit: flag("face_split"), angleThreshold: a.angle_threshold as number | undefined });
     const fs2 = fs.filter((f) => m.faceAlive(f));
-    if (fs2.length) dissolveFaces(m, fs2, { useVerts: flag("useVerts") });
+    if (fs2.length) dissolveFaces(m, fs2, { useVerts: flag("use_points") });
   } else if (c.name === "mesh.duplicate" || c.name === "mesh.duplicate_move") {   // 2026-12-02：复制；照 commands.ts 的胶水，抄出来的点再挪 value
     const r = duplicate(m, { faces: rowsArg(a.faces), edges: rowsArg(a.edges), points: rowsArg(a.points) }), v = rowsArg(a.value), rows = r.points.copies;
     if (v.length === 3 && rows.length && v.some((x) => x !== 0)) { const at = new Float64Array(3 * rows.length); m.pointsAt(rows, at); for (let i = 0; i < rows.length; i++) for (let k = 0; k < 3; k++) at[3 * i + k] += v[k]; m.movePoints(rows, at); }
@@ -157,15 +157,15 @@ function positionAdjust(name: string, a: Record<string, unknown>, m: EditMesh): 
   const groups = (a.groups ?? "connected") as "connected" | "together", influence = num("influence", 1), axes = (a.axes ?? [true, true, true]) as [boolean, boolean, boolean];
   const pick = <T,>(k: string, d: T): T => (a[k] === undefined ? d : (a[k] as T));
   const opt = (k: string, v: V3 | undefined) => (v ? { [k]: v } : {});
-  if (name === "mesh.flatten") flatten(m, rowsArg(a.points), rowsArg(a.edges), { plane: (a.plane ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
-  else if (name === "mesh.straighten") straighten(m, rowsArg(a.points), rowsArg(a.edges), { line: (a.line ?? "bestFit") as never, ...opt("origin", v3("origin")), groups, influence });
+  if (name === "mesh.flatten") flatten(m, rowsArg(a.points), rowsArg(a.edges), { plane: (a.plane ?? "best_fit") as never, ...opt("origin", v3("origin")), groups, influence });
+  else if (name === "mesh.straighten") straighten(m, rowsArg(a.points), rowsArg(a.edges), { line: (a.line ?? "best_fit") as never, ...opt("origin", v3("origin")), groups, influence });
   else if (name === "mesh.make_circle") makeCircle(m, rowsArg(a.points), rowsArg(a.edges), rowsArg(a.faces), { fit: pick("fit", "best"), ...(a.radius === undefined ? {} : { radius: a.radius as number }), regular: a.regular !== false, angle: num("angle", 0), influence });
   else if (name === "mesh.to_sphere") toSphere(m, rowsArg(a.points), { factor: num("factor", 1), ...opt("center", v3("center")) });
   else if (name === "mesh.space_evenly") spaceEvenly(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), influence });
   else if (name === "mesh.curve") curve(m, rowsArg(a.points), { interpolation: pick("interpolation", "cubic"), regular: a.regular !== false, boundaries: a.boundaries === true, restriction: pick("restriction", "none"), influence });
   else if (name === "mesh.relax") relax(m, rowsArg(a.edges), { interpolation: pick("interpolation", "cubic"), iterations: num("iterations", 1), regular: a.regular !== false });
   else if (name === "mesh.smooth_points") smoothPoints(m, rowsArg(a.points), { factor: num("factor", 0.5), repeat: num("repeat", 1), axes });
-  else if (name === "mesh.smooth_laplacian") smoothLaplacian(m, rowsArg(a.points), { repeat: num("repeat", 1), lambdaFactor: num("lambdaFactor", 1), lambdaBorder: num("lambdaBorder", 5e-5), axes, preserveVolume: a.preserveVolume !== false });
+  else if (name === "mesh.smooth_laplacian") smoothLaplacian(m, rowsArg(a.points), { repeat: num("repeat", 1), lambdaFactor: num("lambda_factor", 1), lambdaBorder: num("lambda_border", 5e-5), axes, preserveVolume: a.preserve_volume !== false });
   else randomize(m, rowsArg(a.points), { offset: num("offset", 0.1), uniform: num("uniform", 0), normal: num("normal", 0), seed: num("seed", 0) });
 }
 function snapOf(d: Document, g: Guid): MeshSnapshot | null {
@@ -219,7 +219,7 @@ function alongRoute(route: { up?: Step[]; down?: Step[] } | undefined, x: readon
   return v;
 }
 function crossCheckInto(d: Document, c: Call): void {
-  const a = c.args as Record<string, unknown>, g = a.guid as Guid, dest = a.dest as Guid, KEY = "mesh.duplicate+dest";
+  const a = c.args as Record<string, unknown>, g = a.asset as Guid, dest = a.dest as Guid, KEY = "mesh.duplicate+dest";
   const sv = meshViewOf(d.reader, g), S0 = tablesLook(d, g), D0 = d.reader.has(dest) ? tablesLook(d, dest) : null;
   const skip = (why: string): void => { crossSeen[`${KEY}:${why}`] = (crossSeen[`${KEY}:${why}`] ?? 0) + 1; };   // 没比成的各有几回（看得见为什么）
   if (!sv || !S0) return skip("sourceNotMesh");
@@ -281,7 +281,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   if (!c) return;
   // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，不比（文档那边照样在「不许悄悄什么都没做」那一道里跑到）
   if (c.name === "mesh.dissolve_limited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
-  const g = (c.args as Record<string, unknown>).guid as Guid, before = snapOf(d, g);
+  const g = (c.args as Record<string, unknown>).asset as Guid, before = snapOf(d, g);
   if (!before) return;
   try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
   if (d.lastComments().some((x) => CANCEL_CODES.has(x.code))) return;   // 第四十九刀：查参数不过改成说一句 badArgs（一格没写）：同样不比
@@ -306,7 +306,7 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
 const INTO_AFTER = new Set(["mesh.duplicate", "mesh.duplicate_move", "mesh.transform", "mesh.transform_points", "mesh.flip_faces"]);
 /** 只在专门的那一段乱走里开（「mesh.duplicate 带 dest」）：别的几段的随机序列和加它之前一样。 */
 let intoOn = false;
-/** 膨胀 / 收缩那一段乱走开着（2026-12-08）：对拍那一道有一半出 mesh.shrinkFatten。关着 = 不多抽随机数。 */
+/** 膨胀 / 收缩那一段乱走开着（2026-12-08）：对拍那一道有一半出 mesh.shrink_fatten。关着 = 不多抽随机数。 */
 let shrinkOn = false;
 
 // 第四十九刀（统筹定的唯一一条常驻检查）：一条命令照常结束（没抛）、工件一格没变、什么都没说（lastComments 空）= 红——
@@ -314,7 +314,7 @@ let shrinkOn = false;
 //   只管 mesh.*（乱走的命令里还有 asset.* 的，比如把属性设成它原来的值，那不归这里）。
 const MAY_DO_NOTHING: Readonly<Record<string, string>> = Object.freeze({
   // （五十一刀之后：倒角那一行拿掉了——老内核跳过的边现在说一句 edgeNotBetweenTwoFaces { count }。表留着，空的。）
-  "mesh.transform_all": "整份几何：这样东西一个点都没有、或者那块变换里一样都没给时，本来就没有东西可挪（部件引擎的 part.setOrigin 对空的网格也叫它，不该多说一句）",
+  "mesh.transform_all": "整份几何：这样东西一个点都没有、或者那块变换里一样都没给时，本来就没有东西可挪（部件引擎的 part.set_origin 对空的网格也叫它，不该多说一句）",
 });
 const silentBad: string[] = [], silentSeen = { said: 0, changed: 0, allowed: 0 };
 const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document, rnd: () => number) => {
@@ -330,9 +330,9 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
 } });
 
 describe("第三十刀：mesh.* 进公共随机走", () => {
-  // 2026-11-30（上岸表第 112 件）：建 mesh 定义从七条命令变成一条，随机序列跟着变了，原来的 8 组里 mesh.movePoints 只对拍到 2 次（门槛 3 次；没有命令被规矩拒）——加一组
+  // 2026-11-30（上岸表第 112 件）：建 mesh 定义从七条命令变成一条，随机序列跟着变了，原来的 8 组里 mesh.move_points 只对拍到 2 次（门槛 3 次；没有命令被规矩拒）——加一组
   // 2026-12-02：加了复制的两条命令，抽签的名单变了、随机序列跟着变，9 组里有几条对拍不到 3 次（没有命令被规矩拒，只是抽到的少）——加到 12 组
-  // 2026-12-02 晚：藏、锁、锁定选择、在哪一层各成一个 property，公共随机走里盖属性的那一格抽签的名单变了、随机序列跟着变，12 组里 mesh.mergeByDistance 只对拍到 2 次（没有命令被规矩拒）——加到 14 组
+  // 2026-12-02 晚：藏、锁、锁定选择、在哪一层各成一个 property，公共随机走里盖属性的那一格抽签的名单变了、随机序列跟着变，12 组里 mesh.merge_by_distance 只对拍到 2 次（没有命令被规矩拒）——加到 14 组
   // 2026-12-04（文件协议收尾工单第 1 刀）：乱走里的 mesh 带着用户挂的列，多一种动作往这些列里写值；走完再做两件——
   //   ① 前 TWINS 组种子照「孪生」的列（认识的普通种类、继承规则明写）再走一遍，两边每一张表逐格一样；② 每一份存了再开，每一列的声明和数一样。
   const ACTIONS = [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT), ...new Array<WalkAction>(8).fill(USER_VALUES)];
@@ -451,7 +451,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
   const refuses = (d: Document, name: string, args: Record<string, unknown>, re: RegExp) => {
     const before = cols(d); let e: unknown = null;
-    try { d.runGesture([{ name, args: { guid: G, ...args } as never }]); } catch (x) { e = x; }
+    try { d.runGesture([{ name, args: { asset: G, ...args } as never }]); } catch (x) { e = x; }
     assert(e !== null && re.test(String(e)), `${name} 该拒：${String(e)}`);
     eq(cols(d), before, `${name} 拒了：一格没写`);
   };
@@ -486,7 +486,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
 todo("吸附：正对一个画出来的三角形中心问，对齐那一套给的点离视线几厘米（落在别的对齐线上、旁边能吸的东西那一道没排掉）。重现两次：① 大刀第五十刀加了「换参数重做上一步」之后 freeform-walk seed 3 step 113（commitGesture），align，点 {x:0,y:0,z:-9.55}、离视线 0.038 m；② 之前权重 12 时第 1 组第 147 下。吸附归专门的几何轮；为绕开它换过的权重不动");
 
 // 2026-11-28（Claude Fable 5.2；user「元婴才是免疫系统的边界，然后命令层是边境」「都是抱怨不是报错」）：行号给了两遍——
-//   每行做同一件事的口（挪同一个变换、删……）= 去掉重复的照做，抱怨一句 rowsGivenTwice；每行各给一个值的口（mesh.movePoints）= 说一句 badArgs、一格不动。
+//   每行做同一件事的口（挪同一个变换、删……）= 去掉重复的照做，抱怨一句 rowsGivenTwice；每行各给一个值的口（mesh.move_points）= 说一句 badArgs、一格不动。
 describe("边境：行号给了两遍（2026-11-28）", () => {
   const G = "00000000-0000-4000-8000-000000000002";
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
@@ -545,9 +545,9 @@ describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模�
   });
 });
 
-// 2026-12-08（Claude Opus 5.5）：mesh.shrinkFatten（膨胀 / 收缩）进自由建模的乱走——自己的一段、自己的种子，主乱走那一段的名单和随机序列不动。
+// 2026-12-08（Claude Opus 5.5）：mesh.shrink_fatten（膨胀 / 收缩）进自由建模的乱走——自己的一段、自己的种子，主乱走那一段的名单和随机序列不动。
 //   主名单里加它试过：随机序列一换，撞上吸附那一道两处和这条命令无关的对照（硬表面对齐的点、自由建模吸附的三角形中心），和别的几段「真做成过几回」的数；记在上岸表。
-describe("膨胀 / 收缩：mesh.shrinkFatten 进自由建模的乱走", () => {
+describe("膨胀 / 收缩：mesh.shrink_fatten 进自由建模的乱走", () => {
   it("3 组 × 150 下全绿；文档和内存版逐格一样", () => {
     const KEY = "mesh.shrink_fatten", badBefore = crossBad.length, seen0 = crossSeen[KEY] ?? 0;
     shrinkOn = true;
@@ -562,7 +562,7 @@ describe("膨胀 / 收缩：mesh.shrinkFatten 进自由建模的乱走", () => {
 });
 
 // 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 进公共的随机乱走——和 mesh.* 混着走（刀、倒角、焊点会长出没有位置的面、把角上的 UV 夹在几个之间），
-//   每一下之后元婴的规矩、派生数据的名单照常对账。UV 系统只经 document.asset.setAttributeValues 写角上的一列。
+//   每一下之后元婴的规矩、派生数据的名单照常对账。UV 系统只经 document.asset.set_attribute_values 写角上的一列。
 describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
   it("6 组 × 150 下全绿；铺、取整都真做成过，没有密度、乱写的都被拒过", () => {
     const make = (extra: readonly Registration[]): Document => userMaker(false, [], true)([...extra, MODIFIERS_REGISTRATION as Registration]);

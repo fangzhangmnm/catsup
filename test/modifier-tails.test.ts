@@ -74,7 +74,7 @@ describe("修改器收尾：新造的几何落到镜像面另一侧", () => {
 });
 
 describe("修改器收尾：左手的坐标架", () => {
-  it("mesh.addPrimitive 的坐标架是左手的 = 面翻过来朝外", () => {
+  it("mesh.add_primitive 的坐标架是左手的 = 面翻过来朝外", () => {
     const { api, volume } = fresh();
     api.runGesture([box([0, 0, 0], { x: [-1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] })]);
     assert(Math.abs(volume() - 8) < 1e-9, `朝外：体积 ${volume()}`);
@@ -169,7 +169,7 @@ describe("修改器收尾：重切", () => {
 });
 
 describe("修改器收尾：部件的覆盖里写修改器", () => {
-  it("document.part.add 带着 modifiers 的覆盖、document.part.setProperty 写 modifiers / default_smooth_mode = 拒，说一句，一格没写", () => {
+  it("document.part.add 带着 modifiers 的覆盖、document.part.set_property 写 modifiers / default_smooth_mode = 拒，说一句，一格没写", () => {
     const { api, doc } = fresh();
     const OWNER = "00000000-0000-4000-8000-0000000000c1", PART = "00000000-0000-4000-8000-0000000000d1", PART2 = "00000000-0000-4000-8000-0000000000d2";
     api.runGesture([{ name: "document.asset.add", args: { asset: OWNER, type: "definitions", properties: { name: { value: "owner" }, geometry_type: { value: "empty" } } } }] as Call[]);

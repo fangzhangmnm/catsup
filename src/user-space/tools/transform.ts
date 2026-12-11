@@ -252,7 +252,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     /** 图元和部件同时拿着、又是在算出来的那一半上起手的（M 和 P 不一样）：图元照 M（镜过的那一个）、部件照 P 分两条交（2026-12-09）。 */
     const split = !duplicate && !!H.el && H.parts.length > 0 && H.M.some((v, i) => v !== H.P[i]);   // 复制（先复制再变换选区里抄出来的那几样）没分：照旧一条 selection.transform
     const argOf = (x: Xf, Minv: M34 = H.Minv, M: M34 = H.M): { readonly transform: { [k: string]: Json }; readonly pivot?: [number, number, number] } | { readonly why: string } => {
-      if (x.k === "move") return { transform: { position: v3(lin(Minv, x.d)) } };
+      if (x.k === "move") return { transform: { translation: v3(lin(Minv, x.d)) } };
       const pv = v3(apply(Minv, x.c));
       if (x.k === "rotate") {
         // 这一层的线性那一块 L 是「旋转 × 等比缩放」时，世界里的旋转到了这一层里还是旋转：LᵀL = s²·I
@@ -269,7 +269,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       const e = scale3(a, 1 / la), along = x.ax ? x.f : 1, across = x.ax ? 1 : x.f;
       for (const [i, k] of [[0, "x"], [1, "y"], [2, "z"]] as const) if (Math.abs(e[k]) > 1 - 1e-12) { const s: [number, number, number] = [across, across, across]; s[i] = along; return { transform: { scale: s }, pivot: pv }; }
       // 不是这一层的轴：缩放的朝向 = 把这一层的 Z 转到 e 上的那个旋转
-      return { transform: { scale: [across, across, along], scaleOrientation: { axis: [-e.y, e.x, 0], angle: atan2(hypot(e.x, e.y), e.z) * 180 / Math.PI } }, pivot: pv };
+      return { transform: { scale: [across, across, along], scale_axes_rotation: { axis: [-e.y, e.x, 0], angle: atan2(hypot(e.x, e.y), e.z) * 180 / Math.PI } }, pivot: pv };
     };
     /** 这一下变换要交的调用；说不成又选着部件 = { blocked }。 */
     const emit = (x: Xf): readonly Call[] | { readonly blocked: string } => {

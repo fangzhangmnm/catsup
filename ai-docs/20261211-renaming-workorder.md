@@ -36,4 +36,15 @@
   - 推拉的配置组拆成 extrude_freeform（mode、even）和 extrude_hard_surface（mode）；工具位叫 extrude，它自己的配置组没有键。
   - 画风：`edge_style` 是 `{}`（画）或者 null（不画）；DeviceFill、DEVICE_BLOCKS 里的 glow 跟着叫 bloom；引擎里面的结构（recipe、overlay）没有动。
   - 老程序的目录（src/editor、src/kernel、src/scene、src/format、src/mesh、src/attr）没有动。
-- 第 2 段（API）：接着做。
+- **第 2 段（API）做完**（2026-12-11，Claude Fable 5.2）。v0.23.40。全套 = 开工前的基线加一条新守卫（954 过；红的 4 条和开工前一字不差）。无头浏览器里开过一次新打的包：开机、选面、G 挪一下、撤销，控制台没有报错（只验了这几下）。
+  - 号：API 总的号 2.0.0；document.asset、document.part、mesh、modifier、paint、part、selection、uv、doc 各 2.0.0；history 没变（1.0.0）。去向表 = `src/systems/api/name-changes.ts`（184 行，从改名预览生成；判断照旧在 `src/backward-compatibility/api-surface.ts`，那个文件夹不认识真的命令，所以表搬到了 API 登记这一侧、由升号的脚本递过去）。
+  - 命令名的格式检查（`src/systems/api/registry.ts`、`outside-document.ts` 的 `NAME_RE`）改成只认小写加下划线：以后登记驼峰的命令名 = 当场抛。
+  - 怎么改的：`ai-docs/golden/用语规范/param-renames.gen.py`（多出一份带层级的 `param-renames.json`；递一个参数 = 对着改名之前的命令清单生成：`git show 4e5694b1:api/commands.md`）；替换脚本是一次性的，没有进仓（照语法树改命令名、声明里的参数、读参数的地方、调用处的参数；先拼好再传的参数是手改的）。
+  - **和改名预览不一样的四处**（披露）：
+    1. 公用的变换参数（`TransformArg`，`src/systems/api/transform-shape.ts`）整个改成 `translation`、`scale_axes_rotation`，所以 `mesh.transform_all`、`part.add_child`、`part.create_parent`、`selection.create_parent` 的 `transform` 里也是 `translation`（预览只列了名字里带 transform 的三条）。路线的一段、`part.set_transform` 是摆放（`PlacementArg`），照旧 `position`。
+    2. `part.make_unique` 新铸的那个 GUID 叫 `new_asset`（预览照通用规则写成了 `asset`；规则补进了预览脚本）。
+    3. 存在参数里的驼峰取值也换了：`inverse_square`、`circle_loop`、`square_loop`、`best_fit`、`mesh.select_similar` 的 `type`（`point_normal`、`edge_length`……）。
+    4. property `uv_layout` 条目里的 `density` 跟着改叫 `texel_density`（和 `uv.layout` 的参数同一个词），`uv_layout` 升到 2.0.0。
+  - **没动的**（披露）：命令说话时带的细节里的键（`cancel(…, { guid, column, geometryType })`、`comment` 的 code）还是老写法；测试自带的命令（`test_cols.*`、`testkit.*`、`blob.*`）只换了命令名、参数没动；老程序的目录没动；`api/command-shelf.md`、`api/src` 重新生成了。
+  - 施工中踩到、修掉的两处：替换脚本拿普通对象当查表，把字符串 `"constructor"` 换成了 `"undefined"`（一处，`test/document.test.ts`，改回了）；按文字换注释里的老命令名时误伤了 5 处同名的方法调用（`mesh.movePoints(` 这种，跟着类型检查改回了）。
+- 第 3 段（收尾）：三维仓 `CLAUDE.md` 和 golden 各图的生成脚本里的老名字换过、图重新生成了；绘制工单里给第 13 刀留了一段。**没做**：`CLAUDE.md`、词典、各工单正文里的中文说法（行、列、块、带着的……）没有清理——照 user 12-11 之前的安排，新写的文字照规范，不搞一次性清理。

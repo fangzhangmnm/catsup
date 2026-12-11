@@ -28,7 +28,7 @@ export interface ContainerValue {
 }
 export declare class ContainerClient extends Client<Files, ContainerValue> {
     #private;
-    readonly who: "catsup-container";
+    readonly who: "catsup_container";
     readonly version: Version;
     readonly fields: string[];
     readonly tenants: readonly AnyClient[];

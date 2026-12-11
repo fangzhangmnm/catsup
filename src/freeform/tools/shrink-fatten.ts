@@ -1,5 +1,5 @@
 // src/freeform/tools/shrink-fatten.ts —— 「膨胀」（Blender 的 Shrink / Fatten；左栏第二组「膨胀」那一格，id = shrink；Alt+S / Alt+W 键盘起手；把手 = 法向的箭头那一家 arrow）。
-// created 2026-12-08 by Claude Opus 5.5（user 12-08「alt s没有做……左栏的那种工具模式也要，叫做膨胀？」）。交出去的命令 = mesh.shrinkFatten（../ops/shrink-fatten.ts，照 Blender），一步撤销。
+// created 2026-12-08 by Claude Opus 5.5（user 12-08「alt s没有做……左栏的那种工具模式也要，叫做膨胀？」）。交出去的命令 = mesh.shrink_fatten（../ops/shrink-fatten.ts，照 Blender），一步撤销。
 // 照挤出（./extrude.ts）那一份的样子写，只换了「做什么」：
 //   · 和选区的关系 = ②b 立即选择指令式：点一下归默认选择行为（底座判）；按住拖 = 这把工具。按在选区外的点、边、面上 = 膨胀它（落定那一步里选区先换成它，同挤出）；
 //     按在选区上、空处、把手上 = 膨胀选区；没有选区又没按在东西上 = 起不了。快捷工具的变体（Alt+S）= 对选区马上起手，跟着光标拖（Blender 的手感）。

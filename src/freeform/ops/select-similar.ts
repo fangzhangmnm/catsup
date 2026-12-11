@@ -14,9 +14,9 @@ import { acos, hypot } from "../../utilities/exact-math/index.ts";
 import { angleNormalized, edgeLoops, faceNormal } from "./select-misc.ts";
 
 export const SIMILAR_TYPES = [
-  "pointNormal", "pointFaces", "pointEdges",
-  "edgeLength", "edgeDirection", "edgeFaces", "edgeFaceAngle", "edgeSeam", "edgeSharp",
-  "faceMaterial", "faceArea", "faceSides", "facePerimeter", "faceNormal", "faceCoplanar",
+  "point_normal", "point_faces", "point_edges",
+  "edge_length", "edge_direction", "edge_faces", "edge_face_angle", "edge_seam", "edge_sharp",
+  "face_material", "face_area", "face_sides", "face_perimeter", "face_normal", "face_coplanar",
 ] as const;
 export type SimilarType = typeof SIMILAR_TYPES[number];
 export type SimilarCompare = "equal" | "greater" | "less";
@@ -118,21 +118,21 @@ export function selectSimilar(m: MeshView, type: SimilarType, compare: SimilarCo
     return rest.filter((x) => { const d = f(x), n = nearest(s, d); return n !== null && angleNormalized(d, n as unknown as V3) <= rad; });
   };
   switch (type) {
-    case "pointFaces": return ints((v) => m.cornersOfPoint(v).length);   // BM_vert_face_count 数的是角
-    case "pointEdges": return ints((v) => m.edgesOfPoint(v).length);
-    case "pointNormal": return dirs((v) => pointNormal(m, v), radEdgeVert, false);
-    case "edgeFaces": return ints((e) => edgeLoops(m, e).length);
-    case "edgeDirection": return dirs((e) => edgeDir(m, e), radEdgeVert, true);
-    case "edgeLength": return floats((e) => edgeLenSq(m, e));
-    case "edgeFaceAngle": return floats((e) => edgeFaceAngle(m, e), "equal");   // Blender 这一种只比相等
-    case "edgeSeam": return flag(cols.seam);
-    case "edgeSharp": return flag(cols.sharp);
-    case "faceSides": return ints((f) => m.ringCorners(f).length);
-    case "faceMaterial": { const s = new Set(selected.map(cols.material)); return rest.filter((f) => s.has(cols.material(f))); }
-    case "faceArea": return floats((f) => faceArea(m, f));
-    case "facePerimeter": return floats((f) => facePerimeter(m, f));
-    case "faceNormal": return dirs((f) => faceNormal(m, f), radFace, false);
-    case "faceCoplanar": {
+    case "point_faces": return ints((v) => m.cornersOfPoint(v).length);   // BM_vert_face_count 数的是角
+    case "point_edges": return ints((v) => m.edgesOfPoint(v).length);
+    case "point_normal": return dirs((v) => pointNormal(m, v), radEdgeVert, false);
+    case "edge_faces": return ints((e) => edgeLoops(m, e).length);
+    case "edge_direction": return dirs((e) => edgeDir(m, e), radEdgeVert, true);
+    case "edge_length": return floats((e) => edgeLenSq(m, e));
+    case "edge_face_angle": return floats((e) => edgeFaceAngle(m, e), "equal");   // Blender 这一种只比相等
+    case "edge_seam": return flag(cols.seam);
+    case "edge_sharp": return flag(cols.sharp);
+    case "face_sides": return ints((f) => m.ringCorners(f).length);
+    case "face_material": { const s = new Set(selected.map(cols.material)); return rest.filter((f) => s.has(cols.material(f))); }
+    case "face_area": return floats((f) => faceArea(m, f));
+    case "face_perimeter": return floats((f) => facePerimeter(m, f));
+    case "face_normal": return dirs((f) => faceNormal(m, f), radFace, false);
+    case "face_coplanar": {
       const s = dedupe(selected.map((f) => facePlane(m, f)));
       return rest.filter((f) => {
         const p = facePlane(m, f), n = nearest(s, p);

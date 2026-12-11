@@ -4,7 +4,7 @@ type Pt = {
     readonly y: number;
     readonly z: number;
 };
-export type PrimitiveKind = "circleLoop" | "squareLoop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
+export type PrimitiveKind = "circle_loop" | "square_loop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
 export declare const KINDS: readonly PrimitiveKind[];
 /** 平的（第三个尺寸不用给）：照老的 src/mesh/ops/primitives.ts isFlatPrimitive。 */
 export declare const isFlat: (kind: PrimitiveKind) => boolean;

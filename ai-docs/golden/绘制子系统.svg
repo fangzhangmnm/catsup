@@ -26,13 +26,13 @@
 <rect x="598.0" y="248.0" width="460.0" height="257.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="610.0" y="270.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">绘制系统 paint.*</text>
 <text x="610.0" y="290.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/paint/ · 第 4、11 刀做了</text>
-<text x="610.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管像素。定义 image_mapping、pixel_format 两个 property，交给显示</text>
-<text x="610.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两份读法（第 4 刀）。两条命令（第 11 刀）：paint.addImage：开始画（</text>
-<text x="610.0" y="347.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">建列、叫 uv.layout 铺、建图、写 image_mapping）。paint.stroke：一</text>
-<text x="610.0" y="365.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔（参数 = 笔尖在空间里的单子）。</text>
+<text x="610.0" y="311.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">管像素。定义 image_mapping、color_settings 两个 property，交给显</text>
+<text x="610.0" y="329.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">示两份读法（第 4 刀）。两条命令（第 11 刀）：paint.add_image：开始</text>
+<text x="610.0" y="347.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画（建列、叫 uv.layout 铺、建图、写 image_mapping）。paint.stroke</text>
+<text x="610.0" y="365.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">：一笔（参数 = 笔尖在空间里的单子）。</text>
 <text x="610.0" y="388.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一笔里：读 image_mapping 的那一行 → 笔尖碰到的没有位置的面照名字叫</text>
 <text x="610.0" y="406.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> uv.layout → 画布长大、清新面落到的格 → 算笔尖附近每一格吃多少 →</text>
-<text x="610.0" y="424.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 照名字叫 document.asset.editBlob 把薄层交给图的 blob。</text>
+<text x="610.0" y="424.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 照名字叫 document.asset.edit_blob 把薄层交给图的 blob。</text>
 <text x="610.0" y="447.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一格归谁、最后那一份的表面这两样派生数据从命令的上下文读（derivedD</text>
 <text x="610.0" y="465.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ata）。还没有：一笔的手感（给画笔工具的，第 16、17 刀）。</text>
 <text x="610.0" y="488.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：位置怎么铺出来的、修改器、材质、相机、画画内核。</text>
@@ -56,7 +56,7 @@
 <text x="132.0" y="639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列</text>
 <text x="132.0" y="657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">就是 UV。（第 4 刀做了）</text>
 <text x="132.0" y="680.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图 = 一样东西（asset 类型 images；第 4 刀由 textures 改名，老名字在改名表里），</text>
-<text x="132.0" y="698.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">带一个 blob；图上的 pixel_format 说像素是哪种数。</text>
+<text x="132.0" y="698.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">带一个 blob；图上的 color_settings 说像素是哪种数。</text>
 <rect x="681.6" y="517.0" width="418.2" height="198.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="693.6" y="539.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据：每一格归谁</text>
 <text x="693.6" y="559.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/texel-owners/ · 第 6 刀做了</text>
@@ -354,8 +354,8 @@
 <rect x="24" y="2364" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2382.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">4</text>
 <text x="102.0" y="2382.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴</text>
-<text x="292.0" y="2382.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">document.asset.editBlob：吃到的格照 256 格见方的块分开，每一块的薄层和它的矩形原样交给这张图的 blob。手势记命令时把</text>
-<text x="292.0" y="2399.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参数抄一份。</text>
+<text x="292.0" y="2382.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">document.asset.edit_blob：吃到的格照 256 格见方的块分开，每一块的薄层和它的矩形原样交给这张图的 blob。手势记命令时</text>
+<text x="292.0" y="2399.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把参数抄一份。</text>
 <text x="1052.0" y="2382.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">多一份薄层的拷贝（落定后跟着这一步留在历史里）</text>
 <rect x="24" y="2410" width="1512" height="29" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="2428.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">5</text>
@@ -392,7 +392,7 @@
 <text x="232.0" y="2700.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核只改这张薄层盖到的小块，封成一步。</text>
 <text x="872.0" y="2700.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔碰到的小块的个数</text>
 <text x="1202.0" y="2700.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有（第 11 刀：paint.stroke → document.asset.ed</text>
-<text x="1202.0" y="2717.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">itBlob → 画的包装）</text>
+<text x="1202.0" y="2717.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">it_blob → 画的包装）</text>
 <rect x="24" y="2728" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2746.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销的记录</text>
 <text x="232.0" y="2746.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">记的是这一步换下来的小块，不是整张图。额度照小块压缩之后的字节算。</text>
@@ -430,8 +430,8 @@
 <text x="1202.0" y="2925.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">还没有（画笔工具）</text>
 <rect x="24" y="2970" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2988.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层当命令的参数</text>
-<text x="232.0" y="2988.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层是 document.asset.editBlob 的参数（一块最多 256 格见方，JSON 的一串数）；手势记命令的时候把</text>
-<text x="232.0" y="3005.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参数抄一份。</text>
+<text x="232.0" y="2988.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">薄层是 document.asset.edit_blob 的参数（一块最多 256 格见方，JSON 的一串数）；手势记命令的时候</text>
+<text x="232.0" y="3005.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把参数抄一份。</text>
 <text x="872.0" y="2988.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吃到的格数</text>
 <text x="1202.0" y="2988.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">有（第 11 刀）</text>
 <text x="24.0" y="3066.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、多张图：在 image_mapping 里一行一行排，照名字认，不照第几个</text>

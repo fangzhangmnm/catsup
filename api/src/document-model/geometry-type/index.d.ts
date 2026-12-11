@@ -12,7 +12,7 @@ export interface TruthColumn {
     readonly domain: string;
     readonly column: string;
     readonly type: ColumnType;
-    readonly width: number;
+    readonly tuple_size: number;
     /** 新建定义时这一列写的单位（带 quantity 的列要给；quantity 要求的是一类量，这一句是新建时写的那一个）。上岸表第 112 件。 */
     readonly newUnit?: string;
     readonly of?: string;
@@ -87,7 +87,7 @@ export declare class GeometryTypes {
     get(name: string): GeometryTypeEntry | undefined;
     /** 登记过的名字，照登记的先后。 */
     names(): string[];
-    /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown-type）；不是定义、不在 = undefined。 */
+    /** 这样东西是哪一种：登记过的那一条；没写或者写的不是登记过的名字 = "unknown"（unknown_type）；不是定义、不在 = undefined。 */
     of(reader: AssetReader, guid: Guid): GeometryTypeEntry | "unknown" | undefined;
     /** 这种几何类型的定义上，这一列进门时该补的继承规则；不补 = null：这一列已经写了、是真相列、这种类型没登记或者没有默认表、这张表不归它管。 */
     defaultInheritance(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
@@ -96,7 +96,7 @@ export declare class GeometryTypes {
     withInterpolation(typeName: string | null, domain: string, spec: ColumnSpec): ColumnInheritance | null;
     /** 一个定义的表进门（打开文件时读好的内容放进文档之前）：把每一列的声明整理成元婴收得下的样子，交回整理过的表和要对人说的事。文件里写着的数不动。
      *  · 这种几何类型的一列真相列不在、登记里写了怎么恢复（TruthColumn.restore）、它那张表在：照别的真相列恢复、放进表里，说一声。恢复不了 = 不放（进门之后照旧算缺了这一列）。
-     *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inherit（存的时候原样写回），这一列当成没写。
+     *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inheritance（存的时候原样写回），这一列当成没写。
      *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
      *  · 继承规则只缺 interpolation 那一栏、这种几何类型有默认表：照表补上这一栏，写进声明，说一声（interpolationDefaulted）。
      *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
@@ -111,7 +111,7 @@ export declare class GeometryTypes {
         }>;
         readonly notes: readonly DoorNote[];
     } | null;
-    /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown-type、这种类型没有真相列 = 什么都不做。
+    /** 给一个定义建它那种几何类型的真相列（一行都没有）和内置的表（带登记的那几行，格都是默认值）；已经在的表、列不动。不是定义、unknown_type、这种类型没有真相列 = 什么都不做。
      *  带量纲的列写登记的 newUnit。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user：「建 mesh 定义怎么过规矩 可以」）：
      *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——document.asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
     addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void;

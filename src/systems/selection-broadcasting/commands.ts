@@ -17,7 +17,7 @@ import type { Call, CommandComment, Json } from "../../document-model/undo/index
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/shape.ts";
-import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg } from "../api/transform-shape.ts";
+import { TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
 import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
@@ -88,7 +88,7 @@ const TRANSFORM_CMD: ApiCommandSpec = {
 // 多来一份；给了 dest = 抄到同一个编辑器场景里的另一层（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest）。
 //   这里照旧只统筹：部件交给 part.duplicate、图元交给管那种几何的那一家的 duplicateElements，两边拿到同一个 dest 和同一条路线。
 //   路线 = 两条路径分岔之后各自经过的每一层的摆放，照文件里写的读出来、原样交下去（这里不乘、不折）。
-//   目标那一层放不下这种图元（它摆的那个定义不是同一种几何类型）= 在目标那一层新建一个那种几何类型的子物体装着（part.addChild），不换类型、不弹窗（user 12-06「可以」）。
+//   目标那一层放不下这种图元（它摆的那个定义不是同一种几何类型）= 在目标那一层新建一个那种几何类型的子物体装着（part.add_child），不换类型、不弹窗（user 12-06「可以」）。
 //   选区：源那一层的不动；目标那一层选上抄过去的部件（图元那一边由管几何的那一家在 dest 里选上）。
 /** 从 from 这一层到 to 这一层的路线：读法在「选」（src/systems/select/route.ts）；有一层的摆放读不懂 = 这一条不做、说是哪个部件。 */
 function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readonly string[], to: readonly string[]): RouteArg {
@@ -99,7 +99,7 @@ function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readon
 
 const DUPLICATE_CMD: ApiCommandSpec = {
   name: "selection.duplicate",
-  doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.addChild, with childAsset / childPart) and the elements go into it.",
+  doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.add_child, with childAsset / childPart) and the elements go into it.",
   params: {
     scene: SCENE, active_path: LAYER,
     new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, optional: true, doc: "The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many)." },
@@ -149,7 +149,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
 
 const DELETE_CMD: ApiCommandSpec = {
   name: "selection.delete",
-  doc: "Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts.",
+  doc: "Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts.",
   params: { scene: SCENE, active_path: LAYER },
   run(ctx, a, comment) {
     const C = "selection.delete", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
@@ -177,22 +177,22 @@ const HIDE_CMD: ApiCommandSpec = {
 };
 
 // 做成组件 / 创建父物体（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）：这一层选着的东西收进一个新的定义、原地摆一份。照旧只统筹，拼的都是现成的命令：
-//   · 新的定义：选着图元 = 和这一层同一种几何类型（图元才放得进去）；只选着部件 = empty（和 part.createParent 原来一样）。
-//   · 部件 → part.createParent（挪进去，GUID 不变，世界里不动）；一个部件都没选着 = part.addChild 建新的那一份。
+//   · 新的定义：选着图元 = 和这一层同一种几何类型（图元才放得进去）；只选着部件 = empty（和 part.create_parent 原来一样）。
+//   · 部件 → part.create_parent（挪进去，GUID 不变，世界里不动）；一个部件都没选着 = part.add_child 建新的那一份。
 //   · 图元 → 管那种几何的那一家的 separateElements（dest = 新的定义，route.down = 新的那一份的摆放）：哪些跟着走、原处留下什么由那一家定
 //     （2026-12-06 Claude Fable 5.2；user：「整张被围住才带上」。原来是 duplicateElements 再 deleteElements：删除菜单的删法删边会带走旁边没选着的面，只选着边、点时面就没了）。
 //   · 选区：这一层选着的直接部件换成新的那一份（图元在新的定义里选着，是管几何的那一家在 dest 里选上的）。
 // 这种几何没有 separateElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
 const CREATE_PARENT_CMD: ApiCommandSpec = {
   name: "selection.create_parent",
-  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
+  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
   params: {
     scene: SCENE, active_path: LAYER,
     new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     transform: { shape: TRANSFORM_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
-    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.setParent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer." },
+    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer." },
     before: { shape: { kind: "string" }, optional: true, doc: "Only with dest: the part of dest the new part is put in front of (default: last)." },
   },
   run(ctx, a, comment) {
@@ -203,18 +203,18 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
     // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
     const route = dest === undefined ? null : routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest);
-    const asset = a.new_asset as Guid, part = a.new_part as string, t = a.transform as PlacementArg | undefined;
+    const asset = a.new_asset as Guid, part = a.new_part as string, t = a.transform as TransformArg | undefined;
     const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
     const elements = !!sep;
-    const made = { asset, part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { transform: t as unknown as Json } : {}) };
+    const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { transform: t as unknown as Json } : {}) };
     if (parts.length) call(ctx, { name: "part.create_parent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometry_type: h.geometryType! } : {}) } });
     else call(ctx, { name: "part.add_child", args: { owner: h.sel.owner, geometry_type: h.geometryType!, ...made } });
     if (elements) {
-      const down: PlacementArg = { ...(t?.position ? { position: t.position } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
+      const down: PlacementArg = { ...(t?.translation ? { position: t.translation } : {}), ...(t?.rotation ? { rotation: t.rotation } : {}), ...(t?.scale ? { scale: t.scale } : {}) };
       call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
     }
     if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }
-    // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.setParent）；
+    // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.set_parent）；
     //   选区：这一层的直接部件清空，dest 那一层选上新的那一份。
     call(ctx, { name: "part.set_parent", args: { owner: h.sel.owner, parts: [part], new_owner: to.owner, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(a.before !== undefined ? { before: a.before as string } : {}) } });
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [], null)) call(ctx, c);

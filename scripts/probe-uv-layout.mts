@@ -18,12 +18,12 @@ const ROOT = "00000000-0000-4000-8000-000000000001", COL = "UVMap";
 const d: Document = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES);
 api.runGesture([
   { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-  { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
-  { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+  { name: "mesh.add_primitive", args: { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
+  { name: "document.asset.add_attribute", args: { guid: ROOT, domain: "corner", spec: { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
 ] as never);
 // 加的列默认填 0；「开始画」那一步会把现有的角全部写成 NaN（数据契约第二节）。这里照它做一遍：直接对着文档写（API 的参数的样子只收有限的数）。
 const corners = d.reader.table(ROOT, "corner")!.end;
-d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
+d.runGesture([{ name: "document.asset.set_attribute_values", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
 
 /** 每张活着的、有位置的面在画布上的多边形。 */
 function polygons(): Map<number, number[][]> {
@@ -57,8 +57,8 @@ function draw(file: string, title: string, fresh: ReadonlySet<number>): void {
 
 const first = (api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never) as [{ placed: number[] }])[0];
 draw("1-first.svg", "头一次铺（一米 16 格）", new Set(first.placed));
-api.runGesture([{ name: "mesh.bevelEdges", args: { guid: ROOT, edges: [0, 5], width: 0.2 } }] as never);
-api.runGesture([{ name: "mesh.extrudeFaces", args: { guid: ROOT, faces: [1], along: 0.25 } }] as never);
+api.runGesture([{ name: "mesh.bevel_edges", args: { guid: ROOT, edges: [0, 5], width: 0.2 } }] as never);
+api.runGesture([{ name: "mesh.extrude_faces", args: { guid: ROOT, faces: [1], along: 0.25 } }] as never);
 console.log("after edits:", api.lastComments().map((c) => c.code).join(" ") || "ok");
 const keep = (api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL } }] as never) as [{ placed: number[] }])[0];
 draw("2-keep.svg", "改了几刀之后再铺（keep）：蓝 = 这一次铺的", new Set(keep.placed));

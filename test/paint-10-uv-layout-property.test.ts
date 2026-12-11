@@ -60,18 +60,18 @@ describe("绘制工单第 10 刀：uv_layout", () => {
   it("没有条目 = 没有指派：不给方法不做，说 uvLayoutNotAssigned；只给密度也一样", () => {
     const { d, api } = scene(), col = column(d);
     eq(layout(api).length, 0); eq(said(api), "uvLayoutNotAssigned");
-    eq(layout(api, { density: 16 }).length, 0); eq(said(api), "uvLayoutNotAssigned");
+    eq(layout(api, { texel_density: 16 }).length, 0); eq(said(api), "uvLayoutNotAssigned");
     eq(column(d), col); eq(property(d), "null", "property 没被写出来");
   });
 
   it("给了方法和密度 = 照做、写进条目，同一步；撤销 = 条目和这一列都回去；之后不给 = 照记着的", () => {
     const { d, api } = scene(), col0 = column(d);
-    eq(layout(api, { method: "per_face", density: 16 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", density: 16 }));
+    eq(layout(api, { method: "per_face", texel_density: 16 }).length, 6); eq(said(api), "");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 16 }));
     assert(api.undo(), "撤得了");
     eq(property(d), "null", "撤销之后条目没有了"); eq(column(d), col0, "这一列回到没有位置");
     assert(api.redo(), "重做得了");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", density: 16 }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 16 }));
     // 长出没有位置的面，不给方法和密度再叫
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], tuple_size: 0.25 } }] as never);
     const grown = [...facesOf(d)].filter(([, f]) => !placed(f)).map(([k]) => k), was = property(d);
@@ -83,10 +83,10 @@ describe("绘制工单第 10 刀：uv_layout", () => {
 
   it("中途改密度：给了新的 = 记下新的；已经有位置的面不动；之后的面照新的", () => {
     const { d, api } = scene();
-    layout(api, { method: "per_face", density: 16 });
+    layout(api, { method: "per_face", texel_density: 16 });
     const before = new Map([...facesOf(d)].map(([k, f]) => [k, JSON.stringify(f.uv)]));
-    eq(layout(api, { density: 32 }).length, 0, "没有没位置的面：一张不铺"); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", density: 32 }), "只给密度 = 只换密度那一格");
+    eq(layout(api, { texel_density: 32 }).length, 0, "没有没位置的面：一张不铺"); eq(said(api), "");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 32 }), "只给密度 = 只换密度那一格");
     for (const [k, f] of facesOf(d)) eq(JSON.stringify(f.uv), before.get(k), `面 ${k} 一格不差`);
     const [first] = [...facesOf(d).keys()];
     eq(JSON.stringify(layout(api, { faces: Int32Array.from([first]) })), JSON.stringify([first]));
@@ -102,20 +102,20 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     eq(layout(api, { faces: Int32Array.from([0]) }).length, 0); eq(said(api), "uvLayoutManual", "点名了面也不做");
     const was = property(d);
     eq(layout(api, { method: "per_face" }).length, 0); eq(said(api), "noDensity", "条目里没有密度，也没给"); eq(property(d), was, "没做成 = 条目不写");
-    eq(layout(api, { method: "per_face", density: 8 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", density: 8 }));
+    eq(layout(api, { method: "per_face", texel_density: 8 }).length, 6); eq(said(api), "");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 8 }));
   });
 
   it("读不懂的条目、不认识的方法：一格不写、说一句、条目原样；不认识的键留在原处", () => {
     const { d, api } = scene(), col = column(d);
     const put = (value: unknown): void => { api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: [UV_LAYOUT], values: [value] } }] as never); };
     for (const [value, code] of [
-      [{ items: { [COL]: { method: "spiral", density: 16 } } }, "uvLayoutMethodNotKnown"],
+      [{ items: { [COL]: { method: "spiral", texel_density: 16 } } }, "uvLayoutMethodNotKnown"],
       [{ items: { [COL]: { method: 3 } } }, "uvLayoutUnreadable"],
-      [{ items: { [COL]: { method: "per_face", density: -1 } } }, "uvLayoutUnreadable"],
+      [{ items: { [COL]: { method: "per_face", texel_density: -1 } } }, "uvLayoutUnreadable"],
       [{ items: { [COL]: "per_face" } }, "uvLayoutUnreadable"],
       [{ items: [] }, "uvLayoutUnreadable"],
-      [{ items: { [COL]: { density: 16 } } }, "uvLayoutNotAssigned"],
+      [{ items: { [COL]: { texel_density: 16 } } }, "uvLayoutNotAssigned"],
     ] as const) {
       put(value);
       const was = property(d);
@@ -123,21 +123,21 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     }
     // 读不懂的条目，给了方法和密度也不写（不替人修）
     put({ items: { [COL]: "per_face" } });
-    eq(layout(api, { method: "per_face", density: 16 }).length, 0); eq(said(api), "uvLayoutUnreadable"); eq(column(d), col);
+    eq(layout(api, { method: "per_face", texel_density: 16 }).length, 0); eq(said(api), "uvLayoutUnreadable"); eq(column(d), col);
     // 不认识的方法，给了方法 = 照给的，那个词被换掉；别的列的条目、不认识的键不动
-    put({ items: { [COL]: { method: "spiral", density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } });
+    put({ items: { [COL]: { method: "spiral", texel_density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } });
     eq(layout(api, { method: "per_face" }).length, 6); eq(said(api), "");
-    eq(property(d), JSON.stringify({ items: { [COL]: { method: "per_face", density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } }));
+    eq(property(d), JSON.stringify({ items: { [COL]: { method: "per_face", texel_density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } }));
   });
 
   it("拒：方法给的不是 per_face / manual", () => {
     const { d, api } = scene(), col = column(d);
-    eq(layout(api, { method: "sideways", density: 16 }).length, 0); eq(said(api), "methodNotRight"); eq(column(d), col); eq(property(d), "null");
+    eq(layout(api, { method: "sideways", texel_density: 16 }).length, 0); eq(said(api), "methodNotRight"); eq(column(d), col); eq(property(d), "null");
   });
 
   it("存了再开：条目一字不差，规矩都过", async () => {
     const { d, api } = scene();
-    layout(api, { method: "per_face", density: 16 });
+    layout(api, { method: "per_face", texel_density: 16 });
     const was = property(d), col = column(d);
     let minted = 0;
     const door = await inspectDocument(memoryFiles(await savedFiles(d)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION] as never });

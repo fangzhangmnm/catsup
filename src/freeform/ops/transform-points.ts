@@ -1,4 +1,4 @@
-// src/freeform/ops/transform-points.ts —— 挪点（mesh.transformPoints 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
+// src/freeform/ops/transform-points.ts —— 挪点（mesh.transform_points 的几何那一段）。算法只对着接口（../kernel/edit-mesh.ts）写。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第四十八刀第 ⑤ 步：第四十六刀留下的「挪点开算法文件并进对照」）。
 // 参数（行是不是活的点、有没有重复、xform 是不是 12 个有限的数）由命令那一层查过才进来；这里只做几何。
 import type { EditMesh } from "../kernel/edit-mesh.ts";

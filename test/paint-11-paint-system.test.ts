@@ -92,14 +92,14 @@ function checkAgainstBrute(d: Document, tips: Float64Array, shape: TipShape, wha
 }
 
 describe("绘制工单第 11 刀：开始画", () => {
-  it("paint.addImage：建列、铺、记方法和密度、建图、image_mapping 写上归属的引用；图一开始 = 这一列占着的范围；撤销回到之前", () => {
+  it("paint.add_image：建列、铺、记方法和密度、建图、image_mapping 写上归属的引用；图一开始 = 这一列占着的范围；撤销回到之前", () => {
     const s = scene(), before = { mapping: propertyOf(s.d, IMAGE_MAPPING), layout: propertyOf(s.d, UV_LAYOUT) };
     const out = start(s) as { image: string; uv: string; width: number; height: number };
     eq(out.uv, COL); eq(out.image, IMAGE);
     const o = owners(s.d);
     eq(out.width, o.width); eq(out.height, o.height);
     assert(o.polygons.length === 6, `六张面都有位置（${o.polygons.length}）`);
-    eq(propertyOf(s.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "per_face", density: DENSITY } } }));
+    eq(propertyOf(s.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "per_face", texel_density: DENSITY } } }));
     eq(JSON.stringify(readImageMapping((s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING])), JSON.stringify([{ name: "color", uv: COL, image: IMAGE }]));
     eq(JSON.stringify(s.d.dependency.ownedBy(IMAGE as Guid).map((x) => x.guid)), JSON.stringify([ROOT]), "图归这个定义");
     const p = paintingOf(s.d);
@@ -117,7 +117,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     const m = scene();
     const out = start(m, { method: "manual" }) as { width: number; height: number };
     eq(out.width, 1); eq(out.height, 1);
-    eq(propertyOf(m.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "manual", density: DENSITY } } }));
+    eq(propertyOf(m.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "manual", texel_density: DENSITY } } }));
   });
 });
 

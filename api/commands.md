@@ -10,18 +10,18 @@
 
 号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
 
-API 总的号：1.5.0
+API 总的号：2.0.0
 
-- `document.asset` 1.2.0（文件模型 API）
-- `document.part` 1.0.1（文件模型 API）
+- `document.asset` 2.0.0（文件模型 API）
+- `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 1.11.0（adapter）
-- `modifier` 1.2.0（系统层）
-- `paint` 1.0.0（系统层）
-- `part` 1.11.0（系统层）
-- `selection` 1.6.0（系统层）
-- `uv` 1.1.0（系统层）
-- `doc` 1.2.0（在文档外面）
+- `mesh` 2.0.0（adapter）
+- `modifier` 2.0.0（系统层）
+- `paint` 2.0.0（系统层）
+- `part` 2.0.0（系统层）
+- `selection` 2.0.0（系统层）
+- `uv` 2.0.0（系统层）
+- `doc` 2.0.0（在文档外面）
 
 ## 文件模型 API（29 条）
 
@@ -74,7 +74,7 @@ Adds elements (rows) to one table of an asset; gives back their row numbers. The
 
 ### document.asset.copy
 
-Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallowCopy, which copies the owned things along.
+Copies an asset (its properties, tables and blob) to a new guid. The copy points at what the original points at; so copying an asset that owns something (points at it with { own }) is refused by the rule one-owner: use document.asset.shallow_copy, which copies the owned things along.
 
 - 模块：document.asset
 - 参数：
@@ -363,19 +363,19 @@ Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_beve
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Row numbers of the edges to bevel in the asset's own tables.
   - `tuple_size`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
-  - `offsetType`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
+  - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
   - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).
-  - `customProfile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
-  - `clampOverlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
-  - `loopSlide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
-  - `markSeam`（可省）：boolean — Extend seams across the bevel (default false).
-  - `markSharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
-  - `miterOuter`（可省）：string — Outer miter: sharp (default) | patch | arc.
-  - `miterInner`（可省）：string — Inner miter: sharp (default) | arc.
+  - `custom_profile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
+  - `clamp_overlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
+  - `loop_slide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
+  - `mark_seam`（可省）：boolean — Extend seams across the bevel (default false).
+  - `mark_sharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
+  - `miter_outer`（可省）：string — Outer miter: sharp (default) | patch | arc.
+  - `miter_inner`（可省）：string — Inner miter: sharp (default) | arc.
   - `spread`（可省）：number — Inner arc miter spread, meters (default 0.1).
-  - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
-  - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
+  - `vmesh_method`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
+  - `material_slot`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
 ### mesh.bevel_points
 
@@ -386,19 +386,19 @@ Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to bevel in the asset's own tables.
   - `tuple_size`（必有）：number — Bevel amount (more than 0): meters, or percent when offsetType is percent.
-  - `offsetType`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
+  - `offset_type`（可省）：string — How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute.
   - `segments`（可省）：number — Segments across the bevel (1 to 1000; default 1).
   - `profile`（可省）：number — Profile shape 0 to 1 (default 0.5 = round; 1 = square; below 0.25 = concave).
-  - `customProfile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
-  - `clampOverlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
-  - `loopSlide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
-  - `markSeam`（可省）：boolean — Extend seams across the bevel (default false).
-  - `markSharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
-  - `miterOuter`（可省）：string — Outer miter: sharp (default) | patch | arc.
-  - `miterInner`（可省）：string — Inner miter: sharp (default) | arc.
+  - `custom_profile`（可省）：json — Custom profile: [[x, y], ...] polyline from (1, 0) to (0, 1), sampled evenly by length; replaces the superellipse.
+  - `clamp_overlap`（可省）：boolean — Clamp the width so the bevel does not overlap (default false, as in Blender).
+  - `loop_slide`（可省）：boolean — Prefer sliding along edges over even widths (default true).
+  - `mark_seam`（可省）：boolean — Extend seams across the bevel (default false).
+  - `mark_sharp`（可省）：boolean — Extend sharp edges across the bevel (default false).
+  - `miter_outer`（可省）：string — Outer miter: sharp (default) | patch | arc.
+  - `miter_inner`（可省）：string — Inner miter: sharp (default) | arc.
   - `spread`（可省）：number — Inner arc miter spread, meters (default 0.1).
-  - `vmeshMethod`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
-  - `material`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
+  - `vmesh_method`（可省）：string — Corner fill: adj (grid fill, default) | cutoff.
+  - `material_slot`（可省）：number — Material slot for the new faces; -1 (default) = take it from the faces next to them.
 
 ### mesh.bisect
 
@@ -580,7 +580,7 @@ Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). T
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to flatten in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces in the asset's own tables.
-  - `plane`（可省）：json — "bestFit" (default), "normal", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View).
+  - `plane`（可省）：json — "best_fit" (default), "normal", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View).
   - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
   - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
   - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
@@ -773,8 +773,8 @@ Shrinks the selection by one step the way Blender's Select Less does (region_ext
 
 - 模块：mesh
 - 参数：
-  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
+  - `asset`（必有）：guid — The definition whose freeform geometry this changes.
+  - `face_step`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
 
 ### mesh.select_linked
 
@@ -818,8 +818,8 @@ Grows the selection by one step the way Blender's Select More does (region_exten
 
 - 模块：mesh
 - 参数：
-  - `guid`（必有）：guid — The definition whose freeform geometry this changes.
-  - `faceStep`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
+  - `asset`（必有）：guid — The definition whose freeform geometry this changes.
+  - `face_step`（可省）：boolean — Blender's Face Step: step across faces sharing a point (default true); false = across edges.
 
 ### mesh.select_non_manifold
 
@@ -894,8 +894,8 @@ Adds elements similar to the selected ones of the same kind, the way Blender's S
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `type`（必有）：string — One of pointNormal, pointFaces, pointEdges, edgeLength, edgeDirection, edgeFaces, edgeFaceAngle, edgeSeam, edgeSharp, faceMaterial, faceArea, faceSides, facePerimeter, faceNormal, faceCoplanar. Lengths and areas in meters; edgeLength compares squared lengths, as Blender does.
-  - `compare`（可省）：string — equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edgeFaceAngle always uses equal, as in Blender).
+  - `type`（必有）：string — One of point_normal, point_faces, point_edges, edge_length, edge_direction, edge_faces, edge_face_angle, edge_seam, edge_sharp, face_material, face_area, face_sides, face_perimeter, face_normal, face_coplanar. Lengths and areas in meters; edge_length compares squared lengths, as Blender does.
+  - `compare`（可省）：string — equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edge_face_angle always uses equal, as in Blender).
   - `threshold`（可省）：number — Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians.
 
 ### mesh.separate
@@ -983,7 +983,7 @@ Moves points onto a straight line (S X 0 S Y 0 in Blender). The line is the best
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `points`（必有）：numbers<f64>（可以空） — Row numbers of the points to straighten in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges joining the points into pieces (needed for "ends") in the asset's own tables.
-  - `line`（可省）：json — "bestFit" (default), "ends" (through the two ends of each open chain; the ends stay), or a direction [x, y, z].
+  - `line`（可省）：json — "best_fit" (default), "ends" (through the two ends of each open chain; the ends stay), or a direction [x, y, z].
   - `origin`（可省）：tuple [number, number, number] — A point the result goes through, meters (default: each piece's center).
   - `groups`（可省）：string — "connected" (default; each piece joined by the given edges is done on its own, as LoopTools does) or "together" (all the given points as one, as S X 0 in Blender).
   - `influence`（可省）：number — How far each point goes toward its new place, 0 to 1 (default 1). LoopTools' Influence as a fraction.
@@ -1009,13 +1009,13 @@ Moves, rotates and scales points / edges / faces: first scale along this geometr
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（必有）：record { translation?, rotation?, scale?, scale_axes_rotation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in this geometry's own space, meters (default: the origin).
@@ -1028,13 +1028,13 @@ Moves, rotates and scales the whole geometry of this asset (every point): the sa
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
-  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（必有）：record { translation?, rotation?, scale?, scale_axes_rotation? } — What to do, in this geometry's own space (meters, degrees); a key left out is not done.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in this geometry's own space, meters (default: the origin).
@@ -1060,7 +1060,7 @@ Welds the named elements onto the rest of the mesh: each point of the named poin
   - `points`（可省）：numbers<f64>（可以空） — Row numbers of points in the asset's own tables.
   - `edges`（可省）：numbers<f64>（可以空） — Row numbers of edges in the asset's own tables.
   - `faces`（可省）：numbers<f64>（可以空） — Row numbers of faces in the asset's own tables.
-  - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.mergeByDistance).
+  - `distance`（可省）：number — Weld distance, meters (0 or more; default 0.0001, as mesh.merge_by_distance).
 
 ## 系统层（27 条）
 
@@ -1157,19 +1157,19 @@ Makes a new empty definition of the given geometry type (no geometry yet) and pl
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the owner's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { position?, rotation?, scale?, scaleOrientation? } — Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled).
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled).
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
 
 ### part.apply_scale
 
-Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.setOrigin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).
+Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.set_origin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).
 
 - 模块：part
 - 参数：
@@ -1187,16 +1187,16 @@ Makes a new definition with no geometry yet (of geometry type empty, or the one 
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the owner's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { position?, rotation?, scale?, scaleOrientation? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-  - `geometry_type`（可省）：string — The new definition's geometry type (default "empty"); written as given, like part.addChild's.
+  - `geometry_type`（可省）：string — The new definition's geometry type (default "empty"); written as given, like part.add_child's.
 
 ### part.duplicate
 
@@ -1223,7 +1223,7 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
   - `new_parts`（必有）：list of string（不许重）（可以空） — The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many).
   - `new_child_assets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
   - `new_child_parts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with childAssets).
-  - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weldOnto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
+  - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weld_onto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
 
 ### part.join
 
@@ -1252,7 +1252,7 @@ Copies the one asset the given parts place to a new guid and makes those parts p
 
 ### part.reset_origin
 
-Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.setOrigin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.setOrigin is, and when the part's scale has a 0 (zeroScale).
+Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).
 
 - 模块：part
 - 参数：
@@ -1305,20 +1305,20 @@ Moves, rotates and scales the given parts in their owner, like Blender's object 
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `parts`（必有）：list of string（不许重） — Part guids in the owner's parts.
-  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do; a key left out is not done.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（必有）：record { translation?, rotation?, scale?, scale_axes_rotation? } — What to do; a key left out is not done.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin).
 
 ### selection.create_parent
 
-Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.createParent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
+Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
 
 - 模块：selection
 - 参数：
@@ -1327,21 +1327,21 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
   - `new_part`（必有）：string — The new part's guid (not in the layer's parts yet).
   - `name`（可省）：string — The new definition's name (default: it has no name property).
-  - `transform`（可省）：record { position?, rotation?, scale?, scaleOrientation? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（可省）：record { translation?, rotation?, scale?, scale_axes_rotation? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-  - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.setParent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer.
+  - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest and this layer has no selected parts. Default: this layer.
   - `before`（可省）：string — Only with dest: the part of dest the new part is put in front of (default: last).
 
 ### selection.delete
 
-Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.deleteElements); selected parts are taken out of the selection and deleted from the owner's parts.
+Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts.
 
 - 模块：selection
 - 参数：
@@ -1350,7 +1350,7 @@ Deletes what is selected in this layer: selected points / edges / faces go to th
 
 ### selection.duplicate
 
-Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.addChild, with childAsset / childPart) and the elements go into it.
+Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest the copies are selected. When dest's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest (part.add_child, with childAsset / childPart) and the elements go into it.
 
 - 模块：selection
 - 参数：
@@ -1391,13 +1391,13 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
 - 参数：
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
-  - `transform`（必有）：record { position?, rotation?, scale?, scaleOrientation? } — What to do; a key left out is not done.
-    - `position`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
+  - `transform`（必有）：record { translation?, rotation?, scale?, scale_axes_rotation? } — What to do; a key left out is not done.
+    - `translation`（可省）：tuple [number, number, number] — Move by this (in the owner's coordinates).
     - `rotation`（可省）：record { axis, angle }
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
-    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scaleOrientation gives).
-    - `scaleOrientation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
+    - `scale`（可省）：tuple [number, number, number] — Scale along the owner's x, y, z axes (or along the axes scale_axes_rotation gives).
+    - `scale_axes_rotation`（可省）：record { axis, angle } — The three axes the scale goes along: the owner's axes turned by this rotation (default: the owner's axes). Ignored without scale.
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).

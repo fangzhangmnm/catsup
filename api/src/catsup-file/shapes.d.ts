@@ -10,25 +10,25 @@ export interface MainDoc {
     readonly [property: string]: Json;
 }
 /** 列的种类：文件头 attributes 里 type 那一栏这个程序认识的七个词，加 "unknown" = 不认识的种类（文件里写的是别的词；那个词在 carried.type 里）。 */
-export type ColumnType = "bool" | "enum" | "index" | "floatWithUnit" | "genericFloat" | "intWithUnit" | "genericInt" | "unknown";
+export type ColumnType = "bool" | "enum" | "index" | "float_with_unit" | "generic_float" | "int_with_unit" | "generic_int" | "unknown";
 /** 不认识的种类的列怎么存：照文件里那个数组自己写的类型（F64 / I32 / U8 / BOOL）。 */
 export type ColumnStore = "f64" | "i32" | "u8" | "bool";
-/** 一列的声明：文件头 attributes 里写的那几栏，加上从数组的形状读出来的 width。inherit 的四栏文件库只带着，不解释（只看一个词：grown 写了 "nan" 的小数列放行 NaN）；interpolation 没有 = 这一栏出来之前写的文件。
+/** 一列的声明：文件头 attributes 里写的那几栏，加上从数组的形状读出来的 width。inheritance 的四栏文件库只带着，不解释（只看一个词：grown 写了 "nan" 的小数列放行 NaN）；interpolation 没有 = 这一栏出来之前写的文件。
  *  carried（文件协议收尾，2026-12-04）= 这一条声明里这个程序没读懂的键和值，原样：不认识的键；不认识的种类的词（carried.type）；
- *  样子不认识的继承规则（carried.inherit）。写的时候原样写回，盖在程序自己写的同名的键上面。 */
+ *  样子不认识的继承规则（carried.inheritance）。写的时候原样写回，盖在程序自己写的同名的键上面。 */
 export interface ColumnDeclaration {
     readonly name: string;
     readonly type: ColumnType;
     /** 只在 type 是 "unknown" 时有。 */
     readonly store?: ColumnStore;
-    readonly carried?: {
+    readonly unknown_fields?: {
         readonly [key: string]: Json;
     };
     readonly of?: string;
     readonly unit?: string;
     readonly names?: readonly string[];
-    readonly width?: number;
-    readonly inherit?: {
+    readonly tuple_size?: number;
+    readonly inheritance?: {
         readonly merge: string;
         readonly grown: string;
         readonly differ: string;

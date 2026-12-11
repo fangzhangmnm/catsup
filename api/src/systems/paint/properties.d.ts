@@ -10,8 +10,8 @@ export declare const MAPPING_ROW: Readonly<{
     readonly uv: "uv";
 }>;
 /** 图上的 property：字节里的像素是哪种数。 */
-export declare const PIXEL_FORMAT = "pixel_format";
-export declare const PIXEL_FORMAT_VERSION: Version;
+export declare const COLOR_SETTINGS = "color_settings";
+export declare const COLOR_SETTINGS_VERSION: Version;
 /** 第一期唯一的语义：颜色（没有材质的面，显示直接读它）。 */
 export declare const COLOR_SEMANTIC = "color";
 /** 图这种 asset 类型的名字（元婴的名单里的那一个）。 */
@@ -29,22 +29,22 @@ export declare const PAINT_IMAGE_MAPPING: {
     readonly keys: ReadonlySet<string>;
     read(properties: Readonly<Record<string, unknown>>): readonly ImageMappingRow[];
 };
-/** 读出来的 pixel_format。 */
-export interface PixelFormat {
+/** 读出来的 color_settings。 */
+export interface ColorSettings {
     readonly data: string;
     readonly colorspace: string;
     readonly alphaMode: string;
 }
-/** pixel_format 的值 → 三栏。没写、样子不对 = null。 */
-export declare function readPixelFormat(value: unknown): PixelFormat | null;
+/** color_settings 的值 → 三栏。没写、样子不对 = null。 */
+export declare function readColorSettings(value: unknown): ColorSettings | null;
 /** 这一版读得出像素的那一种：颜色、sRGB、不预乘。别的 = 这张图的像素这个程序读不了（显示不画，图原样带着）。 */
-export declare const isReadableColor: (f: PixelFormat | null) => boolean;
+export declare const isReadableColor: (f: ColorSettings | null) => boolean;
 /** 文档的登记单：两个 property 的定义。image_mapping 只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 modifiers 同一个做法）。 */
 export declare const PAINT_REGISTRATION: Readonly<{
     name: "paint";
     properties: Readonly<{
         image_mapping: Version;
-        pixel_format: Version;
+        color_settings: Version;
     }>;
     definitionOnly: readonly string[];
 }>;

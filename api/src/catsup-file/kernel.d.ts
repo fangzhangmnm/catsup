@@ -8,7 +8,7 @@ export interface KernelFormat {
     readonly properties: Readonly<Record<string, Version>>;
     readonly geometryTypes: Readonly<Record<string, Version>>;
     /** 说「这样东西的几何是哪一种」的那个 property：名字（得是有定义的），和从它的值里读出几何类型的名字的读法（没说 = null）。
-     *  不给 = 没有哪份几何跟着登记过的几何类型（都照 unknown-type 读写）。 */
+     *  不给 = 没有哪份几何跟着登记过的几何类型（都照 unknown_type 读写）。 */
     readonly geometryTypeProperty?: {
         readonly name: string;
         nameIn(value: Json): string | null;
@@ -42,7 +42,7 @@ export interface AssetValue {
     readonly notRead: readonly NotReadProperty[];
     /** 几何。没有 geometry.safetensors = null。 */
     readonly geometry: GeometryValue | null;
-    /** 写的时候：这份几何跟着哪种几何类型（登记过的名字，或者 unknown-type）。读出来的不看这一格。 */
+    /** 写的时候：这份几何跟着哪种几何类型（登记过的名字，或者 unknown_type）。读出来的不看这一格。 */
     readonly geometryType?: string;
     readonly content: {
         readonly format: string;
@@ -71,7 +71,7 @@ export interface KernelValue {
 }
 export declare class KernelClient extends Client<Files, KernelValue> {
     #private;
-    readonly who: "catsup-kernel";
+    readonly who: "catsup_kernel";
     readonly version: Version;
     readonly fields: string[];
     readonly tenants: readonly AnyClient[];

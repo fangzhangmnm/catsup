@@ -1,7 +1,7 @@
 // src/systems/uv/commands.ts —— UV 系统的两条命令：铺（uv.layout）、取整到格点（uv.snap）。
 // created 2026-12-09 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 5 刀；接口 = 内核架构提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第一节，user 12-09 看过）。
 // user 12-09：「为什么不是已经有的uv，然后交的是新铺的uv，可以选择不动已经有的，也可以动，就是相当于是增量还是重采样。这样不是更无知吗」「snap是一个explicit的操作」。
-// 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.setAttributeValues）。
+// 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.set_attribute_values）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口。
 //
 // 这一家管「面在画布上的位置」：一张面的角在角上的一列里各有两个数（u, v），单位 = 格。

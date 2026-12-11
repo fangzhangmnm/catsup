@@ -4,8 +4,8 @@
 //   · 一个物件在数据里是两样：一份部件（藏起、锁定、锁定选择、摆放是这一份的覆盖）和它摆的定义（名字、被摆了几份）。根只有定义，「这一份」的几节不出。
 //   · 名字的读法、改名的写法 = ../asset-name.ts（和层级清单共用）。
 //   · 藏起、锁定、锁定选择怎么写（写这一份的覆盖；藏起、锁定选择顺手从 Selection 拿掉）= 「选」的 partFlagCalls（和层级窗口行尾的格子、H 键共用）。
-//   · 摆放的数怎么读 = 部件和展开（effectiveProperty、parseTransform）；怎么写进那一块 = 部件引擎的 part.setPlacement（给了哪一样换哪一样，旋转照给的轴和角度原样存）。
-//   · 被摆了几份 = 依赖图：指着这个定义的那几样东西的部件清单里，摆它的有几项。做成唯一 = 部件引擎的 part.makeUnique。
+//   · 摆放的数怎么读 = 部件和展开（effectiveProperty、parseTransform）；怎么写进那一块 = 部件引擎的 part.set_transform（给了哪一样换哪一样，旋转照给的轴和角度原样存）。
+//   · 被摆了几份 = 依赖图：指着这个定义的那几样东西的部件清单里，摆它的有几项。做成唯一 = 部件引擎的 part.make_unique。
 // 改 = 写这一份的覆盖（和层级的眼睛一样）。「还原成定义的」「改定义自己的」没做：user 12-07 说 parts 的 override 制度要再想。
 // 图层（property layer）那一格没做：新程序里还没有建层、列出层的地方（清单那扇窗以后的一页）；到那时这里加一格。
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";

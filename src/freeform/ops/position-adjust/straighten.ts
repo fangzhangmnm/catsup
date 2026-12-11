@@ -5,7 +5,7 @@
 import type { EditMesh } from "../../kernel/edit-mesh.ts";
 import { applyMoves, at, bestFitLine, centroid, chainsOfEdges, dot, groupsByEdges, len, scale, sub, add, unit, type AdjustResult, type Moves, type V3 } from "./shared.ts";
 
-export type StraightenLine = "bestFit" | "ends" | V3;
+export type StraightenLine = "best_fit" | "ends" | V3;
 export interface StraightenOptions {
   readonly line: StraightenLine;
   readonly origin?: V3;

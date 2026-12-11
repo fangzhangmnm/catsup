@@ -1,12 +1,12 @@
 // src/document-model/asset-commands/index.ts —— 底层命令：照工件写的面一一对应（大刀第二十刀第 2 节；施工单 ai-docs/20261121-big-knife-workorder.md「第二十刀」；
 //   设计 ai-docs/20261124-command-tiers-design.md，user 1.572「三条规矩 同意」「批量和高效 同意」「名字先按你的来」「做」）。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）。一个出口：registerAssetCommands(reg)。
-// 级都是 "low"。最早六条，级都是 "low"：document.asset.add（写的面 add）、document.asset.setPropertyValues（put）、document.asset.insertPropertyItems（insert）、document.asset.deletePropertyValues（delete）、
+// 级都是 "low"。最早六条，级都是 "low"：document.asset.add（写的面 add）、document.asset.set_property_values（put）、document.asset.insert_property_items（insert）、document.asset.delete_property_values（delete）、
 //   document.asset.delete（remove；第十二刀起住 src/document-model/dependency，第二十刀搬到这里）、document.asset.copy（copy；第二十一刀新登记）。
 // 参数原样往下交，写的面抛什么就是什么（头三个保留的键照旧写不了，那是写的面拦的）。这里只多两件写的面上没有的：
-//   document.asset.setPropertyValues 的 values / value 正好给一个（value = 一个值给全部目标）；document.asset.delete 先查每样都在（一样不在 = 什么都没删）。
+//   document.asset.set_property_values 的 values / value 正好给一个（value = 一个值给全部目标）；document.asset.delete 先查每样都在（一样不在 = 什么都没删）。
 // 不变量不在这里查：靠落定前的规矩和各层自己的容错（三条规矩第 2 条）。
-// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallowCopy 里面照旧直接叫写的面 copy（part.makeUnique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
+// 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallow_copy 里面照旧直接叫写的面 copy（part.make_unique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
 // 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2，user：「元婴的正确性是对api系统无知的」）：这里只剩「名字 → 程序」。每条命令的说明、参数的样子住 API 那边（src/systems/api/document-model-api.ts），
 //   参数的样子由 APIRegistry 查；这里的程序不靠那道检查——参数是什么都得要么被写的面拒掉、要么照规矩写对。
 // 出自己文件夹只拿类型：工件（写的面、路、身份）、登记册（施工单第 5 节第 6 条）。JSON 值的类型从写的面 put 的签名上取。
@@ -16,7 +16,7 @@
 //   数的数组走登记册的 numbers 样子。表在不在只看有没有列（统筹 11-26）：addAttribute 在表不在时建一张零行的表；addElements 表不在 = 拒；
 //   deleteAttribute 删最后一列时表里还有活着的行 = 拒、没有 = 连表一起拿掉；deleteElements 不拿掉表。
 //   字节那四条经写的面的 setBlobBytes / writeBlobRange / setBlobLength / setBlob(undefined)。删一样不在的东西（说明、字节）= 拒（照 document.asset.delete）。
-// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-09 批）：里面能改的那一种 blob 的两条 document.asset.createBlob（照格式名新建）、document.asset.editBlob（改里面）。
+// edited 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀；user 12-09 批）：里面能改的那一种 blob 的两条 document.asset.create_blob（照格式名新建）、document.asset.edit_blob（改里面）。
 //   spec、edit 的意思归那种 blob 自己；这里只照格式名找（hooks.blobKinds，建文档时各家交的那张表）、原样转手。
 import type { AssetWriter, Guid, JsonId, JsonPath } from "../asset-workpiece/index.ts";
 import type { Args, CommandRegistry } from "../command-registry/index.ts";
@@ -55,12 +55,12 @@ function tableOf(w: AssetWriter, cmd: string, a: Args): Table {
 
 /** 把底层命令经登记册登记。名字都以 "document.asset." 开头，级都是 "low"。 */
 /** opts.afterAdd（上岸表第 112 件，2026-11-30）：document.asset.add 把东西放进去之后、同一条命令里叫一次（标准的登记单接的是几何类型的「建真相列」；这一层不认识几何类型）。 */
-/** opts.defaultInheritance（文件协议收尾，2026-12-04）：document.asset.addAttribute 的 spec 没写 inheritance 时问一次——交回四栏 = 照它补进声明、并且说一声（inheritDefaulted）；
+/** opts.defaultInheritance（文件协议收尾，2026-12-04）：document.asset.add_attribute 的 spec 没写 inheritance 时问一次——交回四栏 = 照它补进声明、并且说一声（inheritDefaulted）；
  *  交回 null = 不补。标准的登记单接的是几何类型的默认继承规则表；这一层不认识几何类型。 */
 export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
   readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
   readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: ColumnSpec) => ColumnSpec["inheritance"] | null;
-  /** 格式名 → 这种 blob 怎么新建（绘制工单第 11 刀，2026-12-10）：document.asset.createBlob 照格式名找。这一层只存这张表，不看里面。没给 = 一种都没有。 */
+  /** 格式名 → 这种 blob 怎么新建（绘制工单第 11 刀，2026-12-10）：document.asset.create_blob 照格式名找。这一层只存这张表，不看里面。没给 = 一种都没有。 */
   readonly blobKinds?: Readonly<Record<string, BlobKind>>;
 }): void {
   reg.define({ name: "document.asset.add", run(w, p, a) {

@@ -1,5 +1,5 @@
-// src/systems/parts/commands.ts —— 部件引擎的十条命令（第九、十条 = 原点复位 part.resetOrigin、应用缩放 part.applyScale，2026-12-06 Claude Opus 5.5；第八条 = 合并进这一个 part.mergeInto，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.setOrigin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.createParent）、做成唯一（part.makeUnique）、
-//   新建子物体（part.addChild；第 7 刀，2026-12-06 Claude Opus 5.5）。
+// src/systems/parts/commands.ts —— 部件引擎的十条命令（第九、十条 = 原点复位 part.reset_origin、应用缩放 part.apply_scale，2026-12-06 Claude Opus 5.5；第八条 = 合并进这一个 part.join，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.set_origin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.create_parent）、做成唯一（part.make_unique）、
+//   新建子物体（part.add_child；第 7 刀，2026-12-06 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
@@ -76,7 +76,7 @@ const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: 
 
 function zeroAxis(cmd: string, t: TransformArg | undefined): void {
   if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
-  if (t?.scaleOrientation && t.scaleOrientation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scaleOrientation.axis is zero");
+  if (t?.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "scale_axes_rotation.axis is zero");
 }
 
 /** 一个新的空定义的 property：几何类型 + 可以不给的名字（创建父物体、新建子物体共用）。 */
@@ -87,8 +87,8 @@ function newDefinitionProperties(geometryType: string, name: unknown): { [k: str
 }
 /** 一块摆放写成部件的覆盖：不挪不转不缩 = 不写（交回 null）。 */
 function overrideOf(t: TransformArg | undefined): { [k: string]: Json } | null {
-  if (!t || !(t.position || t.rotation || t.scale)) return null;
-  return { [TRANSFORM]: writeBlock(undefined, t.position ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
+  if (!t || !(t.translation || t.rotation || t.scale)) return null;
+  return { [TRANSFORM]: writeBlock(undefined, t.translation ?? [0, 0, 0], t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, t.scale ?? null) };
 }
 
 // ---- 六条 ----
@@ -105,8 +105,8 @@ const TRANSFORM_CMD: ApiCommandSpec = {
     zeroAxis(C, t);
     if (t.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
     const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
-    if (!t.position && !t.rotation && !t.scale) return;
-    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, scaleFrame: t.scale && t.scaleOrientation ? rotationOf(t.scaleOrientation.axis, t.scaleOrientation.angle) : null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.position ?? null };
+    if (!t.translation && !t.rotation && !t.scale) return;
+    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, scaleFrame: t.scale && t.scale_axes_rotation ? rotationOf(t.scale_axes_rotation.axis, t.scale_axes_rotation.angle) : null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.translation ?? null };
     const values = items.map((it) => {
       const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block), r = fold(pl, f);
       if (r === "shear") cancel(C, "wouldShear", { part: it.guid }, `this scale would shear part ${it.guid} (its axes are tilted against the axes of the scale); a placement can't hold a shear`);
@@ -118,7 +118,7 @@ const TRANSFORM_CMD: ApiCommandSpec = {
 
 // 多摆一份；给了 dest = 摆进另一个主人（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest，名字和 Blender 对齐）。
 //   同一份文件里部件照 GUID 指着定义，换一个主人摆不用抄任何定义：在 dest 的部件清单里 document.part.add（同一个定义、同样的覆盖、新的 GUID）。
-//   世界里不动：顺着 route 一层一层折（算术在 placement-math.ts 的 overParent / underParent）；折不成（要切变、要镜像、缩放有 0）= 拒，和 part.createParent 同一条。
+//   世界里不动：顺着 route 一层一层折（算术在 placement-math.ts 的 overParent / underParent）；折不成（要切变、要镜像、缩放有 0）= 拒，和 part.create_parent 同一条。
 //   route 没有一段 = 两个主人的坐标是同一个：覆盖原样抄，一格不重写。会摆出圈（dest 就是摆的那个定义，或者在它里面）= 拒。
 const placementArg = (cmd: string, where: string, t: PlacementArg): Placement => {
   if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, `${where}: rotation.axis is zero`);
@@ -168,7 +168,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
 
 // 换主人，世界里不动（2026-12-06，Claude Fable 5.2；层级窗口里拖一行到别的行上；讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md）。
 //   名字照 Blender 的 Parent Set（Keep Transform）。做法和 part.duplicate 带 dest 是同一条路线、同一份算术，只是不多摆一份：
-//   document.part.setOwner（GUID 不变、里面的东西不动），再把顺着 route 折出来的摆放写成这个部件的覆盖；给了 before = 再排到那一个前面。
+//   document.part.set_owner（GUID 不变、里面的东西不动），再把顺着 route 折出来的摆放写成这个部件的覆盖；给了 before = 再排到那一个前面。
 //   「世界里不动」是对 route 说的那一条路说的：原来的主人别处也有人摆着 = 那几处一起少掉这一份（文件模型 API 的 setOwner 本来的意思）。
 const SET_PARENT_CMD: ApiCommandSpec = {
   name: "part.set_parent",
@@ -214,7 +214,7 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
     name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     transform: { shape: transformShape, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
-    geometry_type: { shape: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.addChild's." },
+    geometry_type: { shape: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's." },
   },
   run(ctx, a) {
     const C = "part.create_parent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.new_asset as Guid, part = a.new_part as string, t = a.transform as TransformArg | undefined;
@@ -226,8 +226,8 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     const picked = new Set(ids), ordered = L.filter((x) => picked.has(x.guid));
     // 换到新父亲底下的摆放：新父亲不转不缩不挪 = 原样（不用写）；别的 = 新父亲的逆 × 原来的，带切变 = 做不到
     let moved: Dict[] | null = null;
-    if (t && (t.position || t.rotation || t.scale)) {
-      const P: Placement = { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
+    if (t && (t.translation || t.rotation || t.scale)) {
+      const P: Placement = { p: t.translation ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
       moved = ordered.map((it) => {
         const block = blockOf(ctx, it), r = underParent(P, placementOf(C, it.guid, block));
         if (!r) cancel(C, "cannotKeepPlace", { part: it.guid }, `part ${it.guid} can't stay where it is under a parent placed like this (it would need a shear, a mirror, or a scale of 0)`);
@@ -341,8 +341,8 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
   },
 };
 
-/** 自动焊接的参数（part.explode、part.mergeInto 共用一份说明和查法）。 */
-const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weldOnto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
+/** 自动焊接的参数（part.explode、part.join 共用一份说明和查法）。 */
+const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.weld_onto): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
 function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | null {
   if (a.weld === undefined) return null;
   const d = a.weld as number;
@@ -417,7 +417,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
 };
 
 // 合并进这一个（「把其余的合并进这个」；部件引擎工单第 10 刀留下的，2026-12-06 Claude Opus 5.5）。照老程序（src/editor/editor.ts mergeAtContextPoint；ai-docs/20261028-object-layer-and-clipboard-design.md「合并 = 宏」）：
-//   其余的每一份挪进留下的那一份摆的定义、世界里不动（同 part.createParent 的挪法），再在里面 part.explode（种类对不上 = 装进新建的子物体，同炸开）。一步、进撤销。
+//   其余的每一份挪进留下的那一份摆的定义、世界里不动（同 part.create_parent 的挪法），再在里面 part.explode（种类对不上 = 装进新建的子物体，同炸开）。一步、进撤销。
 //   留下的那一份摆的定义别处也有人摆着 = 那几处跟着多出这些东西（定义只有一份；要只改这一处先做成唯一）。
 const MERGE_INTO_CMD: ApiCommandSpec = {
   name: "part.join",
@@ -453,10 +453,10 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
 
 // 原点复位（2026-12-06，Claude Opus 5.5；UX 表第 93 件；user 12-06：「原点复位、应用缩放：比接线多一步，要先补两条系统层的命令，做法和改组件原点一样」）。
 //   【读法，Claude Opus 5.5 定的：新程序里「复位到哪」没谈过】照 Blender 的 Apply Location：给的这一份部件的位置归零（它摆的定义的原点挪到外面这一层的原点上），
-//   旋转、缩放不动，世界里不动。做法 = 算出那个原点在定义自己的坐标里是哪一点（o = −diag(S)⁻¹·Rᵀ·p），交给 part.setOrigin；摆着同一个定义的别的部件由那一条一起补。
+//   旋转、缩放不动，世界里不动。做法 = 算出那个原点在定义自己的坐标里是哪一点（o = −diag(S)⁻¹·Rᵀ·p），交给 part.set_origin；摆着同一个定义的别的部件由那一条一起补。
 const RESET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.reset_origin",
-  doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.setOrigin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.setOrigin is, and when the part's scale has a 0 (zeroScale).",
+  doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).",
   params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
     const C = "part.reset_origin", owner = a.owner as Guid, part = a.part as string;
@@ -478,7 +478,7 @@ const RESET_ORIGIN_CMD: ApiCommandSpec = {
 //   缩放有 0 = 拒（zeroScale）；有负的（镜像）= 拒（mirrored：几何翻面是管几何的那一家的事，这里不知道怎么翻；老程序把镜像也烘进去，新程序没做）。
 const APPLY_SCALE_CMD: ApiCommandSpec = {
   name: "part.apply_scale",
-  doc: "Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.setOrigin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).",
+  doc: "Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.set_origin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).",
   params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
     const C = "part.apply_scale", owner = a.owner as Guid, part = a.part as string;

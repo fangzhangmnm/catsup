@@ -6,7 +6,7 @@
 //   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
 //   双击一个部件 = 进到它里面，双击空处 = 退一层（都是写视图，不是命令；user 12-07：「这是一个坏选择，取消，双击进入。选全部右键菜单」——12-02 的「双击部件 = 选当前层级下所有同一定义」作废，
 //   那一样只在右键选择栏「选当前层级下所有同一定义」）。笔、手指：点 = 切换，框 = 加（立场表 controller/stance.ts）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
-// 选成环：命令 mesh.selectLoop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
+// 选成环：命令 mesh.select_loop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
 // 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
 import { activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
@@ -60,7 +60,7 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
 }
 
 /** 双击、三击这一层自己的图元（user 11-30「各种工具选择的时候恢复双击和三击的功能，双击是选择它和周围。三击是 L」；「周围」= SketchUp 那种，user 随后纠正）：
- *  双击：边 = 选环（同 Alt 点）；面 = 选面环（同 Alt 点面，方向照光标最近的那条边；user 2026-12-02「面双击的时候可以选面环吗」）；点 = 它 + 有边相连的点（mesh.selectAround）；三击 = 连着的一整块（mesh.selectLinked，同 L）。
+ *  双击：边 = 选环（同 Alt 点）；面 = 选面环（同 Alt 点面，方向照光标最近的那条边；user 2026-12-02「面双击的时候可以选面环吗」）；点 = 它 + 有边相连的点（mesh.select_around）；三击 = 连着的一整块（mesh.select_linked，同 L）。
  *  怎么合进选区（2026-12-02 理过，user「shift的时候双击的逻辑有点乱，理一下」；规矩在立场表 multiClickModeNow）：结果只看这一次，不管前面那一下单击做了什么——
  *  替换 = 只剩长大的那一块；Shift = 加上（不会去掉）；Ctrl = 去掉。以前 Shift 双击边是「翻那一圈」，紧跟着的第一下单击已经把那条边加上了，于是又被翻掉。锁了选择的 = 不做。 */
 function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
@@ -74,7 +74,7 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
     ctx.hint(label);
     return { label, frame: () => r.calls };
   }
-  const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.selectAround / selectLinked 自己不清）
+  const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.select_around / selectLinked 自己不清）
   const off = how === "remove", grow: Call = linked ? { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } } : { name: "mesh.select_around", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
   const label = `${verb}${linked ? "连着的一整块" : "它和相邻的点"}`;
   ctx.hint(label);
@@ -100,7 +100,7 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
     : how === "toggle" ? toggle() : how === "add" ? (was ? [] : toggle()) : (was ? toggle() : []));   // 加选：没选的才加；减选：选着的才去掉
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
-/** Ctrl+点 = 最短路径（mesh.selectShortestPath），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
+/** Ctrl+点 = 最短路径（mesh.select_shortest_path），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
  *  没有 Active Selection、或者它和点中的不是同一种图元 = null：这一下当普通的点（Blender 的 edbm_shortest_path_pick_invoke 这时放过去给点选）。 */
 function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] | null {
   const act = activeSelectionOf(ctx.reader, ctx.layer!);
@@ -211,7 +211,7 @@ function invert(m: Float64Array): number[] | null {
 function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "replace" | "toggle" | "add" | "remove", ring: boolean): { label: string; calls: readonly Call[] } | string {
   const layer = ctx.layer;
   if (!hit || !own(ctx, hit)) return "选成环：要点在这一层的点、边或面上";
-  const args: Record<string, unknown> = { guid: layer, [hit.domain]: hit.row, mode };
+  const args: Record<string, unknown> = { asset: layer, [hit.domain]: hit.row, mode };
   if (ring) args.ring = true;
   if (hit.domain !== "edge") {
     const M = ctx.activeMatrix(), inv = M ? invert(M) : null;

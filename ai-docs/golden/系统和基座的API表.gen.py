@@ -9,7 +9,7 @@ import re, os, html
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-existing = re.findall(r"(?m)^### ([a-zA-Z]+(?:\.[a-zA-Z]+)+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
+existing = re.findall(r"(?m)^### ([a-zA-Z_]+(?:\.[a-zA-Z_]+)+)", open(os.path.join(ROOT, "api", "commands.md"), encoding="utf-8").read())
 EXIST = set(existing)
 
 # 一格的三种样子：cmd = 命令（在清单里 = 现成，不在 = 没做）；inner = 现在只是内部的接口，照名字叫不到；plain = 只是文字
@@ -29,38 +29,38 @@ BANDS = [
     dict(name="现在住用户态的工作台 src/user-space/workbench/（三个顶层对象：配置、视图、AppState）", note="工作台现在不碰浏览器；以后搬到 API 这条线下面，写视图照旧不是命令、不进撤销", items=todo("现在在哪一层", "相机", "手上的工具", "配置", "层的眼睛")),
   ]),
   dict(title="在文档外面", sub=["系统层。文档的生命周期（user 12-04", "「同意」；12-09 目录、前缀「可以」）。", "管文档本身的生死：要等、不在一步里", "跑、不进撤销；整页一个登记处，", "不在一份文档的 APIRegistry 里。"], groups=[
-    dict(name="文档的生命周期 src/systems/document-lifecycle/（doc 模块 1.0.0）", note="2026-12-09 从 app 壳搬来（上岸表第 168 件）；每一条原样叫文档的生命周期现成的口；要人点头的地方经装它的那一方递进来的问人的口，API 不替人答；doc.unlock 现在对脚本和 MCP 开放（user 12-09）", items=cmd("doc.new", "doc.open", "doc.save", "doc.exportCopy", "doc.rename", "doc.intoGallery", "doc.lock", "doc.unlock", "doc.state")),
+    dict(name="文档的生命周期 src/systems/document-lifecycle/（doc 模块 1.0.0）", note="2026-12-09 从 app 壳搬来（上岸表第 168 件）；每一条原样叫文档的生命周期现成的口；要人点头的地方经装它的那一方递进来的问人的口，API 不替人答；doc.unlock 现在对脚本和 MCP 开放（user 12-09）", items=cmd("doc.new", "doc.open", "doc.save", "doc.export_copy", "doc.rename", "doc.into_gallery", "doc.lock", "doc.unlock", "doc.state")),
     dict(name="不进 API 的", note="崩溃影子是附加层，钟和开机的提示归装它的那一方", items=plain("崩溃影子的拍和恢复")),
   ]),
   dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
-    dict(name="selection-broadcasting src/systems/selection-broadcasting/", note="四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令", items=cmd("selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.createParent", "selection.explode")),
+    dict(name="selection-broadcasting src/systems/selection-broadcasting/", note="四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令", items=cmd("selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.create_parent", "selection.explode")),
   ]),
   dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。现在是空的，可能会空很久。", "插件是竖着的一包，三段：小库、系统层、", "用户态。这一段是命令和问法。", "头一条设计思想（user 12-04，试行、", "可以挑战）：官方的和插件没有本质的不同。"], groups=[
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),
   ]),
   dict(title="糖和算法", sub=["系统层。用基础 API 拼的；参数写明，不看选区。", "对着 Blender 的 bmesh.ops。"], groups=[
-    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）", items=cmd("part.makeUnique", "part.transform", "part.setPlacement", "part.duplicate", "part.setParent", "part.createParent", "part.addChild", "part.setOrigin", "part.explode", "part.mergeInto", "part.resetOrigin", "part.applyScale")),
+    dict(name="部件引擎 src/systems/parts/", note="专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）", items=cmd("part.make_unique", "part.transform", "part.set_transform", "part.duplicate", "part.set_parent", "part.create_parent", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale")),
     dict(name="修改器系统 src/systems/modifiers/", note="2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回", items=cmd("modifier.add", "modifier.remove", "modifier.set", "modifier.move", "modifier.apply")),
-    dict(name="UV 系统 src/systems/uv/", note="2026-12-09 做的（绘制工单第 5 刀）：管面在画布上的位置（角上的一列，单位 = 格）；写只经 document.asset.setAttributeValues；不认识像素、图、image_mapping", items=cmd("uv.layout", "uv.snap")),
-    dict(name="绘制系统 src/systems/paint/", note="2026-12-10 做的（绘制工单第 11 刀）：管像素；写只经 document.asset.* 和 uv.layout；每一格归谁、最后那一份的表面从命令的上下文读（derivedData）；不认识面怎么铺、修改器、材质、相机", items=cmd("paint.addImage", "paint.stroke")),
+    dict(name="UV 系统 src/systems/uv/", note="2026-12-09 做的（绘制工单第 5 刀）：管面在画布上的位置（角上的一列，单位 = 格）；写只经 document.asset.set_attribute_values；不认识像素、图、image_mapping", items=cmd("uv.layout", "uv.snap")),
+    dict(name="绘制系统 src/systems/paint/", note="2026-12-10 做的（绘制工单第 11 刀）：管像素；写只经 document.asset.* 和 uv.layout；每一格归谁、最后那一份的表面从命令的上下文读（derivedData）；不认识面怎么铺、修改器、材质、相机", items=cmd("paint.add_image", "paint.stroke")),
     dict(name="（虚框）asset 这一家系统（没做）", note="user 12-04：「asset也可以有自己的系统……比如一些孤儿管理」；建在 document.asset.* 上面", items=todo("清孤儿")),
-    dict(name="自由建模：改网格的", note="", items=cmd("mesh.addPrimitive", "mesh.bisect", "mesh.extrudeFaces", "mesh.extrudeRegion", "mesh.insetFaces", "mesh.bevelEdges", "mesh.bevelPoints", "mesh.knife", "mesh.cutLoop", "mesh.fillFaces", "mesh.dissolve", "mesh.dissolveLimited", "mesh.dissolveDegenerate", "mesh.deleteLoose", "mesh.mergePoints", "mesh.mergeByDistance", "mesh.weldOnto", "mesh.mergeEach", "mesh.duplicateMove")),
-    dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.makeCircle", "mesh.relax", "mesh.spaceEvenly", "mesh.straighten", "mesh.toSphere", "mesh.randomize", "mesh.smoothPoints", "mesh.smoothLaplacian")),
-    dict(name="自由建模：桥接、放样", note="", items=cmd("mesh.loft", "mesh.bridgeEdgeLoops")),
-    dict(name="自由建模：选的算法", note="", items=cmd("mesh.selectAround", "mesh.selectLess", "mesh.selectMore", "mesh.selectLinked", "mesh.selectLoop", "mesh.selectMirror", "mesh.selectNonManifold", "mesh.selectNth", "mesh.selectRandom", "mesh.selectSharpEdges", "mesh.selectShortestPath", "mesh.selectSimilar")),
+    dict(name="自由建模：改网格的", note="", items=cmd("mesh.add_primitive", "mesh.bisect", "mesh.extrude_faces", "mesh.extrude_region", "mesh.inset_faces", "mesh.bevel_edges", "mesh.bevel_points", "mesh.knife", "mesh.loop_cut", "mesh.make_edge_face", "mesh.dissolve", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.merge_points", "mesh.merge_by_distance", "mesh.weld_onto", "mesh.merge_each", "mesh.duplicate_move")),
+    dict(name="自由建模：位置调整（只挪点；照 LoopTools 和 Blender 搬的）", note="", items=cmd("mesh.curve", "mesh.flatten", "mesh.make_circle", "mesh.relax", "mesh.space_evenly", "mesh.straighten", "mesh.to_sphere", "mesh.randomize", "mesh.smooth_points", "mesh.smooth_laplacian")),
+    dict(name="自由建模：桥接、放样", note="", items=cmd("mesh.loft", "mesh.bridge_edge_loops")),
+    dict(name="自由建模：选的算法", note="", items=cmd("mesh.select_around", "mesh.select_less", "mesh.select_more", "mesh.select_linked", "mesh.select_loop", "mesh.select_mirror", "mesh.select_non_manifold", "mesh.select_nth", "mesh.select_random", "mesh.select_sharp_edges", "mesh.select_shortest_path", "mesh.select_similar")),
   ]),
   dict(title="基础 API", sub=["系统层最下面一档（user 12-04 定的官方词）：", "各家系统自己的基本动作，一条命令里", "几张表一起写（造面、切边……）。", "文件模型 API 不在这里再包一份。"], groups=[
-    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.movePoints", "mesh.transformPoints", "mesh.transform", "mesh.transformAll", "mesh.deleteElements", "mesh.flipFaces", "mesh.setEdgeMarks", "mesh.duplicate", "mesh.duplicateAll", "mesh.separate", "mesh.shrinkFatten", "mesh.replaceAll")),
+    dict(name="自由建模：已经是命令的", note="", items=cmd("mesh.move_points", "mesh.transform_points", "mesh.transform", "mesh.transform_all", "mesh.delete_elements", "mesh.flip_faces", "mesh.set_edge_marks", "mesh.duplicate", "mesh.duplicate_all", "mesh.separate", "mesh.shrink_fatten", "mesh.replace_all")),
     dict(name="自由建模：底座「编辑网格」接口的底层动作", note="现在是自由建模私有的接口，照名字叫不到（MCP 叫不到）", items=inner("addPoints", "addEdges", "buildFaces", "copyPoints", "copyEdges", "splitEdges", "splitFaces", "joinEdges", "joinFaces", "joinFaceRegions", "weldPoints", "separatePoints", "separateEdges", "separateCorners", "splicePoints", "deletePoints", "deleteEdges", "deleteFaces", "dropUnused")),
   ]),
   dict(title="文件模型 API（document-model API）", sub=["user 12-04 定的官方词。元婴层。", "正确性元婴保证：单独叫一下，", "文档就是对的。", "写法是 document.asset.add。", "用户态、MCP 可以直接叫。"], groups=[
     dict(name="一样东西在不在", note="", items=cmd("document.asset.add", "document.asset.delete", "document.asset.copy")),
-    dict(name="property（JSON）", note="", items=cmd("document.asset.setPropertyValues", "document.asset.deletePropertyValues", "document.asset.insertPropertyItems")),
-    dict(name="geometry 的表", note="", items=cmd("document.asset.addAttribute", "document.asset.deleteAttribute", "document.asset.setAttributeValues", "document.asset.addElements", "document.asset.deleteElements", "document.asset.setGeometryNote", "document.asset.deleteGeometryNote")),
-    dict(name="字节", note="后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看", items=cmd("document.asset.setBlob", "document.asset.setBlobLength", "document.asset.setBlobRange", "document.asset.deleteBlob", "document.asset.createBlob", "document.asset.editBlob")),
-    dict(name="拒读的东西", note="", items=cmd("document.asset.deleteNotReadProperties")),
-    dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("document.asset.shallowCopy", "document.asset.remapUsers")),
-    dict(name="部件清单的七条", note="只有这一份，部件引擎不再包一遍", items=cmd("document.part.add", "document.part.delete", "document.part.setOwner", "document.part.reorder", "document.part.setAsset", "document.part.setProperty", "document.part.revertProperty")),
+    dict(name="property（JSON）", note="", items=cmd("document.asset.set_property_values", "document.asset.delete_property_values", "document.asset.insert_property_items")),
+    dict(name="geometry 的表", note="", items=cmd("document.asset.add_attribute", "document.asset.delete_attribute", "document.asset.set_attribute_values", "document.asset.add_elements", "document.asset.delete_elements", "document.asset.set_geometry_metadata", "document.asset.delete_geometry_metadata")),
+    dict(name="字节", note="后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看", items=cmd("document.asset.set_blob", "document.asset.set_blob_length", "document.asset.set_blob_range", "document.asset.delete_blob", "document.asset.create_blob", "document.asset.edit_blob")),
+    dict(name="拒读的东西", note="", items=cmd("document.asset.delete_unsupported_version_properties")),
+    dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("document.asset.shallow_copy", "document.asset.remap_users")),
+    dict(name="部件清单的七条", note="只有这一份，部件引擎不再包一遍", items=cmd("document.part.add", "document.part.delete", "document.part.set_owner", "document.part.reorder", "document.part.set_asset", "document.part.set_property", "document.part.revert_property_override")),
     dict(name="历史", note="", items=cmd("history.undo", "history.redo")),
     dict(name="读（问法）", note="现在经同一个只读的入口读，没有名字、不在清单上；契约页 11-24 有草稿（read 加宾语），设计 = 上岸表第 161 件", items=inner("hasAsset", "listAssets", "readProperty", "listDomains", "readTable", "readGeometryNotes", "readBlob")),
   ]),
@@ -172,17 +172,17 @@ notes = [
   "2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。",
   "2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。",
   "2026-12-05（部件引擎工单第 5 刀）：selection-broadcasting 的四条（变换、多来一份、删除、藏）登记在 APIRegistry 的系统层，selection 模块 1.0.0；mesh 多了 mesh.transform（1.1.0）；API 总的号 1.1.0。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。",
-  "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.setOrigin（1.4.0），mesh 多 mesh.transformAll（1.3.0）。",
+  "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.set_origin（1.4.0），mesh 多 mesh.transform_all（1.3.0）。",
   "2026-12-06（部件引擎工单第 9 刀）：三条 duplicate（mesh.duplicate、part.duplicate、selection.duplicate）各多一个可以省的 dest = 同一份文件里抄进另一个定义 / 另一个主人 / 另一层，共用一条路线 route；mesh 1.4.0、part 1.5.0、selection 1.2.0。没有新的命令。",
-  "2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.createParent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicateAll（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。",
-  "2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.createParent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。",
-  "2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.mergeInto（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。",
-  "2026-12-07：自动焊接收成一条——part.explode、part.mergeInto 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weldOnto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。",
-  "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replaceAll，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
+  "2026-12-06（部件引擎工单第 10 刀）：选中的东西做成组件 selection.create_parent、炸开 selection.explode / part.explode，都是拿第 9 刀的 duplicate 带 dest 拼的；mesh 多 mesh.duplicate_all（整份几何抄进另一个定义）；mesh 1.5.0、part 1.6.0、selection 1.3.0。",
+  "2026-12-06：分出来 mesh.separate（Blender 的 Separate：给的点、边、面先往高维带上整个被围住的边和面，抄进 dest，原处只删留下来的面不再要的；mesh 模块 1.6.0）；selection.create_parent 的图元改叫它（管几何的那一家多一件可以声明的事 separateElements；selection 模块 1.3.1）。往高维带上什么 = 拓扑小库 src/utilities/topology 的 containedCells。",
+  "2026-12-06（部件引擎的 UX 尾巴）：合并进这一个 part.join（其余的挪进留下的那一份摆的定义、世界里不动，再在里面 part.explode；part 模块 1.7.0）；「选」多一个 sameAssetCalls（选当前层级下所有同一定义）。",
+  "2026-12-07：自动焊接收成一条——part.explode、part.join 各多一个可以省的 weld（part 1.10.0），抄进主人的几何之后交给 weldElements（mesh.weld_onto）；selection.explode 的 weld 原样往下交（selection 1.6.0）；APIRegistry 的 lastComments 在 runGesture / adjustLastGesture 之后交整串说的话。",
+  "2026-12-08（修改器工单第 5 刀）：应用修改器 modifier.apply（modifier 1.1.0）：从头到这一个条目为止算出来的整份表交给管几何的那一家多一件可以声明的事 replaceAll（mesh.replace_all，mesh 1.10.0；角和面只能在同一条命令里一起加，所以不能拿文件模型 API 一条一条写）。一份表和 JSON 来回、两份表的差 = 小库 src/utilities/attribute-tables。",
   "2026-12-08（修改器工单第 6 刀）：第二种修改器细分 subdivision（参数 levels）；换先后 modifier.move { asset, guid, before? }（modifier 1.2.0）；modifier.add 排在哪：每一行都回得到存着的行的那一种（mirror）排到头一个有新造的行的（细分）前面，别的排最后。",
   "2026-12-09（绘制工单第 5 刀）：UV 系统的两条命令 uv.layout { guid, column, faces?, existing?, density? }、uv.snap { guid, column, faces? }（uv 模块 1.0.0；API 总的号 1.4.0）。",
   "2026-12-10（绘制工单第 10 刀）：uv.layout 多一个可以省的参数 method（per_face / manual）；方法和密度记在定义的 property uv_layout 里，给了的写进条目，没给照条目，没有条目 = 不做（uv 模块 1.1.0）。",
-  "2026-12-10（绘制工单第 11 刀）：绘制系统的两条命令 paint.addImage { guid, image, semantic?, uv?, method?, density? }、paint.stroke { guid, semantic?, tips, brush }（paint 模块 1.0.0；API 总的号 1.5.0）；文件模型 API 多两条 document.asset.createBlob { guid, format, spec }、document.asset.editBlob { guid, edit }（document.asset 1.2.0）。",
+  "2026-12-10（绘制工单第 11 刀）：绘制系统的两条命令 paint.add_image { guid, image, semantic?, uv?, method?, density? }、paint.stroke { guid, semantic?, tips, brush }（paint 模块 1.0.0；API 总的号 1.5.0）；文件模型 API 多两条 document.asset.create_blob { guid, format, spec }、document.asset.edit_blob { guid, edit }（document.asset 1.2.0）。",
   "插件的虚框（竖着的一包，三段：小库、系统层、用户态；小库不是 API，这张表上没有）现在是空的，这一轮只定设计。官方的和插件没有本质的不同（user 12-04，试行）。",
 ]
 for i, s in enumerate(notes):

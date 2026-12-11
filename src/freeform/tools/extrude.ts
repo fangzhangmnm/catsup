@@ -1,4 +1,4 @@
-// src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrudeRegion（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
+// src/freeform/tools/extrude.ts —— 新页面的「挤出」（左柱「挤出」那一格，id = pp；E 键盘起手；操纵手柄「pull」那一家）。交出去的命令 = mesh.extrude_region（照 Blender，src/freeform/ops/extrude.ts），一步撤销。
 // created 2026-11-28 by Claude Opus 5.5（上岸表第 12 件）。手感照老页面的 src/editor/tools/mesh-pull.ts，只重写碰数据的那一半：
 //   · 和选区的关系 = ②b 立即选择指令式（UX 表第 38 件，2026-12-02）：哪一下归默认选择行为由底座判，这里没有选的代码；这里不认的（交回 null）底座接着交给默认选择行为。
 //   · 按下作用在什么上（同移动的三分法）：按在把手上 = 挤选区；按在选区外的东西上 = 挤它（落定那一步里选区先换成它，挤完新长的选着，照 Blender；2026-12-02 以前没选区 = 做完不留选区）；
@@ -11,8 +11,8 @@
 //   · 打数 = 挤多长：锁着轴 = 沿轴；有面 = 沿法向；边 / 点 = 沿各自的法向。右键 = 原地留下（挤出 0，新长的接着 G 挪）。落定后的小窗改距离。
 //     「量 /N」= 一共挤这么长、平分成 N 节；「量 *N」= 每节这么长、挤 N 节（UX 表第 44 件，user 12-02 照提案定）；只打「/N」「*N」= 量照鼠标。
 //     交给命令的 steps（照 Blender 的 Extrude Repeat）。落定后的小窗里多一格「节数」，量那几格是打的时候那个意思（/ = 一共，* = 每节）。
-//   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrudeRegion along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
-//     各自的面（mesh.extrudeFaces）/ 流形（mesh.extrudeRegion dissolveOrtho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
+//   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrude_region along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
+//     各自的面（mesh.extrude_faces）/ 流形（mesh.extrude_region dissolve_ortho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
 //     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
 import type { Call } from "../../document-model/undo/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -150,7 +150,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
     const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
     if (mode === "individual") return [...adopt, { name: "mesh.extrude_faces", args: { asset: layer, faces: t.faces, ...("along" in how ? how : {}), ...st } }];
-    const extra = { ...(flipN ? { normalFlip: true } : {}), ...(mode === "manifold" ? { dissolveOrtho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
+    const extra = { ...(flipN ? { normal_flip: true } : {}), ...(mode === "manifold" ? { dissolve_ortho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
     return [...adopt, { name: "mesh.extrude_region", args: { asset: layer, ...geom, ...how, ...extra, ...st } }];
   };
   const say = (c: ToolCtx, s: PointerSample, m: Motion): void => {
@@ -184,9 +184,9 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       const d = done, r0 = rep, len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session" });
       const bool = (label: string, def: boolean): OptionDef => ({ kind: "bool", label, def, scope: "session" });
       const title = mode === "individual" ? "挤出各自的面" : mode === "normals" ? "沿各自法向挤出" : mode === "manifold" ? "流形挤出" : "挤出";
-      const flags = mode === "individual" ? [] : [{ key: "normalFlip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool("等厚", even) }] : [])];
-      const setFlags = (v: Readonly<Record<string, OptionValue>>): void => { if (mode !== "individual") flipN = v.normalFlip === true; if (mode === "normals") even = v.even === true; };
-      const flagValues = mode === "individual" ? {} : { normalFlip: flipN, ...(mode === "normals" ? { even } : {}) };
+      const flags = mode === "individual" ? [] : [{ key: "normal_flip", def: bool("翻法向", flipN) }, ...(mode === "normals" ? [{ key: "even", def: bool("等厚", even) }] : [])];
+      const setFlags = (v: Readonly<Record<string, OptionValue>>): void => { if (mode !== "individual") flipN = v.normal_flip === true; if (mode === "normals") even = v.even === true; };
+      const flagValues = mode === "individual" ? {} : { normal_flip: flipN, ...(mode === "normals" ? { even } : {}) };
       // 节数（UX 表第 44 件）：量那几格照打的时候的意思（/ = 一共，* = 每节；没打份数 = 每节）；改节数 = 照同一个意思重挤
       const per = r0?.op ?? "*", stepsField = [{ key: "steps", def: { kind: "number", label: per === "/" ? "节数（平分）" : "节数", def: r0?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef }];
       const repOf = (v: Readonly<Record<string, OptionValue>>): TypedRepeat | null => { const n = Math.round(Number(v.steps)); return n >= 1 && n <= 1000 ? { op: per, n } : null; };

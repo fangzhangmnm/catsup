@@ -63,7 +63,7 @@ const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastSte
     changed: (v) => { const d = Number(v.distance); return d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: [...a.points], distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; },
     repeat: (v, now) => { const d = Number(v.distance), ps = now === g ? pointsOf(ctx, g, liveSel(ctx, g)) : []; return ps.length && d >= 0 ? [{ name: "mesh.merge_by_distance", args: { asset: g, points: ps, distance: d, ...(v.unselected === true ? { unselected: true } : {}) } }] : null; } };
 };
-/** 按距离合并的出厂距离 = 命令的默认（mesh.mergeByDistance：0.0001 m，同 Blender）。 */
+/** 按距离合并的出厂距离 = 命令的默认（mesh.merge_by_distance：0.0001 m，同 Blender）。 */
 const MERGE_DISTANCE = 0.0001;
 
 /** 合并那一组（Blender 的 Merge 菜单 M）。 */

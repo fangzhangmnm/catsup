@@ -4,7 +4,7 @@
 // 引用 = 恰好只有一个键 ref、值是字符串的字典（{ "ref": "<GUID>" }），任何深度；头三个保留的键（工件的 RESERVED_KEYS）不算。
 // 归属的引用（绘制工单第 9 刀，2026-12-10，Claude Fable 5.2；user 12-10：「好，可以」「叫own吧」）= 恰好只有一个键 own、值是字符串的字典（{ "own": "<GUID>" }）。
 //   和引用一样指着一样东西（保活，进依赖图、孤儿、家当，改指时照改、写法不变）；多的两件事不在这个文件：
-//   规矩「一样东西至多被一个归属的引用指着」= ./own-rule.ts；抄一组时归属的引用指着的东西要跟着抄 = ./commands.ts 的 document.asset.shallowCopy。
+//   规矩「一样东西至多被一个归属的引用指着」= ./own-rule.ts；抄一组时归属的引用指着的东西要跟着抄 = ./commands.ts 的 document.asset.shallow_copy。
 //   下面的函数名里的 ref 指两种写法；只要普通的那一种 = isRef，只要归属的那一种 = isOwn。
 //   （2026-12-04 夜：property 的值是字典，所以整个是一个引用的 property 写成 { "value": { "ref": "<GUID>" } }——引用的定义没变，它在 value 这个字段里。）
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十七刀第 2 段）：「可能改了引用」的判断拿掉——账上有这样东西就重数那一行。

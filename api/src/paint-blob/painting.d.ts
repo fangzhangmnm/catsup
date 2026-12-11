@@ -41,7 +41,7 @@ export interface PaintingOpts {
 }
 /** 画布一边最多多少格。 */
 export declare const PAINTING_MAX_SIDE = 16384;
-/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob 照格式名找到这里）。建文档的地方放进 registrations。 */
+/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
 export declare function paintingRegistration(opts: PaintingOpts): {
     readonly name: string;
     readonly blobKinds: Readonly<Record<string, BlobKind>>;
@@ -159,7 +159,7 @@ export declare class Painting implements WorkpieceBlob {
     private _boardOf;
     /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
     private _docNodes;
-    /** 改里面（document.asset.editBlob 转进来的）。词见文件头。 */
+    /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
     private _edit;
     /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
     private _resize;

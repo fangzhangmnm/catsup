@@ -2,7 +2,7 @@
 // scripts/engine-view/shot.mjs —— 打包开发页面（scripts/engine-view/main.ts）+ 无头截图三张（大刀第三十二刀；第三张 = 第三十三刀的标记）。一律无头。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十二刀）。
 // 用法：node scripts/engine-view/shot.mjs [出图的文件夹]（缺省 scripts/engine-view/out/，不进 git；里面只放截图）。打包的产物在系统临时目录，跑完删。
-// ① 空的形状里 mesh.addPrimitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
+// ① 空的形状里 mesh.add_primitive 一个方块；② 接着环切、把顶面挤出一块、挪顶面的几个点；③ 同一个场景，选中顶面和一条边（标记）。
 // ⑦–⑫ = 大刀第三十五刀：根自己一个方块；选两张面（第二张 toggle）→ 点子部件（整个亮）→ 进去选一张面 → 退出（部件还选着）→ 再进（面还选着）→ 撤到选之前。
 // ⑬–⑳ = 大刀第三十六刀：吸附（接着 ⑫ 撤完的场景：根一个方块 + 子部件 BOX）。光标偏开几像素问；画面上红圈 = 光标、青方块 = 吸到的点 + 种类、虚线 = 提示线。
 //   硬表面（站在根上）⑬ 端点 ⑭ 中点 ⑮ 边上 ⑯ 面上 ⑰ 从锚点（根方块顶面一个角）出发的轴线；自由建模（进到子部件里）⑱ 点 ⑲ 边 ⑳ 面。
@@ -52,16 +52,16 @@ try {
   const step = async (name, fn, arg = BOX) => { const info = await page.evaluate(fn, arg); await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   await step("engine-view-1-box.png", (g) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.run([{ name: "mesh.add_primitive", args: { guid: g, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     v.draw(); return v.info();
   });
   await step("engine-view-2-cut-extrude-move.png", (g) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.cutLoop", args: { guid: g, edge: 0 } }]);
+    v.run([{ name: "mesh.loop_cut", args: { guid: g, edge: 0 } }]);
     const t = v.top(g);
-    v.run([{ name: "mesh.extrudeRegion", args: { guid: g, faces: [t.face], offset: [0, 0, 0.6] } }]);
+    v.run([{ name: "mesh.extrude_region", args: { guid: g, faces: [t.face], offset: [0, 0, 0.6] } }]);
     const t2 = v.top(g);
-    v.run([{ name: "mesh.transformPoints", args: { guid: g, points: t2.points.slice(0, 2), xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
+    v.run([{ name: "mesh.transform_points", args: { guid: g, points: t2.points.slice(0, 2), xform: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0.3] } }]);
     v.draw(); return { ...v.info(), cutFace: t.face, top: t2 };
   });
   await step("engine-view-3-marks.png", (g) => {
@@ -90,7 +90,7 @@ try {
   const shot = async (name, info) => { await page.waitForTimeout(100); await page.screenshot({ path: path.join(out, name) }); console.log(name, JSON.stringify(info)); };
   const start = await page.evaluate(([g]) => {
     const v = globalThis.__engineView;
-    v.run([{ name: "mesh.addPrimitive", args: { guid: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    v.run([{ name: "mesh.add_primitive", args: { guid: g, kind: "box", frame: { o: [-2, -1.5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     v.draw(); return v.snapshot();
   }, [ROOT]);
   const a = await clickAt(ROOT, { x: 0, y: 0, z: 1 }, "replace"), b = await clickAt(ROOT, { x: 0, y: -1, z: 0 }, "toggle");

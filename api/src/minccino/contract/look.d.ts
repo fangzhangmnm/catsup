@@ -8,31 +8,31 @@ export type LookLighting =
 }
 /** 跟相机的平光（建模时的看法）：一盏跟着相机的灯。 */
  | {
-    readonly kind: "camera";
+    readonly kind: "headlight";
 }
 /** 色阶：一盏跟着相机的灯（方位 / 高度是相机空间的度），明暗分成几阶。
  *  bands = 色阶数（≥ 2）；soft = 交界软硬（0 = 硬边）；ramp = 渐变（1 = 不分阶的平滑过渡被压成阶）；contrast = 明暗强度（0 = 没有明暗）；shadowTint = 暗部乘的偏色。 */
  | {
-    readonly kind: "bands";
+    readonly kind: "quantized";
     readonly bands: number;
     readonly soft: number;
     readonly ramp: number;
     readonly contrast: number;
-    readonly shadowTint: LookColor;
-    readonly azimuthDeg: number;
-    readonly elevationDeg: number;
+    readonly shadow_tint: LookColor;
+    readonly azimuth_deg: number;
+    readonly elevation_deg: number;
 }
 /** 轮廓光（Tron 那种）：面不跟模型的颜色（用表面的底色 / 背面色），一盏钉在相机空间的灯给一点明暗（shade = 明暗强度），掠射处亮一圈 rimColor 的光（rim = 强度，rimPower = 收得多紧）。 */
  | {
     readonly kind: "rim";
     readonly shade: number;
     readonly rim: number;
-    readonly rimPower: number;
-    readonly rimColor: LookColor;
+    readonly rim_power: number;
+    readonly rim_color: LookColor;
 }
 /** 全量：按表面的材料参数、环境里的天和太阳算光（现在 = PBR + 遮蔽，没有 GI）。 */
  | {
-    readonly kind: "full";
+    readonly kind: "standard";
 };
 /** 表面上的一层纹理（涂装车间的配方，minccino/paintshop/）：配方名、强度 0–1、颜色（铜绿那种要色的；不要色的照写，不读）。 */
 export interface LookSurfaceLayer {
@@ -46,13 +46,13 @@ export interface LookSurfaceLayer {
  *  metal、rough、coat（清漆强度）、coatRough、spec（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
 export interface LookSurface {
     readonly kind: "model" | "part" | "override";
-    readonly base: LookColor;
+    readonly color: LookColor;
     readonly back: LookColor | null;
-    readonly metal: number;
-    readonly rough: number;
+    readonly metallic: number;
+    readonly roughness: number;
     readonly coat: number;
-    readonly coatRough: number;
-    readonly spec: number;
+    readonly coat_roughness: number;
+    readonly specular: number;
     readonly layers: readonly LookSurfaceLayer[];
 }
 /** 天（环境图）：程序生成的配方名、环境光强度、曝光、太阳的方位 / 高度（度，世界坐标、Z 朝上）。 */
@@ -60,14 +60,14 @@ export interface LookSky {
     readonly recipe: string;
     readonly amount: number;
     readonly exposure: number;
-    readonly sunAzimuthDeg: number;
-    readonly sunElevationDeg: number;
+    readonly sun_azimuth_deg: number;
+    readonly sun_elevation_deg: number;
 }
 /** 遮蔽（从 20 个方向烘的世界空间遮蔽）：强度、模型上 / 地面上的长度（场景半径的倍数）、影子边的软（0 = 硬边，剪纸的多重阴影）。 */
 export interface LookOcclusion {
     readonly amount: number;
     readonly radius: number;
-    readonly groundRadius: number;
+    readonly ground_radius: number;
     readonly soft: number;
 }
 /** 环境：照文档（根定义上的天空盒、光照）或者覆盖成一种。
@@ -79,18 +79,18 @@ export type LookEnvironment = {
     readonly background: LookColor;
     readonly sky: LookSky | null;
     readonly ground: LookColor | null;
-    readonly occlusion: LookOcclusion | null;
+    readonly ambient_occlusion: LookOcclusion | null;
 };
 /** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）+ 选中的面怎么画。
  *  keep = 视图的「选中色」不换掉它（1-bit 只有两色、Tron 的橙是画风的一部分）。 */
 export interface LookMarks {
-    readonly faceSelected: LookColor;
-    readonly faceActive: LookColor;
-    readonly faceHover: LookColor;
-    readonly edgeSelected: LookColor;
-    readonly edgeActive: LookColor;
-    readonly pointSelected: LookColor;
-    readonly pointActive: LookColor;
+    readonly face_selected: LookColor;
+    readonly face_active: LookColor;
+    readonly face_hover: LookColor;
+    readonly edge_selected: LookColor;
+    readonly edge_active: LookColor;
+    readonly point_selected: LookColor;
+    readonly point_active: LookColor;
     readonly warn: LookColor;
     readonly keep: boolean;
     /** 选中的面怎么画（2026-12-10）：fill = 涂面（faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）。 */
@@ -100,12 +100,12 @@ export interface LookMarks {
  *  palette = 色板（null = 不限；现在只画两色：暗、亮，画面按亮度落到这两色上）；
  *  levels = 能显示几档亮度（null = 不限；2 = 黑白、4 = 四档灰……画面变成这几档灰，灰到屏上是什么颜色归屏幕轴的面板）；有色板时不看这一格；
  *  bitsPerChannel = 色深（每通道几位，null = 不限）；
- *  dither = 档与档之间怎么过渡：none = 不抖动，按最近的一档硬切；ordered-4x4 = 4×4 有序抖动；n64 = 还没有。 */
+ *  dither = 档与档之间怎么过渡：none = 不抖动，按最近的一档硬切；ordered_4x4 = 4×4 有序抖动；n64 = 还没有。 */
 export interface LookColorAxis {
     readonly palette: readonly LookColor[] | null;
     readonly levels: number | null;
-    readonly bitsPerChannel: number | null;
-    readonly dither: "none" | "ordered-4x4" | "n64";
+    readonly bits_per_channel: number | null;
+    readonly dither: "none" | "ordered_4x4" | "n64";
 }
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
  *  color = 固定描边色；followBase = 跟着底色的程度（0 = 固定色，1 = 邻格颜色乘 shade）；shade = 跟着底色时 < 1 压暗、> 1 提亮；darkSide = 取两侧里暗的那一侧；
@@ -113,23 +113,25 @@ export interface LookColorAxis {
 export interface LookPixelOutline {
     readonly side: "inside" | "outside";
     readonly color: LookColor;
-    readonly followBase: number;
+    readonly follow_base: number;
     readonly shade: number;
-    readonly darkSide: boolean;
+    readonly dark_side: boolean;
     readonly inner: boolean;
-    readonly widthPx: 1 | 2;
+    readonly width_px: 1 | 2;
 }
 /** 发光的线（Tron）：线色、线芯发白（0–1）、线宽（画面像素）、轮廓加粗倍数、被挡住的边透出多少（0–1）。 */
 export interface LookGlowLine {
     readonly color: LookColor;
     readonly core: number;
-    readonly widthPx: number;
+    readonly width_px: number;
     readonly profile: number;
     readonly hidden: number;
 }
 /** 线：sketch = 线稿（模型的硬边，正在编辑的那一层的结构线不管这一格、照画）；outline = 像素描边（null = 没有）；glow = 发光的线（null = 没有；有的时候模型的边画成发光的线）。 */
+/** 边线的画法（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」）：null = 不画；一组设置 = 画。设置以后照 SketchUp 的边线设置取名（extension、endpoints、jitter、profiles），现在是空的。 */
+export type LookEdgeStyle = Readonly<Record<string, never>>;
 export interface LookLine {
-    readonly sketch: boolean;
+    readonly edge_style: LookEdgeStyle | null;
     readonly outline: LookPixelOutline | null;
     readonly glow: LookGlowLine | null;
 }
@@ -138,29 +140,29 @@ export interface LookLine {
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel = {
     readonly mode: "fill";
-    readonly sizePx: number;
+    readonly pixel_size: number;
 } | {
     readonly mode: "fixed";
     readonly width: number;
     readonly height: number;
-    readonly sizePx: number;
+    readonly pixel_size: number;
 };
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
- *  none = 没有（最近邻放大）；crt-tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；crt-pc = CRT 显示器（细扫描线、栅格）；
- *  backlit = 带背光的液晶（黑不是纯黑、四角暗一成）；reflective-color = 没有背光的彩色反射屏（暗、灰、对比低）；
- *  reflective-mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板），on = 通电到底的颜色；画面的亮度 = 透光率。 */
+ *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；crt_pc = CRT 显示器（细扫描线、栅格）；
+ *  backlit = 带背光的液晶（黑不是纯黑、四角暗一成）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）；
+ *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板），on = 通电到底的颜色；画面的亮度 = 透光率。 */
 export type LookPanel = {
     readonly kind: "none";
 } | {
-    readonly kind: "crt-tv";
+    readonly kind: "crt_tv";
 } | {
-    readonly kind: "crt-pc";
+    readonly kind: "crt_pc";
 } | {
     readonly kind: "backlit";
 } | {
-    readonly kind: "reflective-color";
+    readonly kind: "reflective_color";
 } | {
-    readonly kind: "reflective-mono";
+    readonly kind: "reflective_mono";
     readonly off: LookColor;
     readonly on: LookColor;
 };
@@ -180,7 +182,7 @@ export interface LookGlow {
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
  *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
 export interface LookShell {
-    readonly frame: LookColor;
+    readonly bezel: LookColor;
     readonly body: LookColor;
     readonly depth: number;
 }
@@ -188,8 +190,8 @@ export interface LookShell {
 export interface LookScreen {
     readonly panel: LookPanel;
     readonly cell: LookCell;
-    readonly glow: LookGlow | null;
-    readonly ghostSeconds: number;
+    readonly bloom: LookGlow | null;
+    readonly ghost_seconds: number;
     readonly shell: LookShell | null;
 }
 /** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */

@@ -43,9 +43,9 @@ export interface CommandContext {
  *  · separateElements：{ guid, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
  *  · deleteElements、hideElements：{ guid, points?, edges?, faces? }。
  *  · weldElements：{ guid, points?, edges?, faces?, distance } —— 点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
- *  · transformAll：{ guid, transform, pivot? } —— 这样东西的整份几何做一块变换。
+ *  · transformAll：{ asset, transform, pivot? } —— 这样东西的整份几何做一块变换。
  *  · duplicateAll：{ guid, dest, route? } —— 这样东西的整份几何抄进另一个定义（同一种几何类型；route 同 duplicateElements）。一样东西都没有 = 什么都不做、不算没做成（第 10 刀：炸开）。
- *  · replaceAll：{ guid, tables } —— 这样东西的整份几何换成给的这一份表（AttributeTablesJson，src/utilities/attribute-tables）：存着的行在前、行号不变，多出来的在末尾（修改器工单第 5 刀「应用」，2026-12-08）。
+ *  · replaceAll：{ asset, tables } —— 这样东西的整份几何换成给的这一份表（AttributeTablesJson，src/utilities/attribute-tables）：存着的行在前、行号不变，多出来的在末尾（修改器工单第 5 刀「应用」，2026-12-08）。
  *    是一条命令：这种几何的规矩只在写完之后查一次。给的表过不了这种几何的规矩 = 元婴拒。
  *  guid = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
 export type GeometryInstruction = "transformElements" | "duplicateElements" | "separateElements" | "deleteElements" | "hideElements" | "weldElements" | "transformAll" | "duplicateAll" | "replaceAll";

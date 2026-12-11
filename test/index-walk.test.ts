@@ -28,7 +28,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
     assert((r.done.testIdx ?? 0) > 270, `行号动作做得够（上岸表第 99 件之后随机的先后变了，约 299）：${J(r.done)}`);
     assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
-    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 document.asset.addAttribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
+    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 document.asset.add_attribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);

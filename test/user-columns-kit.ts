@@ -30,7 +30,7 @@ const COLUMNS: readonly UserColumn[] = [
 ];
 export const USER_COLUMN_NAMES: readonly string[] = COLUMNS.map((c) => c.name);
 
-/** 给一个已经在的 mesh 挂上这五列（四张表各五列），走产品的命令 document.asset.addAttribute：没写继承规则的由程序照默认的继承规则表补。 */
+/** 给一个已经在的 mesh 挂上这五列（四张表各五列），走产品的命令 document.asset.add_attribute：没写继承规则的由程序照默认的继承规则表补。 */
 export function userColumnCalls(guid: string, twin: boolean): Call[] {
   return USER_DOMAINS.flatMap((domain) => COLUMNS.map((c): Call => ({ name: "document.asset.add_attribute", args: { asset: guid, domain, spec: (twin ? c.twin(domain) : c.given(domain)) as never } })));
 }

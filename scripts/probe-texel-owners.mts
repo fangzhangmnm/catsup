@@ -26,11 +26,11 @@ try { texelOwnersOf(d); } catch { d = withGeometryReadings(d); }
 const api = new APIRegistry(d, PRODUCT_API_MODULES);
 api.runGesture([
   { name: "document.asset.add", args: { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
-  { name: "mesh.addPrimitive", args: { guid: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
-  { name: "document.asset.addAttribute", args: { guid: ROOT, domain: "corner", spec: { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+  { name: "mesh.add_primitive", args: { guid: ROOT, kind: "box", frame: { o: [1.5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
+  { name: "document.asset.add_attribute", args: { guid: ROOT, domain: "corner", spec: { name: COL, type: "floatWithUnit", unit: "px", width: 2, inherit: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
 ] as never);
 const corners = d.reader.table(ROOT, "corner")!.end;
-d.runGesture([{ name: "document.asset.setAttributeValues", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
+d.runGesture([{ name: "document.asset.set_attribute_values", args: { guid: ROOT, domain: "corner", name: COL, rows: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
 api.runGesture([{ name: "uv.layout", args: { guid: ROOT, column: COL, method: "per_face", density: 16 } }] as never);
 
 type V = readonly [number, number, number];

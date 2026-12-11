@@ -1,19 +1,19 @@
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookShell, LookSurface } from "./check.ts";
 import { type DeviceFill } from "./devices.ts";
-/** 像素那一块在文件里的样子：sizePx（一个画面像素看上去多大）可以不写 = 跟设备的。 */
+/** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel = {
     readonly mode: "fill";
-    readonly sizePx?: number;
+    readonly pixel_size?: number;
 } | {
     readonly mode: "fixed";
     readonly width: number;
     readonly height: number;
-    readonly sizePx?: number;
+    readonly pixel_size?: number;
 };
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
 export interface StoredTones {
     readonly levels: number | null;
-    readonly bitsPerChannel: number | null;
+    readonly bits_per_channel: number | null;
 }
 /** 文件里的一份画风。 */
 export interface StoredLook {
@@ -33,12 +33,12 @@ export interface StoredLook {
     readonly pixel?: StoredPixel;
     readonly panel?: LookPanel;
     readonly cell?: LookCell;
-    readonly glow?: LookGlow | null;
-    readonly ghostSeconds?: number;
+    readonly bloom?: LookGlow | null;
+    readonly ghost_seconds?: number;
     readonly shell?: LookShell | null;
 }
 /** 设备填的七块的名字（文件里的键）。 */
-export declare const DEVICE_BLOCKS: readonly ["tones", "pixel", "panel", "cell", "glow", "ghostSeconds", "shell"];
+export declare const DEVICE_BLOCKS: readonly ["tones", "pixel", "panel", "cell", "bloom", "ghost_seconds", "shell"];
 export type DeviceBlock = typeof DEVICE_BLOCKS[number];
 /** 这一份画风里写了自己的值、不跟设备的是哪几块。 */
 export declare const overriddenBlocks: (s: StoredLook) => DeviceBlock[];

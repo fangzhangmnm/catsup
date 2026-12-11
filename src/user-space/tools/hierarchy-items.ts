@@ -2,14 +2,14 @@
 //   炸开，和选着点、边、面时的做成组件（第 10 刀，2026-12-06 Claude Fable 5.2）；原点复位、应用缩放和 G、Ctrl+G、Ctrl+Shift+G、Ctrl+J 四个键交的项（2026-12-06 Claude Opus 5.5）。
 // created 2026-12-06 by Claude Opus 5.5（部件引擎工单第 7 刀；工单 ai-docs/20261204-part-engine-workorder.md 第四节、第十一节）。
 // user 2026-12-06：「右键新建子物体这里做，可以选择新建的类型，这个不是shift a，不是自由建模的命令，而是共有的部件一层的命令，和层次编辑，创建父物体在一组」。
-// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.addChild / part.makeUnique / part.setOrigin / part.mergeInto（合并进这个，2026-12-06）/ part.resetOrigin / part.applyScale（原点复位、应用缩放，2026-12-06），和对 Selection 的 selection.createParent / selection.explode
-//   （图元归哪一家、选区怎么改都在 selection-broadcasting 里；第 10 刀起创建父物体 / 做成组件从 part.createParent 换成 selection.createParent：选着的点、边、面也收得进去）。
+// 这几项不分引擎（部件一层的事），交出去的调用只有部件引擎的 part.add_child / part.make_unique / part.set_origin / part.join（合并进这个，2026-12-06）/ part.reset_origin / part.apply_scale（原点复位、应用缩放，2026-12-06），和对 Selection 的 selection.create_parent / selection.explode
+//   （图元归哪一家、选区怎么改都在 selection-broadcasting 里；第 10 刀起创建父物体 / 做成组件从 part.create_parent 换成 selection.create_parent：选着的点、边、面也收得进去）。
 // 每样知识的主人：
 //   · 能新建哪几种类型（几何类型的名字、界面上叫什么、图标）= 叫的人递进来（总接线：空物体 + 装着的引擎各交一种；现在只有自由建模的网格）。这里不认识任何一家引擎。
 //   · 新父亲默认摆在哪（一个 = 孩子的原点和轴，缩放留在孩子身上；几个 = 包围盒的底面中心、轴照这一层）= 这里；量包围盒的点 = parts-cloud.ts（和变换这一族共用）。
-//     新父亲摆好之后孩子在世界里不动 = 部件引擎（part.createParent 换算孩子的摆放）。
+//     新父亲摆好之后孩子在世界里不动 = 部件引擎（part.create_parent 换算孩子的摆放）。
 //   · 设置原点挪到哪（选区中间 / 这一层的东西的包围盒中间 / 底面中间，都在这一层的定义自己的坐标里量）= 这里；选着的点、边、面带着哪些点 = 管这一层的图元的那一家
-//     （叫的人递进来的 elementPoints，和变换这一族用的是同一份）；挪了原点之后世界里不动 = 部件引擎（part.setOrigin）。
+//     （叫的人递进来的 elementPoints，和变换这一族用的是同一份）；挪了原点之后世界里不动 = 部件引擎（part.set_origin）。
 //   · 排在哪一栏、什么图标 = 中心表 context-menu.ts。
 // 交不交一项 = 这一刻能不能做（user 12-02「灰色的可以不要」）。项在弹出之前建好，弹出之前可能先跑一步「只选点中的那一个」（ContextPopup.first），
 //   所以这里照「弹出之后选着的是哪几个」判交不交；真跑的时候从文档现读 Selection。
@@ -80,8 +80,8 @@ function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elem
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
     const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2;
-    out.bottom = { position: [cx, cy, lo[2]] };
-    out.center = { position: [cx, cy, (lo[2] + hi[2]) / 2] };
+    out.bottom = { translation: [cx, cy, lo[2]] };
+    out.center = { translation: [cx, cy, (lo[2] + hi[2]) / 2] };
   }
   return out;
 }
@@ -127,7 +127,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (ctx.layerPath.length > 0 && heldElements(ctx)) out.push(separateSiblingItem(ctx, scene));
     const hit = types.length ? ctx.pick(at) : null;
     const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
-    if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
+    if (hit && Minv) out.push(newChildItem(ctx, owner, types, { translation: apply(Minv, hit.at) }));
   }
   // 修改器的最小的入口（修改器工单第 2 刀）：点在一个部件上 = 它摆的那个定义；点在这一层的图元上、空处 = 这一层的定义
   out.push(...modifierItems(ctx, pop.on === "child" ? onePartAsset(ctx, owner, partsAfterFirst(ctx, at, pop)) : owner, clickedIn(ctx, at, pop.on === "child")));
@@ -198,7 +198,7 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
 const heldElements = (ctx: ToolCtx): boolean => { const s = ctx.selection; return s.point.length + s.edge.length + s.face.length > 0; };
 const anyElements = (sel: LayerSelection): boolean => sel.point.length + sel.edge.length + sel.face.length > 0;
 
-/** 创建父物体（只选着一个部件）/ 做成组件（别的：几个部件、点边面、混着）：同一条 selection.createParent，默认摆放不一样；马后炮里换新父亲摆在哪。
+/** 创建父物体（只选着一个部件）/ 做成组件（别的：几个部件、点边面、混着）：同一条 selection.create_parent，默认摆放不一样；马后炮里换新父亲摆在哪。
  *  部件挪进去、图元抄进去再删掉原来的、做完选上新的那一份，都是那条命令的事；这里只定新的那一份默认摆在哪。 */
 function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
   const label = one ? "创建父物体" : "做成组件";
@@ -206,7 +206,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
   let ran: { choices: Partial<Record<Origin, TransformArg>>; origin: Origin } | null = null;
   const callsOf = (t: TransformArg): readonly Call[] => {
     const args: { [k: string]: Json } = { scene, layer: lp, asset, part };
-    if (t.position || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
+    if (t.translation || t.rotation || t.scale) args.transform = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
     return [{ name: "selection.create_parent", args }];
   };
   return {
@@ -232,7 +232,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
 }
 
 /** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
- *  这一层选着的点、边、面做成一个新的物体，放在这一层的主人那一层、排在这一层自己那一份的后面，世界里不动。同一条 selection.createParent，多给一个 dest。
+ *  这一层选着的点、边、面做成一个新的物体，放在这一层的主人那一层、排在这一层自己那一份的后面，世界里不动。同一条 selection.create_parent，多给一个 dest。
  *  只在这一层不是场景的根（根没有同级）、选着点、边、面时交。做完人还在这一层里，新的那一份在外面那一层选着。 */
 function separateSiblingItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath], dest = lp.slice(0, -1);
@@ -269,11 +269,11 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
   lastStepEdit: (): LastStepEdit | null => { const args = ran; return args ? autoWeldLastStepEdit("炸开", (weld) => callsOf(args, weld)) : null; } };
 }
 
-/** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.mergeInto），做完只选着 into。
+/** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.join），做完只选着 into。
  *  只在选着两个以上、点在其中一个上时交（弹之前点中的已经成为 Active；点在没选着的上面 = 先只选它，就只剩一个）。炸开出来的部件、装几何的新子物体的 GUID 在这里铸。 */
 function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
   const lp = [...ctx.layerPath];
-  /** 跑的那一刻交的 part.mergeInto 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
+  /** 跑的那一刻交的 part.join 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
   let ran: { [k: string]: Json } | null = null;
   const callsOf = (args: { [k: string]: Json }, weld: number | null): readonly Call[] =>
     [{ name: "part.join", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];

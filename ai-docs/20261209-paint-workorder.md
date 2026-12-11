@@ -120,6 +120,11 @@
 - 不在这一刀：刀、对切、倒角、挤出、调位置的一族不加参数；移动工具的仪表盘上露不露开关（第 15 刀）；slide 工具（UX 表第 109 件）。
 - `mesh` 模块升 minor；文件格式不动。`correctFaceAttributes` 加进 `ai-docs/golden/用语规范/用语规范.tsv`。
 
+> **给第 13 刀（remap）的会话（2026-12-11，Claude Fable 5.2）**：设计讨论停在一半的时候，仓里做了一轮改名施工（user 12-11；v0.23.40；账 = `ai-docs/20261211-renaming-workorder.md`）。回来接着谈、动手之前先对上这几样：
+> - 命令名一律 snake_case、参数改了名：`paint.add_image`（`asset`、`new_image`、`uv_map`、`texel_density`）、`uv.layout`（`asset`、`uv_map`、`texel_density`）、`document.asset.set_attribute_values`（`asset`、`attribute`、`indices`）、`correct_face_attributes`……全表 = `api/commands.md`；老名字 → 新名字 = `src/systems/api/name-changes.ts`。
+> - 存进文件的名字：property `pixel_format` → `color_settings`，`uv_layout` 条目里的 `density` → `texel_density`；mesh 的内置 attribute `select` → `selected`、`sharp_edge` → `sharp`、`hide_edge` / `hide_poly` → `hidden`；attribute 定义的键 `width` → `tuple_size`、`inherit` → `inheritance`；类型 `float_with_unit`、`generic_float`……
+> - 说话和写文档的词照 `ai-docs/golden/用语规范.md`（domain、element、attribute、index；atlas、texel、UV map）。这一页下面的正文是改名之前写的，里面的老名字没有逐处改。
+
 **第 13 刀 remap**（2026-12-10；【AI 提的】，user 定的只有「单立」和名字的倾向）：
 - 依据：`ai-docs/20261111-paint-moves-design.md` 第五节「一个底层动作：按面把画搬过去」和它的五个用处；user 11-11「换地方存可以静默，重采样必须用户手动」；user 12-09「已经有的uv，然后交的是新铺的uv……相当于是增量还是重采样」（UV 系统不知道 texel，texel 跟不跟归绘制系统）。
 - 两个原子：`uv.layout`（已有，不知道图）；remap（新的，不关心新的 uv 是谁铺的）。带着画重新铺 = 绘制系统的一条命令依次叫这两个；不带画 = 直接叫 `uv.layout`，不另加布尔参数。

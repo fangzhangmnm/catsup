@@ -15,7 +15,7 @@
 // 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。
 //
 // 绘制工单第 11 刀（edited 2026-12-10 by Claude Fable 5.2；接口提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第六节，user 12-09 批）：
-//   · 这种 blob 怎么新建、怎么改里面，词是它自己的（元婴的 document.asset.createBlob / editBlob 原样转手，不看）：
+//   · 这种 blob 怎么新建、怎么改里面，词是它自己的（元婴的 document.asset.create_blob / editBlob 原样转手，不看）：
 //       新建的 spec = { width, height }（格，正整数）：一张空白的画，一个图层，已经摊开。
 //       改里面的 edit 两种：
 //         { op: "resize", width, height } —— 画布长大（左上角不动，多出来的是空白；只许往大长）。和现在一样大 = 什么都不做。
@@ -87,7 +87,7 @@ const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 const unionRect = (a: PaintingRect, b: PaintingRect): PaintingRect => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
-/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.createBlob 照格式名找到这里）。建文档的地方放进 registrations。 */
+/** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
 export function paintingRegistration(opts: PaintingOpts): { readonly name: string; readonly blobKinds: Readonly<Record<string, BlobKind>> } {
   return Object.freeze({ name: "painting", blobKinds: Object.freeze({ ora: paintingKind(opts) }) });
 }
@@ -422,7 +422,7 @@ export class Painting implements WorkpieceBlob {
     return conv(k.layerTree!.view().nodes as unknown as readonly N[]);
   }
 
-  /** 改里面（document.asset.editBlob 转进来的）。词见文件头。 */
+  /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown): null {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
     if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land", … }');

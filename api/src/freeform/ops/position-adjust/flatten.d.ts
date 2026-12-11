@@ -1,6 +1,6 @@
 import type { EditMesh } from "../../kernel/edit-mesh.ts";
 import { type AdjustResult, type V3 } from "./shared.ts";
-export type FlattenPlane = "bestFit" | "normal" | V3;
+export type FlattenPlane = "best_fit" | "normal" | V3;
 export interface FlattenOptions {
     readonly plane: FlattenPlane;
     readonly origin?: V3;

@@ -82,8 +82,8 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(1, 2, 0))], ["document.part", "document-model", J(version(1, 0, 1))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(1, 11, 0))], ["modifier", "system", J(version(1, 2, 0))], ["paint", "system", J(version(1, 0, 0))], ["part", "system", J(version(1, 11, 0))], ["selection", "system", J(version(1, 6, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(1, 1, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
-    eq(J(api.version), J(version(1, 5, 0)), "API 总的号（多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 0, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 0, 0))], ["modifier", "system", J(version(2, 0, 0))], ["paint", "system", J(version(2, 0, 0))], ["part", "system", J(version(2, 0, 0))], ["selection", "system", J(version(2, 0, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0
+    eq(J(api.version), J(version(2, 0, 0)), "API 总的号（多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -215,7 +215,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(1, 5, 0))); eq(s.modules.size, 10); eq(s.commands.size, 125, "111 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
+    eq(J(s.api), J(version(2, 0, 0))); eq(s.modules.size, 10); eq(s.commands.size, 125, "111 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
   });
@@ -225,11 +225,11 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   });
   it("删了一条命令 = 这个模块要升 major，而且表里要有去向；加了一条 = 升 minor；升够了就过", () => {
     const less = without(page, "mesh.flip_faces");
-    assert(/module mesh needs a major bump \(mesh\.flipFaces is gone\)/.test(apiProblems(page, less).join("\n")), J(apiProblems(page, less)));
-    assert(/mesh\.flipFaces need a row in API_NAME_CHANGES/.test(apiProblems(page, bumped(less, "mesh", "2.0.0")).join("\n")), "升了 major 还要表里有去向");
-    assert(/module mesh needs a minor bump \(mesh\.flipFaces is new\)/.test(apiProblems(less, page).join("\n")), "加了一条");
-    eq(J(apiProblems(less, bumped(page, "mesh", "1.12.0"))), "[]", "升了 minor 就过");
-    eq(J(apiProblems(less, bumped(page, "mesh", "1.11.1"))).includes("needs a minor bump"), true, "只升 patch 不够");
+    assert(/module mesh needs a major bump \(mesh\.flip_faces is gone\)/.test(apiProblems(page, less).join("\n")), J(apiProblems(page, less)));
+    assert(/mesh\.flip_faces need a row in API_NAME_CHANGES/.test(apiProblems(page, bumped(less, "mesh", "3.0.0")).join("\n")), "升了 major 还要表里有去向");
+    assert(/module mesh needs a minor bump \(mesh\.flip_faces is new\)/.test(apiProblems(less, page).join("\n")), "加了一条");
+    eq(J(apiProblems(less, bumped(page, "mesh", "2.1.0"))), "[]", "升了 minor 就过");
+    eq(J(apiProblems(less, bumped(page, "mesh", "2.0.1"))).includes("needs a minor bump"), true, "只升 patch 不够");
   });
   it("参数：必有的没了 / 样子变了 = major；多一个可省的 = minor；多一个必有的 = major；说明变了不算", () => {
     const line = "  - `type`（必有）：string — The asset type (one of the registered types).";
@@ -243,17 +243,17 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     const key = "      - `differ`（必有）：string — When the merged values differ: say or quiet.", summary = "record { merge, grown, differ, interpolation? }";
     assert(page.includes(key) && page.includes(summary), "对照：record 的那一行在");
     const plus = (mark: string, q: string) => page.replace(key, key + "\n      - `zz`（" + mark + "）：string").replace(summary, summary.replace(" }", ", zz" + q + " }"));
-    assert(/needs a minor bump \(document\.asset\.addAttribute: param spec has new optional fields\)/.test(apiProblems(page, plus("可省", "?")).join()), "record 里多一个可省的键");
-    assert(/needs a major bump \(document\.asset\.addAttribute: param spec changed\)/.test(apiProblems(page, plus("必有", "")).join()), "record 里多一个必有的键");
-    assert(/needs a major bump \(document\.asset\.addAttribute: param spec changed\)/.test(apiProblems(plus("可省", "?"), page).join()), "record 里少了一个键");
+    assert(/needs a minor bump \(document\.asset\.add_attribute: param spec has new optional fields\)/.test(apiProblems(page, plus("可省", "?")).join()), "record 里多一个可省的键");
+    assert(/needs a major bump \(document\.asset\.add_attribute: param spec changed\)/.test(apiProblems(page, plus("必有", "")).join()), "record 里多一个必有的键");
+    assert(/needs a major bump \(document\.asset\.add_attribute: param spec changed\)/.test(apiProblems(plus("可省", "?"), page).join()), "record 里少了一个键");
   });
   it("少了一个模块 = API 总的号升 major；多了一个 = 升 minor", () => {
-    const noMesh = page.replace("- `mesh` 1.11.0（adapter）\n", "");
+    const noMesh = page.replace("- `mesh` 2.0.0（adapter）\n", "");
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    assert(page.includes("API 总的号：1.5.0"), "对照：总的号那一行在（号升了这里跟着改）");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：1.5.0", "API 总的号：1.6.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    assert(page.includes("API 总的号：2.0.0"), "对照：总的号那一行在（号升了这里跟着改）");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.0.0", "API 总的号：2.1.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 

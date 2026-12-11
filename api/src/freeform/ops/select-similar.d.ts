@@ -1,5 +1,5 @@
 import type { MeshView } from "../kernel/edit-mesh.ts";
-export declare const SIMILAR_TYPES: readonly ["pointNormal", "pointFaces", "pointEdges", "edgeLength", "edgeDirection", "edgeFaces", "edgeFaceAngle", "edgeSeam", "edgeSharp", "faceMaterial", "faceArea", "faceSides", "facePerimeter", "faceNormal", "faceCoplanar"];
+export declare const SIMILAR_TYPES: readonly ["point_normal", "point_faces", "point_edges", "edge_length", "edge_direction", "edge_faces", "edge_face_angle", "edge_seam", "edge_sharp", "face_material", "face_area", "face_sides", "face_perimeter", "face_normal", "face_coplanar"];
 export type SimilarType = typeof SIMILAR_TYPES[number];
 export type SimilarCompare = "equal" | "greater" | "less";
 export declare const kindOfSimilar: (t: SimilarType) => "point" | "edge" | "face";

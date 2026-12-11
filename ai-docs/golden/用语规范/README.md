@@ -19,3 +19,7 @@
 用语整改分很多场（2026-12-10 起）：讨论和每条的原话 = `ai-docs/talks/20261210-naming-round-1.md`，一场一节。表里 verdict 还是 AI 建议（建议改、拿不准、保留）的行就是还没审的。
 
 没普查过的：配置组字段的取值（枚举的每个值）、参考窗的目录、派生数据的名字、交互接口 `display.*` 的字段、代码里没出门的类型名和函数名、老程序。`inventory.txt` 里不含画风的键和 mesh 的内置 attribute（这两样是读源码数的）。
+
+## 2026-12-11：名字落到代码和文件里了
+
+改名施工做完了（v0.23.40；账 = `ai-docs/20261211-renaming-workorder.md`）。`api/commands.md` 里现在是新名字，所以 `param-renames.gen.py` 不带参数跑出来的是「新名字对新名字」；要看改名前后的对照，递改名之前的那一份命令清单：`git show 4e5694b1:api/commands.md > /tmp/old.md && python3 param-renames.gen.py /tmp/old.md`。仓里的 `param-renames.tsv`、`param-renames.json` 是这样生成的那一份。added by Claude Fable 5.2 2026-12-11

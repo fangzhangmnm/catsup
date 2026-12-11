@@ -1,5 +1,5 @@
 import type { MeshView } from "../kernel/edit-mesh.ts";
-export type Falloff = "smooth" | "sphere" | "root" | "inverseSquare" | "sharp" | "linear" | "constant" | "random";
+export type Falloff = "smooth" | "sphere" | "root" | "inverse_square" | "sharp" | "linear" | "constant" | "random";
 export declare const FALLOFFS: readonly Falloff[];
 type V3 = readonly [number, number, number];
 /** 衰减（calculatePropRatio）：d = 距离，R = 半径；rand = 这个点的随机数（只有 random 用）。选中的不问这里（= 1）。 */

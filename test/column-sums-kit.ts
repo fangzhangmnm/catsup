@@ -136,53 +136,53 @@ function lowCommands(freshNow: () => void) {
     return b;
   };
   const cs: W[] = [
-    { name: "test_cols.add_table", tier: "low", doc: "Test only: adds a table (p f64×2, o f64, i i32).", params: { asset: G_, kind: J_, indices: J_ },
+    { name: "test_cols.add_table", tier: "low", doc: "Test only: adds a table (p f64×2, o f64, i i32).", params: { guid: G_, kind: J_, rows: J_ },
       run(w, p, a) { w.addTable(p, a.guid as string, a.kind as string, Number(a.rows), initCols(Number(a.rows))); } },
-    { name: "test_cols.remove_table", tier: "low", doc: "Test only: removes a table.", params: { asset: G_, kind: J_ },
+    { name: "test_cols.remove_table", tier: "low", doc: "Test only: removes a table.", params: { guid: G_, kind: J_ },
       run(w, p, a) { w.removeTable(p, a.guid as string, a.kind as string); } },
-    { name: "test_cols.add_rows", tier: "low", doc: "Test only: adds rows.", params: { asset: G_, kind: J_, n: J_ },
+    { name: "test_cols.add_rows", tier: "low", doc: "Test only: adds rows.", params: { guid: G_, kind: J_, n: J_ },
       run(w, p, a) { const t = tab(w, a as A), n = Number(a.n); t.addRows(p, n, Number.isInteger(n) && n > 0 ? mustValues(t, n) : undefined); } },
-    { name: "test_cols.remove_rows", tier: "low", doc: "Test only: removes rows.", params: { asset: G_, kind: J_, indices: J_ },
+    { name: "test_cols.remove_rows", tier: "low", doc: "Test only: removes rows.", params: { guid: G_, kind: J_, rows: J_ },
       run(w, p, a) { tab(w, a as A).removeRows(p, nums(a.rows)); } },
-    { name: "test_cols.set", tier: "low", doc: "Test only: sets cells.", params: { asset: G_, kind: J_, uv_map: J_, indices: J_, values: J_ },
+    { name: "test_cols.set", tier: "low", doc: "Test only: sets cells.", params: { guid: G_, kind: J_, column: J_, rows: J_, values: J_ },
       run(w, p, a) { tab(w, a as A).set(p, a.column as string, nums(a.rows), nums(a.values)); } },
-    { name: "test_cols.set_has", tier: "low", doc: "Test only: writes cells back to the default (has false), or writes back the value they hold (has true).", params: { asset: G_, kind: J_, uv_map: J_, indices: J_, has: J_ },
+    { name: "test_cols.set_has", tier: "low", doc: "Test only: writes cells back to the default (has false), or writes back the value they hold (has true).", params: { guid: G_, kind: J_, column: J_, rows: J_, has: J_ },
       run(w, p, a) { hasOnOff(tab(w, a as A), p, a.column as string, nums(a.rows), a.has === true); } },
-    { name: "test_cols.touch", tier: "low", doc: "Test only: touches a column, lets the tables catch up, then writes through the view.", params: { asset: G_, kind: J_, uv_map: J_, indices: J_, value: J_ },
+    { name: "test_cols.touch", tier: "low", doc: "Test only: touches a column, lets the tables catch up, then writes through the view.", params: { guid: G_, kind: J_, column: J_, rows: J_, value: J_ },
       run(w, p, a) {
         const v = tab(w, a as A).touch(p, a.column as string, nums(a.rows));
         v.data[v.rows[0] * v.width] += 1;   // 写一点
         freshNow();                           // 隔着别的读（假表补一次账）
         for (const r of v.rows) for (let k = 0; k < v.width; k++) v.data[r * v.width + k] = Number(a.value) + k;   // 再写
       } },
-    { name: "test_cols.add_column", tier: "low", doc: "Test only: adds a column.", params: { asset: G_, kind: J_, uv_map: J_ },
+    { name: "test_cols.add_column", tier: "low", doc: "Test only: adds a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
-    { name: "test_cols.remove_column", tier: "low", doc: "Test only: removes a column.", params: { asset: G_, kind: J_, uv_map: J_ },
+    { name: "test_cols.remove_column", tier: "low", doc: "Test only: removes a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { tab(w, a as A).removeColumn(p, a.column as string); } },
-    { name: "test_cols.put_bytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { asset: G_, length: J_ },
+    { name: "test_cols.put_bytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { guid: G_, length: J_ },
       run(w, p, a) { const n = Number(a.length); w.setBlob(p, a.guid as string, new RangedBytes(Uint8Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255), "bin", { maxLength: 4096 })); } },
     { name: "test_cols.write_bytes", tier: "low", doc: "Test only: writes a few pieces into the ranged bytes.", params: { guid: G_, offsets: J_, pieces: J_ },
       run(w, p, a) { blob(w, a as A).write(p, nums(a.offsets), (Array.isArray(a.pieces) ? a.pieces : []).map((x) => Uint8Array.from(nums(x)))); } },
-    { name: "test_cols.set_length", tier: "low", doc: "Test only: changes the ranged bytes' length.", params: { asset: G_, length: J_ },
+    { name: "test_cols.set_length", tier: "low", doc: "Test only: changes the ranged bytes' length.", params: { guid: G_, length: J_ },
       run(w, p, a) { blob(w, a as A).setLength(p, Number(a.length)); } },
     { name: "test_cols.remove_bytes", tier: "low", doc: "Test only: takes the blob away.", params: { guid: G_ },
       run(w, p, a) { w.setBlob(p, a.guid as string, undefined); } },
     { name: "test_cols.copy", tier: "low", doc: "Test only: copies an asset (properties, tables, blob).", params: { from: G_, to: G_ },
       run(w, p, a) { w.copy(p, a.from as string, a.to as string); } },
     // 第二十四刀第 3 节：行号（写 = 照给的写，对不对交给工件自带的规矩 index 落定时拦）
-    { name: "test_cols.add_index", tier: "low", doc: "Test only: adds a row-number column (width 1) pointing at a kind.", params: { asset: G_, kind: J_, uv_map: J_, of: J_, values: J_ },
+    { name: "test_cols.add_index", tier: "low", doc: "Test only: adds a row-number column (width 1) pointing at a kind.", params: { guid: G_, kind: J_, column: J_, of: J_, values: J_ },
       run(w, p, a) { tab(w, a as A).addColumn(p, { name: a.column as string, type: "index", of: a.of as string }, nums(a.values)); } },
-    { name: "test_cols.delete_then_add", tier: "low", doc: "Test only: removes a row and adds one in the same step; point = [kind, column, row, stale] writes the dead row (stale) or the new row into a row-number cell.", params: { asset: G_, kind: J_, row: J_, point: J_ },
+    { name: "test_cols.delete_then_add", tier: "low", doc: "Test only: removes a row and adds one in the same step; point = [kind, column, row, stale] writes the dead row (stale) or the new row into a row-number cell.", params: { guid: G_, kind: J_, row: J_, point: J_ },
       run(w, p, a) {
         const t = tab(w, a as A), dead = Number(a.row);
         t.removeRows(p, [dead]);
         const [born] = t.addRows(p, 1, mustValues(t, 1));
         if (Array.isArray(a.point)) {
           const [k2, col, r2, stale] = a.point as [string, string, number, boolean];
-          tab(w, { asset: a.guid, kind: k2 } as A).set(p, col, [r2], [stale ? dead : born]);
+          tab(w, { guid: a.guid, kind: k2 } as A).set(p, col, [r2], [stale ? dead : born]);
         }
       } },
-    { name: "test_cols.replace_table", tier: "low", doc: "Test only: removes a table and adds a new one by the same name; follow = also replace every row-number column pointing at it (new values = row mod rows).", params: { asset: G_, kind: J_, indices: J_, follow: J_ },
+    { name: "test_cols.replace_table", tier: "low", doc: "Test only: removes a table and adds a new one by the same name; follow = also replace every row-number column pointing at it (new values = row mod rows).", params: { guid: G_, kind: J_, rows: J_, follow: J_ },
       run(w, p, a) {
         const g = a.guid as string, kind = a.kind as string, n = Number(a.rows);
         w.removeTable(p, g, kind); w.addTable(p, g, kind, n, initCols(n));

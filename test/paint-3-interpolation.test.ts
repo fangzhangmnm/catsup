@@ -32,7 +32,7 @@ const WELD: Registration = Object.freeze({
   commands(reg: CommandRegistry<AssetWriter>): void {
     defineChecked(reg, {
       name: "testkit.weld_between", tier: "high", doc: "Test only: welds two points to a weighted place between them.",
-      params: { asset: { shape: { kind: "guid" }, doc: "the mesh" }, points: { shape: { kind: "numbers" }, doc: "two points" }, weights: { shape: { kind: "numbers" }, doc: "their weights" } },
+      params: { guid: { shape: { kind: "guid" }, doc: "the mesh" }, points: { shape: { kind: "numbers" }, doc: "two points" }, weights: { shape: { kind: "numbers" }, doc: "their weights" } },
       run(w, p, a) {
         const o = openEditMesh(w, p, a.guid as Guid);
         if (o.kind !== "ok") throw new Error(o.detail);

@@ -1,6 +1,6 @@
 // src/freeform/tools/create.ts —— 自由建模的「拉出」（大刀第四十刀；施工单 ai-docs/20261121-big-knife-workorder.md「第四十刀」两把工具第 1 条）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。规矩照老的 src/editor/tools/mesh-create.ts 和 src/editor/editor.ts（newObjectAnchorAt /
-// primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和吸附对象、交 mesh.addPrimitive 的调用）：
+// primitivePlan / primitiveDragSize / primitiveOp）原样搬，只重写碰数据的那一半（读拾取和吸附对象、交 mesh.add_primitive 的调用）：
 //   · 落点 = 按下那一点打到的地方：点 > 边 > 面（拾取说的那一样）> 原点（离光标 SNAP_PX 以内）> 地面（上下文坐标架的 XY 面）；都不是 = 不起手势、提示行说。
 //     法向 = 打到的那张面（朝镜头）/ 边、点连着的面的法向加起来（朝镜头）；起始朝向看边：点 = 连着它最长的那条边，边 = 这条边，面 = 外环最长的那条边。
 //   · 第一步：点一下 = 配置表「点一下的尺寸」（马前炮）、朝向不转，松手落定；按住拖 = 拖的距离 × 2 = 边长 / 直径（屏上的距离 × 落点那里一像素多长）。
@@ -44,7 +44,7 @@ const PRIMITIVES: Readonly<Record<PrimitiveKind, { label: string; round: boolean
 };
 /** 平的（能拖出长宽比的）几种。 */
 const isFlatPrimitive = (kind: PrimitiveKind): boolean => kind === "circle_loop" || kind === "square_loop" || kind === "plane";
-/** 一个世界长度（边长 / 直径，按 measure）→ mesh.addPrimitive 的三个尺寸；aspect = 深 / 宽（只平的几种认）。 */
+/** 一个世界长度（边长 / 直径，按 measure）→ mesh.add_primitive 的三个尺寸；aspect = 深 / 宽（只平的几种认）。 */
 function primitiveDims(kind: PrimitiveKind, sz: number, aspect = 1): [number, number, number] {
   switch (kind) {
     case "box": return [sz, sz, sz];
@@ -194,7 +194,7 @@ function planOf(kind: PrimitiveKind, A: Anchor, M: M34, F: { readonly x: Pt3; re
 const xyz = (p: Pt3): [number, number, number] => [p.x, p.y, p.z];
 
 /** 预演的线框（2026-12-02，user：「需要做成那种支持对齐和拾取的…会有一个虚框或者预演。而不是盲点」）：按下之前，点一下会放出来的那个形状的轮廓，
- *  世界坐标，坐标架 f、尺寸 dims 和 mesh.addPrimitive 同一个意思（原点在底面中心 / 球心）。画法走引导线（不沿哪根轴的那种颜色）。 */
+ *  世界坐标，坐标架 f、尺寸 dims 和 mesh.add_primitive 同一个意思（原点在底面中心 / 球心）。画法走引导线（不沿哪根轴的那种颜色）。 */
 const GHOST_SEGMENTS = 32;
 function ghostOf(kind: PrimitiveKind, f: Frame, dims: readonly [number, number, number]): Guide[] {
   const P = (a: number, b: number, c: number): Pt3 => add3(f.o, add3(add3(scale3(f.x, a), scale3(f.y, b)), scale3(f.z, c)));
@@ -229,7 +229,7 @@ export const CREATE_TOOL: ToolClass = {
   id: "create",
   mode: {
     kind: "no-selection-command",
-    movedRows: true,   // 在修改器算出来的那一半上起手：坐标架照那一半换回存着的坐标（左手的），mesh.addPrimitive 把面翻回朝外（2026-12-09，试行）；在空处起手、落在不留的那一半 = 命令收尾时整块翻过来（ops/keep-side.ts）
+    movedRows: true,   // 在修改器算出来的那一半上起手：坐标架照那一半换回存着的坐标（左手的），mesh.add_primitive 把面翻回朝外（2026-12-09，试行）；在空处起手、落在不留的那一半 = 命令收尾时整块翻过来（ops/keep-side.ts）
     keys: CREATE_KEYS,
     /** 按下之前（2026-12-02）：落点的吸附标记 + 拾取高亮（落在哪个点 / 边 / 面上）+ 点一下会放出来的那个形状的线框 + 提示行一句。落点和朝向和按下时同一份（anchorAt、planOf）。 */
     hover(ctx, at) {
@@ -391,7 +391,7 @@ export const CREATE_TOOL: ToolClass = {
           pressAt = { x: s.x, y: s.y }; turning = s.motion === "drag"; base = spin; refAng = angleAt(s);
         },
         /** 落定后的小窗（老的右下「刚才：」，字段照老的 Editor.addPrimitive）：对齐、尺寸（平的几种 = 宽 / 深）、段数（圆的几种）、朝向。
-         *  改了 = 同一条 mesh.addPrimitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
+         *  改了 = 同一条 mesh.add_primitive 换参数（落点不变）。尺寸不是正数 = 做不成；段数照传，合不合法归命令（3 到 1024）。 */
         lastStepEdit() {
           if (!last) return null;
           const flat = isFlatPrimitive(kind), done = last;

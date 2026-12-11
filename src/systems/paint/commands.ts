@@ -1,4 +1,4 @@
-// src/systems/paint/commands.ts —— 绘制系统的两条命令：开始画（paint.addImage）、一笔（paint.stroke）。
+// src/systems/paint/commands.ts —— 绘制系统的两条命令：开始画（paint.add_image）、一笔（paint.stroke）。
 // created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 11 刀；接口 = 内核架构提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第二、五、六节，
 //   加第 7 刀结论页「和提案不一样、开工前要知道的」五条）。
 // 系统层的命令：拿到的是读的入口（元婴的三样、这份文档的派生数据）和「叫一条已登记的命令」。写只经文件模型 API 和 UV 系统的命令：
@@ -20,7 +20,7 @@
 //      UV 系统说这一列是手动的、没有指派 = 这几张不铺、转述一句，有位置的面照画。回不到存着的面（来历是 −1：这张面是从存着的表算出来的、存着的表里没有它）= 不铺、说一句。
 //   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）；这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
-//   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.editBlob（落一张薄层）。
+//   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（落一张薄层）。
 // 一笔之内一格有几个主人（mirror 的两半共用一格）= 小库对每个主人各算一次、取吃得多的。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";

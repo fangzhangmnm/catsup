@@ -352,7 +352,7 @@ describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开
     const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
     const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
     const step = (name: string, args: Record<string, unknown>) => {
-      return doCmd(f, name, { guid: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
+      return doCmd(f, name, { asset: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
     };
     doCmd(f, "document.asset.add", { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
     const box = step("mesh.add_primitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
