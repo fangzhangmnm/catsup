@@ -86,7 +86,7 @@ import { shortcutParadigmOf, type Device, type EntryDevice } from "../input-abst
 import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
 
-/** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
+/** 输入抽象层分好的一下（kind 见 input-abstraction/central/press.ts InputKind）。secondary = 手势里按了右键（第四十一刀）：问工具的 secondary，交回调用就照它落定，不然取消；
  *  不在手势里 = 什么都不做（菜单归壳）。 */
 export type PointerInput = Classified<RawPointerSample>;
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }

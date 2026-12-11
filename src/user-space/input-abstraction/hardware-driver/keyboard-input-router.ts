@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/keyboard-input-router.ts —— 键盘输入路由（KeyboardInputRouter；名字 user 2026-12-02 定）：输入抽象层的键盘那一半，整页只在这一处听键盘（UX 表第 36 件）。
+// src/user-space/input-abstraction/hardware-driver/keyboard-input-router.ts —— 键盘输入路由（KeyboardInputRouter；名字 user 2026-12-02 定）：输入抽象层的键盘那一半，整页只在这一处听键盘（UX 表第 36 件）。
 // 2026-12-02（UX 表第 42 件返工，Claude Opus 5.5；user「把「路由」做实。 可以」）：原来 keyboard.ts 管去向、owner.ts 管「归谁」，合成这一个：
 //   这一下键先分到哪一路（组字 / 能打字的控件 / 面 / 画布），再定给不给浏览器、交不交给交互内核。「能打字的控件」和右键那一半共用 text-control.ts。
 // created 2026-12-02 by Claude Fable 5.2。user 12-02：「拦截的技术是每个element都要手动挂吗，有没有统一的拦法，不然的话加新东西总会漏出来吧」

@@ -622,8 +622,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
-    penPress: () => (penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.shortcutTool ?? base.state.tool) as ToolId) ? "hard" : "contact"),
-    longPressMenu: () => base.state.gesture === null && !base.state.shortcutTool && base.state.tool === "select",   // 长按 = 右键只在选择工具里（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）
+    phonology: () => ({   // 音系（输入模块 central/phonology.ts；2026-12-11 由 penPress、longPressMenu 两个口并成一个）
+      penLight: penPressOf(modeNow(), (base.state.gesture?.tool ?? base.state.shortcutTool ?? base.state.tool) as ToolId) ? "hover" : "press",   // 立场表 PEN_PRESS 里的工具：笔轻按是悬停、重按才算点选
+      longPress: base.state.gesture === null && !base.state.shortcutTool && base.state.tool === "select" ? "rightClick" : "none",   // 长按 = 右键只在选择工具里（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）
+    }),
     viewport: () => deps.vp,
   };
   return {

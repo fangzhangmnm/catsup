@@ -1,4 +1,4 @@
-// src/user-space/input-abstraction/text-control.ts —— 能打字的控件（UX 表第 42 件，2026-12-02；created by Claude Opus 5.5）。
+// src/user-space/input-abstraction/hardware-driver/text-control.ts —— 能打字的控件（UX 表第 42 件，2026-12-02；created by Claude Opus 5.5）。
 // 键盘输入路由（keyboard-input-router.ts）和右键那一半（context-menu.ts）都要认「这是不是能打字的控件」：只在这里认一处。
 // 原来在键盘那一半里一份、右键那一半里抄了一份（user 12-02：「是否符合优秀的架构设计？……深模块窄接口单一职责无知」）。
 

@@ -111,7 +111,7 @@ const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...FRE
 /** 指针的原样一下（鼠标）：经输入抽象层（UX 表第 2 件）分成点 / 拖再递给底座，和页面上一样。 */
 interface Evt { readonly kind: RawKind; readonly s: RawPointerSample }
 function feeder(base: ToolBase): (e: Evt) => void {
-  const ch = openToolChannel<RawPointerSample>({ env: () => ({ penPress: "contact" }), sink: (e) => base.pointer(e) });
+  const ch = openToolChannel<RawPointerSample>({ phonology: () => ({ penLight: "press" }), sink: (e) => base.pointer(e) });
   return (e) => ch.feed(e.kind, e.s);
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */

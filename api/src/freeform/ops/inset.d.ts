@@ -8,13 +8,20 @@ export interface InsetOptions {
     readonly even?: boolean;
     /** 收的量乘这个角两边的边的平均长度。Blender 的 use_relative_offset，默认关。 */
     readonly relative?: boolean;
+    /** 插到最小就停住：宽度最多到「里面那一圈有一条边缩到 0.98 × 零长」那一下，再宽里圈会翻过来交叉（2026-12-11 user「insert…都很难缩到最小」）。
+     *  各自 = 每张面停在自己的最小；区域 = 整块一起停。名字借 Blender 倒角的 clamp_overlap；Blender 的内插没有这一格，默认关 = 照 Blender。 */
+    readonly clampOverlap?: boolean;
+}
+/** 停住了的话记下实际插了多宽（各自 = 各面里最小的那个）。 */
+export interface InsetReport {
+    clampedTo: number | null;
 }
 /**
  * 插入（各自）= Blender bmo_inset_individual_exec：照给的先后一张一张做，前一张做完的样子后一张看得见。
  * 原来那张面留着（行不变）、缩到里面；交回长出来的一圈四边形（Blender 的 faces.out），照面的先后、每张面照它的一圈的先后。
  * 面不是活的、给了两遍 = 命令那一层查（这里不再查）。
  */
-export declare function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetOptions): number[];
+export declare function insetIndividual(A: EditMesh, faces: readonly number[], o: InsetOptions, report?: InsetReport): number[];
 export interface InsetRegionOptions extends InsetOptions {
     /** 选区挨着网格的破口时，破口那条边也往里插。Blender 的 use_boundary，默认开。 */
     readonly boundary?: boolean;
@@ -31,4 +38,4 @@ export interface InsetRegionOptions extends InsetOptions {
  * 区域插入：给的这些面当一整块，只插它和外面交界的那一圈（还有破口，boundary 开着时）。原来的面都留着（行不变）、往里收；交回长出来的一圈面（Blender 的 faces.out）。
  * 面不是活的、给了两遍 = 命令那一层查。
  */
-export declare function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions): number[];
+export declare function insetRegion(A: EditMesh, faces: readonly number[], o: InsetRegionOptions, report?: InsetReport): number[];

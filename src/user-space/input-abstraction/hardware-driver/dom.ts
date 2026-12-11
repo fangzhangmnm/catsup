@@ -1,7 +1,7 @@
-// src/user-space/input-abstraction/dom.ts —— 输入抽象层接到网页上：画布的指针事件 → 谁是「工具指针」、谁是「相机手势」。工具指针交给 press.ts 分点和拖。
+// src/user-space/input-abstraction/hardware-driver/dom.ts —— 输入抽象层接到网页上：画布的指针事件 → 谁是「工具指针」、谁是「相机手势」。工具指针交给中心化抽象层（central/press.ts）分点和拖；笔先过笔的硬件模型（pen.ts，在 index.ts 的接线里）。
 // 2026-11-30（Claude Opus 5.5，UX 表第 2 件）从 src/app/pointer-route.ts 搬来（那份是大刀第三十九刀从老的 src/app/gestures.ts 原样拷的）。这次改的：
 //   · 笔的重按、抓东西的翻译（controller/grab-relay.ts）、抬笔宽限、「这支笔报不报压感」都拿掉了——新页面一直没接抓东西和宽限，重按底座又判了一遍；
-//     现在这几样只在 press.ts 一处。这里只递原样的按下 / 移动 / 抬起（带压力），不判。
+//     现在重按、报不报压感只在 pen.ts，抬笔宽限只在 central/press.ts。这里只递原样的按下 / 移动 / 抬起（带压力），不判。
 //   · 每一下指针记进认设备的那一份（devices.ts；opts.devices）。
 //   · 递给工具的那一下（ToolPointer）去掉了没人读的几栏（armable、press、lift、intent、travel）；RouteTarget 去掉了抓东西要问的两个口。
 // 相机那一半（多指、掌触、幽灵指针、长按、右键）照旧，没改。滚轮 2026-12-02 改成交出去（RouteTarget.wheel），不在这里缩放。
@@ -27,8 +27,8 @@
 //      任何 down 前清掉 8s 没动静的 touch。
 // Editor 只吃工具指针（pointerDown/Move/Up/Leave）；相机改动直接打 editor.cam 再 draw。
 
-import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
-import { hypot } from "../../utilities/exact-math/index.ts";
+import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
+import { hypot } from "../../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
@@ -205,7 +205,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     if (base.role === "tool") {
       if (opts.toolBlocked?.()) { base.role = "hold"; return; }   // 充能中落笔 = 无事发生（既不画也不转相机）
       lastTool = tp(ev);
-      editor.pointerDown(lastTool);   // 笔的轻重、点和拖由收的那一方（press.ts）判
+      editor.pointerDown(lastTool);   // 笔的轻重、点和拖由 pen.ts 和 central/press.ts 判
     }
   }
 
@@ -268,7 +268,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     if (ev.pointerType === "pen") lastPenActivity = now;   // ③ 掌触门从抬笔起算
     if (t.role === "tool") {
       if (cancelled) { editor.cancel(); return; }
-      editor.pointerUp(tp(ev));   // 抬笔宽限由收的那一方（press.ts）管
+      editor.pointerUp(tp(ev));   // 抬笔宽限由 central/press.ts 管
       return;
     }
     if (ev.pointerType !== "touch") return;

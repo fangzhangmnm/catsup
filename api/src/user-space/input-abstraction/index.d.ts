@@ -1,25 +1,32 @@
-import { type Classified, type Device, type PressEnv, type RawKind, type RawSample } from "./press.ts";
-import { type KeyEvent, type KeyGate } from "./keyboard-input-router.ts";
-import type { Devices } from "./devices.ts";
-export { PressClassifier, type Classified, type Device, type InputKind, type Motion, type PressEnv, type RawKind, type RawSample } from "./press.ts";
-export { Devices, PARADIGM_NAME, isPhysicalKey, paradigmsOf, shortcutParadigmOf, type DeviceState, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./devices.ts";
-export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./dom.ts";
-export { WheelNotches } from "./wheel.ts";
-export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "./keyboard-input-router.ts";
-export { isTextControl } from "./text-control.ts";
+import { type Classified } from "./central/press.ts";
+import type { Phonology } from "./central/phonology.ts";
+import type { Device, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+import { type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
+import type { Devices } from "./hardware-driver/devices.ts";
+export type { Device, PenFeatures, RawKind, RawSample } from "./hardware-driver/device-model.ts";
+export { PenModel } from "./hardware-driver/pen.ts";
+export { Devices, isPhysicalKey, type DeviceState } from "./hardware-driver/devices.ts";
+export { attachGestures, type GestureOpts, type RouteTarget, type ToolPointer, type WheelPointer } from "./hardware-driver/dom.ts";
+export { WheelNotches } from "./hardware-driver/wheel.ts";
+export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "./hardware-driver/keyboard-input-router.ts";
+export { isTextControl } from "./hardware-driver/text-control.ts";
+export { PressClassifier, type Classified, type InputKind, type Motion } from "./central/press.ts";
+export { DEFAULT_PHONOLOGY, type Phonology } from "./central/phonology.ts";
+export { PARADIGM_NAME, shortcutParadigmOf, type EntryDevice, type Paradigm, type ShortcutParadigm } from "./central/paradigms.ts";
 export interface ToolChannel<S extends RawSample> {
-    /** 工具指针的一下原样事件（dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
+    /** 工具指针的一下原样事件（hardware-driver/dom.ts 递的，或者以后虚拟鼠标、VR 手柄递的）。 */
     feed(kind: RawKind, s: S): void;
     /** 有一下按住着。 */
     readonly contact: boolean;
     close(): void;
 }
 /**
- * 工具指针的通道。env = 这一下按下时笔要不要重按（调用方照现在手上的工具问立场表）；sink = 收分好的事件的那一方（底座的 pointer）。
+ * 工具指针的通道 = 一个工具指针从硬件驱动层到中心化抽象层的接线：笔的样本先过笔的硬件模型（pen.ts）判出区别特征，再和样本一起交给分点和拖的那一份（press.ts）。
+ * phonology = 这一刻的音系（调用方照现在手上的工具答；只读 penLight）；sink = 收分好的事件的那一方（底座的 pointer）。
  * timer = 抬笔宽限的闹钟（测试里递假的；不递 = setTimeout，到点时用 performance.now() 当事件时间）。
  */
 export declare function openToolChannel<S extends RawSample>(opts: {
-    readonly env: () => PressEnv;
+    readonly phonology: () => Pick<Phonology, "penLight">;
     readonly sink: (e: Classified<S>) => void;
     readonly timer?: {
         set(ms: number, fn: () => void): unknown;
@@ -84,8 +91,9 @@ export interface InputReceiver {
     multiFingerTap(fingers: 2 | 3): void;
     /** 问：手势开着没有（开着时相机动了要补一帧、右键归手势、光标在画布外面也照样递）。 */
     gestureInProgress(): boolean;
-    /** 问：这一刻手上的工具里，笔要不要重按才算按下。 */
-    penPress(): PressEnv["penPress"];
+    /** 问：这一刻的音系（central/phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
+     *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
+    phonology(): Phonology;
     /** 问：这一刻的视口（CSS px）。 */
     viewport(): {
         readonly w: number;

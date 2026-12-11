@@ -1,0 +1,27 @@
+/** 指针设备（手指 = 触屏；现在当虚拟鼠标，即单键鼠标用）。 */
+export type Device = "mouse" | "pen" | "touch";
+/** 一下指针：画布本地 CSS px、事件时间 ms、设备、压力 0..1、视口高（中心化抽象层换算点按容差用）。 */
+export interface RawSample {
+    readonly x: number;
+    readonly y: number;
+    readonly t: number;
+    readonly device: Device;
+    readonly pressure: number;
+    readonly vp: {
+        readonly h: number;
+    };
+}
+/** 原样的一下：按下、移动、抬起、丢了、移出画布、手势里的右键。 */
+export type RawKind = "down" | "move" | "up" | "cancel" | "leave" | "secondary";
+/**
+ * 笔的区别特征（hardware-driver/pen.ts 判）。中心化抽象层只读这两样，不读压力的数。
+ *   · hardAt：这一样本判到重按 = 按下的点（落笔就够重 = 落笔那一点；按着当中猛地变重 = 开始猛升之前那一刻）。没判到 = null。
+ *   · reportsPressure：这支笔报压感（之前学到的，或者落笔那个数不是 0 / 0.5 / 1）。中心化抽象层只在落笔那一下读。
+ */
+export interface PenFeatures {
+    readonly hardAt: {
+        readonly x: number;
+        readonly y: number;
+    } | null;
+    readonly reportsPressure: boolean;
+}
