@@ -67,7 +67,7 @@ type Pt = { x: number; y: number; z: number };
 /** 一条命令交回的：这一次新长出来的行。 */
 interface AddedRows { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
-const MARKS = ["sharp", "smooth", "soft", "hide", "seam"] as const;
+const MARKS = ["sharp", "smooth", "soft", "hidden", "uv_seam"] as const;   // 取值和 attribute 同名（用语规范 E27，user 12-10；2026-12-11 落地）
 /** 有限溶解的分界（Blender 的 delimit；贴图坐标那一种没有，网格没有角上的连续的列）。 */
 const DELIMITS = ["normal", "material", "seam", "sharp"] as const;
 const FALLOFFS: readonly SubdivideFalloff[] = ["inverse_square", "smooth", "sphere", "root", "sharp", "linear"];
@@ -1434,7 +1434,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     });
   });
 
-  def("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam.", {
+  def("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam.", {
     asset: GUID, edges: ROWS("the edges"), mark: { shape: { kind: "string" }, doc: MARKS.join(" | ") }, on: { shape: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
   }, (w, p, a, C) => {
     const mark = a.mark as (typeof MARKS)[number];
@@ -1445,14 +1445,14 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     const write = (rows: readonly number[], vals: readonly (readonly [MeshColumnName, 1 | 0])[]) => { for (const [col, v] of vals) glue.columns.write("edge", MESH_COLUMNS[col], rows, rows.map(() => v)); };
     const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(glue, col, e) === (v === 1));
     // 只写本来不是要的样子的边；一条都没有 = 说一句 marksUnchanged，什么都不写（2026-11-29：公共乱走撞到「关 sharp、三条都不是 sharp」悄悄什么都没做）
-    const col: MeshColumnName = mark === "seam" ? "uv_seam" : mark === "soft" ? "soft" : "hidden";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    const col: MeshColumnName = mark === "uv_seam" ? "uv_seam" : mark === "soft" ? "soft" : "hidden";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
     const todo = mark === "sharp" || mark === "smooth"
       ? es.filter((e) => isMarked(e, mark) !== on)   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
       : es.filter((e) => edgeHasMark(glue, col, e) !== on);
     if (!todo.length) { mesh.comment({ code: "marksUnchanged", mark, edges: es.length }); return NONE; }
     atomic(C, () => {
       if (mark === "sharp" || mark === "smooth") write(todo, markValues(on ? mark : "none"));
-      else if (mark === "seam") write(todo, markValues(on ? "seam" : "unseam"));
+      else if (mark === "uv_seam") write(todo, markValues(on ? "seam" : "unseam"));
       else write(todo, [[col, on ? 1 : 0]]);
     });
     return NONE;

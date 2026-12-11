@@ -11,11 +11,11 @@
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的样子、run）。
 //   参数的样子（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：两个名字改了（统筹 11-24 转 user）——part.setOf → part.repoint、
-//   asset.duplicate → document.asset.shallow_copy（user 1.561）；参数、行为不变。之后又改：part.repoint → document.part.set_asset（user 1.563 定的）；
+//   asset.duplicate → document.asset.shallowCopy（user 1.561）；参数、行为不变。之后又改：part.repoint → document.part.setAsset（user 1.563 定的）；
 //   说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。说明写明是浅的：抄 JSON、表、表的说明，不抄 blob（工件的 copy 就是这样）。
 //   部件的身份照原来的要求只是非空字符串（string）；摆的、主人、新铸的 GUID 是 guid。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → document.part.set_property（null 是普通的值）
-//   + document.part.revert_property_override（拿掉这一格；user 1.567）；part.move → document.part.set_owner（换主人，放到最后；to = owner 抛）+ document.part.reorder（同一个主人里换先后；user 1.569）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 4 段）：两条各拆成两条（统筹 11-24 转 user）——part.setOverride → document.part.setProperty（null 是普通的值）
+//   + document.part.revertProperty（拿掉这一格；user 1.567）；part.move → document.part.setOwner（换主人，放到最后；to = owner 抛）+ document.part.reorder（同一个主人里换先后；user 1.569）。
 //   原来「挪到别的主人并指定位置」= 调的人在一个手势里先后跑这两条。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十九刀）：部件里那一格 of 改叫 asset（user 1.568）——存的字段、document.part.add 的 part.asset、document.part.set_asset 的参数 asset。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：十条都是上层（tier "high"）；document.part.set_property 也收 value（一个值给全部；values / value 正好给一个）。

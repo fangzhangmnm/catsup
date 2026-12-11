@@ -9,7 +9,7 @@
 //   · 有选区时选区旁边挂一张小页：「删除」「溶解」两个钮（UX 表第 74 件，2026-12-02）；刮的那一套不看选区，照旧。
 // 和老的不一样（施工记录里列着）：左柱钮再点一下切「默认溶解」的选项没搬（ToolCtx 没有配置项）；强行对称时另一半一起删没搬（新线还没有镜像）；
 //   溶解时一样都溶不了，命令说一句 nothingToDissolve；溶了一部分、跳过几处不报（同 Blender）。
-// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：溶解改叫 mesh.dissolve（mesh.delete_elements 的 dissolve 开关没有了）。
+// edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：溶解改叫 mesh.dissolve（mesh.deleteElements 的 dissolve 开关没有了）。
 // 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";

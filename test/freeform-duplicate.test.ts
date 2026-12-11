@@ -110,7 +110,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicate_move）", () => {
   });
   it("mesh.duplicate_move：抄出来的点挪 value，原来的不动；边上的标记照抄", () => {
     const d = boxDoc(), v = meshViewOf(d.reader, G)!, f = 0, ring = v.ringPoints(f), e = v.cornerEdge(v.ringCorners(f)[0]);
-    run(d, "mesh.set_edge_marks", { edges: [e], mark: "seam", on: true });
+    run(d, "mesh.set_edge_marks", { edges: [e], mark: "uv_seam", on: true });
     const before = ring.map((p) => v.pointAt(p).slice());
     run(d, "mesh.duplicate_move", { faces: [f], value: [0.25, 0, 2] });
     const v2 = meshViewOf(d.reader, G)!, nf = selectedElements(d.reader, G, "face")[0], nr = v2.ringPoints(nf);

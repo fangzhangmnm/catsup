@@ -7,7 +7,7 @@
 //   加这些列的人（自由建模的命令、选择系统）都来这里拿，声明只有这一个主人；用户自己挂的列由挂的人写声明。
 // 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
 // 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
-// unknown_type（user 11-29：「没写或者写错了自动变成unknown_type」「unknown_type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
+// unknown_type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
 //   它的 attribute（表、列、表的说明）不能写；不检查，不改；名字、property、被部件摆出来照常。整样东西是这一步新放进来的（新加、抄来的）可以带着表进来。
 // 维护的不变量（规矩 geometry-type；每条命令之后只查这条命令碰过的，不成立 = 拒这一条；打开文件时整份查，不成立 = 读不懂，不自愈。
 //   上岸表第 112 件，user 2026-11-30 定：规矩挂在每条指令之后。不是命令跑出来的一步在落定前照这一步碰过的查）：

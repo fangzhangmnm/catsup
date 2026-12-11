@@ -253,7 +253,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
     case 10: return { name: "document.asset.shallow_copy", args: { pairs: [[G(), G()]] } };
     case 11: case 12: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: rnd() < 0.9 ? G() : NOBODY }, ...(rnd() < 0.3 ? { before: Pd() } : {}) } };
     case 13: return { name: "document.part.delete", args: { owner: G(), parts: [Pd()] } };
-    case 14: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: G() } } };   // 原来是 part.make_unique：2026-12-05 搬进部件引擎，经 APIRegistry 走（partEngine 那个动作）
+    case 14: return { name: "document.part.add", args: { owner: G(), entry: { guid: Pd(), asset: G() } } };   // 原来是 part.makeUnique：2026-12-05 搬进部件引擎，经 APIRegistry 走（partEngine 那个动作）
     case 15: return { name: "document.part.reorder", args: { owner: G(), part: Pd(), ...(rnd() < 0.5 ? { before: Pd() } : {}) } };
     case 16: return { name: "document.part.revert_property_override", args: { owner: G(), parts: [Pd()], property: "color" } };
     case 17: return { name: "document.part.set_asset", args: { owner: G(), parts: [Pd()], asset: G() } };            // 摆出圈

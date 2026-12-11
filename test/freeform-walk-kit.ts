@@ -5,7 +5,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const KINDS = ["box", "box", "plane", "cylinder", "cone", "sphere", "circle_loop", "square_loop"];
-const MARKS = ["sharp", "smooth", "soft", "hide", "seam"];
+const MARKS = ["sharp", "smooth", "soft", "hidden", "uv_seam"];
 
 /** 一条随机的 mesh.* 命令，照文档现在的样子挑。only = 这一条就出它（挑东西、挑行照常；2026-12-08 膨胀 / 收缩自己那一段乱走用，主名单不动 = 主乱走的随机序列不变）。 */
 export function meshCall(d: Document, rnd: () => number, only?: string): Call {

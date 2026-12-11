@@ -472,7 +472,7 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
     d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
-    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "seam", on: true } as never }]);
+    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "uv_seam", on: true } as never }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
     d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } as never }]);

@@ -10,7 +10,7 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：改指用 ./refs.ts 的 repoint；within 没给 = 当场从头数指着 map 里旧的那些的东西。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记；参数的样子（字典、键、GUID 的样子、非空、不许重）登记册先查，
 //   这里只剩样子之外的：在不在、旧的和新的是不是同一个。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.repoint 改名 document.asset.remap_users（user 定）；说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.repoint 改名 document.asset.remapUsers（user 定；2026-12-11 起叫 document.asset.remap_users）；说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删掉（user 1.560：和 asset.remove 是同一样东西两份；撤销栏的名字是手势的 label）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 3 段）：asset.remove 是底层命令（照写的面 remove），搬到 src/document-model/asset-commands；这里只剩 document.asset.remap_users（上层）。
 //   上面第 1、4、5 行说的 document.asset.delete 现在住那边，意思不变。
