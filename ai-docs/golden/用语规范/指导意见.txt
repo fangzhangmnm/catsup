@@ -10,7 +10,7 @@
 定	不缩写。这次看到的反例：pp、xform、orient、rough、spec、coat。（user 12-10 逐条定了 pp、xform、orient 这几处）
 定	状态和增量分开叫：量（在哪）= position，增量 = translation。translation = 自由方向的位移；offset = 沿已知方向（法线、边）走多远；这是唯一判据，不看矢量标量。（user 12-10）
 定	照抄 Blender 的原名，Blender 的历史遗留不抄（例：.hide_poly 是 MPoly 时代留下的，.select、.hide 是动词当状态）。（user 12-10）
-定	凡是过边界的名字一律 snake_case：文件里的名字、命令名、参数、配置组和字段；camelCase 只留在 TS 实现的内部。要做彻底。（user 12-10：「好，这么做，做彻底」）
+定	凡是 published 的名字一律 snake_case：文件里的名字、命令名、参数、配置组和字段；camelCase 只留在 TS 实现的内部。要做彻底。（user 12-10：「好，这么做，做彻底」）
 定	动词做动作，形容词或分词做状态：存着的状态叫 selected、hidden、sharp、locked，命令叫 hide、select。（user 12-10：「按照这个来，不学blender历史遗留」）
 定	attribute 名不写 domain：一个 attribute 由 domain + 名字一起认，同一个名字可以住几个 domain（hidden 住 edge、face）。（user 12-10）
 定	rule = 必须成立的条件，不成立就拒（不变量、约束；元婴的规矩）；policy = 一套机制在几种做法里选哪一种（部署的开关表、撤销的做法、attribute 的继承）。（user 12-10：「可以…那几个就用policy」）
@@ -26,6 +26,7 @@
 定	配置组的字段总带着组的路径读，不重复组名（bevel.clamp，不写 bevel_clamp）；会被拿出组单独看的才加。（user 12-11）
 定	一个概念只有一个名字。反例：同一样数据叫 transform、placement、摆放。（第一版把 unlisted、carried、notRead 列成反例是错的：它们是 unlisted、unknown、unsupported_version 三个概念，user 12-10 定）（user 12-11 从「议」升成「定」）
 定	照搬别的软件的参数名之前，先把里面的词换成这边定了的词（反例：domain 定的是 point，照抄 Blender 留下了 verts）。（user 12-11 从「议」升成「定」）
-定	加一个出过门的名字（asset 类型、property、property 里的键、attribute、命令、参数、配置组）的时候，在 用语规范.tsv 里加一行，写上三个圈子各叫什么。（user 12-11 从「议」升成「定」）
+定	加一个 published 的名字（asset 类型、property、property 里的键、attribute、命令、参数、配置组）的时候，在 用语规范.tsv 里加一行，写上三个圈子各叫什么。（user 12-11 从「议」升成「定」）
 定	「表」「行」「列」只留在元婴存法的内部，API、命令参数、对 user 说的话里用 domain、element、attribute、index。（user 12-11 从「议」升成「定」）
 定	名字不跟着快捷键走：名字取同一个生态位里最知名的那一个，Blender 的名字和 Blender 的键同源，所以常常对得上；键是另一层。（user 12-11 从「议」升成「定」）
+定	published（已发布的名字；Fowler《Public versus Published Interfaces》）= 程序以外的东西依赖着、一改就坏别人的名字，取代「出门」「过边界」两个说法。两种：persisted = 进了文件（asset 类型、property 和它的键、attribute、配置组和字段、工作台的模块；登记在 src/backward-compatibility/names-out-the-door.json，改名走 NAME_CHANGES），要额外当心；API = 命令名和参数（清单 api/commands.md，删掉、改名升那个 API 模块的 major，先批），相对好一点。没发布的（TS 里的类型名、函数名、不存的派生数据的名字）随便改。（user 12-11：「对，published，而且persisted要额外关注，API相对好一点」）

@@ -135,3 +135,7 @@ user：「关键是用这个原则把下半场也更新一下」（user 12-11：
 - 中文说法那一组：user「中文说法那一列好像有问题…这里应该不是golden，而是历史遗留问题的整理panel」→ AI：官方词直接写英文是有意的，H26 的卡通着色写错了。user「那么可以，然后英文列表里面有一些也有中文名字和昵称对吧。不用全」。要不要搬出 golden 没定。
 - parts / instances：user「instance, document.instance., instance引擎 这么说反而觉得怪怪的……」→ AI 提 assembly，user「assembly更误导和难受了，我有点想回滚回parts，帮我好好想一下」→ AI 建议数据用 instances、系统中文留「部件引擎」。user「关键是instances还是和实例的概念根深蒂固，而不是蓝图」「你写一个handoff我发给fable求助」。**没定**，交接 = `20261211-handoff-naming-instance-list.md`。
 - **结案（12-11，Fable 的会话）**：part 回滚保留，界面上单说的「组件」= definition；instances 撤掉。回执 = `20261211-receipt-naming-instance-list.md`。`document.part.add` 装整条记录的参数：user「entry是不是更窄一点」→ AI：entry = 登记在某张表里、带几栏的一条，item 太泛；user「那么用entry」。**定**。表和改名预览跟着回执改了；指导意见里举例的 instance（指法表、new_instances）等 user 看一眼再改（回执的要求）。
+- 指导意见里六条「议」：user「这几个建议是什么意思」→ AI 逐条讲；user「第 1、3、4、5、6 条升成「定」；第 2 条…删掉。可以」。指导意见现在全是「定」。
+- published：user「出门的意思也定一下」「过边界和出门有没有更正式化的词」→ AI：Fowler 的 published interface。user「对，published，而且persisted要额外关注，API相对好一点」。**定**：published，分 persisted（文件）和 API（命令和参数）。
+- 线的那一格：AI 先提 lineArt，user「为什么我觉得sketchup里面sketch更常用…画建筑的时候有时候线头是要出头的」→ AI：SketchUp 的 Sketchy Edges 是手绘风格，这一格是 Edges；查代码它画的就是模型的 edge（soft 的只在轮廓上画），不是 feature lines。user「edge_style 就叫edge style，现在可以结案了吧」。**定**：`edge_style`（null = 不画，一组设置 = 画；出头 extension 等以后照 SketchUp 取名）。
+- **结案（12-11）**：命令、参数、数据里的名字都定了；剩中文说法那一组（14 条，不属于 golden，要不要搬走没定）和 42 条 AI 建议保留、没逐条审的。指导意见里两条规矩举例还写着 instance（指法表、new_instances），回执要求先给 user 看，等 user 一句话改成 part、new_parts。

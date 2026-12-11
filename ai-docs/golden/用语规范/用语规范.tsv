@@ -110,7 +110,7 @@ G06	画风：表面的键	base、metal、rough、coat、coatRough、spec	底色�
 G07	画风：环境的键	occlusion	从多个方向烘的遮蔽	ambient occlusion	AO	Ambient Occlusion	user定	ambient_occlusion	occlusion 单说还可以指遮挡剔除	12-11：可以
 G08	画风：环境的键	sky{recipe, amount, exposure, sunAzimuthDeg, sunElevationDeg}	程序生成的天	environment map / procedural sky	skybox	Sky Texture、World	保留	—	amount 在 Blender 里叫 Strength，图形学叫 intensity；不算错	
 G09	画风：颜色轴的键	palette、levels、bitsPerChannel、dither（none、ordered-4x4）	色板、几档亮度、色深、抖动	palette、posterization levels、bit depth、ordered（Bayer）dithering	同左	—	user定	—（palette = 一组颜色，levels = 整数几档）	中文 = 色板、档数；不用「色阶」（Photoshop 的色阶是 Levels 调黑白场）	12-11：「我坚持palette，因为我们的语境是retro」
-G10	画风：线的键	sketch	画模型的硬边	feature lines / line art	—	Line Art、Freestyle	拿不准	lineArt（候选）	sketch 更像草图；它画的是 feature lines	
+G10	画风：线的键	sketch	画模型的硬边	feature lines / line art	—	Line Art、Freestyle	user定	edge_style（null = 不画；一组设置 = 画，以后放 extension、endpoints、jitter、profiles，照 SketchUp 的边线设置取名）	画的就是模型的 edge 本身：没标 soft、没被平滑掉的画实线，soft 的只在落在轮廓上时画（SketchUp 的 Edges + Profiles）。不是图形学的 feature lines（按几何条件现算、不一定落在 edge 上）。sketch 会让人以为是 SketchUp 的 Sketchy Edges（手绘风格）	12-11：「edge_style 就叫edge style」
 G11	画风：线的键	outline、glow（发光的线）	像素描边、发光的线	outline、emissive line	outline	—	保留	—	—	
 G12	画风：屏幕的键	glow	画面的辉光；键 amount、radius、cap、vignette	bloom	bloom	Bloom	user定	bloom	画面后处理的辉光三个圈子都叫 bloom；glow 在 G11 的线里已经用了一次	12-11：可以
 G13	画风：屏幕的键	ghostSeconds	残影淡完要多久	ghosting / persistence	ghosting	—	保留	—	LCD 的 ghosting、CRT 的 phosphor persistence 都是它	
