@@ -138,7 +138,7 @@ try {
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await ev(() => globalThis.__engineView.toolOpen());
   let m = await topMid();
-  await ev(() => globalThis.__engineView.toolSet("selected"));
+  await ev(() => globalThis.__engineView.toolSet("select"));
   await ev(([x, y]) => { const v = globalThis.__engineView; v.toolPointer("down", x, y); return v.toolPointer("up", x, y); }, [m.x, m.y]);
   await shot("engine-view-21-tool-select-face.png", { at: m, scene: await ev(() => globalThis.__engineView.scene()) });
   await ev(() => globalThis.__engineView.toolSet("move"));
@@ -165,7 +165,7 @@ try {
   await shot("engine-view-28-tool-undo-to-start.png", await ev(([s0]) => {
     const v = globalThis.__engineView; let n = 0;
     while (v.snapshot() !== s0 && v.undo()) n++;
-    v.toolSet("selected"); v.draw(); return { undone: n, sameAsBefore: v.snapshot() === s0 };
+    v.toolSet("select"); v.draw(); return { undone: n, sameAsBefore: v.snapshot() === s0 };
   }, [before38]));
 } finally { await browser.close(); server.close(); rmSync(build, { recursive: true, force: true }); }
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
