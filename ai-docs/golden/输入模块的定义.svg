@@ -307,6 +307,7 @@
 <text x="36.0" y="2328.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核、工具的底座、工具：不读设备名，不量点按容差，不读压力（画画的一笔读原样压力除外）。按范式分的只许是呈现。</text>
 <text x="36.0" y="2351.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块：不认识工具名、不认识交互内核；只问第五节那一个问题，答案由工具的声明给。</text>
 <text x="36.0" y="2374.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。</text>
+<text x="36.0" y="2397.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入设备模型两笔之间可以变，一笔当中不变（user 12-11）：比如一支笔报不报压感，要等压力变过一次才知道，下一笔起才归成「笔」。</text>
 <rect x="913.5" y="2284.0" width="622.5" height="143.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="925.5" y="2306.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">没定的</text>
 <text x="925.5" y="2328.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「先选、再快捷键、再拖」只对鼠标（立场表 selectsFirst）：它改的是规则，和「范式只改呈现」对不</text>
