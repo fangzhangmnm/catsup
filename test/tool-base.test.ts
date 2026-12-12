@@ -145,7 +145,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("① 随机的指针 / 键经底座跑 = 同一串命令调用直接跑", () => {
     let totalWaited = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
-      const A = makeDoc(), B = makeDoc(), log = { last: null as readonly ApiCall[] | null };
+      const A = makeDoc(), B = makeDoc(), log: { last: readonly ApiCall[] | null } = { last: null };
       const r = rig(A, recording(ALL, log, A), undefined, log), R = rnd(seed);
       let committed = 0, waited = 0;
       for (let g = 0; g < 24; g++) {
@@ -998,7 +998,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "plane", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 0] } },
-      ...(addModifierCalls(ROOT, "mirror", MIRROR, { axis: "x" }, "positive") as never[]),
+      ...addModifierCalls(ROOT, "mirror", MIRROR, { axis: "x" }, "positive"),
     ]);
     const cam = camera(), snap = openSnapCache(d, "Snap");
     cam.halfH = Math.tan(cam.fovY / 2) * 4;

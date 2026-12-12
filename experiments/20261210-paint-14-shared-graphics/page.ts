@@ -14,7 +14,7 @@ import { openPaintImagePixels } from "../../src/systems/paint/index.ts";
 import { sharedPaintingGraphics } from "../../src/app/painting-graphics.ts";
 import { Painting } from "../../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
-import { APIRegistry } from "../../src/systems/api/registry.ts";
+import { APIRegistry, type ApiCall } from "../../src/systems/api/registry.ts";
 import { texelOwnersOf } from "../../src/derived-data/of-document.ts";
 import { TIP_STRIDE } from "../../src/utilities/tip-coverage/index.ts";
 import { OrbitCamera } from "../../src/view/camera.ts";
@@ -45,9 +45,9 @@ async function main(): Promise<void> {
 
   const graphics = sharedPaintingGraphics(() => renderer.sharedGraphics());
   const doc = withGeometryReadings(productDocument([], graphics)), api = new APIRegistry(doc, PRODUCT_API_MODULES);
-  const run = (name: string, args: Record<string, unknown>): unknown => (api.runGesture([{ name, args }] as never) as unknown[])[0];
-  run("document.asset.add", { guid: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } });
-  run("mesh.addPrimitive", { guid: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
+  const run = (call: ApiCall): unknown => api.runGesture([call])[0];
+  run({ name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } });
+  run({ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
 
   const images = openPaintImagePixels(doc, (m) => console.warn(m));
   const source = new AssetSceneSource(doc, ROOT, images);
@@ -65,20 +65,20 @@ async function main(): Promise<void> {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
     return { screen: px, uploads: [...uploads] };
   };
-  const dab = (k: number, color: readonly number[]): number => {
+  const dab = (k: number, color: readonly [number, number, number]): number => {
     const o = texelOwnersOf(doc).of(ROOT, COL)!, poly = o.polygons[k];
     let u = 0, v = 0;
     for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
     const at = o.positionOn(o.polygonFaces[k][0], u / (poly.length / 2), v / (poly.length / 2))!;
     const tips = new Float64Array(TIP_STRIDE); tips.set([at[0], at[1], at[2], 0.22, 1]);
-    return ((run("paint.stroke", { guid: ROOT, tips, brush: { color, hardness: 0.6, accumulate: "max" } }) as { cells: number } | undefined)?.cells ?? -1);
+    return ((run({ name: "paint.stroke", args: { asset: ROOT, tips, brush: { color, hardness: 0.6, accumulate: "max" } } }) as { cells: number } | undefined)?.cells ?? -1);
   };
 
   const bare = frame();
   result["白模那一帧（开始画之前）带像素的二维上传"] = bare.uploads;
 
   // ---------------- A
-  run("paint.addImage", { guid: ROOT, image: IMAGE, density: 48 });
+  run({ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 48 } });
   const started = frame();
   const A: Record<string, unknown> = {};
   A["开始画之后那一帧：带像素的二维上传（应该是空的：图已经在显卡上）"] = started.uploads;
