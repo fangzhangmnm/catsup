@@ -28,20 +28,28 @@ export function mountOnScreenKeyRow(el: HTMLElement, on: { readonly hold: (id: s
   /** 最后一次 set 给的那一份（按着的时候先记着，松开之后照它画）。 */
   let wanted: OnScreenKeyRowInput = {};
   const letGo = (): void => { if (!holding) return; const h = holding; holding = null; holdBtn.classList.remove("held"); on.hold(h.id, false); show(wanted); };
+  // 手指按住钮的时候 iPad 上的笔要照常进画布（user 12-11：「我按住shift软键的时候笔点不了任何东西」；无头 Chromium 里按着钮、笔连点三个点都加选上了，差别在 iOS 的触摸）。
+  //   这颗钮只做三件事、别的都不碰：① touchstart 拦下系统的默认动作（长按、拖起、放大镜这些 iOS 自己的手势不对这根手指起）；
+  //   ② 不 setPointerCapture（触摸本来就隐式归按下的那个元素），这根手指的抬起、取消照样交到钮上（隐式捕获；不在 window 上听：整页只有输入模块听，守卫 test/input-listen-guard.test.ts）；
+  //   ③ 手指底下的元素按着的时候不换（钮里的图标、小字不收指针，命中的永远是钮本身；字没变不重写）。2026-12-11 Claude Opus 5.5。
+  holdBtn.addEventListener("touchstart", (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
   holdBtn.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();   // 不抢焦点、不起选字
     if (holding || !holdNow) return;
-    try { holdBtn.setPointerCapture(ev.pointerId); } catch { /* 合成事件 */ }
     holding = { id: holdNow.id, pointer: ev.pointerId }; holdBtn.classList.add("held"); on.hold(holdNow.id, true);
   });
-  for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) holdBtn.addEventListener(t, (ev) => { if (holding && ev.pointerId === holding.pointer) letGo(); });
+  const onPointerEnd = (ev: PointerEvent): void => { if (holding && ev.pointerId === holding.pointer) letGo(); };
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) holdBtn.addEventListener(t, onPointerEnd);
   tapBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());   // 不抢焦点
   tapBtn.addEventListener("click", () => { if (tapNow) on.tap(tapNow.id); });
+  const drawn = new Map<HTMLButtonElement, string>();
   const face = (b: HTMLButtonElement, f: OnScreenKeyFace | undefined): void => {
     b.hidden = !f;
     if (!f) return;
     b.title = f.title ?? f.label;
-    b.innerHTML = iconCellHtml({ label: f.label, ...(f.icon ? { icon: f.icon } : {}) });
+    const html = iconCellHtml({ label: f.label, ...(f.icon ? { icon: f.icon } : {}) });
+    if (drawn.get(b) === html) return;   // 字没变不重写（按着的时候手指底下的元素不换）
+    drawn.set(b, html); b.innerHTML = html;
     fitIconCellLabel(b);
   };
   /** 照这一份画（按着的那颗不归这里管：按着的时候 set 只换 tap、只在同一颗 hold 给了新字时换字）。 */
