@@ -142,7 +142,7 @@
 <text x="338" y="1068" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算；不分工具；输入模块第 24 刀，v0.23.67。v0.23.46 到</text>
 <text x="338" y="1084" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这之前只在选择工具里开）</text>
 <text x="718" y="1052" font-size="13" fill="#222" font-weight="normal" text-anchor="start">gizmo 范式：③ 进来不起手，出这把工具那一家把手（助残 gizmo）；拖把手 = 起手，松手落定、退出；</text>
-<text x="718" y="1068" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点把手 = 换朝向；点在把手以外 = 退出</text>
+<text x="718" y="1068" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点把手 = 什么都不做（12-11 起不换朝向）；点在把手以外 = 退出</text>
 <text x="30" y="1113" font-size="14" fill="#333" font-weight="normal" text-anchor="start">④ 两种范式一样（本来就等下一下按下）。范式只在输入抽象层问（shortcutParadigmOf），工具不为它另写起手。空格搜索的键绑了、功能还没做；VR 没接。</text>
 <text x="30" y="1155" font-size="22" fill="#111" font-weight="bold" text-anchor="start">四、全局的规则</text>
 <text x="207" y="1155" font-size="14" fill="#666" font-weight="normal" text-anchor="start">能写成全局的都不归工具管；各把工具不写自己的落定、取消、选</text>

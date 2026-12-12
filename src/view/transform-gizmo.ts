@@ -48,10 +48,19 @@ export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number
   /** 移动箭头、轴上缩放块在每根轴的两头都有（XformLayout.mirror）。 */ mirror: boolean;
   /** 平面片在每根轴的哪一侧（1 = 正、−1 = 负）：每个面一片，放在 planeSide[a]、planeSide[b] 那个象限（XformLayout.planeSide）。 */ planeSide: Readonly<Record<AxisName, 1 | -1>>;
   /** 视线环（半径 = ring）在垂直于 view 的平面里；view = 从原点望向镜头的单位方向。 */ view: Pt3; }
-/** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
+/** 等比块在世界里的位置（2026-12-11 搬到视线环外面）：朝镜头的那一角（planeSide 那三侧的对角线）在屏幕上的方向，离原点 XG_UNIFORM_PX 个屏幕像素。
+ *  在垂直于视线的面里量，所以对角线正对镜头时也不会缩回环里；对角线和视线平行 = 屏幕右上方。 */
 export function uniformCenter(G: XformGizmoGeom): Pt3 {
-  const k = (XG_UNIFORM_PX / XG_RING_PX) * G.ring / Math.sqrt(3);
-  return add3(G.origin, scale3(add3(add3(G.axes.x, G.axes.y), G.axes.z), k));
+  const s = G.planeSide, w = normalize3(G.view);
+  const d = add3(add3(scale3(G.axes.x, s.x), scale3(G.axes.y, s.y)), scale3(G.axes.z, s.z));
+  let p = sub3(d, scale3(w, dot3(d, w)));
+  if (dot3(p, p) < 1e-12) { const { u, v } = screenBasis(w); p = add3(u, v); }
+  return add3(G.origin, scale3(normalize3(p), (XG_UNIFORM_PX / XG_RING_PX) * G.ring));
+}
+/** 垂直于视线的面里的两根单位轴（视线环、等比块用）。 */
+function screenBasis(n: Pt3): { u: Pt3; v: Pt3 } {
+  const u = normalize3(cross3(n, Math.abs(n.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+  return { u, v: cross3(n, u) };
 }
 /** 平面块中心（世界）：sa、sb = 在两根轴的正（1）还是负（−1）那一侧（四个象限）。 */
 export function planeHandleCenter(G: XformGizmoGeom, h: XformHandle, sa: 1 | -1 = 1, sb: 1 | -1 = 1): Pt3 { const { a, b } = planeAxes(h); return add3(G.origin, scale3(add3(scale3(G.axes[a], sa), scale3(G.axes[b], sb)), G.plane)); }
@@ -77,16 +86,22 @@ export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, la
   return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: (lay.arrowStartPx ?? XG_ARROW_START_PX) * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
     view: pf.viewDir(g.origin), mirror: !!lay.mirror, planeSide: lay.planeSide ?? POSITIVE_SIDES };
 }
-/** 绕 axis 的环上的点（闭合：首尾相同）。 */
+/** 环几乎正对镜头（环面的法向和视线夹角很小）时前后两半分不出来：环上离镜头最近那一侧的「朝镜头」分量小于这个数 = 画整圈。 */
+export const RING_FACE_ON = 0.1;
+/** 绕 axis 的环上看得见的那一段：朝镜头的半圈（用过原点、垂直于视线的那个面——视线环所在的面——截掉后半圈；user 2026-12-11「轴环只做180度」）；
+ *  正对镜头时整圈（闭合：首尾相同）。画和拾取用同一份。 */
 export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
   const n = G.axes[ax], ref = ax === "z" ? G.axes.x : ax === "x" ? G.axes.y : G.axes.z;
   const u = normalize3(sub3(ref, scale3(n, dot3(ref, n)))), v = cross3(n, u), out: Pt3[] = [];
-  for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))))); }
+  const c = dot3(u, G.view), s = dot3(v, G.view), at = (a: number): Pt3 => add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))));
+  if (hypot(c, s) < RING_FACE_ON) { for (let i = 0; i <= XG_RING_SEGS; i++) out.push(at((2 * Math.PI * i) / XG_RING_SEGS)); return out; }
+  const mid = atan2(s, c), half = XG_RING_SEGS / 2;   // 朝镜头最多的那个角度；前后各 90°
+  for (let i = 0; i <= half; i++) out.push(at(mid - Math.PI / 2 + (Math.PI * i) / half));
   return out;
 }
 /** 正对镜头的环上的点（闭合）：在过原点、垂直于视线的平面里，半径 radius（视线环 = G.ring）。 */
 export function screenRingPoints(G: XformGizmoGeom, radius: number): Pt3[] {
-  const n = normalize3(G.view), u = normalize3(cross3(n, Math.abs(n.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 })), v = cross3(n, u), out: Pt3[] = [];
+  const { u, v } = screenBasis(normalize3(G.view)), out: Pt3[] = [];
   for (let i = 0; i <= XG_RING_SEGS; i++) { const a = (2 * Math.PI * i) / XG_RING_SEGS; out.push(add3(G.origin, add3(scale3(u, radius * cos(a)), scale3(v, radius * sin(a))))); }
   return out;
 }

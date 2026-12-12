@@ -147,8 +147,11 @@ export const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP_DEG = 4
  *  视线环（屏幕空间的旋转环）和三个旋转环一样大，用 XG_RING_PX，不另立数。
  *  旋转环：同日先改成只画第一象限 15°–75°，后又改回整圈、线画细（user 11-30「transform的弧线还是恢复360度的，然后细一点，但是拾取范围不要太窄」）；
  *  细多少归画风表 xformRing 那一行，拾取照旧按 HIT_PX，不跟线宽走。 */
-export const XG_UNIFORM_PX = 56;
-export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 32, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
+/*  2026-12-11（user「轴环只做180度，就是用视口的那个环截断一下」「然后保持原有大小」「然后缩放放在箭头外面」「然后黄色的缩放放在球外面」）：
+ *  三个旋转环只画朝镜头的半圈（视线环那个面截掉后半圈；正对镜头时整圈）；轴上缩放块搬到箭头尖外面（110，箭头尖 100）；
+ *  等比块搬到视线环外面（74，在屏幕上量：朝镜头的那一角的方向），不再落在三个环围出的那一角里。 */
+export const XG_UNIFORM_PX = 74;
+export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 110, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export const VIEW_GIZMO_DRAG_SLOP_PX = 6;
 /** 按住修饰键多久不按别的键 = 状态行露出「这一层按住它是什么」（接线清单第 5 条；比长按短：是看一眼，不是动作）。毫秒。 */
